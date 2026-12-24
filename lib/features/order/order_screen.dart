@@ -24,6 +24,12 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// not turn into another one when the order ends.
   bool? _live;
 
+  @override
+  void didUpdateWidget(OrderScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.id != old.id) _live = null;
+  }
+
   void _back() =>
       Navigator.canPop(context) ? Navigator.pop(context) : context.go(Paths.customerOrders);
 
@@ -39,8 +45,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       },
       child: switch (order) {
         null => _NotHere(onBack: _back),
-        final order when live! => LiveOrder(order),
-        final order => PastOrder(order, onBack: _back),
+        final order when live! => LiveOrder(order, key: ValueKey(order.id)),
+        final order => PastOrder(order, key: ValueKey(order.id), onBack: _back),
       },
     );
   }

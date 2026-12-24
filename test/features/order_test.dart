@@ -245,6 +245,7 @@ void main() {
             bill: o.bill.copyWith(
               subtotal: Money.of(128450.5),
               tip: Money.of(1000),
+              total: Money.of(129495.5),
               walletUsed: Money.of(12845.5),
             ),
             rider: o.rider == null
@@ -290,7 +291,6 @@ void main() {
         for (final path in pages) {
           await app.go(Paths.customerHome);
           await app.go(path);
-          await shot(tester, 'order_long_${name.split(' ').last}_${pages.indexOf(path)}');
           for (var i = 0; i < 12; i++) {
             expect(tester.takeException(), isNull, reason: '$path, $i screens down');
             await tester.dragFrom(Offset(8, size.height - 150), Offset(0, -size.height * 0.5));
@@ -747,6 +747,31 @@ void main() {
       expect(app.path, Paths.customerOrder(order.id));
     });
 
+    testWidgets('says so when people leave and the order does not go through', (tester) async {
+      final app = await customer(tester);
+      final server = await app.connect();
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      server
+        ..arrives = false
+        ..pause = const Duration(seconds: 3)
+        ..faults.add(const AppFault('price-changed', 'Prices changed while you were shopping.'));
+      final before = app.orders.length;
+      final track = tester.getRect(find.byType(SwipeToConfirm));
+      await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
+      await app.settle(600);
+      app.router.pop();
+      await app.settle(4000);
+      expect(app.path, Paths.customerOrders);
+      expect(find.text('Your order needs another look'), findsOne);
+      expect(app.orders, hasLength(before));
+      expect(app.cart.items, _everyday);
+      await tester.tap(find.text('Check it'));
+      await app.settle();
+      expect(app.path, Paths.checkout);
+      expect(find.byType(SwipeToConfirm), findsOne);
+    });
+
     testWidgets('after a lost answer a change makes it a new order', (tester) async {
       final app = await customer(tester);
       final server = await app.connect();
@@ -911,6 +936,42 @@ void main() {
       expect(find.text('How was it?'), findsOne);
     });
 
+    testWidgets('with less motion the news is the same', (tester) async {
+      final app = await customer(tester, lessMotion: true);
+      final id = app.ordered(_everyday), other = app.ordered(const {'ors-orange': 10});
+      await app.push(Paths.customerOrder(id));
+      app.sendOff(id);
+      await app.settle();
+      expect(app.news, matches(r'^Santhosh is \d+ min away$'));
+      await app.find_(find.text('Get help with this order'));
+      app.as(_rider, 'arrive', {'id': id});
+      await app.settle();
+      expect(app.news, 'Santhosh is at your door');
+      app.as(_rider, 'deliver', {'id': id, 'code': app.order(id).deliveryCode, 'paidBy': 'cash'});
+      await app.settle();
+      expect(app.news, 'Delivered');
+      expect(find.text('How was it?').hitTestable(), findsOne);
+
+      await app.go(Paths.customerOrders);
+      await app.push(Paths.customerOrder(other));
+      app.as(_shop, 'cancelOrder', {'id': other, 'reason': 'Out of stock'});
+      await app.settle();
+      expect(app.news, 'The pharmacy cancelled this order');
+      expect(find.byType(LiveMap), findsNothing);
+    });
+
+    testWidgets('going straight from an open one to a finished one', (tester) async {
+      final app = await customer(tester);
+      final open = app.orders.firstWhere((o) => o.status.isOpen);
+      final past = app.orders.firstWhere((o) => o.status == OrderStatus.delivered);
+      await app.go(Paths.customerOrder(open.id));
+      expect(find.byType(LiveMap), findsOne);
+      await app.go(Paths.customerOrder(past.id));
+      expect(find.byType(LiveMap), findsNothing);
+      expect(find.byType(ArrivalScene), findsNothing);
+      expect(find.text('Order ${past.number}'), findsOne);
+    });
+
     testWidgets('another prescription when the pharmacist could not use one', (tester) async {
       final app = await customer(tester);
       final waiting = app.all
@@ -990,15 +1051,10 @@ void main() {
         ..as(_rider, 'arrive', {'id': id})
         ..as(_rider, 'deliver', {'id': id, 'code': app.order(id).deliveryCode, 'paidBy': 'cash'});
       await app.push(Paths.customerOrder(id));
-      Finder star(int n, String what) => find.descendant(
-        of: find.byWidgetPredicate((w) => w is StarPicker && w.label == what),
-        matching: find.byIcon(Icons.star_rounded),
-      );
       final ask = find.byType(StarPicker).first;
       final box = tester.getRect(ask);
       await tester.tapAt(Offset(box.left + box.width * 0.9, box.center.dy));
       await app.settle();
-      expect(star(1, 'Rating for The pharmacy'), anything);
       final stars = find.byWidgetPredicate(
         (w) => w is StarPicker && w.label == 'Rating for Santhosh',
       );

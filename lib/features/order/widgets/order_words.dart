@@ -88,14 +88,14 @@ int? minutesLeft(Order order, DateTime now) {
 String arrivalWords(Order order, DateTime now) {
   final slot = order.slot, eta = order.eta;
   if (order.isScheduled && slot != null && now.isBefore(slot.end)) {
-    final day = inSentence(dayLabel(slot.start, now));
+    final day = midSentence(dayLabel(slot.start, now));
     return 'With you $day, ${clockLabel(slot.start)} to ${clockLabel(slot.end)}';
   }
   if (eta == null) return '';
   if (now.difference(eta).inMinutes >= 3) return 'Taking a little longer than planned';
   return DateUtils.isSameDay(eta, now)
       ? 'With you around ${clockLabel(eta)}'
-      : 'With you ${inSentence(dayLabel(eta, now))}, around ${clockLabel(eta)}';
+      : 'With you ${midSentence(dayLabel(eta, now))}, around ${clockLabel(eta)}';
 }
 
 /// How much of the road to the door the rider has done, 0 to 1.
@@ -138,59 +138,67 @@ class StoryHeadline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:key, :before, :number, :after, :detail) = story;
+    final words = Swap(
+      alignment: Alignment.topLeft,
+      child: SizedBox(
+        key: ValueKey(key),
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LayoutBuilder(
+              builder: (context, box) {
+                // Names can be long.
+                final style = unbroken(context, story.headline, this.style, box.maxWidth);
+                return SizedBox(
+                  width: evenWidth(context, story.headline, style, box.maxWidth),
+                  child: Text.rich(
+                    TextSpan(
+                      text: before,
+                      children: [
+                        if (number != null)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.baseline,
+                            baseline: TextBaseline.alphabetic,
+                            // The line it stands in already grows with the text size.
+                            child: MediaQuery.withNoTextScaling(
+                              child: RollingNumber(
+                                value: number,
+                                style: style.copyWith(color: context.pal.primaryText),
+                              ),
+                            ),
+                          ),
+                        TextSpan(text: after),
+                      ],
+                    ),
+                    style: style,
+                  ),
+                );
+              },
+            ),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(detail, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+            ],
+          ],
+        ),
+      ),
+    );
     return Semantics(
       container: true,
       header: true,
       liveRegion: true,
       excludeSemantics: true,
       label: '${story.headline}. $detail',
-      child: AnimatedSize(
-        duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-        curve: Motion.out,
-        alignment: Alignment.topLeft,
-        child: Swap(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            key: ValueKey(key),
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, box) => SizedBox(
-                    width: evenWidth(context, story.headline, style, box.maxWidth),
-                    child: Text.rich(
-                      TextSpan(
-                        text: before,
-                        children: [
-                          if (number != null)
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.baseline,
-                              baseline: TextBaseline.alphabetic,
-                              // The line it stands in already grows with the text size.
-                              child: MediaQuery.withNoTextScaling(
-                                child: RollingNumber(
-                                  value: number,
-                                  style: style.copyWith(color: context.pal.primaryText),
-                                ),
-                              ),
-                            ),
-                          TextSpan(text: after),
-                        ],
-                      ),
-                      style: style,
-                    ),
-                  ),
-                ),
-                if (detail.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(detail, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
-                ],
-              ],
+      // A size change without any duration ends in the middle of layout, which is an error.
+      child: Motion.reduced(context)
+          ? words
+          : AnimatedSize(
+              duration: Motion.base,
+              curve: Motion.out,
+              alignment: Alignment.topLeft,
+              child: words,
             ),
-          ),
-        ),
-      ),
     );
   }
 }

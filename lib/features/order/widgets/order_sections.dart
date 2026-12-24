@@ -149,17 +149,30 @@ class InTheBag extends StatelessWidget {
   final Order order;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SectionTitle(order.status.isFailed ? 'What you ordered' : 'In the bag'),
-      const SizedBox(height: Gap.m),
-      OrderLinesPanel(
-        lines: order.lines,
-        onTap: (line) => context.push<void>(Paths.product(line.productId)).ignore(),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    void open(OrderLine line) => context.push<void>(Paths.product(line.productId)).ignore();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(order.status.isFailed ? 'What you ordered' : 'In the bag'),
+        const SizedBox(height: Gap.m),
+        if (isRoomy(context))
+          OrderLinesPanel(lines: order.lines, onTap: open)
+        else
+          // Between a picture and a price there is no room for very large names.
+          PanelGroup(
+            children: [
+              for (final line in order.lines)
+                PanelRow(
+                  title: line.name,
+                  subtitle: '${line.qty} x ${line.pack}\n${line.total}',
+                  onTap: () => open(line),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
 }
 
 /// Where it goes, what was said about it, and the prescription behind it. Null when there is
@@ -204,11 +217,13 @@ class OrderBill extends StatelessWidget {
     final paid = payStatus == PayStatus.paid && !status.isOpen;
     return Column(
       children: [
-        BillPanel(
-          bill: bill,
-          method: onBill ? payMethod : null,
-          status: onBill ? payStatus : null,
-          refunded: refunded,
+        AmountTable(
+          child: BillPanel(
+            bill: bill,
+            method: onBill ? payMethod : null,
+            status: onBill ? payStatus : null,
+            refunded: refunded,
+          ),
         ),
         if (paid && !onBill) ...[
           const SizedBox(height: Gap.l),

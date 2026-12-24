@@ -88,7 +88,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final soon = DeliverySlot(
       kind: SlotKind.express,
       start: now,
-      end: now.add(Duration(minutes: _minutesTo(view.address!))),
+      end: now.add(Duration(minutes: minutesTo(ref.read(shopProvider), view.address!))),
     );
     return (
       draft: OrderDraft(
@@ -120,27 +120,50 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     try {
       final placed = await ref.read(sentOrderProvider.notifier).send(order);
       await closed;
-      if (mounted) {
-        _celebrate(placed);
-      } else if (app.mounted) {
-        // They went on while the shop was still answering.
-        Toast.show(
-          app.context,
-          'Order ${placed.number} is placed',
-          on: app.overlay,
-          icon: Icons.check_rounded,
-          action: 'Follow it',
-          onAction: () => app.context.push<void>(Paths.customerOrder(placed.id)).ignore(),
+      if (mounted) return _celebrate(placed);
+      _tellElsewhere(
+        app,
+        'Order ${placed.number} is placed',
+        icon: Icons.check_rounded,
+        action: 'Follow it',
+        path: Paths.customerOrder(placed.id),
+      );
+    } on Object {
+      if (!mounted) {
+        Haptics.error();
+        return _tellElsewhere(
+          app,
+          'Your order needs another look',
+          icon: Icons.priority_high_rounded,
+          action: 'Check it',
+          path: Paths.checkout,
         );
       }
-    } on Object {
-      if (!mounted) return;
       setState(() => _going = null);
       // It may have turned up by itself while we waited for the answer.
       if (_lookForOrder(ref.read(ordersProvider))) return;
       _keepTimePossible();
       rethrow;
     }
+  }
+
+  /// For somebody who went on while the shop was still answering.
+  static void _tellElsewhere(
+    NavigatorState app,
+    String words, {
+    required IconData icon,
+    required String action,
+    required String path,
+  }) {
+    if (!app.mounted) return;
+    Toast.show(
+      app.context,
+      words,
+      on: app.overlay,
+      icon: icon,
+      action: action,
+      onAction: () => app.context.push<void>(path).ignore(),
+    );
   }
 
   void _celebrate(Order order) {
@@ -162,11 +185,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     _celebrate(order);
     return true;
   }
-
-  /// Minutes until an order leaves the shop and reaches [address], as the shop plans it.
-  /// Roads are about a third longer than a straight line.
-  int _minutesTo(Address address) =>
-      10 + etaMinutes(ref.read(shopProvider).at.kmTo(address.at) * 1.35);
 
   void _toggle(_Section section) {
     Haptics.tick();
@@ -200,6 +218,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     return AppPage(
       title: 'Checkout',
+      onBack: () => context.canPop() ? context.pop() : context.go(Paths.cart),
       gap: 0,
       bottom: _bottom(
         cart: cart,
@@ -231,8 +250,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   text: [
                     for (final l in view.lines)
                       if (trouble[l.product.id] case final t?)
-                        '${l.product.name}: '
-                            '${inSentence(troubleWords(l.product, t, view.lines, cart.slot, now))}',
+                        '${l.product.name}: ${troubleWords(l.product, t, view.lines, cart.slot, now)}',
                   ].join('\n'),
                 ),
         ),
@@ -250,7 +268,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     FoldRow(
                       icon: Icons.schedule_rounded,
                       title: cart.slot == null ? 'As soon as possible' : slotLabel(cart.slot, now),
-                      subtitle: _whenWords(cart.slot, address, shop, now),
+                      subtitle: whenWords(cart.slot, address, shop, now),
                       open: _open == _Section.when,
                       onTap: () => _toggle(_Section.when),
                       child: WhenPicker(
@@ -314,7 +332,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               const SizedBox(height: Gap.l),
               Part(
                 _wholeBill
-                    ? BillPanel(bill: view.bill, live: true)
+                    ? AmountTable(child: BillPanel(bill: view.bill, live: true))
                     : ShortBill(view: view, onTap: () => setState(() => _wholeBill = true)),
               ),
             ],
@@ -347,19 +365,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (words != null && mounted) _change((c) => c.copyWith(note: words));
   }
 
-  String _whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTime now) {
-    if (slot != null) {
-      if (!shop.openOn(now)) return 'The shop is closed now. This is the time you chose.';
-      return shop.expressFee.isPositive
-          ? 'Without the ${shop.expressFee} express fee'
-          : 'Two hours';
-    }
-    if (address == null) return 'Usually within the hour';
-    // Rounded, because a promise to the minute would be made up.
-    final minutes = (_minutesTo(address) / 5).round() * 5;
-    return 'About $minutes min, around ${clockLabel(now.add(Duration(minutes: minutes)))}';
-  }
-
   /// The one thing to do next. When everything is right, that is to swipe.
   Widget _bottom({
     required Cart cart,
@@ -389,40 +394,53 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             () => _change((c) => c.copyWith(payMethod: PayMethod.cash, useWallet: true)),
           )
         : null;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Unfold(
-          child: answerLost
-              ? const Padding(
-                  padding: EdgeInsets.only(bottom: 10),
-                  child: HeadsUp(
-                    icon: Icons.cloud_off_rounded,
-                    title: 'We did not hear back from the shop',
-                    text: 'Swipe again. If your order got through, it will not be placed twice.',
-                  ),
-                )
-              : null,
-        ),
-        // Very large words do not fit on the track, so the amount moves above it.
-        if (fix == null && !isRoomy(context))
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-            decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.surface),
-            child: Text('Total ${view.bill.total}', style: context.text.titleMedium),
-          ),
-        Swap(
-          child: fix == null
-              ? SwipeToConfirm(
-                  key: _track,
-                  label: isRoomy(context) ? 'Swipe to order, ${view.bill.total}' : 'Order',
-                  done: 'Order placed',
-                  onConfirmed: () => _order(cart, view, rx),
-                )
-              : CapsuleButton(key: ValueKey(fix.$1), label: fix.$1, onPressed: fix.$2),
-        ),
-      ],
+    final total = view.bill.total;
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Very large words and very large sums do not fit on the track beside the capsule.
+        // The amount then moves above it.
+        final whole = 'Swipe to order, $total', room = box.maxWidth - 134;
+        final onTrack = lineWidth(
+          whole,
+          context.text.labelLarge!,
+          MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
+        );
+        final fits = onTrack <= room;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Unfold(
+              child: answerLost
+                  ? const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: HeadsUp(
+                        icon: Icons.cloud_off_rounded,
+                        title: 'We did not hear back from the shop',
+                        text:
+                            'Swipe again. If your order got through, it will not be placed twice.',
+                      ),
+                    )
+                  : null,
+            ),
+            Unfold(child: fix == null && !fits ? TotalAbove(total) : null),
+            Swap(
+              key: _track,
+              child: fix == null
+                  ? SwipeToConfirm(
+                      key: const ValueKey('swipe'),
+                      label: fits
+                          ? whole
+                          : isRoomy(context)
+                          ? 'Swipe to order'
+                          : 'Order',
+                      done: 'Order placed',
+                      onConfirmed: () => _order(cart, view, rx),
+                    )
+                  : CapsuleButton(key: ValueKey(fix.$1), label: fix.$1, onPressed: fix.$2),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -433,6 +451,7 @@ class _Nothing extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppPage(
     title: 'Checkout',
+    onBack: () => context.canPop() ? context.pop() : context.go(Paths.customerHome),
     children: [
       EmptyState(
         art: const Spot(SpotKind.basket),

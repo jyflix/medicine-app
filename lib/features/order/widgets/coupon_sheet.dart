@@ -6,6 +6,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import 'basket_facts.dart';
+import 'layout.dart';
 
 /// Shows every coupon with what it would do for this basket, and takes a typed code.
 Future<void> showCoupons(BuildContext context) =>
@@ -58,7 +59,7 @@ class _CouponsState extends ConsumerState<_Coupons> {
       children: [
         AppField(
           controller: _code,
-          hint: 'Type a code',
+          hint: isRoomy(context) ? 'Type a code' : 'Code',
           icon: Icons.local_offer_outlined,
           capitalization: TextCapitalization.characters,
           textInputAction: TextInputAction.done,
@@ -142,14 +143,21 @@ class _Ticket extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Row(
-          children: [
-            Expanded(child: Text(coupon.code, style: context.text.titleMedium)),
-            if (isUsed)
-              const Tag('In use', tone: Tone.good, icon: Icons.check_rounded)
-            else if (isBest)
-              const Tag('Best for you'),
-          ],
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(coupon.code, style: context.text.titleMedium),
+              if (isUsed)
+                const Tag('In use', tone: Tone.good, icon: Icons.check_rounded)
+              else if (isBest)
+                const Tag('Best for you'),
+            ],
+          ),
         ),
         const SizedBox(height: 2),
         Text(coupon.details, style: context.text.bodySmall),

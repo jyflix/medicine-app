@@ -190,9 +190,14 @@ class ShortBill extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              RollingMoney(
-                value: total,
-                style: numberStyle(22, color: context.pal.ink),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: RollingMoney(
+                    value: total,
+                    style: numberStyle(22, color: context.pal.ink),
+                  ),
+                ),
               ),
               const SizedBox(width: 6),
               Icon(Icons.expand_more_rounded, size: 24, color: context.pal.muted),
@@ -202,6 +207,26 @@ class ShortBill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The total, for above the swipe track when it does not fit on it.
+class TotalAbove extends StatelessWidget {
+  const TotalAbove(this.total, {super.key});
+
+  final Money total;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+      decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.surface),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('Total $total', style: context.text.titleMedium),
+      ),
+    ),
+  );
 }
 
 /// Something that changed and is worth knowing before ordering.
@@ -236,6 +261,23 @@ class HeadsUp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Minutes until an order leaves the shop and reaches [address], as the shop plans it. Roads
+/// are about a third longer than a straight line.
+int minutesTo(ShopSettings shop, Address address) =>
+    10 + etaMinutes(shop.at.kmTo(address.at) * 1.35);
+
+/// What a time means: when it is at the door, or what a window of one's own is good for.
+String whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTime now) {
+  if (slot != null) {
+    if (!shop.openOn(now)) return 'The shop is closed now. This is the time you chose.';
+    return shop.expressFee.isPositive ? 'Without the ${shop.expressFee} express fee' : 'Two hours';
+  }
+  if (address == null) return 'Usually within the hour';
+  // Rounded, because a promise to the minute would be made up.
+  final minutes = (minutesTo(shop, address) / 5).round() * 5;
+  return 'About $minutes min, around ${clockLabel(now.add(Duration(minutes: minutes)))}';
 }
 
 /// How the order is paid, in a few words.

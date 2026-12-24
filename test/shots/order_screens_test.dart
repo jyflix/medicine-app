@@ -70,10 +70,6 @@ void main() {
     fill(app, onPrescription);
     await app.push(Paths.cart);
     await shot(tester, 'order_cart_large');
-    await scrollTo(app, 460);
-    await shot(tester, 'order_cart_large_2');
-    await scrollTo(app, 460);
-    await shot(tester, 'order_cart_large_3');
   });
 
   for (final dark in [false, true]) {
@@ -125,10 +121,8 @@ void main() {
   }
 
   testWidgets('orders, large text on a small phone', (tester) async {
-    final app = await open(tester, size: const Size(320, 640), text: 2);
+    await open(tester, size: const Size(320, 640), text: 2);
     await shot(tester, 'order_list_large');
-    await scrollTo(app, 900);
-    await shot(tester, 'order_list_large_2');
   });
 
   testWidgets('orders, none yet', (tester) async {
@@ -235,10 +229,6 @@ void main() {
     fill(app, onPrescription);
     await app.push(Paths.checkout);
     await shot(tester, 'order_checkout_large');
-    await scrollTo(app, 460);
-    await shot(tester, 'order_checkout_large_2');
-    await scrollTo(app, 460);
-    await shot(tester, 'order_checkout_large_3');
   });
 
   testWidgets('a basket with problems', (tester) async {
@@ -350,10 +340,6 @@ void main() {
     await app.push(Paths.customerOrder(liveOrder(app).id));
     await app.settle(1500);
     await shot(tester, 'order_live_large');
-    for (var i = 2; i <= 4; i++) {
-      await scrollTo(app, 460);
-      await shot(tester, 'order_live_large_$i');
-    }
   });
 
   testWidgets('on a tablet', (tester) async {
@@ -464,11 +450,86 @@ void main() {
     });
   }
 
+  testWidgets('whole pages with very large text', (tester) async {
+    final app = await open(tester, size: const Size(320, 2300), text: 2);
+    await shot(tester, 'order_large_list');
+    Future<void> back() async {
+      app.router.pop();
+      await app.settle();
+    }
+
+    final past = app.container
+        .read(ordersProvider)
+        .firstWhere((o) => o.status == OrderStatus.delivered && o.rating == null);
+    await app.push(Paths.customerOrder(liveOrder(app).id));
+    await app.settle(1500);
+    await scrollTo(app, 1200);
+    await shot(tester, 'order_large_live');
+    await back();
+    await app.push(Paths.customerOrder(past.id));
+    await shot(tester, 'order_large_past');
+    await back();
+    fill(app, onPrescription);
+    await app.push(Paths.cart);
+    await shot(tester, 'order_large_cart');
+    fill(app, const {});
+    await app.settle();
+    await shot(tester, 'order_large_empty');
+    await back();
+    fill(app, everyday);
+    await app.push(Paths.checkout);
+    await tester.tap(find.text('As soon as possible'));
+    await app.settle();
+    await tester.tap(find.text('Tomorrow'));
+    await app.settle();
+    await shot(tester, 'order_large_when');
+    await tester.tap(find.text('Cash at the door'));
+    await app.settle();
+    await shot(tester, 'order_large_pay');
+  });
+
+  testWidgets('sheets with very large text', (tester) async {
+    final app = await open(tester, size: const Size(320, 1100), text: 2);
+    Future<void> back() async {
+      app.router.pop();
+      await app.settle();
+    }
+
+    Future<void> tap(Finder what) async {
+      Scrollable.ensureVisible(tester.element(what.first), alignment: 0.5).ignore();
+      await app.settle();
+      await tester.tap(what.first);
+      await app.settle();
+    }
+
+    final past = app.container
+        .read(ordersProvider)
+        .firstWhere((o) => o.status == OrderStatus.delivered && o.rating == null);
+    await app.push(Paths.customerOrder(past.id));
+    final stars = tester.getRect(find.byType(StarPicker));
+    await tester.tapAt(Offset(stars.left + stars.width * 0.7, stars.center.dy));
+    await app.settle();
+    await shot(tester, 'order_large_rate');
+    await back();
+    await scrollTo(app, 1400);
+    await tap(find.text('Review what you bought'));
+    await shot(tester, 'order_large_review');
+    await back();
+    await tap(find.text('Get help with this order'));
+    await shot(tester, 'order_large_help');
+    await tap(find.text('Something is missing'));
+    await shot(tester, 'order_large_help_form');
+    await app.go(Paths.customerOrders);
+    fill(app, everyday);
+    await app.push(Paths.cart);
+    await scrollTo(app, 600);
+    await tap(find.textContaining('With '));
+    await shot(tester, 'order_large_coupons');
+  });
+
   testWidgets('order placed, large text on a small phone', (tester) async {
     final app = await open(tester, size: const Size(320, 640), text: 2);
     await app.go(Paths.orderPlaced(liveOrder(app).id));
     await shot(tester, 'order_placed_large');
-    await scrollTo(app, 460);
-    await shot(tester, 'order_placed_large_2');
   });
 }

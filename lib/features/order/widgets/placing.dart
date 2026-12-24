@@ -20,6 +20,10 @@ final class Celebration {
   /// The next page puts this on its [RideScene], so the capsule knows where to land.
   final GlobalKey scene = GlobalKey(debugLabel: 'where the order lands');
 
+  /// Turns true when the pages below are out of sight. Until then the scooter would shine
+  /// through and give the end away.
+  final covered = ValueNotifier(false);
+
   /// Turns true when the capsule sits on the scooter, and it can ride off.
   final landed = ValueNotifier(false);
 }
@@ -107,7 +111,10 @@ class _FlightState extends State<_Flight> with SingleTickerProviderStateMixin {
   void _onTick() {
     final now = _clock.value * _length;
     bool passed(int moment) => _last < moment && now >= moment;
-    if (passed(_shut)) Haptics.snap();
+    if (passed(_shut)) {
+      Haptics.snap();
+      widget.party.covered.value = true;
+    }
     if (passed(_burst)) {
       Haptics.success();
       PillBurst.play(context, from: _middle);

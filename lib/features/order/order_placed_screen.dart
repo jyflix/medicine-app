@@ -48,7 +48,7 @@ class OrderPlacedScreen extends ConsumerWidget {
   }
 }
 
-class _Placed extends StatefulWidget {
+class _Placed extends StatelessWidget {
   const _Placed(this.order, {required this.party});
 
   final Order order;
@@ -57,76 +57,88 @@ class _Placed extends StatefulWidget {
   final Celebration? party;
 
   @override
-  State<_Placed> createState() => _PlacedState();
-}
-
-class _PlacedState extends State<_Placed> {
-  static final _still = ValueNotifier(true);
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    // Once it has landed everything else arrives and the rider hops on.
-    valueListenable: widget.party?.landed ?? _still,
-    builder: (context, landed, _) => Scaffold(
-      backgroundColor: context.pal.bg,
-      extendBody: true,
-      bottomNavigationBar: PinnedBar(
-        child: IgnorePointer(
-          ignoring: !landed,
-          child: AnimatedOpacity(
-            opacity: landed ? 1 : 0,
-            duration: Motion.base,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CapsuleButton(
-                  label: 'Follow your order',
-                  // With the list of orders behind it, so that going back leads there.
-                  onPressed: () => context
-                    ..go(Paths.customerOrders)
-                    ..push<void>(Paths.customerOrder(widget.order.id)).ignore(),
-                ),
-                const SizedBox(height: Gap.s),
-                CapsuleButton(
-                  label: 'Keep shopping',
-                  tone: ButtonTone.soft,
-                  onPressed: () => context.go(Paths.customerHome),
-                ),
-              ],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([party?.covered, party?.landed]),
+    builder: (context, _) {
+      // Once it has landed everything else arrives and the rider hops on.
+      final landed = party?.landed.value ?? true;
+      return Scaffold(
+        backgroundColor: context.pal.bg,
+        extendBody: true,
+        bottomNavigationBar: PinnedBar(
+          child: IgnorePointer(
+            ignoring: !landed,
+            child: AnimatedOpacity(
+              opacity: landed ? 1 : 0,
+              duration: Motion.base,
+              child: _WhereTo(order.id),
             ),
           ),
         ),
-      ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(
-              key: widget.party?.scene,
-              child: _Ride(moving: landed, celebrated: widget.party != null),
+        body: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Opacity(
+                key: party?.scene,
+                opacity: party?.covered.value ?? true ? 1 : 0,
+                child: _Ride(moving: landed),
+              ),
             ),
-          ),
-          if (landed)
-            PageSliver(
-              top: Gap.xl,
-              child: SliverToBoxAdapter(child: _News(widget.order)),
+            if (landed)
+              PageSliver(
+                top: Gap.xl,
+                child: SliverToBoxAdapter(child: _News(order)),
+              ),
+            SliverToBoxAdapter(
+              child: Builder(
+                builder: (context) =>
+                    SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.l),
+              ),
             ),
-          SliverToBoxAdapter(
-            child: Builder(
-              builder: (context) => SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.l),
-            ),
-          ),
-        ],
-      ),
-    ),
+          ],
+        ),
+      );
+    },
   );
+}
+
+class _WhereTo extends StatelessWidget {
+  const _WhereTo(this.id);
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final follow = CapsuleButton(
+      label: 'Follow your order',
+      // With the list of orders behind it, so that going back leads there.
+      onPressed: () => context
+        ..go(Paths.customerOrders)
+        ..push<void>(Paths.customerOrder(id)).ignore(),
+    );
+    final shop = CapsuleButton(
+      label: 'Keep shopping',
+      tone: ButtonTone.soft,
+      onPressed: () => context.go(Paths.customerHome),
+    );
+    // On a phone held sideways there is no height to spare.
+    return MediaQuery.sizeOf(context).height < 480
+        ? Row(
+            spacing: Gap.m,
+            children: [
+              Expanded(child: follow),
+              Expanded(child: shop),
+            ],
+          )
+        : Column(mainAxisSize: MainAxisSize.min, spacing: Gap.s, children: [follow, shop]);
+  }
 }
 
 /// The scooter that the order just landed on. The rider hops on and they are off.
 class _Ride extends StatefulWidget {
-  const _Ride({required this.moving, required this.celebrated});
+  const _Ride({required this.moving});
 
   final bool moving;
-  final bool celebrated;
 
   @override
   State<_Ride> createState() => _RideState();
@@ -152,9 +164,10 @@ class _RideState extends State<_Ride> {
 
   @override
   Widget build(BuildContext context) => RideScene(
-    // On a small screen the words need the room more.
+    // On a small screen and with very large words those need the room more.
     height:
-        math.min(250, MediaQuery.sizeOf(context).height * 0.3) + MediaQuery.paddingOf(context).top,
+        math.min(250, MediaQuery.sizeOf(context).height * (isRoomy(context) ? 0.3 : 0.2)) +
+        MediaQuery.paddingOf(context).top,
     speed: _off ? 1 : 0,
     rider: widget.moving,
   );
@@ -174,7 +187,7 @@ class _News extends ConsumerWidget {
     final waits = order.needsRx && rx?.status == RxStatus.pending;
     final (lead, time) = order.isScheduled && slot != null
         ? (
-            'We bring it ${inSentence(dayLabel(slot.start, now))}',
+            'We bring it ${midSentence(dayLabel(slot.start, now))}',
             '${clockLabel(slot.start)} to ${clockLabel(slot.end)}',
           )
         : ('It should be with you around', clockLabel(order.eta ?? now));
@@ -184,7 +197,10 @@ class _News extends ConsumerWidget {
         Arrive(
           child: Semantics(
             header: true,
-            child: Text('Order placed!', style: context.text.displaySmall),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Order placed!', style: context.text.displaySmall),
+            ),
           ),
         ),
         const SizedBox(height: Gap.s),
@@ -194,7 +210,10 @@ class _News extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(lead, style: context.text.bodyLarge),
-              Text(time, style: numberStyle(34, color: pal.primaryText)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(time, style: numberStyle(34, color: pal.primaryText)),
+              ),
               const SizedBox(height: 6),
               Text('Order ${order.number}, ${order.bill.total}', style: context.text.bodySmall),
             ],

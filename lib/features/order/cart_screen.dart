@@ -55,6 +55,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     return AppPage(
       title: 'Basket',
       subtitle: empty ? null : count(view.units, 'item'),
+      onBack: () => context.canPop() ? context.pop() : context.go(Paths.customerHome),
       gap: 0,
       bottom: Unfold(child: empty ? null : _NextStep(onChooseRx: _showRx)),
       children: [
@@ -86,7 +87,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   index: 3,
                   child: Column(
                     children: [
-                      BillPanel(bill: view.bill, live: true),
+                      AmountTable(child: BillPanel(bill: view.bill, live: true)),
                       if (view.quote.pointsEarned > 0)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
@@ -160,27 +161,44 @@ class _BuyAgain extends ConsumerWidget {
               for (final product in usual)
                 Unfold(
                   key: ValueKey(product.id),
-                  child: items.containsKey(product.id)
-                      ? null
-                      : PanelRow(
-                          leading: MedicineTile(product: product, size: 56),
-                          title: product.name,
-                          subtitle: '${product.pack}\n${product.price}',
-                          onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
-                          trailing: QuantityStepper(
-                            small: true,
-                            name: product.name,
-                            value: 0,
-                            max: cart.mostOf(product),
-                            onChanged: (q) => cart.setQty(product, q),
-                            onFull: () => Toast.show(context, cart.whyNoMore(product)),
-                          ),
-                        ),
+                  child: items.containsKey(product.id) ? null : _row(context, cart, product),
                 ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, CartNotifier cart, Product product) {
+    final add = QuantityStepper(
+      small: true,
+      name: product.name,
+      value: 0,
+      max: cart.mostOf(product),
+      onChanged: (q) => cart.setQty(product, q),
+      onFull: () => Toast.show(context, cart.whyNoMore(product)),
+    );
+    final about = '${product.pack}\n${product.price}';
+    if (isRoomy(context)) {
+      return PanelRow(
+        leading: MedicineTile(product: product, size: 56),
+        title: product.name,
+        subtitle: about,
+        onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
+        trailing: add,
+      );
+    }
+    return LargeItem(
+      product: product,
+      stepper: add,
+      words: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(product.name, style: context.text.titleMedium),
+          Text(about, style: context.text.bodySmall),
+        ],
+      ),
     );
   }
 }

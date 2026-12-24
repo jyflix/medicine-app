@@ -164,39 +164,81 @@ class _OpenOrder extends ConsumerWidget {
   }
 }
 
-class _PastOrder extends ConsumerWidget {
+class _PastOrder extends StatelessWidget {
   const _PastOrder(this.order, {required this.now});
 
   final Order order;
   final DateTime now;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final again = Pressable(
-      shape: const StadiumBorder(),
-      onTap: () => orderAgain(context, ref, order),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Text(
-          'Order again',
-          style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
-        ),
+  Widget build(BuildContext context) {
+    void open() => context.push<void>(Paths.customerOrder(order.id)).ignore();
+    if (isRoomy(context)) {
+      return Stack(
+        children: [
+          OrderTile(order: order, now: now, onTap: open),
+          // On the line of the status, where there is room for it.
+          Positioned(right: 2, bottom: 1, child: _Again(order, inset: 14)),
+        ],
+      );
+    }
+    // Between a picture and an amount very large words would break.
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Pressable(
+            onTap: open,
+            depth: 0.985,
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    order.summary,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleMedium,
+                  ),
+                  Text(
+                    '${order.bill.total}, ${midSentence(dayLabel(order.createdAt, now))}',
+                    style: context.text.bodySmall,
+                  ),
+                  const SizedBox(height: Gap.s),
+                  StatusTag(order.status),
+                ],
+              ),
+            ),
+          ),
+          _Again(order),
+        ],
       ),
     );
-    final roomy = isRoomy(context);
-    return Stack(
-      children: [
-        OrderTile(
-          order: order,
-          now: now,
-          onTap: () => context.push<void>(Paths.customerOrder(order.id)).ignore(),
-          footer: roomy ? null : Align(alignment: Alignment.centerRight, child: again),
-        ),
-        // On the line of the status, where there is room for it.
-        if (roomy) Positioned(right: 2, bottom: 2, child: again),
-      ],
-    );
   }
+}
+
+/// Puts all of an old order into the basket.
+class _Again extends ConsumerWidget {
+  const _Again(this.order, {this.inset = 0});
+
+  final Order order;
+
+  /// Extra room to the left and right of the words that also takes a tap.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Pressable(
+    shape: const StadiumBorder(),
+    onTap: () => orderAgain(context, ref, order),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: inset, vertical: 15),
+      child: Text(
+        'Order again',
+        style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+      ),
+    ),
+  );
 }
 
 class _NoOrders extends StatelessWidget {

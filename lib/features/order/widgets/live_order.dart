@@ -49,7 +49,17 @@ class _LiveOrderState extends ConsumerState<LiveOrder> with SingleTickerProvider
   @override
   void didUpdateWidget(LiveOrder old) {
     super.didUpdateWidget(old);
-    if (widget.order.status != old.order.status) _onStep(widget.order.status);
+    final status = widget.order.status;
+    if (status == old.order.status) return;
+    status.isFailed
+        ? Haptics.error()
+        : status.index >= OrderStatus.arrived.index
+        ? Haptics.success()
+        : Haptics.snap();
+    // Nothing may move while the page is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _follow(widget.order.status);
+    });
   }
 
   @override
@@ -59,14 +69,12 @@ class _LiveOrderState extends ConsumerState<LiveOrder> with SingleTickerProvider
     super.dispose();
   }
 
-  void _onStep(OrderStatus status) {
+  /// Moves along to where the order is now.
+  void _follow(OrderStatus status) {
     final still = Motion.reduced(context);
     if (status == OrderStatus.arrived || status == OrderStatus.delivered) {
       final to = status == OrderStatus.arrived ? _boxOpen : 1.0;
-      Haptics.success();
       still ? _door.value = to : _door.animateTo(to).ignore();
-    } else {
-      status.isFailed ? Haptics.error() : Haptics.snap();
     }
     // News that asks for something must not wait below the fold.
     if (status.index >= OrderStatus.arrived.index && _scroll.hasClients && _scroll.offset > 0) {

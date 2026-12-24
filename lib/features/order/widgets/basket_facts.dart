@@ -6,7 +6,6 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
-import 'layout.dart';
 
 /// What the basket and the checkout both have to know, worked out from the same live data
 /// so that they never disagree.
@@ -54,7 +53,7 @@ String troubleWords(
   TroubleKind.gone => 'Out of stock',
   TroubleKind.few => 'Only ${trouble.left} left',
   TroubleKind.tooMany => product.limitBeside(basket),
-  TroubleKind.expires => 'Expires before ${inSentence(dayLabel(slot?.end ?? now, now))}',
+  TroubleKind.expires => 'Expires before ${midSentence(dayLabel(slot?.end ?? now, now))}',
 };
 
 /// Everything in the basket that needs attention, by product id.

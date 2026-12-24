@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import 'layout.dart';
 
 /// What the signed-in person said about each product, by product.
 final _myReviewsProvider = Provider<Map<String, Review>>((ref) {
@@ -75,8 +76,7 @@ class _ProductState extends ConsumerState<_Product> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MedicineArt.line(line, size: 52),
-        const SizedBox(width: 14),
+        if (isRoomy(context)) ...[MedicineArt.line(line, size: 52), const SizedBox(width: 14)],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

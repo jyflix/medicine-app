@@ -93,11 +93,6 @@ class _Line extends ConsumerWidget {
     final cart = ref.read(cartProvider.notifier);
     final trouble = ref.watch(troubleProvider.select((all) => all[product.id]));
     final roomy = isRoomy(context);
-    final picture = Pressable(
-      onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
-      label: 'About ${product.name}',
-      child: MedicineTile(product: product, size: roomy ? 68 : 56),
-    );
     final stepper = QuantityStepper(
       small: true,
       name: product.name,
@@ -138,31 +133,60 @@ class _Line extends ConsumerWidget {
           price,
       ],
     );
+    if (!roomy) return LargeItem(product: product, stepper: stepper, words: words);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: roomy
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                picture,
-                const SizedBox(width: 14),
-                Expanded(child: words),
-              ],
-            )
-          // Very large words need the whole width.
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [picture, stepper],
-                ),
-                const SizedBox(height: 8),
-                words,
-              ],
-            ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Picture(product, size: 68),
+          const SizedBox(width: 14),
+          Expanded(child: words),
+        ],
+      ),
     );
   }
+}
+
+/// An item when text is very large: [words] get the whole width, and the picture and the
+/// [stepper] stand above them.
+class LargeItem extends StatelessWidget {
+  const LargeItem({super.key, required this.product, required this.stepper, required this.words});
+
+  final Product product;
+  final Widget stepper;
+  final Widget words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [_Picture(product, size: 56), stepper],
+        ),
+        const SizedBox(height: 8),
+        words,
+      ],
+    ),
+  );
+}
+
+/// The picture of a product. A tap leads to its page.
+class _Picture extends StatelessWidget {
+  const _Picture(this.product, {required this.size});
+
+  final Product product;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
+    label: 'About ${product.name}',
+    child: MedicineTile(product: product, size: size),
+  );
 }
 
 /// Says what is wrong with a line and puts it right in one tap.
