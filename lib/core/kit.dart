@@ -22,7 +22,7 @@ export 'charts/ring_chart.dart';
 export 'charts/stat_tile.dart';
 export 'map/drawn_map.dart';
 export 'map/live_map.dart';
-export 'map/map_style.dart' hide ScooterPainter;
+export 'map/map_style.dart';
 export 'map/place_picker.dart';
 export 'services/alerts.dart';
 export 'services/haptics.dart';

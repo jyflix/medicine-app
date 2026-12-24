@@ -471,6 +471,47 @@ void main() {
       expect(find.text('Farida'), findsOneWidget);
     });
 
+    testWidgets('people who wait at the shop line up below its pin', (tester) async {
+      usePhone(tester);
+      const names = ['Santhosh', 'Faizan', 'Kiran', 'Meena'];
+      final tapped = <String>[];
+      // Everyone is at the shop but Meena, who is on her way back.
+      Widget overview(double back) => _app(
+        LiveMap(
+          shop: _shop,
+          others: [
+            for (final name in names)
+              MapPerson(
+                id: name,
+                name: name,
+                at: name == 'Meena' ? _on(back) : _shop,
+                busy: false,
+                onTap: () => tapped.add(name),
+              ),
+          ],
+        ),
+      );
+      Rect place(String name) =>
+          tester.getRect(find.ancestor(of: find.text(name), matching: find.byType(Column)).first);
+
+      await tester.pumpWidget(overview(0.03));
+      await _wait(tester, 1800);
+      final before = place('Meena');
+      await tester.pumpWidget(overview(0));
+      await _wait(tester, 1400, () {
+        final off = (place('Meena').center - before.center).distance;
+        expect(off, lessThan(0.5), reason: 'stays in the row while her last report plays out');
+      });
+      for (final (k, name) in names.indexed) {
+        expect(place(name).top, greaterThan(_screen(tester, _shop).dy), reason: '$name is below');
+        for (final other in names.skip(k + 1)) {
+          expect(place(name).overlaps(place(other)), isFalse, reason: '$name and $other');
+        }
+        await tester.tapAt(place(name).topCenter + const Offset(0, 24));
+      }
+      expect(tapped, names);
+    });
+
     testWidgets('sending someone out draws their road and never blanks the map', (tester) async {
       usePhone(tester);
       final tones = MapTones.of(Pal.of(Role.customer, Brightness.light));

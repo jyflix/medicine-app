@@ -481,8 +481,8 @@ class MapPill extends StatelessWidget {
 
 /// The delivery scooter seen from above, pointing the way it travels. The light stays in
 /// the top left of the screen while the scooter turns underneath it.
-class ScooterPainter {
-  ScooterPainter({required Pal pal, Color? color})
+class MapScooterPainter {
+  MapScooterPainter({required Pal pal, Color? color})
     : _body = color ?? pal.primary,
       _shirt = Color.lerp(color ?? pal.primary, Colors.black, 0.22)!,
       _box = pal.accent,

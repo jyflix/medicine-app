@@ -288,8 +288,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
       final gap = (now - (_ticked ?? now)).inMicroseconds / 1e6;
       final still = _intro.value < 1 || Motion.reduced(context);
       for (final glide in _people.values) {
-        final to = queues[glide] ?? Offset.zero;
-        if (glide.shuffle(to, still ? 1 : 1 - math.exp(-gap * 9))) moving = true;
+        if (glide.shuffle(queues[glide], still ? 1 : 1 - math.exp(-gap * 9))) moving = true;
       }
     }
     _ticked = moving ? now : null;
@@ -304,35 +303,31 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
   /// How much larger than usual the text is.
   double get _textSize => MediaQuery.textScalerOf(context).scale(11) / 11;
 
-  /// How far to step aside, in pixels, for everyone who waits where somebody else does too,
-  /// which is usually the shop. They line up in short rows, so each can be seen and tapped.
+  /// Where people stand who wait at the shop, or where somebody else waits too. They line up
+  /// in short rows, so each can be seen and tapped, and at the shop they do so below its pin.
   /// People on a job stay exactly where they are.
-  Map<_Glide, Offset> _queues(double scale) {
-    final queues = <({List<_Glide> people, double width})>[];
+  Map<_Glide, _Stand> _queues(double scale) {
+    final queues = [(ground: Offset.zero, people: <_Glide>[], width: 0.0)];
     for (final person in widget.others) {
       final glide = _people[person.id];
       if (person.busy || glide == null) continue;
       final width = _PersonPin.artOf(person.name, _textSize).width + 4;
-      final k = queues.indexWhere(
-        (q) => ((q.people.first.target - glide.target) * scale).distance < 40,
-      );
+      final k = queues.indexWhere((q) => ((q.ground - glide.target) * scale).distance < 40);
       if (k < 0) {
-        queues.add((people: [glide], width: width));
+        queues.add((ground: glide.target, people: [glide], width: width));
       } else {
-        queues[k] = (people: [...queues[k].people, glide], width: math.max(queues[k].width, width));
+        final (:ground, :people, width: widest) = queues[k];
+        queues[k] = (ground: ground, people: [...people, glide], width: math.max(widest, width));
       }
     }
     return {
-      for (final (:people, :width) in queues)
-        if (people.length > 1)
+      for (final (q, (:ground, :people, :width)) in queues.indexed)
+        if (q == 0 || people.length > 1)
           for (final (k, glide) in people.indexed)
             glide: () {
               final row = k ~/ 3, inRow = math.min(3, people.length - row * 3);
-              final place = Offset(
-                (k % 3 - (inRow - 1) / 2) * width,
-                row * 52 + row * 22 * _textSize,
-              );
-              return place + (people.first.target - glide.target) * scale;
+              final below = (q == 0 ? 30 : 0) + row * (52 + 22 * _textSize);
+              return (ground: ground, place: Offset((k % 3 - (inRow - 1) / 2) * width, below));
             }(),
     };
   }
@@ -368,8 +363,11 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     for (final person in widget.others) {
       final glide = _people[person.id];
       if (glide == null) continue;
-      final art = _PersonPin.artOf(person.name, _textSize);
-      yield (ground: spot(glide.target), art: art.shift(queues[glide] ?? Offset.zero));
+      final art = _PersonPin.artOf(person.name, _textSize), stand = queues[glide];
+      yield (
+        ground: spot(stand?.ground ?? glide.target),
+        art: art.shift(stand?.place ?? Offset.zero),
+      );
       if (_roads[person.id] case final road?) yield (ground: spot(road.points.last), art: _roadArt);
     }
   }
@@ -438,7 +436,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
 
   void _onMoved(MapCamera camera, bool byHand) {
     // Who stands in whose way depends on the height.
-    if (widget.others.length > 1 && !_ticker.isActive) _ticker.start();
+    if (widget.others.isNotEmpty && !_ticker.isActive) _ticker.start();
     if (!byHand) return;
     _mover.stop();
     _loose.value = true;
@@ -543,7 +541,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                             (at: () => _plane.at(home), hold: MapPin.tipOf),
                           for (final person in widget.others)
                             (
-                              at: () => _people[person.id]!.at,
+                              at: () => _people[person.id]!.shownAt,
                               hold: (size) => _PersonPin.middleOf(size) - _people[person.id]!.aside,
                             ),
                         ],
@@ -685,6 +683,10 @@ final class MapMover {
   void dispose() => _run.dispose();
 }
 
+/// A place in a row of people who wait at the same spot of [ground], in metres, and how many
+/// pixels to one side of it that is.
+typedef _Stand = ({Offset ground, Offset place});
+
 /// Carries someone smoothly from one position report to the next.
 ///
 /// Reports come about once a second. Each one is spread over the usual time between two of
@@ -718,8 +720,15 @@ final class _Glide extends ChangeNotifier {
   /// How much of the road ahead shows, 0 to 1. The others' roads draw themselves this way.
   double drawn = 1;
 
-  /// Pixels to one side of where they really are, to leave room for others waiting there.
-  Offset aside = Offset.zero;
+  /// Their place in a row of people, and how much they have joined it, 0 to 1.
+  _Stand _stand = (ground: Offset.zero, place: Offset.zero);
+  double _joined = 0;
+
+  /// Where to show them. In a row that is the spot they all wait at, give or take [aside].
+  Offset get shownAt => Offset.lerp(at, _stand.ground, _joined)!;
+
+  /// Pixels to one side of [shownAt].
+  Offset get aside => _stand.place * _joined;
 
   /// Where they are going to be when this report has played out.
   late Offset target = at;
@@ -758,14 +767,25 @@ final class _Glide extends ChangeNotifier {
     _drawnFrom = null;
   }
 
-  /// Moves a [share] of the way towards standing [to] pixels aside. Returns whether there is
-  /// more to go.
-  bool shuffle(Offset to, double share) {
-    if (aside == to) return false;
-    final left = to - aside;
-    aside = left.distance * (1 - share) < 0.3 ? to : aside + left * share;
+  /// Moves a [share] of the way to their place in a row, or back out when [to] is null.
+  /// Returns whether there is more to go.
+  bool shuffle(_Stand? to, double share) {
+    final goal = to == null ? 0.0 : 1.0;
+    if (_joined == goal && (to == null || to == _stand)) return false;
+    if (to != null) {
+      final near =
+          (to.ground - _stand.ground).distance < 0.1 && (to.place - _stand.place).distance < 0.3;
+      _stand = _joined == 0 || near
+          ? to
+          : (
+              ground: Offset.lerp(_stand.ground, to.ground, share)!,
+              place: Offset.lerp(_stand.place, to.place, share)!,
+            );
+    }
+    _joined += (goal - _joined) * share;
+    if ((goal - _joined).abs() < 0.004) _joined = goal;
     notifyListeners();
-    return aside != to;
+    return _joined != goal || (to != null && _stand != to);
   }
 
   void report(
@@ -1275,7 +1295,7 @@ class _Rider extends StatelessWidget {
             origin: plane.originIn(camera),
             scale: plane.scaleAt(camera.zoom),
             size: 50 * math.max(0, size),
-            art: ScooterPainter(pal: context.pal),
+            art: MapScooterPainter(pal: context.pal),
           ),
         ),
       ),
@@ -1295,7 +1315,7 @@ class _RiderPainter extends CustomPainter {
   final _Glide glide;
   final Offset origin;
   final double scale, size;
-  final ScooterPainter art;
+  final MapScooterPainter art;
 
   @override
   void paint(Canvas canvas, Size _) =>
@@ -1454,7 +1474,7 @@ class _PersonPin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final art = ScooterPainter(pal: pal, color: person.busy ? person.color : pal.muted);
+    final art = MapScooterPainter(pal: pal, color: person.busy ? person.color : pal.muted);
     return Springy(
       from: 0,
       target: 1,
@@ -1494,7 +1514,7 @@ class _PersonPainter extends CustomPainter {
   _PersonPainter(this.glide, this.art) : super(repaint: glide);
 
   final _Glide glide;
-  final ScooterPainter art;
+  final MapScooterPainter art;
 
   @override
   void paint(Canvas canvas, Size size) =>
