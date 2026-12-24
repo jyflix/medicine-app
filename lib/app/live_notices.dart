@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../core/services/alerts.dart';
 import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
+import '../core/state/settings.dart';
 import '../core/widgets/toast.dart';
 import 'router.dart';
 
@@ -22,8 +24,9 @@ extension NoticeLook on NoticeKind {
   };
 }
 
-/// Drops a toast when something happens while the app is open: a new order, a rider at
-/// the door, a reply. Tapping "View" goes there.
+/// Brings news to the person: a toast while they are looking at the app, a notification
+/// from the phone while they are not. Tapping either goes there. Also keeps the medicine
+/// reminders on the phone in step with the account that is signed in.
 class LiveNotices extends ConsumerStatefulWidget {
   const LiveNotices({super.key, required this.child});
 
@@ -34,8 +37,36 @@ class LiveNotices extends ConsumerStatefulWidget {
 }
 
 class _LiveNoticesState extends ConsumerState<LiveNotices> {
+  late final AppLifecycleListener _life;
+  bool _onScreen = true;
   String? _userId;
   Set<String> _known = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(
+      onShow: () {
+        _onScreen = true;
+        // Moves the week of reminders the phone holds along with the date.
+        ref.invalidate(reminderAlertsProvider);
+      },
+      onHide: () => _onScreen = false,
+    );
+    ref.read(alertsProvider).init(onOpen: _open).ignore();
+    ref
+      ..listenManual(noticesProvider, (_, now) => _look(now), fireImmediately: true)
+      ..listenManual(reminderAlertsProvider, (_, _) {}, fireImmediately: true);
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  /// The page on show, also when it was pushed on top of a tab.
+  String get _here => ref.read(routerProvider).state.uri.path;
 
   void _look(List<Notice> all) {
     final me = ref.read(sessionProvider)?.userId;
@@ -45,11 +76,19 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     _userId = me;
     _known = {for (final n in all) n.id};
     if (fresh.isEmpty) return;
-    final notice = fresh.first;
-    final here = ref.read(routerProvider).routerDelegate.currentConfiguration.uri.path;
-    if (here == notice.route) return;
+    if (_onScreen) {
+      _toast(fresh.first);
+    } else {
+      final private = ref.read(settingsProvider).privateAlerts;
+      for (final n in fresh) {
+        ref.read(alertsProvider).show(n, private: private).ignore();
+      }
+    }
+  }
+
+  void _toast(Notice notice) {
     final navigator = rootKey.currentState;
-    if (navigator?.overlay == null) return;
+    if (_here == notice.route || navigator?.overlay == null) return;
     Haptics.tap();
     final words = notice.kind == NoticeKind.chat && notice.body.isNotEmpty
         ? '${notice.title}: ${notice.body}'
@@ -60,18 +99,20 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
       on: navigator.overlay,
       icon: notice.kind.icon,
       action: notice.route.isEmpty ? null : 'View',
-      onAction: () {
-        ref.read(apiProvider).readNotices([notice.id]).ignore();
-        ref.read(routerProvider).push<void>(notice.route).ignore();
-      },
+      onAction: () => _open(notice.route),
       stay: const Duration(milliseconds: 4200),
     );
   }
 
-  @override
-  void initState() {
-    super.initState();
-    ref.listenManual(noticesProvider, (_, now) => _look(now), fireImmediately: true);
+  /// Goes where a toast or a notification points, and marks what it was about as read.
+  void _open(String route) {
+    if (!mounted || route.isEmpty || ref.read(sessionProvider) == null) return;
+    final about = [
+      for (final n in ref.read(noticesProvider))
+        if (!n.read && n.route == route) n.id,
+    ];
+    if (about.isNotEmpty) ref.read(apiProvider).readNotices(about).ignore();
+    if (_here != route) ref.read(routerProvider).push<void>(route).ignore();
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/app.dart';
 import 'package:pillion/app/router.dart';
 import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/services/alerts.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/core/state/store.dart';
@@ -21,14 +22,19 @@ export 'shots.dart';
 /// await tester.tap(find.text('Checkout'));
 /// ```
 final class TestApp {
-  TestApp(this.tester, this.backend, this.container);
+  TestApp(this.tester, this.backend, this.container, this.alerts);
 
   final WidgetTester tester;
   final LocalBackend backend;
   final ProviderContainer container;
 
+  /// What the phone's own notifications were asked to do.
+  final SilentAlerts alerts;
+
   GoRouter get router => container.read(routerProvider);
-  String get path => router.routerDelegate.currentConfiguration.uri.toString();
+
+  /// The page on show, also when it was pushed on top of a tab.
+  String get path => '${router.state.uri}';
 
   /// Everything in the shop, including what the signed-in person cannot see.
   Db get all => backend.engine.db;
@@ -79,9 +85,8 @@ Future<TestApp> startApp(
   DateTime? now,
   void Function(Db db)? prepare,
 }) async {
-  await loadFonts();
   usePhone(tester, size: size, scale: scale, text: text);
-  final started = now ?? DateTime.now();
+  final started = now ?? DateTime(2026, 6, 18, 11, 20); // A Thursday, late in the morning.
   // Moves with the test's pretend time, so countdowns and pauses behave.
   final watch = tester.binding.clock.stopwatch()..start();
   DateTime clock() => started.add(watch.elapsed);
@@ -89,11 +94,13 @@ Future<TestApp> startApp(
   prepare?.call(world.db);
   final backend = LocalBackend.inMemory(world.db, world.vault, clock: clock);
   if (role != null) await backend.signIn(demoLogins[role]!, demoPassword);
+  final alerts = SilentAlerts();
   final container = ProviderContainer(
     overrides: [
       storeProvider.overrideWithValue(MemoryStore()),
       firstBackendProvider.overrideWithValue(backend),
       clockProvider.overrideWithValue(clock),
+      alertsProvider.overrideWithValue(alerts),
     ],
   );
   container
@@ -107,15 +114,15 @@ Future<TestApp> startApp(
           streetMap: false,
         ),
       );
-  addTearDown(() async {
-    await tester.pumpWidget(const SizedBox());
+  // The test's pretend time has stopped by then, so nothing here may be awaited.
+  addTearDown(() {
     container.dispose();
-    await backend.dispose();
+    backend.dispose().ignore();
   });
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const PillionApp()),
   );
-  final app = TestApp(tester, backend, container);
+  final app = TestApp(tester, backend, container, alerts);
   if (path != null) app.router.go(path);
   await app.settle();
   return app;
