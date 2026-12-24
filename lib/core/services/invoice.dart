@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pillion_core/pillion_core.dart';
 import 'package:printing/printing.dart';
 
+import '../brand.dart';
 import '../format.dart';
 import '../theme/palette.dart';
 import 'upi_qr.dart';
@@ -228,7 +229,7 @@ final class _Invoice {
       theme: _theme,
       title: '$_name ${order.number}',
       author: shop.name,
-      creator: 'Pillion',
+      creator: appName,
     );
     return doc..addPage(
       pw.MultiPage(

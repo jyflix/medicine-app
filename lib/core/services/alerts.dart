@@ -11,6 +11,7 @@ import 'package:pillion_core/pillion_core.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../art/spot_art.dart';
+import '../brand.dart';
 import '../state/reads.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
@@ -722,7 +723,7 @@ class _QuestionState extends State<_Question> {
         SpotKind.waiting,
         'Right on the minute?',
         'To save battery, your phone may hold a reminder back for a while. '
-            'Allow alarms for Pillion and it comes on time.',
+            'Allow alarms for $appName and it comes on time.',
         'Allow alarms',
         _allowExact,
         'A little late is fine',
@@ -730,7 +731,7 @@ class _QuestionState extends State<_Question> {
       _Step.settings => (
         topic.art,
         'Notifications are switched off',
-        'Your phone no longer asks about them. Switch them on for Pillion in its settings.',
+        'Your phone no longer asks about them. Switch them on for $appName in its settings.',
         'Open settings',
         widget.alerts.openSettings,
         'Not now',

@@ -288,7 +288,7 @@ final class RemoteBackend implements Backend {
     _link.value = Link.online;
     if (wasIn) _changes.add(Col.values.toSet());
     _behind.keys.forEach(_finish);
-    stay.fault ??= why;
+    stay.fault = why;
     _finish(stay.settled);
     return _wipe();
   }
@@ -311,19 +311,12 @@ final class RemoteBackend implements Backend {
   /// The account turns out to be blocked. The person stays, and so does what [seenBy] still shows
   /// them: that it is so, and the medicine reminders, which have to go on ringing. The rest goes.
   ///
-  /// A refused command may be old news by now, and so may this. Only a new live link tells, so
-  /// whoever calls this opens one.
+  /// The refusal that tells of it may be old news by now. A new live link will say how things
+  /// are, so this ends the one there is.
   void _shut(_Stay stay) {
     final me = db.find(Col.users, stay.session.userId);
-    if (me?.status == UserStatus.blocked) return;
+    if (me == null || me.status == UserStatus.blocked) return;
     _hangUp();
-    if (me == null) {
-      stay.fault = const AppFault(
-        'blocked',
-        'This account is blocked. Please contact the pharmacy.',
-      );
-      return _finish(stay.settled);
-    }
     final blocked = me.copyWith(status: UserStatus.blocked);
     db.put(Col.users, blocked);
     final rest = Delta(
@@ -455,16 +448,8 @@ final class RemoteBackend implements Backend {
     _line = null;
     if (!line.madeSense) stay.copy.place = null;
     if (code == 4401) return unawaited(_leave(const AppFault.signedOut()));
-    // Not every server lets blocked people stay on the line. They look again now and then.
-    final isTurnedAway = code == 4403;
-    if (isTurnedAway) _shut(stay);
     if (line.upFor >= _timing.steady) _downSince = null;
-    _link.value = isTurnedAway
-        ? Link
-              .online // The server did answer.
-        : line.isUp
-        ? Link.connecting
-        : Link.offline;
+    _link.value = line.isUp ? Link.connecting : Link.offline;
     _retry = Timer(_nextPause(), _connect);
     // Whoever is signing in should not have to watch this fail for a whole minute.
     if (_clock().difference(_downSince!) >= _timing.reply) _finish(stay.settled);

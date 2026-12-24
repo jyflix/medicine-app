@@ -12,6 +12,7 @@ import 'package:pillion_core/pillion_core.dart' show AppFault;
 
 import '../art/prescription_art.dart';
 import '../backend/backend.dart';
+import '../brand.dart';
 import '../state/reads.dart';
 import '../theme/app_theme.dart';
 import '../widgets/capsule.dart';
@@ -259,11 +260,11 @@ class _PhotoSheetState extends State<_PhotoSheet> {
       _trouble = switch (error) {
         AppFault(:final message) => (words: message, settings: false),
         PlatformException(:final code) when code.startsWith('camera_access') => (
-          words: 'Pillion may not use the camera. You can allow it in your phone’s settings.',
+          words: '$appName may not use the camera. You can allow it in your phone’s settings.',
           settings: true,
         ),
         PlatformException(:final code) when code.startsWith('photo_access') => (
-          words: 'Pillion may not see your photos. You can allow it in your phone’s settings.',
+          words: '$appName may not see your photos. You can allow it in your phone’s settings.',
           settings: true,
         ),
         PlatformException(code: 'no_available_camera') => (

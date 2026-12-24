@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart'
     show ShareParams, SharePlus, ShareResult, ShareResultStatus, XFile;
 
+import '../brand.dart';
 import '../format.dart';
 import '../widgets/toast.dart';
 
@@ -96,7 +97,7 @@ abstract final class Share {
 String inviteText({required String code, required ShopSettings shop}) {
   final reward = shop.referralReward;
   return [
-    'I get my medicines delivered by ${shop.name} with the Pillion app.',
+    'I get my medicines delivered by ${shop.name} with the $appName app.',
     if (reward.isPositive)
       'Sign up with my code $code and we both get $reward after your first delivery.'
     else
