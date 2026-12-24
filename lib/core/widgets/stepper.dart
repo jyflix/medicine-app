@@ -20,9 +20,10 @@ import 'numbers.dart';
 /// ```dart
 /// QuantityStepper(
 ///   value: qty,
-///   max: product.buyLimit,
+///   max: cart.mostOf(product),
 ///   name: product.name,
 ///   onChanged: (qty) => cart.setQty(product, qty),
+///   onFull: () => showToast(context, cart.whyNoMore(product)),
 /// )
 /// ```
 class QuantityStepper extends StatefulWidget {
@@ -35,6 +36,7 @@ class QuantityStepper extends StatefulWidget {
     this.small = false,
     this.enabled = true,
     this.name,
+    this.onFull,
   });
 
   final int value;
@@ -42,6 +44,9 @@ class QuantityStepper extends StatefulWidget {
 
   /// At this number the plus goes quiet, and tapping it shakes the control.
   final int max;
+
+  /// Somebody wants more than [max]. The place to say why, such as "Only 3 left".
+  final VoidCallback? onFull;
   final String addLabel;
 
   /// For product tiles. Smaller to look at but just as easy to hit.
@@ -125,6 +130,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     if (way > 0 && _isFull) {
       Haptics.snap();
       if (!Motion.reduced(context)) _shake.forward(from: 0);
+      widget.onFull?.call();
       return false;
     }
     _isOpen ? Haptics.tick() : Haptics.tap();
@@ -154,7 +160,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
   Widget build(BuildContext context) {
     final pal = context.pal;
     final small = widget.small;
-    final on = widget.enabled && widget.max > 0;
+    final on = widget.enabled && (widget.max > 0 || widget.onFull != null);
     final box = QuantityStepper.sizeOf(small: small);
     final height = small ? 40.0 : 48.0;
     final name = widget.name;

@@ -225,6 +225,25 @@ void main() {
       expect(felt, [_snap]);
     });
 
+    testWidgets('says why when there is no room for even one', (tester) async {
+      final seen = <int>[];
+      var asked = 0;
+      Widget full({VoidCallback? onFull}) =>
+          host(QuantityStepper(value: 0, max: 0, onChanged: seen.add, onFull: onFull));
+      await tester.pumpWidget(full(onFull: () => asked++));
+      await tester.tap(find.byType(QuantityStepper));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(seen, isEmpty);
+
+      // Without anything to say it is simply off.
+      await tester.pumpWidget(full());
+      await tester.tap(find.byType(QuantityStepper), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(seen, isEmpty);
+    });
+
     testWidgets('has names for screen readers and follows them', (tester) async {
       final semantics = tester.ensureSemantics();
       final seen = <int>[];

@@ -88,7 +88,7 @@ void main() {
     final [one, two, ...] = twins;
     expect(cart().setQty(one, 99), one.maxPerOrder);
     expect(cart().whyNoMore(one), 'You can order up to ${one.maxPerOrder} of ${one.name}.');
-    expect(cart().add(two), 0);
+    expect((cart().mostOf(two), cart().add(two)), (0, 0));
     expect(
       cart().whyNoMore(two),
       'You can order up to ${one.maxPerOrder} of ${one.name}, whoever makes it.',

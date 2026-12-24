@@ -122,7 +122,7 @@ final class CartNotifier extends Notifier<Cart> {
   /// Sets how many units are in the basket, within stock and the per-order limit.
   /// Returns what was actually set. When that is less, [whyNoMore] has the words for it.
   int setQty(Product product, int qty) {
-    final allowed = qty.clamp(0, max(0, min(product.stock, product.roomBeside(_items)))).toInt();
+    final allowed = qty.clamp(0, mostOf(product)).toInt();
     final items = {...state.items};
     allowed == 0 ? items.remove(product.id) : items[product.id] = allowed;
     change((c) => c.copyWith(items: items));
@@ -131,7 +131,10 @@ final class CartNotifier extends Notifier<Cart> {
 
   int add(Product product, [int qty = 1]) => setQty(product, qtyOf(product.id) + qty);
 
-  /// What to tell somebody who wants more of [product] than fits in the basket.
+  /// How many of [product] the basket could hold as it is now.
+  int mostOf(Product product) => max(0, min(product.stock, product.roomBeside(_items)));
+
+  /// What to tell somebody who wants more of [product] than [mostOf].
   String whyNoMore(Product product) => product.stock <= 0
       ? '${product.name} is out of stock.'
       : product.stock < product.roomBeside(_items)
