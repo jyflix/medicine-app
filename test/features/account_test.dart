@@ -9,6 +9,7 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/account/widgets/balance_capsule.dart';
+import 'package:pillion/features/account/widgets/living_list.dart';
 import 'package:pillion/features/account/widgets/order_sheet.dart';
 import 'package:pillion/features/account/widgets/purse.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -986,5 +987,38 @@ void main() {
       expect(app.path, Paths.notices);
       expect(app.all.get(Col.notices, 'ntc_far').read, isTrue);
     });
+  });
+
+  group('a list that changes', () {
+    for (final (what, corner, rises) in [
+      ('lifts cards', Corner.large, true),
+      ('leaves rows on one panel flat', null, false),
+    ]) {
+      testWidgets('$what on the way to another place', (tester) async {
+        Widget list(List<String> items) => MaterialApp(
+          theme: buildTheme(Role.customer, Brightness.light),
+          home: Align(
+            alignment: Alignment.topCenter,
+            child: LivingList(
+              items: items,
+              idOf: (name) => name,
+              corner: corner,
+              builder: (_, name) => SizedBox(height: 60, child: Text(name)),
+            ),
+          ),
+        );
+        final all = find.byType(LivingList<String>);
+        final flat = isNot(paints..rrect());
+        await tester.pumpWidget(list(['Home', 'Work']));
+        expect(all, flat);
+        await tester.pumpWidget(list(['Work', 'Home']));
+        await tester.pump();
+        await tester.pump(Motion.slow ~/ 2);
+        expect(all, rises ? (paints..rrect()) : flat);
+        await tester.pumpAndSettle();
+        expect(all, flat);
+        expect(tester.getTopLeft(find.text('Work')).dy, 0);
+      });
+    }
   });
 }

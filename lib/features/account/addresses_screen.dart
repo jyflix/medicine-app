@@ -40,6 +40,7 @@ class AddressesScreen extends ConsumerWidget {
           LivingList(
             items: all,
             idOf: (a) => a.id,
+            corner: Corner.large,
             builder: (context, address) => _AddressCard(address: address, shop: shop),
           ),
       ],

@@ -13,12 +13,17 @@ class LivingList<T> extends StatefulWidget {
     required this.idOf,
     required this.builder,
     this.gap = Gap.m,
+    this.corner,
   });
 
   final List<T> items;
   final String Function(T item) idOf;
   final Widget Function(BuildContext context, T item) builder;
   final double gap;
+
+  /// The corners of the cards, which then rise while they change places. Leave it out for
+  /// rows that lie on one panel: they have no edges of their own.
+  final BorderRadius? corner;
 
   @override
   State<LivingList<T>> createState() => _LivingListState<T>();
@@ -76,6 +81,7 @@ class _LivingListState<T> extends State<LivingList<T>> {
           key: ValueKey(card.id),
           shuffles: _shuffles,
           gap: widget.gap,
+          corner: widget.corner,
           child: _Fold(
             open: !card.leaving,
             fresh: !_first.contains(card.id),
@@ -176,12 +182,19 @@ class _FoldState extends State<_Fold> with SingleTickerProviderStateMixin {
 
 /// Travels from its old place in a [Column] to its new one when the order changes.
 class _Glide extends StatefulWidget {
-  const _Glide({super.key, required this.shuffles, required this.gap, required this.child});
+  const _Glide({
+    super.key,
+    required this.shuffles,
+    required this.gap,
+    required this.corner,
+    required this.child,
+  });
 
   final int shuffles;
 
   /// Empty space at the foot of [child], which is not part of the card.
   final double gap;
+  final BorderRadius? corner;
   final Widget child;
 
   @override
@@ -204,6 +217,7 @@ class _GlideState extends State<_Glide> with SingleTickerProviderStateMixin {
     way: _t,
     shuffles: widget.shuffles,
     gap: widget.gap,
+    corner: widget.corner,
     edge: context.pal.line,
     shadow: context.pal.shadow,
     still: Motion.reduced(context),
@@ -219,6 +233,7 @@ class _GlideBox extends SingleChildRenderObjectWidget {
     required this.way,
     required this.shuffles,
     required this.gap,
+    required this.corner,
     required this.edge,
     required this.shadow,
     required this.still,
@@ -229,6 +244,7 @@ class _GlideBox extends SingleChildRenderObjectWidget {
   final Animation<double> way;
   final int shuffles;
   final double gap;
+  final BorderRadius? corner;
   final Color edge;
   final Color shadow;
   final bool still;
@@ -238,12 +254,14 @@ class _GlideBox extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) =>
       _RenderGlide(way, shuffles, still, onMoved)
         ..gap = gap
+        ..corner = corner
         ..edge = edge
         ..shadow = shadow;
 
   @override
   void updateRenderObject(BuildContext context, _RenderGlide box) => box
     ..gap = gap
+    ..corner = corner
     ..edge = edge
     ..shadow = shadow
     ..still = still
@@ -260,6 +278,7 @@ class _RenderGlide extends RenderProxyBox {
 
   // Only looked at on the way, when every frame is painted anew.
   double gap = 0;
+  BorderRadius? corner;
   Color edge = Colors.transparent;
   Color shadow = Colors.transparent;
 
@@ -314,13 +333,15 @@ class _RenderGlide extends RenderProxyBox {
     _lookWhereWeAre();
     final shift = _shift;
     final height = (shift.distance / 40).clamp(0.0, 1.0);
-    if (height > 0) _lift(context.canvas, offset + shift, height);
+    if (corner case final corner? when height > 0) {
+      _lift(context.canvas, offset + shift, corner, height);
+    }
     super.paint(context, offset + shift);
   }
 
   /// White cards that cross white cards would lose their edges, so they rise on the way.
-  void _lift(Canvas canvas, Offset at, double height) {
-    final card = Corner.large.toRRect(at & Size(size.width, size.height - gap));
+  void _lift(Canvas canvas, Offset at, BorderRadius corner, double height) {
+    final card = corner.toRRect(at & Size(size.width, size.height - gap));
     final soft = BoxShadow(
       color: shadow.withValues(alpha: shadow.a * height),
       blurRadius: 18,

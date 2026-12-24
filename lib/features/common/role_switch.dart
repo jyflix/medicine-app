@@ -85,7 +85,12 @@ class _RoleButton extends ConsumerWidget {
   final Role role;
   final bool active;
 
-  static String _short(Role role) => role == Role.rider ? 'Rider' : role.label;
+  /// One word that fits five times next to each other.
+  static String _short(Role role) => switch (role) {
+    Role.shopkeeper => 'Shop',
+    Role.rider => 'Rider',
+    _ => role.label,
+  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

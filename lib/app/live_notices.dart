@@ -7,6 +7,7 @@ import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/widgets/toast.dart';
+import 'open_path.dart';
 import 'router.dart';
 
 /// How each kind of notice looks, here and in the notifications list.
@@ -112,7 +113,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
         if (!n.read && n.route == route) n.id,
     ];
     if (about.isNotEmpty) ref.read(apiProvider).readNotices(about).ignore();
-    if (_here != route) ref.read(routerProvider).push<void>(route).ignore();
+    if (_here != route) ref.read(routerProvider).openPath(route);
   }
 
   @override

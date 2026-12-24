@@ -84,7 +84,7 @@ class OrderTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$what, ${agoLabel(order.createdAt, now).toLowerCase()}',
+                      '$what, ${midSentence(agoLabel(order.createdAt, now))}',
                       style: context.text.bodySmall,
                     ),
                     const SizedBox(height: 10),

@@ -100,9 +100,9 @@ void main() {
     testWidgets('are read as a whole, the new one at once', (tester) async {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(host(const RollingNumber(value: 1249, suffix: ' points')));
-      expect(find.semantics.byLabel('1249 points'), findsOne);
+      expect(find.semantics.byLabel('1,249 points'), findsOne);
       await tester.pumpWidget(host(const RollingNumber(value: 1250, suffix: ' points')));
-      expect(find.semantics.byLabel('1250 points'), findsOne);
+      expect(find.semantics.byLabel('1,250 points'), findsOne);
       await tester.pumpWidget(host(const RollingMoney(value: Money(12845050))));
       expect(find.semantics.byLabel('₹1,28,450.50'), findsOne);
       await tester.pumpWidget(host(const RollingMoney(value: Money(1240000), compact: true)));

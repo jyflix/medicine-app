@@ -42,6 +42,7 @@ class FamilyScreen extends ConsumerWidget {
         LivingList(
           items: people,
           idOf: (p) => p.id,
+          corner: Corner.large,
           builder: (context, person) => _PersonCard(person),
         ),
         if (me != null && !people.any((p) => p.isSelf)) _AddYourself(me),

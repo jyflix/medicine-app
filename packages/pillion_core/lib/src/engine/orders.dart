@@ -1090,7 +1090,7 @@ extension Orders on Engine {
     if (amount < const Money(100) || amount > const Money(1000000)) {
       Engine._refuse('bad-input', 'Choose an amount up to ${const Money(1000000)}.');
     }
-    _enter(me.id, LedgerKind.wallet, amount.minor, 'Test top-up');
+    _enter(me.id, LedgerKind.wallet, amount.minor, 'Demo money');
     return null;
   }
 

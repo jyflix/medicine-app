@@ -72,6 +72,12 @@ String agoLabel(DateTime t, DateTime now) {
   return dayTimeLabel(t, now);
 }
 
+/// What one of the functions above says, for the middle of a sentence: "just now" and
+/// "yesterday, 4 pm". Names keep their capital: "Monday, 4 pm", "14 Jun".
+String midSentence(String time) => time.startsWith(RegExp('Just|Today|Tomorrow|Yesterday|As soon'))
+    ? time[0].toLowerCase() + time.substring(1)
+    : time;
+
 /// "12 min", "1 h 5 min", "3 days".
 String spanLabel(Duration span) {
   if (span.inMinutes < 1) return 'less than a minute';
@@ -93,8 +99,9 @@ String distanceLabel(double km) => km < 1
     ? '${((km * 1000 / 50).round() * 50).clamp(50, 950)} m'
     : '${km.toStringAsFixed(km < 10 ? 1 : 0)} km';
 
-/// "1 item", "3 items".
-String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
+/// "1 item", "3 items", "1,250 items".
+String count(int n, String one, [String? many]) =>
+    '${Money.group(n)} ${n == 1 ? one : many ?? '${one}s'}';
 
 /// "A", "A and B", "A, B and C".
 String joinWords(List<String> words) => words.length < 2

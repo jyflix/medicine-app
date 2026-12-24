@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../app/live_notices.dart';
+import '../../app/open_path.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -233,22 +234,13 @@ class _NoticeRow extends ConsumerWidget {
       notice.route.isNotEmpty &&
       role != null &&
       Paths.allowed(role, notice.route) &&
-      !_match(context).isError;
-
-  RouteMatchList _match(BuildContext context) =>
-      GoRouter.of(context).configuration.findMatch(Uri.parse(notice.route));
+      !GoRouter.of(context).configuration.findMatch(Uri.parse(notice.route)).isError;
 
   void _open(BuildContext context, WidgetRef ref, {required bool leads}) {
     if (!notice.read) {
       attempt(context, () => ref.read(apiProvider).readNotices([notice.id])).ignore();
     }
-    if (!leads) return;
-    // The tabs are at the bottom of everything. Another set of them on top would be a maze.
-    if (_match(context).matches.last is ShellRouteMatch) {
-      context.go(notice.route);
-    } else {
-      context.push<void>(notice.route).ignore();
-    }
+    if (leads) GoRouter.of(context).openPath(notice.route);
   }
 }
 

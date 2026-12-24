@@ -34,7 +34,7 @@ class RollingNumber extends StatelessWidget {
     final blank = value == 0 && minDigits == 0;
     return _Odometer(
       lead: blank ? '' : '${value < 0 ? '-' : ''}$prefix',
-      figures: blank ? '' : '${value.abs()}'.padLeft(minDigits, '0'),
+      figures: blank ? '' : Money.group(value.abs()).padLeft(minDigits, '0'),
       tail: blank ? '' : suffix,
       size: value.abs(),
       style: style,

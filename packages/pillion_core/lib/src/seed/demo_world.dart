@@ -498,10 +498,10 @@ final class _Builder {
   }
 
   void _wallets() {
-    _enter(demoCustomerId, LedgerKind.wallet, 50000, 'Test top-up', _ago(43, 9, 40));
-    _enter(demoCustomerId, LedgerKind.wallet, 30000, 'Test top-up', _ago(12, 21, 5));
+    _enter(demoCustomerId, LedgerKind.wallet, 50000, 'Demo money', _ago(43, 9, 40));
+    _enter(demoCustomerId, LedgerKind.wallet, 30000, 'Demo money', _ago(12, 21, 5));
     final lately = now.subtract(const Duration(minutes: 196));
-    _enter('usr_sunita', LedgerKind.wallet, 20000, 'Test top-up', lately);
+    _enter('usr_sunita', LedgerKind.wallet, 20000, 'Demo money', lately);
   }
 
   /// Every past order in the sequence it was placed, so the numbers run in order.

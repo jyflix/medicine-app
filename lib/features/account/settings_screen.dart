@@ -164,7 +164,8 @@ Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     title: 'Delete your account?',
     body: [
       'Your addresses, family, prescriptions, reminders and messages are erased for good. The '
-          'pharmacy has to keep past bills, but without your name and number.',
+          'pharmacy has to keep past bills, but without your name and number. For medicines on '
+          'prescription it also has to keep the names of the patient and the doctor.',
       if (lost.isNotEmpty) 'You also give up $lost.',
     ].join(' '),
     hint: 'Your password',

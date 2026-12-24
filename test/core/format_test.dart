@@ -37,6 +37,15 @@ void main() {
     expect(agoLabel(DateTime(2026, 12, 24, 1), now), 'Today, 1 am');
   });
 
+  test('in the middle of a sentence', () {
+    expect(midSentence('Just now'), 'just now');
+    expect(midSentence('Yesterday, 8 pm'), 'yesterday, 8 pm');
+    expect(midSentence('As soon as possible'), 'as soon as possible');
+    expect(midSentence('Monday, 4 pm'), 'Monday, 4 pm');
+    expect(midSentence('14 Jun'), '14 Jun');
+    expect(midSentence('5 min ago'), '5 min ago');
+  });
+
   test('spans, distances and slots', () {
     expect(spanLabel(const Duration(minutes: 65)), '1 h 5 min');
     expect(spanLabel(const Duration(hours: 2)), '2 h');
@@ -63,6 +72,7 @@ void main() {
     expect(count(1, 'item'), '1 item');
     expect(count(0, 'item'), '0 items');
     expect(count(2, 'strip of tablets', 'strips of tablets'), '2 strips of tablets');
+    expect(count(12845, 'point'), '12,845 points');
     expect(joinWords(['A']), 'A');
     expect(joinWords(['A', 'B', 'C']), 'A, B and C');
     expect(phoneLabel('9876543210'), '98765 43210');

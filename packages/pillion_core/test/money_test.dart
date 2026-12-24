@@ -53,6 +53,8 @@ void main() {
       expect('${Money.of(1000)}', '₹1,000');
       expect('${Money.of(128450.5)}', '₹1,28,450.50');
       expect('${Money.of(123456789)}', '₹12,34,56,789');
+      expect(Money.group(12845), '12,845');
+      expect(Money.group(-128450), '-1,28,450');
       Money.symbol = r'$';
       expect('${Money.of(123456789)}', r'$123,456,789');
     });

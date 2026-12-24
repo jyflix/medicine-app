@@ -42,7 +42,7 @@ final class Money implements Comparable<Money> {
   String format({bool? decimals, bool plus = false}) {
     final abs = minor.abs();
     final showMinor = decimals ?? abs % 100 != 0;
-    final whole = _group('${showMinor ? abs ~/ 100 : (abs / 100).round()}');
+    final whole = group(showMinor ? abs ~/ 100 : (abs / 100).round());
     final tail = showMinor ? '.${(abs % 100).toString().padLeft(2, '0')}' : '';
     // 40 paise shown without decimals is ₹0, not -₹0.
     final nothing = !showMinor && whole == '0';
@@ -68,7 +68,10 @@ final class Money implements Comparable<Money> {
     return format(decimals: false);
   }
 
-  static String _group(String digits) {
+  /// "1,28,450" or "128,450", for numbers next to amounts.
+  static String group(int n) {
+    if (n < 0) return '-${group(-n)}';
+    final digits = '$n';
     if (digits.length <= 3) return digits;
     final last3 = digits.substring(digits.length - 3);
     var head = digits.substring(0, digits.length - 3);
