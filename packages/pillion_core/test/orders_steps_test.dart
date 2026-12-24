@@ -503,7 +503,7 @@ void main() {
     test('have to be online', () async {
       final [o] = await jobs(1);
       await ride1.setOnline(false);
-      await w.refuses('offline', () => ride1.takeJob(o.id));
+      await w.refuses('off-duty', () => ride1.takeJob(o.id));
     });
 
     test('carry three at a time', () async {

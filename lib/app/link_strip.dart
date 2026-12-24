@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,16 +11,50 @@ import '../core/widgets/motion.dart';
 
 /// A slim strip above the app while a server cannot be reached. What was last synced
 /// stays on screen underneath, so nobody loses their place.
-class LinkStrip extends ConsumerWidget {
+class LinkStrip extends ConsumerStatefulWidget {
   const LinkStrip({super.key, required this.child});
+
+  /// Every start and every return to the app takes a moment to connect. Only a link that
+  /// stays away longer than this is worth a word.
+  static const patience = Duration(milliseconds: 1200);
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LinkStrip> createState() => _LinkStripState();
+}
+
+class _LinkStripState extends ConsumerState<LinkStrip> {
+  Timer? _wait;
+  var _late = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(linkProvider, (_, link) => _watch(link), fireImmediately: true);
+  }
+
+  void _watch(Link link) {
+    if (link == Link.online) {
+      _wait?.cancel();
+      _wait = null;
+      if (_late) setState(() => _late = false);
+    } else {
+      _wait ??= Timer(LinkStrip.patience, () => setState(() => _late = true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final link = ref.watch(linkProvider);
     final signedIn = ref.watch(sessionProvider.select((s) => s != null));
-    final show = signedIn && link != Link.online;
+    final show = signedIn && _late;
     final pal = context.pal;
     final top = MediaQuery.paddingOf(context).top;
     return ColoredBox(
@@ -54,7 +90,7 @@ class LinkStrip extends ConsumerWidget {
                   ),
           ),
           Expanded(
-            child: MediaQuery.removePadding(context: context, removeTop: show, child: child),
+            child: MediaQuery.removePadding(context: context, removeTop: show, child: widget.child),
           ),
         ],
       ),

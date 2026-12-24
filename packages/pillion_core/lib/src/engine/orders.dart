@@ -700,7 +700,7 @@ extension Orders on Engine {
     final o = _order(args);
     // A second tap, or a retry after a lost reply, is not a second rider.
     if (o.rider?.id == me.id && o.status.isOpen) return null;
-    if (!(me.rider?.online ?? false)) Engine._refuse('offline', 'Go online to take jobs.');
+    if (!(me.rider?.online ?? false)) Engine._refuse('off-duty', 'Go online to take jobs.');
     if (!o.isOpenJob) {
       Engine._refuse(
         'gone',
