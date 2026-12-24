@@ -23,14 +23,14 @@ extension Accounts on Engine {
 
   /// Checks a phone number or email with a password. The reply never says which was wrong.
   AppUser signIn(String login, String password) {
-    final user = _findByLogin(login);
+    final user = findByLogin(login);
     final right = _passwords.matches(password, vault[user?.id] ?? _passwords.decoy);
     if (user == null || !right) {
       final typed = login.contains('@') ? 'email address' : 'phone number';
       throw AppFault('bad-login', 'That $typed or password is not right.');
     }
     if (user.status == UserStatus.blocked) {
-      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+      throw const AppFault.blocked();
     }
     return user;
   }
@@ -105,7 +105,8 @@ extension Accounts on Engine {
     return _put(Col.users, user);
   }
 
-  AppUser? _findByLogin(String login) {
+  /// Whose phone number or email [login] is.
+  AppUser? findByLogin(String login) {
     final typed = login.trim().toLowerCase();
     if (typed.isEmpty) return null;
     if (typed.contains('@')) {

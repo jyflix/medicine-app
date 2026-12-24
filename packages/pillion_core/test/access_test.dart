@@ -706,6 +706,20 @@ void main() {
     },
   );
 
+  test('money of long ago does not count twice when its entry changes', () async {
+    final name = w.user('cust').name;
+    await w.as('help').creditWallet('cust', Money.of(40), 'Sorry, $name');
+    w.time = w.time.add(const Duration(days: Engine.daysOnPhones + 1));
+    final phone = device('boss');
+    expect(phone.all(Col.ledger).single.title, 'Carried forward');
+
+    // Deleting the account takes the name out of that entry.
+    w.engine.changes.listen((t) => phone.apply(_wire(w.engine.delta(actor('boss'), t))));
+    await w.as('cust').deleteAccount('secret1');
+    expect(w.db.all(Col.ledger).first.title, isNot(contains(name)));
+    expect(balanceOf(phone, 'cust', LedgerKind.wallet), balanceOf(w.db, 'cust', LedgerKind.wallet));
+  });
+
   test('finished orders go to staff without the road', () async {
     final o = await w.orderAt(OrderStatus.arrived);
     expect(device('shop1').get(Col.orders, o.id).path, isNotEmpty);

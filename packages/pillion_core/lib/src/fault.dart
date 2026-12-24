@@ -5,6 +5,8 @@ final class AppFault implements Exception {
   const AppFault.denied([this.message = 'You do not have access to do that.']) : code = 'denied';
   const AppFault.notFound([this.message = 'That is no longer available.']) : code = 'not-found';
   const AppFault.signedOut([this.message = 'Please sign in again.']) : code = 'signed-out';
+  const AppFault.blocked([this.message = 'This account is blocked. Please contact the pharmacy.'])
+    : code = 'blocked';
   const AppFault.offline([this.message = 'No connection. Check your internet and try again.'])
     : code = 'offline';
 

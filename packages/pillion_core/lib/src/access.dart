@@ -255,6 +255,15 @@ Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTim
     if (!active || touched.containsKey(Col.audit)) return snapshotFor(who, db, from: from);
   }
   final view = _eyesOf(who, db);
+  // Their device has money of long ago only as a sum. Next to that, an entry that is sent on
+  // its own would count twice.
+  final first = FirstLoad(who.role, from);
+  bool isInSum(LedgerEntry e) => view(Col.ledger, e) != null && !first.takes(e);
+  final entries = [
+    for (final id in touched[Col.ledger] ?? const <String>{}) db.find(Col.ledger, id),
+  ];
+  if (entries.nonNulls.any(isInSum)) return snapshotFor(who, db, from: from);
+
   final puts = <Col<Entity>, List<Json>>{};
   final removes = <Col<Entity>, List<String>>{};
   touched.forEach((col, ids) {

@@ -175,7 +175,7 @@ final class Api {
   SignedIn _unblocked(Request request) {
     final me = _me(request);
     if (_shop.userOf(me).status == UserStatus.blocked) {
-      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+      throw const AppFault.blocked();
     }
     return me;
   }

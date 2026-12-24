@@ -62,12 +62,12 @@ final class PillionServer {
     final http = await HttpServer.bind(config.host, config.port);
     final journal = Journal(folder, warn: say, longest: longestJournal);
     try {
-      final saved = await journal.open();
+      final saved = await journal.open(Books.read);
       if (saved == null && Directory('${folder.path}/photos').existsSync()) {
         throw StartProblem.damaged('${folder.path} has photos, but the shop itself is missing.');
       }
       final books = saved != null
-          ? Books.read(saved.tables)
+          ? Books.of(saved.tables)
           : firstBooks ??
                 (config.isDemo
                     ? await demoShop(now(), hashing)

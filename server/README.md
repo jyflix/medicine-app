@@ -203,7 +203,7 @@ sudo install pillion-server /opt/pillion/pillion-server
 sudo systemctl restart pillion
 ```
 
-The phones lose the connection for a few seconds and find back by themselves.
+The phones lose the connection until the server is open again, and find back by themselves.
 
 ### When the server refuses to start
 
@@ -265,17 +265,25 @@ again, run `docker rm -f pillion`, and then the same `docker run` as before.
 
 The server is one process on one machine. It keeps the whole shop in memory and never throws an
 old order away, so what counts is how much has happened. Measured on a machine with four
-processors:
+processors, which had other work to do as well:
 
-| | 450 orders | 18,000 orders, 2,000 customers |
-|---|---|---|
-| Memory | about 50 MB | up to 410 MB |
-| Time to start | 0.1 seconds | 3 seconds |
-| What a staff phone loads each time it connects | 0.1 MB | 4 MB, which is 39 MB once it is unpacked |
+| | 450 orders | A year with 50 orders a day, 2,000 customers | Five years, 6,000 customers |
+|---|---|---|---|
+| Memory | 75 MB | 260 MB | 700 MB |
+| Time to start | 0.1 seconds | 3 seconds | 15 seconds |
+| What a staff phone loads when it signs in | 0.1 MB | 1.3 MB | 1.4 MB |
+| Longest wait for others meanwhile | 0.1 seconds | 0.4 seconds | 0.5 seconds |
+| Disk space with 14 backups, without the photos | up to 0.5 GB | up to 2 GB | up to 8 GB |
+
+The disk space is worked out from the size of the files.
+
+The phones of staff and riders keep only the last 100 days of finished work, and the server looks
+older orders up when somebody wants to see them. A phone that was away for a while only gets what
+changed. After the server was started again, each phone loads everything once more.
 
 While the machine is down, phones show what they had last and cannot order. There is no second
 machine that takes over, so choose one that you can rely on, and keep your backups elsewhere.
 
 ## For developers
 
-`dart test` runs the tests in half a minute. They only talk to servers on the same machine.
+`dart test` runs the tests in less than a minute. They only talk to servers on the same machine.

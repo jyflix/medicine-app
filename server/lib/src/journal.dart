@@ -13,6 +13,9 @@ import 'disk.dart';
 /// the server keeps, such as `sessions`.
 typedef Tables = Map<String, Map<String, Object?>>;
 
+/// Turns what was saved as the row [id] of [table] back into what it was.
+typedef Reader = Object Function(String table, String id, Object row);
+
 /// What one change did to the tables.
 final class Patch {
   const Patch(this.seq, {required this.puts, required this.removes, this.soft = false});
@@ -67,7 +70,10 @@ final class Journal {
 
   /// Takes the folder for this program and reads what is in it: all tables and the number of
   /// the last change, or null when nothing was saved yet.
-  Future<({Tables tables, int seq})?> open() async {
+  ///
+  /// Each row goes through [read] as soon as it is there. To have the whole shop in memory as it
+  /// was saved, and only then turn it into records, would take three times the room.
+  Future<({Tables tables, int seq})?> open(Reader read) async {
     await folder.create(recursive: true);
     _lock = await File('${folder.path}/lock').open(mode: FileMode.append);
     try {
@@ -85,9 +91,9 @@ final class Journal {
     }
     _number = max(snapshots.last, journals.lastOrNull ?? 0);
     final tables = <String, Map<String, Object?>>{};
-    var seq = await _readSnapshot(snapshots.last, tables);
+    var seq = await _readSnapshot(snapshots.last, tables, read);
     for (var n = snapshots.last; n <= _number; n++) {
-      seq = await _readJournal(n, tables, seq);
+      seq = await _readJournal(n, tables, read, seq);
     }
     return (tables: tables, seq: seq);
   }
@@ -103,20 +109,20 @@ final class Journal {
     ]..sort();
   }
 
-  Future<int> _readSnapshot(int number, Tables tables) async {
+  Future<int> _readSnapshot(int number, Tables tables, Reader read) async {
     final name = _name('snapshot', number);
     int? seq;
     var rows = 0;
     var isComplete = false;
     var line = 0;
-    await for (final data in _read(name)) {
+    await for (final data in _linesOf(name)) {
       line++;
       switch (data) {
         case {'format': final int format, 'seq': final int last}:
           if (format > _format) throw StartProblem('$name needs a newer version of this server.');
           seq = last;
         case [final String table, final String id, final Object row]:
-          (tables[table] ??= {})[id] = row;
+          (tables[table] ??= {})[id] = read(table, id, row);
           rows++;
         case {'rows': final int count}:
           isComplete = count == rows;
@@ -129,12 +135,12 @@ final class Journal {
   }
 
   /// Applies a journal to [tables], which hold everything up to the change [seq].
-  Future<int> _readJournal(int number, Tables tables, int seq) async {
+  Future<int> _readJournal(int number, Tables tables, Reader read, int seq) async {
     final name = _name('journal', number);
     if (!_at(name).existsSync()) throw StartProblem.damaged('$name is missing.');
     var line = 0;
     int? damaged;
-    await for (final data in _read(name)) {
+    await for (final data in _linesOf(name)) {
       line++;
       if (data is! Json) {
         damaged ??= line;
@@ -145,7 +151,7 @@ final class Journal {
               '$name continues with change ${patch['seq']} after change $seq.',
             );
           }
-          _apply(patch, tables);
+          _apply(patch, tables, read);
           seq++;
         }
       } else if (data['soft'] != true) {
@@ -162,15 +168,18 @@ final class Journal {
     return seq;
   }
 
-  static void _apply(Json patch, Tables tables) {
-    asJson(patch['puts']).forEach((table, rows) => (tables[table] ??= {}).addAll(asJson(rows)));
+  static void _apply(Json patch, Tables tables, Reader read) {
+    asJson(patch['puts']).forEach((table, rows) {
+      final all = tables[table] ??= {};
+      asJson(rows).forEach((id, row) => all[id] = read(table, id, row!));
+    });
     asJson(patch['removes']).forEach((table, ids) {
       (ids! as List<Object?>).forEach((tables[table] ??= {}).remove);
     });
   }
 
   /// The lines of a file, with null for each one that is not as it was written.
-  Stream<Object?> _read(String name) => _at(name)
+  Stream<Object?> _linesOf(String name) => _at(name)
       .openRead()
       // Damage can hit in the middle of a letter. The checksum finds it, so it may pass here.
       .transform(const Utf8Decoder(allowMalformed: true))

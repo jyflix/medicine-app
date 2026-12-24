@@ -125,7 +125,7 @@ final class Engine {
     final command = _commands[method] ?? (throw const AppFault('unknown', 'Unknown request.'));
     final me = db.find(Col.users, userId) ?? (throw const AppFault.signedOut());
     if (me.status == UserStatus.blocked) {
-      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+      throw const AppFault.blocked();
     }
     if (!command.roles.contains(me.role)) throw const AppFault.denied();
     if (me.status == UserStatus.pending && !command.whilePending) {

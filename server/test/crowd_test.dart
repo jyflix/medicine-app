@@ -224,14 +224,12 @@ final class _Crowd {
   Future<void> _manage(Phone me, Db db) async {
     switch (_random.nextInt(8)) {
       case 0:
+        final waiting = db.all(Col.users).where((u) => u.status == UserStatus.pending);
+        await me.setUserStatus(_pick(waiting)?.id ?? '', UserStatus.active);
+      case 1:
         final who = db.get(Col.users, _pick(['ride2', 'help'])!);
         final isBlocked = who.status == UserStatus.blocked;
         await me.setUserStatus(who.id, isBlocked ? UserStatus.active : UserStatus.blocked);
-      case 7:
-        await me.broadcast(title: 'Hello', body: '', roles: {_pick(Role.values)!});
-      case 1:
-        final waiting = db.all(Col.users).where((u) => u.status == UserStatus.pending);
-        await me.setUserStatus(_pick(waiting)?.id ?? '', UserStatus.active);
       case 2:
         await me.saveCoupon(
           Coupon(
@@ -249,6 +247,8 @@ final class _Crowd {
         await me.deleteCoupon(_pick(db.all(Col.coupons))?.id ?? '');
       case 4:
         await me.setReviewHidden(_pick(db.all(Col.reviews))?.id ?? '', _chance(50));
+      case 5:
+        await me.broadcast(title: 'Hello', body: '', roles: {_pick(Role.values)!});
       default:
         await _help(me, db);
     }

@@ -22,9 +22,14 @@ since 1970 in UTC.
 
 Signing out, calls and photos need the token, as `Authorization: Bearer <token>`. A token works for
 60 days after it was last used. A person can be signed in on 10 devices, and one more signs out the
-one that was not used for the longest time. Signing out, being blocked, deleting the account, and a
-new password all end sessions. Only the device on which someone changes their own password stays
-signed in.
+one that was not used for the longest time. Signing out, deleting the account and a new password
+end sessions. Only the device on which someone changes their own password stays signed in.
+
+Somebody who waits for approval or was blocked can stay signed in and connected. They see the
+details of the shop, their own profile and notices, and their medicine reminders with the doses
+taken, but nothing else. Whoever waits can change their profile, vehicle and password, tidy up
+their notices and delete the account. Whoever is blocked can only sign out, and not sign in again.
+The rest is refused with 403.
 
 `protocol` goes up when an older app could no longer cope. An app refuses a number that is higher
 than the one it knows.
@@ -44,12 +49,24 @@ not hear back sends the same call with the same key. A refusal by the rules is r
 errors 401, 429 and 500 are not, because another try may work. The same key for another method is
 refused with 400.
 
+`pastOrders` only looks something up: the orders that were finished between two moments, 32 days
+apart at most. That can be megabytes, so the answer is not kept, and with the same key the server
+simply looks again.
+
+Long answers are packed with gzip if the phone accepts that. Photos are not, because it would not
+make them any smaller.
+
 ## The live link
 
-1. The phone opens the WebSocket and sends `{"token": "…"}` within 5 seconds. It never sends
-   anything else.
+1. The phone opens the WebSocket and sends its only message within 5 seconds:
+   `{"token": "…"}`, or `{"token": "…", "run": "…", "seq": 118}` if it still has what it got from
+   this server. `seq` is from the last message that it took in, and `run` from the first one of
+   that link.
 2. The server answers with everything that this person may see:
-   `{"seq": 120, "delta": {"reset": true, "puts": {"orders": […], …}, "removes": {}}}`
+   `{"seq": 120, "run": "…", "delta": {"reset": true, "puts": {"orders": […], …}, "removes": {}}}`
+   Or, if it can, only with what changed since 118:
+   `{"seq": 120, "run": "…", "delta": {"puts": {"orders": […]}, "removes": {}}}`
+   Without `reset` the phone keeps what it has. If nothing changed for it, there is no `delta`.
 3. From then on, it sends every change that this person may see:
    `{"seq": 123, "delta": {"puts": {"orders": […]}, "removes": {"addresses": ["adr_…"]}}}`
 
@@ -59,12 +76,32 @@ those that are gone. The kinds are the names in `Col`. An app skips the ones it 
 - **After a call**, the live links of the caller always get a message with the `seq` of that call or
   a later one. If there was nothing to see, it has no `delta`. So a call is over for the app when
   its live link has reached that `seq`. It waits 2 seconds at most and then goes on without.
-- **`reset` means: forget everything and start from this.** It comes first on every link, and again
-  when somebody may suddenly see much more, such as staff who were just approved.
+- **`reset` means: forget everything and start from this.** It can also come later on a link, when
+  a few changes would not do: somebody was just approved, blocked or unblocked, or a money entry
+  changed that the phone has only as part of a sum.
 - **`seq` never goes down on one link**, and it skips numbers, because not every change is for
-  everybody. On the next link it can be lower than before, when a backup was restored. So take it
-  from the first message each time.
+  everybody. Whoever has taken in a message has everything up to its `seq`.
+- **`run` is made up each time the server starts.** So after a restart, and also after a backup was
+  restored, everything comes again and `seq` may be lower than before. It also comes again if the
+  phone missed too much: the server remembers which records changed since it started, but only the
+  latest 15,000 or more of them. A phone cannot know beforehand, so it has to look for `reset`.
 - Nobody is told about a change before it is safe on the disk.
+
+Messages are packed if the phone offers `permessage-deflate`.
+
+### What everything means
+
+Customers get all that is theirs. For staff and riders, years of it would be too much for a phone.
+So whatever was finished more than 100 days ago is left out: orders, order chats, tickets,
+prescriptions, and entries in the log and for money. To keep the balances right, one entry for each
+person and kind is the sum of the money entries that are left out. Its title is "Carried forward",
+and its `id` is something like `led_before_usr_1_cash`. Older orders can be looked up with
+`pastOrders`.
+
+If something old changes later, it is sent like any other change. What becomes old while a phone
+has it stays there. To be rid of it, the phone leaves out `run` and `seq` now and then.
+
+### When the link ends
 
 The server sends a ping at least every 20 seconds, and hangs up when nothing came back for 80. The
 app takes a link for dead when nothing at all came in for 45 seconds.
@@ -72,10 +109,9 @@ app takes a link for dead when nothing at all came in for 45 seconds.
 | Closed with | Why | What the app does |
 |---|---|---|
 | 4401 | The token is not valid, or the session is over | Signs out |
-| 4403 | The account is blocked | Says so, and forgets the data of the shop |
 | 4408 | No token came within 5 seconds | Connects again |
 | 1001 | The server is being stopped | Connects again |
-| 1008 | The phone sent more than its token, or the person has more than 10 links, which closes the oldest | Connects again |
+| 1008 | The phone sent a second message, or the person has more than 10 links, which closes the oldest | Connects again |
 | 1011 | The server made a mistake | Connects again |
 | Nothing | The network failed, or the phone was too slow and more than about 1 MB was waiting for it | Connects again |
 

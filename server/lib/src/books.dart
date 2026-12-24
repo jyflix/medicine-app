@@ -27,18 +27,43 @@ final class Photo {
 final class Books {
   Books({Db? db, Map<String, String>? vault}) : db = db ?? Db(), vault = vault ?? {};
 
-  /// Reads back what [tables] returned before it was saved.
-  factory Books.read(Tables tables) {
-    final books = Books();
-    for (final MapEntry(key: table, value: rows) in tables.entries) {
-      try {
-        rows.forEach(books._reader(table));
-      } on FormatException catch (e) {
-        throw StartProblem.damaged('The saved $table cannot be read. ${e.message}');
-      }
+  /// Takes over [tables], whose rows have been through [read].
+  factory Books.of(Tables tables) {
+    Map<String, T> table<T>(String name) => tables[name]?.cast() ?? {};
+    final books = Books(vault: {...table('vault')});
+    for (final col in Col.values) {
+      table<Entity>(col.name).values.forEach((row) => books.db.put(col, row));
     }
+    books.db.counters.addAll(table('counters'));
+    books.sessions.addAll(table('sessions'));
+    books.answers.addAll(table('answers'));
+    books.photos.addAll(table('photos'));
     return books;
   }
+
+  /// Turns the saved [row] called [id] in one of the [tables] back into what it was.
+  static Object read(String table, String id, Object row) {
+    T as<T extends Object>() =>
+        row is T ? row : throw const FormatException('A row has the wrong type.');
+    try {
+      return switch (table) {
+        'counters' => as<int>(),
+        'vault' => as<String>(),
+        'sessions' => SignedIn.fromJson(id, asJson(row)),
+        'answers' => asJson(row),
+        'photos' => Photo.fromJson(id, asJson(row)),
+        _ =>
+          _cols[table]?.read(asJson(row)) ??
+              (throw StartProblem.damaged(
+                'The saved data has "$table", which this version does not know.',
+              )),
+      };
+    } on FormatException catch (e) {
+      throw StartProblem.damaged('The saved $table cannot be read. ${e.message}');
+    }
+  }
+
+  static final _cols = {for (final col in Col.values) col.name: col};
 
   /// The shop's own records.
   final Db db;
@@ -54,24 +79,6 @@ final class Books {
 
   /// Photos by id.
   final Map<String, Photo> photos = {};
-
-  void Function(String id, Object? row) _reader(String table) {
-    for (final col in Col.values) {
-      if (col.name == table) return (_, row) => db.put(col, col.read(asJson(row)));
-    }
-    T as<T>(Object? row) =>
-        row is T ? row : throw const FormatException('A row has the wrong type.');
-    return switch (table) {
-      'counters' => (id, row) => db.counters[id] = as(row),
-      'vault' => (id, row) => vault[id] = as(row),
-      'sessions' => (id, row) => sessions[id] = SignedIn.fromJson(id, asJson(row)),
-      'answers' => (id, row) => answers[id] = asJson(row),
-      'photos' => (id, row) => photos[id] = Photo.fromJson(id, asJson(row)),
-      _ => throw StartProblem.damaged(
-        'The saved data has "$table", which this version does not know.',
-      ),
-    };
-  }
 
   /// All of it as rows by id, by table. Rows are never changed, only replaced, so this stays
   /// as it is while the shop goes on.

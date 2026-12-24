@@ -38,7 +38,7 @@ final class Calls {
   Future<Session> signIn(String login, String password) async {
     final reply = await _withPasswords(
       () => _start(_shop.engine.signIn(login, password)),
-      id: _accountOf(login),
+      id: _shop.engine.findByLogin(login)?.id,
       typed: password,
     );
     return reply.result;
@@ -54,18 +54,6 @@ final class Calls {
 
   Session _start(AppUser user) =>
       Session(userId: user.id, role: user.role, token: _shop.sessions.start(user.id));
-
-  /// The account that the engine is going to look up for [login].
-  String? _accountOf(String login) {
-    final typed = login.trim().toLowerCase();
-    final isEmail = typed.contains('@');
-    final key = phoneKey(typed);
-    return _shop.db
-        .all(Col.users)
-        .where((u) => isEmail ? u.email?.toLowerCase() == typed : phoneKey(u.phone) == key)
-        .firstOrNull
-        ?.id;
-  }
 
   // ── Calls ─────────────────────────────────────────────────────────────────
 

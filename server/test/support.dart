@@ -267,9 +267,9 @@ final class TestServer extends AnyServer {
         if (!name.endsWith('.new')) file.copySync('${copy.path}/$name');
       }
       final journal = Journal(copy, warn: fail);
-      final saved = (await journal.open())!;
+      final saved = (await journal.open(Books.read))!;
       await journal.close();
-      return (books: Books.read(saved.tables), seq: saved.seq);
+      return (books: Books.of(saved.tables), seq: saved.seq);
     } finally {
       copy.deleteSync(recursive: true);
     }

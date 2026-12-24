@@ -9,6 +9,9 @@ import 'package:test/test.dart';
 
 import 'support.dart';
 
+/// Leaves rows the way they were saved, as these tests have made them up.
+Object asItIs(String table, String id, Object row) => row;
+
 void main() {
   late Directory folder;
   setUp(() => folder = Directory.systemTemp.createTempSync('pillion_journal_'));
@@ -23,10 +26,10 @@ void main() {
 
   /// What is in the folder: the number of the last change, and the value of the row `x`, which
   /// every change sets to its own number.
-  Future<(int, Object?)> read() async {
+  Future<(int, Object?)> read([Reader reader = asItIs]) async {
     final journal = Journal(folder, warn: warnings.add);
     try {
-      final saved = await journal.open();
+      final saved = await journal.open(reader);
       return (saved!.seq, saved.tables['notes']?['x']);
     } finally {
       await journal.close();
@@ -50,7 +53,7 @@ void main() {
   /// Writes [count] changes to a new journal. Those in [soft] are positions and the like.
   Future<void> write(int count, {Set<int> soft = const {}}) async {
     final journal = Journal(folder, warn: warnings.add);
-    await journal.open();
+    await journal.open(asItIs);
     await journal.rotate({
       'notes': {'x': 0, 'long 0': 'at first'},
     }, 0);
@@ -64,7 +67,7 @@ void main() {
     test('gives back what was saved', () async {
       await write(3);
       final journal = Journal(folder, warn: warnings.add);
-      final saved = await journal.open();
+      final saved = await journal.open(asItIs);
       await journal.close();
       expect(saved!.seq, 3);
       expect(saved.tables, {
@@ -75,13 +78,13 @@ void main() {
 
     test('is empty at first', () async {
       final journal = Journal(folder, warn: warnings.add);
-      expect(await journal.open(), isNull);
+      expect(await journal.open(asItIs), isNull);
       await journal.close();
     });
 
     test('writes changes that come at the same time together', () async {
       final journal = Journal(folder, warn: warnings.add);
-      await journal.open();
+      await journal.open(asItIs);
       await journal.rotate({}, 0);
       await Future.wait([for (var seq = 1; seq <= 50; seq++) journal.save(change(seq))]);
       await journal.close();
@@ -91,7 +94,7 @@ void main() {
 
     test('takes nothing more once a change could not be saved', () async {
       final journal = Journal(folder, warn: warnings.add);
-      await journal.open();
+      await journal.open(asItIs);
       await journal.rotate({}, 0);
       await journal.save(change(1));
       final notJson = {
@@ -105,7 +108,7 @@ void main() {
 
     test('goes on in a new file while a snapshot is written', () async {
       final journal = Journal(folder, warn: warnings.add);
-      await journal.open();
+      await journal.open(asItIs);
       await journal.rotate({}, 0);
       final saves = [for (var seq = 1; seq <= 5; seq++) journal.save(change(seq))];
       final rotation = journal.rotate({
@@ -166,7 +169,7 @@ void main() {
       final bytes = first.readAsBytesSync();
       first.writeAsBytesSync(bytes.sublist(0, bytes.length - 2));
       final journal = Journal(folder, warn: warnings.add);
-      final saved = await journal.open();
+      final saved = await journal.open(asItIs);
       await journal.rotate(saved!.tables, saved.seq);
       await journal.save(change(3));
       await journal.close();
@@ -228,6 +231,30 @@ void main() {
       await expectLater(read(), refuses('The snapshot that belongs to journal-1.jsonl is missing'));
     });
 
+    test('this version does not understand what is in it', () async {
+      Future<void> save(Tables tables) async {
+        final journal = Journal(folder, warn: warnings.add);
+        await journal.open(asItIs);
+        await journal.rotate(tables, 0);
+        await journal.close();
+      }
+
+      await save({
+        'spells': {'x': 1},
+      });
+      await expectLater(read(Books.read), refuses('"spells", which this version does not know'));
+      await save({
+        'orders': {
+          'ord_1': {'id': 'ord_1'},
+        },
+      });
+      await expectLater(read(Books.read), refuses('The saved orders cannot be read'));
+      await save({
+        'vault': {'cust': 1},
+      });
+      await expectLater(read(Books.read), refuses('The saved vault cannot be read'));
+    });
+
     test('it is in use', () async {
       // Locks only keep out other programs, so this takes one.
       await write(1);
@@ -258,9 +285,10 @@ void main() {
       final server = await TestServer.start();
       final cust = await server.phone('cust');
       final boss = await server.phone('boss');
-      await cust.order();
+      final order = await cust.order();
       await cust.updateProfile(name: 'Zoë d’Souza');
-      await cust.deleteAddress('home');
+      final home = (await server.onDisk()).books.db.get(Col.addresses, 'home');
+      await cust.deleteAddress((await cust.saveAddress(home.copyWith(id: ''))).id);
       final before = await boss.live();
       await before.reach(cust.seq);
       await server.restart();
@@ -271,6 +299,7 @@ void main() {
       // Numbers go on instead of starting again.
       await boss.saveSettings(before.db.shop);
       expect(boss.seq, before.seq + 1);
+      expect((await cust.order()).number, isNot(order.number));
     });
 
     test('never tells anybody what is not in the journal yet', () async {

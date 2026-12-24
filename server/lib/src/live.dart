@@ -39,7 +39,7 @@ final class Live {
   /// How often each phone is asked whether it is still there.
   final Duration beat;
 
-  /// How many characters may wait for a slow phone before it has to start again.
+  /// How many characters may wait for a slow phone before it is cut off.
   final int mostWaiting;
 
   static const _tokenWithin = Duration(seconds: 5);
@@ -119,8 +119,8 @@ final class Live {
   /// Sends [phone] what changed after the change [known], or else everything that its owner may
   /// see. From then on it is told every change.
   ///
-  /// For staff that can be a lot. So phones wait in line for this, and nobody else has to wait
-  /// for them.
+  /// For staff that can be a lot. So phones wait in line for this, and everybody else is served in
+  /// between.
   void _bringUpToDate(_Phone phone, SignedIn session, {String? run, int? known}) {
     // Until its turn it is told nothing. If it were cut off after hearing of a later change, it
     // would ask for what came after that, and never get what it is waiting for here.
@@ -162,9 +162,10 @@ final class Live {
         if (view != null && first.takes(view)) letter.put(col, view.toJson());
         if (pace.isBreakDue) await pace.rest();
       }
-      if (col != Col.ledger) continue;
-      for (final entry in first.carriedForward) {
-        letter.put(col, entry.toJson());
+      if (col == Col.ledger) {
+        for (final entry in first.carriedForward) {
+          letter.put(col, entry.toJson());
+        }
       }
     }
   }
@@ -174,13 +175,13 @@ final class Live {
   List<Place>? _missedBy(AppUser who, int known) {
     final missed = known > _shop.seq ? null : _recent.after(known);
     if (missed == null) return null;
-    // Everything would not take longer.
+    // After that much, sending everything is no more work.
     final all = Col.values.fold(0, (sum, col) => sum + _shop.db.all<Entity>(col).length);
     if (missed.length > all) return null;
     if (missed.any((place) => _isInSum(who, _rowAt(place)))) return null;
 
-    // The core knows when somebody sees all there is with other eyes than before, and answers
-    // with everything then. That is quick when there is nobody but them in the shop.
+    // The core knows when somebody sees all there is with other eyes than before, and then
+    // answers with everything. Asking is quick when there is nobody but them in the shop.
     final alone = Db()..put(Col.users, who);
     final touched = {for (final (col, _) in missed) col: <String>{}};
     if (missed.contains((Col.users, who.id))) touched[Col.users]!.add(who.id);
@@ -199,20 +200,17 @@ final class Live {
   /// Writes what became of the records at [places], as far as it concerns [who].
   Future<void> _writeMissed(_Letter letter, AppUser who, List<Place> places) async {
     final pace = Pace();
+    final me = (id: who.id, role: who.role);
     // The way they are now, however long it takes.
     final rows = [for (final place in places) _rowAt(place)];
     final db = Db()..put(Col.users, who);
     for (final (i, (col, id)) in places.indexed) {
       if (rows[i] case final row?) db.put(col, row);
-      final delta = deltaFor(
-        (id: who.id, role: who.role),
-        db,
-        {
-          col: {id},
-        },
-      );
-      delta.puts[col]?.forEach((view) => letter.put(col, view));
-      delta.removes[col]?.forEach((id) => letter.remove(col, id));
+      final Delta(:puts, :removes) = deltaFor(me, db, {
+        col: {id},
+      });
+      puts[col]?.forEach((view) => letter.put(col, view));
+      removes[col]?.forEach((id) => letter.remove(col, id));
       if (pace.isBreakDue) await pace.rest();
     }
   }
@@ -287,17 +285,30 @@ final class _Letter {
   void put(Col<Entity> col, Json view) => (_puts[col] ??= []).add(jsonEncode(view));
   void remove(Col<Entity> col, String id) => (_removes[col] ??= []).add(jsonEncode(id));
 
+  /// The whole message. Everything goes to its place at once, because copies of a long text would
+  /// keep everybody else waiting.
   String get text {
-    String object(Map<Col<Entity>, List<String>> lists) =>
-        '{${[for (final e in lists.entries) '"${e.key.name}":[${e.value.join(',')}]'].join(',')}}';
-    final reset = _isReset ? '"reset":true,' : '';
-    return [
-      '{"seq":$_seq',
-      if (_run != null) ',"run":"$_run"',
-      if (_isReset || _puts.isNotEmpty || _removes.isNotEmpty)
-        ',"delta":{$reset"puts":${object(_puts)},"removes":${object(_removes)}}',
-      '}',
-    ].join();
+    final text = StringBuffer('{"seq":$_seq');
+    void write(String name, Map<Col<Entity>, List<String>> lists) {
+      text.write('"$name":{');
+      for (final (i, MapEntry(key: col, value: items)) in lists.entries.indexed) {
+        text
+          ..write('${i == 0 ? '' : ','}"${col.name}":[')
+          ..writeAll(items, ',')
+          ..write(']');
+      }
+      text.write('}');
+    }
+
+    if (_run != null) text.write(',"run":"$_run"');
+    if (_isReset || _puts.isNotEmpty || _removes.isNotEmpty) {
+      text.write(',"delta":{${_isReset ? '"reset":true,' : ''}');
+      write('puts', _puts);
+      text.write(',');
+      write('removes', _removes);
+      text.write('}');
+    }
+    return (text..write('}')).toString();
   }
 }
 
@@ -361,7 +372,7 @@ final class _Phone {
 
   void _send(String frame) {
     if (isGone) return;
-    // It gets everything afresh when it connects again, so there is no point in piling up more.
+    // When it connects again it gets what it missed, so there is no point in piling up more.
     if (_waiting > 0 && _waiting + frame.length > mostWaiting) return _hangUp();
     _waiting += frame.length;
     _frames.add(frame);
