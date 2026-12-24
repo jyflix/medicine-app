@@ -1,0 +1,8 @@
+# Only what the build needs. Above all, nobody's data ends up in an image.
+*
+!packages/pillion_core
+!server
+server/data
+server/pillion-server
+**/.dart_tool
+**/test

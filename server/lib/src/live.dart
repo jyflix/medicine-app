@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:pillion_core/pillion_core.dart';
 
+import 'pace.dart';
+import 'recent.dart';
 import 'sessions.dart';
 import 'shop.dart';
 
@@ -29,7 +32,8 @@ abstract final class LiveClose {
 
 /// Tells the phones that are connected about every change they may see.
 final class Live {
-  Live(this._shop, {this.beat = const Duration(seconds: 20), this.mostWaiting = 1 << 20}) {
+  Live(this._shop, {this.beat = const Duration(seconds: 20), this.mostWaiting = 1 << 20})
+    : _recent = Recent(_shop.seq) {
     _shop.onNews = _spread;
   }
 
@@ -41,8 +45,14 @@ final class Live {
 
   static const _tokenWithin = Duration(seconds: 5);
   static const _perPerson = 10;
+  static final _random = Random.secure();
 
   final Shop _shop;
+  final Recent _recent;
+
+  /// Made up anew each time the server starts. After a restart or a restored backup the same
+  /// numbers may stand for other changes, so a phone has to show that its copy is of this run.
+  final _run = base64UrlEncode([for (var i = 0; i < 15; i++) _random.nextInt(256)]);
 
   /// The one that has been connected for the longest time comes first.
   final _phones = <_Phone>{};
@@ -87,27 +97,35 @@ final class Live {
   }
 
   void _welcome(_Phone phone, Object? message) {
-    final session = _sessionFor(message);
-    session == null ? phone.close(LiveClose.signedOut) : _sendEverything(phone, session);
-  }
-
-  SignedIn? _sessionFor(Object? message) {
+    final SignedIn? session;
+    final int? known;
     try {
-      final token = message is String ? asJson(jsonDecode(message)).str('token') : '';
-      return _shop.sessions.find(token);
+      final hello = asJson(message is String ? jsonDecode(message) : null);
+      session = _shop.sessions.find(hello.str('token'));
+      known = switch (hello) {
+        {'run': final run, 'seq': final int seq} when run == _run => seq,
+        _ => null,
+      };
     } on FormatException {
-      return null;
+      return unawaited(phone.close(LiveClose.signedOut));
     }
+    session == null
+        ? phone.close(LiveClose.signedOut)
+        : _bringUpToDate(phone, session, run: _run, known: known);
   }
 
-  /// When the last phone in line has been sent everything.
+  /// When the last phone in line has been brought up to date.
   Future<void> _lastInLine = Future.value();
 
-  /// Sends [phone] all that its owner may see, and from then on every change.
+  /// Sends [phone] what changed after the change [known], or else everything that its owner may
+  /// see. From then on it is told every change.
   ///
-  /// For staff that can be years of orders. So phones wait in line for this, and nobody else
-  /// has to wait for them.
-  void _sendEverything(_Phone phone, SignedIn session) {
+  /// For staff that can be a lot. So phones wait in line for this, and nobody else has to wait
+  /// for them.
+  void _bringUpToDate(_Phone phone, SignedIn session, {String? run, int? known}) {
+    // Until its turn it is told nothing. If it were cut off after hearing of a later change, it
+    // would ask for what came after that, and never get what it is waiting for here.
+    phone.session = null;
     _lastInLine = _lastInLine
         .then((_) async {
           if (!_phones.contains(phone)) return;
@@ -117,10 +135,15 @@ final class Live {
           if (mine.length > _perPerson) unawaited(mine.first.close(LiveClose.policy));
 
           final saved = _shop.settled;
-          final everything = _everythingFor(_shop.userOf(session));
+          final who = _shop.userOf(session);
+          final missed = known == null ? null : _missedBy(who, known);
+          final letter = _Letter(_shop.seq, run: run, isReset: missed == null);
+          final written = missed == null
+              ? _writeEverything(letter, who)
+              : _writeMissed(letter, who, missed);
           // Changes that are made from here on are told after this.
-          phone.tell(saved.then((_) => everything));
-          await everything;
+          phone.tell(Future.wait([saved, written]).then((_) => letter.text));
+          await written;
         })
         .catchError((Object error, StackTrace stack) {
           phone.close(LiveClose.failed);
@@ -134,34 +157,78 @@ final class Live {
       ? LiveClose.blocked
       : LiveClose.signedOut;
 
-  /// The first message for [who]: a delta that starts from nothing, in JSON.
-  Future<String> _everythingFor(AppUser who) async {
-    final text = StringBuffer('{"seq":${_shop.seq},"delta":{"reset":true,"puts":{');
+  /// Writes everything that [who] may see, as `snapshotFor` in the core picks it.
+  Future<void> _writeEverything(_Letter letter, AppUser who) async {
+    final pace = Pace();
+    final first = FirstLoad(who.role, _shop.engine.phonesFrom);
     // Rows are replaced and never changed, so these stay as they are now, however long it takes.
     final tables = [for (final col in Col.values) (col, _shop.db.all<Entity>(col).toList())];
-    final busy = Stopwatch()..start();
-    var before = '';
     for (final (col, rows) in tables) {
-      final views = <String>[];
       for (final row in rows) {
-        if (seenBy(who, col, row) case final view?) views.add(jsonEncode(view));
-        if (busy.elapsedMilliseconds < 10) continue;
-        await Future<void>.delayed(Duration.zero);
-        busy.reset();
+        final view = seenBy(who, col, row);
+        if (view != null && first.takes(view)) letter.put(col, view.toJson());
+        if (pace.isBreakDue) await pace.rest();
       }
-      if (views.isEmpty) continue;
-      text
-        ..write('$before"${col.name}":[')
-        ..writeAll(views, ',')
-        ..write(']');
-      before = ',';
+      if (col != Col.ledger) continue;
+      for (final entry in first.carriedForward) {
+        letter.put(col, entry.toJson());
+      }
     }
-    text.write('},"removes":{}}}');
-    return text.toString();
+  }
+
+  /// The records that changed after the change [known], which is the last one that a phone of
+  /// [who] heard of. Null when that phone has to start from nothing.
+  List<Place>? _missedBy(AppUser who, int known) {
+    final missed = known > _shop.seq ? null : _recent.after(known);
+    if (missed == null) return null;
+    // Everything would not take longer.
+    final all = Col.values.fold(0, (sum, col) => sum + _shop.db.all<Entity>(col).length);
+    if (missed.length > all) return null;
+    if (missed.any((place) => _isInSum(who, _rowAt(place)))) return null;
+
+    // The core knows when somebody sees all there is with other eyes than before, and answers
+    // with everything then. That is quick when there is nobody but them in the shop.
+    final alone = Db()..put(Col.users, who);
+    final touched = {for (final (col, _) in missed) col: <String>{}};
+    if (missed.contains((Col.users, who.id))) touched[Col.users]!.add(who.id);
+    return deltaFor((id: who.id, role: who.role), alone, touched).reset ? null : missed;
+  }
+
+  Entity? _rowAt(Place place) => _shop.db.find<Entity>(place.$1, place.$2);
+
+  /// Whether [row] is so old that a phone of [who] may only have it as part of what was carried
+  /// forward. Sent on its own as well, it would count twice.
+  bool _isInSum(AppUser who, Entity? row) =>
+      row is LedgerEntry &&
+      seenBy(who, Col.ledger, row) != null &&
+      !FirstLoad(who.role, _shop.engine.phonesFrom).takes(row);
+
+  /// Writes what became of the records at [places], as far as it concerns [who].
+  Future<void> _writeMissed(_Letter letter, AppUser who, List<Place> places) async {
+    final pace = Pace();
+    // The way they are now, however long it takes.
+    final rows = [for (final place in places) _rowAt(place)];
+    final db = Db()..put(Col.users, who);
+    for (final (i, (col, id)) in places.indexed) {
+      if (rows[i] case final row?) db.put(col, row);
+      final delta = deltaFor(
+        (id: who.id, role: who.role),
+        db,
+        {
+          col: {id},
+        },
+      );
+      delta.puts[col]?.forEach((view) => letter.put(col, view));
+      delta.removes[col]?.forEach((id) => letter.remove(col, id));
+      if (pace.isBreakDue) await pace.rest();
+    }
   }
 
   /// Works out right away what each phone will be told, and tells them once it is saved.
   void _spread(News news) {
+    for (final touch in news.touches) {
+      _recent.add((touch.col, touch.id), news.seq);
+    }
     final frames = <String, String?>{};
     for (final phone in _phones.toList()) {
       final session = phone.session;
@@ -174,16 +241,20 @@ final class Live {
         continue;
       }
       final who = _shop.userOf(session);
-      if (frames.putIfAbsent(who.id, () => _frameFor(who, news)) case final frame?) {
+      if (news.touches.any((touch) => _needsNewStart(who, touch))) {
+        _bringUpToDate(phone, session);
+      } else if (frames.putIfAbsent(who.id, () => _frameFor(who, news)) case final frame?) {
         phone.tell(news.saved.then((_) => frame));
-      }
-      // Someone who was just approved may see much that was there all along.
-      final before = news.touches.where((t) => t.id == who.id).map((t) => t.was);
-      if (before.any((was) => was is AppUser && was.isActive != who.isActive)) {
-        _sendEverything(phone, session);
       }
     }
   }
+
+  /// Whether what is on the phone of [who] cannot be put right by sending only what changed.
+  bool _needsNewStart(AppUser who, Touch touch) => switch (touch.was) {
+    // Someone who was just approved may see much that was there all along.
+    final AppUser was when was.id == who.id => was.isActive != who.isActive,
+    _ => _isInSum(who, touch.now),
+  };
 
   /// What [news] means for [who]. Null when it is nothing.
   static String? _frameFor(AppUser who, News news) {
@@ -204,6 +275,37 @@ final class Live {
   /// Says goodbye to everyone.
   Future<void> stop() =>
       Future.wait([for (final phone in _phones.toList()) phone.close(LiveClose.goingAway)]);
+}
+
+/// A long message for one phone, which is written bit by bit.
+final class _Letter {
+  _Letter(this._seq, {required this._run, required this._isReset});
+
+  final int _seq;
+  final String? _run;
+
+  /// Whether the phone should forget what it has.
+  final bool _isReset;
+
+  /// In JSON.
+  final _puts = <Col<Entity>, List<String>>{};
+  final _removes = <Col<Entity>, List<String>>{};
+
+  void put(Col<Entity> col, Json view) => (_puts[col] ??= []).add(jsonEncode(view));
+  void remove(Col<Entity> col, String id) => (_removes[col] ??= []).add(jsonEncode(id));
+
+  String get text {
+    String object(Map<Col<Entity>, List<String>> lists) =>
+        '{${[for (final e in lists.entries) '"${e.key.name}":[${e.value.join(',')}]'].join(',')}}';
+    final reset = _isReset ? '"reset":true,' : '';
+    return [
+      '{"seq":$_seq',
+      if (_run != null) ',"run":"$_run"',
+      if (_isReset || _puts.isNotEmpty || _removes.isNotEmpty)
+        ',"delta":{$reset"puts":${object(_puts)},"removes":${object(_removes)}}',
+      '}',
+    ].join();
+  }
 }
 
 /// One phone's live connection.

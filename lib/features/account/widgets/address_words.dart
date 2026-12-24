@@ -1,0 +1,23 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+/// How a saved address is shown on the account pages.
+extension AddressWords on Address {
+  String get title => label.isEmpty ? line1 : label;
+
+  IconData get icon => iconOfPlace(label);
+}
+
+IconData iconOfPlace(String label) => switch (label.trim().toLowerCase()) {
+  'home' => Icons.home_rounded,
+  'work' || 'office' => Icons.work_rounded,
+  _ => Icons.place_rounded,
+};
+
+extension ShopPlace on ShopSettings {
+  /// "Bengaluru", from "214, 100 Feet Road, Indiranagar, Bengaluru 560038".
+  String get city => addressLine.split(',').last.replaceAll(RegExp(r'\d'), '').trim();
+
+  /// "8 km", as far as the riders go.
+  String get reach => '${radiusKm.toStringAsFixed(radiusKm % 1 == 0 ? 0 : 1)} km';
+}

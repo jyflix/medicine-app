@@ -123,6 +123,33 @@ final class Guesses extends _Memory<_Tries> {
   }
 }
 
+/// Lets each key be wrong [most] times within [span]. After that it has to wait until the first
+/// of those times is that long ago.
+final class Mistakes extends _Memory<List<DateTime>> {
+  Mistakes(super.now, {required this.most, required this.span});
+
+  final int most;
+  final Duration span;
+
+  @override
+  bool _matters(List<DateTime> times, DateTime now) => now.difference(times.last) < span;
+
+  /// Throws [SlowDown] when [key] was wrong too often lately.
+  void check(String key) {
+    final times = _all[key];
+    if (times == null || times.length < most) return;
+    final wait = span - _now().difference(times.first);
+    if (wait > Duration.zero) throw SlowDown.afterGuesses(wait);
+  }
+
+  /// Notes that [key] was wrong just now.
+  void add(String key) {
+    final times = [...?_all[key], _now()];
+    // Only the latest ones count.
+    _remember(key, times.sublist(max(0, times.length - most)));
+  }
+}
+
 /// Every limit the server keeps. They are generous: nobody using the app should meet one.
 final class Limits {
   Limits(DateTime Function() now)
@@ -133,6 +160,8 @@ final class Limits {
       calls = Allowance(now, burst: 120, every: const Duration(milliseconds: 250)),
       moves = Allowance(now, burst: 30, every: const Duration(milliseconds: 500)),
       passwords = Allowance(now, burst: 20, every: const Duration(minutes: 1)),
+      // There are only nine thousand codes, so without this a phone could try them all.
+      codes = Mistakes(now, most: 5, span: const Duration(minutes: 15)),
       uploads = Allowance(now, burst: 30, every: const Duration(minutes: 1)),
       views = Allowance(now, burst: 300, every: const Duration(milliseconds: 100)),
       connects = Allowance(now, burst: 60, every: const Duration(milliseconds: 500));
@@ -155,6 +184,9 @@ final class Limits {
   /// Calls that check or set a password, by person. Each takes up a processor for a moment.
   final Allowance passwords;
 
+  /// Wrong pickup and door codes, by person and order.
+  final Mistakes codes;
+
   /// Photos sent, by person.
   final Allowance uploads;
 
@@ -165,10 +197,20 @@ final class Limits {
   final Allowance connects;
 
   void tidy() {
-    accounts.tidy();
-    addresses.tidy();
-    for (final a in [signUps, calls, moves, passwords, uploads, views, connects]) {
-      a.tidy();
+    final all = <_Memory<Object>>[
+      accounts,
+      addresses,
+      signUps,
+      calls,
+      moves,
+      passwords,
+      codes,
+      uploads,
+      views,
+      connects,
+    ];
+    for (final memory in all) {
+      memory.tidy();
     }
   }
 }

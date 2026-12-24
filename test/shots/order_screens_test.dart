@@ -1,0 +1,308 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/cart.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../support/app_harness.dart';
+
+void main() {
+  void fill(TestApp app, Map<String, int> items) {
+    app.container.read(cartProvider.notifier).change((c) => c.copyWith(items: items));
+  }
+
+  const everyday = {'paracetamol-650': 2, 'vitamin-c-500': 1, 'ors-orange': 4};
+  const onPrescription = {'metformin-500': 2, 'telmisartan-40': 1, 'paracetamol-650': 1};
+
+  /// Signs in and goes straight to [path], without building the home page first.
+  Future<TestApp> open(
+    WidgetTester tester, {
+    String path = Paths.customerOrders,
+    bool dark = false,
+    double text = 1,
+    Size size = phone,
+    DateTime? now,
+    void Function(Db db)? prepare,
+  }) async {
+    final app = await startApp(
+      tester,
+      dark: dark,
+      text: text,
+      size: size,
+      now: now,
+      prepare: prepare,
+    );
+    await app.backend.signIn(demoLogins[Role.customer]!, demoPassword);
+    await app.go(path);
+    return app;
+  }
+
+  Future<void> scrollTo(TestApp app, double y) async {
+    await app.tester.drag(find.byType(CustomScrollView).first, Offset(0, -y));
+    await app.settle(600);
+  }
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+    testWidgets('basket, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      fill(app, everyday);
+      await app.push(Paths.cart);
+      await shot(tester, 'order_cart_$look');
+      await scrollTo(app, 500);
+      await shot(tester, 'order_cart_end_$look');
+      fill(app, onPrescription);
+      await app.settle();
+      await scrollTo(app, -600);
+      await shot(tester, 'order_cart_rx_$look');
+      await scrollTo(app, 420);
+      await shot(tester, 'order_cart_rx_end_$look');
+      fill(app, const {});
+      await app.settle();
+      await shot(tester, 'order_cart_empty_$look');
+    });
+  }
+
+  testWidgets('basket, large text on a small phone', (tester) async {
+    final app = await open(tester, size: const Size(320, 640), text: 2);
+    fill(app, onPrescription);
+    await app.push(Paths.cart);
+    await shot(tester, 'order_cart_large');
+    await scrollTo(app, 460);
+    await shot(tester, 'order_cart_large_2');
+    await scrollTo(app, 460);
+    await shot(tester, 'order_cart_large_3');
+  });
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+    testWidgets('checkout, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      fill(app, everyday);
+      await app.push(Paths.checkout);
+      await shot(tester, 'order_checkout_$look');
+      await tester.tap(find.text('As soon as possible'));
+      await app.settle();
+      await tester.tap(find.text('Tomorrow'));
+      await app.settle();
+      await shot(tester, 'order_checkout_when_$look');
+      await tester.tap(find.text('Cash at the door'));
+      await app.settle();
+      await shot(tester, 'order_checkout_pay_$look');
+      await scrollTo(app, 400);
+      await tester.tap(find.text('Total'));
+      await app.settle();
+      await scrollTo(app, 400);
+      await shot(tester, 'order_checkout_end_$look');
+    });
+  }
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+    testWidgets('placing an order, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      fill(app, everyday);
+      await app.push(Paths.checkout);
+      final track = tester.getRect(find.byType(SwipeToConfirm));
+      await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
+      await filmstrip(tester, 'order_placing_$look', [
+        for (var ms = 200; ms <= 4000; ms += ms < 2800 ? 130 : 400) ms,
+      ], columns: 8);
+      await shot(tester, 'order_placed_$look');
+    });
+  }
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+    testWidgets('orders, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      await shot(tester, 'order_list_$look');
+      await scrollTo(app, 560);
+      await shot(tester, 'order_list_past_$look');
+    });
+  }
+
+  testWidgets('orders, large text on a small phone', (tester) async {
+    final app = await open(tester, size: const Size(320, 640), text: 2);
+    await shot(tester, 'order_list_large');
+    await scrollTo(app, 900);
+    await shot(tester, 'order_list_large_2');
+  });
+
+  testWidgets('orders, none yet', (tester) async {
+    await open(
+      tester,
+      prepare: (db) => db.all(Col.orders).toList().forEach((o) => db.remove(Col.orders, o.id)),
+    );
+    await shot(tester, 'order_list_empty');
+  });
+
+  /// The live order of the demo customer.
+  Order liveOrder(TestApp app) => app.all
+      .all(Col.orders)
+      .firstWhere((o) => o.customer.id == app.me.id && o.status == OrderStatus.pickedUp);
+
+  /// Puts the live order back to an earlier step.
+  void Function(Db db) at(OrderStatus status, {bool rider = false, int packed = 0}) => (db) {
+    final order = db
+        .all(Col.orders)
+        .firstWhere((o) => o.customer.id == 'usr_ananya' && o.status == OrderStatus.pickedUp);
+    final steps = order.events.takeWhile((e) => e.status != status).toList();
+    db.put(
+      Col.orders,
+      order.copyWith(
+        status: status,
+        events: [...steps, order.events.firstWhere((e) => e.status == status)],
+        rider: rider ? null : () => null,
+        riderAt: () => null,
+        lines: [for (final (i, l) in order.lines.indexed) l.copyWith(packed: i < packed)],
+      ),
+    );
+  };
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+    testWidgets('an order on its way, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      final id = liveOrder(app).id;
+      await app.push(Paths.customerOrder(id));
+      await app.settle(1500);
+      await shot(tester, 'order_live_$look');
+      await scrollTo(app, 420);
+      await shot(tester, 'order_live_up_$look');
+      await scrollTo(app, 700);
+      await shot(tester, 'order_live_more_$look');
+      await scrollTo(app, 900);
+      await shot(tester, 'order_live_end_$look');
+    });
+
+    testWidgets('an order being packed, $look', (tester) async {
+      final app = await open(tester, dark: dark, prepare: at(OrderStatus.accepted, packed: 1));
+      final id = app.container.read(openOrdersProvider).first.id;
+      await app.push(Paths.customerOrder(id));
+      await app.settle(1500);
+      await shot(tester, 'order_packing_$look');
+    });
+
+    testWidgets('a past order, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      final past = app.container
+          .read(ordersProvider)
+          .firstWhere((o) => o.status == OrderStatus.delivered && o.rating == null);
+      await app.push(Paths.customerOrder(past.id));
+      await shot(tester, 'order_past_$look');
+      await scrollTo(app, 640);
+      await shot(tester, 'order_past_end_$look');
+    });
+  }
+
+  testWidgets('the rider arrives and hands over', (tester) async {
+    final app = await open(tester);
+    final order = liveOrder(app);
+    final rider = order.rider!.id;
+    await app.push(Paths.customerOrder(order.id));
+    await app.settle(1500);
+    app.as(rider, 'arrive', {'id': order.id});
+    await filmstrip(tester, 'order_arrived', [
+      for (var ms = 0; ms <= 1500; ms += 125) ms,
+    ], columns: 7);
+    await shot(tester, 'order_arrived_light');
+    app.as(rider, 'deliver', {'id': order.id, 'code': order.deliveryCode, 'paidBy': 'upi'});
+    await filmstrip(tester, 'order_handover', [
+      for (var ms = 100; ms <= 4000; ms += 300) ms,
+    ], columns: 7);
+    await shot(tester, 'order_handed_over');
+  });
+
+  testWidgets('checkout, tips', (tester) async {
+    final app = await open(tester);
+    fill(app, everyday);
+    await app.push(Paths.checkout);
+    await tester.tap(find.bySemanticsLabel('Tip ₹30'));
+    await filmstrip(
+      tester,
+      'order_tip',
+      [0, 80, 160, 240, 320, 400, 480, 700],
+      columns: 4,
+      crop: const Rect.fromLTRB(0, 480, 390, 660),
+    );
+  });
+
+  testWidgets('checkout, large text on a small phone', (tester) async {
+    final app = await open(tester, size: const Size(320, 640), text: 2);
+    fill(app, onPrescription);
+    await app.push(Paths.checkout);
+    await shot(tester, 'order_checkout_large');
+    await scrollTo(app, 460);
+    await shot(tester, 'order_checkout_large_2');
+    await scrollTo(app, 460);
+    await shot(tester, 'order_checkout_large_3');
+  });
+
+  testWidgets('a basket with problems', (tester) async {
+    final now = DateTime.now();
+    final app = await open(
+      tester,
+      now: DateTime(now.year, now.month, now.day, 11, 20),
+      prepare: (db) {
+        void batches(String id, List<StockBatch> batches) =>
+            db.put(Col.products, db.find(Col.products, id)!.copyWith(batches: batches));
+        batches('vitamin-c-500', const []);
+        batches('ors-orange', [StockBatch(batchNo: 'A1', expiry: DateTime(now.year + 1), qty: 3)]);
+        batches('nasal-spray-10', [
+          StockBatch(batchNo: 'A2', expiry: DateTime(now.year, now.month, now.day), qty: 9),
+        ]);
+      },
+    );
+    fill(app, const {
+      'vitamin-c-500': 1,
+      'ors-orange': 5,
+      'nasal-spray-10': 1,
+      'paracetamol-650': 1,
+      'cough-syrup-100': 1,
+    });
+    app.container
+        .read(cartProvider.notifier)
+        .change((c) => c.copyWith(slot: () => slotsFrom(app.all.shop, now).last));
+    await app.push(Paths.cart);
+    await shot(tester, 'order_cart_trouble');
+    await tester.tap(find.textContaining('Update'));
+    await filmstrip(tester, 'order_cart_fixed', [80, 200, 400, 900], columns: 4);
+    await scrollTo(app, 300);
+    await shot(tester, 'order_cart_after_fix');
+  });
+
+  testWidgets('coupons', (tester) async {
+    final app = await open(tester);
+    fill(app, everyday);
+    await app.push(Paths.cart);
+    await scrollTo(app, 300);
+    await tester.tap(find.textContaining('With '));
+    await app.settle();
+    await shot(tester, 'order_coupons');
+  });
+
+  testWidgets('a line is swiped away', (tester) async {
+    final app = await open(tester);
+    fill(app, everyday);
+    await app.push(Paths.cart);
+    final row = tester.getCenter(find.text('Paracetamol 650').first);
+    final finger = await tester.startGesture(row);
+    await finger.moveBy(const Offset(-40, 0));
+    await finger.moveBy(const Offset(-50, 0));
+    await tester.pump(const Duration(milliseconds: 40));
+    await shot(tester, 'order_cart_swipe_1');
+    await finger.moveBy(const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 40));
+    await shot(tester, 'order_cart_swipe_2');
+    await finger.up();
+    await filmstrip(
+      tester,
+      'order_cart_swipe_3',
+      [80, 200, 320, 440, 800],
+      crop: const Rect.fromLTRB(0, 60, 390, 560),
+      columns: 5,
+    );
+  });
+}

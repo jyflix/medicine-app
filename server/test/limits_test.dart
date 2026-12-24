@@ -78,6 +78,31 @@ void main() {
       expect(waitFor(() => guesses.start('a')), const Duration(seconds: 2));
     });
 
+    test('five mistakes in a quarter of an hour are enough', () {
+      final codes = Mistakes(now, most: 5, span: const Duration(minutes: 15));
+      Duration? check([String key = 'a']) => waitFor(() => codes.check(key));
+
+      // One every three minutes, at 0, 3, 6, 9 and 12.
+      for (var i = 0; i < 5; i++) {
+        expect(check(), isNull);
+        codes.add('a');
+        pass(const Duration(minutes: 3));
+      }
+      expect(check(), isNull, reason: 'the first one is a quarter of an hour ago by now');
+      codes.add('a');
+      expect(check(), const Duration(minutes: 3), reason: 'when the second one is');
+      expect(check('b'), isNull, reason: 'everybody has their own');
+      pass(const Duration(minutes: 3));
+      expect(check(), isNull);
+
+      pass(const Duration(hours: 1));
+      for (var i = 0; i < 5; i++) {
+        expect(check(), isNull);
+        codes.add('a');
+      }
+      expect(check(), const Duration(minutes: 15));
+    });
+
     test('the wait is told in words, and never too short', () {
       expect(const SlowDown(Duration(milliseconds: 1)).seconds, 1);
       expect(const SlowDown(Duration(milliseconds: 2001)).seconds, 3);
@@ -201,6 +226,60 @@ void main() {
       expect((await tablet.tryCall('clearNotices')).status, 200);
       server.pass(const Duration(seconds: 1));
       expect(await many(5, 'clearNotices', {}), [200, 200, 200, 200, 429]);
+    });
+
+    test('pickup and door codes cannot be guessed', () async {
+      final cust = await server.phone('cust');
+      final shop1 = await server.phone('shop1');
+      final ride1 = await server.phone('ride1');
+      Future<Order> stored(Order o) async => (await server.onDisk()).books.db.get(Col.orders, o.id);
+      Future<String> enter(Phone rider, String method, Order o, String code) async =>
+          (await rider.tryCall(method, {'id': o.id, 'code': code})).outcome;
+
+      /// Uses up every try that [rider] has for [o], and returns the right code.
+      Future<String> miss(Phone rider, String method, Order o) async {
+        final order = await stored(o);
+        final right = method == 'pickUp' ? order.pickupCode! : order.deliveryCode!;
+        final wrong = right == '1234' ? '4321' : '1234';
+        for (var i = 0; i < 5; i++) {
+          expect(await enter(rider, method, o, wrong), '409 bad-code');
+        }
+        return right;
+      }
+
+      final [order, second] = [await cust.order(), await cust.order()];
+      for (final o in [order, second]) {
+        await shop1.acceptOrder(o.id);
+        await shop1.setLinePacked(o.id, 'para', true);
+        await shop1.packOrder(o.id);
+        await ride1.takeJob(o.id);
+      }
+
+      // At the counter.
+      final pickupCode = await miss(ride1, 'pickUp', order);
+      final tablet = await server.phone('ride1');
+      final refused = await tablet.tryCall('pickUp', {'id': order.id, 'code': pickupCode});
+      expect(refused.outcome, '429 slow-down', reason: 'or the answer would give it away');
+      expect(refused.headers.value('retry-after'), '900');
+      expect(refused.json.str('message'), 'Too many tries. Please wait 15 minutes and try again.');
+      // Nothing else is held up: the other order, or somebody else who takes over this one.
+      expect(await enter(ride1, 'pickUp', second, (await stored(second)).pickupCode!), '200');
+      await shop1.assignRider(order.id, 'ride2');
+      final ride2 = await server.phone('ride2');
+      expect(await enter(ride2, 'pickUp', order, 'wrong'), '409 bad-code');
+      await shop1.assignRider(order.id, 'ride1');
+      server.pass(const Duration(minutes: 14, seconds: 59));
+      expect(await enter(ride1, 'pickUp', order, pickupCode), '429 slow-down');
+      server.pass(const Duration(seconds: 1));
+      expect(await enter(ride1, 'pickUp', order, pickupCode), '200');
+
+      // At the door.
+      await ride1.arrive(order.id);
+      final deliveryCode = await miss(ride1, 'deliver', order);
+      expect(await enter(ride1, 'deliver', order, deliveryCode), '429 slow-down');
+      server.pass(const Duration(minutes: 15));
+      expect(await enter(ride1, 'deliver', order, deliveryCode), '200');
+      expect((await stored(order)).status, OrderStatus.delivered);
     });
 
     test('photos and passwords are limited for each person', () async {

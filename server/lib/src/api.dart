@@ -8,6 +8,7 @@ import 'package:shelf/shelf.dart';
 
 import 'calls.dart';
 import 'limits.dart';
+import 'pace.dart';
 import 'photos.dart';
 import 'sessions.dart';
 import 'shop.dart';
@@ -126,8 +127,11 @@ final class Api {
     final me = _me(request);
     (method == 'moveRider' ? _limits.moves : _limits.calls).take(me.id);
     final args = await _read(request, _longBody);
-    final reply = await _calls.run(me, method, args, key: request.headers['idempotency-key']);
-    return _json({'result': reply.result, 'seq': reply.seq});
+    final key = request.headers['idempotency-key'];
+    final (:result, :seq) = await _calls.run(me, method, args, key: key);
+    return result is List<Object?>
+        ? Response.ok(_written(result, seq), headers: _isJson)
+        : _json({'result': result, 'seq': seq});
   }
 
   Future<Response> _addPhoto(Request request) async {
@@ -205,11 +209,40 @@ final class Api {
 
   // ── Answering ─────────────────────────────────────────────────────────────
 
-  static Response _json(Json body, [int status = 200]) => Response(
-    status,
-    body: jsonEncode(body),
-    headers: {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'},
-  );
+  static const _isJson = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  };
+
+  /// From this many bytes on it is worth it to pack an answer.
+  static const _long = 4 << 10;
+
+  static Response _json(Json body, [int status = 200]) {
+    final bytes = utf8.encode(jsonEncode(body));
+    return Response(
+      status,
+      // Without a length it is packed on the way for phones that can unpack it.
+      body: bytes.length < _long ? bytes : Stream.value(bytes),
+      headers: _isJson,
+    );
+  }
+
+  /// The answer to a call that found [result], which can take megabytes. So it is written while
+  /// it is being sent, bit by bit.
+  static Stream<List<int>> _written(List<Object?> result, int seq) async* {
+    final pace = Pace();
+    final text = StringBuffer('{"seq":$seq,"result":[');
+    for (final (i, one) in result.indexed) {
+      if (i > 0) text.write(',');
+      text.write(jsonEncode(one));
+      if (text.length < _long * 8) continue;
+      yield utf8.encode('$text');
+      text.clear();
+      if (pace.isBreakDue) await pace.rest();
+    }
+    text.write(']}');
+    yield utf8.encode('$text');
+  }
 
   static Response _refusal(
     int status,

@@ -18,7 +18,7 @@ import 'secrets.dart';
 final class RemoteTiming {
   const RemoteTiming({
     this.reply = const Duration(seconds: 15),
-    this.photo = const Duration(seconds: 60),
+    this.long = const Duration(seconds: 60),
     this.farewell = const Duration(seconds: 4),
     this.breather = const Duration(milliseconds: 500),
     this.politeWait = const Duration(seconds: 5),
@@ -32,14 +32,14 @@ final class RemoteTiming {
     this.firstRetry = const Duration(seconds: 1),
     this.lastRetry = const Duration(seconds: 30),
     this.sleepAfter = const Duration(seconds: 30),
-    this.saveAfter = const Duration(minutes: 1),
+    this.saveAfter = const Duration(minutes: 5),
   });
 
   /// For an answer, with the second try included.
   final Duration reply;
 
-  /// For sending or fetching a photo.
-  final Duration photo;
+  /// For sending or fetching something long: a photo, or a month of old orders.
+  final Duration long;
 
   /// For telling the server that someone signed out.
   final Duration farewell;
@@ -78,7 +78,8 @@ final class RemoteTiming {
   /// Time in the background, without a command, before the live link is closed.
   final Duration sleepAfter;
 
-  /// Between a change and writing it to the phone.
+  /// Between a change and writing it to the phone, while the app is in use. A save that comes
+  /// too late loses nothing: the server tells again what the copy does not have.
   final Duration saveAfter;
 }
 
@@ -94,7 +95,8 @@ typedef LiveConnector = LiveLink Function(Uri address, void Function() onSound);
 ///
 /// A command goes out as one request. Whatever changes, for this person or anyone else,
 /// comes back on one live link, and a command only returns once its own change is in [db].
-/// The last copy stays on the phone, so the app opens at once and can be read offline.
+/// The last copy stays on the phone, so the app opens at once and can be read offline, and a
+/// phone that was away only fetches what changed in the meantime.
 final class RemoteBackend implements Backend {
   RemoteBackend(
     Uri address,
@@ -175,31 +177,31 @@ final class RemoteBackend implements Backend {
   @override
   Future<void> open() async {
     final session = await _savedSession();
-    String? copy;
+    Uint8List? bytes;
     try {
-      if (session != null) copy = await _files.readText(_copyFile);
+      if (session != null) bytes = await _files.readBytes(_copyFile);
     } on Object {
-      copy = ''; // Unreadable is not the same as never written.
+      bytes = Uint8List(0); // Unreadable is not the same as never written.
     }
     if (_closed) return;
-    if (session == null || copy == null) {
+    if (session == null || bytes == null) {
       // A keychain can outlive the app. A token with no data beside it comes from an earlier
       // installation, and whoever installed the app this time may be someone else.
       unawaited(_wipe());
       return;
     }
-    Db? rows;
+    ({Db rows, _Copy copy})? saved;
     try {
-      final input = (text: copy, server: '$_base', userId: session.userId);
-      rows = copy.length < _large ? _readCopy(input) : await compute(_readCopy, input);
+      final file = (bytes: bytes, server: '$_base', userId: session.userId);
+      saved = bytes.length < _large ? _readCopy(file) : await compute(_readCopy, file);
     } on Object catch (e) {
-      // The next snapshot takes its place. Until then there is nothing to show.
+      // The server sends everything again. Until then there is nothing to show.
       debugPrint('The saved copy could not be used: ${_gist(e)}');
     }
     if (_closed) return;
-    final stay = _stay = _Stay(session);
-    if (rows != null) {
-      db.takeIn(rows);
+    final stay = _stay = _Stay(session, saved?.copy ?? _Copy());
+    if (saved != null) {
+      db.takeIn(saved.rows);
       _letIn(stay);
     }
     _link.value = Link.connecting;
@@ -236,7 +238,7 @@ final class RemoteBackend implements Backend {
     final session = answer.read(Session.fromJson);
     await signOut(); // Whoever was here before.
     if (_closed) throw const AppFault.offline();
-    final stay = _stay = _Stay(session);
+    final stay = _stay = _Stay(session, _Copy());
     _downSince = null;
     _connect();
     await _wait(_timing.entry, stay.settled);
@@ -323,7 +325,7 @@ final class RemoteBackend implements Backend {
         ..clear()
         ..put(Col.settings, shop)
         ..put(Col.users, me.copyWith(status: UserStatus.blocked));
-      stay.note(_snapshotOf(db), whole: true);
+      stay.copy.keepOnly(_everythingIn(db));
       unawaited(_save());
       _photos.clearNear();
       unawaited(_onDisk(_photos.wipe));
@@ -400,7 +402,8 @@ final class RemoteBackend implements Backend {
       (onSound) => _dial(address, onSound),
       stay.session.token,
       _timing,
-      onFrame: (frame) => _onFrame(stay, frame),
+      from: stay.copy.placeAt(_clock()),
+      onFrame: (line, frame) => _onFrame(stay, line, frame),
       onEnd: (line, code) => _onEnd(stay, line, code),
     );
   }
@@ -411,12 +414,11 @@ final class RemoteBackend implements Backend {
     _line = null;
   }
 
-  void _onFrame(_Stay stay, _Frame frame) {
+  void _onFrame(_Stay stay, _Line line, _Frame frame) {
     final moved = frame.applyTo(db);
+    stay.copy.note(frame, run: line.run, isNews: moved.isNotEmpty, now: _clock());
     if (moved.isNotEmpty) {
-      stay
-        ..isShut = false
-        ..note(frame.text, whole: frame.reset);
+      stay.isShut = false;
       if (db.find(Col.users, stay.session.userId) == null) {
         unawaited(_leave(const AppFault.signedOut('This account is no longer there.')));
         return;
@@ -436,6 +438,7 @@ final class RemoteBackend implements Backend {
 
   void _onEnd(_Stay stay, _Line line, int? code) {
     _line = null;
+    if (!line.madeSense) stay.copy.place = null;
     switch (code) {
       case 4401:
         unawaited(_leave(const AppFault.signedOut()));
@@ -492,6 +495,19 @@ final class RemoteBackend implements Backend {
   Future<Object?> call(String method, [Json args = const {}]) async {
     final stay = _here;
     final body = jsonEncode(args);
+    final path = '/v1/call/$method';
+    if (Engine.lookups.contains(method)) {
+      // This changes nothing, so it may run twice, and there is no change to wait for.
+      final answer = await _ask(
+        stay,
+        'POST',
+        path,
+        headers: _jsonBody,
+        body: utf8.encode(body),
+        limit: _timing.long,
+      );
+      return answer.read((j) => j['result']);
+    }
     // When no answer came, the command may still have run. Someone who tries the same thing
     // again means that one command, so it goes out under the same key and runs only once.
     final held = stay.unclear[method];
@@ -504,7 +520,7 @@ final class RemoteBackend implements Backend {
       answer = await _ask(
         stay,
         'POST',
-        '/v1/call/$method',
+        path,
         headers: {..._jsonBody, 'Idempotency-Key': key},
         body: utf8.encode(body),
       );
@@ -625,7 +641,7 @@ final class RemoteBackend implements Backend {
       ..headers.addAll(headers);
     if (body != null) request.bodyBytes = body;
     return Future.any([
-      client.send(request).then(http.Response.fromStream).then(_Answer.new),
+      client.send(request).then(http.Response.fromStream).then(_Answer.of),
       stop.then((_) => throw _noAnswer),
     ]);
   }
@@ -658,7 +674,7 @@ final class RemoteBackend implements Backend {
       '/v1/photos',
       headers: {'Content-Type': type},
       body: bytes,
-      limit: _timing.photo,
+      limit: _timing.long,
     );
     final id = answer.read((j) => j.str('id'));
     if (identical(stay, _stay) && _photoId.hasMatch(id)) _keepPhoto(id, bytes);
@@ -680,7 +696,7 @@ final class RemoteBackend implements Backend {
         _photos.keepNear(id, saved);
         return saved;
       }
-      final answer = await _inLane(() => _ask(stay, 'GET', '/v1/photos/$id', limit: _timing.photo));
+      final answer = await _inLane(() => _ask(stay, 'GET', '/v1/photos/$id', limit: _timing.long));
       // Not after they left, or it would still be here for the next person.
       if (!identical(stay, _stay)) return null;
       if (answer.status != 200 || _photoType(answer.body) == null) return null;
@@ -714,11 +730,11 @@ final class RemoteBackend implements Backend {
     _saveSoon?.cancel();
     _saveSoon = null;
     final stay = _stay;
-    if (stay == null || !stay.isUnsaved) return _disk;
-    stay.isUnsaved = false;
+    if (stay == null || !stay.copy.isUnsaved) return _disk;
+    stay.copy.isUnsaved = false;
     return _onDisk(() async {
-      await stay.shorten();
-      await _files.writeText(_copyFile, stay.toCopy('$_base'));
+      await stay.copy.shorten();
+      await _files.writeBytes(_copyFile, await stay.copy.toFile('$_base', stay.session.userId));
     });
   }
 
@@ -907,22 +923,31 @@ final class RemoteBackend implements Backend {
 
 /// What came back for a request.
 final class _Answer {
-  _Answer(this._response);
+  _Answer._(this._response, this.json);
+
+  static Future<_Answer> of(http.Response response) async {
+    final body = response.bodyBytes;
+    if (_photoType(body) != null) return _Answer._(response, null);
+    final json = body.length < _large ? _jsonIn(body) : await compute(_jsonIn, body);
+    return _Answer._(response, json);
+  }
+
+  static Json? _jsonIn(Uint8List body) {
+    try {
+      return asJson(jsonDecode(utf8.decode(body)));
+    } on FormatException {
+      return null;
+    }
+  }
 
   final http.Response _response;
 
   int get status => _response.statusCode;
   Uint8List get body => _response.bodyBytes;
 
-  /// Null when someone other than the shop's server wrote this, such as a hotel network that
-  /// wants people to sign in first.
-  late final Json? json = () {
-    try {
-      return asJson(jsonDecode(utf8.decode(body)));
-    } on FormatException {
-      return null;
-    }
-  }();
+  /// Null for a photo, and when someone other than the shop's server wrote this, such as a
+  /// hotel network that wants people to sign in first.
+  final Json? json;
 
   /// Whether the shop's server itself decided this.
   bool get isClear => switch (json) {
@@ -971,9 +996,10 @@ final class _Answer {
 /// One person's stay, from signing in to signing out. Work that ends after they left compares
 /// its stay with the current one, so nothing of theirs reaches the next person.
 final class _Stay {
-  _Stay(this.session);
+  _Stay(this.session, this.copy);
 
   final Session session;
+  final _Copy copy;
 
   /// Done once their data is in, or once they left without it.
   final settled = Completer<void>();
@@ -989,32 +1015,85 @@ final class _Stay {
 
   /// Photos on their way, so that the same one is never fetched twice at once.
   final Map<String, Future<Uint8List?>> fetching = {};
+}
 
-  /// The last snapshot and every change since, word for word. Writing all records out again
-  /// for each save would hold up the screen.
-  final List<String> _frames = [];
+/// How far a phone has followed the server: which run of it, and the number of the last
+/// message taken in.
+typedef _Place = ({String run, int seq});
+
+/// The copy that is kept on the phone: the last message that had everything, and every change
+/// since, word for word. Writing all records out again for each save would hold up the screen.
+final class _Copy {
+  _Copy() : _frames = [], _loadedAt = DateTime(0);
+  _Copy._saved(this._frames, this.place, this._loadedAt);
+
+  final List<String> _frames;
+
+  /// How far these messages go. The server leaves out what came before, so this must never
+  /// claim more than is in them. Null when a new link has to start from nothing.
+  _Place? place;
+
+  /// When everything last came in, by the clock of this phone.
+  DateTime _loadedAt;
+
+  /// Whether there is anything that the file does not have yet.
   bool isUnsaved = false;
 
-  void note(String frame, {required bool whole}) {
-    if (whole) _frames.clear();
-    _frames.add(frame);
+  static const _longestLife = Duration(days: 14);
+
+  /// Where a new link may go on from. After two weeks everything has to come again once: a
+  /// full load leaves out work that was finished long ago, and nothing else takes that off
+  /// the phone.
+  _Place? placeAt(DateTime now) {
+    final age = now.difference(_loadedAt);
+    // Negative when the clock was set back, and then it says nothing.
+    return age.isNegative || age > _longestLife ? null : place;
+  }
+
+  /// Adds a message from the server's [run]. One without news still tells how far this goes.
+  void note(_Frame frame, {required String? run, required bool isNews, required DateTime now}) {
+    if (frame.reset) {
+      _frames.clear();
+      _loadedAt = now;
+    }
+    if (isNews) _frames.add(frame.text);
+    place = run == null ? null : (run: run, seq: frame.seq);
     isUnsaved = true;
   }
 
-  /// Folds a long tail of changes into one new snapshot.
+  /// Goes on with [text] alone. It is not from the server, which cannot go on from it.
+  void keepOnly(String text) {
+    _frames
+      ..clear()
+      ..add(text);
+    place = null;
+    isUnsaved = true;
+  }
+
+  /// Folds a long tail of changes into one message that has everything.
   Future<void> shorten() async {
     final before = [..._frames];
     final tail = before.skip(1).fold(0, (total, frame) => total + frame.length);
-    if (tail < max(_large, before.first.length)) return;
+    if (tail < max(_large, before.first.length ~/ 4)) return;
     final whole = await compute(_fold, before);
-    // Unless a new snapshot came in meanwhile and made all of this old.
+    // Unless everything came again meanwhile and made all of this old.
     if (identical(_frames.first, before.first)) _frames.replaceRange(0, before.length, [whole]);
   }
 
-  /// What [_readCopy] reads.
-  String toCopy(String server) =>
-      '{"server":${jsonEncode(server)},"userId":${jsonEncode(session.userId)},'
-      '"frames":[${_frames.join(',')}]}';
+  /// What [_readCopy] reads: a line about the copy, and then one for each message.
+  Future<Uint8List> toFile(String server, String userId) async {
+    final about = {
+      'server': server,
+      'userId': userId,
+      'run': ?place?.run,
+      'seq': ?place?.seq,
+      'loadedAt': _loadedAt.millisecondsSinceEpoch,
+      'messages': _frames.length,
+    };
+    final lines = [jsonEncode(about), ..._frames];
+    final length = lines.fold(0, (total, line) => total + line.length);
+    return length < _large ? _inBytes(lines) : await compute(_inBytes, lines);
+  }
 }
 
 /// One connection of the live link, from dialling to its end. After [hangUp] it stays silent.
@@ -1023,6 +1102,7 @@ final class _Line {
     LiveLink Function(void Function() onSound) dial,
     String token,
     RemoteTiming timing, {
+    required this.from,
     required this.onFrame,
     required this.onEnd,
   }) {
@@ -1035,7 +1115,8 @@ final class _Line {
       _patience = Timer(timing.quiet, giveUp);
     });
     _live.channel.ready.then((_) {
-      if (!_isOver) _live.channel.sink.add(jsonEncode({'token': token}));
+      final hello = {'token': token, 'run': ?from?.run, 'seq': ?from?.seq};
+      if (!_isOver) _live.channel.sink.add(jsonEncode(hello));
     }, onError: (_) {}); // The stream ends too, and that is where it is dealt with.
     _frames = _live.channel.stream.listen(
       _read,
@@ -1044,7 +1125,9 @@ final class _Line {
     );
   }
 
-  final void Function(_Frame frame) onFrame;
+  /// How far the phone is, for the server to go on from. Null asks for everything.
+  final _Place? from;
+  final void Function(_Line line, _Frame frame) onFrame;
   final void Function(_Line line, int? code) onEnd;
 
   late final LiveLink _live;
@@ -1058,19 +1141,26 @@ final class _Line {
   bool get isUp => seq >= 0;
   Duration get upFor => _up.elapsed;
 
+  /// Which run of the server this is. Only the first message says so.
+  String? run;
+
+  /// False after a message that cannot be right. The phone and the server no longer agree
+  /// then, so the next line has to start from nothing.
+  bool madeSense = true;
+
   void _read(Object? message) {
-    if (message is! String) return giveUp();
+    if (message is! String) return _reject();
     if (message.length >= _large) {
       // Read away from the UI thread. Those behind it have to wait, so the order holds.
       final read = compute(_Frame.read, message);
-      return _frames.pause(read.then(_take, onError: (_) => giveUp()));
+      return _frames.pause(read.then(_take, onError: (_) => _reject()));
     }
     final _Frame frame;
     try {
       frame = _Frame.read(message);
     } on Object catch (e) {
       debugPrint('The server sent something unreadable: ${_gist(e)}');
-      return giveUp();
+      return _reject();
     }
     _take(frame);
   }
@@ -1078,12 +1168,22 @@ final class _Line {
   void _take(_Frame frame) {
     if (_isOver) return;
     if (!isUp) {
-      // Changes mean nothing without the snapshot they build on.
-      if (!frame.reset) return giveUp();
+      // Changes mean nothing without what they build on. So first comes everything, unless
+      // this line asked to go on from what the phone has, and the server does just that.
+      final from = this.from;
+      final goesOn = from != null && frame.run == from.run && frame.seq >= from.seq;
+      if (!frame.reset && !goesOn) return _reject();
+      run = frame.run;
       _up.start();
     }
     seq = frame.seq;
-    onFrame(frame);
+    onFrame(this, frame);
+  }
+
+  void _reject() {
+    if (_isOver) return;
+    madeSense = false;
+    giveUp();
   }
 
   /// Ends a line that is of no use any more, as if it had dropped.
@@ -1106,7 +1206,7 @@ final class _Line {
 /// One message on the live link, with its records already read. That is most of the work, and
 /// for a large message it happens away from the UI thread.
 final class _Frame {
-  _Frame._(this.text, this.seq, this._rows, this._touched, Delta delta)
+  _Frame._(this.text, this.seq, this.run, this._rows, this._touched, Delta delta)
     : reset = delta.reset,
       _removes = delta.removes;
 
@@ -1115,11 +1215,14 @@ final class _Frame {
     final delta = j.objOrNull('delta', Delta.fromJson) ?? const Delta();
     final rows = Db();
     final touched = rows.apply(Delta(reset: delta.reset, puts: delta.puts));
-    return _Frame._(text, j.integer('seq'), rows, touched, delta);
+    return _Frame._(text, j.integer('seq'), j.strOrNull('run'), rows, touched, delta);
   }
 
   final String text;
   final int seq;
+  final String? run;
+
+  /// Whether this is everything, and not only what changed.
   final bool reset;
   final Db _rows;
   final Set<Col<Entity>> _touched;
@@ -1217,38 +1320,48 @@ String _gist(Object error) => error is FormatException ? error.message : '$error
 /// Text at least this long is read and written away from the UI thread.
 const _large = 100000;
 
-typedef _SavedCopy = ({String text, String server, String userId});
-
 /// Reads what was saved last time. Throws when it is damaged or not from this person.
-Db _readCopy(_SavedCopy input) {
-  final j = asJson(jsonDecode(input.text));
-  if (j['server'] != input.server || j['userId'] != input.userId) {
+({Db rows, _Copy copy}) _readCopy(({Uint8List bytes, String server, String userId}) file) {
+  final [first, ...frames] = utf8.decode(file.bytes).split('\n');
+  final about = asJson(jsonDecode(first));
+  if (about['server'] != file.server || about['userId'] != file.userId) {
     throw const FormatException('It belongs to someone else.');
   }
-  final db = Db();
-  for (final delta in j.list('frames', (f) => f.obj('delta', Delta.fromJson))) {
-    db.apply(delta);
-  }
-  if (!db.hasShop || db.find(Col.users, input.userId) == null) {
+  final rows = _rowsOf(frames);
+  // A file that was cut off between two messages would claim to go further than it does.
+  final isWhole = frames.length == about['messages'];
+  if (!isWhole || !rows.hasShop || rows.find(Col.users, file.userId) == null) {
     throw const FormatException('Something is missing.');
   }
-  return db;
+  final place = switch (about) {
+    {'run': final String run, 'seq': final int seq} => (run: run, seq: seq),
+    _ => null,
+  };
+  return (rows: rows, copy: _Copy._saved(frames, place, about.date('loadedAt')));
 }
 
-/// Turns a snapshot and the changes after it into one new snapshot.
-String _fold(List<String> frames) {
+/// JSON never needs a line break, so each line stays in one piece.
+Uint8List _inBytes(List<String> lines) =>
+    utf8.encode([for (final line in lines) line.replaceAll('\n', ' ')].join('\n'));
+
+/// Turns everything and the changes after it into one message.
+String _fold(List<String> frames) => _everythingIn(_rowsOf(frames));
+
+Db _rowsOf(List<String> frames) {
   final db = Db();
   for (final text in frames) {
     db.apply(asJson(jsonDecode(text)).obj('delta', Delta.fromJson));
   }
-  return _snapshotOf(db);
+  return db;
 }
 
-String _snapshotOf(Db db) {
+/// Like the first message of a link that starts from nothing. How far it goes is not in here:
+/// that is kept with the copy, whether it is folded or not.
+String _everythingIn(Db db) {
   final puts = {
     for (final col in Col.values) col: [for (final row in db.all<Entity>(col)) row.toJson()],
   };
-  return jsonEncode({'seq': 0, 'delta': Delta(reset: true, puts: puts).toJson()});
+  return jsonEncode({'delta': Delta(reset: true, puts: puts).toJson()});
 }
 
 /// What kind of photo this is, going by its first bytes. Null when it is none.

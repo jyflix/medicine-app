@@ -112,7 +112,7 @@ final class PillionServer {
   /// who send or read a letter at a time would use up all connections.
   final Duration _patience;
   late final Api _api;
-  late final Timer _hourly;
+  late final List<Timer> _clocks;
 
   /// Requests that are being answered.
   final _running = <Future<void>>{};
@@ -124,6 +124,7 @@ final class PillionServer {
   Future<Object> get broken => _shop.broken;
 
   void _open() {
+    _http.autoCompress = true;
     // Nobody needs to know what this runs on.
     _http.serverHeader = null;
     _http.defaultResponseHeaders.clear();
@@ -131,7 +132,11 @@ final class PillionServer {
       _serve,
       onError: (Object error) => _say('A connection could not be accepted: $error'),
     );
-    _hourly = Timer.periodic(const Duration(hours: 1), (_) => keepHouse());
+    _clocks = [
+      Timer.periodic(const Duration(minutes: 1), (_) => remind()),
+      Timer.periodic(const Duration(hours: 1), (_) => keepHouse()),
+    ];
+    remind();
     keepHouse();
   }
 
@@ -184,24 +189,31 @@ final class PillionServer {
     return address == null ? '' : networkOf(address);
   }
 
-  /// What has to be done now and then: refill reminders, and forgetting what is over.
-  Future<void> keepHouse() async {
+  /// Tells people what is due: a refill, or an order that nobody is looking after.
+  Future<void> remind() => _unasked(() => _shop.change(_shop.engine.tick));
+
+  /// Forgets what is over: old sessions, and photos that nothing uses.
+  Future<void> keepHouse() => _unasked(() async {
+    _live.sessions.forEach(_shop.sessions.seen);
+    await _shop.change(_shop.sessions.endExpired);
+    _limits.tidy();
+    await _photos.tidy();
+  });
+
+  /// Runs [work] that no phone asked for, so nobody else would hear if it failed.
+  Future<void> _unasked(Future<void> Function() work) async {
     try {
-      _live.sessions.forEach(_shop.sessions.seen);
-      await _shop.change(() {
-        _shop.sessions.endExpired();
-        _shop.engine.tick();
-      });
-      _limits.tidy();
-      await _photos.tidy();
+      await work();
     } catch (error, stack) {
-      _say('The hourly housekeeping failed with ${error.runtimeType}.\n$stack');
+      _say('Something that is done by the clock failed with ${error.runtimeType}.\n$stack');
     }
   }
 
   /// Finishes what is being answered, says goodbye to everyone, and closes the shop.
   Future<void> stop() async {
-    _hourly.cancel();
+    for (final clock in _clocks) {
+      clock.cancel();
+    }
     await _http.close();
     await Future.wait(_running).timeout(const Duration(seconds: 10), onTimeout: () => []);
     await _live.stop();

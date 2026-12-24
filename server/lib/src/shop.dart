@@ -132,6 +132,16 @@ final class Shop {
     return (result: result, seq: seq);
   }
 
+  /// Runs [work], which only looks something up, for [by]. Completes when all that it may have
+  /// come across is safe on the disk.
+  Future<Reply<T>> look<T>(T Function() work, {required SignedIn by}) async {
+    final reply = (result: work(), seq: _seq);
+    final saved = _journal.settled;
+    onNews?.call(News(seq: _seq, touches: const [], ended: const {}, by: by, saved: saved));
+    await saved;
+    return reply;
+  }
+
   void _publish({required SignedIn? by, required bool soft, required void Function(int seq) also}) {
     final Tables puts = {};
     final removes = <String, List<String>>{};

@@ -254,6 +254,9 @@ final class TestServer extends AnyServer {
 
   void pass(Duration time) => this.time = this.time.add(time);
 
+  /// Staff who sign in now do not get what was finished before this day.
+  DateTime get phonesFrom => DateTime(time.year, time.month, time.day - Engine.daysOnPhones);
+
   /// What is on the disk right now, read the way it would be after a power cut.
   Future<({Books books, int seq})> onDisk() async {
     final copy = Directory.systemTemp.createTempSync('pillion_copy_');
@@ -274,6 +277,14 @@ final class TestServer extends AnyServer {
 
   /// Signs [who], one of the people in the small shop, in on a new phone.
   Future<Phone> phone(String who) => signIn(phoneOf[who]!, secret);
+
+  /// Takes [order], for which [rider] has the job, from the counter to the door.
+  Future<void> deliver(Order order, Phone rider) async {
+    final Order(:pickupCode, :deliveryCode) = (await onDisk()).books.db.get(Col.orders, order.id);
+    await rider.pickUp(order.id, pickupCode!);
+    await rider.arrive(order.id);
+    await rider.deliver(order.id, deliveryCode!);
+  }
 
   /// The phone of somebody who wants to work in the shop. An admin has to say yes first.
   Future<Phone> applicant([Role role = Role.shopkeeper]) async {
@@ -362,17 +373,33 @@ final class Phone implements Rpc {
     payMethod: PayMethod.cash,
   );
 
-  Future<LivePhone> live() async => LivePhone(await server.socket())..show(token);
+  /// Accepts and packs [order], so that riders can take it.
+  Future<void> prepare(Order order) async {
+    await acceptOrder(order.id);
+    await setLinePacked(order.id, 'para', true);
+    await packOrder(order.id);
+  }
+
+  /// Connects, and goes on with what it had [before] if that is given.
+  Future<LivePhone> live({LivePhone? before}) async =>
+      LivePhone(await server.socket(), before: before)
+        ..show(token, run: before?.run, seq: before?.seq);
 }
 
 /// The live connection of a phone, with the copy of the shop that it keeps.
 final class LivePhone {
-  LivePhone(this.socket) {
+  LivePhone(this.socket, {LivePhone? before})
+    : db = before?.db ?? Db(),
+      run = before?.run,
+      seq = before?.seq ?? -1 {
     socket.listen((message) {
+      if (_isGone) return;
       final frame = asJson(jsonDecode(message as String));
       frames.add(frame);
       seq = frame.integer('seq');
+      if (frame['run'] case final String run) this.run = run;
       if (frame['delta'] case final delta?) db.apply(Delta.fromJson(asJson(delta)));
+      if (!_opening.isCompleted) _opening.complete(frame);
       for (final (from, reached) in _waiting) {
         if (seq >= from && !reached.isCompleted) reached.complete();
       }
@@ -380,14 +407,27 @@ final class LivePhone {
   }
 
   final WebSocket socket;
-  final db = Db();
+  final Db db;
   final frames = <Json>[];
-  int seq = -1;
+  String? run;
+  int seq;
 
   final _waiting = <(int, Completer<void>)>[];
+  final _opening = Completer<Json>();
   final _closed = Completer<int>();
+  bool _isGone = false;
 
-  void show(String token) => socket.add(jsonEncode({'token': token}));
+  void show(String token, {Object? run, Object? seq}) =>
+      socket.add(jsonEncode({'token': token, 'run': ?run, 'seq': ?seq}));
+
+  /// The first message of this connection.
+  Future<Json> get opening => _opening.future.timeout(const Duration(seconds: 5));
+
+  /// Loses the connection, and with it whatever was on its way.
+  void drop() {
+    _isGone = true;
+    socket.close();
+  }
 
   /// Waits until this phone knows about the change [seq], as the app does after a call.
   Future<void> reach(int seq) async {
@@ -464,3 +504,12 @@ final class RudePhone {
 
   void leave() => _socket.destroy();
 }
+
+/// The records of [db] in an order that does not depend on when each one arrived.
+Map<String, Map<String, Json>> sorted(Db db) => {
+  for (final col in Col.values)
+    col.name: {
+      for (final row in [...db.all<Entity>(col)]..sort((a, b) => a.id.compareTo(b.id)))
+        row.id: row.toJson(),
+    },
+};

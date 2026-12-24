@@ -14,6 +14,9 @@ const _passwordsIn = <String, ({String? check, String? set})>{
   'resetPassword': (check: null, set: 'next'),
 };
 
+/// Calls that prove with a code from the order that the goods really change hands.
+const _withCode = {'pickUp', 'deliver'};
+
 typedef _Answer = ({String method, DateTime at, Future<Reply<Object?>> reply});
 
 /// Runs what phones ask for.
@@ -73,9 +76,10 @@ final class Calls {
   final _answers = <String, _Answer>{};
 
   /// Runs [method] for [me]. With a [key] it runs only once, however often it is sent: a phone
-  /// that did not hear back can ask again without ordering twice.
+  /// that did not hear back can ask again without ordering twice. Looking something up twice
+  /// does no harm, and what is found can be too much to remember.
   Future<Reply<Object?>> run(SignedIn me, String method, Json args, {String? key}) {
-    if (key == null) return _run(me, method, args);
+    if (key == null || Engine.lookups.contains(method)) return _run(me, method, args);
     if (key.isEmpty || key.length > 100) {
       throw const AppFault('bad-input', 'The key must have 1 to 100 characters.');
     }
@@ -124,9 +128,18 @@ final class Calls {
       // They may have been signed out while the call was on its way.
       if (!_shop.sessions.has(me)) throw const AppFault.signedOut();
       _checkPhotos(me, args);
-      return _shop.engine.run(me.userId, method, args);
+      final job = '${me.userId} ${args['id']}';
+      // Even the right code has to wait, or the answer would give it away.
+      if (_withCode.contains(method)) _limits.codes.check(job);
+      try {
+        return _shop.engine.run(me.userId, method, args);
+      } on AppFault catch (e) {
+        if (e.code == 'bad-code') _limits.codes.add(job);
+        rethrow;
+      }
     }
 
+    if (Engine.lookups.contains(method)) return _shop.look(work, by: me);
     final passwords = _passwordsIn[method];
     if (passwords == null) {
       return _shop.change(work, by: me, soft: method == 'moveRider', also: also);

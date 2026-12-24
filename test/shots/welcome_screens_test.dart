@@ -1,0 +1,246 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../support/app_harness.dart';
+
+const _small = Size(320, 640);
+const _tablet = Size(834, 1112);
+
+/// Every screen before the shop itself, and the ones about you and your phone.
+void main() {
+  setUpAll(loadFonts);
+
+  Future<void> scrollToEnd(WidgetTester tester) async {
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -4000));
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Lets a real connection on this machine do its work.
+  Future<void> online(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  /// Signs up as a rider and waits for the admin.
+  Future<TestApp> waiting(
+    WidgetTester tester, {
+    bool dark = false,
+    double text = 1,
+    Size size = phone,
+  }) async {
+    final app = await startApp(tester, dark: dark, text: text, size: size);
+    await app.backend.signUp(
+      const SignUp(
+        name: 'Imran Sheikh',
+        phone: '55500 00099',
+        password: 'three blue boats',
+        role: Role.rider,
+        plate: 'KA 05 MX 4821',
+        licenceNo: 'KA0520190012345',
+      ),
+    );
+    await app.settle();
+    return app;
+  }
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+
+    testWidgets('the tour, $look', (tester) async {
+      final app = await startApp(tester, welcomed: false, dark: dark);
+      await shot(tester, 'welcome_tour_0_$look');
+      for (final page in [1, 2]) {
+        await tester.tap(find.text('Next').last);
+        await app.settle(2600);
+        await shot(tester, 'welcome_tour_${page}_$look');
+      }
+    });
+
+    testWidgets('signing in and up, $look', (tester) async {
+      final app = await startApp(tester, path: Paths.signIn, dark: dark);
+      await app.settle();
+      await shot(tester, 'welcome_sign_in_$look');
+      await tester.tap(find.textContaining('Sign in with'));
+      await app.settle();
+      await shot(tester, 'welcome_sign_in_form_$look');
+      await app.push(Paths.signUp);
+      await shot(tester, 'welcome_sign_up_$look');
+      await tester.tap(find.text('Rider').last, warnIfMissed: false);
+      await app.settle();
+      await shot(tester, 'welcome_sign_up_rider_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_sign_up_rider_end_$look');
+    });
+
+    testWidgets('waiting and blocked, $look', (tester) async {
+      final app = await waiting(tester, dark: dark);
+      await shot(tester, 'welcome_waiting_$look');
+      app.as(app.person(Role.admin).id, 'setUserStatus', {'id': app.me.id, 'status': 'blocked'});
+      await app.settle();
+      await shot(tester, 'welcome_blocked_$look');
+    });
+
+    testWidgets('a blocked customer, $look', (tester) async {
+      final app = await startApp(tester, role: Role.customer, dark: dark);
+      app.as(app.person(Role.admin).id, 'setUserStatus', {'id': app.me.id, 'status': 'blocked'});
+      await app.settle();
+      await shot(tester, 'welcome_blocked_customer_$look');
+    });
+
+    testWidgets('settings, $look', (tester) async {
+      await startApp(tester, role: Role.customer, path: Paths.settings, dark: dark);
+      await shot(tester, 'welcome_settings_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_settings_end_$look');
+    });
+
+    testWidgets('your details, $look', (tester) async {
+      await startApp(tester, role: Role.customer, path: Paths.profile, dark: dark);
+      await shot(tester, 'welcome_profile_$look');
+    });
+
+    testWidgets('a rider’s details, $look', (tester) async {
+      await startApp(tester, role: Role.rider, path: Paths.profile, dark: dark);
+      await shot(tester, 'welcome_profile_rider_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_profile_rider_end_$look');
+    });
+
+    testWidgets('password and about, $look', (tester) async {
+      final app = await startApp(tester, role: Role.support, path: Paths.password, dark: dark);
+      await shot(tester, 'welcome_password_$look');
+      await app.go(Paths.about);
+      await shot(tester, 'welcome_about_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_about_end_$look');
+    });
+
+    testWidgets('a real pharmacy, $look', (tester) async {
+      HttpOverrides.global = null;
+      late HttpServer server;
+      await tester.runAsync(() async {
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) {
+          request.response
+            ..headers.contentType = ContentType.json
+            ..write('{"app": "pillion", "protocol": 1, "name": "Asha Medicals"}')
+            ..close();
+        });
+      });
+      addTearDown(() => server.close(force: true));
+      final app = await startApp(tester, path: Paths.signIn, dark: dark);
+      await scrollToEnd(tester);
+      await tester.tap(find.text('Connect to your pharmacy'));
+      await app.settle();
+      await shot(tester, 'welcome_connect_$look');
+      await tester.enterText(find.byType(EditableText).last, '127.0.0.1:${server.port}');
+      await tester.tap(find.text('Find the pharmacy'));
+      await online(tester);
+      await app.settle();
+      await shot(tester, 'welcome_connect_found_$look');
+      await tester.tap(find.text('Connect to Asha Medicals'));
+      await app.settle(600);
+      await online(tester);
+      await app.settle(2600);
+      await shot(tester, 'welcome_sign_in_pharmacy_$look');
+    });
+  }
+
+  for (final (name, size, text) in [
+    ('small', _small, 1.0),
+    ('large', phone, 2.0),
+    ('small_large', _small, 2.0),
+    ('tablet', _tablet, 1.0),
+  ]) {
+    testWidgets('$name: before signing in', (tester) async {
+      final app = await startApp(tester, welcomed: false, size: size, text: text);
+      await shot(tester, 'welcome_tour_$name');
+      await tester.tap(find.text('Next').last);
+      await app.settle(2600);
+      await shot(tester, 'welcome_tour_1_$name');
+      await app.go(Paths.signIn);
+      await shot(tester, 'welcome_sign_in_$name');
+      await app.go(Paths.signUp);
+      await shot(tester, 'welcome_sign_up_$name');
+    });
+
+    testWidgets('$name: waiting', (tester) async {
+      await waiting(tester, size: size, text: text);
+      await shot(tester, 'welcome_waiting_$name');
+    });
+
+    testWidgets('$name: about you and your phone', (tester) async {
+      final app = await startApp(tester, role: Role.customer, size: size, text: text);
+      for (final (path, page) in [
+        (Paths.settings, 'settings'),
+        (Paths.profile, 'profile'),
+        (Paths.password, 'password'),
+        (Paths.about, 'about'),
+      ]) {
+        await app.go(path);
+        await shot(tester, 'welcome_${page}_$name');
+      }
+    });
+  }
+
+  testWidgets('going through the tour', (tester) async {
+    await startApp(tester, welcomed: false);
+    await tester.tap(find.text('Next').last);
+    await filmstrip(tester, 'welcome_tour_next', [0, 150, 300, 450, 600, 750, 900, 1100]);
+  });
+
+  testWidgets('a capsule wakes up and becomes the doors', (tester) async {
+    final app = await startApp(tester, path: Paths.signIn);
+    await app.settle();
+    await tester.tap(find.text('Rider'));
+    await filmstrip(tester, 'welcome_doors', [
+      0,
+      120,
+      240,
+      340,
+      400,
+      440,
+      480,
+      520,
+      560,
+      600,
+      660,
+      760,
+      1100,
+      1340,
+      1420,
+      1500,
+      1580,
+      1700,
+    ]);
+  });
+
+  testWidgets('the night peels open', (tester) async {
+    await startApp(tester, role: Role.customer, path: Paths.settings);
+    await tester.tap(find.text('Dark'));
+    // Taking the picture of the old look needs real time.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await filmstrip(tester, 'welcome_peel', [0, 100, 200, 300, 400, 500, 640, 900]);
+  });
+
+  testWidgets('pulling the capsule apart', (tester) async {
+    await startApp(tester, role: Role.customer, path: Paths.about);
+    final middle = tester.getCenter(find.bySemanticsLabel('The Pillion capsule'));
+    final finger = await tester.startGesture(middle + const Offset(45, -45));
+    await tester.pump(const Duration(milliseconds: 20));
+    for (var i = 0; i < 6; i++) {
+      await finger.moveBy(const Offset(9, -3));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await shot(tester, 'welcome_about_pulled');
+    await finger.up();
+    await filmstrip(tester, 'welcome_about_snap', [0, 60, 120, 180, 260, 360, 500, 800]);
+  });
+}

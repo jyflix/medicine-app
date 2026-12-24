@@ -22,7 +22,12 @@ Future<void> _run(List<String> arguments) async {
       );
     }
     server = await PillionServer.start(config, say: stdout.writeln);
-    stdout.writeln('The shop is open at http://${config.host}:${server.port}.');
+    final now = DateTime.now();
+    stdout.writeln(
+      'The shop is open at http://${config.host}:${server.port}.\n'
+      'It is ${'$now'.substring(11, 16)} here (${now.timeZoneName}). When the clock in the shop '
+      'says something else, set the time zone.',
+    );
   } on StartProblem catch (e) {
     return _leave(e.message);
   } on SocketException catch (e) {

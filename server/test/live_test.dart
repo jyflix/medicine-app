@@ -111,7 +111,11 @@ void main() {
         await live.reach(cust.seq);
         expect(live.db.get(Col.users, 'cust').favourites, ['para']);
       }
-      expect(first.frames.map((f) => f.keys.length), [2, 1, 2]);
+      expect(first.frames.map((f) => f.keys), [
+        ['seq', 'run', 'delta'],
+        ['seq'],
+        ['seq', 'delta'],
+      ]);
     });
 
     test('includes much more once an account is approved', () async {
@@ -125,11 +129,36 @@ void main() {
       final boss = await server.phone('boss');
       await boss.setUserStatus(newcomer.id, UserStatus.active);
       await live.reach(boss.seq);
-      while (live.frames.length < 3) {
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-      }
       expect(asJson(live.frames.last['delta'])['reset'], isTrue);
       expect(live.db.all(Col.orders), hasLength(1));
+    });
+
+    test('includes, every minute, what is due without anybody asking', () async {
+      final everyMinute = <void Function()>[];
+      final server = await runZoned(
+        TestServer.start,
+        zoneSpecification: ZoneSpecification(
+          createPeriodicTimer: (_, parent, zone, period, work) {
+            final timer = parent.createPeriodicTimer(zone, period, work);
+            if (period == const Duration(minutes: 1)) everyMinute.add(() => work(timer));
+            return timer;
+          },
+        ),
+      );
+      final cust = await server.phone('cust');
+      final shop1 = await server.phone('shop1');
+      await cust.order();
+      final live = await shop1.live();
+      await live.reach(cust.seq);
+      final notices = live.db.all(Col.notices).length;
+
+      server.pass(const Duration(minutes: 4));
+      everyMinute.single();
+      server.pass(const Duration(minutes: 1));
+      everyMinute.single();
+      // The next change is that the shop hears of an order that has waited for five minutes.
+      await live.reach(cust.seq + 1);
+      expect(live.db.all(Col.notices), hasLength(notices + 1));
     });
 
     test('adds up to what the shared rules say, for everybody', () async {
@@ -148,11 +177,12 @@ void main() {
           await live.reach(phones[who]!.seq);
           final all = (await server.onDisk()).books.db;
           final Role role = all.get(Col.users, who).role;
-          final right = Db()..apply(snapshotFor((id: who, role: role), all));
-          expect(_sorted(live.db), _sorted(right), reason: who);
+          final right = Db()
+            ..apply(snapshotFor((id: who, role: role), all, from: server.phonesFrom));
+          expect(sorted(live.db), sorted(right), reason: who);
           final fresh = await phones[who]!.live();
           await fresh.reach(phones[who]!.seq);
-          expect(_sorted(fresh.db), _sorted(right), reason: '$who on a new phone');
+          expect(sorted(fresh.db), sorted(right), reason: '$who on a new phone');
           await fresh.socket.close();
         }
       }
@@ -365,12 +395,3 @@ void main() {
     await (await cust.live()).reach(0);
   });
 }
-
-/// The records of [db] in an order that does not depend on when each one arrived.
-Map<String, Map<String, Json>> _sorted(Db db) => {
-  for (final col in Col.values)
-    col.name: {
-      for (final row in [...db.all<Entity>(col)]..sort((a, b) => a.id.compareTo(b.id)))
-        row.id: row.toJson(),
-    },
-};

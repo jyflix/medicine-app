@@ -103,6 +103,18 @@ void main() {
     expect(await second.stop(ProcessSignal.sigint), 0);
   });
 
+  test('goes by the time zone it is given, and says so', () async {
+    final now = DateTime.now().toUtc();
+    for (final (zone, name, hours) in [('AAA-9', 'AAA', 9), ('BBB+3', 'BBB', -3)]) {
+      final program = await open({...settings, 'TZ': zone});
+      final hour = now.add(Duration(hours: hours)).hour;
+      final time = RegExp(r'It is (\d\d):\d\d here \((\w+)\)\.').firstMatch(program.said)!;
+      expect((int.parse(time[1]!) - hour) % 24, lessThan(2));
+      expect(time[2], name);
+      await program.stop();
+    }
+  }, testOn: '!windows');
+
   test('lets nobody else on the machine read its files', () async {
     final program = await open();
     final boss = await program.signIn(phone, password);

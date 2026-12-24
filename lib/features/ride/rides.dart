@@ -1,0 +1,292 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../core/state/reads.dart';
+
+/// What a rider sees of the pharmacy's orders: the jobs on offer, the ones they took, the
+/// trips they finished and the money that came of them.
+
+// ── Jobs under way ──────────────────────────────────────────────────────────
+
+/// The rider's own open deliveries, the one to work on first. A bag on the scooter goes
+/// before one that is still on the counter.
+final jobsProvider = Provider<List<Order>>((ref) {
+  final me = ref.watch(sessionProvider.select((s) => s?.userId));
+  return [
+    for (final o in ref.watch(openOrdersProvider))
+      if (o.rider != null && o.rider!.id == me) o,
+  ]..sort(_byTurn);
+});
+
+int _byTurn(Order a, Order b) {
+  int stage(Order o) => o.isCollected ? o.status.index : 0;
+  final further = stage(b).compareTo(stage(a));
+  return further != 0 ? further : a._startsAt.compareTo(b._startsAt);
+}
+
+extension JobRules on Order {
+  bool get isCollected => status.index >= OrderStatus.pickedUp.index;
+
+  DateTime get _startsAt => timeOf(OrderStatus.pickedUp) ?? (isScheduled ? slot!.start : createdAt);
+
+  /// Taken, but for a slot that is still a while off. It keeps nobody at work, just as the
+  /// engine lets people go offline with it.
+  bool isForLater(DateTime now) =>
+      isScheduled && !isCollected && slot!.start.isAfter(now.add(const Duration(hours: 1)));
+
+  /// What the rider gets for bringing it.
+  Money get pay => riderPay + bill.tip;
+
+  /// Still to be paid at the door, however the customer pays.
+  Money get dueAtDoor => status.isOpen && payStatus == PayStatus.due && bill.payable.isPositive
+      ? bill.payable
+      : Money.zero;
+
+  /// Road still ahead of the rider, in kilometres.
+  double get kmLeft {
+    final at = riderAt, door = address?.at;
+    if (at == null || door == null) return distanceKm;
+    // Roads run about a third longer than the straight line.
+    return path.length < 2 ? at.kmTo(door) * 1.35 : pathKm(roadLeft(path, at));
+  }
+
+  /// Minutes to the door, at least one while the rider is still on the way.
+  int minutesLeft(DateTime now) =>
+      math.max(1, ((eta ?? now).difference(now).inSeconds / 60).round());
+
+  /// Close enough to the door to ask whether they have arrived.
+  bool get isNearDoor => switch ((riderAt, address?.at)) {
+    (final at?, final door?) => at.kmTo(door) <= 0.08,
+    _ => false,
+  };
+}
+
+/// What is left of [path] for someone at [at]: over to the nearest spot on the road, and
+/// from there to its end.
+List<GeoPoint> roadLeft(List<GeoPoint> path, GeoPoint at) {
+  var best = double.infinity, next = path.length, join = at;
+  for (var i = 1; i < path.length; i++) {
+    final spot = _nearest(path[i - 1], path[i], at), away = spot.kmTo(at);
+    if (away >= best) continue;
+    (best, next, join) = (away, i, spot);
+  }
+  return [at, if (best > 0.001) join, ...path.skip(next)];
+}
+
+/// The spot between [a] and [b] that is closest to [to]. A street is short enough to treat
+/// the earth as flat.
+GeoPoint _nearest(GeoPoint a, GeoPoint b, GeoPoint to) {
+  final narrow = math.cos(a.lat * math.pi / 180);
+  final x = (b.lng - a.lng) * narrow, y = b.lat - a.lat;
+  final long = x * x + y * y;
+  if (long == 0) return a;
+  final t = ((to.lng - a.lng) * narrow * x + (to.lat - a.lat) * y) / long;
+  return a.lerp(b, t.clamp(0, 1));
+}
+
+// ── Jobs on offer ───────────────────────────────────────────────────────────
+
+/// Jobs this rider could take, the longest waiting first. None while they are offline: the
+/// engine would refuse them anyway.
+final offersProvider = Provider<List<Order>>((ref) {
+  if (!ref.watch(onlineProvider)) return const [];
+  return [...ref.watch(openOrdersProvider).where((o) => o.isOpenJob)]
+    ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+});
+
+final onlineProvider = Provider<bool>(
+  (ref) => ref.watch(meProvider.select((me) => me?.rider?.online ?? false)),
+);
+
+/// On the road: a moment after going online, so that the street comes to life first and the
+/// offers come riding in after it.
+final onRoadProvider = NotifierProvider<OnRoad, bool>(OnRoad.new);
+
+final class OnRoad extends Notifier<bool> {
+  @override
+  bool build() {
+    final online = ref.watch(onlineProvider), before = stateOrNull ?? online;
+    if (!online || before) return online;
+    final wake = Timer(const Duration(milliseconds: 1200), () => state = true);
+    ref.onDispose(wake.cancel);
+    return false;
+  }
+}
+
+/// Where an offer is: on the screen, put aside because its time ran out, or passed on and
+/// about to be gone for good.
+enum OfferPlace { shown, aside, passed }
+
+typedef OfferSpot = ({OfferPlace place, DateTime until});
+
+/// The offers by the id of their order.
+///
+/// An offer that runs out is only put aside here. Telling the engine would hide the job from
+/// this rider for good, and they may just have been waiting at a traffic light.
+final offerBoardProvider = NotifierProvider<OfferBoard, Map<String, OfferSpot>>(OfferBoard.new);
+
+final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
+  /// How long an offer stays on the screen.
+  static const stay = Duration(seconds: 60);
+
+  /// How long passing on a job can be taken back.
+  static const regret = Duration(seconds: 5);
+
+  OfferSpot get _fresh => (place: OfferPlace.shown, until: ref.read(clockProvider)().add(stay));
+
+  @override
+  Map<String, OfferSpot> build() {
+    final before = stateOrNull ?? const {};
+    return {for (final o in ref.watch(offersProvider)) o.id: before[o.id] ?? _fresh};
+  }
+
+  void _move(String id, OfferPlace place) {
+    final spot = state[id];
+    if (spot == null) return;
+    state = {...state, id: place == OfferPlace.shown ? _fresh : (place: place, until: spot.until)};
+  }
+
+  void ranOut(String id) {
+    if (state[id]?.place == OfferPlace.shown) _move(id, OfferPlace.aside);
+  }
+
+  /// Puts everything that ran out back on the screen, with new time to decide.
+  void bringBack() => state = {
+    for (final MapEntry(:key, :value) in state.entries)
+      key: value.place == OfferPlace.aside ? _fresh : value,
+  };
+
+  /// Takes the job off the screen at once, and tells the pharmacy when it is too late for
+  /// [keep].
+  void pass(String id) {
+    final me = ref.read(sessionProvider)?.userId;
+    _move(id, OfferPlace.passed);
+    Timer(regret, () async {
+      if (!ref.mounted || state[id]?.place != OfferPlace.passed) return;
+      if (ref.read(sessionProvider)?.userId != me) return;
+      try {
+        await ref.read(apiProvider).passJob(id);
+      } on Object {
+        // Without an answer the job is still on offer, so it goes back to the others.
+        if (ref.mounted) _move(id, OfferPlace.aside);
+      }
+    });
+  }
+
+  void keep(String id) {
+    if (state[id]?.place == OfferPlace.passed) _move(id, OfferPlace.shown);
+  }
+}
+
+/// The offers on the screen in the order they came up. A new one goes to the end, so that a
+/// card never moves away from under somebody's thumb.
+final shownOffersProvider = Provider<List<({Order order, DateTime until})>>((ref) {
+  if (!ref.watch(onRoadProvider)) return const [];
+  final board = ref.watch(offerBoardProvider);
+  return [
+    for (final o in ref.watch(offersProvider))
+      if (board[o.id] case (place: OfferPlace.shown, :final until)) (order: o, until: until),
+  ]..sort((a, b) {
+    final first = a.until.compareTo(b.until);
+    return first != 0 ? first : a.order.createdAt.compareTo(b.order.createdAt);
+  });
+});
+
+/// How many offers ran out and are still there to be taken.
+final asideOffersProvider = Provider<int>(
+  (ref) => ref.watch(offerBoardProvider).values.where((s) => s.place == OfferPlace.aside).length,
+);
+
+// ── Trips and money ─────────────────────────────────────────────────────────
+
+/// Finished trips, the latest first. A job that was cancelled before it was collected is
+/// not a trip.
+final tripsProvider = Provider<List<Order>>((ref) {
+  final me = ref.watch(sessionProvider.select((s) => s?.userId));
+  return [
+    for (final o in ref.watch(ordersProvider))
+      if (o.rider != null && o.rider!.id == me && o.isTrip) o,
+  ]..sort((a, b) => b.endedAt.compareTo(a.endedAt));
+});
+
+extension TripRules on Order {
+  bool get isTrip => status == OrderStatus.delivered || status == OrderStatus.returned;
+
+  DateTime get endedAt => timeOf(status) ?? updatedAt;
+
+  /// The tip was for bringing it, so there is none when it went back.
+  Money get earned => status == OrderStatus.returned ? riderPay : pay;
+
+  Money get tipEarned => status == OrderStatus.returned ? Money.zero : bill.tip;
+}
+
+/// One day at work.
+typedef RiderDay = ({DateTime day, Money earned, Money tips, List<Order> trips});
+
+/// What the rider made on each day they worked, by the start of the day.
+final daysProvider = Provider<Map<DateTime, RiderDay>>((ref) {
+  final trips = <DateTime, List<Order>>{};
+  for (final o in ref.watch(tripsProvider)) {
+    (trips[dayOf(o.endedAt)] ??= []).add(o);
+  }
+  return {
+    for (final MapEntry(key: day, value: all) in trips.entries)
+      day: (
+        day: day,
+        earned: Money.sum(all.map((o) => o.earned)),
+        tips: Money.sum(all.map((o) => o.tipEarned)),
+        trips: all,
+      ),
+  };
+});
+
+/// What was made on [day], which is the start of a day. Days off are zero.
+final dayProvider = Provider.family<RiderDay, DateTime>(
+  (ref, day) =>
+      ref.watch(daysProvider)[day] ??
+      (day: day, earned: Money.zero, tips: Money.zero, trips: const []),
+);
+
+/// Money that changed hands with the pharmacy: pay that was paid out and cash that was
+/// handed in, the latest first.
+final settlementsProvider = Provider<List<LedgerEntry>>((ref) {
+  final me = ref.watch(sessionProvider.select((s) => s?.userId));
+  return [
+    for (final e in ref.rows(Col.ledger))
+      // Phones carry a hundred days. One entry stands for everything before, and is no payment.
+      if (e.userId == me && e.orderId == null && !e.id.startsWith('led_before')) e,
+  ]..sort((a, b) => b.at.compareTo(a.at));
+});
+
+// ── Messages ────────────────────────────────────────────────────────────────
+
+/// A code somebody sent in the chat of an order.
+typedef SentCode = ({String messageId, String from, String text, String code});
+
+final _digits = RegExp(r'(?<!\d)\d{4}(?!\d)');
+
+/// The newest message from someone in [from] with a code in it. A message that says it is a
+/// code goes before one that merely has four digits, such as the number of a flat.
+SentCode? sentCode(ChatThread? chat, Set<Role> from) {
+  SentCode? maybe;
+  for (final m in (chat?.messages ?? const <ChatMessage>[]).reversed) {
+    if (!from.contains(m.senderRole)) continue;
+    final code = _digits.firstMatch(m.text)?[0];
+    if (code == null) continue;
+    final found = (messageId: m.id, from: m.senderName, text: m.text, code: code);
+    if (m.text.trim() == code || m.text.toLowerCase().contains('code')) return found;
+    maybe ??= found;
+  }
+  return maybe;
+}
+
+/// The conversation about an order. Null until somebody wrote.
+final jobChatProvider = Provider.family<ChatThread?, String>(
+  (ref, orderId) => ref
+      .watch(threadsProvider)
+      .where((t) => t.kind == ThreadKind.order && t.orderId == orderId)
+      .firstOrNull,
+);
