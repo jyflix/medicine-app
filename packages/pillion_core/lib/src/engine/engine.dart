@@ -1,0 +1,297 @@
+import 'dart:async';
+import 'dart:math';
+
+import '../access.dart';
+import '../api.dart';
+import '../db.dart';
+import '../enums.dart';
+import '../fault.dart';
+import '../geo.dart';
+import '../json.dart';
+import '../models/care.dart';
+import '../models/catalog.dart';
+import '../models/orders.dart';
+import '../models/people.dart';
+import '../models/shop.dart';
+import '../models/talk.dart';
+import '../money.dart';
+import '../paths.dart';
+import '../pricing.dart';
+import '../rules.dart';
+import '../session.dart';
+import 'passwords.dart';
+
+part 'account.dart';
+part 'care.dart';
+part 'orders.dart';
+part 'shop.dart';
+part 'staff.dart';
+part 'talk.dart';
+
+/// Which records a command changed.
+typedef Touched = Map<Col<Entity>, Set<String>>;
+
+/// Works out the road path between two places.
+typedef RoutePlanner = List<GeoPoint> Function(GeoPoint from, GeoPoint to);
+
+typedef _Run = Object? Function(AppUser me, Json args);
+
+final class _Command {
+  const _Command(this.roles, this.run, {this.whilePending = false});
+  final Set<Role> roles;
+  final _Run run;
+
+  /// Allowed before an admin approves the account.
+  final bool whilePending;
+}
+
+const _everyone = {...Role.values};
+const _staff = {Role.shopkeeper, Role.admin};
+
+/// The shop's rulebook. Every change to the data goes through [run], which checks who
+/// is asking, applies the rules, and either finishes completely or changes nothing.
+///
+/// The app runs one on the device in demo mode; the server runs one for everybody.
+final class Engine {
+  Engine({
+    required this.db,
+    Map<String, String>? vault,
+    DateTime Function()? clock,
+    Random? random,
+    Passwords? passwords,
+    RoutePlanner? planner,
+    this.testMoney = false,
+  }) : vault = vault ?? {},
+       _clock = clock ?? DateTime.now,
+       _random = random ?? Random.secure(),
+       _passwords = passwords ?? const Passwords(),
+       _planner = planner ?? streetPath;
+
+  final Db db;
+
+  /// Password hashes by user id. Kept apart from [db] so it can never be synced.
+  final Map<String, String> vault;
+
+  /// Lets customers top up with pretend money. Demo mode only.
+  final bool testMoney;
+
+  final DateTime Function() _clock;
+  final Random _random;
+  final Passwords _passwords;
+  final RoutePlanner _planner;
+
+  final _changes = StreamController<Touched>.broadcast(sync: true);
+
+  /// Fires after each successful command with what it touched. Empty when only a
+  /// password changed, which still needs saving.
+  Stream<Touched> get changes => _changes.stream;
+
+  DateTime get now => _clock();
+
+  late final Map<String, _Command> _commands = {
+    ..._accountCommands,
+    ..._orderCommands,
+    ..._shopCommands,
+    ..._careCommands,
+    ..._staffCommands,
+    ..._talkCommands,
+  };
+
+  /// Every command name with the roles that may use it.
+  Map<String, Set<Role>> get permissions => {
+    for (final e in _commands.entries) e.key: e.value.roles,
+  };
+
+  /// Runs [method] as the user [userId].
+  Object? run(String userId, String method, [Json args = const {}]) {
+    final command = _commands[method] ?? (throw const AppFault('unknown', 'Unknown request.'));
+    final me = db.find(Col.users, userId) ?? (throw const AppFault.signedOut());
+    if (me.status == UserStatus.blocked) {
+      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+    }
+    if (!command.roles.contains(me.role)) throw const AppFault.denied();
+    if (me.status == UserStatus.pending && !command.whilePending) {
+      throw const AppFault('pending', 'Your account is waiting for approval.');
+    }
+    return transact(() => command.run(me, args));
+  }
+
+  // ── Transactions ──────────────────────────────────────────────────────────
+
+  Map<Col<Entity>, Map<String, Entity?>>? _before;
+
+  /// Runs [work] so that a fault part-way leaves the data exactly as it was.
+  T transact<T>(T Function() work) {
+    if (_before != null) return work();
+    final before = _before = {};
+    final counters = {...db.counters};
+    final hashes = {...vault};
+    final T result;
+    try {
+      result = work();
+    } catch (error) {
+      before.forEach((col, rows) {
+        rows.forEach((id, row) => row == null ? db.remove(col, id) : db.put(col, row));
+      });
+      db.counters
+        ..clear()
+        ..addAll(counters);
+      vault
+        ..clear()
+        ..addAll(hashes);
+      _before = null;
+      if (error is FormatException) throw AppFault('bad-input', error.message);
+      rethrow;
+    }
+    _before = null;
+    final touched = {for (final e in before.entries) e.key: e.value.keys.toSet()};
+    final newHashes =
+        vault.length != hashes.length || vault.entries.any((e) => hashes[e.key] != e.value);
+    if (touched.isNotEmpty || newHashes) _changes.add(touched);
+    return result;
+  }
+
+  T _put<T extends Entity>(Col<T> col, T row) {
+    (_before![col] ??= {}).putIfAbsent(row.id, () => db.find<Entity>(col, row.id));
+    db.put(col, row);
+    return row;
+  }
+
+  void _remove(Col<Entity> col, String id) {
+    final row = db.find<Entity>(col, id);
+    if (row == null) return;
+    (_before![col] ??= {}).putIfAbsent(id, () => row);
+    db.remove(col, id);
+  }
+
+  // ── Helpers shared by the command files ───────────────────────────────────
+
+  String _newId(String prefix) {
+    const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+    final tail = List.generate(12, (_) => letters[_random.nextInt(letters.length)]).join();
+    return '${prefix}_$tail';
+  }
+
+  String _newCode() => '${1000 + _random.nextInt(9000)}';
+
+  int _next(String counter, int first) =>
+      db.counters.update(counter, (n) => n + 1, ifAbsent: () => first);
+
+  static Never _refuse(String code, String message) => throw AppFault(code, message);
+
+  /// Trims and length-checks free text.
+  static String _text(Json args, String key, {String? or, int max = 500, String? need}) {
+    final value = args.str(key, or: or).trim();
+    if (need != null && value.isEmpty) _refuse('bad-input', need);
+    if (value.length > max) _refuse('bad-input', 'Please keep it under $max characters.');
+    return value;
+  }
+
+  Iterable<AppUser> _activeUsers(Role role) =>
+      db.all(Col.users).where((u) => u.role == role && u.isActive).toList();
+
+  void _notify(
+    String userId,
+    NoticeKind kind,
+    String title, {
+    String body = '',
+    String route = '',
+  }) {
+    if (userId.isEmpty || db.find(Col.users, userId) == null) return;
+    _put(
+      Col.notices,
+      Notice(
+        id: _newId('ntc'),
+        userId: userId,
+        kind: kind,
+        title: title,
+        body: body,
+        route: route,
+        at: now,
+      ),
+    );
+  }
+
+  void _notifyRole(
+    Role role,
+    NoticeKind kind,
+    String title, {
+    String body = '',
+    String route = '',
+    String except = '',
+  }) {
+    for (final u in _activeUsers(role)) {
+      if (u.id != except) _notify(u.id, kind, title, body: body, route: route);
+    }
+  }
+
+  void _enter(String userId, LedgerKind kind, int amount, String title, {String? orderId}) {
+    if (amount == 0) return;
+    _put(
+      Col.ledger,
+      LedgerEntry(
+        id: _newId('led'),
+        userId: userId,
+        kind: kind,
+        amount: amount,
+        title: title,
+        orderId: orderId,
+        at: now,
+      ),
+    );
+  }
+
+  int _balance(String userId, LedgerKind kind) => balanceOf(db, userId, kind);
+
+  void _log(AppUser actor, String action, [String details = '']) {
+    _put(
+      Col.audit,
+      AuditEntry(
+        id: _newId('aud'),
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: action,
+        details: details,
+        at: now,
+      ),
+    );
+  }
+
+  /// Housekeeping that depends on the date. Call it at start-up and now and then.
+  void tick() => transact(_remindRefills);
+
+  Delta snapshot(Actor who) => snapshotFor(who, db);
+  Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched);
+}
+
+/// A user's running balance: minor units, or a count for points.
+int balanceOf(Db db, String userId, LedgerKind kind) => db
+    .all(Col.ledger)
+    .where((e) => e.userId == userId && e.kind == kind)
+    .fold(0, (t, e) => t + e.amount);
+
+/// A believable street path when no routing service is available: city blocks, not a
+/// straight line across rooftops. The same two places always give the same path.
+List<GeoPoint> streetPath(GeoPoint from, GeoPoint to) {
+  final dLat = to.lat - from.lat, dLng = to.lng - from.lng;
+  if (from.kmTo(to) < 0.05) return [from, to];
+  final shape = Random((from.lat * 1e5).round() ^ (to.lng * 1e5).round());
+  final blocks = 3 + shape.nextInt(3);
+  final path = [from];
+  var lat = 0.0, lng = 0.0;
+  for (var i = 1; i <= blocks; i++) {
+    final t = i == blocks ? 1.0 : (i + shape.nextDouble() * 0.5 - 0.25) / blocks;
+    final u = i == blocks ? 1.0 : (i + shape.nextDouble() * 0.5 - 0.25) / blocks;
+    if (i.isOdd) {
+      path.add(GeoPoint(from.lat + dLat * t, from.lng + dLng * lng));
+      path.add(GeoPoint(from.lat + dLat * t, from.lng + dLng * u));
+    } else {
+      path.add(GeoPoint(from.lat + dLat * lat, from.lng + dLng * u));
+      path.add(GeoPoint(from.lat + dLat * t, from.lng + dLng * u));
+    }
+    lat = t;
+    lng = u;
+  }
+  return path..last = to;
+}

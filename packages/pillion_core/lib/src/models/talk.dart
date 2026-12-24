@@ -1,0 +1,256 @@
+import '../enums.dart';
+import '../json.dart';
+
+final class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.senderRole,
+    this.text = '',
+    this.photo,
+    required this.at,
+  });
+
+  factory ChatMessage.fromJson(Json j) => ChatMessage(
+    id: j.str('id'),
+    senderId: j.str('senderId'),
+    senderName: j.str('senderName'),
+    senderRole: j.pick('senderRole', Role.values),
+    text: j.str('text', or: ''),
+    photo: j.strOrNull('photo'),
+    at: j.date('at'),
+  );
+
+  final String id;
+  final String senderId;
+  final String senderName;
+  final Role senderRole;
+  final String text;
+  final String? photo;
+  final DateTime at;
+
+  Json toJson() => {
+    'id': id,
+    'senderId': senderId,
+    'senderName': senderName,
+    'senderRole': senderRole.name,
+    'text': text,
+    if (photo != null) 'photo': photo,
+    'at': at.millisecondsSinceEpoch,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(photo: () => null)`.
+  ChatMessage copyWith({
+    String? id,
+    String? senderId,
+    String? senderName,
+    Role? senderRole,
+    String? text,
+    String? Function()? photo,
+    DateTime? at,
+  }) => ChatMessage(
+    id: id ?? this.id,
+    senderId: senderId ?? this.senderId,
+    senderName: senderName ?? this.senderName,
+    senderRole: senderRole ?? this.senderRole,
+    text: text ?? this.text,
+    photo: photo == null ? this.photo : photo(),
+    at: at ?? this.at,
+  );
+}
+
+/// A conversation about an order, or a support ticket.
+final class ChatThread implements Entity {
+  const ChatThread({
+    required this.id,
+    required this.kind,
+    required this.customerId,
+    required this.customerName,
+    required this.members,
+    this.orderId,
+    this.orderNumber,
+    required this.subject,
+    this.topic = '',
+    this.status = TicketStatus.open,
+    this.priority = TicketPriority.normal,
+    this.agentId,
+    this.agentName,
+    this.messages = const [],
+    this.readAt = const {},
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory ChatThread.fromJson(Json j) => ChatThread(
+    id: j.str('id'),
+    kind: j.pick('kind', ThreadKind.values),
+    customerId: j.str('customerId'),
+    customerName: j.str('customerName'),
+    members: j.strings('members'),
+    orderId: j.strOrNull('orderId'),
+    orderNumber: j.strOrNull('orderNumber'),
+    subject: j.str('subject'),
+    topic: j.str('topic', or: ''),
+    status: j.pick('status', TicketStatus.values, or: TicketStatus.open),
+    priority: j.pick('priority', TicketPriority.values, or: TicketPriority.normal),
+    agentId: j.strOrNull('agentId'),
+    agentName: j.strOrNull('agentName'),
+    messages: j.list('messages', ChatMessage.fromJson),
+    readAt: j.intMap('readAt'),
+    createdAt: j.date('createdAt'),
+    updatedAt: j.date('updatedAt'),
+  );
+
+  @override
+  final String id;
+  final ThreadKind kind;
+  final String customerId;
+  final String customerName;
+
+  /// Everyone who may read and write, besides support and admin.
+  final List<String> members;
+  final String? orderId;
+  final String? orderNumber;
+  final String subject;
+  final String topic;
+  final TicketStatus status;
+  final TicketPriority priority;
+  final String? agentId;
+  final String? agentName;
+  final List<ChatMessage> messages;
+
+  /// Last time each user opened the thread, as milliseconds since epoch.
+  final Map<String, int> readAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'customerId': customerId,
+    'customerName': customerName,
+    'members': members,
+    if (orderId != null) 'orderId': orderId,
+    if (orderNumber != null) 'orderNumber': orderNumber,
+    'subject': subject,
+    'topic': topic,
+    'status': status.name,
+    'priority': priority.name,
+    if (agentId != null) 'agentId': agentId,
+    if (agentName != null) 'agentName': agentName,
+    'messages': [for (final e in messages) e.toJson()],
+    'readAt': readAt,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'updatedAt': updatedAt.millisecondsSinceEpoch,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(orderId: () => null)`.
+  ChatThread copyWith({
+    String? id,
+    ThreadKind? kind,
+    String? customerId,
+    String? customerName,
+    List<String>? members,
+    String? Function()? orderId,
+    String? Function()? orderNumber,
+    String? subject,
+    String? topic,
+    TicketStatus? status,
+    TicketPriority? priority,
+    String? Function()? agentId,
+    String? Function()? agentName,
+    List<ChatMessage>? messages,
+    Map<String, int>? readAt,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => ChatThread(
+    id: id ?? this.id,
+    kind: kind ?? this.kind,
+    customerId: customerId ?? this.customerId,
+    customerName: customerName ?? this.customerName,
+    members: members ?? this.members,
+    orderId: orderId == null ? this.orderId : orderId(),
+    orderNumber: orderNumber == null ? this.orderNumber : orderNumber(),
+    subject: subject ?? this.subject,
+    topic: topic ?? this.topic,
+    status: status ?? this.status,
+    priority: priority ?? this.priority,
+    agentId: agentId == null ? this.agentId : agentId(),
+    agentName: agentName == null ? this.agentName : agentName(),
+    messages: messages ?? this.messages,
+    readAt: readAt ?? this.readAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+}
+
+/// An entry in someone's notification list.
+final class Notice implements Entity {
+  const Notice({
+    required this.id,
+    required this.userId,
+    required this.kind,
+    required this.title,
+    this.body = '',
+    this.route = '',
+    this.read = false,
+    required this.at,
+  });
+
+  factory Notice.fromJson(Json j) => Notice(
+    id: j.str('id'),
+    userId: j.str('userId'),
+    kind: j.pick('kind', NoticeKind.values),
+    title: j.str('title'),
+    body: j.str('body', or: ''),
+    route: j.str('route', or: ''),
+    read: j.flag('read', or: false),
+    at: j.date('at'),
+  );
+
+  @override
+  final String id;
+  final String userId;
+  final NoticeKind kind;
+  final String title;
+  final String body;
+
+  /// In-app path to open on tap.
+  final String route;
+  final bool read;
+  final DateTime at;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'userId': userId,
+    'kind': kind.name,
+    'title': title,
+    'body': body,
+    'route': route,
+    'read': read,
+    'at': at.millisecondsSinceEpoch,
+  };
+
+  Notice copyWith({
+    String? id,
+    String? userId,
+    NoticeKind? kind,
+    String? title,
+    String? body,
+    String? route,
+    bool? read,
+    DateTime? at,
+  }) => Notice(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    kind: kind ?? this.kind,
+    title: title ?? this.title,
+    body: body ?? this.body,
+    route: route ?? this.route,
+    read: read ?? this.read,
+    at: at ?? this.at,
+  );
+}

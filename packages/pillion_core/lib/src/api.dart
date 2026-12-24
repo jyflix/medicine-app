@@ -1,0 +1,317 @@
+import 'enums.dart';
+import 'geo.dart';
+import 'json.dart';
+import 'models/care.dart';
+import 'models/catalog.dart';
+import 'models/orders.dart';
+import 'models/people.dart';
+import 'models/shop.dart';
+import 'models/talk.dart';
+import 'money.dart';
+
+/// Somewhere to send commands: the on-device engine in demo mode, or a server.
+///
+/// Every command either succeeds completely or throws an `AppFault` and changes nothing.
+/// Results arrive in the local `Db` through sync, so screens rarely need the return value.
+abstract interface class Rpc {
+  Future<Object?> call(String method, [Json args]);
+}
+
+/// What the customer is asking for at checkout.
+final class OrderDraft {
+  const OrderDraft({
+    required this.items,
+    required this.addressId,
+    required this.slot,
+    required this.payMethod,
+    this.couponCode,
+    this.points = 0,
+    this.useWallet = false,
+    this.tip = Money.zero,
+    this.prescriptionId,
+    this.note = '',
+    this.expectedTotal,
+  });
+
+  factory OrderDraft.fromJson(Json j) => OrderDraft(
+    items: j.list('items', CartItem.fromJson),
+    addressId: j.str('addressId'),
+    slot: j.obj('slot', DeliverySlot.fromJson),
+    payMethod: j.pick('payMethod', PayMethod.values),
+    couponCode: j.strOrNull('couponCode'),
+    points: j.integer('points', or: 0),
+    useWallet: j.flag('useWallet', or: false),
+    tip: j.money('tip', or: Money.zero),
+    prescriptionId: j.strOrNull('prescriptionId'),
+    note: j.str('note', or: ''),
+    expectedTotal: j.moneyOrNull('expectedTotal'),
+  );
+
+  final List<CartItem> items;
+  final String addressId;
+  final DeliverySlot slot;
+
+  /// Cash, UPI and card are collected at the door. Wallet pays now and must cover the total.
+  final PayMethod payMethod;
+  final String? couponCode;
+  final int points;
+  final bool useWallet;
+  final Money tip;
+
+  /// Required when any item needs a prescription.
+  final String? prescriptionId;
+  final String note;
+
+  /// The total on screen. If prices moved since, the order is refused with `price-changed`.
+  final Money? expectedTotal;
+
+  Json toJson() => {
+    'items': [for (final i in items) i.toJson()],
+    'addressId': addressId,
+    'slot': slot.toJson(),
+    'payMethod': payMethod.name,
+    if (couponCode != null) 'couponCode': couponCode,
+    'points': points,
+    'useWallet': useWallet,
+    'tip': tip.minor,
+    if (prescriptionId != null) 'prescriptionId': prescriptionId,
+    'note': note,
+    if (expectedTotal != null) 'expectedTotal': expectedTotal!.minor,
+  };
+}
+
+extension PillionApi on Rpc {
+  Future<T> _one<T>(String method, Json args, T Function(Json) read) async =>
+      read(asJson(await call(method, args)));
+
+  // ── Account (everyone) ────────────────────────────────────────────────────
+  Future<void> updateProfile({String? name, String? phone, String? email}) =>
+      call('updateProfile', {'name': ?name, 'phone': ?phone, 'email': ?email});
+  Future<void> changePassword({required String current, required String next}) =>
+      call('changePassword', {'current': current, 'next': next});
+
+  /// Erases personal data. Refused while an order is still open.
+  Future<void> deleteAccount(String password) => call('deleteAccount', {'password': password});
+
+  /// Pass null to mark everything read.
+  Future<void> readNotices([List<String>? ids]) => call('readNotices', {'ids': ?ids});
+  Future<void> clearNotices() => call('clearNotices');
+
+  // ── Customer ──────────────────────────────────────────────────────────────
+  /// Creates when [Address.id] is empty, otherwise updates.
+  Future<Address> saveAddress(Address address) =>
+      _one('saveAddress', address.toJson(), Address.fromJson);
+  Future<void> deleteAddress(String id) => call('deleteAddress', {'id': id});
+  Future<void> savePatient(Patient patient) => call('savePatient', patient.toJson());
+  Future<void> deletePatient(String id) => call('deletePatient', {'id': id});
+  Future<void> toggleFavourite(String productId) => call('toggleFavourite', {'id': productId});
+
+  Future<Order> placeOrder(OrderDraft draft) => _one('placeOrder', draft.toJson(), Order.fromJson);
+
+  /// Customers may cancel until the bag is packed; the shop and admin until it is collected.
+  Future<void> cancelOrder(String orderId, String reason) =>
+      call('cancelOrder', {'id': orderId, 'reason': reason});
+  Future<void> rateOrder(
+    String orderId, {
+    required int shopStars,
+    required int riderStars,
+    String comment = '',
+  }) => call('rateOrder', {
+    'id': orderId,
+    'shopStars': shopStars,
+    'riderStars': riderStars,
+    'comment': comment,
+  });
+  Future<void> reviewProduct(String productId, {required int stars, String text = ''}) =>
+      call('reviewProduct', {'id': productId, 'stars': stars, 'text': text});
+
+  Future<Prescription> addPrescription({
+    required String patientName,
+    required List<String> photos,
+    String doctorName = '',
+    String note = '',
+  }) => _one('addPrescription', {
+    'patientName': patientName,
+    'photos': photos,
+    'doctorName': doctorName,
+    'note': note,
+  }, Prescription.fromJson);
+  Future<void> deletePrescription(String id) => call('deletePrescription', {'id': id});
+
+  Future<Reminder> saveReminder(Reminder reminder) =>
+      _one('saveReminder', reminder.toJson(), Reminder.fromJson);
+  Future<void> deleteReminder(String id) => call('deleteReminder', {'id': id});
+
+  /// Records a dose. Pass null for [state] to undo.
+  Future<void> logDose(String reminderId, DateTime dueAt, DoseState? state) => call('logDose', {
+    'id': reminderId,
+    'dueAt': dueAt.millisecondsSinceEpoch,
+    'state': ?state?.name,
+  });
+  Future<RefillPlan> saveRefill(RefillPlan plan) =>
+      _one('saveRefill', plan.toJson(), RefillPlan.fromJson);
+  Future<void> deleteRefill(String id) => call('deleteRefill', {'id': id});
+
+  /// Adds test money. Works in demo mode only; a server refuses it.
+  Future<void> addTestMoney(Money amount) => call('addTestMoney', {'amount': amount.minor});
+
+  // ── Shopkeeper ────────────────────────────────────────────────────────────
+  Future<void> setShopOpen(bool open) => call('setShopOpen', {'open': open});
+  Future<void> acceptOrder(String orderId) => call('acceptOrder', {'id': orderId});
+  Future<void> setLinePacked(String orderId, String productId, bool packed) =>
+      call('setLinePacked', {'id': orderId, 'productId': productId, 'packed': packed});
+
+  /// Takes an unavailable item off the order and adjusts the bill.
+  Future<void> dropLine(String orderId, String productId) =>
+      call('dropLine', {'id': orderId, 'productId': productId});
+  Future<void> packOrder(String orderId) => call('packOrder', {'id': orderId});
+  Future<void> assignRider(String orderId, String riderId) =>
+      call('assignRider', {'id': orderId, 'riderId': riderId});
+  Future<void> markPaid(String orderId, PayMethod method) =>
+      call('markPaid', {'id': orderId, 'method': method.name});
+  Future<void> setShopNote(String orderId, String note) =>
+      call('setShopNote', {'id': orderId, 'note': note});
+
+  /// Bills a walk-in customer. [rxChecked] confirms the paper prescription was seen.
+  Future<Order> counterSale({
+    required List<CartItem> items,
+    required PayMethod method,
+    String customerName = '',
+    String customerPhone = '',
+    bool rxChecked = false,
+  }) => _one('counterSale', {
+    'items': [for (final i in items) i.toJson()],
+    'method': method.name,
+    'customerName': customerName,
+    'customerPhone': customerPhone,
+    'rxChecked': rxChecked,
+  }, Order.fromJson);
+  Future<void> reviewPrescription(
+    String id, {
+    required bool approve,
+    String note = '',
+    List<CartItem> suggested = const [],
+    int validDays = 90,
+  }) => call('reviewPrescription', {
+    'id': id,
+    'approve': approve,
+    'note': note,
+    'suggested': [for (final i in suggested) i.toJson()],
+    'validDays': validDays,
+  });
+
+  /// Creates when [Product.id] is empty, otherwise updates everything except stock.
+  Future<Product> saveProduct(Product product) =>
+      _one('saveProduct', product.toJson(), Product.fromJson);
+  Future<void> setProductActive(String id, bool active) =>
+      call('setProductActive', {'id': id, 'active': active});
+  Future<void> addStock(String productId, StockBatch batch) =>
+      call('addStock', {'id': productId, 'batch': batch.toJson()});
+
+  /// Sets a batch to a counted quantity. Zero removes it.
+  Future<void> adjustStock(String productId, String batchNo, int qty, String reason) =>
+      call('adjustStock', {'id': productId, 'batchNo': batchNo, 'qty': qty, 'reason': reason});
+  Future<void> saveCategory(Category category) => call('saveCategory', category.toJson());
+  Future<void> deleteCategory(String id) => call('deleteCategory', {'id': id});
+
+  /// The rider handed over cash they collected.
+  Future<void> settleCash(String riderId, Money amount) =>
+      call('settleCash', {'riderId': riderId, 'amount': amount.minor});
+
+  /// The shop paid a rider what it owed.
+  Future<void> payRider(String riderId, Money amount) =>
+      call('payRider', {'riderId': riderId, 'amount': amount.minor});
+
+  // ── Delivery partner ──────────────────────────────────────────────────────
+  Future<void> setOnline(bool online) => call('setOnline', {'online': online});
+  Future<void> takeJob(String orderId) => call('takeJob', {'id': orderId});
+  Future<void> passJob(String orderId) => call('passJob', {'id': orderId});
+
+  /// [code] is on the shopkeeper's screen.
+  Future<void> pickUp(String orderId, String code) => call('pickUp', {'id': orderId, 'code': code});
+  Future<void> moveRider(GeoPoint at, {double heading = 0}) =>
+      call('moveRider', {'at': at.toJson(), 'heading': heading});
+  Future<void> arrive(String orderId) => call('arrive', {'id': orderId});
+
+  /// [code] is on the customer's screen. [paidBy] is how they paid at the door, if anything was due.
+  Future<void> deliver(String orderId, String code, {PayMethod? paidBy}) =>
+      call('deliver', {'id': orderId, 'code': code, 'paidBy': ?paidBy?.name});
+  Future<void> failDelivery(String orderId, String reason) =>
+      call('failDelivery', {'id': orderId, 'reason': reason});
+  Future<void> updateVehicle(VehicleType vehicle, {String plate = '', String licenceNo = ''}) =>
+      call('updateVehicle', {'vehicle': vehicle.name, 'plate': plate, 'licenceNo': licenceNo});
+
+  // ── Admin ─────────────────────────────────────────────────────────────────
+  Future<void> saveSettings(ShopSettings settings) => call('saveSettings', settings.toJson());
+  Future<void> saveCoupon(Coupon coupon) => call('saveCoupon', coupon.toJson());
+  Future<void> deleteCoupon(String id) => call('deleteCoupon', {'id': id});
+  Future<void> savePromo(Promo promo) => call('savePromo', promo.toJson());
+  Future<void> deletePromo(String id) => call('deletePromo', {'id': id});
+  Future<void> setUserStatus(String userId, UserStatus status) =>
+      call('setUserStatus', {'id': userId, 'status': status.name});
+  Future<void> createStaff({
+    required String name,
+    required String phone,
+    required Role role,
+    required String password,
+  }) =>
+      call('createStaff', {'name': name, 'phone': phone, 'role': role.name, 'password': password});
+  Future<void> resetPassword(String userId, String next) =>
+      call('resetPassword', {'id': userId, 'next': next});
+  Future<void> setReviewHidden(String reviewId, bool hidden) =>
+      call('setReviewHidden', {'id': reviewId, 'hidden': hidden});
+  Future<void> broadcast({
+    required String title,
+    required String body,
+    required Set<Role> roles,
+    String route = '',
+  }) => call('broadcast', {
+    'title': title,
+    'body': body,
+    'roles': [for (final r in roles) r.name],
+    'route': route,
+  });
+
+  // ── Admin and support ─────────────────────────────────────────────────────
+  /// Puts money in a customer's wallet as goodwill.
+  Future<void> creditWallet(String userId, Money amount, String reason) =>
+      call('creditWallet', {'userId': userId, 'amount': amount.minor, 'reason': reason});
+
+  /// Refunds part or all of a finished order to the customer's wallet.
+  Future<void> refundOrder(String orderId, Money amount, String reason) =>
+      call('refundOrder', {'id': orderId, 'amount': amount.minor, 'reason': reason});
+  Future<void> updateTicket(
+    String threadId, {
+    TicketStatus? status,
+    TicketPriority? priority,
+    bool assignToMe = false,
+  }) => call('updateTicket', {
+    'id': threadId,
+    'status': ?status?.name,
+    'priority': ?priority?.name,
+    'assignToMe': assignToMe,
+  });
+
+  // ── Conversations ─────────────────────────────────────────────────────────
+  /// Opens the chat for an order, or returns the one that already exists.
+  Future<ChatThread> orderChat(String orderId) =>
+      _one('orderChat', {'id': orderId}, ChatThread.fromJson);
+
+  /// Raises a support ticket.
+  Future<ChatThread> openTicket({
+    required String subject,
+    required String text,
+    String topic = '',
+    String? orderId,
+    String? photo,
+  }) => _one('openTicket', {
+    'subject': subject,
+    'text': text,
+    'topic': topic,
+    'orderId': ?orderId,
+    'photo': ?photo,
+  }, ChatThread.fromJson);
+  Future<void> sendMessage(String threadId, {String text = '', String? photo}) =>
+      call('sendMessage', {'id': threadId, 'text': text, 'photo': ?photo});
+  Future<void> readThread(String threadId) => call('readThread', {'id': threadId});
+}

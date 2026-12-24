@@ -1,0 +1,762 @@
+import '../enums.dart';
+import '../geo.dart';
+import '../json.dart';
+import '../money.dart';
+import 'people.dart';
+
+/// How many units of a batch went into an order line, for the bill and for restocking.
+final class BatchUse {
+  const BatchUse({required this.batchNo, required this.expiry, required this.qty});
+
+  factory BatchUse.fromJson(Json j) =>
+      BatchUse(batchNo: j.str('batchNo'), expiry: j.date('expiry'), qty: j.integer('qty'));
+
+  final String batchNo;
+  final DateTime expiry;
+  final int qty;
+
+  Json toJson() => {'batchNo': batchNo, 'expiry': expiry.millisecondsSinceEpoch, 'qty': qty};
+
+  BatchUse copyWith({String? batchNo, DateTime? expiry, int? qty}) => BatchUse(
+    batchNo: batchNo ?? this.batchNo,
+    expiry: expiry ?? this.expiry,
+    qty: qty ?? this.qty,
+  );
+}
+
+/// A product as it was when ordered. Later catalogue edits do not change it.
+final class OrderLine {
+  const OrderLine({
+    required this.productId,
+    required this.name,
+    required this.pack,
+    required this.form,
+    required this.colorA,
+    required this.colorB,
+    required this.qty,
+    required this.price,
+    required this.mrp,
+    this.needsRx = false,
+    this.gstPercent = 12,
+    this.packed = false,
+    this.batches = const [],
+  });
+
+  factory OrderLine.fromJson(Json j) => OrderLine(
+    productId: j.str('productId'),
+    name: j.str('name'),
+    pack: j.str('pack'),
+    form: j.pick('form', DosageForm.values),
+    colorA: j.integer('colorA'),
+    colorB: j.integer('colorB'),
+    qty: j.integer('qty'),
+    price: j.money('price'),
+    mrp: j.money('mrp'),
+    needsRx: j.flag('needsRx', or: false),
+    gstPercent: j.integer('gstPercent', or: 12),
+    packed: j.flag('packed', or: false),
+    batches: j.list('batches', BatchUse.fromJson),
+  );
+
+  final String productId;
+  final String name;
+  final String pack;
+  final DosageForm form;
+  final int colorA;
+  final int colorB;
+  final int qty;
+  final Money price;
+  final Money mrp;
+  final bool needsRx;
+  final int gstPercent;
+
+  /// Ticked off by the shopkeeper while packing.
+  final bool packed;
+  final List<BatchUse> batches;
+
+  Json toJson() => {
+    'productId': productId,
+    'name': name,
+    'pack': pack,
+    'form': form.name,
+    'colorA': colorA,
+    'colorB': colorB,
+    'qty': qty,
+    'price': price.minor,
+    'mrp': mrp.minor,
+    'needsRx': needsRx,
+    'gstPercent': gstPercent,
+    'packed': packed,
+    'batches': [for (final e in batches) e.toJson()],
+  };
+
+  OrderLine copyWith({
+    String? productId,
+    String? name,
+    String? pack,
+    DosageForm? form,
+    int? colorA,
+    int? colorB,
+    int? qty,
+    Money? price,
+    Money? mrp,
+    bool? needsRx,
+    int? gstPercent,
+    bool? packed,
+    List<BatchUse>? batches,
+  }) => OrderLine(
+    productId: productId ?? this.productId,
+    name: name ?? this.name,
+    pack: pack ?? this.pack,
+    form: form ?? this.form,
+    colorA: colorA ?? this.colorA,
+    colorB: colorB ?? this.colorB,
+    qty: qty ?? this.qty,
+    price: price ?? this.price,
+    mrp: mrp ?? this.mrp,
+    needsRx: needsRx ?? this.needsRx,
+    gstPercent: gstPercent ?? this.gstPercent,
+    packed: packed ?? this.packed,
+    batches: batches ?? this.batches,
+  );
+}
+
+/// The money side of an order. See `quote()` for how it is worked out.
+final class Bill {
+  const Bill({
+    required this.mrpTotal,
+    required this.subtotal,
+    this.couponCode,
+    this.couponOff = Money.zero,
+    this.pointsUsed = 0,
+    this.pointsOff = Money.zero,
+    this.deliveryFee = Money.zero,
+    this.expressFee = Money.zero,
+    this.handlingFee = Money.zero,
+    this.tip = Money.zero,
+    required this.total,
+    this.walletUsed = Money.zero,
+    this.gstIncluded = Money.zero,
+  });
+
+  factory Bill.fromJson(Json j) => Bill(
+    mrpTotal: j.money('mrpTotal'),
+    subtotal: j.money('subtotal'),
+    couponCode: j.strOrNull('couponCode'),
+    couponOff: j.money('couponOff', or: Money.zero),
+    pointsUsed: j.integer('pointsUsed', or: 0),
+    pointsOff: j.money('pointsOff', or: Money.zero),
+    deliveryFee: j.money('deliveryFee', or: Money.zero),
+    expressFee: j.money('expressFee', or: Money.zero),
+    handlingFee: j.money('handlingFee', or: Money.zero),
+    tip: j.money('tip', or: Money.zero),
+    total: j.money('total'),
+    walletUsed: j.money('walletUsed', or: Money.zero),
+    gstIncluded: j.money('gstIncluded', or: Money.zero),
+  );
+
+  /// Sum of printed prices.
+  final Money mrpTotal;
+
+  /// Sum of shop prices.
+  final Money subtotal;
+  final String? couponCode;
+  final Money couponOff;
+  final int pointsUsed;
+  final Money pointsOff;
+  final Money deliveryFee;
+  final Money expressFee;
+  final Money handlingFee;
+  final Money tip;
+
+  /// Everything above, added up.
+  final Money total;
+
+  /// Part of [total] paid from the customer's wallet.
+  final Money walletUsed;
+
+  /// GST already inside the prices, shown on the invoice.
+  final Money gstIncluded;
+
+  Json toJson() => {
+    'mrpTotal': mrpTotal.minor,
+    'subtotal': subtotal.minor,
+    if (couponCode != null) 'couponCode': couponCode,
+    'couponOff': couponOff.minor,
+    'pointsUsed': pointsUsed,
+    'pointsOff': pointsOff.minor,
+    'deliveryFee': deliveryFee.minor,
+    'expressFee': expressFee.minor,
+    'handlingFee': handlingFee.minor,
+    'tip': tip.minor,
+    'total': total.minor,
+    'walletUsed': walletUsed.minor,
+    'gstIncluded': gstIncluded.minor,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(couponCode: () => null)`.
+  Bill copyWith({
+    Money? mrpTotal,
+    Money? subtotal,
+    String? Function()? couponCode,
+    Money? couponOff,
+    int? pointsUsed,
+    Money? pointsOff,
+    Money? deliveryFee,
+    Money? expressFee,
+    Money? handlingFee,
+    Money? tip,
+    Money? total,
+    Money? walletUsed,
+    Money? gstIncluded,
+  }) => Bill(
+    mrpTotal: mrpTotal ?? this.mrpTotal,
+    subtotal: subtotal ?? this.subtotal,
+    couponCode: couponCode == null ? this.couponCode : couponCode(),
+    couponOff: couponOff ?? this.couponOff,
+    pointsUsed: pointsUsed ?? this.pointsUsed,
+    pointsOff: pointsOff ?? this.pointsOff,
+    deliveryFee: deliveryFee ?? this.deliveryFee,
+    expressFee: expressFee ?? this.expressFee,
+    handlingFee: handlingFee ?? this.handlingFee,
+    tip: tip ?? this.tip,
+    total: total ?? this.total,
+    walletUsed: walletUsed ?? this.walletUsed,
+    gstIncluded: gstIncluded ?? this.gstIncluded,
+  );
+}
+
+final class DeliverySlot {
+  const DeliverySlot({required this.kind, required this.start, required this.end});
+
+  factory DeliverySlot.fromJson(Json j) => DeliverySlot(
+    kind: j.pick('kind', SlotKind.values),
+    start: j.date('start'),
+    end: j.date('end'),
+  );
+
+  final SlotKind kind;
+  final DateTime start;
+  final DateTime end;
+
+  Json toJson() => {
+    'kind': kind.name,
+    'start': start.millisecondsSinceEpoch,
+    'end': end.millisecondsSinceEpoch,
+  };
+
+  DeliverySlot copyWith({SlotKind? kind, DateTime? start, DateTime? end}) =>
+      DeliverySlot(kind: kind ?? this.kind, start: start ?? this.start, end: end ?? this.end);
+}
+
+final class OrderEvent {
+  const OrderEvent({required this.status, required this.at, this.note = '', this.byUserId = ''});
+
+  factory OrderEvent.fromJson(Json j) => OrderEvent(
+    status: j.pick('status', OrderStatus.values),
+    at: j.date('at'),
+    note: j.str('note', or: ''),
+    byUserId: j.str('byUserId', or: ''),
+  );
+
+  final OrderStatus status;
+  final DateTime at;
+  final String note;
+  final String byUserId;
+
+  Json toJson() => {
+    'status': status.name,
+    'at': at.millisecondsSinceEpoch,
+    'note': note,
+    'byUserId': byUserId,
+  };
+
+  OrderEvent copyWith({OrderStatus? status, DateTime? at, String? note, String? byUserId}) =>
+      OrderEvent(
+        status: status ?? this.status,
+        at: at ?? this.at,
+        note: note ?? this.note,
+        byUserId: byUserId ?? this.byUserId,
+      );
+}
+
+/// A person as the other side of an order sees them.
+final class Contact {
+  const Contact({
+    required this.id,
+    required this.name,
+    required this.phone,
+    this.detail = '',
+    this.rating = 0,
+  });
+
+  factory Contact.fromJson(Json j) => Contact(
+    id: j.str('id'),
+    name: j.str('name'),
+    phone: j.str('phone'),
+    detail: j.str('detail', or: ''),
+    rating: j.number('rating', or: 0),
+  );
+
+  final String id;
+  final String name;
+  final String phone;
+
+  /// Vehicle and plate for riders, empty otherwise.
+  final String detail;
+  final double rating;
+
+  Json toJson() => {'id': id, 'name': name, 'phone': phone, 'detail': detail, 'rating': rating};
+
+  Contact copyWith({String? id, String? name, String? phone, String? detail, double? rating}) =>
+      Contact(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+        detail: detail ?? this.detail,
+        rating: rating ?? this.rating,
+      );
+}
+
+final class OrderRating {
+  const OrderRating({
+    required this.shopStars,
+    required this.riderStars,
+    this.comment = '',
+    required this.at,
+  });
+
+  factory OrderRating.fromJson(Json j) => OrderRating(
+    shopStars: j.integer('shopStars'),
+    riderStars: j.integer('riderStars'),
+    comment: j.str('comment', or: ''),
+    at: j.date('at'),
+  );
+
+  final int shopStars;
+  final int riderStars;
+  final String comment;
+  final DateTime at;
+
+  Json toJson() => {
+    'shopStars': shopStars,
+    'riderStars': riderStars,
+    'comment': comment,
+    'at': at.millisecondsSinceEpoch,
+  };
+
+  OrderRating copyWith({int? shopStars, int? riderStars, String? comment, DateTime? at}) =>
+      OrderRating(
+        shopStars: shopStars ?? this.shopStars,
+        riderStars: riderStars ?? this.riderStars,
+        comment: comment ?? this.comment,
+        at: at ?? this.at,
+      );
+}
+
+final class Order implements Entity {
+  const Order({
+    required this.id,
+    required this.number,
+    this.channel = OrderChannel.app,
+    required this.customer,
+    required this.lines,
+    required this.bill,
+    required this.payMethod,
+    this.payStatus = PayStatus.due,
+    this.address,
+    this.slot,
+    this.status = OrderStatus.placed,
+    this.events = const [],
+    this.prescriptionId,
+    this.rider,
+    this.pickupCode,
+    this.deliveryCode,
+    this.declinedBy = const [],
+    this.riderAt,
+    this.riderHeading = 0,
+    this.path = const [],
+    this.distanceKm = 0,
+    this.riderPay = Money.zero,
+    this.customerNote = '',
+    this.shopNote = '',
+    this.cancelReason = '',
+    this.refunded = Money.zero,
+    this.rating,
+    this.eta,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory Order.fromJson(Json j) => Order(
+    id: j.str('id'),
+    number: j.str('number'),
+    channel: j.pick('channel', OrderChannel.values, or: OrderChannel.app),
+    customer: j.obj('customer', Contact.fromJson),
+    lines: j.list('lines', OrderLine.fromJson),
+    bill: j.obj('bill', Bill.fromJson),
+    payMethod: j.pick('payMethod', PayMethod.values),
+    payStatus: j.pick('payStatus', PayStatus.values, or: PayStatus.due),
+    address: j.objOrNull('address', Address.fromJson),
+    slot: j.objOrNull('slot', DeliverySlot.fromJson),
+    status: j.pick('status', OrderStatus.values, or: OrderStatus.placed),
+    events: j.list('events', OrderEvent.fromJson),
+    prescriptionId: j.strOrNull('prescriptionId'),
+    rider: j.objOrNull('rider', Contact.fromJson),
+    pickupCode: j.strOrNull('pickupCode'),
+    deliveryCode: j.strOrNull('deliveryCode'),
+    declinedBy: j.strings('declinedBy'),
+    riderAt: j.objOrNull('riderAt', GeoPoint.fromJson),
+    riderHeading: j.number('riderHeading', or: 0),
+    path: j.list('path', GeoPoint.fromJson),
+    distanceKm: j.number('distanceKm', or: 0),
+    riderPay: j.money('riderPay', or: Money.zero),
+    customerNote: j.str('customerNote', or: ''),
+    shopNote: j.str('shopNote', or: ''),
+    cancelReason: j.str('cancelReason', or: ''),
+    refunded: j.money('refunded', or: Money.zero),
+    rating: j.objOrNull('rating', OrderRating.fromJson),
+    eta: j.dateOrNull('eta'),
+    createdAt: j.date('createdAt'),
+    updatedAt: j.date('updatedAt'),
+  );
+
+  @override
+  final String id;
+
+  /// Short number people read out, such as "P-1042".
+  final String number;
+  final OrderChannel channel;
+  final Contact customer;
+  final List<OrderLine> lines;
+  final Bill bill;
+  final PayMethod payMethod;
+  final PayStatus payStatus;
+
+  /// Null for counter sales.
+  final Address? address;
+  final DeliverySlot? slot;
+  final OrderStatus status;
+  final List<OrderEvent> events;
+  final String? prescriptionId;
+  final Contact? rider;
+
+  /// Shown to the shopkeeper; the rider asks for it when collecting. Null when you may not see it.
+  final String? pickupCode;
+
+  /// Shown to the customer; the rider asks for it at the door. Null when you may not see it.
+  final String? deliveryCode;
+
+  /// Riders who passed on this job.
+  final List<String> declinedBy;
+  final GeoPoint? riderAt;
+  final double riderHeading;
+
+  /// Road path from the shop to the customer. Empty means draw a direct line.
+  final List<GeoPoint> path;
+  final double distanceKm;
+
+  /// What the rider earns for this job, before tip.
+  final Money riderPay;
+  final String customerNote;
+  final String shopNote;
+  final String cancelReason;
+  final Money refunded;
+  final OrderRating? rating;
+  final DateTime? eta;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'number': number,
+    'channel': channel.name,
+    'customer': customer.toJson(),
+    'lines': [for (final e in lines) e.toJson()],
+    'bill': bill.toJson(),
+    'payMethod': payMethod.name,
+    'payStatus': payStatus.name,
+    if (address != null) 'address': address!.toJson(),
+    if (slot != null) 'slot': slot!.toJson(),
+    'status': status.name,
+    'events': [for (final e in events) e.toJson()],
+    if (prescriptionId != null) 'prescriptionId': prescriptionId,
+    if (rider != null) 'rider': rider!.toJson(),
+    if (pickupCode != null) 'pickupCode': pickupCode,
+    if (deliveryCode != null) 'deliveryCode': deliveryCode,
+    'declinedBy': declinedBy,
+    if (riderAt != null) 'riderAt': riderAt!.toJson(),
+    'riderHeading': riderHeading,
+    'path': [for (final e in path) e.toJson()],
+    'distanceKm': distanceKm,
+    'riderPay': riderPay.minor,
+    'customerNote': customerNote,
+    'shopNote': shopNote,
+    'cancelReason': cancelReason,
+    'refunded': refunded.minor,
+    if (rating != null) 'rating': rating!.toJson(),
+    if (eta != null) 'eta': eta!.millisecondsSinceEpoch,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+    'updatedAt': updatedAt.millisecondsSinceEpoch,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(address: () => null)`.
+  Order copyWith({
+    String? id,
+    String? number,
+    OrderChannel? channel,
+    Contact? customer,
+    List<OrderLine>? lines,
+    Bill? bill,
+    PayMethod? payMethod,
+    PayStatus? payStatus,
+    Address? Function()? address,
+    DeliverySlot? Function()? slot,
+    OrderStatus? status,
+    List<OrderEvent>? events,
+    String? Function()? prescriptionId,
+    Contact? Function()? rider,
+    String? Function()? pickupCode,
+    String? Function()? deliveryCode,
+    List<String>? declinedBy,
+    GeoPoint? Function()? riderAt,
+    double? riderHeading,
+    List<GeoPoint>? path,
+    double? distanceKm,
+    Money? riderPay,
+    String? customerNote,
+    String? shopNote,
+    String? cancelReason,
+    Money? refunded,
+    OrderRating? Function()? rating,
+    DateTime? Function()? eta,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => Order(
+    id: id ?? this.id,
+    number: number ?? this.number,
+    channel: channel ?? this.channel,
+    customer: customer ?? this.customer,
+    lines: lines ?? this.lines,
+    bill: bill ?? this.bill,
+    payMethod: payMethod ?? this.payMethod,
+    payStatus: payStatus ?? this.payStatus,
+    address: address == null ? this.address : address(),
+    slot: slot == null ? this.slot : slot(),
+    status: status ?? this.status,
+    events: events ?? this.events,
+    prescriptionId: prescriptionId == null ? this.prescriptionId : prescriptionId(),
+    rider: rider == null ? this.rider : rider(),
+    pickupCode: pickupCode == null ? this.pickupCode : pickupCode(),
+    deliveryCode: deliveryCode == null ? this.deliveryCode : deliveryCode(),
+    declinedBy: declinedBy ?? this.declinedBy,
+    riderAt: riderAt == null ? this.riderAt : riderAt(),
+    riderHeading: riderHeading ?? this.riderHeading,
+    path: path ?? this.path,
+    distanceKm: distanceKm ?? this.distanceKm,
+    riderPay: riderPay ?? this.riderPay,
+    customerNote: customerNote ?? this.customerNote,
+    shopNote: shopNote ?? this.shopNote,
+    cancelReason: cancelReason ?? this.cancelReason,
+    refunded: refunded ?? this.refunded,
+    rating: rating == null ? this.rating : rating(),
+    eta: eta == null ? this.eta : eta(),
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+}
+
+final class Prescription implements Entity {
+  const Prescription({
+    required this.id,
+    required this.userId,
+    required this.customerName,
+    this.customerPhone = '',
+    required this.patientName,
+    this.doctorName = '',
+    required this.photos,
+    this.note = '',
+    this.status = RxStatus.pending,
+    this.reviewNote = '',
+    this.reviewedBy,
+    this.reviewedAt,
+    this.validUntil,
+    this.suggested = const [],
+    required this.createdAt,
+  });
+
+  factory Prescription.fromJson(Json j) => Prescription(
+    id: j.str('id'),
+    userId: j.str('userId'),
+    customerName: j.str('customerName'),
+    customerPhone: j.str('customerPhone', or: ''),
+    patientName: j.str('patientName'),
+    doctorName: j.str('doctorName', or: ''),
+    photos: j.strings('photos'),
+    note: j.str('note', or: ''),
+    status: j.pick('status', RxStatus.values, or: RxStatus.pending),
+    reviewNote: j.str('reviewNote', or: ''),
+    reviewedBy: j.strOrNull('reviewedBy'),
+    reviewedAt: j.dateOrNull('reviewedAt'),
+    validUntil: j.dateOrNull('validUntil'),
+    suggested: j.list('suggested', CartItem.fromJson),
+    createdAt: j.date('createdAt'),
+  );
+
+  @override
+  final String id;
+  final String userId;
+  final String customerName;
+  final String customerPhone;
+  final String patientName;
+  final String doctorName;
+
+  /// Blob references, or `sample:<n>` for the built-in demo prescriptions.
+  final List<String> photos;
+  final String note;
+  final RxStatus status;
+  final String reviewNote;
+  final String? reviewedBy;
+  final DateTime? reviewedAt;
+
+  /// Orders placed after this need a new prescription.
+  final DateTime? validUntil;
+
+  /// Cart the pharmacist prepared from this prescription.
+  final List<CartItem> suggested;
+  final DateTime createdAt;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'userId': userId,
+    'customerName': customerName,
+    'customerPhone': customerPhone,
+    'patientName': patientName,
+    'doctorName': doctorName,
+    'photos': photos,
+    'note': note,
+    'status': status.name,
+    'reviewNote': reviewNote,
+    if (reviewedBy != null) 'reviewedBy': reviewedBy,
+    if (reviewedAt != null) 'reviewedAt': reviewedAt!.millisecondsSinceEpoch,
+    if (validUntil != null) 'validUntil': validUntil!.millisecondsSinceEpoch,
+    'suggested': [for (final e in suggested) e.toJson()],
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(reviewedBy: () => null)`.
+  Prescription copyWith({
+    String? id,
+    String? userId,
+    String? customerName,
+    String? customerPhone,
+    String? patientName,
+    String? doctorName,
+    List<String>? photos,
+    String? note,
+    RxStatus? status,
+    String? reviewNote,
+    String? Function()? reviewedBy,
+    DateTime? Function()? reviewedAt,
+    DateTime? Function()? validUntil,
+    List<CartItem>? suggested,
+    DateTime? createdAt,
+  }) => Prescription(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    customerName: customerName ?? this.customerName,
+    customerPhone: customerPhone ?? this.customerPhone,
+    patientName: patientName ?? this.patientName,
+    doctorName: doctorName ?? this.doctorName,
+    photos: photos ?? this.photos,
+    note: note ?? this.note,
+    status: status ?? this.status,
+    reviewNote: reviewNote ?? this.reviewNote,
+    reviewedBy: reviewedBy == null ? this.reviewedBy : reviewedBy(),
+    reviewedAt: reviewedAt == null ? this.reviewedAt : reviewedAt(),
+    validUntil: validUntil == null ? this.validUntil : validUntil(),
+    suggested: suggested ?? this.suggested,
+    createdAt: createdAt ?? this.createdAt,
+  );
+}
+
+final class CartItem {
+  const CartItem({required this.productId, required this.qty});
+
+  factory CartItem.fromJson(Json j) =>
+      CartItem(productId: j.str('productId'), qty: j.integer('qty'));
+
+  final String productId;
+  final int qty;
+
+  Json toJson() => {'productId': productId, 'qty': qty};
+
+  CartItem copyWith({String? productId, int? qty}) =>
+      CartItem(productId: productId ?? this.productId, qty: qty ?? this.qty);
+}
+
+/// One line in an account. Balances are always the sum of entries, never stored.
+final class LedgerEntry implements Entity {
+  const LedgerEntry({
+    required this.id,
+    required this.userId,
+    required this.kind,
+    required this.amount,
+    required this.title,
+    this.orderId,
+    required this.at,
+  });
+
+  factory LedgerEntry.fromJson(Json j) => LedgerEntry(
+    id: j.str('id'),
+    userId: j.str('userId'),
+    kind: j.pick('kind', LedgerKind.values),
+    amount: j.integer('amount'),
+    title: j.str('title'),
+    orderId: j.strOrNull('orderId'),
+    at: j.date('at'),
+  );
+
+  @override
+  final String id;
+  final String userId;
+  final LedgerKind kind;
+
+  /// Minor units, or points for [LedgerKind.points]. Negative takes away.
+  final int amount;
+  final String title;
+  final String? orderId;
+  final DateTime at;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'userId': userId,
+    'kind': kind.name,
+    'amount': amount,
+    'title': title,
+    if (orderId != null) 'orderId': orderId,
+    'at': at.millisecondsSinceEpoch,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(orderId: () => null)`.
+  LedgerEntry copyWith({
+    String? id,
+    String? userId,
+    LedgerKind? kind,
+    int? amount,
+    String? title,
+    String? Function()? orderId,
+    DateTime? at,
+  }) => LedgerEntry(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    kind: kind ?? this.kind,
+    amount: amount ?? this.amount,
+    title: title ?? this.title,
+    orderId: orderId == null ? this.orderId : orderId(),
+    at: at ?? this.at,
+  );
+}

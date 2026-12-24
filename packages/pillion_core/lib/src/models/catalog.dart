@@ -1,0 +1,551 @@
+import '../enums.dart';
+import '../json.dart';
+import '../money.dart';
+
+/// A shelf in the shop, such as "Pain & fever".
+final class Category implements Entity {
+  const Category({
+    required this.id,
+    required this.name,
+    this.art = 'tablet',
+    this.tint = 0xFFDDF3E8,
+    this.sort = 0,
+  });
+
+  factory Category.fromJson(Json j) => Category(
+    id: j.str('id'),
+    name: j.str('name'),
+    art: j.str('art', or: 'tablet'),
+    tint: j.integer('tint', or: 0xFFDDF3E8),
+    sort: j.integer('sort', or: 0),
+  );
+
+  @override
+  final String id;
+  final String name;
+
+  /// Key of the artwork drawn for this category.
+  final String art;
+
+  /// ARGB colour behind the artwork.
+  final int tint;
+  final int sort;
+
+  @override
+  Json toJson() => {'id': id, 'name': name, 'art': art, 'tint': tint, 'sort': sort};
+
+  Category copyWith({String? id, String? name, String? art, int? tint, int? sort}) => Category(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    art: art ?? this.art,
+    tint: tint ?? this.tint,
+    sort: sort ?? this.sort,
+  );
+}
+
+/// One batch of stock. Medicines are sold first-expiring first.
+final class StockBatch {
+  const StockBatch({required this.batchNo, required this.expiry, required this.qty});
+
+  factory StockBatch.fromJson(Json j) =>
+      StockBatch(batchNo: j.str('batchNo'), expiry: j.date('expiry'), qty: j.integer('qty'));
+
+  final String batchNo;
+  final DateTime expiry;
+  final int qty;
+
+  Json toJson() => {'batchNo': batchNo, 'expiry': expiry.millisecondsSinceEpoch, 'qty': qty};
+
+  StockBatch copyWith({String? batchNo, DateTime? expiry, int? qty}) => StockBatch(
+    batchNo: batchNo ?? this.batchNo,
+    expiry: expiry ?? this.expiry,
+    qty: qty ?? this.qty,
+  );
+}
+
+final class Product implements Entity {
+  const Product({
+    required this.id,
+    required this.name,
+    required this.salt,
+    required this.maker,
+    required this.categoryId,
+    required this.form,
+    this.strength = '',
+    required this.pack,
+    required this.mrp,
+    required this.price,
+    this.needsRx = false,
+    this.batches = const [],
+    this.lowAt = 10,
+    this.maxPerOrder = 10,
+    this.gstPercent = 12,
+    this.about = '',
+    this.uses = const [],
+    this.howToUse = '',
+    this.sideEffects = const [],
+    this.warnings = const [],
+    this.storage = 'Store below 30°C, away from light and moisture.',
+    this.colorA = 0xFF087F5B,
+    this.colorB = 0xFFFFD76A,
+    this.photo,
+    this.barcode,
+    this.rating = 0,
+    this.ratingCount = 0,
+    this.sold = 0,
+    this.featured = false,
+    this.active = true,
+    required this.createdAt,
+  });
+
+  factory Product.fromJson(Json j) => Product(
+    id: j.str('id'),
+    name: j.str('name'),
+    salt: j.str('salt'),
+    maker: j.str('maker'),
+    categoryId: j.str('categoryId'),
+    form: j.pick('form', DosageForm.values),
+    strength: j.str('strength', or: ''),
+    pack: j.str('pack'),
+    mrp: j.money('mrp'),
+    price: j.money('price'),
+    needsRx: j.flag('needsRx', or: false),
+    batches: j.list('batches', StockBatch.fromJson),
+    lowAt: j.integer('lowAt', or: 10),
+    maxPerOrder: j.integer('maxPerOrder', or: 10),
+    gstPercent: j.integer('gstPercent', or: 12),
+    about: j.str('about', or: ''),
+    uses: j.strings('uses'),
+    howToUse: j.str('howToUse', or: ''),
+    sideEffects: j.strings('sideEffects'),
+    warnings: j.strings('warnings'),
+    storage: j.str('storage', or: 'Store below 30°C, away from light and moisture.'),
+    colorA: j.integer('colorA', or: 0xFF087F5B),
+    colorB: j.integer('colorB', or: 0xFFFFD76A),
+    photo: j.strOrNull('photo'),
+    barcode: j.strOrNull('barcode'),
+    rating: j.number('rating', or: 0),
+    ratingCount: j.integer('ratingCount', or: 0),
+    sold: j.integer('sold', or: 0),
+    featured: j.flag('featured', or: false),
+    active: j.flag('active', or: true),
+    createdAt: j.date('createdAt'),
+  );
+
+  @override
+  final String id;
+
+  /// Name on the shelf label, such as "Paracetamol 650".
+  final String name;
+
+  /// Active ingredients. Products with the same value are substitutes.
+  final String salt;
+  final String maker;
+  final String categoryId;
+  final DosageForm form;
+
+  /// "650 mg", "100 ml".
+  final String strength;
+
+  /// "Strip of 15 tablets".
+  final String pack;
+
+  /// Printed maximum price.
+  final Money mrp;
+
+  /// What the shop charges.
+  final Money price;
+
+  /// Needs an approved prescription before it can be dispensed.
+  final bool needsRx;
+  final List<StockBatch> batches;
+
+  /// Warn the shopkeeper at or below this many units.
+  final int lowAt;
+  final int maxPerOrder;
+  final int gstPercent;
+  final String about;
+  final List<String> uses;
+  final String howToUse;
+  final List<String> sideEffects;
+  final List<String> warnings;
+  final String storage;
+
+  /// Pack colours, ARGB.
+  final int colorA;
+  final int colorB;
+
+  /// Blob reference of a photo taken by the shopkeeper.
+  final String? photo;
+  final String? barcode;
+  final double rating;
+  final int ratingCount;
+  final int sold;
+  final bool featured;
+
+  /// Hidden from customers when false.
+  final bool active;
+  final DateTime createdAt;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'salt': salt,
+    'maker': maker,
+    'categoryId': categoryId,
+    'form': form.name,
+    'strength': strength,
+    'pack': pack,
+    'mrp': mrp.minor,
+    'price': price.minor,
+    'needsRx': needsRx,
+    'batches': [for (final e in batches) e.toJson()],
+    'lowAt': lowAt,
+    'maxPerOrder': maxPerOrder,
+    'gstPercent': gstPercent,
+    'about': about,
+    'uses': uses,
+    'howToUse': howToUse,
+    'sideEffects': sideEffects,
+    'warnings': warnings,
+    'storage': storage,
+    'colorA': colorA,
+    'colorB': colorB,
+    if (photo != null) 'photo': photo,
+    if (barcode != null) 'barcode': barcode,
+    'rating': rating,
+    'ratingCount': ratingCount,
+    'sold': sold,
+    'featured': featured,
+    'active': active,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(photo: () => null)`.
+  Product copyWith({
+    String? id,
+    String? name,
+    String? salt,
+    String? maker,
+    String? categoryId,
+    DosageForm? form,
+    String? strength,
+    String? pack,
+    Money? mrp,
+    Money? price,
+    bool? needsRx,
+    List<StockBatch>? batches,
+    int? lowAt,
+    int? maxPerOrder,
+    int? gstPercent,
+    String? about,
+    List<String>? uses,
+    String? howToUse,
+    List<String>? sideEffects,
+    List<String>? warnings,
+    String? storage,
+    int? colorA,
+    int? colorB,
+    String? Function()? photo,
+    String? Function()? barcode,
+    double? rating,
+    int? ratingCount,
+    int? sold,
+    bool? featured,
+    bool? active,
+    DateTime? createdAt,
+  }) => Product(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    salt: salt ?? this.salt,
+    maker: maker ?? this.maker,
+    categoryId: categoryId ?? this.categoryId,
+    form: form ?? this.form,
+    strength: strength ?? this.strength,
+    pack: pack ?? this.pack,
+    mrp: mrp ?? this.mrp,
+    price: price ?? this.price,
+    needsRx: needsRx ?? this.needsRx,
+    batches: batches ?? this.batches,
+    lowAt: lowAt ?? this.lowAt,
+    maxPerOrder: maxPerOrder ?? this.maxPerOrder,
+    gstPercent: gstPercent ?? this.gstPercent,
+    about: about ?? this.about,
+    uses: uses ?? this.uses,
+    howToUse: howToUse ?? this.howToUse,
+    sideEffects: sideEffects ?? this.sideEffects,
+    warnings: warnings ?? this.warnings,
+    storage: storage ?? this.storage,
+    colorA: colorA ?? this.colorA,
+    colorB: colorB ?? this.colorB,
+    photo: photo == null ? this.photo : photo(),
+    barcode: barcode == null ? this.barcode : barcode(),
+    rating: rating ?? this.rating,
+    ratingCount: ratingCount ?? this.ratingCount,
+    sold: sold ?? this.sold,
+    featured: featured ?? this.featured,
+    active: active ?? this.active,
+    createdAt: createdAt ?? this.createdAt,
+  );
+}
+
+final class Coupon implements Entity {
+  const Coupon({
+    required this.id,
+    required this.code,
+    required this.title,
+    this.details = '',
+    required this.kind,
+    this.value = 0,
+    this.maxOff,
+    this.minOrder = Money.zero,
+    required this.startsAt,
+    required this.endsAt,
+    this.perUser = 1,
+    this.firstOrderOnly = false,
+    this.active = true,
+    this.used = 0,
+  });
+
+  factory Coupon.fromJson(Json j) => Coupon(
+    id: j.str('id'),
+    code: j.str('code'),
+    title: j.str('title'),
+    details: j.str('details', or: ''),
+    kind: j.pick('kind', CouponKind.values),
+    value: j.integer('value', or: 0),
+    maxOff: j.moneyOrNull('maxOff'),
+    minOrder: j.money('minOrder', or: Money.zero),
+    startsAt: j.date('startsAt'),
+    endsAt: j.date('endsAt'),
+    perUser: j.integer('perUser', or: 1),
+    firstOrderOnly: j.flag('firstOrderOnly', or: false),
+    active: j.flag('active', or: true),
+    used: j.integer('used', or: 0),
+  );
+
+  @override
+  final String id;
+
+  /// What the customer types. Always upper case.
+  final String code;
+  final String title;
+  final String details;
+  final CouponKind kind;
+
+  /// Percent for [CouponKind.percent]; minor units for [CouponKind.flat].
+  final int value;
+
+  /// Cap on a percent discount.
+  final Money? maxOff;
+  final Money minOrder;
+  final DateTime startsAt;
+  final DateTime endsAt;
+
+  /// Times one customer may use it. 0 means no limit.
+  final int perUser;
+  final bool firstOrderOnly;
+  final bool active;
+  final int used;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'code': code,
+    'title': title,
+    'details': details,
+    'kind': kind.name,
+    'value': value,
+    if (maxOff != null) 'maxOff': maxOff!.minor,
+    'minOrder': minOrder.minor,
+    'startsAt': startsAt.millisecondsSinceEpoch,
+    'endsAt': endsAt.millisecondsSinceEpoch,
+    'perUser': perUser,
+    'firstOrderOnly': firstOrderOnly,
+    'active': active,
+    'used': used,
+  };
+
+  /// Nullable fields take a closure so they can be cleared: `copyWith(maxOff: () => null)`.
+  Coupon copyWith({
+    String? id,
+    String? code,
+    String? title,
+    String? details,
+    CouponKind? kind,
+    int? value,
+    Money? Function()? maxOff,
+    Money? minOrder,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    int? perUser,
+    bool? firstOrderOnly,
+    bool? active,
+    int? used,
+  }) => Coupon(
+    id: id ?? this.id,
+    code: code ?? this.code,
+    title: title ?? this.title,
+    details: details ?? this.details,
+    kind: kind ?? this.kind,
+    value: value ?? this.value,
+    maxOff: maxOff == null ? this.maxOff : maxOff(),
+    minOrder: minOrder ?? this.minOrder,
+    startsAt: startsAt ?? this.startsAt,
+    endsAt: endsAt ?? this.endsAt,
+    perUser: perUser ?? this.perUser,
+    firstOrderOnly: firstOrderOnly ?? this.firstOrderOnly,
+    active: active ?? this.active,
+    used: used ?? this.used,
+  );
+}
+
+/// A card in the customer's home carousel.
+final class Promo implements Entity {
+  const Promo({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.cta = 'Shop now',
+    this.target = '',
+    this.art = 'scooter',
+    this.colorA = 0xFF087F5B,
+    this.colorB = 0xFFFFD76A,
+    this.sort = 0,
+    this.active = true,
+  });
+
+  factory Promo.fromJson(Json j) => Promo(
+    id: j.str('id'),
+    title: j.str('title'),
+    body: j.str('body'),
+    cta: j.str('cta', or: 'Shop now'),
+    target: j.str('target', or: ''),
+    art: j.str('art', or: 'scooter'),
+    colorA: j.integer('colorA', or: 0xFF087F5B),
+    colorB: j.integer('colorB', or: 0xFFFFD76A),
+    sort: j.integer('sort', or: 0),
+    active: j.flag('active', or: true),
+  );
+
+  @override
+  final String id;
+  final String title;
+  final String body;
+  final String cta;
+
+  /// Where tapping goes: `category:<id>`, `product:<id>`, `coupon:<code>` or `route:<path>`.
+  final String target;
+
+  /// Artwork key.
+  final String art;
+  final int colorA;
+  final int colorB;
+  final int sort;
+  final bool active;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'body': body,
+    'cta': cta,
+    'target': target,
+    'art': art,
+    'colorA': colorA,
+    'colorB': colorB,
+    'sort': sort,
+    'active': active,
+  };
+
+  Promo copyWith({
+    String? id,
+    String? title,
+    String? body,
+    String? cta,
+    String? target,
+    String? art,
+    int? colorA,
+    int? colorB,
+    int? sort,
+    bool? active,
+  }) => Promo(
+    id: id ?? this.id,
+    title: title ?? this.title,
+    body: body ?? this.body,
+    cta: cta ?? this.cta,
+    target: target ?? this.target,
+    art: art ?? this.art,
+    colorA: colorA ?? this.colorA,
+    colorB: colorB ?? this.colorB,
+    sort: sort ?? this.sort,
+    active: active ?? this.active,
+  );
+}
+
+final class Review implements Entity {
+  const Review({
+    required this.id,
+    required this.productId,
+    required this.userId,
+    required this.userName,
+    required this.stars,
+    this.text = '',
+    this.hidden = false,
+    required this.createdAt,
+  });
+
+  factory Review.fromJson(Json j) => Review(
+    id: j.str('id'),
+    productId: j.str('productId'),
+    userId: j.str('userId'),
+    userName: j.str('userName'),
+    stars: j.integer('stars'),
+    text: j.str('text', or: ''),
+    hidden: j.flag('hidden', or: false),
+    createdAt: j.date('createdAt'),
+  );
+
+  @override
+  final String id;
+  final String productId;
+  final String userId;
+  final String userName;
+  final int stars;
+  final String text;
+  final bool hidden;
+  final DateTime createdAt;
+
+  @override
+  Json toJson() => {
+    'id': id,
+    'productId': productId,
+    'userId': userId,
+    'userName': userName,
+    'stars': stars,
+    'text': text,
+    'hidden': hidden,
+    'createdAt': createdAt.millisecondsSinceEpoch,
+  };
+
+  Review copyWith({
+    String? id,
+    String? productId,
+    String? userId,
+    String? userName,
+    int? stars,
+    String? text,
+    bool? hidden,
+    DateTime? createdAt,
+  }) => Review(
+    id: id ?? this.id,
+    productId: productId ?? this.productId,
+    userId: userId ?? this.userId,
+    userName: userName ?? this.userName,
+    stars: stars ?? this.stars,
+    text: text ?? this.text,
+    hidden: hidden ?? this.hidden,
+    createdAt: createdAt ?? this.createdAt,
+  );
+}

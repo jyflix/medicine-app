@@ -1,0 +1,180 @@
+/// Who is using the app. Each role gets its own home, colours and permissions.
+enum Role {
+  customer('Customer'),
+  shopkeeper('Shopkeeper'),
+  rider('Delivery partner'),
+  admin('Admin'),
+  support('Support');
+
+  const Role(this.label);
+  final String label;
+}
+
+enum UserStatus {
+  active('Active'),
+
+  /// Signed up as shopkeeper or rider and waiting for an admin to approve.
+  pending('Waiting for approval'),
+  blocked('Blocked');
+
+  const UserStatus(this.label);
+  final String label;
+}
+
+/// How a medicine comes. Drives the pack artwork.
+enum DosageForm {
+  tablet('Tablet'),
+  capsule('Capsule'),
+  syrup('Syrup'),
+  cream('Cream'),
+  drops('Drops'),
+  injection('Injection'),
+  inhaler('Inhaler'),
+  sachet('Sachet'),
+  spray('Spray'),
+  device('Device'),
+  care('Care');
+
+  const DosageForm(this.label);
+  final String label;
+}
+
+/// The life of an order, in the order it happens.
+enum OrderStatus {
+  placed('Order placed'),
+  accepted('Accepted'),
+  packed('Packed'),
+  pickedUp('On the way'),
+  arrived('At your door'),
+  delivered('Delivered'),
+  cancelled('Cancelled'),
+
+  /// The rider could not hand it over and brought it back.
+  returned('Returned');
+
+  const OrderStatus(this.label);
+  final String label;
+
+  bool get isOpen => index < delivered.index;
+  bool get isDone => !isOpen;
+  bool get isFailed => this == cancelled || this == returned;
+}
+
+enum OrderChannel {
+  app('App'),
+
+  /// Billed over the counter to a walk-in customer.
+  counter('Counter');
+
+  const OrderChannel(this.label);
+  final String label;
+}
+
+enum PayMethod {
+  cash('Cash'),
+  upi('UPI'),
+  card('Card'),
+  wallet('Wallet');
+
+  const PayMethod(this.label);
+  final String label;
+}
+
+enum PayStatus {
+  due('To pay'),
+  paid('Paid'),
+  refunded('Refunded');
+
+  const PayStatus(this.label);
+  final String label;
+}
+
+enum SlotKind {
+  express('Express'),
+  scheduled('Scheduled');
+
+  const SlotKind(this.label);
+  final String label;
+}
+
+enum RxStatus {
+  pending('Being checked'),
+  approved('Approved'),
+  rejected('Not accepted');
+
+  const RxStatus(this.label);
+  final String label;
+}
+
+enum CouponKind {
+  percent('Percent off'),
+  flat('Amount off'),
+  freeDelivery('Free delivery');
+
+  const CouponKind(this.label);
+  final String label;
+}
+
+/// Which running balance a [LedgerEntry] belongs to.
+enum LedgerKind {
+  /// Customer wallet, in minor units.
+  wallet,
+
+  /// Loyalty points, as a count.
+  points,
+
+  /// What the shop owes a rider, in minor units.
+  earning,
+
+  /// Cash a rider collected and has not handed over yet, in minor units.
+  cash,
+}
+
+enum ThreadKind { order, support }
+
+enum TicketStatus {
+  open('Open'),
+  waiting('Waiting for customer'),
+  resolved('Resolved');
+
+  const TicketStatus(this.label);
+  final String label;
+}
+
+enum TicketPriority {
+  low('Low'),
+  normal('Normal'),
+  high('High');
+
+  const TicketPriority(this.label);
+  final String label;
+}
+
+enum DoseState {
+  taken('Taken'),
+  skipped('Skipped');
+
+  const DoseState(this.label);
+  final String label;
+}
+
+enum MealTiming {
+  any('Any time'),
+  before('Before food'),
+  after('After food'),
+  withFood('With food');
+
+  const MealTiming(this.label);
+  final String label;
+}
+
+enum VehicleType {
+  scooter('Scooter'),
+  motorbike('Motorbike'),
+  bicycle('Bicycle');
+
+  const VehicleType(this.label);
+  final String label;
+}
+
+enum NoticeKind { order, prescription, offer, reminder, wallet, chat, stock, account, system }

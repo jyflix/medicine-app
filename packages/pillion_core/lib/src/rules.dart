@@ -1,0 +1,209 @@
+import 'enums.dart';
+import 'geo.dart';
+import 'models/care.dart';
+import 'models/catalog.dart';
+import 'models/orders.dart';
+import 'models/people.dart';
+import 'models/shop.dart';
+import 'models/talk.dart';
+import 'money.dart';
+
+/// Small derived facts about the models, kept beside the data so the app and the
+/// server always agree on them.
+
+DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+
+extension StockBatchRules on StockBatch {
+  /// Medicines are sellable through the last day of their expiry date.
+  bool expiredOn(DateTime now) => dayOf(now).isAfter(dayOf(expiry));
+  bool expiresWithin(DateTime now, int days) =>
+      !expiredOn(now) && expiry.isBefore(now.add(Duration(days: days)));
+}
+
+extension ProductRules on Product {
+  /// Units that can be sold on [now]. Expired batches never count.
+  int stockOn(DateTime now) => batches.fold(0, (t, b) => b.expiredOn(now) ? t : t + b.qty);
+
+  int get stock => stockOn(DateTime.now());
+  bool get inStock => stock > 0;
+  bool get isLow => stock <= lowAt;
+
+  /// Whole percent below the printed price.
+  int get offPercent =>
+      mrp.minor <= price.minor ? 0 : ((mrp.minor - price.minor) * 100 / mrp.minor).floor();
+
+  /// Most units one order may take right now.
+  int get buyLimit => stock < maxPerOrder ? stock : maxPerOrder;
+
+  bool isSubstituteFor(Product other) =>
+      id != other.id &&
+      active &&
+      salt.toLowerCase() == other.salt.toLowerCase() &&
+      form == other.form &&
+      strength.toLowerCase() == other.strength.toLowerCase();
+}
+
+extension CouponRules on Coupon {
+  bool liveOn(DateTime now) => active && !now.isBefore(startsAt) && now.isBefore(endsAt);
+
+  /// "20% off up to ₹100", "₹50 off", "Free delivery".
+  String get headline => switch (kind) {
+    CouponKind.percent => maxOff == null ? '$value% off' : '$value% off up to $maxOff',
+    CouponKind.flat => '${Money(value)} off',
+    CouponKind.freeDelivery => 'Free delivery',
+  };
+}
+
+extension AppUserRules on AppUser {
+  String get firstName => name.trim().split(RegExp(r'\s+')).first;
+  String get initials {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    final last = parts.length > 1 ? parts.last[0] : '';
+    return (parts.first[0] + last).toUpperCase();
+  }
+
+  bool get isActive => status == UserStatus.active;
+}
+
+extension AddressRules on Address {
+  String get oneLine =>
+      [line1, line2, landmark, city, pincode].where((p) => p.trim().isNotEmpty).join(', ');
+
+  /// Area only, for riders who have not taken the job yet.
+  String get areaOnly => [line2, city].where((p) => p.trim().isNotEmpty).join(', ');
+}
+
+extension OrderLineRules on OrderLine {
+  Money get total => price * qty;
+  Money get mrpValue => mrp * qty;
+}
+
+extension BillRules on Bill {
+  /// What is still to be paid after the wallet.
+  Money get payable => total - walletUsed;
+
+  /// Everything saved against printed prices, coupons and points.
+  Money get saved => (mrpTotal - subtotal) + couponOff + pointsOff;
+}
+
+/// Which status can follow which. The engine refuses anything else.
+const Map<OrderStatus, Set<OrderStatus>> nextStatuses = {
+  OrderStatus.placed: {OrderStatus.accepted, OrderStatus.cancelled},
+  OrderStatus.accepted: {OrderStatus.packed, OrderStatus.cancelled},
+  OrderStatus.packed: {OrderStatus.pickedUp, OrderStatus.cancelled},
+  OrderStatus.pickedUp: {OrderStatus.arrived, OrderStatus.returned},
+  OrderStatus.arrived: {OrderStatus.delivered, OrderStatus.returned},
+  OrderStatus.delivered: {},
+  OrderStatus.cancelled: {},
+  OrderStatus.returned: {},
+};
+
+extension OrderRules on Order {
+  bool get isCounter => channel == OrderChannel.counter;
+  bool get needsRx => lines.any((l) => l.needsRx);
+  int get units => lines.fold(0, (t, l) => t + l.qty);
+  int get packedCount => lines.where((l) => l.packed).length;
+  bool get allPacked => lines.every((l) => l.packed);
+  bool get isScheduled => slot?.kind == SlotKind.scheduled;
+
+  /// Customers may cancel until the bag is sealed.
+  bool get customerCanCancel => status == OrderStatus.placed || status == OrderStatus.accepted;
+
+  /// Waiting for a rider to say yes.
+  bool get isOpenJob =>
+      !isCounter &&
+      rider == null &&
+      (status == OrderStatus.accepted || status == OrderStatus.packed);
+
+  /// Cash the rider must collect at the door.
+  Money get cashToCollect =>
+      payMethod == PayMethod.cash && payStatus == PayStatus.due ? bill.payable : Money.zero;
+
+  DateTime? timeOf(OrderStatus status) {
+    for (final e in events.reversed) {
+      if (e.status == status) return e.at;
+    }
+    return null;
+  }
+
+  bool canMoveTo(OrderStatus next) => nextStatuses[status]!.contains(next);
+
+  /// "Paracetamol 650, ORS sachet and 2 more".
+  String get summary {
+    final names = [for (final l in lines) l.name];
+    if (names.length <= 2) return names.join(' and ');
+    return '${names[0]}, ${names[1]} and ${names.length - 2} more';
+  }
+}
+
+extension PrescriptionRules on Prescription {
+  bool usableOn(DateTime now) =>
+      status != RxStatus.rejected && (validUntil == null || !dayOf(now).isAfter(validUntil!));
+  bool get hasSuggestion => suggested.isNotEmpty;
+}
+
+/// One dose of a reminder on a given day.
+typedef Dose = ({Reminder reminder, DateTime dueAt, DoseLog? log});
+
+extension ReminderRules on Reminder {
+  bool dueOnDay(DateTime day) {
+    final d = dayOf(day);
+    if (!active || d.isBefore(dayOf(startsOn))) return false;
+    if (endsOn != null && d.isAfter(dayOf(endsOn!))) return false;
+    return weekdays.isEmpty || weekdays.contains(d.weekday);
+  }
+
+  List<DateTime> dosesOn(DateTime day) => [
+    if (dueOnDay(day))
+      for (final m in times) DateTime(day.year, day.month, day.day, m ~/ 60, m % 60),
+  ];
+
+  bool get needsRefill => stockLeft != null && stockLeft! <= refillAt;
+}
+
+extension ChatThreadRules on ChatThread {
+  ChatMessage? get last => messages.isEmpty ? null : messages.last;
+
+  int unreadFor(String userId) {
+    final seen = readAt[userId] ?? 0;
+    return messages.where((m) => m.senderId != userId && m.at.millisecondsSinceEpoch > seen).length;
+  }
+}
+
+extension ShopSettingsRules on ShopSettings {
+  /// Open now: the shutter is up and the clock is inside opening hours.
+  bool openOn(DateTime now) => open && withinHours(now);
+
+  bool withinHours(DateTime now) {
+    final m = now.hour * 60 + now.minute;
+    return opensAt <= closesAt ? m >= opensAt && m < closesAt : m >= opensAt || m < closesAt;
+  }
+
+  bool delivers(GeoPoint to) => at.kmTo(to) <= radiusKm;
+}
+
+/// Two-hour delivery windows a customer can choose from over the next three days.
+/// The first window starts at least an hour from [now].
+List<DeliverySlot> slotsFrom(ShopSettings shop, DateTime now, {int days = 3}) {
+  const window = 120;
+  final slots = <DeliverySlot>[];
+  for (var d = 0; d < days; d++) {
+    final day = DateTime(now.year, now.month, now.day + d);
+    for (var m = shop.opensAt; m + window <= shop.closesAt; m += window) {
+      final start = DateTime(day.year, day.month, day.day, m ~/ 60, m % 60);
+      if (start.isBefore(now.add(const Duration(hours: 1)))) continue;
+      slots.add(
+        DeliverySlot(
+          kind: SlotKind.scheduled,
+          start: start,
+          end: start.add(const Duration(minutes: window)),
+        ),
+      );
+    }
+  }
+  return slots;
+}
+
+/// Minutes from the shop's yes to the customer's door for [km] of road.
+int etaMinutes(double km) => 12 + (km * 3.5).ceil();
