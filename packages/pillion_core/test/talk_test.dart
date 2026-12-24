@@ -132,6 +132,40 @@ void main() {
       expect({for (final n in news()) n.$1}, {'ride2', 'shop1'});
     });
 
+    test('shows each rider only what was said since they came', () async {
+      final o = await order(accepted: true);
+      final chat = await cust.orderChat(o.id);
+      List<String> reads(String id, Role role) => [
+        for (final m
+            in (viewOf((id: id, role: role), Col.threads, thread(chat.id))! as ChatThread).messages)
+          m.text,
+      ];
+      void later() => w.time = w.time.add(const Duration(minutes: 1));
+
+      await cust.sendMessage(chat.id, text: 'Is this one safe with my heart medicine?');
+      later();
+      await rider.takeJob(o.id);
+      expect(reads('ride1', Role.rider), isEmpty);
+      final opened = await rider.orderChat(o.id);
+      expect(opened.messages, isEmpty, reason: 'opening it must not give away more');
+      expect(opened.unreadFor('ride1'), 0);
+      await rider.sendMessage(chat.id, text: 'I am on my way');
+      expect(reads('ride1', Role.rider), ['I am on my way']);
+
+      later();
+      await shop.assignRider(o.id, 'ride2');
+      expect(reads('ride2', Role.rider), isEmpty);
+      await cust.sendMessage(chat.id, text: 'Are you new?');
+      expect(reads('ride2', Role.rider), ['Are you new?']);
+
+      later();
+      await shop.assignRider(o.id, 'ride1');
+      expect(reads('ride1', Role.rider), isEmpty, reason: 'they came back just now');
+      expect(reads('cust', Role.customer), hasLength(3));
+      expect(reads('shop1', Role.shopkeeper), hasLength(3));
+      expect(thread(chat.id).joinedAt.keys, ['ride1'], reason: 'no trace of who has left');
+    });
+
     for (final (how, code, leave) in <(String, String, Future<void> Function(Order))>[
       ('another rider gets the job', 'not-found', (o) => shop.assignRider(o.id, 'ride2')),
       ('they pass the job on', 'not-found', (o) => rider.passJob(o.id)),

@@ -56,7 +56,15 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
     case final ChatThread t:
       final open =
           t.members.contains(me) || isSupport || isAdmin || (isShop && t.kind == ThreadKind.order);
-      return open ? t : null;
+      if (!open) return null;
+      final since = t.joinedAt[me];
+      if (since == null) return t;
+      return t.copyWith(
+        messages: [
+          for (final m in t.messages)
+            if (m.at.millisecondsSinceEpoch >= since) m,
+        ],
+      );
 
     case final LedgerEntry e:
       final riderMoney = e.kind == LedgerKind.earning || e.kind == LedgerKind.cash;
@@ -80,6 +88,8 @@ Order? _orderFor(Actor who, Order o) {
       if (o.customer.id != who.id) return null;
       return o.copyWith(
         pickupCode: () => null,
+        // What the shop pays its riders is between them.
+        riderPay: Money.zero,
         // The rider can be called while they are on the job, not for ever after.
         rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
       );
@@ -87,13 +97,11 @@ Order? _orderFor(Actor who, Order o) {
       // Admins can run the counter too, and the rider needs this code from whoever does.
       return o.copyWith(deliveryCode: () => null);
     case Role.support:
-      return o.copyWith(pickupCode: () => null, deliveryCode: () => null);
+      return _withoutRegister(o).copyWith(pickupCode: () => null, deliveryCode: () => null);
     case Role.rider:
-      final hidden = o.copyWith(
-        pickupCode: () => null,
-        deliveryCode: () => null,
-        prescriptionId: () => null,
-      );
+      final hidden = _withoutRegister(
+        o,
+      ).copyWith(pickupCode: () => null, deliveryCode: () => null, prescriptionId: () => null);
       if (o.rider?.id == who.id) {
         // Once the job is over the rider keeps the record of the trip and nothing more.
         return o.status.isOpen ? hidden : _tripOnly(hidden);
@@ -102,6 +110,9 @@ Order? _orderFor(Actor who, Order o) {
       return offered ? _tripOnly(hidden) : null;
   }
 }
+
+/// The register names patients and their doctors, for the pharmacy alone.
+Order _withoutRegister(Order o) => o.copyWith(patientName: '', doctorName: '', checkedBy: '');
 
 /// What a rider sees of a job that is not theirs at the moment: how far, how much and
 /// roughly where, but not who it is for or what is in the bag.

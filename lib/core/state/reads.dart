@@ -118,7 +118,14 @@ final meProvider = Provider<AppUser?>(
 );
 
 /// Only read this below the sign-in screens, where the shop's settings are always loaded.
-final shopProvider = Provider<ShopSettings>((ref) => ref.row(Col.settings, 'shop')!);
+final shopProvider = NotifierProvider<ShopDetails, ShopSettings>(ShopDetails.new);
+
+final class ShopDetails extends Notifier<ShopSettings> {
+  /// Signing out empties the store while the last pages are still on their way off the
+  /// screen, so those go on showing the shop as it was.
+  @override
+  ShopSettings build() => ref.row(Col.settings, 'shop') ?? stateOrNull!;
+}
 
 final currencyProvider = Provider<String>((ref) => ref.row(Col.settings, 'shop')?.currency ?? '₹');
 

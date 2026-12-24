@@ -243,6 +243,12 @@ void main() {
       final few = await me.saveReminder(reminder(left: 1, dose: '2 tablets'));
       await me.logDose(few.id, due, DoseState.taken);
       expect(saved(few.id).stockLeft, 0);
+      await me.logDose(few.id, due, null);
+      expect(saved(few.id).stockLeft, 1, reason: 'there was only one to put back');
+      await me.logDose(few.id, due, DoseState.taken);
+      await me.saveReminder(saved(few.id).copyWith(dose: '4 tablets', stockLeft: () => 30));
+      await me.logDose(few.id, due, DoseState.skipped);
+      expect(saved(few.id).stockLeft, 31, reason: 'it was one, whatever the dose is now');
       final untracked = await me.saveReminder(reminder());
       await me.logDose(untracked.id, due, DoseState.taken);
       expect(saved(untracked.id).stockLeft, isNull);
@@ -557,13 +563,16 @@ void main() {
       final p = await me.saveRefill(plan(next: DateTime(2028, 3, 2), every: 7));
       final dates = [kept(p.id).nextOn];
       await me.clearNotices();
+      var said = 0;
       while (w.time.isBefore(DateTime(2030, 3, 2))) {
         w.engine.tick();
         if (kept(p.id).nextOn != dates.last) dates.add(kept(p.id).nextOn);
+        said += notices().length;
+        if (notices().isNotEmpty) await me.clearNotices();
         w.time = w.time.add(const Duration(hours: 1));
       }
       expect(dates, [for (var i = 0; i <= 105; i++) DateTime(2028, 3, 2 + 7 * i)]);
-      expect(notices(), hasLength(105));
+      expect(said, 105);
     });
   });
 

@@ -209,6 +209,33 @@ void main() {
     });
   }
 
+  // Signing out empties the store at once, while the last page is still leaving the screen.
+  for (final role in Role.values) {
+    testWidgets('${role.name}: can sign out from every page', (tester) async {
+      final app = await startApp(tester, role: role);
+      final faults = <String>{};
+      var here = '';
+      final before = FlutterError.onError;
+      FlutterError.onError = (details) =>
+          faults.add('$here: ${details.exceptionAsString().split('\n').take(2).join(' ')}');
+      try {
+        for (final path in pages(app, role)) {
+          here = path;
+          app.router.go(path);
+          await app.settle(250);
+          await app.backend.signOut();
+          // Long enough for it to be gone: nobody signs in again faster than that.
+          await app.settle(900);
+          if (app.path != Paths.signIn) faults.add('$path: ended up at ${app.path}');
+          await app.backend.signIn(demoLogins[role]!, demoPassword);
+        }
+      } finally {
+        FlutterError.onError = before;
+      }
+      expect(faults, isEmpty, reason: faults.join('\n'));
+    });
+  }
+
   for (final role in Role.values) {
     testWidgets('${role.name}: everything can be tapped and is named', (tester) async {
       final semantics = tester.ensureSemantics();

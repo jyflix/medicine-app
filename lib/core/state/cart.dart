@@ -221,7 +221,7 @@ final cartViewProvider = Provider<CartView>((ref) {
   final coupon = code == null
       ? null
       : ref.rows(Col.coupons).where((c) => c.code == code).firstOrNull;
-  final past = ref.watch(ordersProvider).where((o) => !o.status.isFailed).toList();
+  final history = couponHistory(ref.watch(ordersProvider), coupon);
   final addresses = ref.watch(addressesProvider);
   final points = ref.watch(balanceProvider(LedgerKind.points));
   final wallet = Money(max(0, ref.watch(balanceProvider(LedgerKind.wallet))));
@@ -239,8 +239,8 @@ final cartViewProvider = Provider<CartView>((ref) {
       now: now,
       slot: cart.slot?.kind ?? SlotKind.express,
       coupon: coupon,
-      couponUses: past.where((o) => o.bill.couponCode == code).length,
-      firstOrder: past.isEmpty,
+      couponUses: history.uses,
+      firstOrder: history.firstOrder,
       points: cart.usePoints ? points : 0,
       wallet: payFromWallet ? wallet : Money.zero,
       tip: cart.tip,

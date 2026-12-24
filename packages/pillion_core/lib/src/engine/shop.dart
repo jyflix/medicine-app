@@ -292,6 +292,20 @@ extension ShopWork on Engine {
       ),
     );
     _markRead(rx.id, (user) => user != rx.userId);
+    final waiting = db
+        .all(Col.orders)
+        .where((o) => o.prescriptionId == rx.id && o.status == OrderStatus.placed)
+        .firstOrNull;
+    if (!approve && waiting != null) {
+      _notify(
+        rx.userId,
+        NoticeKind.prescription,
+        '${waiting.number} needs another prescription',
+        body: note,
+        route: Paths.customerOrder(waiting.id),
+      );
+      return null;
+    }
     _notify(
       rx.userId,
       NoticeKind.prescription,

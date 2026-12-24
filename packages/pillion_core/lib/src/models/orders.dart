@@ -127,6 +127,7 @@ final class Bill {
     required this.mrpTotal,
     required this.subtotal,
     this.couponCode,
+    this.couponPercent = 0,
     this.couponOff = Money.zero,
     this.pointsUsed = 0,
     this.pointsOff = Money.zero,
@@ -143,6 +144,7 @@ final class Bill {
     mrpTotal: j.money('mrpTotal'),
     subtotal: j.money('subtotal'),
     couponCode: j.strOrNull('couponCode'),
+    couponPercent: j.integer('couponPercent', or: 0),
     couponOff: j.money('couponOff', or: Money.zero),
     pointsUsed: j.integer('pointsUsed', or: 0),
     pointsOff: j.money('pointsOff', or: Money.zero),
@@ -161,6 +163,9 @@ final class Bill {
   /// Sum of shop prices.
   final Money subtotal;
   final String? couponCode;
+
+  /// The percentage [couponOff] was worked out from. 0 for any other kind of coupon.
+  final int couponPercent;
   final Money couponOff;
   final int pointsUsed;
   final Money pointsOff;
@@ -182,6 +187,7 @@ final class Bill {
     'mrpTotal': mrpTotal.minor,
     'subtotal': subtotal.minor,
     if (couponCode != null) 'couponCode': couponCode,
+    if (couponPercent != 0) 'couponPercent': couponPercent,
     'couponOff': couponOff.minor,
     'pointsUsed': pointsUsed,
     'pointsOff': pointsOff.minor,
@@ -199,6 +205,7 @@ final class Bill {
     Money? mrpTotal,
     Money? subtotal,
     String? Function()? couponCode,
+    int? couponPercent,
     Money? couponOff,
     int? pointsUsed,
     Money? pointsOff,
@@ -213,6 +220,7 @@ final class Bill {
     mrpTotal: mrpTotal ?? this.mrpTotal,
     subtotal: subtotal ?? this.subtotal,
     couponCode: couponCode == null ? this.couponCode : couponCode(),
+    couponPercent: couponPercent ?? this.couponPercent,
     couponOff: couponOff ?? this.couponOff,
     pointsUsed: pointsUsed ?? this.pointsUsed,
     pointsOff: pointsOff ?? this.pointsOff,
@@ -369,7 +377,9 @@ final class Order implements Entity {
     this.status = OrderStatus.placed,
     this.events = const [],
     this.prescriptionId,
+    this.patientName = '',
     this.doctorName = '',
+    this.checkedBy = '',
     this.rider,
     this.pickupCode,
     this.deliveryCode,
@@ -403,7 +413,9 @@ final class Order implements Entity {
     status: j.pick('status', OrderStatus.values, or: OrderStatus.placed),
     events: j.list('events', OrderEvent.fromJson),
     prescriptionId: j.strOrNull('prescriptionId'),
+    patientName: j.str('patientName', or: ''),
     doctorName: j.str('doctorName', or: ''),
+    checkedBy: j.str('checkedBy', or: ''),
     rider: j.objOrNull('rider', Contact.fromJson),
     pickupCode: j.strOrNull('pickupCode'),
     deliveryCode: j.strOrNull('deliveryCode'),
@@ -442,9 +454,12 @@ final class Order implements Entity {
   final List<OrderEvent> events;
   final String? prescriptionId;
 
-  /// Who wrote the paper prescription shown at the counter. For orders from the app it is on
-  /// the prescription.
+  /// Who the prescription medicines were for, who prescribed them and which pharmacist checked
+  /// that. Written down when they are handed over, because the register has to outlive both
+  /// the prescription and the account. Empty until then.
+  final String patientName;
   final String doctorName;
+  final String checkedBy;
   final Contact? rider;
 
   /// Shown to the shopkeeper; the rider asks for it when collecting. Null when you may not see it.
@@ -495,7 +510,9 @@ final class Order implements Entity {
     'status': status.name,
     'events': [for (final e in events) e.toJson()],
     if (prescriptionId != null) 'prescriptionId': prescriptionId,
+    if (patientName.isNotEmpty) 'patientName': patientName,
     if (doctorName.isNotEmpty) 'doctorName': doctorName,
+    if (checkedBy.isNotEmpty) 'checkedBy': checkedBy,
     if (rider != null) 'rider': rider!.toJson(),
     if (pickupCode != null) 'pickupCode': pickupCode,
     if (deliveryCode != null) 'deliveryCode': deliveryCode,
@@ -530,7 +547,9 @@ final class Order implements Entity {
     OrderStatus? status,
     List<OrderEvent>? events,
     String? Function()? prescriptionId,
+    String? patientName,
     String? doctorName,
+    String? checkedBy,
     Contact? Function()? rider,
     String? Function()? pickupCode,
     String? Function()? deliveryCode,
@@ -562,7 +581,9 @@ final class Order implements Entity {
     status: status ?? this.status,
     events: events ?? this.events,
     prescriptionId: prescriptionId == null ? this.prescriptionId : prescriptionId(),
+    patientName: patientName ?? this.patientName,
     doctorName: doctorName ?? this.doctorName,
+    checkedBy: checkedBy ?? this.checkedBy,
     rider: rider == null ? this.rider : rider(),
     pickupCode: pickupCode == null ? this.pickupCode : pickupCode(),
     deliveryCode: deliveryCode == null ? this.deliveryCode : deliveryCode(),

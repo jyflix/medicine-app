@@ -44,7 +44,19 @@ extension Talk on Engine {
     final chat = _chatOf(o);
     final members = _chatMembers(o);
     if (chat == null || chat.members.join(' ') == members.join(' ')) return;
-    _put(Col.threads, chat.copyWith(members: members));
+    _put(
+      Col.threads,
+      chat.copyWith(
+        members: members,
+        joinedAt: {
+          for (final id in members)
+            if (!chat.members.contains(id))
+              id: now.millisecondsSinceEpoch
+            else
+              id: ?chat.joinedAt[id],
+        },
+      ),
+    );
   }
 
   Object? _orderChat(AppUser me, Json args) {
@@ -58,7 +70,9 @@ extension Talk on Engine {
     if (db.find(Col.users, o.customer.id) == null) {
       Engine._refuse('no-account', 'This customer has closed their account.');
     }
-    if (_chatOf(o) case final old?) return old.toJson();
+    if (_chatOf(o) case final old?) {
+      return viewOf((id: me.id, role: me.role), Col.threads, old)!.toJson();
+    }
     return _put(
       Col.threads,
       ChatThread(

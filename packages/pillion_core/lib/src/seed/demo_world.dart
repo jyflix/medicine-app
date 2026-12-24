@@ -383,28 +383,31 @@ final class _Builder {
   }
 
   /// Approved prescriptions for everyone who takes something regularly.
+  static const _hegde = 'Dr. S. Hegde', _menon = 'Dr. Rekha Menon';
+
+  late final String _pharmacist = db.get(Col.users, demoShopkeeperId).name;
+
   void _regularPrescriptions() {
-    const hegde = 'Dr. S. Hegde', menon = 'Dr. Rekha Menon';
     const morning = '1 - 0 - 0', night = '0 - 0 - 1', twice = '1 - 0 - 1';
     // The packs last a month, and the doctor wants them taken for three.
     const long = '90 days';
     final regulars =
         <String, (String doctor, String days, List<(String, String)>, Map<String, int>)>{
-          'usr_zoya': (menon, long, [('Tab Levothyroxine 50', morning)], {'levothyroxine-50': 2}),
+          'usr_zoya': (_menon, long, [('Tab Levothyroxine 50', morning)], {'levothyroxine-50': 2}),
           'usr_thomas': (
-            hegde,
+            _hegde,
             long,
             [('Tab Amlodipine 5', morning), ('Tab Atorvastatin 10', night)],
             {'amlodipine-5': 2, 'atorvastatin-10': 2},
           ),
           'usr_harish': (
-            hegde,
+            _hegde,
             long,
             [('Tab Metformin 500', twice), ('Tab Glimepiride 1', morning)],
             {'metformin-500': 4, 'glimepiride-1': 2},
           ),
           'usr_meenakshi': (
-            menon,
+            _menon,
             long,
             [('Tab Telmisartan 40', morning), ('Tab Levothyroxine 50', morning)],
             {'telmisartan-40': 2, 'levothyroxine-50': 2},
@@ -416,7 +419,7 @@ final class _Builder {
             {'amoxicillin-500': 1},
           ),
           'usr_gurpreet': (
-            hegde,
+            _hegde,
             '15 days',
             [('Tab Ibuprofen 400', twice), ('Tab Pantoprazole 40', morning)],
             {'ibuprofen-400': 2, 'pantoprazole-40': 1},
@@ -427,9 +430,9 @@ final class _Builder {
             [('Inh Salbutamol 100 mcg', '2 puffs when needed')],
             {'salbutamol-inhaler': 1},
           ),
-          'usr_vikram': (menon, long, [('Tab Pantoprazole 40', morning)], {'pantoprazole-40': 2}),
+          'usr_vikram': (_menon, long, [('Tab Pantoprazole 40', morning)], {'pantoprazole-40': 2}),
           'usr_lalitha': (
-            hegde,
+            _hegde,
             long,
             [
               ('Tab Amlodipine 5', morning),
@@ -485,7 +488,7 @@ final class _Builder {
         note: note,
         status: RxStatus.approved,
         reviewNote: reply,
-        reviewedBy: db.get(Col.users, demoShopkeeperId).name,
+        reviewedBy: _pharmacist,
         reviewedAt: reviewed,
         validUntil: DateTime(reviewed.year, reviewed.month, reviewed.day + 90),
         suggested: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
@@ -807,19 +810,23 @@ final class _Builder {
       expressFee: Money.zero,
       handlingFee: Money.zero,
     );
+    const names = ['Anil', 'Shobha', 'Prakash', 'Nazia', 'Mrs. Pinto', 'Deepak'];
+    const doctors = [_hegde, 'Dr. Anita Paul', _menon, 'Dr. K. Srinivas'];
+    // The register needs a name for prescription medicines, so the shopkeeper asks for it.
+    final needsRx = items.any((i) => i.product.needsRx);
+    final serial = db.counters['order']!;
+    final told = _chance(70) ? null : _any(names);
+    final name = told ?? (needsRx ? names[serial % names.length] : 'Walk-in customer');
     db.put(
       Col.orders,
       Order(
         id: id,
         number: number,
         channel: OrderChannel.counter,
-        customer: Contact(
-          id: '',
-          name: _chance(70)
-              ? 'Walk-in customer'
-              : _any(const ['Anil', 'Shobha', 'Prakash', 'Nazia', 'Mrs. Pinto', 'Deepak']),
-          phone: '',
-        ),
+        customer: Contact(id: '', name: name, phone: ''),
+        patientName: needsRx ? name : '',
+        doctorName: needsRx ? doctors[serial % doctors.length] : '',
+        checkedBy: needsRx ? _pharmacist : '',
         lines: [for (final i in items) _line(i, packed: true)],
         bill: quote(shop: counter, items: items, now: p.at, slot: SlotKind.scheduled).bill,
         payMethod: p.pay,
@@ -847,6 +854,7 @@ final class _Builder {
     final code = p.coupon ? _couponFor(p, items, slot) : null;
     final bill = _price(p, items, slot, code).bill;
     final done = p.end == OrderStatus.delivered;
+    final rx = items.any((i) => i.product.needsRx) ? db.find(Col.prescriptions, _rxOf[me]) : null;
 
     final riderId = _any(_riders);
     final events = _events(p, slot, km, riderId);
@@ -889,7 +897,10 @@ final class _Builder {
         slot: slot,
         status: p.end,
         events: events,
-        prescriptionId: items.any((i) => i.product.needsRx) ? _rxOf[me] : null,
+        prescriptionId: rx?.id,
+        patientName: done ? rx?.patientName ?? '' : '',
+        doctorName: done ? rx?.doctorName ?? '' : '',
+        checkedBy: done ? rx?.reviewedBy ?? '' : '',
         rider: collected ? _contact(riderId) : null,
         pickupCode: _code(),
         deliveryCode: _code(),

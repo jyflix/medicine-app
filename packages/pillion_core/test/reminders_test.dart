@@ -104,6 +104,35 @@ void main() {
     ]);
   });
 
+  test('push out old news: everybody keeps their latest hundred', () async {
+    void tell(String who, int n) => w.db.put(
+      Col.notices,
+      Notice(
+        id: '$who$n',
+        userId: who,
+        kind: NoticeKind.offer,
+        title: '$n',
+        at: w.time.add(Duration(minutes: n)),
+      ),
+    );
+    // The oldest is not always the first in the list.
+    for (var n = 0; n < 130; n++) {
+      tell('cust', n * 37 % 130);
+    }
+    for (var n = 0; n < Engine.noticesKept; n++) {
+      tell('other', n);
+    }
+    final phone = Db()..apply(w.engine.snapshot((id: 'cust', role: Role.customer)));
+    final listening = w.engine.changes.listen(
+      (touched) => phone.apply(w.engine.delta((id: 'cust', role: Role.customer), touched)),
+    );
+    w.engine.tick();
+    await listening.cancel();
+    expect({for (final n in w.notices('cust')) n.title}, {for (var n = 30; n < 130; n++) '$n'});
+    expect(phone.all(Col.notices), hasLength(Engine.noticesKept));
+    expect(w.notices('other'), hasLength(Engine.noticesKept));
+  });
+
   test('cost nothing when nothing is due', () async {
     await w.orderAt(OrderStatus.accepted);
     final before = w.everything;

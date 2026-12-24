@@ -341,6 +341,31 @@ void main() {
       }
     });
 
+    test('names patients to the pharmacy, and riders’ pay to those it concerns', () async {
+      final rx = await w
+          .as('cust')
+          .addPrescription(patientName: 'Kavya', doctorName: 'Dr. Mehta', photos: ['p']);
+      await w.as('shop1').reviewPrescription(rx.id, approve: true);
+      final o = await w.orderAt(OrderStatus.delivered, of: w.draft({'amox': 1}, rx: rx.id));
+      final pay = w.order(o.id).riderPay;
+      expect(pay, isNot(Money.zero));
+      for (final (id, patient, earns) in [
+        ('shop1', true, true),
+        ('boss', true, true),
+        ('cust', true, false),
+        ('help', false, true),
+        ('ride1', false, true),
+      ]) {
+        final it = seen(id, o)!;
+        expect(
+          (it.patientName, it.doctorName, it.checkedBy),
+          patient ? ('Kavya', 'Dr. Mehta', 'Person shop1') : ('', '', ''),
+          reason: id,
+        );
+        expect(it.riderPay, earns ? pay : Money.zero, reason: id);
+      }
+    });
+
     /// Nothing says who the customer is, where exactly they live or what they take.
     void anonymous(Order o, String reason) {
       final real = w.order(o.id);

@@ -24,18 +24,14 @@ List<RxSale> rxRegister(Db db, {required DateTime from, required DateTime to}) {
     if (o.status != OrderStatus.delivered || !o.needsRx) continue;
     final at = o.timeOf(OrderStatus.delivered) ?? o.updatedAt;
     if (at.isBefore(first) || dayOf(at).isAfter(last)) continue;
-    final rx = db.find(Col.prescriptions, o.prescriptionId);
-    final checkedBy = o.isCounter
-        ? db.find(Col.users, o.events.firstOrNull?.byUserId)?.name
-        : rx?.reviewedBy;
     for (final l in o.lines.where((l) => l.needsRx)) {
       sales.add((
         at: at,
         order: o,
         line: l,
-        patient: rx?.patientName ?? o.customer.name,
-        doctor: rx?.doctorName ?? o.doctorName,
-        checkedBy: checkedBy ?? '',
+        patient: o.patientName,
+        doctor: o.doctorName,
+        checkedBy: o.checkedBy,
       ));
     }
   }

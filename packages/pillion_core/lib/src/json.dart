@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'money.dart';
 
 typedef Json = Map<String, Object?>;
@@ -24,8 +26,17 @@ extension JsonReads on Json {
     throw FormatException('Bad value for "$key"');
   }
 
-  String str(String key, {String? or}) => _read<String>(key, or);
-  String? strOrNull(String key) => _readOrNull<String>(key);
+  String str(String key, {String? or}) => _whole(_read<String>(key, or));
+  String? strOrNull(String key) => switch (_readOrNull<String>(key)) {
+    null => null,
+    final text => _whole(text),
+  };
+
+  /// Half an emoji, cut off by a length limit or sent by a broken client, would crash the
+  /// screen that shows it. The half becomes a replacement mark; whole text is left as it is.
+  static String _whole(String text) =>
+      text.codeUnits.any((u) => u & 0xF800 == 0xD800) ? utf8.decode(utf8.encode(text)) : text;
+
   int integer(String key, {int? or}) => _read<int>(key, or);
   int? integerOrNull(String key) => _readOrNull<int>(key);
   bool flag(String key, {bool? or}) => _read<bool>(key, or);
@@ -74,7 +85,7 @@ extension JsonReads on Json {
     for (final e in _read<List<Object?>>(key, const [])) read(asJson(e, key)),
   ];
 
-  List<String> strings(String key) => _all<String>(key);
+  List<String> strings(String key) => [for (final s in _all<String>(key)) _whole(s)];
   List<int> ints(String key) => _all<int>(key);
   List<T> _all<T>(String key) => [
     for (final e in _read<List<Object?>>(key, const []))

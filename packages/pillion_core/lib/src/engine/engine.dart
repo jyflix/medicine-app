@@ -68,6 +68,9 @@ final class Engine {
        _passwords = passwords ?? const Passwords(),
        _planner = planner ?? streetPath;
 
+  /// How many notices each person keeps.
+  static const noticesKept = 100;
+
   final Db db;
 
   /// Password hashes by user id. Kept apart from [db] so it can never be synced.
@@ -298,12 +301,28 @@ final class Engine {
     );
   }
 
-  /// Housekeeping that depends on the time: refills that fall due, and orders that are
-  /// stuck. Call it at start-up and every minute. It costs nothing when nothing is due.
+  /// Housekeeping that depends on the time: refills that fall due, orders that are stuck and
+  /// old news. Call it at start-up and every minute. It costs nothing when nothing is due.
   void tick() => transact(() {
     _remindRefills();
     _remindShop();
+    _dropOldNews();
   });
+
+  /// Everybody keeps their latest notices. Nobody scrolls back through a year of them, and
+  /// they are all sent again whenever a phone connects.
+  void _dropOldNews() {
+    final everyone = <String, List<Notice>>{};
+    for (final n in db.all(Col.notices)) {
+      (everyone[n.userId] ??= []).add(n);
+    }
+    for (final news in everyone.values.where((l) => l.length > noticesKept)) {
+      news.sort((a, b) => b.at.compareTo(a.at));
+      for (final n in news.skip(noticesKept)) {
+        _remove(Col.notices, n.id);
+      }
+    }
+  }
 
   Delta snapshot(Actor who) => snapshotFor(who, db);
   Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched);

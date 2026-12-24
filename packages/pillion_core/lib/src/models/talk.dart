@@ -78,6 +78,7 @@ final class ChatThread implements Entity {
     this.agentName,
     this.messages = const [],
     this.readAt = const {},
+    this.joinedAt = const {},
     required this.createdAt,
     required this.updatedAt,
   });
@@ -98,6 +99,7 @@ final class ChatThread implements Entity {
     agentName: j.strOrNull('agentName'),
     messages: j.list('messages', ChatMessage.fromJson),
     readAt: j.intMap('readAt'),
+    joinedAt: j.intMap('joinedAt'),
     createdAt: j.date('createdAt'),
     updatedAt: j.date('updatedAt'),
   );
@@ -122,6 +124,10 @@ final class ChatThread implements Entity {
 
   /// Last time each user opened the thread, as milliseconds since epoch.
   final Map<String, int> readAt;
+
+  /// When somebody was let in later on, as milliseconds since epoch. They see what was said
+  /// from then on. A customer may have talked to the shop about their medicines before that.
+  final Map<String, int> joinedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -142,6 +148,7 @@ final class ChatThread implements Entity {
     if (agentName != null) 'agentName': agentName,
     'messages': [for (final e in messages) e.toJson()],
     'readAt': readAt,
+    if (joinedAt.isNotEmpty) 'joinedAt': joinedAt,
     'createdAt': createdAt.millisecondsSinceEpoch,
     'updatedAt': updatedAt.millisecondsSinceEpoch,
   };
@@ -163,6 +170,7 @@ final class ChatThread implements Entity {
     String? Function()? agentName,
     List<ChatMessage>? messages,
     Map<String, int>? readAt,
+    Map<String, int>? joinedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => ChatThread(
@@ -181,6 +189,7 @@ final class ChatThread implements Entity {
     agentName: agentName == null ? this.agentName : agentName(),
     messages: messages ?? this.messages,
     readAt: readAt ?? this.readAt,
+    joinedAt: joinedAt ?? this.joinedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );

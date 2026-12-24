@@ -4,6 +4,7 @@ extension Orders on Engine {
   Map<String, _Command> get _orderCommands => {
     'placeOrder': _Command(const {Role.customer}, _placeOrder),
     'cancelOrder': _Command(const {Role.customer, Role.shopkeeper, Role.admin}, _cancelOrder),
+    'swapPrescription': _Command(const {Role.customer}, _swapPrescription),
     'rateOrder': _Command(const {Role.customer}, _rateOrder),
     'reviewProduct': _Command(const {Role.customer}, _reviewProduct),
     'addTestMoney': _Command(const {Role.customer}, _addTestMoney),
@@ -60,18 +61,21 @@ extension Orders on Engine {
       Engine._refuse('bad-input', 'Tips can be up to $maxTip.');
     }
 
-    final rxId = _prescriptionFor(me, items, draft.prescriptionId);
+    final rxId = _prescriptionFor(me, [
+      for (final i in items)
+        if (i.product.needsRx) i.product.name,
+    ], draft.prescriptionId);
 
-    final past = db.all(Col.orders).where((o) => o.customer.id == me.id && !o.status.isFailed);
     final coupon = draft.couponCode == null ? null : _coupon(draft.couponCode!);
+    final history = couponHistory(db.all(Col.orders).where((o) => o.customer.id == me.id), coupon);
     final result = quote(
       shop: shop,
       items: items,
       now: now,
       slot: draft.slot.kind,
       coupon: coupon,
-      couponUses: past.where((o) => o.bill.couponCode == coupon?.code).length,
-      firstOrder: past.isEmpty,
+      couponUses: history.uses,
+      firstOrder: history.firstOrder,
       points: min(draft.points, _balance(me.id, LedgerKind.points)),
       wallet: draft.useWallet || draft.payMethod == PayMethod.wallet
           ? Money(_balance(me.id, LedgerKind.wallet))
@@ -212,8 +216,8 @@ extension Orders on Engine {
     }
   }
 
-  String? _prescriptionFor(AppUser me, List<PricedItem> items, String? id) {
-    final needing = items.where((i) => i.product.needsRx).map((i) => i.product.name);
+  /// The prescription [id] of [me], checked to be good for the medicines [needing] one.
+  String? _prescriptionFor(AppUser me, List<String> needing, String? id) {
     if (needing.isEmpty) return null;
     final rx = db.find(Col.prescriptions, id);
     if (rx == null || rx.userId != me.id) {
@@ -346,6 +350,30 @@ extension Orders on Engine {
     }
   }
 
+  /// Puts another prescription on an order that is still waiting, because the pharmacist could
+  /// not use the first one.
+  Object? _swapPrescription(AppUser me, Json args) {
+    final o = _order(args);
+    if (o.customer.id != me.id) throw const AppFault.notFound();
+    if (o.status != OrderStatus.placed) {
+      Engine._refuse('wrong-step', 'The pharmacist has already checked ${o.number}.');
+    }
+    final id = _prescriptionFor(me, [
+      for (final l in o.lines)
+        if (l.needsRx) l.name,
+    ], args.str('prescriptionId'));
+    if (id == null || id == o.prescriptionId) return null;
+    _edit(o.copyWith(prescriptionId: () => id));
+    _notifyRole(
+      Role.shopkeeper,
+      NoticeKind.prescription,
+      'New prescription for ${o.number}',
+      body: 'From ${me.name}.',
+      route: Paths.shopOrder(o.id),
+    );
+    return null;
+  }
+
   Object? _acceptOrder(AppUser me, Json args) {
     final o = _order(args);
     if (o.status == OrderStatus.placed) _requireRx(o);
@@ -361,6 +389,7 @@ extension Orders on Engine {
       body: 'The pharmacist accepted your order.',
       route: Paths.customerOrder(o.id),
     );
+    _markRead(o.id, (user) => user != o.customer.id);
     _offerToRiders(next);
     return null;
   }
@@ -416,10 +445,9 @@ extension Orders on Engine {
     // The discount the customer was promised stays, up to what is left to pay for. Only a
     // percentage is worked out again: 20% of a costly item that never came would
     // otherwise make the rest of the basket free.
-    final coupon = db.all(Col.coupons).where((c) => c.code == old.couponCode).firstOrNull;
     final couponOff = Money.min(
       old.couponOff,
-      coupon?.kind == CouponKind.percent ? couponDiscount(coupon!, subtotal) : subtotal,
+      old.couponPercent > 0 ? percentOf(subtotal, old.couponPercent) : subtotal,
     );
     // Points with nothing left to pay for go back, each still worth what it was.
     final worth = old.pointsUsed == 0 ? 0 : old.pointsOff.minor ~/ old.pointsUsed;
@@ -851,12 +879,15 @@ extension Orders on Engine {
     if (due.isPositive && paidBy == PayMethod.wallet) {
       Engine._refuse('bad-input', 'Choose how the customer paid.');
     }
+    final rx = o.needsRx ? db.find(Col.prescriptions, o.prescriptionId) : null;
     o = _edit(
-      _move(
-        o,
-        OrderStatus.delivered,
-        me,
-      ).copyWith(payMethod: due.isPositive ? paidBy : o.payMethod, payStatus: PayStatus.paid),
+      _move(o, OrderStatus.delivered, me).copyWith(
+        payMethod: due.isPositive ? paidBy : o.payMethod,
+        payStatus: PayStatus.paid,
+        patientName: rx?.patientName,
+        doctorName: rx?.doctorName,
+        checkedBy: rx?.reviewedBy,
+      ),
     );
     _refreshChat(o);
     if (paidBy == PayMethod.cash) {
@@ -1068,7 +1099,8 @@ extension Orders on Engine {
     final items = _pricedItems(args.list('items', CartItem.fromJson), day: now, counter: true);
     final method = args.pick('method', PayMethod.values);
     if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose cash, UPI or card.');
-    if (items.any((i) => i.product.needsRx) && !args.flag('rxChecked', or: false)) {
+    final needsRx = items.any((i) => i.product.needsRx);
+    if (needsRx && !args.flag('rxChecked', or: false)) {
       Engine._refuse('needs-rx', 'Confirm that you checked the paper prescription.');
     }
     final plain = db.shop.copyWith(
@@ -1076,7 +1108,9 @@ extension Orders on Engine {
       expressFee: Money.zero,
       handlingFee: Money.zero,
     );
-    final name = Engine._text(args, 'customerName', or: '', max: 60);
+    final typed = Engine._text(args, 'customerName', or: '', max: 60);
+    final name = typed.isEmpty ? 'Walk-in customer' : typed;
+    final doctor = Engine._text(args, 'doctorName', or: '', max: 60);
     final sale = _put(
       Col.orders,
       Order(
@@ -1085,10 +1119,12 @@ extension Orders on Engine {
         channel: OrderChannel.counter,
         customer: Contact(
           id: '',
-          name: name.isEmpty ? 'Walk-in customer' : name,
+          name: name,
           phone: Engine._text(args, 'customerPhone', or: '', max: 20),
         ),
-        doctorName: Engine._text(args, 'doctorName', or: '', max: 60),
+        patientName: needsRx ? name : '',
+        doctorName: needsRx ? doctor : '',
+        checkedBy: needsRx ? me.name : '',
         lines: [for (final i in items) _takeFromShelf(i, day: now, packed: true)],
         bill: quote(shop: plain, items: items, now: now, slot: SlotKind.scheduled).bill,
         payMethod: method,

@@ -118,12 +118,12 @@ class _Contents extends StatelessWidget {
           if (lines.length > 1)
             Transform.translate(
               offset: const Offset(9, -5),
-              child: MedicineArt.line(lines[1], size: 32),
+              child: MedicineArt.line(lines[1], size: 32, onWell: true),
             ),
           if (lines.isNotEmpty)
             Transform.translate(
               offset: lines.length > 1 ? const Offset(-6, 4) : Offset.zero,
-              child: MedicineArt.line(lines.first, size: lines.length > 1 ? 38 : 44),
+              child: MedicineArt.line(lines.first, size: lines.length > 1 ? 38 : 44, onWell: true),
             ),
         ],
       ),
@@ -293,7 +293,7 @@ class ContactRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PanelRow(
-    leading: Avatar(name: contact.name, tint: contact.name.length % 8),
+    leading: Avatar(name: contact.name, tint: tintOf(contact.id)),
     title: contact.name,
     subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
     onTap: onTap,

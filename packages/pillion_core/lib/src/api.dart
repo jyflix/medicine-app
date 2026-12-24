@@ -111,6 +111,11 @@ extension PillionApi on Rpc {
   /// Customers may cancel until the bag is packed; the shop and admin until it is collected.
   Future<void> cancelOrder(String orderId, String reason) =>
       call('cancelOrder', {'id': orderId, 'reason': reason});
+
+  /// Puts another prescription on an order that is still waiting, after the first one was
+  /// turned down.
+  Future<void> swapPrescription(String orderId, String prescriptionId) =>
+      call('swapPrescription', {'id': orderId, 'prescriptionId': prescriptionId});
   Future<void> rateOrder(
     String orderId, {
     required int shopStars,

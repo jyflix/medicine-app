@@ -153,17 +153,27 @@ void main() {
       expect(o.bill.couponOff, Money.of(100));
       w.db.remove(Col.coupons, 'coupon-P20');
       await shop.dropLine(o.id, 'soap');
-      expect(w.order(o.id).bill.couponOff, Money.of(100));
+      expect(w.order(o.id).bill.couponOff, Money.of(40), reason: '20% of what is left');
       await cust.cancelOrder(o.id, 'Changed my mind');
       expect(w.order(o.id).status, OrderStatus.cancelled);
     });
 
-    test('never raises a discount that an admin has since made bigger', () async {
-      w.addCoupon('P20', CouponKind.percent, value: 20);
-      final o = await cust.placeOrder(w.draft({'para': 5, 'soap': 5}, coupon: 'P20'));
-      w.db.put(Col.coupons, w.coupon('P20').copyWith(value: 90));
+    test('keeps the percentage that was promised, whatever an admin made of the coupon', () async {
+      for (final now in [90, 5]) {
+        w.addCoupon('P20', CouponKind.percent, value: 20, perUser: 0);
+        final o = await cust.placeOrder(w.draft({'para': 5, 'soap': 5}, coupon: 'P20'));
+        w.db.put(Col.coupons, w.coupon('P20').copyWith(value: now));
+        await shop.dropLine(o.id, 'soap');
+        expect(w.order(o.id).bill.couponOff, Money.of(40), reason: 'now $now%');
+      }
+    });
+
+    test('keeps to the most a percentage may take off', () async {
+      w.addCoupon('P50', CouponKind.percent, value: 50, maxOff: Money.of(60));
+      final o = await cust.placeOrder(w.draft({'para': 5, 'soap': 5}, coupon: 'P50'));
+      expect(o.bill.couponOff, Money.of(60));
       await shop.dropLine(o.id, 'soap');
-      expect(w.order(o.id).bill.couponOff, Money.of(100));
+      expect(w.order(o.id).bill.couponOff, Money.of(60), reason: 'half of 200 is still more');
     });
 
     test('hands back points that have nothing left to pay for', () async {

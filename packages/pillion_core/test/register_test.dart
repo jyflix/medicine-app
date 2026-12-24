@@ -23,6 +23,29 @@ void main() {
     final sale = register().single;
     expect((sale.order.id, sale.line.productId, sale.line.qty), (o.id, 'amox', 2));
     expect((sale.patient, sale.doctor, sale.checkedBy), ('Asha', 'Dr. S. Rao', 'Person shop1'));
+
+    // It says what was true on the day, whatever becomes of the prescription.
+    await w.as('shop1').reviewPrescription(rx.id, approve: false, note: 'Used up');
+    expect(register().single.checkedBy, 'Person shop1');
+    w.db.remove(Col.prescriptions, rx.id);
+    expect(register().single.patient, 'Asha');
+  });
+
+  test('writes nothing down about orders without prescription medicines', () async {
+    final o = await w.orderAt(OrderStatus.delivered);
+    final sale = await w
+        .as('shop1')
+        .counterSale(
+          items: const [CartItem(productId: 'para', qty: 1)],
+          method: PayMethod.cash,
+          customerName: 'Ravi',
+          doctorName: 'Dr. Mehta',
+        );
+    for (final id in [o.id, sale.id]) {
+      final kept = w.order(id);
+      expect((kept.patientName, kept.doctorName, kept.checkedBy), ('', '', ''));
+    }
+    expect(register(), isEmpty);
   });
 
   test('has sales over the counter with the doctor who was written down', () async {

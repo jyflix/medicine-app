@@ -9,6 +9,7 @@ const _staff = {Role.shopkeeper, Role.admin};
 const _roles = {
   'placeOrder': {Role.customer},
   'cancelOrder': {Role.customer, ..._staff},
+  'swapPrescription': {Role.customer},
   'rateOrder': {Role.customer},
   'reviewProduct': {Role.customer},
   'addTestMoney': {Role.customer},
@@ -408,6 +409,70 @@ void main() {
       await shop.dropLine(o.id, 'amox');
       await shop.acceptOrder(o.id);
     });
+
+    test('that cannot be used are swapped for another one', () async {
+      final blurry = await w.prescription(approve: null);
+      final o = await cust.placeOrder(w.draft({'amox': 1}, rx: blurry));
+      await shop.reviewPrescription(blurry, approve: false, note: 'Too blurry to read.');
+      final told = w.notices('cust').last;
+      expect(
+        (told.title, told.body),
+        ('${o.number} needs another prescription', 'Too blurry to read.'),
+      );
+      expect(told.route, Paths.customerOrder(o.id), reason: 'that is where it can be fixed');
+
+      final sharp = await w.prescription(approve: null);
+      await cust.swapPrescription(o.id, sharp);
+      expect(w.order(o.id).prescriptionId, sharp);
+      final heard = w.notices('shop1').last;
+      expect(
+        (heard.title, heard.route),
+        ('New prescription for ${o.number}', Paths.shopOrder(o.id)),
+      );
+      await w.refuses('needs-rx', () => shop.acceptOrder(o.id));
+      await shop.reviewPrescription(sharp, approve: true);
+      await shop.acceptOrder(o.id);
+
+      // The first one is of no use to anybody now.
+      await cust.deletePrescription(blurry);
+      await w.refuses('in-use', () => cust.deletePrescription(sharp));
+    });
+
+    test(
+      'are only swapped for one that would do, and only while the shop has not said yes',
+      () async {
+        final rx = await w.prescription();
+        final o = await cust.placeOrder(w.draft({'amox': 1}, rx: rx));
+        final rejected = await w.prescription(approve: false);
+        final theirs = await w.prescription(by: 'other');
+        final before = w.everything;
+        await cust.swapPrescription(o.id, rx);
+        expect(w.everything, before, reason: 'it already has that one');
+        await w.refuses('needs-rx', () => cust.swapPrescription(o.id, rejected));
+        await w.refuses('needs-rx', () => cust.swapPrescription(o.id, theirs));
+        await w.refuses('needs-rx', () => cust.swapPrescription(o.id, 'made-up'));
+        await w.refuses('not-found', () => w.as('other').swapPrescription(o.id, theirs));
+        await shop.acceptOrder(o.id);
+        final spare = await w.prescription();
+        await w.refuses('wrong-step', () => cust.swapPrescription(o.id, spare));
+
+        final plain = await cust.placeOrder(w.draft({'para': 1}));
+        await cust.swapPrescription(plain.id, spare);
+        expect(w.order(plain.id).prescriptionId, isNull, reason: 'nothing in it needs one');
+      },
+    );
+  });
+
+  test('a yes from one colleague clears the news for the others', () async {
+    w.addUser('shop2', Role.shopkeeper, '7');
+    final o = await at(OrderStatus.placed);
+    expect(w.notices('shop2').single.read, isFalse);
+    await shop.acceptOrder(o.id);
+    expect(
+      [for (final n in w.notices('shop2')) (n.route, n.read)],
+      [(Paths.shopOrder(o.id), true)],
+    );
+    expect(w.notices('cust').last.read, isFalse, reason: 'theirs is news about the yes itself');
   });
 
   group('arrival times', () {

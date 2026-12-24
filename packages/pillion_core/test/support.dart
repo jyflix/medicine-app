@@ -383,6 +383,8 @@ final class Crowd {
         final rx = _db.find(Col.prescriptions, o.prescriptionId);
         await (rx != null && rx.status == RxStatus.pending
             ? _any(Role.shopkeeper).reviewPrescription(rx.id, approve: chance(85), note: 'Seen')
+            : rx != null && chance(rx.status == RxStatus.rejected ? 80 : 15)
+            ? _swap(o)
             : chance(90)
             ? _counter.acceptOrder(o.id)
             : _drop(o));
@@ -412,6 +414,18 @@ final class Crowd {
       case OrderStatus.delivered || OrderStatus.cancelled || OrderStatus.returned:
         break;
     }
+  }
+
+  /// The customer sends a better photo, and next time puts one they sent on the order.
+  Future<void> _swap(Order o) async {
+    final me = _as(chance(95) ? o.customer.id : 'other');
+    final sent = _db
+        .all(Col.prescriptions)
+        .where((p) => p.userId == o.customer.id ? p.id != o.prescriptionId : chance(5));
+    final next = pickOrNull(sent);
+    await (next == null || chance(20)
+        ? me.addPrescription(patientName: 'Asha', photos: ['photo-2'])
+        : me.swapPrescription(o.id, next.id));
   }
 
   Future<void> _giveUp(Order o, Rpc rider) =>

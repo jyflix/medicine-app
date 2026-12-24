@@ -59,11 +59,25 @@ String? couponProblem(
   return null;
 }
 
+/// What a customer's own [orders] mean for [coupon]. Cancelled ones do not count, and neither
+/// do uses of an earlier coupon that had the same code.
+({int uses, bool firstOrder}) couponHistory(Iterable<Order> orders, Coupon? coupon) {
+  final kept = orders.where((o) => !o.status.isFailed);
+  final uses = coupon == null
+      ? const <Order>[]
+      : kept.where(
+          (o) => o.bill.couponCode == coupon.code && !o.createdAt.isBefore(coupon.startsAt),
+        );
+  return (uses: uses.length, firstOrder: kept.isEmpty);
+}
+
+/// Whole paise, half rounded up. Going through a fraction would lose some of the halves.
+Money percentOf(Money amount, int percent) => Money((amount.minor * percent + 50) ~/ 100);
+
 /// What [coupon] takes off goods worth [subtotal]: never more than they cost.
 Money couponDiscount(Coupon coupon, Money subtotal) {
   var off = switch (coupon.kind) {
-    // Whole paise, half rounded up. Going through a fraction would lose some of the halves.
-    CouponKind.percent => Money((subtotal.minor * coupon.value + 50) ~/ 100),
+    CouponKind.percent => percentOf(subtotal, coupon.value),
     CouponKind.flat => Money(coupon.value),
     CouponKind.freeDelivery => Money.zero,
   };
@@ -139,6 +153,7 @@ Quote quote({
       mrpTotal: mrpTotal,
       subtotal: subtotal,
       couponCode: applied?.code,
+      couponPercent: applied?.kind == CouponKind.percent ? applied!.value : 0,
       couponOff: couponOff,
       pointsUsed: pointsUsed,
       pointsOff: pointsOff,

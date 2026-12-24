@@ -327,6 +327,22 @@ void main() {
       expect(w.coupon('ONCE').used, 2);
     });
 
+    test('is not held against a new coupon with the code of an old one', () async {
+      final spring = w.time;
+      w.addCoupon('SALE', CouponKind.flat, value: 1000);
+      await cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE'));
+      await w.refuses('coupon', () => cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE')));
+
+      w.db.remove(Col.coupons, 'coupon-SALE');
+      w
+        ..time = spring.add(const Duration(days: 90))
+        ..addCoupon('SALE', CouponKind.flat, value: 2000);
+      w.db.put(Col.coupons, w.coupon('SALE').copyWith(startsAt: w.time));
+      final o = await cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE'));
+      expect(o.bill.couponOff, Money.of(20));
+      await w.refuses('coupon', () => cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE')));
+    });
+
     test('sent from two phones at once is only good for what there is', () async {
       w
         ..give('cust', LedgerKind.wallet, 7000)
@@ -430,7 +446,8 @@ void main() {
       expect(o.path.first, w.db.shop.at);
       expect(o.path.last, o.address!.at);
       expect(o.distanceKm, closeTo(pathKm(o.path), 1e-9));
-      expect(o.riderPay, Money.of(25) + Money.of(8) * o.distanceKm);
+      expect(w.order(o.id).riderPay, Money.of(25) + Money.of(8) * o.distanceKm);
+      expect(o.riderPay, Money.zero, reason: 'that is between the shop and its riders');
     });
 
     test('ignores a prescription that it does not need', () async {

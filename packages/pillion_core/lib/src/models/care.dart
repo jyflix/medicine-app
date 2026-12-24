@@ -156,6 +156,7 @@ final class DoseLog implements Entity {
     required this.reminderId,
     required this.dueAt,
     required this.state,
+    this.used = 0,
     required this.at,
   });
 
@@ -165,6 +166,7 @@ final class DoseLog implements Entity {
     reminderId: j.str('reminderId'),
     dueAt: j.date('dueAt'),
     state: j.pick('state', DoseState.values),
+    used: j.integer('used', or: 0),
     at: j.date('at'),
   );
 
@@ -176,6 +178,9 @@ final class DoseLog implements Entity {
   /// The moment it was due.
   final DateTime dueAt;
   final DoseState state;
+
+  /// How much it took off [Reminder.stockLeft], so that undoing it puts the same back.
+  final int used;
   final DateTime at;
 
   @override
@@ -185,6 +190,7 @@ final class DoseLog implements Entity {
     'reminderId': reminderId,
     'dueAt': dueAt.millisecondsSinceEpoch,
     'state': state.name,
+    if (used != 0) 'used': used,
     'at': at.millisecondsSinceEpoch,
   };
 
@@ -194,6 +200,7 @@ final class DoseLog implements Entity {
     String? reminderId,
     DateTime? dueAt,
     DoseState? state,
+    int? used,
     DateTime? at,
   }) => DoseLog(
     id: id ?? this.id,
@@ -201,6 +208,7 @@ final class DoseLog implements Entity {
     reminderId: reminderId ?? this.reminderId,
     dueAt: dueAt ?? this.dueAt,
     state: state ?? this.state,
+    used: used ?? this.used,
     at: at ?? this.at,
   );
 }

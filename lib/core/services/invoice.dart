@@ -23,9 +23,7 @@ import 'upi_qr.dart';
 /// )
 /// ```
 ///
-/// The doctor is named under the medicines that need a prescription. An order from the app
-/// has that name on its prescription, so fill it in first:
-/// `order.copyWith(doctorName: rx.doctorName)`.
+/// The doctor is named under the medicines that needed a prescription.
 abstract final class InvoiceActions {
   /// Opens the phone's share menu with the PDF, to save it or send it on.
   static Future<void> share(BuildContext context, Order order, ShopSettings shop) async {

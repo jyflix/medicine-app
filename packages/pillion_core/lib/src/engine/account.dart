@@ -279,12 +279,6 @@ extension Accounts on Engine {
       }
     }
 
-    // Their prescriptions go, but the register still has to name the doctor.
-    for (final o in db.all(Col.orders).where((o) => o.customer.id == me.id).toList()) {
-      final rx = db.find(Col.prescriptions, o.prescriptionId);
-      if (rx == null || o.status != OrderStatus.delivered) continue;
-      _put(Col.orders, o.copyWith(doctorName: rx.doctorName));
-    }
     drop(Col.addresses, (a) => a.userId == me.id);
     drop(Col.prescriptions, (p) => p.userId == me.id);
     drop(Col.reminders, (r) => r.userId == me.id);
@@ -574,14 +568,16 @@ final class _Eraser {
     return changed ? next : null;
   }
 
-  /// Bills must be kept, so a past order stays with everything personal taken out.
+  /// Bills must be kept, so a past order stays with everything personal taken out. Pharmacies
+  /// also have to be able to show for years who a prescription medicine was for, so on those
+  /// the names of the patient and the doctor stay.
   Order _billOnly(Order o) => o.copyWith(
     customer: Contact(id: o.customer.id, name: formerCustomer, phone: ''),
     address: () => null,
     riderAt: () => null,
     path: const [],
     prescriptionId: () => null,
-    doctorName: _hideContact(o.doctorName).replaceAll(_fullName, _alias),
+    doctorName: _hideContact(o.doctorName),
     events: [for (final e in o.events) e.copyWith(note: '')],
     customerNote: '',
     shopNote: '',

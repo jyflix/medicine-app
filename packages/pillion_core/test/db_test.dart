@@ -77,6 +77,20 @@ void main() {
       bad.forEach((what, read) => expect(read, throwsFormatException, reason: what));
     });
 
+    test('mend text that was cut through the middle of an emoji', () {
+      const pill = '💊', gone = '\uFFFD';
+      final row = <String, Object?>{
+        'start': 'Take ${pill[0]}',
+        'end': '${pill[1]} daily',
+        'whole': 'Take $pill daily',
+        'list': [pill, pill[0]],
+      };
+      expect(row.str('start'), 'Take $gone');
+      expect(row.strOrNull('end'), '$gone daily');
+      expect(row.str('whole'), 'Take $pill daily');
+      expect(row.strings('list'), [pill, gone]);
+    });
+
     test('accept the map type that jsonDecode gives for nested objects', () {
       final loose = <Object?, Object?>{'lat': 1, 'lng': 2};
       expect(GeoPoint.fromJson(asJson(loose)), const GeoPoint(1, 2));

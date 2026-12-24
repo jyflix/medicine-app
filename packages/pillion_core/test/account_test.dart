@@ -843,8 +843,14 @@ void main() {
 
       await leave(me, 'plum tree');
 
+      // Pharmacies have to keep who prescription medicines were for. Without that column,
+      // nothing of her is left.
+      final rest = Db.fromJson(w.db.toJson());
+      for (final o in rest.all(Col.orders).toList()) {
+        rest.put(Col.orders, o.copyWith(patientName: '', doctorName: ''));
+      }
       expect(
-        found(w.db.toJson(), [
+        found(rest.toJson(), [
           'Asha R',
           'Rao',
           'Kulkarni',
@@ -860,7 +866,7 @@ void main() {
         ]),
         isEmpty,
       );
-      expect('Asha'.allMatches(jsonEncode(w.db.toJson())), hasLength(1), reason: 'Asha Sharma');
+      expect('Asha'.allMatches(jsonEncode(rest.toJson())), hasLength(1), reason: 'Asha Sharma');
       expect(w.db.get(Col.threads, unrelated.id).last!.text, contains('Not Asha Sharma'));
       for (final col in [
         Col.addresses,
@@ -898,13 +904,16 @@ void main() {
       expect(w.order(failed.id).doctorName, isEmpty, reason: 'nothing was handed over');
       final register = rxRegister(w.db, from: w.time, to: w.time);
       expect(
-        {for (final s in register) (s.line.productId, s.line.qty, s.patient, s.doctor)},
+        {for (final s in register) (s.line.productId, s.patient, s.doctor, s.checkedBy)},
         {
-          ('amox', 1, 'Former customer', 'Dr. Mehta'),
-          ('amox', 1, 'Former customer', 'Dr. Iyer, for Former customer (Former customer)'),
+          ('amox', 'Baby Rao', 'Dr. Mehta', 'Person shop1'),
+          ('amox', 'Asha', 'Dr. Iyer, for Asha Rao (Former customer)', 'Person shop1'),
         },
         reason: 'the pharmacy has to be able to show whose prescription it was',
       );
+      for (final row in rxRegisterTable(register).skip(1)) {
+        expect((row[3], row[4]), ('', ''), reason: 'no phone number or address');
+      }
       expect(
         [for (final r in w.db.all(Col.reviews)) (r.userName, r.stars, r.text)],
         [
@@ -1186,7 +1195,7 @@ void main() {
       await w.as('shop1').acceptOrder(second.id);
       await w.as(ravi).takeJob(second.id);
       await w.as(ravi).passJob(second.id);
-      await w.as('shop1').payRider(ravi, o.riderPay);
+      await w.as('shop1').payRider(ravi, w.order(o.id).riderPay);
 
       await leave(ravi, 'mango tree');
 

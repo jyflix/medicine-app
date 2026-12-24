@@ -103,20 +103,30 @@ extension CareWork on Engine {
       }
     }
     if (old?.state == state) return null;
+    // Taking a dose uses up what is left at home; undoing it puts that back.
+    final stock = r.stockLeft;
+    final had = (stock ?? 0) + (old?.used ?? 0);
+    final used = state == DoseState.taken && stock != null ? min(_unitsPerDose(r), had) : 0;
     if (state == null) {
       _remove(Col.doses, id);
     } else {
       _put(
         Col.doses,
-        DoseLog(id: id, userId: me.id, reminderId: r.id, dueAt: dueAt, state: state, at: now),
+        DoseLog(
+          id: id,
+          userId: me.id,
+          reminderId: r.id,
+          dueAt: dueAt,
+          state: state,
+          used: used,
+          at: now,
+        ),
       );
     }
-    // Taking a dose uses up what is left at home; undoing it puts that back.
-    final was = old?.state == DoseState.taken, isTaken = state == DoseState.taken;
-    if (r.stockLeft != null && was != isTaken) {
-      final left = max(0, r.stockLeft! + (isTaken ? -1 : 1) * _unitsPerDose(r));
+    final left = had - used;
+    if (stock != null && left != stock) {
       final next = _put(Col.reminders, r.copyWith(stockLeft: () => left));
-      if (isTaken && !r.needsRefill && next.needsRefill) _suggestRefill(next, left);
+      if (used > 0 && !r.needsRefill && next.needsRefill) _suggestRefill(next, left);
     }
     return null;
   }
