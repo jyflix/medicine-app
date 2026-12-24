@@ -19,7 +19,19 @@ final class AppSettings {
     this.streetMap = true,
     this.privateAlerts = false,
     this.server = '',
+    this.serverName = '',
   });
+
+  /// What was saved on this phone, or the defaults.
+  factory AppSettings.read(Store store) {
+    final saved = store.read(_key);
+    if (saved == null) return const AppSettings();
+    try {
+      return AppSettings.fromJson(asJson(jsonDecode(saved)));
+    } on FormatException {
+      return const AppSettings();
+    }
+  }
 
   factory AppSettings.fromJson(Json j) => AppSettings(
     theme: j.pick('theme', ThemeMode.values, or: ThemeMode.system),
@@ -31,7 +43,10 @@ final class AppSettings {
     streetMap: j.flag('streetMap', or: true),
     privateAlerts: j.flag('privateAlerts', or: false),
     server: j.str('server', or: ''),
+    serverName: j.str('serverName', or: ''),
   );
+
+  static const _key = 'settings';
 
   final ThemeMode theme;
 
@@ -55,6 +70,9 @@ final class AppSettings {
   /// Address of the pharmacy's server. Empty means demo mode.
   final String server;
 
+  /// What that pharmacy is called, for before anyone has signed in.
+  final String serverName;
+
   Json toJson() => {
     'theme': theme.name,
     'textScale': textScale,
@@ -65,6 +83,7 @@ final class AppSettings {
     'streetMap': streetMap,
     'privateAlerts': privateAlerts,
     'server': server,
+    'serverName': serverName,
   };
 
   AppSettings copyWith({
@@ -77,6 +96,7 @@ final class AppSettings {
     bool? streetMap,
     bool? privateAlerts,
     String? server,
+    String? serverName,
   }) => AppSettings(
     theme: theme ?? this.theme,
     textScale: textScale ?? this.textScale,
@@ -87,27 +107,18 @@ final class AppSettings {
     streetMap: streetMap ?? this.streetMap,
     privateAlerts: privateAlerts ?? this.privateAlerts,
     server: server ?? this.server,
+    serverName: serverName ?? this.serverName,
   );
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
 final class SettingsNotifier extends Notifier<AppSettings> {
-  static const _key = 'settings';
-
   @override
-  AppSettings build() {
-    final saved = ref.watch(storeProvider).read(_key);
-    if (saved == null) return const AppSettings();
-    try {
-      return AppSettings.fromJson(asJson(jsonDecode(saved)));
-    } on FormatException {
-      return const AppSettings();
-    }
-  }
+  AppSettings build() => AppSettings.read(ref.watch(storeProvider));
 
   void change(AppSettings Function(AppSettings now) edit) {
     state = edit(state);
-    ref.read(storeProvider).write(_key, jsonEncode(state.toJson()));
+    ref.read(storeProvider).write(AppSettings._key, jsonEncode(state.toJson()));
   }
 }

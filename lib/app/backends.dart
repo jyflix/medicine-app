@@ -1,0 +1,60 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/backend/backend.dart';
+import '../core/backend/files.dart';
+import '../core/backend/local_backend.dart';
+import '../core/backend/remote_backend.dart';
+import '../core/backend/secrets.dart';
+import '../core/state/reads.dart';
+import '../core/state/settings.dart';
+
+/// Where the app keeps its data on this phone. Set in `main` and in tests.
+final filesProvider = Provider<Files>((ref) => throw UnimplementedError('filesProvider'));
+
+/// Where the proof of being signed in to a pharmacy's server is kept.
+final secretsProvider = Provider<Secrets>((ref) => const DeviceSecrets());
+
+final backendsProvider = Provider<Backends>(Backends.new);
+
+/// A pharmacy's server that answered.
+typedef Pharmacy = ({Uri address, String name});
+
+/// The backend for [server], or the demo when that is empty.
+Backend backendFor(String server, Files files, Secrets secrets) =>
+    server.isEmpty ? LocalBackend(files) : RemoteBackend(Uri.parse(server), files, secrets);
+
+/// Moves the app between the demo on this phone and a pharmacy's own server.
+///
+/// `settingsProvider` says where the app is now: `server` is empty in the demo, otherwise
+/// `serverName` is the pharmacy it is connected to.
+final class Backends {
+  const Backends(this._ref);
+
+  final Ref _ref;
+
+  /// Browsers cannot reach a server on the shop's own network, so there is only the demo.
+  static const canConnect = !kIsWeb;
+
+  /// Looks for a pharmacy at the address someone typed. When there is none, throws an
+  /// `AppFault` that says what is wrong.
+  Future<Pharmacy> find(String typed) => RemoteBackend.checkServer(typed);
+
+  /// Connects to a pharmacy that [find] returned, signed out. The demo and everything in it
+  /// stay on this phone for later.
+  Future<void> connect(Pharmacy shop) => _use('${shop.address}', shop.name);
+
+  /// Goes back to the demo. Nothing from the pharmacy stays on this phone.
+  Future<void> useDemo() => _use('', '');
+
+  Future<void> _use(String server, String name) async {
+    final now = _ref.read(backendProvider);
+    // Two servers would share the same files, so the first has to be left properly.
+    if (!now.isDemo) await now.signOut();
+    final next = backendFor(server, _ref.read(filesProvider), _ref.read(secretsProvider));
+    await _ref.read(backendProvider.notifier).use(next);
+    _ref
+        .read(settingsProvider.notifier)
+        .change((s) => s.copyWith(server: server, serverName: name));
+  }
+}

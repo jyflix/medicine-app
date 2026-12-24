@@ -1,0 +1,1255 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' hide Link;
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+import 'package:pillion_core/pillion_core.dart';
+import 'package:web_socket_channel/io.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import 'backend.dart';
+import 'files.dart';
+import 'secrets.dart';
+
+/// How long server mode waits for things. Tests pass shorter times.
+final class RemoteTiming {
+  const RemoteTiming({
+    this.reply = const Duration(seconds: 15),
+    this.photo = const Duration(seconds: 60),
+    this.farewell = const Duration(seconds: 4),
+    this.breather = const Duration(milliseconds: 500),
+    this.politeWait = const Duration(seconds: 5),
+    this.dial = const Duration(seconds: 10),
+    this.snapshot = const Duration(seconds: 30),
+    this.start = const Duration(seconds: 5),
+    this.heartbeat = const Duration(seconds: 20),
+    this.steady = const Duration(seconds: 10),
+    this.catchUp = const Duration(seconds: 2),
+    this.silence = const Duration(seconds: 8),
+    this.firstRetry = const Duration(seconds: 1),
+    this.lastRetry = const Duration(seconds: 30),
+    this.sleepAfter = const Duration(seconds: 30),
+    this.saveAfter = const Duration(seconds: 30),
+  });
+
+  /// For an answer, with the second try included.
+  final Duration reply;
+
+  /// For sending or fetching a photo.
+  final Duration photo;
+
+  /// For telling the server that someone signed out.
+  final Duration farewell;
+
+  /// Between a connection that broke and the second try.
+  final Duration breather;
+
+  /// The longest the app waits by itself when the server asks it to slow down.
+  final Duration politeWait;
+
+  /// For the live link to connect, and then for its first message.
+  final Duration dial;
+  final Duration snapshot;
+
+  /// For the data at start-up, when no saved copy can stand in for it.
+  final Duration start;
+
+  /// Between checks that the live link still works. Two of these notice a dead one.
+  final Duration heartbeat;
+
+  /// A live link that lasted this long was a good one.
+  final Duration steady;
+
+  /// For the live link to show what a command changed.
+  final Duration catchUp;
+
+  /// How much longer a live link may leave that out before it counts as dead.
+  final Duration silence;
+
+  /// The shortest and longest pause between tries to connect.
+  final Duration firstRetry;
+  final Duration lastRetry;
+
+  /// Time in the background before the live link is closed.
+  final Duration sleepAfter;
+
+  /// Between a change and writing it to the phone.
+  final Duration saveAfter;
+}
+
+/// A live link that is open or opening. `drop` ends it at once, without waiting for the
+/// other side to agree.
+typedef LiveLink = ({WebSocketChannel channel, void Function() drop});
+
+/// Opens the live link. Tests pass their own.
+typedef LiveConnector = LiveLink Function(Uri address);
+
+/// Server mode: the pharmacy's own server holds the data and many phones share it.
+///
+/// A command goes out as one request. Whatever changes, for this person or anyone else,
+/// comes back on one live link, and a command only returns once its own change is in [db].
+/// The last copy stays on the phone, so the app opens at once and can be read offline.
+final class RemoteBackend implements Backend {
+  RemoteBackend(
+    Uri address,
+    this._files,
+    this._secrets, {
+    http.Client? client,
+    LiveConnector? connect,
+    DateTime Function()? clock,
+    Random? random,
+    RemoteTiming timing = const RemoteTiming(),
+  }) : _base = address.replace(path: address.path.replaceFirst(RegExp(r'/+$'), '')),
+       _timing = timing,
+       _client = client ?? IOClient(HttpClient()..connectionTimeout = timing.dial),
+       _dial = connect ?? ((address) => _openLive(address, timing.heartbeat)),
+       _clock = clock ?? DateTime.now,
+       _random = random ?? Random.secure();
+
+  static const _protocol = 1;
+  static const _secret = 'server-session';
+  static const _copyFile = 'server/copy.json';
+  static const _largestPhoto = 6 << 20;
+
+  /// The server remembers a command for ten minutes. A little less is on the safe side.
+  static const _keyLife = Duration(minutes: 9);
+
+  final Uri _base;
+  final Files _files;
+  final Secrets _secrets;
+  final RemoteTiming _timing;
+  final http.Client _client;
+  final LiveConnector _dial;
+  final DateTime Function() _clock;
+  final Random _random;
+
+  final _changes = StreamController<Set<Col<Entity>>>.broadcast(sync: true);
+  final _session = ValueNotifier<Session?>(null);
+  final _link = ValueNotifier(Link.online);
+  late final _photos = _PhotoShelf(_files);
+
+  _Stay? _stay;
+  _Line? _line;
+  Timer? _retry;
+
+  /// When the live link was lost, or first tried. Null again once a new one proves steady.
+  DateTime? _downSince;
+
+  bool _active = true;
+  bool _asleep = false;
+  late DateTime _leftAt;
+  Timer? _sleep;
+
+  Timer? _saveSoon;
+  Future<void> _disk = Future.value();
+
+  /// Everything that is waiting, so that closing can end it all.
+  final _waits = <Completer<void>, Timer>{};
+
+  /// Commands that are done but whose change has not come in yet.
+  final _behind = <Completer<void>, int>{};
+  bool _closed = false;
+
+  @override
+  final Db db = Db();
+  @override
+  bool get isDemo => false;
+  @override
+  Stream<Set<Col<Entity>>> get changes => _changes.stream;
+  @override
+  ValueListenable<Session?> get session => _session;
+  @override
+  ValueListenable<Link> get link => _link;
+
+  // ── Coming and going ──────────────────────────────────────────────────────
+
+  @override
+  Future<void> open() async {
+    final session = await _savedSession();
+    String? copy;
+    try {
+      if (session != null) copy = await _files.readText(_copyFile);
+    } on Object {
+      copy = ''; // Unreadable is not the same as never written.
+    }
+    if (_closed) return;
+    if (session == null || copy == null) {
+      // A keychain can outlive the app. A token with no data beside it comes from an earlier
+      // installation, and whoever installed the app this time may be someone else.
+      unawaited(_wipe());
+      return;
+    }
+    Db? rows;
+    try {
+      final input = (text: copy, server: '$_base', userId: session.userId);
+      rows = copy.length < _large ? _readCopy(input) : await compute(_readCopy, input);
+    } on Object catch (e) {
+      // The next snapshot takes its place. Until then there is nothing to show.
+      debugPrint('The saved copy could not be used: $e');
+    }
+    if (_closed) return;
+    final stay = _stay = _Stay(session);
+    if (rows != null) {
+      db.takeIn(rows);
+      _letIn(stay);
+    }
+    _link.value = Link.connecting;
+    _connect();
+    if (_session.value == null) await _wait(_timing.start, stay.settled);
+  }
+
+  /// Null when there is none, or when it is for another server, which must never see it.
+  Future<Session?> _savedSession() async {
+    try {
+      final saved = asJson(jsonDecode(await _secrets.read(_secret) ?? '{}'));
+      return saved['server'] == '$_base' ? Session.fromJson(saved) : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<Session> signIn(String login, String password) =>
+      _enter('/v1/signin', {'login': login, 'password': password});
+
+  // Not sent twice: if only the reply was lost, a second try would find the number taken.
+  @override
+  Future<Session> signUp(SignUp form) => _enter('/v1/signup', form.toJson(), retry: false);
+
+  Future<Session> _enter(String path, Json form, {bool retry = true}) async {
+    final answer = await _send(
+      'POST',
+      path,
+      headers: _jsonBody,
+      body: utf8.encode(jsonEncode(form)),
+      retry: retry,
+    );
+    final session = answer.read(Session.fromJson);
+    await signOut(); // Whoever was here before.
+    if (_closed) throw const AppFault.offline();
+    final stay = _stay = _Stay(session);
+    _downSince = null;
+    _connect();
+    await _wait(_timing.snapshot, stay.settled);
+    if (identical(stay, _stay) && _session.value != null) {
+      // The copy goes first: a token without one would not count.
+      unawaited(_save());
+      final proof = jsonEncode({'server': '$_base', ...session.toJson()});
+      unawaited(_onDisk(() => _secrets.write(_secret, proof)));
+      return session;
+    }
+    if (identical(stay, _stay)) await _leave();
+    unawaited(_endOnServer(session.token));
+    throw stay.fault ??
+        const AppFault(
+          'offline',
+          'The connection dropped before everything was loaded. Please try again.',
+        );
+  }
+
+  /// The person's data is in place, so the app can show it.
+  void _letIn(_Stay stay) {
+    _session.value = stay.session;
+    _changes.add(Col.values.toSet());
+    _finish(stay.settled);
+  }
+
+  @override
+  Future<void> signOut() async {
+    final token = _stay?.session.token;
+    if (token == null) return;
+    await _leave();
+    await _endOnServer(token);
+  }
+
+  /// Ends the stay on this phone. Memory goes first, so nothing of theirs is on the screen
+  /// while the disk catches up.
+  Future<void> _leave([AppFault? why]) {
+    final stay = _stay;
+    if (stay == null) return _disk;
+    _stay = null;
+    _hangUp();
+    _saveSoon?.cancel();
+    _saveSoon = null;
+    final wasIn = _session.value != null;
+    _session.value = null;
+    db.clear();
+    _link.value = Link.online;
+    if (wasIn) _changes.add(Col.values.toSet());
+    _behind.keys.forEach(_finish);
+    stay.fault = why;
+    _finish(stay.settled);
+    return _wipe();
+  }
+
+  /// If the server cannot be told, the session runs out there by itself.
+  Future<void> _endOnServer(String token) async {
+    try {
+      await _send(
+        'POST',
+        '/v1/signout',
+        headers: _tokenOf(token),
+        limit: _timing.farewell,
+        retry: false,
+      );
+    } on AppFault catch (e) {
+      debugPrint('Could not sign out on the server: ${e.code}');
+    }
+  }
+
+  /// The account was blocked. The person stays, to see that and why, and the shop's data goes.
+  void _shut(_Stay stay) {
+    final me = db.find(Col.users, stay.session.userId);
+    final shop = db.find(Col.settings, 'shop');
+    if (me == null || shop == null) {
+      const why = 'This account is blocked. Please contact the pharmacy.';
+      unawaited(_leave(const AppFault('blocked', why)));
+      return;
+    }
+    _hangUp();
+    if (!stay.isShut) {
+      stay.isShut = true;
+      db
+        ..clear()
+        ..put(Col.settings, shop)
+        ..put(Col.users, me.copyWith(status: UserStatus.blocked));
+      stay.note(_snapshotOf(db), whole: true);
+      unawaited(_save());
+      _photos.clearNear();
+      unawaited(_onDisk(_photos.wipe));
+      _changes.add(Col.values.toSet());
+    }
+    // The server did answer. Look again now and then: a block can be lifted.
+    _link.value = Link.online;
+    _retry = Timer(_timing.lastRetry, _connect);
+  }
+
+  @override
+  void setActive(bool active) {
+    if (active == _active) return;
+    _active = active;
+    _sleep?.cancel();
+    if (!active) {
+      _leftAt = _clock();
+      unawaited(_save());
+      _sleep = Timer(_timing.sleepAfter, () {
+        _asleep = true;
+        _hangUp();
+      });
+      return;
+    }
+    // Timers can stand still in the background, so the clock has the last word.
+    final slept = _asleep || _clock().difference(_leftAt) >= _timing.sleepAfter;
+    _asleep = false;
+    _downSince = null;
+    if (_stay == null || (_line != null && !slept)) return;
+    _hangUp();
+    _link.value = Link.connecting;
+    _connect();
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_closed) return;
+    _closed = true;
+    _hangUp();
+    _sleep?.cancel();
+    _client.close();
+    _waits.forEach((waiting, limit) {
+      limit.cancel();
+      _finish(waiting);
+    });
+    await _save();
+    _stay = null;
+    await _changes.close();
+    _session.dispose();
+    _link.dispose();
+  }
+
+  // ── The live link ─────────────────────────────────────────────────────────
+
+  Uri _at(String path) => _base.replace(path: '${_base.path}$path');
+
+  /// Opens the live link now, unless there is one already or nobody needs it.
+  void _connect() {
+    _retry?.cancel();
+    final stay = _stay;
+    if (stay == null || _line != null || _asleep || _closed) return;
+    // The port is spelled out because Dart knows no usual one for wss.
+    final scheme = _base.isScheme('https') ? 'wss' : 'ws';
+    final address = _at('/v1/live').replace(scheme: scheme, port: _base.port);
+    _line = _Line(
+      _dial(address),
+      stay.session.token,
+      _timing,
+      onFrame: (frame) => _onFrame(stay, frame),
+      onEnd: (line, code) => _onEnd(stay, line, code),
+    );
+  }
+
+  void _hangUp() {
+    _retry?.cancel();
+    _line?.hangUp();
+    _line = null;
+  }
+
+  void _onFrame(_Stay stay, _Frame frame) {
+    if (frame.touched.isNotEmpty) {
+      frame.applyTo(db);
+      stay
+        ..isShut = false
+        ..note(frame.text, whole: frame.reset);
+      if (db.find(Col.users, stay.session.userId) == null) {
+        unawaited(_leave(const AppFault.signedOut('This account is no longer there.')));
+        return;
+      }
+      _saveSoon ??= Timer(_timing.saveAfter, _save);
+    }
+    _link.value = Link.online;
+    if (_session.value == null) {
+      _letIn(stay);
+    } else if (frame.touched.isNotEmpty) {
+      _changes.add(frame.touched);
+    }
+    _behind.forEach((waiting, seq) {
+      if (seq <= frame.seq) _finish(waiting);
+    });
+  }
+
+  void _onEnd(_Stay stay, _Line line, int? code) {
+    _line = null;
+    switch (code) {
+      case 4401:
+        unawaited(_leave(const AppFault.signedOut()));
+      case 4403:
+        _shut(stay);
+      default:
+        if (line.upFor >= _timing.steady) _downSince = null;
+        _link.value = line.isUp ? Link.connecting : Link.offline;
+        _retry = Timer(_nextPause(), _connect);
+    }
+  }
+
+  /// Up to twice as long as the link has been down, so the pauses grow by themselves. The
+  /// random part keeps phones that lost the server together from coming back all at once.
+  Duration _nextPause() {
+    final now = _clock();
+    final down = now.difference(_downSince ??= now) * 2;
+    final most = down.inMilliseconds.clamp(
+      _timing.firstRetry.inMilliseconds * 2,
+      _timing.lastRetry.inMilliseconds,
+    );
+    return Duration(milliseconds: (most * (0.5 + _random.nextDouble() / 2)).round());
+  }
+
+  /// Waits until the live link has brought change number [seq], so that a screen opened right
+  /// after a command finds its data. Gives up quietly after a moment.
+  Future<void> _catchUp(int seq) async {
+    final line = _line;
+    if (line == null || line.seq >= seq) return;
+    final caughtUp = Completer<void>();
+    _behind[caughtUp] = seq;
+    await _wait(_timing.catchUp, caughtUp);
+    _behind.remove(caughtUp);
+    if (line.isUp && line.seq < seq) unawaited(_doubt(line, seq));
+  }
+
+  /// The server tells the phone that sent a command about it at once. When nothing comes, the
+  /// line is dead, whatever the phone believes.
+  Future<void> _doubt(_Line line, int seq) async {
+    await _wait(_timing.silence);
+    if (line.seq < seq && identical(line, _line)) line.giveUp();
+  }
+
+  // ── Commands ──────────────────────────────────────────────────────────────
+
+  _Stay get _here {
+    final stay = _stay;
+    return stay == null || _session.value == null ? throw const AppFault.signedOut() : stay;
+  }
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    final stay = _here;
+    final body = jsonEncode(args);
+    // When no answer came, the command may still have run. Someone who tries the same thing
+    // again means that one command, so it goes out under the same key and runs only once.
+    final held = stay.unclear[method];
+    final same = held != null && held.body == body && _clock().isBefore(held.until);
+    final key = same ? held.key : _newKey();
+    void hold() => stay.unclear[method] = (body: body, key: key, until: _clock().add(_keyLife));
+
+    final _Answer answer;
+    try {
+      answer = await _ask(
+        stay,
+        'POST',
+        '/v1/call/$method',
+        headers: {..._jsonBody, 'Idempotency-Key': key},
+        body: utf8.encode(body),
+      );
+    } on AppFault {
+      hold();
+      rethrow;
+    }
+    answer.isClear ? stay.unclear.remove(method) : hold();
+    final (result, seq) = answer.read((j) => (j['result'], j.integer('seq')));
+    if (identical(stay, _stay)) await _catchUp(seq);
+    return result;
+  }
+
+  String _newKey() =>
+      List.generate(4, (_) => _random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0')).join();
+
+  static const _jsonBody = {'Content-Type': 'application/json; charset=utf-8'};
+  static Map<String, String> _tokenOf(String token) => {'Authorization': 'Bearer $token'};
+
+  /// Sends a request as the person in [stay], and acts on what the answer says about them.
+  Future<_Answer> _ask(
+    _Stay stay,
+    String verb,
+    String path, {
+    Map<String, String> headers = const {},
+    List<int>? body,
+    Duration? limit,
+  }) async {
+    _connect(); // Someone wants something, so the next try need not wait its turn.
+    final _Answer answer;
+    try {
+      answer = await _send(
+        verb,
+        path,
+        headers: {..._tokenOf(stay.session.token), ...headers},
+        body: body,
+        limit: limit,
+      );
+    } on AppFault catch (e) {
+      // What stopped this will have stopped the live link too, only it does not know yet.
+      final line = identical(stay, _stay) ? _line : null;
+      if (e.code == 'offline' && line != null && line.isUp) line.giveUp();
+      rethrow;
+    }
+    if (!identical(stay, _stay)) return answer;
+    if (answer.status == 401 && answer.isClear) {
+      unawaited(_leave(answer.fault));
+    } else if (answer.status == 403 && answer.fault.code == 'blocked') {
+      _shut(stay);
+    } else {
+      _connect(); // The server can be reached after all.
+    }
+    return answer;
+  }
+
+  /// Sends a request and waits for the whole answer, all within one [limit].
+  ///
+  /// A connection that broke gets one more try. That is safe for commands because their key
+  /// keeps the server from running them twice.
+  Future<_Answer> _send(
+    String verb,
+    String path, {
+    Map<String, String> headers = const {},
+    List<int>? body,
+    Duration? limit,
+    bool retry = true,
+  }) async {
+    final stop = Completer<void>();
+    unawaited(_wait(limit ?? _timing.reply, stop));
+    // The client only gives up on a request once it is connected, so it is not left to that.
+    final tooLate = stop.future.then<_Answer>((_) => throw _noAnswer)..ignore();
+    var canRetry = retry, canPause = true;
+    try {
+      while (true) {
+        final request = http.AbortableRequest(verb, _at(path), abortTrigger: stop.future)
+          ..followRedirects = false
+          ..headers.addAll(headers);
+        if (body != null) request.bodyBytes = body;
+        try {
+          final answer = await Future.any([_answerTo(_client, request), tooLate]);
+          final pause = canPause ? answer.askedPause : null;
+          if (pause == null || pause > _timing.politeWait) return answer;
+          canPause = false;
+          await _wait(pause);
+        } on TlsException {
+          throw const AppFault(
+            'not-secure',
+            'The secure connection to the shop could not be checked. Try another network.',
+          );
+        } on Exception {
+          if (stop.isCompleted) throw _noAnswer;
+          if (!canRetry) throw const AppFault.offline();
+          canRetry = false;
+          await _wait(_timing.breather);
+        }
+      }
+    } finally {
+      _finish(stop);
+    }
+  }
+
+  static const _noAnswer = AppFault(
+    'no-answer',
+    'The shop is taking too long to answer. Check your connection and try again.',
+  );
+
+  static Future<_Answer> _answerTo(http.Client client, http.BaseRequest request) async =>
+      _Answer(await http.Response.fromStream(await client.send(request)));
+
+  // ── Photos ────────────────────────────────────────────────────────────────
+
+  static final _photoId = RegExp(r'^pic_[A-Za-z0-9_-]+$');
+
+  @override
+  Future<String> putPhoto(Uint8List bytes) async {
+    final stay = _here;
+    final type = _photoType(bytes);
+    if (type == null) {
+      throw const AppFault('bad-input', 'Choose a photo saved as JPEG, PNG or WebP.');
+    }
+    if (bytes.length > _largestPhoto) {
+      throw const AppFault('too-large', 'That photo is too large. Choose one under 6 MB.');
+    }
+    final answer = await _ask(
+      stay,
+      'POST',
+      '/v1/photos',
+      headers: {'Content-Type': type},
+      body: bytes,
+      limit: _timing.photo,
+    );
+    final id = answer.read((j) => j.str('id'));
+    if (_photoId.hasMatch(id)) _keepPhoto(stay, id, bytes);
+    return id;
+  }
+
+  @override
+  Future<Uint8List?> photo(String id) async {
+    final stay = _stay;
+    if (stay == null || !_photoId.hasMatch(id)) return null;
+    return _photos.near(id) ?? await (stay.fetching[id] ??= _fetchPhoto(stay, id));
+  }
+
+  Future<Uint8List?> _fetchPhoto(_Stay stay, String id) async {
+    try {
+      final saved = await _photos.far(id);
+      if (!identical(stay, _stay)) return null;
+      if (saved != null) {
+        _photos.keepNear(id, saved);
+        return saved;
+      }
+      final answer = await _ask(stay, 'GET', '/v1/photos/$id', limit: _timing.photo);
+      if (answer.status != 200 || _photoType(answer.body) == null) return null;
+      _keepPhoto(stay, id, answer.body);
+      return answer.body;
+    } on AppFault {
+      return null;
+    } finally {
+      unawaited(stay.fetching.remove(id));
+    }
+  }
+
+  void _keepPhoto(_Stay stay, String id, Uint8List bytes) {
+    // Not after they left, or it would still be here for the next person.
+    if (!identical(stay, _stay)) return;
+    _photos.keepNear(id, bytes);
+    unawaited(_onDisk(() => _photos.keepFar(id, bytes)));
+  }
+
+  // ── Saving ────────────────────────────────────────────────────────────────
+
+  /// Writes the copy now, if there is anything new in it.
+  Future<void> _save() {
+    _saveSoon?.cancel();
+    _saveSoon = null;
+    final stay = _stay;
+    if (stay == null || !stay.isUnsaved) return _disk;
+    stay.isUnsaved = false;
+    return _onDisk(() async {
+      await stay.shorten();
+      await _files.writeText(_copyFile, stay.toCopy('$_base'));
+    });
+  }
+
+  /// Removes every trace of the last person. The token goes first, so stopping half-way can
+  /// never leave anyone signed in.
+  Future<void> _wipe() {
+    _photos.clearNear();
+    unawaited(_onDisk(() => _secrets.write(_secret, null)));
+    unawaited(_onDisk(() => _files.erase(_copyFile)));
+    return _onDisk(_photos.wipe);
+  }
+
+  /// One thing at a time and in order, so that clearing up after one person can never hit the
+  /// next one. The copy is a convenience: when the phone is full, the app works without it.
+  Future<void> _onDisk(Future<void> Function() work) =>
+      _disk = _disk.then((_) => work()).catchError((Object e) => debugPrint('Not saved: $e'));
+
+  // ── Waiting ───────────────────────────────────────────────────────────────
+
+  /// Waits for [event], until [limit] has passed or this is closed. Without an [event] it is
+  /// simply a pause.
+  Future<void> _wait(Duration limit, [Completer<void>? event]) {
+    final done = event ?? Completer<void>();
+    if (_closed) _finish(done);
+    if (done.isCompleted) return Future.value();
+    _waits[done] = Timer(limit, () => _finish(done));
+    return done.future.whenComplete(() => _waits.remove(done)?.cancel());
+  }
+
+  static void _finish(Completer<void> waiting) {
+    if (!waiting.isCompleted) waiting.complete();
+  }
+
+  // ── Finding a server ──────────────────────────────────────────────────────
+
+  /// Finds the shop behind an address someone typed, such as `shop.example.com`,
+  /// `192.168.1.10:8080` or a full link, and returns the address to use and the shop's name.
+  ///
+  /// It has to be https, except inside the shop's own network or on this phone. There a
+  /// certificate is hard to come by, and what is sent does not cross the internet.
+  static Future<({Uri address, String name})> checkServer(
+    String typed, {
+    http.Client? client,
+    Duration limit = const Duration(seconds: 6),
+  }) async {
+    final (:address, :scheme) = _addressIn(typed);
+    final isLocal = _isLocal(address.host);
+    final asker = client ?? IOClient(HttpClient()..connectionTimeout = limit);
+    // Both at once saves a wait. Asking for the name gives nothing away, so plain http is tried
+    // even where it may not be used, to tell "not secure" from "not there".
+    final secure = scheme == 'http' && isLocal
+        ? null
+        : _hello(asker, address.replace(scheme: 'https'), limit, isLocal: isLocal);
+    final plain = scheme == 'https'
+        ? null
+        : _hello(asker, address.replace(scheme: 'http'), limit, isLocal: isLocal);
+    plain?.ignore();
+    final faults = <AppFault>[];
+    try {
+      for (final asked in [secure, plain].nonNulls) {
+        try {
+          final found = await asked;
+          if (found.address.isScheme('https') || isLocal) return found;
+          faults.add(_notSecure(found.address, isLocal: false));
+        } on AppFault catch (e) {
+          faults.add(e);
+        }
+      }
+    } finally {
+      if (client == null) asker.close();
+    }
+    // Two ways in failed. The one that got further says more about what is wrong.
+    const byProgress = [
+      'not-found',
+      'not-secure',
+      'not-pillion',
+      'bad-certificate',
+      'server-down',
+      'newer-server',
+    ];
+    int progress(AppFault fault) => byProgress.indexOf(fault.code);
+    throw faults.reduce((a, b) => progress(b) > progress(a) ? b : a);
+  }
+
+  /// Reads what was typed. People paste what their browser shows, so the rest is dropped.
+  static ({Uri address, String? scheme}) _addressIn(String typed) {
+    final text = typed.trim();
+    if (text.isEmpty) throw const AppFault('bad-input', 'Enter the address of the shop.');
+    final link = Uri.tryParse(text.contains('://') ? text : 'https://$text');
+    final isUsable =
+        link != null &&
+        (link.isScheme('https') || link.isScheme('http')) &&
+        link.userInfo.isEmpty &&
+        link.port > 0 &&
+        link.port < 1 << 16 &&
+        (RegExp(r'^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$').hasMatch(link.host) ||
+            InternetAddress.tryParse(link.host) != null);
+    if (!isUsable) {
+      throw const AppFault(
+        'bad-input',
+        'That does not look like an address. Try something like shop.example.com '
+            'or 192.168.1.10:8080.',
+      );
+    }
+    return (
+      address: Uri(
+        scheme: 'https',
+        host: link.host,
+        port: link.hasPort ? link.port : null,
+        path: link.path.replaceFirst(RegExp(r'(/v1(/.*)?|/+)$'), ''),
+      ),
+      scheme: text.contains('://') ? link.scheme : null,
+    );
+  }
+
+  static Future<({Uri address, String name})> _hello(
+    http.Client client,
+    Uri address,
+    Duration limit, {
+    required bool isLocal,
+  }) async {
+    final where = address.authority;
+    final stop = Completer<void>();
+    final timer = Timer(limit, stop.complete);
+    try {
+      final hello = address.replace(path: '${address.path}/v1/hello');
+      final request = http.AbortableRequest('GET', hello, abortTrigger: stop.future)
+        ..followRedirects = false;
+      final answer = await _answerTo(client, request);
+      if (answer.isUnavailable) throw answer.fault;
+      switch (answer.status == 200 ? answer.json : null) {
+        case {'app': 'pillion', 'protocol': final int protocol, 'name': final String name}:
+          if (protocol <= _protocol) return (address: address, name: name);
+          throw const AppFault(
+            'newer-server',
+            'This shop uses a newer version of Pillion. Update the app and try again.',
+          );
+        default:
+          throw AppFault(
+            'not-pillion',
+            '$where answered, but it is not a Pillion shop. Check the address with the pharmacy.',
+          );
+      }
+    } on TlsException catch (e) {
+      if (!'$e'.contains('CERTIFICATE_VERIFY_FAILED')) {
+        throw _notSecure(address, isLocal: isLocal);
+      }
+      throw AppFault(
+        'bad-certificate',
+        'The security certificate of $where is not valid, so the app did not connect. '
+            'Ask the pharmacy to check it.',
+      );
+    } on Exception catch (e) {
+      if (e is AppFault) rethrow;
+      throw AppFault('not-found', switch (isLocal) {
+        false => 'Nothing answered at $where. Check the address and your internet connection.',
+        // iOS asks about the local network at the first try, which fails while it asks.
+        true when defaultTargetPlatform == TargetPlatform.iOS =>
+          'Nothing answered at $where. Check that this phone is on the same Wi-Fi and may find '
+              'devices on it, then try again.',
+        true =>
+          'Nothing answered at $where. Check the address and that this phone is on the same '
+              'Wi-Fi.',
+      });
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  static AppFault _notSecure(Uri address, {required bool isLocal}) => AppFault(
+    'not-secure',
+    isLocal
+        ? '${address.authority} does not offer a secure connection. Try it without https:// in '
+              'front.'
+        : '${address.authority} does not offer a secure connection, so others could read what '
+              'you send. That is only allowed inside the shop, on its own Wi-Fi.',
+  );
+
+  /// Whether [host] can only be on this phone or in the same building.
+  static bool _isLocal(String host) {
+    if (RegExp(r'(^|\.)(localhost|local)$').hasMatch(host)) return true;
+    final address = InternetAddress.tryParse(host);
+    if (address == null) return false;
+    if (address.isLoopback || address.isLinkLocal) return true;
+    final [a, b, ...] = address.rawAddress;
+    if (address.type == InternetAddressType.IPv6) return a & 0xfe == 0xfc;
+    return a == 10 || (a == 172 && b & 0xf0 == 16) || (a == 192 && b == 168);
+  }
+}
+
+/// What came back for a request.
+final class _Answer {
+  _Answer(this._response);
+
+  final http.Response _response;
+
+  int get status => _response.statusCode;
+  Uint8List get body => _response.bodyBytes;
+
+  /// Null when someone other than the shop's server wrote this, such as a hotel network that
+  /// wants people to sign in first.
+  late final Json? json = () {
+    try {
+      return asJson(jsonDecode(utf8.decode(body)));
+    } on FormatException {
+      return null;
+    }
+  }();
+
+  /// Whether the shop's server itself decided this.
+  bool get isClear => switch (json) {
+    {'code': String _, 'message': String _} => true,
+    final j => j != null && status == 200,
+  };
+
+  /// The server is stopped, and whatever stands in front of it says so.
+  bool get isUnavailable => !isClear && status >= 502 && status <= 504;
+
+  AppFault get fault => switch (json) {
+    {'code': final String code, 'message': final String message} => AppFault(code, message),
+    _ when isUnavailable => const AppFault(
+      'server-down',
+      'The shop cannot be reached right now. Please try again in a few minutes.',
+    ),
+    _ when status == 413 => const AppFault('too-large', 'That is too large to send.'),
+    _ => const AppFault(
+      'not-the-shop',
+      'Something on this network stands between you and the shop. Try another network.',
+    ),
+  };
+
+  /// How long the server wants a rest, when it says so.
+  Duration? get askedPause {
+    final seconds = status == 429 ? int.tryParse(_response.headers['retry-after'] ?? '') : null;
+    return seconds == null ? null : Duration(seconds: seconds);
+  }
+
+  /// The part [from] looks for, or the fault this carries.
+  T read<T>(T Function(Json) from) {
+    final j = json;
+    if (status != 200 || j == null) throw fault;
+    try {
+      return from(j);
+    } on FormatException {
+      throw const AppFault('server', 'Something went wrong on the server. Please try again.');
+    }
+  }
+}
+
+/// One person's stay, from signing in to signing out. Work that ends after they left compares
+/// its stay with the current one, so nothing of theirs reaches the next person.
+final class _Stay {
+  _Stay(this.session);
+
+  final Session session;
+
+  /// Done once their data is in, or once they left without it.
+  final settled = Completer<void>();
+
+  /// Why they had to leave.
+  AppFault? fault;
+
+  /// The account is blocked, and only what the notice about that needs is left.
+  bool isShut = false;
+
+  /// By name, the last command that got no clear answer.
+  final Map<String, ({String body, String key, DateTime until})> unclear = {};
+
+  /// Photos on their way, so that the same one is never fetched twice at once.
+  final Map<String, Future<Uint8List?>> fetching = {};
+
+  /// The last snapshot and every change since, word for word. Writing all records out again
+  /// for each save would hold up the screen.
+  final List<String> _frames = [];
+  bool isUnsaved = false;
+
+  void note(String frame, {required bool whole}) {
+    if (whole) _frames.clear();
+    _frames.add(frame);
+    isUnsaved = true;
+  }
+
+  /// Folds a long tail of changes into one new snapshot.
+  Future<void> shorten() async {
+    final before = [..._frames];
+    final tail = before.skip(1).fold(0, (total, frame) => total + frame.length);
+    if (tail < max(_large, before.first.length)) return;
+    final whole = await compute(_fold, before);
+    // Unless a new snapshot came in meanwhile and made all of this old.
+    if (identical(_frames.first, before.first)) _frames.replaceRange(0, before.length, [whole]);
+  }
+
+  /// What [_readCopy] reads.
+  String toCopy(String server) =>
+      '{"server":${jsonEncode(server)},"userId":${jsonEncode(session.userId)},'
+      '"frames":[${_frames.join(',')}]}';
+}
+
+/// One connection of the live link, from dialling to its end. After [hangUp] it stays silent.
+final class _Line {
+  _Line(
+    this._live,
+    String token,
+    RemoteTiming timing, {
+    required this.onFrame,
+    required this.onEnd,
+  }) {
+    _patience = Timer(timing.dial, giveUp);
+    _live.channel.ready.then((_) {
+      if (_isOver) return;
+      _live.channel.sink.add(jsonEncode({'token': token}));
+      _patience.cancel();
+      _patience = Timer(timing.snapshot, giveUp);
+    }, onError: (_) {}); // The stream ends too, and that is where it is dealt with.
+    _frames = _live.channel.stream.listen(
+      _read,
+      onError: (_) {},
+      onDone: () => _end(_live.channel.closeCode),
+    );
+  }
+
+  final LiveLink _live;
+  final void Function(_Frame frame) onFrame;
+  final void Function(_Line line, int? code) onEnd;
+
+  late final StreamSubscription<Object?> _frames;
+  late Timer _patience;
+  final _up = Stopwatch();
+  bool _isOver = false;
+
+  /// The number of the last change that came in. The first message makes a line count as up.
+  int seq = -1;
+  bool get isUp => seq >= 0;
+  Duration get upFor => _up.elapsed;
+
+  void _read(Object? message) {
+    if (message is! String) return giveUp();
+    if (message.length >= _large) {
+      // Read away from the UI thread. Those behind it have to wait, so the order holds.
+      final read = compute(_Frame.read, message);
+      return _frames.pause(read.then(_take, onError: (_) => giveUp()));
+    }
+    final _Frame frame;
+    try {
+      frame = _Frame.read(message);
+    } on Object catch (e) {
+      debugPrint('The server sent something unreadable: $e');
+      return giveUp();
+    }
+    _take(frame);
+  }
+
+  void _take(_Frame frame) {
+    if (_isOver) return;
+    if (!isUp) {
+      // Changes mean nothing without the snapshot they build on.
+      if (!frame.reset) return giveUp();
+      _patience.cancel();
+      _up.start();
+    }
+    seq = frame.seq;
+    onFrame(frame);
+  }
+
+  /// Ends a line that is of no use any more, as if it had dropped.
+  void giveUp() => _end(null);
+
+  void _end(int? code) {
+    if (_isOver) return;
+    hangUp();
+    onEnd(this, code);
+  }
+
+  void hangUp() {
+    _isOver = true;
+    _patience.cancel();
+    unawaited(_frames.cancel());
+    _live.drop();
+  }
+}
+
+/// One message on the live link. It is read in full before anything changes, so a damaged one
+/// cannot leave half of its changes behind.
+final class _Frame {
+  _Frame._(this.text, this.seq, this.reset, this.touched, this._puts, this._removes);
+
+  factory _Frame.read(String text) {
+    final j = asJson(jsonDecode(text));
+    final delta = j.objOrNull('delta', Delta.fromJson) ?? const Delta();
+    final puts = Db();
+    final touched = puts.apply(delta);
+    return _Frame._(text, j.integer('seq'), delta.reset, touched, puts, delta.removes);
+  }
+
+  final String text;
+  final int seq;
+  final bool reset;
+  final Set<Col<Entity>> touched;
+  final Db _puts;
+  final Map<Col<Entity>, List<String>> _removes;
+
+  void applyTo(Db db) {
+    if (reset) db.clear();
+    db.takeIn(_puts);
+    _removes.forEach((col, ids) {
+      for (final id in ids) {
+        db.remove(col, id);
+      }
+    });
+  }
+}
+
+/// Photos seen lately: the last few in memory, more of them on disk.
+final class _PhotoShelf {
+  _PhotoShelf(this._files);
+
+  static const _list = 'server/photos.json';
+  static const _mostNear = 16 << 20;
+  static const _mostFar = 64 << 20;
+
+  final Files _files;
+
+  /// Oldest first, like the photos on disk with their sizes.
+  final Map<String, Uint8List> _near = {};
+  Map<String, int>? _far;
+
+  static String _file(String id) => 'server/photos/$id';
+
+  Uint8List? near(String id) {
+    final bytes = _near.remove(id);
+    return bytes == null ? null : _near[id] = bytes;
+  }
+
+  void keepNear(String id, Uint8List bytes) {
+    _near
+      ..remove(id)
+      ..[id] = bytes;
+    var total = _near.values.fold(0, (total, b) => total + b.length);
+    while (total > _mostNear && _near.length > 1) {
+      total -= _near.remove(_near.keys.first)!.length;
+    }
+  }
+
+  void clearNear() => _near.clear();
+
+  Future<Uint8List?> far(String id) async {
+    try {
+      final bytes = await _files.readBytes(_file(id));
+      return bytes == null || _photoType(bytes) == null ? null : bytes;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> keepFar(String id, Uint8List bytes) async {
+    final far = await _listed();
+    far
+      ..remove(id)
+      ..[id] = bytes.length;
+    var total = far.values.fold(0, (total, size) => total + size);
+    while (total > _mostFar && far.length > 1) {
+      final oldest = far.keys.first;
+      total -= far.remove(oldest)!;
+      await _files.erase(_file(oldest));
+    }
+    // Listed before it is there: a photo that nobody lists could never be found and removed.
+    await _files.writeText(_list, jsonEncode(far));
+    await _files.writeBytes(_file(id), bytes);
+  }
+
+  Future<void> wipe() async {
+    for (final id in (await _listed()).keys) {
+      await _files.erase(_file(id));
+    }
+    await _files.erase(_list);
+    _far = null;
+  }
+
+  Future<Map<String, int>> _listed() async {
+    if (_far case final far?) return far;
+    try {
+      final text = await _files.readText(_list);
+      return _far = {...asJson(jsonDecode(text ?? '{}')).cast<String, int>()};
+    } on Object {
+      return _far = {};
+    }
+  }
+}
+
+/// Text at least this long is read and written away from the UI thread.
+const _large = 100000;
+
+typedef _SavedCopy = ({String text, String server, String userId});
+
+/// Reads what was saved last time. Throws when it is damaged or not from this person.
+Db _readCopy(_SavedCopy input) {
+  final j = asJson(jsonDecode(input.text));
+  if (j['server'] != input.server || j['userId'] != input.userId) {
+    throw const FormatException('It belongs to someone else.');
+  }
+  final db = Db();
+  for (final delta in j.list('frames', (f) => f.obj('delta', Delta.fromJson))) {
+    db.apply(delta);
+  }
+  if (!db.hasShop || db.find(Col.users, input.userId) == null) {
+    throw const FormatException('Something is missing.');
+  }
+  return db;
+}
+
+/// Turns a snapshot and the changes after it into one new snapshot.
+String _fold(List<String> frames) {
+  final db = Db();
+  for (final text in frames) {
+    _Frame.read(text).applyTo(db);
+  }
+  return _snapshotOf(db);
+}
+
+String _snapshotOf(Db db) {
+  final puts = {
+    for (final col in Col.values) col: [for (final row in db.all<Entity>(col)) row.toJson()],
+  };
+  return jsonEncode({'seq': 0, 'delta': Delta(reset: true, puts: puts).toJson()});
+}
+
+/// What kind of photo this is, going by its first bytes. Null when it is none.
+String? _photoType(Uint8List bytes) => switch (bytes) {
+  [0xFF, 0xD8, 0xFF, ...] => 'image/jpeg',
+  [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...] => 'image/png',
+  [0x52, 0x49, 0x46, 0x46, _, _, _, _, 0x57, 0x45, 0x42, 0x50, ...] => 'image/webp',
+  _ => null,
+};
+
+/// Keeps hold of the socket itself. Closing a WebSocket waits for the other side to agree, and
+/// a dead line never answers.
+LiveLink _openLive(Uri address, Duration heartbeat) {
+  ConnectionTask<Socket>? task;
+  var isDropped = false;
+  void destroy() {
+    task?.cancel();
+    task?.socket.then((socket) => socket.destroy()).ignore();
+  }
+
+  final wire = HttpClient()
+    ..findProxy = null
+    ..connectionFactory = (url, _, _) async {
+      final dialled = await (url.isScheme('https')
+          ? SecureSocket.startConnect(url.host, url.port)
+          : Socket.startConnect(url.host, url.port));
+      task = dialled;
+      if (isDropped) destroy();
+      return dialled;
+    };
+  return (
+    channel: IOWebSocketChannel.connect(address, customClient: wire, pingInterval: heartbeat),
+    drop: () {
+      isDropped = true;
+      destroy();
+    },
+  );
+}
+
+extension on Db {
+  void takeIn(Db other) {
+    for (final col in Col.values) {
+      for (final row in other.all<Entity>(col)) {
+        put(col, row);
+      }
+    }
+  }
+}
+
+extension on Files {
+  /// Deletes a file together with the draft that a crash may have left beside it: a new write
+  /// takes the place of that draft.
+  Future<void> erase(String name) async {
+    try {
+      await writeText(name, '');
+    } finally {
+      await delete(name);
+    }
+  }
+}

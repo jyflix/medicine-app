@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
+import 'app/backends.dart';
 import 'app/boot.dart';
 import 'core/backend/files.dart';
-import 'core/backend/local_backend.dart';
+import 'core/backend/secrets.dart';
 import 'core/state/reads.dart';
+import 'core/state/settings.dart';
 import 'core/state/store.dart';
 
 void main() {
@@ -20,11 +22,14 @@ void main() {
 Future<Widget> _start() async {
   final store = await PrefsStore.open();
   final files = kIsWeb ? MemoryFiles() : DiskFiles((await getApplicationSupportDirectory()).path);
-  final backend = LocalBackend(files);
+  const secrets = DeviceSecrets();
+  final backend = backendFor(AppSettings.read(store).server, files, secrets);
   await backend.open();
   return ProviderScope(
     overrides: [
       storeProvider.overrideWithValue(store),
+      filesProvider.overrideWithValue(files),
+      secretsProvider.overrideWithValue(secrets),
       firstBackendProvider.overrideWithValue(backend),
     ],
     child: const PillionApp(),

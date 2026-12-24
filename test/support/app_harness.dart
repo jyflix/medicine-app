@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/app.dart';
+import 'package:pillion/app/backends.dart';
 import 'package:pillion/app/router.dart';
+import 'package:pillion/core/backend/files.dart';
 import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/backend/secrets.dart';
 import 'package:pillion/core/services/alerts.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
@@ -98,6 +101,8 @@ Future<TestApp> startApp(
   final container = ProviderContainer(
     overrides: [
       storeProvider.overrideWithValue(MemoryStore()),
+      filesProvider.overrideWithValue(MemoryFiles()),
+      secretsProvider.overrideWithValue(MemorySecrets()),
       firstBackendProvider.overrideWithValue(backend),
       clockProvider.overrideWithValue(clock),
       alertsProvider.overrideWithValue(alerts),
