@@ -66,10 +66,16 @@
 	<string>Take a photo of your prescription or a product.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo of your prescription or a product.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Share a rider's position with the customer while they are on a delivery.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pin your delivery address, and share a rider's position while they are on a delivery.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to a pharmacy server on your own network.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
