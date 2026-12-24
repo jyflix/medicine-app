@@ -6,8 +6,9 @@ import 'money.dart';
 
 typedef PricedItem = ({Product product, int qty});
 
-/// At most this share of the basket can be paid with points.
-const maxPointsShare = 0.2;
+/// At most this much of the basket can be paid with points.
+const maxPointsPercent = 20;
+const maxPointsShare = maxPointsPercent / 100;
 
 /// A worked-out bill plus the hints the cart shows around it.
 final class Quote {
@@ -41,6 +42,9 @@ String? couponProblem(
   required DateTime now,
   required int timesUsed,
   required bool firstOrder,
+
+  /// The basket already ships free, so a free delivery code would be used up for nothing.
+  bool shipsFree = false,
 }) {
   if (!coupon.active || now.isBefore(coupon.startsAt)) return 'This code is not active.';
   if (!now.isBefore(coupon.endsAt)) return 'This code has expired.';
@@ -49,8 +53,26 @@ String? couponProblem(
   if (subtotal < coupon.minOrder) {
     return 'Add ${coupon.minOrder - subtotal} more to use this code.';
   }
+  if (coupon.kind == CouponKind.freeDelivery && shipsFree) {
+    return 'Delivery is already free. Keep this code for another order.';
+  }
   return null;
 }
+
+/// What [coupon] takes off goods worth [subtotal]: never more than they cost.
+Money couponDiscount(Coupon coupon, Money subtotal) {
+  var off = switch (coupon.kind) {
+    // Whole paise, half rounded up. Going through a fraction would lose some of the halves.
+    CouponKind.percent => Money((subtotal.minor * coupon.value + 50) ~/ 100),
+    CouponKind.flat => Money(coupon.value),
+    CouponKind.freeDelivery => Money.zero,
+  };
+  if (coupon.kind == CouponKind.percent) off = Money.min(off, coupon.maxOff ?? off);
+  return off.clamp(Money.zero, subtotal);
+}
+
+/// Points for buying [goods], given for each full 100.
+int pointsFor(Money goods, ShopSettings shop) => goods.minor ~/ 10000 * shop.pointsPer100;
 
 /// Works out what a basket costs.
 ///
@@ -72,66 +94,58 @@ Quote quote({
   Money wallet = Money.zero,
   Money tip = Money.zero,
 }) {
+  final empty = items.isEmpty;
   final mrpTotal = Money.sum(items.map((i) => i.product.mrp * i.qty));
   final subtotal = Money.sum(items.map((i) => i.product.price * i.qty));
 
-  String? problem;
-  var couponOff = Money.zero;
-  var freeByCoupon = false;
-  if (coupon != null) {
-    problem = couponProblem(
-      coupon,
-      subtotal: subtotal,
-      now: now,
-      timesUsed: couponUses,
-      firstOrder: firstOrder,
-    );
-    if (problem == null) {
-      switch (coupon.kind) {
-        case CouponKind.percent:
-          couponOff = subtotal * (coupon.value / 100);
-          if (coupon.maxOff case final cap?) couponOff = Money.min(couponOff, cap);
-        case CouponKind.flat:
-          couponOff = Money.min(Money(coupon.value), subtotal);
-        case CouponKind.freeDelivery:
-          freeByCoupon = true;
-      }
-    }
-  }
+  final problem = coupon == null
+      ? null
+      : couponProblem(
+          coupon,
+          subtotal: subtotal,
+          now: now,
+          timesUsed: couponUses,
+          firstOrder: firstOrder,
+          shipsFree: subtotal >= shop.freeDeliveryAbove || shop.deliveryFee.isZero,
+        );
+  final applied = problem == null ? coupon : null;
+  final couponOff = applied == null ? Money.zero : couponDiscount(applied, subtotal);
   final afterCoupon = subtotal - couponOff;
 
   final worth = shop.pointValue.minor;
-  final maxPoints = worth <= 0 ? 0 : (afterCoupon.minor * maxPointsShare / worth).floor();
+  final maxPoints = worth <= 0 ? 0 : afterCoupon.minor * maxPointsPercent ~/ (100 * worth);
   final pointsUsed = points.clamp(0, maxPoints);
   final pointsOff = shop.pointValue * pointsUsed;
 
-  final empty = items.isEmpty;
-  final reached = afterCoupon >= shop.freeDeliveryAbove;
-  final deliveryFee = empty || reached || freeByCoupon ? Money.zero : shop.deliveryFee;
+  final shipsFree =
+      empty ||
+      shop.deliveryFee.isZero ||
+      afterCoupon >= shop.freeDeliveryAbove ||
+      applied?.kind == CouponKind.freeDelivery;
+  final deliveryFee = shipsFree ? Money.zero : shop.deliveryFee;
   final expressFee = empty || slot != SlotKind.express ? Money.zero : shop.expressFee;
   final handlingFee = empty ? Money.zero : shop.handlingFee;
+  final forRider = empty ? Money.zero : Money.max(tip, Money.zero);
   final goods = afterCoupon - pointsOff;
-  final total = goods + deliveryFee + expressFee + handlingFee + tip;
-  final walletUsed = wallet.isPositive ? Money.min(wallet, total) : Money.zero;
+  final total = goods + deliveryFee + expressFee + handlingFee + forRider;
+  final walletUsed = Money.min(wallet, total).clamp(Money.zero, total);
 
   return Quote(
     couponProblem: problem,
-    toFreeDelivery: empty || reached || freeByCoupon
-        ? Money.zero
-        : shop.freeDeliveryAbove - afterCoupon,
-    pointsEarned: goods.minor ~/ 10000 * shop.pointsPer100,
+    toFreeDelivery: shipsFree ? Money.zero : shop.freeDeliveryAbove - afterCoupon,
+    pointsEarned: pointsFor(goods, shop),
     maxPoints: maxPoints,
     bill: Bill(
       mrpTotal: mrpTotal,
       subtotal: subtotal,
-      couponCode: coupon != null && problem == null ? coupon.code : null,
+      couponCode: applied?.code,
       couponOff: couponOff,
       pointsUsed: pointsUsed,
       pointsOff: pointsOff,
       deliveryFee: deliveryFee,
       expressFee: expressFee,
       handlingFee: handlingFee,
-      tip: tip,
+      tip: forRider,
       total: total,
       walletUsed: walletUsed,
       gstIncluded: gstInside([
@@ -145,7 +159,10 @@ Quote quote({
 Money gstInside(Iterable<({Money total, int percent})> lines, {Money off = Money.zero}) {
   final gross = lines.fold(0, (t, l) => t + l.total.minor);
   if (gross <= 0) return Money.zero;
-  final share = (1 - off.minor / gross).clamp(0.0, 1.0);
-  final gst = lines.fold(0.0, (t, l) => t + l.total.minor * share * l.percent / (100 + l.percent));
+  final paid = (gross - off.minor).clamp(0, gross).toDouble();
+  final gst = lines.fold(
+    0.0,
+    (t, l) => t + paid * l.total.minor * l.percent / (gross * (100.0 + l.percent)),
+  );
   return Money(gst.round());
 }

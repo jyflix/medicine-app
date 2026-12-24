@@ -1,16 +1,18 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart'
-    show ShareParams, SharePlus, ShareResult, ShareResultStatus;
+    show ShareParams, SharePlus, ShareResult, ShareResultStatus, XFile;
 
 import '../format.dart';
 import '../widgets/toast.dart';
 
-/// Hands words to another app through the phone's own share menu.
+/// Hands words and tables to another app through the phone's own share menu.
 ///
 /// Each call says whether something was shared. Closing the menu counts as no. If the menu
-/// cannot open, the words are copied and a toast says so.
+/// cannot open, a toast says so, and words are copied instead.
 ///
 /// ```dart
 /// onPressed: () => Share.invite(context, code: me.referralCode, shop: shop)
@@ -37,29 +39,53 @@ abstract final class Share {
       text(context, orderText(order, shop), subject: 'Order ${order.number} from ${shop.name}');
 
   /// Shares any words. Pass the button's own [context], so the menu points at it on an iPad.
-  static Future<bool> text(BuildContext context, String words, {String? subject}) async {
-    final box = context.findRenderObject();
-    try {
-      final result = await sender(
-        ShareParams(
-          text: words,
-          subject: subject,
-          sharePositionOrigin: box is RenderBox && box.hasSize
-              ? box.localToGlobal(Offset.zero) & box.size
-              : null,
+  static Future<bool> text(BuildContext context, String words, {String? subject}) => _send(
+    context,
+    (from) => ShareParams(text: words, subject: subject, sharePositionOrigin: from),
+    failed: () async {
+      await Clipboard.setData(ClipboardData(text: words));
+      return 'The share menu did not open, so the text is copied. Paste it into any chat.';
+    },
+  );
+
+  /// Shares a table as a file that Excel and Google Sheets open. The first of [rows] holds
+  /// the headings, and [name] becomes the name of the file. See [csvText].
+  static Future<bool> csv(
+    BuildContext context, {
+    required String name,
+    required List<List<Object?>> rows,
+  }) => _send(
+    context,
+    (from) => ShareParams(
+      files: [
+        XFile.fromData(
+          // The mark in front tells Excel that ₹ and names in any script are Unicode.
+          Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(csvText(rows))]),
+          mimeType: 'text/csv',
         ),
-      );
+      ],
+      fileNameOverrides: ['${name.replaceAll(RegExp(r'[\\/:*?"<>|]+'), '-')}.csv'],
+      subject: name,
+      sharePositionOrigin: from,
+    ),
+    failed: () async => 'The file could not be shared. Please try again.',
+  );
+
+  static Future<bool> _send(
+    BuildContext context,
+    ShareParams Function(Rect? from) what, {
+    required Future<String> Function() failed,
+  }) async {
+    final box = context.findRenderObject();
+    final from = box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : null;
+    try {
+      final result = await sender(what(from));
       return result.status != ShareResultStatus.dismissed;
     } on Exception catch (e) {
       debugPrint('Could not share: $e');
-      await Clipboard.setData(ClipboardData(text: words));
+      final words = await failed();
       if (context.mounted) {
-        Toast.show(
-          context,
-          'The share menu did not open, so the text is copied. Paste it into any chat.',
-          tone: Tone.warn,
-          icon: Icons.content_copy_rounded,
-        );
+        Toast.show(context, words, tone: Tone.warn, stay: const Duration(seconds: 5));
       }
       return false;
     }
@@ -98,4 +124,22 @@ String orderText(Order order, ShopSettings shop) {
     'Total ${bill.total}$paid',
     if (shop.phone.isNotEmpty) 'Questions? Call ${shop.name} on ${phoneLabel(shop.phone)}.',
   ].join('\n');
+}
+
+/// A table the way spreadsheets expect it. Amounts and dates become plain ones a sheet can
+/// count with: `1249.50` and `2026-12-24 18:40`.
+String csvText(List<List<Object?>> rows) =>
+    [for (final row in rows) row.map(_cell).join(','), ''].join('\r\n');
+
+String _cell(Object? value) {
+  final text = switch (value) {
+    null => '',
+    num() => '$value',
+    Money(:final major) => major.toStringAsFixed(2),
+    DateTime() => value.toIso8601String().substring(0, 16).replaceFirst('T', ' '),
+    // A sheet would run a name that starts like a formula.
+    _ when '$value'.startsWith(RegExp(r'[=+\-@\t\r]')) => "'$value",
+    _ => '$value',
+  };
+  return text.contains(RegExp('[",\r\n]')) ? '"${text.replaceAll('"', '""')}"' : text;
 }

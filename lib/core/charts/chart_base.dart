@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart' show Money;
 
@@ -16,14 +17,19 @@ import '../theme/app_theme.dart';
 /// One step along a bar or line chart: a day, an hour, a month.
 @immutable
 final class ChartPoint {
-  const ChartPoint(this.label, this.value, {this.second = 0, this.name});
+  const ChartPoint(this.label, this._value, {this._second = 0, this.name});
 
   /// Short, for under the axis: "Sat".
   final String label;
-  final num value;
+  final num _value, _second;
+
+  /// An average over nothing comes in as NaN and counts as zero.
+  num get value => real(_value);
 
   /// Stacked on [value] when a bar chart shows two series.
-  final num second;
+  num get second => real(_second);
+
+  static num real(num value) => value.isFinite ? value : 0;
 
   /// In full, for the callout and screen readers: "Saturday 14 June".
   final String? name;
@@ -58,8 +64,19 @@ final class DayDoses {
   double get share => total <= 0 ? 0 : (taken / total).clamp(0, 1).toDouble();
   bool get isDone => total > 0 && taken >= total;
 
-  /// "3 of 4 taken", "Nothing due".
-  String get words => total <= 0 ? 'Nothing due' : '$taken of $total taken';
+  /// "3 of 4 taken, 1 skipped", "Nothing due".
+  String get words => total <= 0
+      ? 'Nothing due'
+      : '$taken of $total taken${skipped > 0 ? ', $skipped skipped' : ''}';
+
+  /// The day and how it went, for screen readers: "Friday 26 June, 4 due".
+  String spokenOn(DateTime today) {
+    final ahead = DateTime(day.year, day.month, day.day).isAfter(today);
+    final what = ahead && total > 0 ? '$total due' : words;
+    return '${_date.format(day)}, ${what.toLowerCase()}';
+  }
+
+  static final _date = DateFormat('EEEE d MMMM');
 
   @override
   bool operator ==(Object other) =>
@@ -78,24 +95,37 @@ final class DayDoses {
 /// Ready-made ways to write a chart's numbers: `BarChart(format: ChartFormat.money)`.
 /// Axes switch to the short form by themselves.
 abstract final class ChartFormat {
-  /// 12,400
-  static String count(num value) => value == value.roundToDouble()
-      ? Money.of(value).format(decimals: false).replaceFirst(Money.symbol, '')
-      : value.toStringAsFixed(1);
+  /// 12,400 or 4.5 or 0.25.
+  static String count(num value) {
+    final size = ChartPoint.real(value).abs();
+    // One decimal is plenty above one. Below it 0.25 must not turn into 0.3.
+    final digits = size >= 1 || size < 0.001
+        ? size.toStringAsFixed(1)
+        : size.toStringAsPrecision(2);
+    final whole = Money.of(double.parse(digits).truncate())
+        .format(decimals: false)
+        .replaceFirst(Money.symbol, '');
+    final part = digits.contains('.')
+        ? digits.split('.').last.replaceFirst(RegExp(r'0+$'), '')
+        : '';
+    final text = part.isEmpty ? whole : '$whole.$part';
+    return value < 0 && text != '0' ? '-$text' : text;
+  }
 
   /// 12.4K
-  static String short(num value) =>
-      value.abs() < 1000 ? count(value) : Money.of(value).compact.replaceFirst(Money.symbol, '');
+  static String short(num value) => ChartPoint.real(value).abs() < 1000
+      ? count(value)
+      : Money.of(value).compact.replaceFirst(Money.symbol, '');
 
   /// ₹12,400, from minor units such as `order.total.minor`.
-  static String money(num minor) => Money(minor.round()).format();
+  static String money(num minor) => Money(ChartPoint.real(minor).round()).format();
 
   /// ₹12.4K, from minor units.
-  static String moneyShort(num minor) => Money(minor.round()).compact;
+  static String moneyShort(num minor) => Money(ChartPoint.real(minor).round()).compact;
 
   /// 62%, from a share between 0 and 1.
   static String percent(num share) {
-    final whole = (share * 100).round();
+    final whole = (ChartPoint.real(share) * 100).round();
     return whole == 0 && share > 0 ? '<1%' : '$whole%';
   }
 
@@ -108,28 +138,24 @@ abstract final class ChartFormat {
 }
 
 /// Rewrites a figure the way a screen reader should say it: "₹12.4K" becomes
-/// "12.4 thousand rupees".
+/// "12.4 thousand rupees" and "<1%" becomes "less than 1 percent".
 String spoken(String figure) {
-  final parts = RegExp(r'^(-?)([^\d-]?)([\d,.]+)(K|L|Cr|M)?$').firstMatch(figure);
-  if (parts == null) return figure;
-  final unit = switch (parts[2]) {
-    '₹' => 'rupees',
-    r'$' => 'dollars',
-    '€' => 'euros',
-    '£' => 'pounds',
-    '' => '',
-    _ => null,
-  };
-  if (unit == null) return figure;
-  final size = switch (parts[4]) {
-    'K' => 'thousand',
-    'L' => 'lakh',
-    'Cr' => 'crore',
-    'M' => 'million',
-    _ => '',
-  };
-  return [parts[1] == '-' ? 'minus' : '', parts[3]!, size, unit].where((p) => p != '').join(' ');
+  final parts = _figure.firstMatch(figure);
+  final unit = _units[parts?[3]];
+  if (parts == null || unit == null) return figure;
+  return [
+    if (parts[1] == '<') 'less than',
+    if (parts[2] == '-') 'minus',
+    parts[4]!,
+    ?_sizes[parts[5]],
+    if (unit != '') unit,
+    if (parts[6] == '+') 'or more',
+  ].join(' ');
 }
+
+final _figure = RegExp(r'^(<?)(-?)([^\d<-]?)([\d,.]+)(K|L|Cr|M|%)?(\+?)$');
+const _units = {'': '', '₹': 'rupees', r'$': 'dollars', '€': 'euros', '£': 'pounds'};
+const _sizes = {'K': 'thousand', 'L': 'lakh', 'Cr': 'crore', 'M': 'million', '%': 'percent'};
 
 // ── Colour ──────────────────────────────────────────────────────────────────
 
@@ -151,7 +177,7 @@ extension ChartColors on Pal {
     primary,
     accent,
     Color.lerp(primary, surface, isDark ? 0.34 : 0.55)!,
-    Color.lerp(primary, isDark ? surface : ink, isDark ? 0.7 : 0.6)!,
+    Color.lerp(primary, isDark ? surface : ink, 0.6)!,
     Color.lerp(accent, onAccent, 0.6)!,
     Color.lerp(muted, surface, isDark ? 0.15 : 0.3)!,
   ];
@@ -284,21 +310,125 @@ final class SmoothCurve {
 
 typedef AxisLabel = ({int index, String text, Offset at});
 
-/// How big a line of text will be when drawn.
-Size measureText(String text, TextStyle style, TextScaler scaler) {
+/// How big text will be when drawn, on one line unless [width] makes it wrap.
+Size measureText(
+  String text,
+  TextStyle style,
+  TextScaler scaler, {
+  double width = double.infinity,
+}) {
   final painter = TextPainter(
     text: TextSpan(text: text, style: style),
     textDirection: TextDirection.ltr,
     textScaler: scaler,
-    maxLines: 1,
-  )..layout();
+  )..layout(maxWidth: width);
   final size = painter.size;
   painter.dispose();
   return size;
 }
 
-/// Where everything on a chart with axes sits. It measures the labels first and leaves
-/// some out when they would touch, so large text never collides.
+/// What the widest of [words] needs on one line.
+double widestOf(Iterable<String> words, TextStyle style, TextScaler scaler) =>
+    words.fold(0, (most, word) => math.max(most, measureText(word, style, scaler).width));
+
+/// Puts labels along a line, each centred on its own spot but never past the ends. When
+/// two would come closer than [air] it leaves some out in even steps, so large text never
+/// collides.
+List<AxisLabel> spreadLabels(
+  List<String> names, {
+  required double Function(int index) middle,
+  required double top,
+  required double width,
+  required TextStyle style,
+  required TextScaler scaler,
+  double air = 8,
+}) {
+  final spots = [
+    for (final (i, name) in names.indexed)
+      if (name.isNotEmpty)
+        () {
+          final wide = measureText(name, style, scaler).width;
+          final left = (middle(i) - wide / 2).clamp(0.0, math.max(0.0, width - wide)).toDouble();
+          return (index: i, text: name, left: left, right: left + wide);
+        }(),
+  ];
+  bool clear(int every) {
+    for (var i = every; i < spots.length; i += every) {
+      if (spots[i].left < spots[i - every].right + air) return false;
+    }
+    return true;
+  }
+
+  var every = 1;
+  while (every < spots.length && !clear(every)) {
+    every++;
+  }
+  return [
+    for (var i = 0; i < spots.length; i += every)
+      (index: spots[i].index, text: spots[i].text, at: Offset(spots[i].left, top)),
+  ];
+}
+
+/// An [AxisLabel] in its place. Goes into a [Stack].
+class AxisWord extends StatelessWidget {
+  const AxisWord(this.label, {super.key, required this.style});
+
+  final AxisLabel label;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: label.at.dx,
+    top: label.at.dy,
+    child: Text(
+      label.text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      style: style,
+    ),
+  );
+}
+
+/// One of several short labels in equal columns, such as the days of a week. When space
+/// runs out they all shrink by the same amount, because all of them ask for [width], which
+/// is what the widest needs.
+class EvenLabel extends StatelessWidget {
+  const EvenLabel(this.text, {super.key, required this.width, required this.style});
+
+  final String text;
+  final double width;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: SizedBox(
+      width: width,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+        textAlign: TextAlign.center,
+        style: style,
+      ),
+    ),
+  );
+}
+
+/// The height a chart needs so that larger text takes nothing from its plot. [rows] as in
+/// [Callout.height].
+double chartHeight(BuildContext context, double height, {required int rows}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  return height +
+      (scaler.scale(14) - 14) * 2.4 +
+      Callout._tall(scaler, rows) -
+      Callout._tall(TextScaler.noScaling, rows);
+}
+
+/// Where everything on a chart with axes sits. It measures the labels first, so large text
+/// gets the room it needs.
 @immutable
 final class ChartAxis {
   const ChartAxis._({
@@ -311,8 +441,9 @@ final class ChartAxis {
     required this.names,
   });
 
-  /// [lane] is the height the callout needs above the highest value. Bars are [slotted]
-  /// into equal columns; lines run from one side to the other.
+  /// [lane] is the height the callout needs above the highest value, [legend] what has to
+  /// stay free above the plot. Bars are [slotted] into equal columns; lines run from one
+  /// side to the other.
   factory ChartAxis.fit({
     required Size size,
     required List<String> names,
@@ -321,6 +452,7 @@ final class ChartAxis {
     required TextStyle style,
     required TextScaler scaler,
     required double lane,
+    required double legend,
     required bool slotted,
   }) {
     final line = measureText('0', style, scaler).height;
@@ -330,13 +462,13 @@ final class ChartAxis {
     final top = values.where((v) => v.isFinite).fold<num>(0, math.max);
     // A scale that ends well above the data already leaves the callout some room.
     final free = 1 - scale.at(top);
+    final least = legend + line / 2;
     final head = free > 0.9
-        ? line / 2
-        : math.min(foot * 0.6, math.max(line / 2, (lane - foot * free) / (1 - free)));
+        ? least
+        : math.min(foot * 0.6, math.max(least, (lane - foot * free) / (1 - free)));
 
     final ticks = [for (final t in scale.ticks) format(t)];
-    final gutter =
-        ticks.map((t) => measureText(t, style, scaler).width).fold(0.0, math.max) + Gap.m;
+    final gutter = widestOf(ticks, style, scaler) + Gap.m;
     final plot = Rect.fromLTRB(math.min(gutter, size.width * 0.4), head, size.width, foot);
     final bare = ChartAxis._(
       size: size,
@@ -348,28 +480,6 @@ final class ChartAxis {
       names: const [],
     );
 
-    final spots = [
-      for (final (i, name) in names.indexed)
-        if (name.isNotEmpty)
-          () {
-            final wide = measureText(name, style, scaler).width;
-            final x = (bare.xAt(i) - wide / 2).clamp(0.0, math.max(0.0, size.width - wide));
-            return (index: i, text: name, from: x.toDouble(), to: x + wide);
-          }(),
-    ];
-    bool clear(int every) {
-      var end = double.negativeInfinity;
-      for (var i = 0; i < spots.length; i += every) {
-        if (spots[i].from < end + 8) return false;
-        end = spots[i].to;
-      }
-      return true;
-    }
-
-    var every = 1;
-    while (every < spots.length && !clear(every)) {
-      every++;
-    }
     return ChartAxis._(
       size: size,
       plot: plot,
@@ -380,10 +490,14 @@ final class ChartAxis {
         for (final (i, t) in scale.ticks.indexed)
           (index: i, text: ticks[i], at: Offset(0, bare.yAt(t) - line / 2)),
       ],
-      names: [
-        for (var i = 0; i < spots.length; i += every)
-          (index: spots[i].index, text: spots[i].text, at: Offset(spots[i].from, foot + 8)),
-      ],
+      names: spreadLabels(
+        names,
+        middle: bare.xAt,
+        top: foot + 8,
+        width: size.width,
+        style: style,
+        scaler: scaler,
+      ),
     );
   }
 
@@ -440,17 +554,6 @@ class AxisSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    Widget word(AxisLabel label, Color color) => Positioned(
-      left: label.at.dx,
-      top: label.at.dy,
-      child: Text(
-        label.text,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.visible,
-        style: style.copyWith(color: color),
-      ),
-    );
     return AnimatedSwitcher(
       duration: Motion.base,
       // One set leaves before the next comes, so two sets of labels never overlap.
@@ -468,13 +571,17 @@ class AxisSheet extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              for (final label in axis.values) word(label, pal.muted),
+              for (final label in axis.values)
+                AxisWord(label, style: style.copyWith(color: pal.muted)),
               ValueListenableBuilder(
                 valueListenable: picked,
                 builder: (context, at, _) => Stack(
                   children: [
                     for (final label in axis.names)
-                      word(label, label.index == at ? pal.ink : pal.muted),
+                      AxisWord(
+                        label,
+                        style: style.copyWith(color: label.index == at ? pal.ink : pal.muted),
+                      ),
                   ],
                 ),
               ),
@@ -516,6 +623,38 @@ class _GridPainter extends CustomPainter {
 void springTo(AnimationController value, double target, SpringDescription spring) => value
     .animateWith(SpringSimulation(spring, value.value, target, value.velocity, snapToEnd: true))
     .ignore();
+
+/// Something that glides over a grid on a spring, such as the ring round a picked cell.
+/// Counts in columns and rows, so it stays right when the grid changes size.
+final class Glider extends ChangeNotifier {
+  Glider(TickerProvider vsync)
+    : _x = AnimationController.unbounded(vsync: vsync, value: 0),
+      _y = AnimationController.unbounded(vsync: vsync, value: 0) {
+    _x.addListener(notifyListeners);
+    _y.addListener(notifyListeners);
+  }
+
+  final AnimationController _x, _y;
+
+  Offset get at => Offset(_x.value, _y.value);
+
+  void go(Offset to, {bool jump = false}) {
+    if (jump) {
+      _x.value = to.dx;
+      _y.value = to.dy;
+    } else {
+      springTo(_x, to.dx, Motion.snappy);
+      springTo(_y, to.dy, Motion.snappy);
+    }
+  }
+
+  @override
+  void dispose() {
+    _x.dispose();
+    _y.dispose();
+    super.dispose();
+  }
+}
 
 /// Which point of a chart is being read, and how that look comes, travels and goes.
 /// Mix into the state of a chart and hand the state to a [Scrubber].
@@ -577,22 +716,26 @@ class Scrubber extends StatefulWidget {
     super.key,
     required this.chart,
     required this.count,
-    required this.label,
-    required this.describe,
     required this.indexAt,
     required this.child,
+    this.label,
+    this.describe,
     int? start,
-  }) : start = start ?? count - 1;
+  }) : assert((label == null) == (describe == null), 'Words need both label and describe.'),
+       start = start ?? count - 1;
 
+  /// Also the [TapRegion.groupId], so a legend can count as part of the chart.
   final Scrubs chart;
   final int count;
 
-  /// The whole chart in a sentence.
-  final String label;
+  /// The whole chart in a sentence. Leave out when the chart puts itself into words.
+  final String? label;
 
   /// One point in words: "Saturday, 12,400 rupees".
-  final String Function(int index) describe;
-  final int Function(Offset spot) indexAt;
+  final String Function(int index)? describe;
+
+  /// The point under a finger. Null where there is none, which lets go.
+  final int? Function(Offset spot) indexAt;
 
   /// Where a screen reader or keyboard begins.
   final int start;
@@ -608,14 +751,16 @@ class _ScrubberState extends State<Scrubber> {
   Scrubs get _chart => widget.chart;
 
   void _tap(TapUpDetails d) {
-    final index = widget.indexAt(d.localPosition);
+    final index = widget.indexAt(d.localPosition), before = _chart.picked.value;
+    final next = index == before ? null : index;
+    if (next == before) return;
     Haptics.tick();
-    _chart.pick(index == _chart.picked.value ? null : index);
+    _chart.pick(next);
   }
 
   void _follow(Offset finger) {
     final index = widget.indexAt(finger);
-    if (index == _chart.picked.value) return;
+    if (index == null || index == _chart.picked.value) return;
     Haptics.tick();
     _chart.pick(index);
   }
@@ -633,19 +778,22 @@ class _ScrubberState extends State<Scrubber> {
 
   @override
   Widget build(BuildContext context) => TapRegion(
+    groupId: _chart,
     onTapOutside: (_) => _chart.pick(null),
     child: ValueListenableBuilder(
       valueListenable: _chart.picked,
       builder: (context, picked, child) {
+        final describe = widget.describe;
+        if (describe == null) return child!;
         final at = math.min(picked ?? widget.start, widget.count - 1);
         final more = at < widget.count - 1, less = at > 0;
         return Semantics(
           container: true,
           excludeSemantics: true,
           label: widget.label,
-          value: widget.describe(at),
-          increasedValue: more ? widget.describe(at + 1) : null,
-          decreasedValue: less ? widget.describe(at - 1) : null,
+          value: describe(at),
+          increasedValue: more ? describe(at + 1) : null,
+          decreasedValue: less ? describe(at - 1) : null,
           onIncrease: more ? () => _adjust(1) : null,
           onDecrease: less ? () => _adjust(-1) : null,
           child: child,
@@ -716,6 +864,47 @@ class _StepIntent extends Intent {
   final int by;
 }
 
+// ── Shapes ──────────────────────────────────────────────────────────────────
+
+/// A capsule bent round a circle, for the pieces of a ring. [radius] runs through its
+/// middle. A piece too short for full round ends gets smaller corners, never more length.
+Path bentCapsule(
+  Offset center, {
+  required double radius,
+  required double thick,
+  required double start,
+  required double sweep,
+}) {
+  final outer = radius + thick / 2, inner = radius - thick / 2;
+  final outside = Rect.fromCircle(center: center, radius: outer);
+  final inside = Rect.fromCircle(center: center, radius: inner);
+  if (sweep >= math.pi * 2 - 1e-3) {
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(outside)
+      ..addOval(inside);
+  }
+  final half = math.sin(math.min(sweep, math.pi) / 2);
+  final corner = half > 0.999 ? thick / 2 : math.min(thick / 2, inner * half / (1 - half));
+  final round = Radius.circular(corner);
+  // How far round the circle each corner reaches.
+  final a = math.asin(corner / (outer - corner)), b = math.asin(corner / (inner + corner));
+  final top = (outer - corner) * math.cos(a), low = (inner + corner) * math.cos(b);
+  final end = start + sweep;
+  Offset at(double r, double angle) => center + Offset.fromDirection(angle, r);
+  final first = at(top, start), last = at(low, end);
+  return Path()
+    ..moveTo(first.dx, first.dy)
+    ..arcToPoint(at(outer, start + a), radius: round)
+    ..arcTo(outside, start + a, sweep - a * 2, false)
+    ..arcToPoint(at(top, end), radius: round)
+    ..lineTo(last.dx, last.dy)
+    ..arcToPoint(at(inner, end - b), radius: round)
+    ..arcTo(inside, end - b, b * 2 - sweep, false)
+    ..arcToPoint(at(low, start), radius: round)
+    ..close();
+}
+
 // ── Callout ─────────────────────────────────────────────────────────────────
 
 /// One line of a callout or a legend: a mark in the series' own shape and colour.
@@ -723,7 +912,8 @@ typedef SeriesKey = ({String name, Color color, SeriesMark mark});
 
 enum SeriesMark { bar, line, dots }
 
-/// The dark capsule that names a point and says its value.
+/// The dark capsule that names a point and says its value. Shrinks rather than wraps, so
+/// it always fits the lane a chart keeps free for it.
 class Callout extends StatelessWidget {
   const Callout({super.key, required this.title, required this.value, this.rows = const []});
 
@@ -734,10 +924,11 @@ class Callout extends StatelessWidget {
   final List<({SeriesKey key, String value})> rows;
 
   /// How much height a chart should keep free for it.
-  static double height(BuildContext context, {int rows = 0}) {
-    final scaler = MediaQuery.textScalerOf(context);
-    return 14 + scaler.scale(16) * 1.2 + rows * (scaler.scale(13.5) * 1.2 + 3) + _gap;
-  }
+  static double height(BuildContext context, {int rows = 0}) =>
+      _tall(MediaQuery.textScalerOf(context), rows);
+
+  static double _tall(TextScaler scaler, int rows) =>
+      14 + scaler.scale(16) * 1.2 + rows * (scaler.scale(13.5) * 1.2 + 3) + _gap;
 
   /// Air between the callout and the point it names.
   static const _gap = 8.0;
@@ -747,43 +938,47 @@ class Callout extends StatelessWidget {
     final pal = context.pal;
     final soft = Color.lerp(pal.bg, pal.ink, 0.24)!;
     final small = context.text.bodySmall!.copyWith(fontSize: 13.5, height: 1.2, color: soft);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: pal.ink, borderRadius: BorderRadius.circular(18)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(title, style: small),
-                Text(
-                  value,
-                  style: numberStyle(16, weight: FontWeight.w600, color: pal.bg),
-                ),
-              ],
-            ),
-            for (final (:key, :value) in rows)
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SeriesSwatch(mark: key.mark, color: key.color),
-                    const SizedBox(width: 6),
-                    Flexible(child: Text(key.name, style: small)),
-                    const SizedBox(width: 8),
-                    Text(
-                      value,
-                      style: numberStyle(13, weight: FontWeight.w600, color: pal.bg),
-                    ),
-                  ],
-                ),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: pal.ink, borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: 8,
+                children: [
+                  Text(title, style: small),
+                  Text(
+                    value,
+                    style: numberStyle(16, weight: FontWeight.w600, color: pal.bg),
+                  ),
+                ],
               ),
-          ],
+              for (final (:key, :value) in rows)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SeriesSwatch(mark: key.mark, color: key.color),
+                      const SizedBox(width: 6),
+                      Text(key.name, style: small),
+                      const SizedBox(width: 8),
+                      Text(
+                        value,
+                        style: numberStyle(13, weight: FontWeight.w600, color: pal.bg),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -799,7 +994,7 @@ class FloatAbove extends StatelessWidget {
     required this.shown,
     required this.moves,
     required this.child,
-    this.rises = false,
+    this.lane,
     this.left = 0,
   });
 
@@ -812,9 +1007,9 @@ class FloatAbove extends StatelessWidget {
   final Listenable moves;
   final Widget child;
 
-  /// Floats up from the spot to the top of the chart and stays there, where it hides
-  /// neither the data nor itself under a finger.
-  final bool rises;
+  /// Floats up from the spot into the lane this high at the top of the chart and stays
+  /// there, where it hides neither the data nor itself under a finger.
+  final double? lane;
 
   /// Stays right of this when there is room, clear of the labels on the value axis.
   final double left;
@@ -827,7 +1022,7 @@ class FloatAbove extends StatelessWidget {
         delegate: _FloatDelegate(
           spot: spot,
           shown: shown,
-          rises: rises,
+          lane: lane,
           left: left,
           still: Motion.reduced(context),
           moves: moves,
@@ -842,7 +1037,7 @@ class _FloatDelegate extends FlowDelegate {
   _FloatDelegate({
     required this.spot,
     required this.shown,
-    required this.rises,
+    required this.lane,
     required this.left,
     required this.still,
     required Listenable moves,
@@ -850,7 +1045,7 @@ class _FloatDelegate extends FlowDelegate {
 
   final Offset Function() spot;
   final double Function() shown;
-  final bool rises;
+  final double? lane;
   final double left;
   final bool still;
 
@@ -867,6 +1062,10 @@ class _FloatDelegate extends FlowDelegate {
     final x = math.max(inside(to.dx - box.width / 2, most), inside(left, most));
     final above = inside(to.dy - Callout._gap - box.height, room.height - box.height);
     final way = still ? 1.0 : math.min(t, 1.0);
+    final rest = switch (lane) {
+      final lane? => inside(lane - Callout._gap - box.height, above),
+      null => above,
+    };
     // Grows out of the spot it names, wherever its own edges had to go.
     final scale = lerpDouble(0.5, 1, way)!;
     final from = Offset(inside(to.dx - x, box.width), box.height);
@@ -875,7 +1074,7 @@ class _FloatDelegate extends FlowDelegate {
       opacity: (t * 1.6 - 0.2).clamp(0.0, 1.0),
       transform: Matrix4.translationValues(
         x + from.dx * (1 - scale),
-        (rises ? above * (1 - way) : above) + from.dy * (1 - scale),
+        lerpDouble(above, rest, way)! + from.dy * (1 - scale),
         0,
       )..scaleByDouble(scale, scale, 1, 1),
     );
@@ -886,8 +1085,7 @@ class _FloatDelegate extends FlowDelegate {
   bool shouldRepaint(_FloatDelegate old) => true;
 }
 
-/// The thin line that ties a callout at the top of the chart to the [spot] it names.
-/// [lane] is the callout's height, so the line ends where the callout begins.
+/// The thin line that ties a callout in its [lane] to the [spot] it names.
 void drawStem(
   Canvas canvas,
   Offset spot, {
@@ -918,6 +1116,25 @@ class ChartLegend extends StatelessWidget {
   /// 1 hides it.
   final Animation<double> hide;
 
+  static const _mark = 23.0;
+
+  /// The height it takes at [width], so nothing underneath runs into it.
+  static double height(BuildContext context, List<SeriesKey> items, double width) {
+    final style = context.text.bodySmall!, scaler = MediaQuery.textScalerOf(context);
+    var done = 0.0, line = 0.0, end = 0.0;
+    for (final item in items) {
+      final text = measureText(item.name, style, scaler, width: width - _mark);
+      final wide = _mark + text.width;
+      if (end > 0 && end + Gap.l + wide > width) {
+        done += line;
+        line = end = 0;
+      }
+      end += (end > 0 ? Gap.l : 0) + wide;
+      line = math.max(line, text.height);
+    }
+    return done + line;
+  }
+
   @override
   Widget build(BuildContext context) => FadeTransition(
     opacity: hide.drive(Animatable.fromCallback((t) => (1 - t * 1.5).clamp(0.0, 1.0))),
@@ -929,7 +1146,7 @@ class ChartLegend extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               SeriesSwatch(mark: item.mark, color: item.color),
-              const SizedBox(width: 7),
+              const SizedBox(width: _mark - SeriesSwatch.width),
               Flexible(child: Text(item.name, style: context.text.bodySmall)),
             ],
           ),
@@ -944,9 +1161,11 @@ class SeriesSwatch extends StatelessWidget {
   final SeriesMark mark;
   final Color color;
 
+  static const width = 16.0;
+
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(16, 9), painter: _SwatchPainter(mark, color));
+      CustomPaint(size: const Size(width, 9), painter: _SwatchPainter(mark, color));
 }
 
 class _SwatchPainter extends CustomPainter {
@@ -981,7 +1200,7 @@ class _SwatchPainter extends CustomPainter {
   bool shouldRepaint(_SwatchPainter old) => mark != old.mark || color != old.color;
 }
 
-/// What a chart says when there is nothing to draw yet, over a faint outline of itself.
+/// What a chart says when there is nothing to draw yet.
 class ChartMessage extends StatelessWidget {
   const ChartMessage(this.words, {super.key});
 
@@ -990,10 +1209,14 @@ class ChartMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: DecoratedBox(
-      decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.surface),
+      decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.soft),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Text(words, textAlign: TextAlign.center, style: context.text.bodySmall),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(
+          words,
+          textAlign: TextAlign.center,
+          style: context.text.bodySmall!.copyWith(color: context.pal.onSoft),
+        ),
       ),
     ),
   );

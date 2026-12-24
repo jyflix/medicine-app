@@ -30,7 +30,7 @@ class Skeleton extends StatelessWidget {
       radius: radius,
       group: group.state,
       base: pal.sunken,
-      shine: pal.isDark ? pal.line : Color.lerp(pal.sunken, pal.surface, 0.75)!,
+      shine: pal.isDark ? pal.line : Color.lerp(pal.sunken, pal.surface, 0.6)!,
     );
   }
 }
@@ -71,13 +71,20 @@ class _SkeletonGroupState extends State<SkeletonGroup> with SingleTickerProvider
     super.dispose();
   }
 
+  /// Waits a blink and then fades in, so a quick load never flashes a grey page.
+  double _presence(double seconds) =>
+      still ? 1 : Curves.easeOut.transform(((seconds - 0.12) / 0.34).clamp(0, 1));
+
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Loading',
     container: true,
     excludeSemantics: true,
     child: RepaintBoundary(
-      child: _Sweep(state: this, still: still, child: widget.child),
+      child: FadeTransition(
+        opacity: Animation.fromValueListenable(seconds, transformer: _presence),
+        child: _Sweep(state: this, still: still, child: widget.child),
+      ),
     ),
   );
 }
@@ -124,7 +131,7 @@ class _RenderBox extends RenderBox {
   static const _band = 190.0, _lean = 0.36;
 
   /// Seconds for the light to cross, and to rest before it comes again.
-  static const _cross = 1.15, _rest = 0.45;
+  static const _cross = 1.5, _rest = 0.4;
 
   _Box _look;
   Shader? _light;
@@ -174,22 +181,15 @@ class _RenderBox extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final canvas = context.canvas;
-    final seconds = _look.group.seconds.value;
-    final still = _look.group.still;
-    // Fades in, so a load that takes a moment never flashes a grey page.
-    final here = still ? 1.0 : Motion.out.transform((seconds / 0.5).clamp(0, 1));
     final radius = Radius.circular(_look.radius);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(offset & size, radius),
-      Paint()..color = _look.base.withValues(alpha: here),
-    );
+    canvas.drawRRect(RRect.fromRectAndRadius(offset & size, radius), Paint()..color = _look.base);
     final group = _look.group.context.findRenderObject();
-    if (still || group is! RenderBox) return;
-    final t = (seconds % (_cross + _rest)) / _cross;
+    if (_look.group.still || group is! RenderBox) return;
+    final t = (_look.group.seconds.value % (_cross + _rest)) / _cross;
     if (t > 1) return;
     // The light belongs to the group: every box looks at the same band from its own place.
     final at = localToGlobal(Offset.zero, ancestor: group);
-    final lead = Motion.travel.transform(t) * (group.size.width + _band * 2) - _band;
+    final lead = Curves.easeInOutSine.transform(t) * (group.size.width + _band * 2) - _band;
     final slide = lead - at.dx - at.dy * _lean;
     if (slide < -_band * 2 || slide - _band > size.width + size.height) return;
     canvas
@@ -219,38 +219,42 @@ class SkeletonList extends StatelessWidget {
   static const _widths = [(0.72, 0.46), (0.54, 0.38), (0.84, 0.5), (0.62, 0.32)];
 
   @override
-  Widget build(BuildContext context) => SkeletonGroup(
-    child: Column(
-      spacing: Gap.m,
-      children: [
-        for (var i = 0; i < count; i++)
-          Panel(
-            child: Row(
-              children: [
-                const Skeleton(width: 52, height: 52, radius: Corner.s),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 10,
-                    children: [
-                      FractionallySizedBox(
-                        widthFactor: _widths[i % _widths.length].$1,
-                        child: const Skeleton(),
-                      ),
-                      FractionallySizedBox(
-                        widthFactor: _widths[i % _widths.length].$2,
-                        child: const Skeleton(height: 12, radius: 6),
-                      ),
-                    ],
+  Widget build(BuildContext context) {
+    // As tall as the text that takes their place, so the page does not jump.
+    final line = MediaQuery.textScalerOf(context).scale(16);
+    return SkeletonGroup(
+      child: Column(
+        spacing: Gap.m,
+        children: [
+          for (var i = 0; i < count; i++)
+            Panel(
+              child: Row(
+                children: [
+                  const Skeleton(width: 52, height: 52, radius: Corner.s),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: line * 0.6,
+                      children: [
+                        FractionallySizedBox(
+                          widthFactor: _widths[i % _widths.length].$1,
+                          child: Skeleton(height: line, radius: line / 2),
+                        ),
+                        FractionallySizedBox(
+                          widthFactor: _widths[i % _widths.length].$2,
+                          child: Skeleton(height: line * 0.75, radius: line / 2),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                const Skeleton(width: 56, height: 28, radius: 14),
-              ],
+                  const SizedBox(width: 14),
+                  const Skeleton(width: 56, height: 28, radius: 14),
+                ],
+              ),
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

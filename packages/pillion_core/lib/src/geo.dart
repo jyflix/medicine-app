@@ -24,7 +24,8 @@ final class GeoPoint {
     final a =
         math.pow(math.sin(dLat / 2), 2) +
         math.cos(_rad(lat)) * math.cos(_rad(other.lat)) * math.pow(math.sin(dLng / 2), 2);
-    return earthKm * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    // Rounding can push `a` just past 1 for places on opposite sides of the globe.
+    return earthKm * 2 * math.atan2(math.sqrt(a), math.sqrt(math.max(0, 1 - a)));
   }
 
   /// Compass direction to [other] in degrees, 0 = north, 90 = east.

@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:pillion_core/pillion_core.dart';
+import 'package:test/test.dart';
 
 /// A small shop with one person in each role, on a clock the test controls.
 final class World {
@@ -149,4 +152,620 @@ final class _As implements Rpc {
   @override
   Future<Object?> call(String method, [Json args = const {}]) async =>
       world.engine.run(userId, method, args);
+}
+
+/// Shortcuts for tests about orders.
+extension OrderSteps on World {
+  /// All data, counters and passwords as text. The same text means nothing changed at all.
+  String get everything => jsonEncode([db.toJson(), engine.vault]);
+
+  /// Makes [call], which must be refused with [code], and checks that it left no trace: the
+  /// data is the same to the last byte and no device was told anything.
+  Future<AppFault> refuses(String code, Future<Object?> Function() call) async {
+    final before = everything;
+    var news = 0;
+    final listening = engine.changes.listen((_) => news++);
+    try {
+      await call();
+    } on AppFault catch (fault) {
+      expect(fault.code, code, reason: fault.message);
+      expect(everything, before, reason: 'A refused request must change nothing');
+      expect(news, 0, reason: 'A refused request must not be announced');
+      expect(fault.message, matches(RegExp(r'^[^—]+[.?!]$')), reason: 'Not a full sentence');
+      return fault;
+    } finally {
+      unawaited(listening.cancel());
+    }
+    fail('Expected a refusal with "$code"');
+  }
+
+  /// Uploads a prescription for [by] and has the pharmacist look at it.
+  Future<String> prescription({String by = 'cust', bool? approve = true}) async {
+    final rx = await as(by).addPrescription(patientName: 'Asha', photos: ['photo-1']);
+    if (approve != null) {
+      await as('shop1').reviewPrescription(rx.id, approve: approve, note: 'Checked');
+    }
+    return rx.id;
+  }
+
+  /// Places an order for two strips of para, or [of], and takes it as far as [status].
+  /// [rider] takes the job as soon as it is offered; null leaves it on offer.
+  Future<Order> orderAt(
+    OrderStatus status, {
+    OrderDraft? of,
+    String by = 'cust',
+    String? rider = 'ride1',
+  }) async {
+    final placed = await as(by).placeOrder(of ?? draft({'para': 2}));
+    await advance(placed.id, status, rider: rider);
+    return order(placed.id);
+  }
+
+  /// Takes an order from wherever it is to [status], each step by whoever would do it.
+  Future<void> advance(String id, OrderStatus status, {String? rider = 'ride1'}) async {
+    final shop = as('shop1');
+    while (order(id).status != status) {
+      final o = order(id);
+      switch (o.status) {
+        case OrderStatus.placed:
+          await shop.acceptOrder(id);
+          if (rider != null) await as(rider).takeJob(id);
+        case OrderStatus.accepted when status == OrderStatus.cancelled:
+          await shop.cancelOrder(id, 'We ran out');
+        case OrderStatus.accepted:
+          for (final line in o.lines) {
+            await shop.setLinePacked(id, line.productId, true);
+          }
+          await shop.packOrder(id);
+        case OrderStatus.packed:
+          await as(o.rider!.id).pickUp(id, o.pickupCode!);
+        case OrderStatus.pickedUp:
+          await as(o.rider!.id).arrive(id);
+        case OrderStatus.arrived when status == OrderStatus.returned:
+          await as(o.rider!.id).failDelivery(id, 'Nobody was home');
+        case OrderStatus.arrived:
+          await as(o.rider!.id).deliver(id, o.deliveryCode!);
+        case OrderStatus.delivered || OrderStatus.cancelled || OrderStatus.returned:
+          throw StateError('${o.status} can never become $status');
+      }
+    }
+  }
+
+  /// Every movement of one of a user's balances, oldest first.
+  List<LedgerEntry> entries(String userId, LedgerKind kind) => [
+    for (final e in db.all(Col.ledger))
+      if (e.userId == userId && e.kind == kind) e,
+  ];
+
+  /// What a user was told, oldest first.
+  List<Notice> notices(String userId) => [
+    for (final n in db.all(Col.notices))
+      if (n.userId == userId) n,
+  ];
+
+  /// Gives points or wallet money without going through a command.
+  void give(String userId, LedgerKind kind, int amount) => db.put(
+    Col.ledger,
+    LedgerEntry(
+      id: 'gift-$userId-${kind.name}-${db.all(Col.ledger).length}',
+      userId: userId,
+      kind: kind,
+      amount: amount,
+      title: 'Gift',
+      at: time,
+    ),
+  );
+
+  void addCoupon(
+    String code,
+    CouponKind kind, {
+    int value = 0,
+    Money? maxOff,
+    Money minOrder = Money.zero,
+    int perUser = 1,
+    bool firstOrderOnly = false,
+    bool active = true,
+    DateTime? startsAt,
+    DateTime? endsAt,
+  }) => db.put(
+    Col.coupons,
+    Coupon(
+      id: 'coupon-$code',
+      code: code,
+      title: code,
+      kind: kind,
+      value: value,
+      maxOff: maxOff,
+      minOrder: minOrder,
+      perUser: perUser,
+      firstOrderOnly: firstOrderOnly,
+      active: active,
+      startsAt: startsAt ?? time.subtract(const Duration(days: 1)),
+      endsAt: endsAt ?? time.add(const Duration(days: 30)),
+    ),
+  );
+
+  Coupon coupon(String code) => db.get(Col.coupons, 'coupon-$code');
+
+  /// Changes the shop's settings directly.
+  void setShop(ShopSettings Function(ShopSettings shop) change) =>
+      db.put(Col.settings, change(db.shop));
+}
+
+/// Many people using the shop at once: mostly doing the sensible next thing, and now and
+/// then the wrong thing at the wrong moment. The same seed always tells the same story.
+final class Crowd {
+  Crowd(this.world, int seed) : random = Random(seed) {
+    world
+      ..addUser('cust3', Role.customer, '9000000011')
+      ..addUser('ride3', Role.rider, '9000000012')
+      ..addUser('shop2', Role.shopkeeper, '9000000013', status: UserStatus.pending)
+      ..addProduct('soap', price: 60, mrp: 70, stock: 40)
+      ..addProduct('syrup', price: 310.5, mrp: 350, stock: 30)
+      ..addProduct('old', price: 90, mrp: 99, stock: 12, expiry: world.time)
+      ..addCoupon('P20', CouponKind.percent, value: 20, maxOff: Money.of(150), perUser: 0)
+      ..addCoupon('F50', CouponKind.flat, value: 5000, minOrder: Money.of(100), perUser: 2)
+      ..addCoupon('SHIP', CouponKind.freeDelivery, perUser: 0)
+      ..addCoupon('HELLO', CouponKind.flat, value: 3000, firstOrderOnly: true);
+    for (final id in ['other', 'cust3']) {
+      final home = world.db.get(Col.addresses, 'home');
+      world.db.put(Col.addresses, home.copyWith(id: 'home-$id', userId: id, recipient: id));
+    }
+    _everything = [
+      for (var i = 0; i < 40; i++) _moveAnOrder,
+      for (var i = 0; i < 3; i++) ...[_shop, _order, _talk],
+      ..._customer,
+      ..._staff,
+      ..._rider,
+      ..._office,
+    ];
+  }
+
+  final World world;
+  final Random random;
+
+  /// How often each command went through.
+  final Map<String, int> done = {};
+
+  /// Units that came to or left the shelf other than by an order, and units that were
+  /// taken off orders because they were missing.
+  final Map<String, int> shelf = {}, missing = {};
+
+  int _codes = 1;
+  late final List<Future<void> Function()> _everything;
+  late final _staff = _staffActions(), _customer = _customerActions();
+  late final _rider = _riderActions(), _office = _officeActions();
+
+  Db get _db => world.db;
+  bool chance(int percent) => random.nextInt(100) < percent;
+  T pick<T>(Iterable<T> from) {
+    // Copied first, because a test with chance in it gives another answer each time.
+    final all = [...from];
+    return all[random.nextInt(all.length)];
+  }
+
+  T? pickOrNull<T>(Iterable<T> from) {
+    final all = [...from];
+    return all.isEmpty ? null : pick(all);
+  }
+
+  Rpc _as(String id) => _Tallied(world.as(id), done);
+  Rpc _any(Role role) => _as(
+    pickOrNull(_db.all(Col.users).where((u) => u.role == role && (u.isActive || chance(5))))?.id ??
+        'nobody',
+  );
+  Rpc get _counter => _any(chance(80) ? Role.shopkeeper : Role.admin);
+
+  /// One person does one thing, a moment later. Being refused is part of life.
+  Future<void> step() async {
+    world.time = world.time.add(Duration(seconds: random.nextInt(150)));
+    if (world.time.hour >= 22 && chance(20)) {
+      final t = world.time;
+      world.time = DateTime(t.year, t.month, t.day + 1, 8, random.nextInt(60));
+    }
+    try {
+      await pick(_everything)();
+    } on AppFault {
+      // Refused, as it should be.
+    }
+  }
+
+  Order? _someOrder([bool Function(Order o)? test]) =>
+      pickOrNull(_db.all(Col.orders).where(test ?? (_) => true));
+
+  /// The next thing that would normally happen to one of the open orders.
+  Future<void> _moveAnOrder() async {
+    final o = _someOrder((o) => o.status.isOpen);
+    if (o == null) return _order();
+    final rider = _as(o.rider?.id ?? 'nobody');
+    switch (o.status) {
+      case OrderStatus.placed:
+        final rx = _db.find(Col.prescriptions, o.prescriptionId);
+        await (rx != null && rx.status == RxStatus.pending
+            ? _any(Role.shopkeeper).reviewPrescription(rx.id, approve: chance(85), note: 'Seen')
+            : chance(90)
+            ? _counter.acceptOrder(o.id)
+            : _drop(o));
+      case OrderStatus.accepted when o.allPacked:
+        await _counter.packOrder(o.id);
+      case OrderStatus.accepted when chance(12):
+        await _drop(o);
+      case OrderStatus.accepted:
+        final line = pick(o.lines.where((l) => !l.packed));
+        await _counter.setLinePacked(o.id, line.productId, true);
+      case OrderStatus.packed when o.rider == null:
+        await (chance(80)
+            ? _any(Role.rider).takeJob(o.id)
+            : _counter.assignRider(o.id, pick(['ride1', 'ride2', 'ride3'])));
+      case OrderStatus.packed:
+        await rider.pickUp(o.id, chance(90) ? o.pickupCode! : '0000');
+      case OrderStatus.pickedUp:
+        await (chance(8) ? _giveUp(o, rider) : rider.arrive(o.id));
+      case OrderStatus.arrived:
+        await (chance(8)
+            ? _giveUp(o, rider)
+            : rider.deliver(
+                o.id,
+                chance(90) ? o.deliveryCode! : '0000',
+                paidBy: pick([null, PayMethod.cash, PayMethod.upi]),
+              ));
+      case OrderStatus.delivered || OrderStatus.cancelled || OrderStatus.returned:
+        break;
+    }
+  }
+
+  Future<void> _giveUp(Order o, Rpc rider) =>
+      (chance(70) ? rider : _counter).failDelivery(o.id, 'Nobody was home');
+
+  Future<void> _drop(Order o) async {
+    final line = pick(o.lines);
+    await _counter.dropLine(o.id, line.productId);
+    missing.update(line.productId, (n) => n + line.qty, ifAbsent: () => line.qty);
+  }
+
+  Future<void> _order() async {
+    final home = pickOrNull(_db.all(Col.addresses));
+    if (home == null) return _moveIn();
+    // Almost always from their own door.
+    final me = chance(97) ? home.userId : pick(_db.all(Col.users)).id;
+    final rx = _db.all(Col.prescriptions).where((p) => p.userId == me || chance(5));
+    final slots = slotsFrom(_db.shop, world.time);
+    await _as(me).placeOrder(
+      world.draft(
+        {
+          for (var n = 1 + random.nextInt(3); n > 0; n--)
+            pick(_db.all(Col.products)).id: 1 + random.nextInt(chance(10) ? 14 : 5),
+        },
+        pay: pick(PayMethod.values),
+        coupon: chance(45) ? pick(_db.all(Col.coupons)).code : null,
+        points: chance(40) ? random.nextInt(60) : 0,
+        useWallet: chance(40),
+        tip: chance(30) ? Money.of(pick([10, 20, 35.5])) : Money.zero,
+        rx: pickOrNull(rx)?.id,
+        slot: chance(35) ? pick(slots) : null,
+        address: home.id,
+      ),
+    );
+  }
+
+  /// Somebody new writes down where they live.
+  Future<void> _moveIn() => _any(Role.customer).saveAddress(
+    Address(
+      id: '',
+      userId: '',
+      label: 'Home',
+      recipient: 'Asha',
+      phone: '9000000099',
+      line1: '${random.nextInt(99)} New Road',
+      line2: 'Indiranagar',
+      city: 'Bengaluru',
+      pincode: '560038',
+      at: GeoPoint(12.95 + random.nextDouble() / 20, 77.62 + random.nextDouble() / 20),
+      isDefault: chance(30),
+    ),
+  );
+
+  Future<void> _shop() async {
+    final p = pick(_db.all(Col.products));
+    final before = _onShelf(p.id);
+    switch (random.nextInt(5)) {
+      case 0 when p.batches.isNotEmpty:
+        final b = pick(p.batches);
+        await _counter.adjustStock(p.id, b.batchNo, max(0, b.qty - random.nextInt(4)), 'Counted');
+      case 1:
+        await _counter.setProductActive(p.id, chance(85));
+      case 2:
+        await _counter.saveProduct(
+          p.copyWith(price: Money.min(p.price + Money.of(random.nextInt(7) - 3), p.mrp)),
+        );
+      default:
+        await _counter.addStock(
+          p.id,
+          StockBatch(
+            batchNo: 'N${random.nextInt(6)}',
+            expiry: DateTime(2027, 1 + random.nextInt(12)),
+            qty: 1 + random.nextInt(20),
+          ),
+        );
+    }
+    final change = _onShelf(p.id) - before;
+    shelf.update(p.id, (n) => n + change, ifAbsent: () => change);
+  }
+
+  int _onShelf(String id) => world.product(id).batches.fold(0, (t, b) => t + b.qty);
+
+  Future<void> _talk() async {
+    if (chance(30)) {
+      final o = _someOrder();
+      if (o == null) return;
+      final who = pick([o.customer.id, o.rider?.id ?? '', pick(_db.all(Col.users)).id]);
+      await _as(who).orderChat(o.id);
+      return;
+    }
+    final t = pickOrNull(_db.all(Col.threads));
+    if (t == null || chance(10)) {
+      await _any(pick(const [Role.customer, Role.rider, Role.shopkeeper])).openTicket(
+        subject: 'A question',
+        text: 'Hello',
+        orderId: chance(40) ? _someOrder()?.id : null,
+      );
+      return;
+    }
+    final who = _as(chance(70) ? pick([...t.members, 'help']) : pick(_db.all(Col.users)).id);
+    await (chance(60) ? who.sendMessage(t.id, text: 'Hi') : who.readThread(t.id));
+  }
+
+  List<Future<void> Function()> _customerActions() {
+    Rpc me() => _any(Role.customer);
+    // Usually the owner, now and then a stranger.
+    Rpc owner(String? id) => id == null || chance(8) ? me() : _as(id);
+    Address? address() => pickOrNull(_db.all(Col.addresses));
+    Reminder? reminder() => pickOrNull(_db.all(Col.reminders));
+    return [
+      () async {
+        final o = _someOrder((o) => o.status.isOpen);
+        await owner(o?.customer.id).cancelOrder(o?.id ?? '', 'Changed my mind');
+      },
+      () async {
+        final o = _someOrder((o) => o.status == OrderStatus.delivered && !o.isCounter);
+        await owner(o?.customer.id).rateOrder(
+          o?.id ?? '',
+          shopStars: 1 + random.nextInt(5),
+          riderStars: 1 + random.nextInt(5),
+        );
+      },
+      () async {
+        final o = _someOrder((o) => o.status == OrderStatus.delivered && !o.isCounter);
+        await owner(o?.customer.id).reviewProduct(
+          pickOrNull(o?.lines ?? const <OrderLine>[])?.productId ?? 'para',
+          stars: 1 + random.nextInt(5),
+          text: 'Fine',
+        );
+      },
+      () => me().addTestMoney(Money.of(1 + random.nextInt(900))),
+      () => me().addPrescription(patientName: 'Asha', photos: ['photo-1']),
+      () async {
+        final rx = pickOrNull(_db.all(Col.prescriptions));
+        if (chance(30)) await owner(rx?.userId).deletePrescription(rx?.id ?? '');
+      },
+      _moveIn,
+      () async {
+        final a = address();
+        if (a == null) return;
+        await owner(a.userId).saveAddress(a.copyWith(line1: 'Flat ${random.nextInt(99)}'));
+      },
+      () async {
+        final a = address();
+        if (a != null && chance(40)) await owner(a.userId).deleteAddress(a.id);
+      },
+      () => me().toggleFavourite(pick(_db.all(Col.products)).id),
+      () => me().savePatient(Patient(id: '', name: 'P${random.nextInt(9)}', relation: 'Child')),
+      () async {
+        final u = pick(_db.all(Col.users).where((u) => u.role == Role.customer));
+        await _as(u.id).deletePatient(pickOrNull(u.patients)?.id ?? '');
+      },
+      () => me().changePassword(
+        current: pick(['secret1', 'secret1x', 'a few words']),
+        next: pick(['secret1x', 'a few words']),
+      ),
+      () => me().saveReminder(
+        Reminder(
+          id: '',
+          userId: '',
+          medicine: 'para',
+          productId: 'para',
+          times: const [540, 1260],
+          startsOn: world.time,
+          stockLeft: 20,
+          createdAt: world.time,
+        ),
+      ),
+      () async {
+        final r = reminder();
+        final due = r == null ? <DateTime>[] : r.dosesOn(world.time);
+        await owner(r?.userId).logDose(
+          r?.id ?? '',
+          pickOrNull(due) ?? world.time,
+          pick([DoseState.taken, DoseState.skipped, null]),
+        );
+      },
+      () async {
+        final r = reminder();
+        if (chance(30)) await owner(r?.userId).deleteReminder(r?.id ?? '');
+      },
+      () => me().saveRefill(
+        RefillPlan(
+          id: '',
+          userId: '',
+          title: 'Monthly',
+          items: const [CartItem(productId: 'para', qty: 2)],
+          nextOn: world.time.add(const Duration(days: 2)),
+          createdAt: world.time,
+        ),
+      ),
+      () async {
+        final r = pickOrNull(_db.all(Col.refills));
+        if (chance(30)) await owner(r?.userId).deleteRefill(r?.id ?? '');
+      },
+      () => _as(pick(_db.all(Col.users)).id).readNotices(),
+      () => _as(pick(_db.all(Col.users)).id).clearNotices(),
+      () => _as(pick(_db.all(Col.users)).id).updateProfile(name: 'New Name${random.nextInt(9)}'),
+      () async => world.engine.tick(),
+    ];
+  }
+
+  List<Future<void> Function()> _staffActions() => [
+    () => _counter.counterSale(
+      items: [CartItem(productId: pick(_db.all(Col.products)).id, qty: 1 + random.nextInt(4))],
+      method: pick(PayMethod.values),
+      rxChecked: chance(60),
+    ),
+    () async => _counter.cancelOrder(_someOrder((o) => o.status.isOpen)?.id ?? '', 'We ran out'),
+    () async => _counter.markPaid(
+      _someOrder((o) => o.status.isOpen)?.id ?? '',
+      pick([PayMethod.cash, PayMethod.upi]),
+    ),
+    () async => _counter.setShopNote(_someOrder()?.id ?? '', 'Fragile'),
+    () async => _counter.assignRider(
+      _someOrder((o) => o.status.isOpen)?.id ?? '',
+      pick(['ride1', 'ride2', 'ride3']),
+    ),
+    () => _counter.setShopOpen(chance(90)),
+    () async {
+      final rider = pick(['ride1', 'ride2', 'ride3']);
+      final owed = balanceOf(_db, rider, LedgerKind.cash);
+      await _counter.settleCash(rider, Money(chance(80) ? owed : owed + 1));
+    },
+    () async {
+      final rider = pick(['ride1', 'ride2', 'ride3']);
+      final earned = balanceOf(_db, rider, LedgerKind.earning);
+      await _counter.payRider(rider, Money(chance(80) ? earned ~/ 2 : earned + 1));
+    },
+  ];
+
+  List<Future<void> Function()> _riderActions() {
+    Rpc rider() => _any(Role.rider);
+    String job() =>
+        _someOrder((o) => o.isOpenJob || (o.rider != null && o.status.isOpen))?.id ?? '';
+    return [
+      () => rider().takeJob(job()),
+      () => rider().takeJob(job()),
+      () => rider().passJob(job()),
+      () => rider().passJob(job()),
+      () => rider().setOnline(chance(85)),
+      () => rider().updateVehicle(pick(VehicleType.values), plate: 'KA0${random.nextInt(9)}'),
+      () => rider().moveRider(
+        world.db.shop.at.lerp(const GeoPoint(12.98, 77.645), random.nextDouble()),
+        heading: random.nextInt(360).toDouble(),
+      ),
+      () => rider().arrive(job()),
+      () => rider().failDelivery(job(), 'Flat tyre'),
+      () => rider().deliver(job(), '1234'),
+    ];
+  }
+
+  List<Future<void> Function()> _officeActions() {
+    Rpc boss() => _any(Role.admin);
+    Rpc helper() => _any(chance(50) ? Role.support : Role.admin);
+    return [
+      () => boss().setUserStatus(
+        pick(_db.all(Col.users).where((u) => u.role != Role.admin)).id,
+        chance(75) ? UserStatus.active : UserStatus.blocked,
+      ),
+      () => boss().resetPassword(pick(_db.all(Col.users)).id, 'secret1x'),
+      () async {
+        if (chance(60)) return;
+        await boss().createStaff(
+          name: 'New Person',
+          phone: '98${10000000 + random.nextInt(89999999)}',
+          role: pick([Role.shopkeeper, Role.rider, Role.support]),
+          password: 'secret1x',
+        );
+      },
+      () async {
+        if (chance(60)) return;
+        world.engine.signUp(
+          SignUp(
+            name: 'Fresh Face',
+            phone: '97${10000000 + random.nextInt(89999999)}',
+            password: 'secret1x',
+            role: pick([Role.customer, Role.shopkeeper, Role.rider]),
+          ),
+        );
+        done.update('signUp', (n) => n + 1, ifAbsent: () => 1);
+      },
+      () async {
+        final new_ = _db.all(Col.users).where((u) => u.phone.startsWith('97'));
+        if (chance(30)) await _as(pickOrNull(new_)?.id ?? 'nobody').deleteAccount('secret1x');
+      },
+      () => boss().saveSettings(
+        _db.shop.copyWith(
+          expressFee: Money.of(random.nextInt(30)),
+          handlingFee: Money.of(random.nextInt(8)),
+          pointsPer100: random.nextInt(5),
+        ),
+      ),
+      () => boss().saveCoupon(
+        Coupon(
+          id: '',
+          code: 'TMP${_codes++}',
+          title: 'For now',
+          kind: CouponKind.percent,
+          value: 5 + random.nextInt(20),
+          perUser: 0,
+          active: chance(80),
+          startsAt: world.time,
+          endsAt: world.time.add(const Duration(days: 2)),
+        ),
+      ),
+      () async {
+        final c = pickOrNull(_db.all(Col.coupons).where((c) => c.code.startsWith('TMP')));
+        if (chance(40)) await boss().deleteCoupon(c?.id ?? '');
+      },
+      () => boss().savePromo(Promo(id: '', title: 'Sale', body: 'This week', active: chance(70))),
+      () async => boss().deletePromo(pickOrNull(_db.all(Col.promos))?.id ?? ''),
+      () async => boss().setReviewHidden(pickOrNull(_db.all(Col.reviews))?.id ?? '', chance(50)),
+      () => boss().broadcast(title: 'Hello', body: 'News', roles: {pick(Role.values)}),
+      () => helper().creditWallet(
+        pick(_db.all(Col.users).where((u) => u.role == Role.customer)).id,
+        Money.of(1 + random.nextInt(60)),
+        'Sorry',
+      ),
+      () async {
+        final o = _someOrder((o) => o.status == OrderStatus.delivered || chance(10));
+        final most = o == null ? Money.zero : o.bill.total - o.refunded;
+        await helper().refundOrder(
+          o?.id ?? '',
+          Money(chance(50) ? most.minor : random.nextInt(9000)),
+          'Broken strip',
+        );
+      },
+      () async {
+        final t = pickOrNull(_db.all(Col.threads).where((t) => t.kind == ThreadKind.support));
+        await helper().updateTicket(
+          t?.id ?? '',
+          status: pick(TicketStatus.values),
+          assignToMe: chance(50),
+        );
+      },
+      () => _counter.saveCategory(Category(id: '', name: 'Group ${random.nextInt(9)}')),
+      () async {
+        final c = pickOrNull(_db.all(Col.categories).where((c) => c.id != 'cat'));
+        await _counter.deleteCategory(c?.id ?? '');
+      },
+    ];
+  }
+}
+
+final class _Tallied implements Rpc {
+  _Tallied(this.inner, this.done);
+  final Rpc inner;
+  final Map<String, int> done;
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    final answer = await inner.call(method, args);
+    done.update(method, (n) => n + 1, ifAbsent: () => 1);
+    return answer;
+  }
 }

@@ -23,16 +23,16 @@ final class RemoteTiming {
     this.breather = const Duration(milliseconds: 500),
     this.politeWait = const Duration(seconds: 5),
     this.dial = const Duration(seconds: 10),
-    this.snapshot = const Duration(seconds: 30),
+    this.entry = const Duration(seconds: 60),
     this.start = const Duration(seconds: 5),
-    this.heartbeat = const Duration(seconds: 20),
+    this.quiet = const Duration(seconds: 45),
     this.steady = const Duration(seconds: 10),
     this.catchUp = const Duration(seconds: 2),
     this.silence = const Duration(seconds: 8),
     this.firstRetry = const Duration(seconds: 1),
     this.lastRetry = const Duration(seconds: 30),
     this.sleepAfter = const Duration(seconds: 30),
-    this.saveAfter = const Duration(seconds: 30),
+    this.saveAfter = const Duration(minutes: 1),
   });
 
   /// For an answer, with the second try included.
@@ -50,15 +50,17 @@ final class RemoteTiming {
   /// The longest the app waits by itself when the server asks it to slow down.
   final Duration politeWait;
 
-  /// For the live link to connect, and then for its first message.
+  /// For a connection to come about.
   final Duration dial;
-  final Duration snapshot;
 
-  /// For the data at start-up, when no saved copy can stand in for it.
+  /// For everything a person may see to arrive when they sign in.
+  final Duration entry;
+
+  /// For the same at start-up, when no saved copy can stand in for it.
   final Duration start;
 
-  /// Between checks that the live link still works. Two of these notice a dead one.
-  final Duration heartbeat;
+  /// The server pings every 20 seconds. After this long without a sound the live link is dead.
+  final Duration quiet;
 
   /// A live link that lasted this long was a good one.
   final Duration steady;
@@ -73,7 +75,7 @@ final class RemoteTiming {
   final Duration firstRetry;
   final Duration lastRetry;
 
-  /// Time in the background before the live link is closed.
+  /// Time in the background, without a command, before the live link is closed.
   final Duration sleepAfter;
 
   /// Between a change and writing it to the phone.
@@ -84,8 +86,9 @@ final class RemoteTiming {
 /// other side to agree.
 typedef LiveLink = ({WebSocketChannel channel, void Function() drop});
 
-/// Opens the live link. Tests pass their own.
-typedef LiveConnector = LiveLink Function(Uri address);
+/// Opens the live link, and calls [onSound] whenever anything at all comes in. Tests pass
+/// their own.
+typedef LiveConnector = LiveLink Function(Uri address, void Function() onSound);
 
 /// Server mode: the pharmacy's own server holds the data and many phones share it.
 ///
@@ -105,7 +108,7 @@ final class RemoteBackend implements Backend {
   }) : _base = address.replace(path: address.path.replaceFirst(RegExp(r'/+$'), '')),
        _timing = timing,
        _client = client ?? IOClient(HttpClient()..connectionTimeout = timing.dial),
-       _dial = connect ?? ((address) => _openLive(address, timing.heartbeat)),
+       _dial = connect ?? _openLive,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure();
 
@@ -140,11 +143,14 @@ final class RemoteBackend implements Backend {
 
   bool _active = true;
   bool _asleep = false;
-  late DateTime _leftAt;
+  late DateTime _awakeAt;
   Timer? _sleep;
 
   Timer? _saveSoon;
   Future<void> _disk = Future.value();
+
+  final _lanes = List.filled(4, Future<void>.value());
+  int _nextLane = 0;
 
   /// Everything that is waiting, so that closing can end it all.
   final _waits = <Completer<void>, Timer>{};
@@ -188,7 +194,7 @@ final class RemoteBackend implements Backend {
       rows = copy.length < _large ? _readCopy(input) : await compute(_readCopy, input);
     } on Object catch (e) {
       // The next snapshot takes its place. Until then there is nothing to show.
-      debugPrint('The saved copy could not be used: $e');
+      debugPrint('The saved copy could not be used: ${_gist(e)}');
     }
     if (_closed) return;
     final stay = _stay = _Stay(session);
@@ -233,7 +239,7 @@ final class RemoteBackend implements Backend {
     final stay = _stay = _Stay(session);
     _downSince = null;
     _connect();
-    await _wait(_timing.snapshot, stay.settled);
+    await _wait(_timing.entry, stay.settled);
     if (identical(stay, _stay) && _session.value != null) {
       // The copy goes first: a token without one would not count.
       unawaited(_save());
@@ -301,6 +307,7 @@ final class RemoteBackend implements Backend {
   }
 
   /// The account was blocked. The person stays, to see that and why, and the shop's data goes.
+  /// The next look at the server comes when they do something or return to the app.
   void _shut(_Stay stay) {
     final me = db.find(Col.users, stay.session.userId);
     final shop = db.find(Col.settings, 'shop');
@@ -322,9 +329,7 @@ final class RemoteBackend implements Backend {
       unawaited(_onDisk(_photos.wipe));
       _changes.add(Col.values.toSet());
     }
-    // The server did answer. Look again now and then: a block can be lifted.
-    _link.value = Link.online;
-    _retry = Timer(_timing.lastRetry, _connect);
+    _link.value = Link.online; // The server did answer.
   }
 
   @override
@@ -333,22 +338,31 @@ final class RemoteBackend implements Backend {
     _active = active;
     _sleep?.cancel();
     if (!active) {
-      _leftAt = _clock();
       unawaited(_save());
-      _sleep = Timer(_timing.sleepAfter, () {
-        _asleep = true;
-        _hangUp();
-      });
-      return;
+      return _stayAwake();
     }
     // Timers can stand still in the background, so the clock has the last word.
-    final slept = _asleep || _clock().difference(_leftAt) >= _timing.sleepAfter;
+    final slept = _asleep || _clock().difference(_awakeAt) >= _timing.sleepAfter;
     _asleep = false;
     _downSince = null;
     if (_stay == null || (_line != null && !slept)) return;
     _hangUp();
     _link.value = Link.connecting;
     _connect();
+  }
+
+  /// Lets the live link go on for a while in the background. Commands call this too: a rider's
+  /// phone sends its position while they follow directions in another app, and they have to
+  /// hear about it when that order is cancelled.
+  void _stayAwake() {
+    _asleep = false;
+    _awakeAt = _clock();
+    _sleep?.cancel();
+    _sleep = Timer(_timing.sleepAfter, () {
+      _asleep = true;
+      _hangUp();
+      unawaited(_save());
+    });
   }
 
   @override
@@ -362,8 +376,9 @@ final class RemoteBackend implements Backend {
       limit.cancel();
       _finish(waiting);
     });
-    await _save();
-    _stay = null;
+    final saved = _save();
+    _stay = null; // From here on nobody can start anything new.
+    await saved;
     await _changes.close();
     _session.dispose();
     _link.dispose();
@@ -382,7 +397,7 @@ final class RemoteBackend implements Backend {
     final scheme = _base.isScheme('https') ? 'wss' : 'ws';
     final address = _at('/v1/live').replace(scheme: scheme, port: _base.port);
     _line = _Line(
-      _dial(address),
+      (onSound) => _dial(address, onSound),
       stay.session.token,
       _timing,
       onFrame: (frame) => _onFrame(stay, frame),
@@ -516,6 +531,8 @@ final class RemoteBackend implements Backend {
     List<int>? body,
     Duration? limit,
   }) async {
+    if (!identical(stay, _stay)) throw const AppFault.signedOut();
+    if (!_active) _stayAwake();
     _connect(); // Someone wants something, so the next try need not wait its turn.
     final _Answer answer;
     try {
@@ -557,28 +574,30 @@ final class RemoteBackend implements Backend {
   }) async {
     final stop = Completer<void>();
     unawaited(_wait(limit ?? _timing.reply, stop));
-    // The client only gives up on a request once it is connected, so it is not left to that.
-    final tooLate = stop.future.then<_Answer>((_) => throw _noAnswer)..ignore();
     var canRetry = retry, canPause = true;
     try {
       while (true) {
-        final request = http.AbortableRequest(verb, _at(path), abortTrigger: stop.future)
-          ..followRedirects = false
-          ..headers.addAll(headers);
-        if (body != null) request.bodyBytes = body;
         try {
-          final answer = await Future.any([_answerTo(_client, request), tooLate]);
+          final answer = await _request(
+            _client,
+            verb,
+            _at(path),
+            stop.future,
+            headers: headers,
+            body: body,
+          );
           final pause = canPause ? answer.askedPause : null;
           if (pause == null || pause > _timing.politeWait) return answer;
           canPause = false;
           await _wait(pause);
-        } on TlsException {
-          throw const AppFault(
-            'not-secure',
-            'The secure connection to the shop could not be checked. Try another network.',
-          );
-        } on Exception {
+        } on Exception catch (e) {
           if (stop.isCompleted) throw _noAnswer;
+          if (_isBadCertificate(e)) {
+            throw const AppFault(
+              'not-secure',
+              'The secure connection to the shop could not be checked. Try another network.',
+            );
+          }
           if (!canRetry) throw const AppFault.offline();
           canRetry = false;
           await _wait(_timing.breather);
@@ -589,13 +608,33 @@ final class RemoteBackend implements Backend {
     }
   }
 
+  /// One request with its whole answer, but never past [stop]. The client by itself only gives
+  /// up on a request once it is connected.
+  static Future<_Answer> _request(
+    http.Client client,
+    String verb,
+    Uri address,
+    Future<void> stop, {
+    Map<String, String> headers = const {},
+    List<int>? body,
+  }) {
+    final request = http.AbortableRequest(verb, address, abortTrigger: stop)
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    if (body != null) request.bodyBytes = body;
+    return Future.any([
+      client.send(request).then(http.Response.fromStream).then(_Answer.new),
+      stop.then((_) => throw _noAnswer),
+    ]);
+  }
+
   static const _noAnswer = AppFault(
     'no-answer',
     'The shop is taking too long to answer. Check your connection and try again.',
   );
 
-  static Future<_Answer> _answerTo(http.Client client, http.BaseRequest request) async =>
-      _Answer(await http.Response.fromStream(await client.send(request)));
+  static bool _isBadCertificate(Exception e) =>
+      e is TlsException && '$e'.contains('CERTIFICATE_VERIFY_FAILED');
 
   // ── Photos ────────────────────────────────────────────────────────────────
 
@@ -639,7 +678,7 @@ final class RemoteBackend implements Backend {
         _photos.keepNear(id, saved);
         return saved;
       }
-      final answer = await _ask(stay, 'GET', '/v1/photos/$id', limit: _timing.photo);
+      final answer = await _inLane(() => _ask(stay, 'GET', '/v1/photos/$id', limit: _timing.photo));
       if (answer.status != 200 || _photoType(answer.body) == null) return null;
       _keepPhoto(stay, id, answer.body);
       return answer.body;
@@ -648,6 +687,15 @@ final class RemoteBackend implements Backend {
     } finally {
       unawaited(stay.fetching.remove(id));
     }
+  }
+
+  /// A page full of photos would open as many connections at once, and commands would have to
+  /// share the line with all of them. So only a few are on their way at a time.
+  Future<T> _inLane<T>(Future<T> Function() work) {
+    final lane = _nextLane = (_nextLane + 1) % _lanes.length;
+    final done = _lanes[lane].then((_) => work());
+    _lanes[lane] = done.then<void>((_) {}, onError: (_) {});
+    return done;
   }
 
   void _keepPhoto(_Stay stay, String id, Uint8List bytes) {
@@ -795,9 +843,7 @@ final class RemoteBackend implements Backend {
     final timer = Timer(limit, stop.complete);
     try {
       final hello = address.replace(path: '${address.path}/v1/hello');
-      final request = http.AbortableRequest('GET', hello, abortTrigger: stop.future)
-        ..followRedirects = false;
-      final answer = await _answerTo(client, request);
+      final answer = await _request(client, 'GET', hello, stop.future);
       if (answer.isUnavailable) throw answer.fault;
       switch (answer.status == 200 ? answer.json : null) {
         case {'app': 'pillion', 'protocol': final int protocol, 'name': final String name}:
@@ -813,16 +859,14 @@ final class RemoteBackend implements Backend {
           );
       }
     } on TlsException catch (e) {
-      if (!'$e'.contains('CERTIFICATE_VERIFY_FAILED')) {
-        throw _notSecure(address, isLocal: isLocal);
-      }
+      if (!_isBadCertificate(e)) throw _notSecure(address, isLocal: isLocal);
       throw AppFault(
         'bad-certificate',
         'The security certificate of $where is not valid, so the app did not connect. '
             'Ask the pharmacy to check it.',
       );
     } on Exception catch (e) {
-      if (e is AppFault) rethrow;
+      if (e is AppFault && e.code != _noAnswer.code) rethrow;
       throw AppFault('not-found', switch (isLocal) {
         false => 'Nothing answered at $where. Check the address and your internet connection.',
         // iOS asks about the local network at the first try, which fails while it asks.
@@ -970,18 +1014,22 @@ final class _Stay {
 /// One connection of the live link, from dialling to its end. After [hangUp] it stays silent.
 final class _Line {
   _Line(
-    this._live,
+    LiveLink Function(void Function() onSound) dial,
     String token,
     RemoteTiming timing, {
     required this.onFrame,
     required this.onEnd,
   }) {
+    // On a slow connection the first message takes long. As long as parts of it come in, the
+    // line is alive, so this goes by any sound and not by whole messages.
     _patience = Timer(timing.dial, giveUp);
-    _live.channel.ready.then((_) {
+    _live = dial(() {
       if (_isOver) return;
-      _live.channel.sink.add(jsonEncode({'token': token}));
       _patience.cancel();
-      _patience = Timer(timing.snapshot, giveUp);
+      _patience = Timer(timing.quiet, giveUp);
+    });
+    _live.channel.ready.then((_) {
+      if (!_isOver) _live.channel.sink.add(jsonEncode({'token': token}));
     }, onError: (_) {}); // The stream ends too, and that is where it is dealt with.
     _frames = _live.channel.stream.listen(
       _read,
@@ -990,10 +1038,10 @@ final class _Line {
     );
   }
 
-  final LiveLink _live;
   final void Function(_Frame frame) onFrame;
   final void Function(_Line line, int? code) onEnd;
 
+  late final LiveLink _live;
   late final StreamSubscription<Object?> _frames;
   late Timer _patience;
   final _up = Stopwatch();
@@ -1015,7 +1063,7 @@ final class _Line {
     try {
       frame = _Frame.read(message);
     } on Object catch (e) {
-      debugPrint('The server sent something unreadable: $e');
+      debugPrint('The server sent something unreadable: ${_gist(e)}');
       return giveUp();
     }
     _take(frame);
@@ -1026,7 +1074,6 @@ final class _Line {
     if (!isUp) {
       // Changes mean nothing without the snapshot they build on.
       if (!frame.reset) return giveUp();
-      _patience.cancel();
       _up.start();
     }
     seq = frame.seq;
@@ -1158,6 +1205,10 @@ final class _PhotoShelf {
   }
 }
 
+/// What went wrong, for the log. The rest of a [FormatException] quotes the data, which may be
+/// about someone's health.
+String _gist(Object error) => error is FormatException ? error.message : '$error';
+
 /// Text at least this long is read and written away from the UI thread.
 const _large = 100000;
 
@@ -1205,31 +1256,74 @@ String? _photoType(Uint8List bytes) => switch (bytes) {
 
 /// Keeps hold of the socket itself. Closing a WebSocket waits for the other side to agree, and
 /// a dead line never answers.
-LiveLink _openLive(Uri address, Duration heartbeat) {
-  ConnectionTask<Socket>? task;
+LiveLink _openLive(Uri address, void Function() onSound) {
+  ConnectionTask<Socket>? dialled;
   var isDropped = false;
   void destroy() {
-    task?.cancel();
-    task?.socket.then((socket) => socket.destroy()).ignore();
+    dialled?.cancel();
+    dialled?.socket.then((socket) => socket.destroy()).ignore();
   }
 
-  final wire = HttpClient()
+  final client = HttpClient()
     ..findProxy = null
     ..connectionFactory = (url, _, _) async {
-      final dialled = await (url.isScheme('https')
+      final task = dialled = await (url.isScheme('https')
           ? SecureSocket.startConnect(url.host, url.port)
           : Socket.startConnect(url.host, url.port));
-      task = dialled;
       if (isDropped) destroy();
-      return dialled;
+      return ConnectionTask.fromSocket(
+        task.socket.then((socket) => _Wire(socket, onSound)),
+        task.cancel,
+      );
     };
   return (
-    channel: IOWebSocketChannel.connect(address, customClient: wire, pingInterval: heartbeat),
+    channel: IOWebSocketChannel.connect(address, customClient: client),
     drop: () {
       isDropped = true;
       destroy();
     },
   );
+}
+
+/// The socket below the live link, which tells when anything comes in. A WebSocket keeps pings
+/// and the parts of a message to itself.
+final class _Wire extends StreamView<Uint8List> implements Socket {
+  _Wire(this._socket, void Function() onSound)
+    : super(
+        _socket.map((bytes) {
+          onSound();
+          return bytes;
+        }),
+      );
+
+  final Socket _socket;
+
+  @override
+  InternetAddress get address => _socket.address;
+  @override
+  InternetAddress get remoteAddress => _socket.remoteAddress;
+  @override
+  int get port => _socket.port;
+  @override
+  int get remotePort => _socket.remotePort;
+  @override
+  bool setOption(SocketOption option, bool enabled) => _socket.setOption(option, enabled);
+  @override
+  void add(List<int> bytes) => _socket.add(bytes);
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => _socket.addStream(stream);
+  @override
+  Future<void> flush() => _socket.flush();
+  @override
+  Future<void> get done => _socket.done;
+  @override
+  Future<void> close() => _socket.close();
+  @override
+  void destroy() => _socket.destroy();
+
+  /// Dart's HTTP client uses nothing else of a socket.
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 extension on Db {

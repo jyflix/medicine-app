@@ -1,0 +1,203 @@
+import 'package:pillion_core/pillion_core.dart';
+
+import 'limits.dart';
+import 'passwords.dart';
+import 'photos.dart';
+import 'sessions.dart';
+import 'shop.dart';
+
+/// Which arguments of a call are passwords: one to check, and one to set.
+const _passwordsIn = <String, ({String? check, String? set})>{
+  'changePassword': (check: 'current', set: 'next'),
+  'deleteAccount': (check: 'password', set: null),
+  'createStaff': (check: null, set: 'password'),
+  'resetPassword': (check: null, set: 'next'),
+};
+
+typedef _Answer = ({String method, DateTime at, Future<Reply<Object?>> reply});
+
+/// Runs what phones ask for.
+final class Calls {
+  Calls(this._shop, this._photos, this._hasher, this._limits) {
+    _shop.books.answers.forEach((id, a) {
+      final reply = (result: a['result'], seq: a.integer('seq'));
+      _answers[id] = (method: a.str('method'), at: a.date('at'), reply: Future.value(reply));
+    });
+  }
+
+  final Shop _shop;
+  final Photos _photos;
+  final Hasher _hasher;
+  final Limits _limits;
+
+  // ── Signing in ────────────────────────────────────────────────────────────
+
+  Future<Session> signIn(String login, String password) async {
+    final reply = await _withPasswords(
+      () => _start(_shop.engine.signIn(login, password)),
+      id: _accountOf(login),
+      typed: password,
+    );
+    return reply.result;
+  }
+
+  Future<Session> signUp(SignUp form) async {
+    final reply = await _withPasswords(
+      () => _start(_shop.engine.signUp(form)),
+      next: form.password,
+    );
+    return reply.result;
+  }
+
+  Session _start(AppUser user) =>
+      Session(userId: user.id, role: user.role, token: _shop.sessions.start(user.id));
+
+  /// The account that the engine is going to look up for [login].
+  String? _accountOf(String login) {
+    final typed = login.trim().toLowerCase();
+    final isEmail = typed.contains('@');
+    final key = phoneKey(typed);
+    return _shop.db
+        .all(Col.users)
+        .where((u) => isEmail ? u.email?.toLowerCase() == typed : phoneKey(u.phone) == key)
+        .firstOrNull
+        ?.id;
+  }
+
+  // ── Calls ─────────────────────────────────────────────────────────────────
+
+  /// How long a call with a key is remembered.
+  static const _memory = Duration(minutes: 10);
+
+  /// The latest calls with a key, by person and key.
+  final _answers = <String, _Answer>{};
+
+  /// Runs [method] for [me]. With a [key] it runs only once, however often it is sent: a phone
+  /// that did not hear back can ask again without ordering twice.
+  Future<Reply<Object?>> run(SignedIn me, String method, Json args, {String? key}) {
+    if (key == null) return _run(me, method, args);
+    if (key.isEmpty || key.length > 100) {
+      throw const AppFault('bad-input', 'The key must have 1 to 100 characters.');
+    }
+    final now = _shop.now();
+    _answers.removeWhere((id, answer) {
+      final isOld = now.difference(answer.at) > _memory;
+      if (isOld) _shop.books.answers.remove(id);
+      return isOld;
+    });
+
+    final id = '${me.userId} $key';
+    if (_answers[id] case final first?) {
+      if (first.method == method) return first.reply;
+      throw const AppFault('bad-input', 'That key was used for another call.');
+    }
+    final reply = _run(
+      me,
+      method,
+      args,
+      // Saved together with the change, so that it is known even after a restart.
+      also: (result, seq) => _shop.books.answers[id] = {
+        'method': method,
+        'at': now.millisecondsSinceEpoch,
+        'result': result,
+        'seq': seq,
+      },
+    );
+    _answers[id] = (method: method, at: now, reply: reply);
+    reply.then<void>(
+      (_) {},
+      onError: (Object error) {
+        // When the rules said no they would say so again. Otherwise another try may help.
+        if (error is! AppFault || error.code == 'signed-out') _answers.remove(id);
+      },
+    );
+    return reply;
+  }
+
+  Future<Reply<Object?>> _run(
+    SignedIn me,
+    String method,
+    Json args, {
+    void Function(Object? result, int seq)? also,
+  }) {
+    Object? work() {
+      // They may have been signed out while the call was on its way.
+      if (!_shop.sessions.has(me)) throw const AppFault.signedOut();
+      _checkPhotos(me, args);
+      return _shop.engine.run(me.userId, method, args);
+    }
+
+    final passwords = _passwordsIn[method];
+    if (passwords == null) {
+      return _shop.change(work, by: me, soft: method == 'moveRider', also: also);
+    }
+    _limits.passwords.take(me.userId);
+    String? text(String? name) => switch (args[name]) {
+      final String typed => typed,
+      _ => null,
+    };
+    return _withPasswords(
+      work,
+      id: passwords.check == null ? null : me.userId,
+      typed: text(passwords.check),
+      next: text(passwords.set),
+      by: me,
+      also: also,
+    );
+  }
+
+  /// Only people who may see a photo can pass it on. Otherwise, putting the id of someone
+  /// else's prescription into a chat message would be a way to open it.
+  void _checkPhotos(SignedIn me, Json args) {
+    final who = actorOf(_shop.userOf(me));
+    final many = args['photos'];
+    for (final photo in [args['photo'], if (many is List<Object?>) ...many]) {
+      if (photo is! String || photo.isEmpty || photo.startsWith('sample:')) continue;
+      if (!_photos.canSee(who, photo)) {
+        throw const AppFault('bad-input', 'Upload the photo again.');
+      }
+    }
+  }
+
+  // ── Passwords ─────────────────────────────────────────────────────────────
+
+  /// Runs [work], in which the engine checks the password [typed] for the account [id], or
+  /// stores a hash of the password [next], or both.
+  ///
+  /// The engine does either on the spot. With a hash that is safe to keep, everybody else would
+  /// have to wait for a quarter of a second. So the slow part is done beforehand on another
+  /// thread, and the engine gets a stand-in that it can check in no time: a quick hash of what
+  /// was typed if that was right, or one that nothing matches. A hash that the engine makes is
+  /// a quick one too, and the strong one takes its place before anything is saved.
+  Future<Reply<T>> _withPasswords<T>(
+    T Function() work, {
+    String? id,
+    String? typed,
+    String? next,
+    SignedIn? by,
+    void Function(T result, int seq)? also,
+  }) async {
+    final vault = _shop.books.vault;
+    final stored = vault[id];
+    final isRight = typed != null && await _hasher.matches(typed, stored);
+    final strong = next == null ? null : await _hasher.hash(next);
+
+    return _shop.change(
+      () => _shop.engine.transact(() {
+        final real = vault[id];
+        // Somebody may have changed it while this one was being checked.
+        final standIn = isRight && real == stored ? quickPasswords.hash(typed) : '';
+        if (id != null) vault[id] = standIn;
+        final before = {...vault};
+        final result = work();
+        for (final MapEntry(key: owner, value: hash) in vault.entries.toList()) {
+          if (hash != before[owner]) vault[owner] = strong!;
+        }
+        if (id != null && vault[id] == standIn) vault[id] = real!;
+        return result;
+      }),
+      by: by,
+      also: also,
+    );
+  }
+}

@@ -70,7 +70,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
   bool _started = false;
 
   List<ChartPoint> get _points => widget.points;
-  List<num> get _before => widget.before ?? const [];
+  List<num> get _before => [...?widget.before?.map(ChartPoint.real)];
 
   @override
   void didChangeDependencies() {
@@ -106,7 +106,6 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
   }
 
   void _lay(ChartAxis axis) {
-    double clean(num v) => v.isFinite ? v.toDouble() : 0;
     final last = math.max(0, _points.length - 1);
     _axis = axis;
     _now = null;
@@ -116,8 +115,8 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
       right: axis.xAt(last),
       low: axis.scale.low,
       high: axis.scale.high,
-      now: SmoothCurve([for (final p in _points) clean(p.value)]),
-      before: SmoothCurve([for (final v in _before.take(_points.length)) clean(v)]),
+      now: SmoothCurve([for (final p in _points) p.value.toDouble()]),
+      before: SmoothCurve([for (final v in _before.take(_points.length)) v.toDouble()]),
       steps: last,
     );
   }
@@ -158,7 +157,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
           ];
 
     final chart = SizedBox(
-      height: widget.height + (scaler.scale(14) - 14) * 2.4,
+      height: chartHeight(context, widget.height, rows: names == null ? 0 : 1),
       child: LayoutBuilder(
         builder: (context, box) {
           final axis = ChartAxis.fit(
@@ -169,6 +168,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
             style: style,
             scaler: scaler,
             lane: lane,
+            legend: ChartLegend.height(context, marks, box.maxWidth),
             slotted: false,
           );
           _lay(axis);
@@ -181,6 +181,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
                   painter: _LinePainter(
                     line: _current,
                     lane: lane,
+                    ghost: _points.isEmpty,
                     shown: shown,
                     at: at,
                     pal: pal,
@@ -196,7 +197,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
                   final i = last;
                   if (i == null || i >= _points.length) return const SizedBox.shrink();
                   return FloatAbove(
-                    rises: true,
+                    lane: lane,
                     left: axis.plot.left,
                     spot: () => _current().spot(at.value),
                     shown: () => shown.value,
@@ -328,6 +329,7 @@ class _LinePainter extends CustomPainter {
   _LinePainter({
     required this.line,
     required this.lane,
+    required this.ghost,
     required this.shown,
     required this.at,
     required this.pal,
@@ -336,6 +338,9 @@ class _LinePainter extends CustomPainter {
 
   final _Line Function() line;
   final double lane;
+
+  /// No points at all: a faint curve hints at what will be here.
+  final bool ghost;
   final Animation<double> shown;
   final Animation<double> at;
   final Pal pal;
@@ -343,6 +348,7 @@ class _LinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final it = line();
+    if (ghost) _ghost(canvas, it.plot);
     if (it.now.values.isEmpty) return;
     final touched = shown.value.clamp(0.0, 1.0);
     canvas
@@ -382,6 +388,18 @@ class _LinePainter extends CustomPainter {
         ..drawCircle(old, 4 * touched, Paint()..color = pal.past);
     }
     _dot(canvas, spot, shown.value * 1.3);
+  }
+
+  void _ghost(Canvas canvas, Rect plot) {
+    final curve = SmoothCurve(const [0.3, 0.5, 0.42, 0.7, 0.58, 0.84]);
+    canvas.drawPath(
+      curve.path((i, v) => Offset(plot.left + plot.width * i / 5, plot.bottom - plot.height * v)),
+      Paint()
+        ..color = pal.sunken
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..strokeCap = StrokeCap.round,
+    );
   }
 
   /// Both role colours, with a ring of card around them so the line does not run through.

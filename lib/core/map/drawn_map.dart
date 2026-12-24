@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' show PointMode;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_map/flutter_map.dart' show MapCamera;
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
@@ -18,12 +19,7 @@ import 'map_style.dart';
 /// the same town, and the town is laid out around [routes], so a real route runs along a
 /// street and never through a house. `LiveMap` and `PlacePicker` use it by themselves.
 class DrawnMap extends StatefulWidget {
-  const DrawnMap({
-    super.key,
-    required this.area,
-    this.routes = const [],
-    this.places = const [],
-  });
+  const DrawnMap({super.key, required this.area, this.routes = const [], this.places = const []});
 
   /// Decides which town is drawn. Use the shop, which never moves.
   final GeoPoint area;
@@ -38,8 +34,11 @@ class DrawnMap extends StatefulWidget {
   State<DrawnMap> createState() => _DrawnMapState();
 }
 
-class _DrawnMapState extends State<DrawnMap> {
+class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin {
   late Town _town;
+
+  /// Fades the town in while the first blocks are still being laid.
+  late final _shown = AnimationController(vsync: this, duration: Motion.base);
 
   /// Once the map rests the whole town is flattened into one picture, so a rider can glide
   /// over it for the price of drawing a single image.
@@ -48,12 +47,22 @@ class _DrawnMapState extends State<DrawnMap> {
   Timer? _rest;
   Object? _drawn;
 
+  /// The frame that left some of the town for later, if the last one did.
+  Duration? _unfinished;
+
   @override
   void initState() {
     super.initState();
     _build();
     // Android may throw pictures away while the app is in the background.
     _life = AppLifecycleListener(onResume: _flat.clear);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_shown.isAnimating || _shown.isCompleted) return;
+    Motion.reduced(context) ? _shown.value = 1 : _shown.forward().ignore();
   }
 
   @override
@@ -74,16 +83,19 @@ class _DrawnMapState extends State<DrawnMap> {
     _rest?.cancel();
     _life.dispose();
     _flat.dispose();
+    _shown.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final camera = MapCamera.of(context);
-    final pal = context.pal;
-    final origin =
-        camera.projectAtZoom(LatLng(widget.area.lat, widget.area.lng)) - camera.pixelOrigin;
-    final ready = _town.prepare(camera.size, origin, camera.zoom);
+    final camera = MapCamera.of(context), pal = context.pal;
+    final origin = _town.plane.originIn(camera);
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    // The next slice follows a frame later. If that took this long nobody was watching.
+    final late = _unfinished != null && now - _unfinished! > const Duration(milliseconds: 100);
+    final ready = _town.prepare(camera.size, origin, camera.zoom, all: late);
+    _unfinished = ready ? null : now;
     if (!ready) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() {});
@@ -94,7 +106,7 @@ class _DrawnMapState extends State<DrawnMap> {
       _drawn = drawn;
       _flat.allowSnapshotting = false;
       _rest?.cancel();
-      _rest = Timer(const Duration(milliseconds: 180), () => _flat.allowSnapshotting = true);
+      _rest = Timer(Motion.base, () => _flat.allowSnapshotting = true);
     }
     return RepaintBoundary(
       child: SnapshotWidget(
@@ -103,7 +115,7 @@ class _DrawnMapState extends State<DrawnMap> {
         autoresize: true,
         child: CustomPaint(
           size: Size.infinite,
-          painter: _TownPainter(_town, origin, camera.zoom, MapTones.of(pal), ready),
+          painter: _TownPainter(_town, origin, camera.zoom, MapTones.of(pal), ready, _shown),
         ),
       ),
     );
@@ -111,16 +123,23 @@ class _DrawnMapState extends State<DrawnMap> {
 }
 
 class _TownPainter extends CustomPainter {
-  const _TownPainter(this.town, this.origin, this.zoom, this.tones, this.ready);
+  const _TownPainter(this.town, this.origin, this.zoom, this.tones, this.ready, this.shown)
+    : super(repaint: shown);
 
   final Town town;
   final Offset origin;
   final double zoom;
   final MapTones tones;
   final bool ready;
+  final Animation<double> shown;
 
   @override
-  void paint(Canvas canvas, Size size) => town.paint(canvas, size, origin, zoom, tones);
+  void paint(Canvas canvas, Size size) {
+    town.paint(canvas, size, origin, zoom, tones);
+    if (shown.isCompleted) return;
+    final veil = 1 - Motion.out.transform(shown.value);
+    canvas.drawRect(Offset.zero & size, Paint()..color = tones.land.withValues(alpha: veil));
+  }
 
   @override
   bool shouldRepaint(_TownPainter old) =>
@@ -130,6 +149,112 @@ class _TownPainter extends CustomPainter {
       origin != old.origin ||
       zoom != old.zoom ||
       tones != old.tones;
+}
+
+/// A flat patch of the world, measured in metres east and south of [area]. Good for a town:
+/// thirty kilometres out it is still right to within a pavement.
+final class MapPlane {
+  MapPlane(this.area) : _squash = math.cos(area.lat * math.pi / 180);
+
+  static const _earth = 6378137.0;
+
+  final GeoPoint area;
+  final double _squash;
+
+  Offset at(GeoPoint p) => Offset(
+    (p.lng - area.lng) * math.pi / 180 * _earth * _squash,
+    (_north(area.lat) - _north(p.lat)) * _earth * _squash,
+  );
+
+  GeoPoint from(Offset p) => GeoPoint(
+    (math.atan(math.exp(_north(area.lat) - p.dy / (_earth * _squash))) * 4 - math.pi) *
+        90 /
+        math.pi,
+    area.lng + p.dx / (_earth * _squash) * 180 / math.pi,
+  );
+
+  static double _north(double lat) => math.log(math.tan(math.pi / 4 + lat * math.pi / 360));
+
+  /// Pixels per metre.
+  double scaleAt(double zoom) => _scale0 * math.pow(2, zoom);
+
+  /// The zoom at which a metre takes [scale] pixels.
+  double zoomFor(double scale) => math.log(scale / _scale0) / math.ln2;
+
+  double get _scale0 => 256 / (2 * math.pi * _earth * _squash);
+
+  /// Where [area] is on the screen.
+  Offset originIn(MapCamera camera) =>
+      camera.projectAtZoom(LatLng(area.lat, area.lng)) - camera.pixelOrigin;
+}
+
+/// A line on the ground, such as the road from the shop to the door. Places on it are
+/// given in metres from its start.
+final class MapTrack {
+  MapTrack(this.points) : assert(points.length > 1) {
+    var before = 0.0;
+    _marks.add(0);
+    for (final (a, b) in legs) {
+      before += (b - a).distance;
+      _marks.add(before);
+    }
+  }
+
+  final List<Offset> points;
+  final _marks = <double>[];
+
+  double get length => _marks.last;
+
+  late final Path path = Path()..addPolygon(points, false);
+  late final Rect bounds = path.getBounds().inflate(1);
+  late final legs = [for (var k = 1; k < points.length; k++) (points[k - 1], points[k])];
+
+  /// The leg that [along] falls on.
+  int _leg(double along) {
+    var low = 1, high = points.length - 1;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      _marks[middle] < along ? low = middle + 1 : high = middle;
+    }
+    return low;
+  }
+
+  Offset at(double along) {
+    final k = _leg(along), long = _marks[k] - _marks[k - 1];
+    final t = long == 0 ? 0.0 : ((along - _marks[k - 1]) / long).clamp(0.0, 1.0);
+    return Offset.lerp(points[k - 1], points[k], t)!;
+  }
+
+  /// Which way the line runs, in radians clockwise from north. Looks a little way back and
+  /// ahead, so corners are taken as a curve.
+  double heading(double along, {double reach = 9}) {
+    final way = at(math.min(along + reach, length)) - at(math.max(along - reach, 0));
+    return way.direction + math.pi / 2;
+  }
+
+  /// The closest place on the line, and how far [p] is from it.
+  ({Offset at, double along, double off}) nearest(Offset p) {
+    var best = (at: points.first, along: 0.0, off: double.infinity);
+    for (final (k, (a, b)) in legs.indexed) {
+      final at = _closest(p, a, b), off = (at - p).distance;
+      if (off < best.off) best = (at: at, along: _marks[k] + (at - a).distance, off: off);
+    }
+    return best;
+  }
+
+  /// The stretch between two places on it.
+  Path stretch(double from, double to) {
+    final first = _leg(from), last = _leg(to);
+    return Path()
+      ..addPolygon([at(from), for (var k = first; k < last; k++) points[k], at(to)], false);
+  }
+
+  /// Places on the line, [metres] apart.
+  Iterable<Offset> every(double metres) sync* {
+    for (var along = 0.0; along < length; along += metres) {
+      yield at(along);
+    }
+  }
 }
 
 /// The town under [DrawnMap]. It has no edges: streets are laid out as they come into view.
@@ -143,13 +268,14 @@ final class Town {
     required this.area,
     Iterable<List<GeoPoint>> routes = const [],
     Iterable<GeoPoint> places = const [],
-  }) : _squash = math.cos(area.lat * math.pi / 180),
+  }) : plane = MapPlane(area),
        _seed = _mix((area.lat * 400).round(), (area.lng * 400).round()) {
     _routes = [
       for (final route in routes)
-        if (route.length > 1) _Road([for (final p in route) at(p)]),
+        // Bends smaller than a pavement only make the blocks beside the road ragged.
+        if (route.length > 1) MapTrack(_simplify([for (final p in route) plane.at(p)], 4)),
     ];
-    _places = [at(area), for (final p in places) at(p)];
+    _places = [Offset.zero, for (final p in places) plane.at(p)];
     _lean = _findLean();
     final random = math.Random(_seed);
     _shift = Offset(random.nextDouble(), random.nextDouble());
@@ -157,18 +283,22 @@ final class Town {
     _river = _findRiver();
   }
 
-  static const _earth = 6378137.0;
-
-  /// Distance between main roads.
+  /// Distance between main roads, in metres.
   static const _span = 620.0;
 
-  /// How far a road's edge, plus its pavement, is from its centre line.
-  static const _avenueKerb = 24.0, _mainKerb = 20.0, _streetKerb = 14.5, _laneKerb = 8.5;
+  /// Blocks, and later houses, fade in between these zooms. They are laid out a little ahead.
+  static const _blocksFrom = 13.1, _blocksTo = 13.7, _homesFrom = 14.9, _homesTo = 15.3;
+  static const _ahead = 0.15;
+
+  /// The best height near [zoom] for a camera that is free to choose. Half way between two
+  /// levels of detail the town looks hazy, so this stops just short of it.
+  static double settle(double zoom) =>
+      zoom > _homesFrom - _ahead && zoom < _homesTo ? _homesFrom - _ahead - 0.01 : zoom;
 
   final GeoPoint area;
-  final double _squash;
+  final MapPlane plane;
   final int _seed;
-  late final List<_Road> _routes;
+  late final List<MapTrack> _routes;
   late final List<Offset> _places;
   late final double _lean;
   late final Offset _shift;
@@ -178,17 +308,6 @@ final class Town {
   final _corners = <(int, int), _Corner>{};
   final _meshes = <(int, int), _Mesh>{};
   _Sheet? _sheet;
-
-  /// Metres east and south of [area].
-  Offset at(GeoPoint p) => Offset(
-    (p.lng - area.lng) * math.pi / 180 * _earth * _squash,
-    (_north(area.lat) - _north(p.lat)) * _earth * _squash,
-  );
-
-  static double _north(double lat) => math.log(math.tan(math.pi / 4 + lat * math.pi / 360));
-
-  /// Pixels per metre.
-  double scaleAt(double zoom) => 256 * math.pow(2, zoom) / (2 * math.pi * _earth * _squash);
 
   // Laying out ---------------------------------------------------------------------------
 
@@ -236,9 +355,9 @@ final class Town {
     var reach = _span * 0.27;
     for (final route in _routes) {
       if (!route.bounds.inflate(reach).contains(base)) continue;
-      final (:at, :along, :distance) = route.nearest(base);
-      if (distance < reach) {
-        reach = distance;
+      final (:at, :along, :off) = route.nearest(base);
+      if (off < reach) {
+        reach = off;
         best = (at: at, route: route, along: along);
       }
     }
@@ -248,59 +367,74 @@ final class Town {
     return (at: base + nudge, route: null, along: 0.0);
   }();
 
-  bool _isAvenue(int line, int first) => (line + first) % 4 == 0;
+  /// The road along the top of mesh ([i], [j]), or down its left side. Every fourth line is
+  /// an avenue. A few of the others are only streets, so the net never looks like a grid.
+  _Way _way(int i, int j, {required bool down}) {
+    final line = down ? i + _avenues.$1 : j + _avenues.$2;
+    if (line % 4 == 0) return _Way.avenue;
+    return _luck(_mix(_seed, down ? 21 : 22), _mix(i, j)) < 0.36 ? _Way.street : _Way.main;
+  }
 
-  /// Lays out the part of town that is in view. Once the town is on screen it only does a
-  /// little per frame, so panning never waits. Returns false while there is more to do.
-  bool prepare(Size size, Offset origin, double zoom) {
-    final scale = scaleAt(zoom);
+  /// Lays out the part of town that is in view, the middle first. Does a little per call, so
+  /// no frame ever has to wait for it, or [all] of it. Returns false while there is more to
+  /// do.
+  bool prepare(Size size, Offset origin, double zoom, {bool all = false}) {
+    final scale = plane.scaleAt(zoom);
     final view = Rect.fromLTWH(
       -origin.dx / scale,
       -origin.dy / scale,
       size.width / scale,
       size.height / scale,
     );
-    final level = zoom < 12.7
-        ? 0
-        : zoom < 14.4
-        ? 1
-        : 2;
-    final old = _sheet;
-    final covered = old != null && _within(view, old.window);
-    if (covered && old.done && old.level >= level && old.window.width < view.width * 3.2) {
-      return true;
-    }
-    final window = covered && !old.done && old.level == level
-        ? old.window
+    final detail = zoom < _blocksFrom - _ahead
+        ? _Detail.roads
+        : zoom < _homesFrom - _ahead
+        ? _Detail.blocks
+        : _Detail.homes;
+    var sheet = _sheet;
+    final covered =
+        sheet != null && sheet.detail.index >= detail.index && _within(view, sheet.window);
+    if (covered && sheet.done && sheet.window.width < view.width * 3.2) return true;
+    final window = covered && !sheet.done
+        ? sheet.window
         : view.inflate(view.longestSide * 0.14 + 60);
-    var budget = old == null ? 1 << 20 : const [160, 24, 4][level];
-    final sheet = _Sheet(window, level);
     final spots = _meshesIn(window);
-    for (final (i, j) in spots) {
-      final mesh = _meshes[(i, j)] ??= _Mesh(this, i, j);
-      if (mesh.level < level) {
-        if (budget == 0) {
-          sheet.done = false;
-        } else {
-          budget--;
-          mesh.build(level);
-        }
+    // The sheet grows as people pan. Once most of it is out of sight it starts afresh.
+    if (sheet == null || sheet.taken.length > spots.length * 2) sheet = _Sheet();
+    sheet
+      ..window = window
+      ..detail = detail
+      ..done = true;
+    var effort = all ? 1 << 40 : 90;
+    for (final spot in spots) {
+      if ((sheet.taken[spot]?.index ?? -1) >= detail.index) continue;
+      if (effort <= 0 && !_meshes.containsKey(spot)) {
+        sheet.done = false;
+        continue;
       }
-      sheet.add(mesh);
+      final mesh = _meshes[spot] ??= () {
+        effort--;
+        return _Mesh(this, spot.$1, spot.$2);
+      }();
+      if (!mesh.reach.overlaps(window)) continue;
+      while (effort > 0 && mesh.detail.index < detail.index) {
+        effort -= mesh.grow();
+      }
+      sheet.take(mesh, detail);
+      if (mesh.detail.index < detail.index) sheet.done = false;
     }
-    for (final route in _routes) {
-      if (route.bounds.overlaps(window)) sheet.routes.addPath(route.path, Offset.zero);
-    }
-    if (_river case final river?) sheet.river = river.within(window);
-    sheet.seal();
+    sheet
+      ..river = _river?.within(window)
+      ..seal();
     _sheet = sheet;
-    if (_meshes.length > 1200 || (level == 2 && _meshes.length > 240)) {
+    if (_meshes.length > 900) {
       final keep = spots.toSet();
       _meshes.removeWhere((spot, _) => !keep.contains(spot));
     }
     return sheet.done;
   }
 
+  /// The meshes that may touch [window], nearest to its middle first.
   List<(int, int)> _meshesIn(Rect window) {
     final net = [
       for (final p in [window.topLeft, window.topRight, window.bottomLeft, window.bottomRight])
@@ -309,14 +443,15 @@ final class Town {
     final (left, right) = _span1(net.map((p) => p.dx));
     final (top, bottom) = _span1(net.map((p) => p.dy));
     final near = window.inflate(_span * 0.95);
-    return [
-      for (var j = (top - 0.4).floor(); j <= (bottom + 0.4).floor(); j++)
-        for (var i = (left - 0.4).floor(); i <= (right + 0.4).floor(); i++)
-          if (near.contains(
-            _turned(Offset(i + 0.5 + _shift.dx, j + 0.5 + _shift.dy) * _span, _lean),
-          ))
-            (i, j),
-    ];
+    final found = <((int, int), double)>[];
+    for (var j = (top - 0.4).floor(); j <= (bottom + 0.4).floor(); j++) {
+      for (var i = (left - 0.4).floor(); i <= (right + 0.4).floor(); i++) {
+        final middle = _turned(Offset(i + 0.5 + _shift.dx, j + 0.5 + _shift.dy) * _span, _lean);
+        if (near.contains(middle)) found.add(((i, j), (middle - window.center).distanceSquared));
+      }
+    }
+    found.sort((a, b) => a.$2.compareTo(b.$2));
+    return [for (final (spot, _) in found) spot];
   }
 
   // Painting -----------------------------------------------------------------------------
@@ -325,7 +460,7 @@ final class Town {
     final sheet = _sheet;
     canvas.drawRect(Offset.zero & size, Paint()..color = tones.land);
     if (sheet == null) return;
-    final scale = scaleAt(zoom);
+    final scale = plane.scaleAt(zoom);
     double seen(double from, double to) => ((zoom - from) / (to - from)).clamp(0.0, 1.0);
     void fill(Path path, Color color, [double alpha = 1]) {
       if (alpha > 0) canvas.drawPath(path, Paint()..color = color.withValues(alpha: alpha));
@@ -357,8 +492,7 @@ final class Town {
       );
     }
 
-    final blocks = seen(12.8, 13.6), streets = seen(12.9, 13.7);
-    final lanes = seen(14.7, 15.4), houses = seen(15, 15.8), trees = seen(14.4, 15.1);
+    final blocks = seen(_blocksFrom, _blocksTo), homes = seen(_homesFrom, _homesTo);
     canvas
       ..save()
       ..translate(origin.dx, origin.dy)
@@ -368,83 +502,114 @@ final class Town {
     fill(sheet.plazas, tones.plaza, blocks);
     fill(sheet.parks, tones.park);
     fill(sheet.gardens, tones.park, blocks);
-    line(sheet.walks, tones.street, 3.2, trees * 0.85);
+    line(sheet.walks, tones.street, 3.2, homes * 0.85);
     fill(sheet.lawns, tones.lawn, blocks);
     fill(sheet.beds, tones.plaza, blocks);
     fill(sheet.lakes, tones.water);
-    line(sheet.lanes, tones.street, 4.2, lanes);
-    line(sheet.streets, tones.street, 7.4, streets);
+    line(sheet.lanes, tones.street, 4.2, homes);
+    line(sheet.streets, tones.street, 7.4, blocks);
     if (sheet.river case final river?) {
       fill(river.banks, tones.park);
       fill(river.water, tones.water);
     }
-    if (trees > 0 && sheet.ripples.isNotEmpty) {
+    if (homes > 0 && sheet.ripples.isNotEmpty) {
       canvas.drawRawPoints(
         PointMode.lines,
         sheet.ripples,
         Paint()
-          ..color = tones.ripple.withValues(alpha: trees)
+          ..color = tones.ripple.withValues(alpha: homes)
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 3.4,
       );
     }
     line(sheet.mains, tones.street, 11, seen(11.6, 12.6));
     line(sheet.avenues, tones.avenue, 14.5);
-    line(sheet.routes, tones.street, 13);
-    if (houses > 0) {
+    fill(sheet.circles, tones.avenue, homes);
+    for (final route in _routes) {
+      line(route.path, tones.street, 13);
+    }
+    fill(sheet.islands, tones.park, homes);
+    if (homes > 0) {
       canvas
         ..save()
         ..translate(1.3, 3.2);
-      fill(sheet.houses, tones.wall, houses);
+      fill(sheet.houses, tones.wall, homes);
+      fill(sheet.housesAlt, tones.wall, homes);
       canvas.restore();
-      fill(sheet.houses, tones.roof, houses);
+      fill(sheet.houses, tones.roof, homes);
+      fill(sheet.housesAlt, tones.roofAlt, homes);
     }
     canvas
       ..save()
       ..translate(0.8, 2);
-    dots(sheet.trees, tones.treeShade, 13, trees);
+    dots(sheet.trees, tones.treeShade, 13, homes);
     canvas.restore();
-    dots(sheet.trees, tones.tree, 12, trees);
+    dots(sheet.trees, tones.tree, 12, homes);
     canvas.restore();
   }
 }
 
+/// The kinds of road, with how far the blocks beside each keep from its centre line.
+enum _Way {
+  avenue(24),
+  main(20),
+  street(14.5),
+  lane(8.5);
+
+  const _Way(this.kerb);
+
+  final double kerb;
+}
+
 /// One corner of the net, and where it sits on a route if it was pulled onto one.
-typedef _Corner = ({Offset at, _Road? route, double along});
+typedef _Corner = ({Offset at, MapTrack? route, double along});
+
+/// How far a part of town has been laid out.
+enum _Detail { roads, blocks, homes }
 
 /// Everything in view, merged into a handful of shapes so a frame costs a handful of draws.
 final class _Sheet {
-  _Sheet(this.window, this.level);
+  Rect window = Rect.zero;
+  _Detail detail = _Detail.roads;
+  bool done = false;
 
-  final Rect window;
-  final int level;
-  bool done = true;
+  /// The meshes on this sheet, and how much of each.
+  final taken = <(int, int), _Detail>{};
 
-  final avenues = Path(), mains = Path(), routes = Path(), streets = Path(), lanes = Path();
-  final blocks = Path(), blocksAlt = Path(), plazas = Path(), houses = Path();
+  final avenues = Path(), mains = Path(), streets = Path(), lanes = Path();
+  final blocks = Path(), blocksAlt = Path(), plazas = Path();
+  final houses = Path(), housesAlt = Path();
   final parks = Path(), gardens = Path(), lawns = Path(), beds = Path(), walks = Path();
-  final lakes = Path();
+  final lakes = Path(), circles = Path(), islands = Path();
   ({Path water, Path banks, List<double> ripples})? river;
   final _trees = <double>[], _ripples = <double>[];
-  late final Float32List trees, ripples;
+  Float32List trees = Float32List(0), ripples = Float32List(0);
 
-  void add(_Mesh mesh) {
-    avenues.addPath(mesh.avenues, Offset.zero);
-    mains.addPath(mesh.mains, Offset.zero);
-    if (mesh.park case final park?) {
-      parks.addPath(park.ground, Offset.zero);
-      lakes.addPath(park.lake, Offset.zero);
-      if (level > 0) {
+  /// Adds what [mesh] has to offer and is not here yet, up to [most].
+  void take(_Mesh mesh, _Detail most) {
+    final spot = (mesh.i, mesh.j), had = taken[spot];
+    if (had == null) {
+      avenues.addPath(mesh.avenues, Offset.zero);
+      mains.addPath(mesh.mains, Offset.zero);
+      circles.addPath(mesh.circles, Offset.zero);
+      islands.addPath(mesh.islands, Offset.zero);
+      streets.addPath(mesh.streets, Offset.zero);
+      if (mesh.park case final park?) {
+        parks.addPath(park.ground, Offset.zero);
+        lakes.addPath(park.lake, Offset.zero);
         walks.addPath(park.walks, Offset.zero);
         lawns.addPath(park.lawn, Offset.zero);
         beds.addPath(park.bed, Offset.zero);
-      }
-      if (level > 1) {
         _trees.addAll(park.trees);
         _ripples.addAll(park.ripples);
       }
+      taken[spot] = _Detail.roads;
     }
-    if (level > 0) {
+    bool gains(_Detail detail) =>
+        mesh.detail.index >= detail.index &&
+        most.index >= detail.index &&
+        taken[spot]!.index < detail.index;
+    if (gains(_Detail.blocks)) {
       if (mesh.quarter case final quarter?) {
         blocks.addPath(quarter.blocks, Offset.zero);
         blocksAlt.addPath(quarter.blocksAlt, Offset.zero);
@@ -452,19 +617,20 @@ final class _Sheet {
         gardens.addPath(quarter.gardens, Offset.zero);
         streets.addPath(quarter.streets, Offset.zero);
       }
+      taken[spot] = _Detail.blocks;
     }
-    if (level > 1) {
-      if (mesh.homes case final homes?) {
-        lanes.addPath(homes.lanes, Offset.zero);
-        houses.addPath(homes.houses, Offset.zero);
-        _trees.addAll(homes.trees);
-      }
+    if (gains(_Detail.homes)) {
+      lanes.addPath(mesh.lanes, Offset.zero);
+      houses.addPath(mesh.houses, Offset.zero);
+      housesAlt.addPath(mesh.housesAlt, Offset.zero);
+      _trees.addAll(mesh.trees);
+      taken[spot] = _Detail.homes;
     }
   }
 
   void seal() {
-    trees = Float32List.fromList(_trees);
-    ripples = Float32List.fromList([..._ripples, if (level > 1) ...?river?.ripples]);
+    if (trees.length != _trees.length) trees = Float32List.fromList(_trees);
+    ripples = Float32List.fromList([..._ripples, ...?river?.ripples]);
   }
 }
 
@@ -488,29 +654,35 @@ typedef _Quarter = ({
   List<_Plot> green,
 });
 
-typedef _Homes = ({Path lanes, Path houses, List<double> trees});
-
 /// The ground between four main roads. Drawn in more and more detail as people zoom in.
 final class _Mesh {
   _Mesh(this.town, this.i, this.j) {
     final a = town._corner(i, j), b = town._corner(i + 1, j);
     final c = town._corner(i + 1, j + 1), d = town._corner(i, j + 1);
-    final (across, down) = town._avenues;
-    double kerb(int line, int first) =>
-        town._isAvenue(line, first) ? Town._avenueKerb : Town._mainKerb;
+    top = town._way(i, j, down: false);
+    left = town._way(i, j, down: true);
     plot = _Plot(
       [a.at, b.at, c.at, d.at],
-      [kerb(j, across), kerb(i + 1, down), kerb(j + 1, across), kerb(i, down)],
+      [
+        top.kerb,
+        town._way(i + 1, j, down: true).kerb,
+        town._way(i, j + 1, down: false).kerb,
+        left.kerb,
+      ],
     );
     // Each mesh draws the roads along its top and left, so no road is drawn twice.
-    for (final (from, to, wide) in [
-      (a, b, town._isAvenue(j, across)),
-      (a, d, town._isAvenue(i, down)),
-    ]) {
+    for (final (way, from, to) in [(top, a, b), (left, a, d)]) {
       if (_sameRoad(from, to)) continue;
-      (wide ? avenues : mains)
-        ..moveTo(from.at.dx, from.at.dy)
-        ..lineTo(to.at.dx, to.at.dy);
+      final roads = switch (way) {
+        _Way.avenue => avenues,
+        _Way.main => mains,
+        _ => streets,
+      };
+      _line(roads, from.at, to.at);
+    }
+    if (top == _Way.avenue && left == _Way.avenue) {
+      circles.addOval(Rect.fromCircle(center: a.at, radius: 33));
+      islands.addOval(Rect.fromCircle(center: a.at, radius: 17));
     }
     final bounds = plot.bounds.inflate(30);
     legs = [
@@ -529,14 +701,23 @@ final class _Mesh {
 
   final Town town;
   final int i, j;
+  late final _Way top, left;
   late final _Plot plot;
   late final List<(Offset, Offset)> legs;
-  final avenues = Path(), mains = Path();
+  final avenues = Path(), mains = Path(), streets = Path();
+  final circles = Path(), islands = Path();
 
-  int level = 0;
+  /// Everything this mesh may draw on.
+  late final reach = plot.bounds.inflate(24);
+
+  _Detail detail = _Detail.roads;
   _Park? park;
   _Quarter? quarter;
-  _Homes? homes;
+
+  final lanes = Path(), houses = Path(), housesAlt = Path();
+  final trees = <double>[];
+  late final _homeLuck = _random(3);
+  late final List<_Plot> _toBuild = quarter!.built.reversed.toList();
 
   math.Random _random(int salt) => math.Random(_mix(_mix(_mix(town._seed, salt), i), j));
 
@@ -545,18 +726,38 @@ final class _Mesh {
       identical(a.route, b.route) &&
       (a.along - b.along).abs() < (a.at - b.at).distance * 1.03;
 
-  void build(int to) {
-    level = to;
-    if (park != null) return;
-    if (to > 0) quarter ??= _layBlocks();
-    if (to > 1) homes ??= _layHomes(quarter!);
+  /// Does the next bit of work, and returns roughly how much that was.
+  int grow() {
+    if (park != null) {
+      detail = _Detail.homes;
+      return 1;
+    }
+    if (detail == _Detail.roads) {
+      quarter = _layBlocks();
+      detail = _Detail.blocks;
+      return 10;
+    }
+    if (_toBuild.isNotEmpty) {
+      final lots = <_Plot>[];
+      _divide(_toBuild.removeLast(), _homeLuck, 12500, _Way.lane.kerb, lots, lanes);
+      for (final lot in lots) {
+        _build(lot);
+      }
+      return 5;
+    }
+    for (final green in quarter!.green) {
+      _scatter(green, _homeLuck, 16, trees);
+    }
+    _boulevard();
+    detail = _Detail.homes;
+    return 5;
   }
 
   _Park _layPark() {
     final random = _random(1);
     final edge = plot.inset(8)!;
     final ground = Path(), lake = Path(), walks = Path(), lawn = Path(), bed = Path();
-    edge.round(ground, 46);
+    edge.round(ground, 100);
     final center = edge.center, room = edge.innerRadius;
     final long = edge.long, side = Offset(-long.dy, long.dx);
     final trees = <double>[], ripples = <double>[];
@@ -621,10 +822,7 @@ final class _Mesh {
     ];
     _smooth(walks, loop);
     for (final dir in [side, -side]) {
-      final from = center + dir * room * 0.78, to = center + dir * room * 1.25;
-      walks
-        ..moveTo(from.dx, from.dy)
-        ..lineTo(to.dx, to.dy);
+      _line(walks, center + dir * room * 0.78, center + dir * room * 1.25);
     }
     _scatter(edge, random, 70, trees, clear: (p) => (p - center).distance > keep + 26);
     return (
@@ -638,10 +836,27 @@ final class _Mesh {
     );
   }
 
+  /// Pulling corners onto a route can leave a mesh with a dent. A street from the dent to
+  /// the far corner makes two plots without one.
+  List<_Plot> _whole(Path streets) {
+    final _Plot(:corners, :kerbs) = plot;
+    for (var k = 0; k < 4; k++) {
+      final [a, b, c, d] = [for (var n = 0; n < 4; n++) corners[(k + n) % 4]];
+      if (_cross(a - d, b - a) > 1) continue;
+      _line(streets, a, c);
+      final across = _Way.street.kerb;
+      return [
+        _Plot([a, b, c], [kerbs[k], kerbs[(k + 1) % 4], across]),
+        _Plot([a, c, d], [across, kerbs[(k + 2) % 4], kerbs[(k + 3) % 4]]),
+      ].where((half) => half.area > 0).toList();
+    }
+    return [plot];
+  }
+
   _Quarter _layBlocks() {
     final random = _random(2);
     final streets = Path();
-    var plots = [plot];
+    var plots = _whole(streets);
     // Real routes come first, so their streets shape the blocks around them.
     final byLength = [...legs]
       ..sort((a, b) => (b.$2 - b.$1).distance.compareTo((a.$2 - a.$1).distance));
@@ -652,15 +867,17 @@ final class _Mesh {
     }
     final pieces = <_Plot>[];
     for (final piece in plots) {
-      _divide(piece, random, 36000, Town._streetKerb, pieces, streets);
+      _divide(piece, random, 50000, _Way.street.kerb, pieces, streets);
     }
     final blocks = Path(), blocksAlt = Path(), plazas = Path(), gardens = Path();
     final built = <_Plot>[], green = <_Plot>[];
     for (final piece in pieces) {
       final block = piece.inset(0);
       final luck = random.nextDouble();
-      if (block == null || block.innerRadius < 9) continue;
-      if (luck < 0.075 && block.innerRadius > 24) {
+      if (block == null || block.innerRadius < 9) {
+        // Too thin to build on, so it is left as a green verge.
+        piece.inset(-8)?.round(gardens, 8);
+      } else if (luck < 0.075 && block.innerRadius > 24) {
         block.round(gardens, 26);
         green.add(block);
       } else {
@@ -683,11 +900,9 @@ final class _Mesh {
   static List<_Plot>? _along(_Plot piece, Offset from, Offset to, Path streets) {
     final inside = piece.chord(from, to);
     if (inside == null || (inside.$2 - inside.$1).distance < 45) return null;
-    final (a, b) = piece.split(from, (to - from) / (to - from).distance, Town._streetKerb);
+    final (a, b) = piece.split(from, (to - from) / (to - from).distance, _Way.street.kerb);
     if (a == null || b == null || a.innerRadius < 26 || b.innerRadius < 26) return null;
-    streets
-      ..moveTo(a.cut!.$1.dx, a.cut!.$1.dy)
-      ..lineTo(a.cut!.$2.dx, a.cut!.$2.dy);
+    _line(streets, a.cut!.$1, a.cut!.$2);
     return [a, b];
   }
 
@@ -717,34 +932,14 @@ final class _Mesh {
       into.add(piece);
       return;
     }
-    streets
-      ..moveTo(a.cut!.$1.dx, a.cut!.$1.dy)
-      ..lineTo(a.cut!.$2.dx, a.cut!.$2.dy);
+    _line(streets, a.cut!.$1, a.cut!.$2);
     _divide(a, random, size, kerb, into, streets);
     _divide(b, random, size, kerb, into, streets);
   }
 
-  _Homes _layHomes(_Quarter quarter) {
-    final random = _random(3);
-    final lanes = Path(), houses = Path();
-    final trees = <double>[];
-    for (final block in quarter.built) {
-      final lots = <_Plot>[];
-      _divide(block, random, 12500, Town._laneKerb, lots, lanes);
-      for (final lot in lots) {
-        _build(lot, random, houses, trees);
-      }
-    }
-    for (final green in quarter.green) {
-      _scatter(green, random, 16, trees);
-    }
-    _boulevard(trees);
-    return (lanes: lanes, houses: houses, trees: trees);
-  }
-
   /// Two rows of houses, back to back, along the longer side of the lot.
-  void _build(_Plot lot, math.Random random, Path houses, List<double> trees) {
-    final yard = lot.inset(5);
+  void _build(_Plot lot) {
+    final yard = lot.inset(5), random = _homeLuck;
     if (yard == null) return;
     final long = yard.long, side = Offset(-long.dy, long.dx);
     final (left, right) = yard.extent(long);
@@ -770,10 +965,10 @@ final class _Mesh {
         final reach = math.sqrt(width * width + depth * depth) / 2;
         x += width + gap - 1 + random.nextDouble() * 3;
         if (!_clear(middle, reach * 0.8 + 11)) continue;
-        if (random.nextDouble() < 0.1) {
-          if (yard.contains(middle)) trees.addAll([middle.dx, middle.dy]);
-        } else if (corners.every(yard.contains)) {
-          _round(houses, corners, 3.4);
+        final house = _Plot(corners, const [0, 0, 0, 0]).within(yard);
+        final planted = random.nextDouble() < 0.1;
+        if (!planted && house != null && house.area > 260 && house.innerRadius > 7) {
+          house.round(random.nextDouble() < 0.09 ? housesAlt : houses, 3.4);
         } else if (yard.contains(middle)) {
           trees.addAll([middle.dx, middle.dy]);
         }
@@ -804,15 +999,14 @@ final class _Mesh {
   }
 
   /// Trees down both sides of an avenue.
-  void _boulevard(List<double> trees) {
-    final (across, down) = town._avenues;
-    for (final (on, a, b) in [
-      (town._isAvenue(j, across), plot.corners[0], plot.corners[1]),
-      (town._isAvenue(i, down), plot.corners[0], plot.corners[3]),
+  void _boulevard() {
+    for (final (road, a, b) in [
+      (top, plot.corners[0], plot.corners[1]),
+      (left, plot.corners[0], plot.corners[3]),
     ]) {
-      if (!on) continue;
+      if (road != _Way.avenue) continue;
       final way = (b - a) / (b - a).distance, side = Offset(-way.dy, way.dx);
-      for (var d = 34.0; d < (b - a).distance - 30; d += 30) {
+      for (var d = 58.0; d < (b - a).distance - 50; d += 34) {
         for (final s in const [-21.0, 21.0]) {
           final p = a + way * d + side * s;
           if (_clear(p, 14)) trees.addAll([p.dx, p.dy]);
@@ -830,43 +1024,6 @@ final class _Mesh {
       if ((_closest(p, a, b) - p).distanceSquared < reach * reach) return false;
     }
     return true;
-  }
-}
-
-/// A real route, in metres.
-final class _Road {
-  _Road(List<Offset> points) {
-    // Bends smaller than a pavement only make the blocks beside the road ragged.
-    final kept = _simplify(points, 4);
-    legs = [for (var k = 1; k < kept.length; k++) (kept[k - 1], kept[k])];
-    path = Path()..addPolygon(kept, false);
-    bounds = path.getBounds().inflate(1);
-  }
-
-  late final List<(Offset, Offset)> legs;
-  late final Path path;
-  late final Rect bounds;
-
-  ({Offset at, double along, double distance}) nearest(Offset p) {
-    var best = (at: legs.first.$1, along: 0.0, distance: double.infinity);
-    var before = 0.0;
-    for (final (a, b) in legs) {
-      final at = _closest(p, a, b), distance = (at - p).distance;
-      if (distance < best.distance) {
-        best = (at: at, along: before + (at - a).distance, distance: distance);
-      }
-      before += (b - a).distance;
-    }
-    return best;
-  }
-
-  Iterable<Offset> every(double metres) sync* {
-    for (final (a, b) in legs) {
-      final n = math.max(1, ((b - a).distance / metres).round());
-      for (var k = 0; k < n; k++) {
-        yield Offset.lerp(a, b, k / n)!;
-      }
-    }
   }
 }
 
@@ -950,7 +1107,18 @@ final class _Plot {
 
   Offset _next(int k) => corners[(k + 1) % corners.length];
 
-  Offset get center => corners.reduce((a, b) => a + b) / corners.length.toDouble();
+  /// The point it would balance on.
+  Offset get center {
+    final from = corners.first;
+    var sum = Offset.zero, twice = 0.0;
+    for (var k = 1; k < corners.length - 1; k++) {
+      final a = corners[k] - from, b = corners[k + 1] - from;
+      final part = _cross(a, b);
+      twice += part;
+      sum += (a + b) * part;
+    }
+    return twice.abs() < 0.01 ? from : from + sum / (twice * 3);
+  }
 
   Rect get bounds {
     final (left, right) = _span1(corners.map((p) => p.dx));
@@ -1025,11 +1193,22 @@ final class _Plot {
         kept.add(a);
         kerbs.add(this.kerbs[k]);
       }
-      if ((da >= 0) != (db >= 0)) {
-        final edge = Offset.lerp(a, b, da / (da - db))!;
+      if ((da >= 0) == (db >= 0)) continue;
+      // Where the line crosses this side. Never adds a corner on top of another one.
+      final edge = Offset.lerp(a, b, da / (da - db))!;
+      if (da >= 0) {
+        out = edge;
+        if ((edge - a).distance < 0.01) {
+          kerbs.last = kerb;
+        } else {
+          kept.add(edge);
+          kerbs.add(kerb);
+        }
+      } else {
+        into = edge;
+        if ((edge - b).distance < 0.01) continue;
         kept.add(edge);
-        kerbs.add(da >= 0 ? kerb : this.kerbs[k]);
-        da >= 0 ? out = edge : into = edge;
+        kerbs.add(this.kerbs[k]);
       }
     }
     if (kept.length < 3) return null;
@@ -1050,6 +1229,16 @@ final class _Plot {
       left = left._keep(corners[k] + Offset(-way.dy, way.dx) * (kerbs[k] + extra), way, 0);
     }
     return left == null ? null : _Plot(left.corners, List.filled(left.corners.length, 0));
+  }
+
+  /// The part of this that lies inside [other].
+  _Plot? within(_Plot other) {
+    _Plot? left = this;
+    for (var k = 0; k < other.corners.length && left != null; k++) {
+      final from = other.corners[k], way = other._next(k) - from;
+      if (left.corners.any((p) => _cross(way, p - from) < 0)) left = left._keep(from, way, 0);
+    }
+    return left;
   }
 
   void round(Path path, double radius) => _round(path, corners, radius);
@@ -1103,6 +1292,10 @@ List<Offset> _simplify(List<Offset> points, double slack) {
     ..._simplify(points.sublist(far), slack).skip(1),
   ];
 }
+
+void _line(Path path, Offset from, Offset to) => path
+  ..moveTo(from.dx, from.dy)
+  ..lineTo(to.dx, to.dy);
 
 /// Adds a closed shape with its corners rounded off.
 void _round(Path path, List<Offset> corners, double radius) {

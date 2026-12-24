@@ -57,9 +57,9 @@ class ErrorState extends StatelessWidget {
   Widget build(BuildContext context) {
     final (title, body) = switch (error) {
       AppFault(code: 'offline') => ('No connection', 'Check your internet and try again.'),
-      AppFault(code: 'not-found', :final message) => ('Nothing here now', message),
+      AppFault(code: 'not-found', :final message) => ('Not here any more', message),
       AppFault(:final message) => ('That did not work', message),
-      _ => ('Something went wrong', 'It is not you, it is us. Please try again.'),
+      _ => ('Something went wrong', 'Please try again in a moment.'),
     };
     return _Scene(
       art: const _FloatingCapsule(broken: true),
@@ -155,16 +155,15 @@ class _Scene extends StatelessWidget {
               index: 1,
               child: Semantics(
                 header: true,
-                child: Text(title, textAlign: TextAlign.center, style: context.text.headlineMedium),
+                child: _Centred(title, style: context.text.headlineMedium!),
               ),
             ),
             if (body case final body?) ...[
               const SizedBox(height: Gap.s),
               Arrive(
                 index: 2,
-                child: Text(
+                child: _Centred(
                   body,
-                  textAlign: TextAlign.center,
                   style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
                 ),
               ),
@@ -178,6 +177,38 @@ class _Scene extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Centred text whose lines come out about equally long, instead of leaving one word alone
+/// on the last one.
+class _Centred extends StatelessWidget {
+  const _Centred(this.words, {required this.style});
+
+  final String words;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = math.min(340.0, MediaQuery.sizeOf(context).width - 2 * Gap.xxl);
+    final painter = TextPainter(
+      text: TextSpan(text: words, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: room);
+    // The narrowest width that needs no extra line.
+    final lines = painter.computeLineMetrics().length;
+    var (low, high) = (room / 2, room);
+    while (lines > 1 && high - low > 2) {
+      final middle = (low + high) / 2;
+      painter.layout(maxWidth: middle);
+      painter.computeLineMetrics().length > lines ? low = middle : high = middle;
+    }
+    painter.dispose();
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: high.ceilToDouble()),
+      child: Text(words, textAlign: TextAlign.center, style: style),
+    );
+  }
 }
 
 /// The capsule opens as it appears and then floats, its grains wandering from one half to
@@ -229,17 +260,17 @@ class _FloatPainter extends CustomPainter {
   final bool broken;
   final Color a, b, ground;
 
-  static const _thick = 58.0, _aspect = 2.3, _split = 0.62;
+  static const _thick = 58.0, _aspect = 2.3, _split = 0.8;
 
   /// Where each grain starts, how fast it goes, which lane it keeps and how big it is.
   static const _grains = [
-    (at: 0.02, speed: 0.11, lane: -0.52, size: 4.6),
-    (at: 0.38, speed: 0.09, lane: 0.30, size: 6.2),
-    (at: 0.71, speed: 0.12, lane: -0.12, size: 3.6),
-    (at: 0.22, speed: 0.08, lane: 0.62, size: 3.8),
-    (at: 0.56, speed: 0.10, lane: -0.70, size: 3.2),
-    (at: 0.86, speed: 0.09, lane: 0.05, size: 5.4),
-    (at: 0.46, speed: 0.13, lane: 0.48, size: 2.8),
+    (at: 0.02, speed: 0.11, lane: -0.62, size: 4.8),
+    (at: 0.40, speed: 0.09, lane: 0.28, size: 6.4),
+    (at: 0.74, speed: 0.12, lane: -0.16, size: 3.8),
+    (at: 0.20, speed: 0.08, lane: 0.74, size: 4.0),
+    (at: 0.56, speed: 0.10, lane: -0.86, size: 3.4),
+    (at: 0.88, speed: 0.09, lane: 0.08, size: 5.6),
+    (at: 0.62, speed: 0.11, lane: 0.56, size: 3.0),
   ];
 
   /// The halves reach for each other, knock and spring back.
@@ -274,16 +305,15 @@ class _FloatPainter extends CustomPainter {
       ..save()
       ..translate(centre.dx, centre.dy)
       ..rotate(angle);
-    // Drawn first, so grains slip out from inside one half and into the other.
     if (gap > 1 && !broken) {
-      const r = _thick / 2;
-      final reach = gap + r * 0.7;
       for (final (i, g) in _grains.indexed) {
         final along = (g.at + seconds * g.speed) % 1;
         final wander = math.sin((along + g.at) * turn) * 0.16;
+        // Grows as it leaves one half and shrinks as it reaches the other.
+        final grown = Curves.easeOut.transform(math.min(1, math.min(along, 1 - along) * 4.5));
         canvas.drawCircle(
-          Offset(-reach + 2 * reach * along, (g.lane + wander) * r * 0.86),
-          g.size,
+          Offset(gap * (2 * along - 1), (g.lane + wander) * _thick * 0.42),
+          g.size * grown,
           Paint()..color = i.isEven ? a : b,
         );
       }

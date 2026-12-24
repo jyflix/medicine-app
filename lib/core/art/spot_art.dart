@@ -204,15 +204,19 @@ extension ArtCanvas on Canvas {
       ..strokeJoin = StrokeJoin.round,
   );
 
-  /// The bright line near the top edge of a solid.
-  void gloss(double x0, double y0, double x1, double y1, [double width = 3]) => drawLine(
+  /// A straight round-ended line.
+  void line(double x0, double y0, double x1, double y1, Color color, double width) => drawLine(
     Offset(x0, y0),
     Offset(x1, y1),
     Paint()
-      ..color = kShine
+      ..color = color
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round,
   );
+
+  /// The bright line near the top edge of a solid.
+  void gloss(double x0, double y0, double x1, double y1, [double width = 3]) =>
+      line(x0, y0, x1, y1, kShine, width);
 
   /// The brand capsule, centred on [x], [y] and turned by [angle].
   void capsule(double x, double y, double length, double angle, Color a, Color b) {
@@ -437,7 +441,7 @@ void _search(Canvas canvas, Inks ink, double s) {
   _shelf(canvas, ink);
   canvas
     ..restore()
-    ..stroke(track([Offset(x + 15.8, y + 15.8), Offset(x + 26, y + 26)]), ink.b, 8.5)
+    ..line(x + 15.8, y + 15.8, x + 26, y + 26, ink.b, 8.5)
     ..stroke(Path()..addOval(ring), ink.a, 5.5)
     ..stroke(Path()..addArc(ring.deflate(6.5), 3.5, 0.75), const Color(0xB3FFFFFF), 2.4);
 }
@@ -496,10 +500,12 @@ void _offline(Canvas canvas, Inks ink, double s) {
     ..restore();
   if (spark > 0) {
     for (final (dx, dy) in const [(0.0, -1.0), (-0.62, -0.78), (0.62, -0.78)]) {
-      canvas.stroke(
-        track([
-          for (final far in [21.0, 21 + 8 * spark]) Offset(50 + dx * far, 50 + dy * far),
-        ]),
+      final far = 21 + 8 * spark;
+      canvas.line(
+        50 + dx * 21,
+        50 + dy * 21,
+        50 + dx * far,
+        50 + dy * far,
         ink.b.withValues(alpha: spark),
         3.2,
       );
@@ -752,8 +758,8 @@ final _padFold = softPolygon(
   radii: const {2: 4},
 );
 
-/// The old sign for a prescription, an R with a crossed leg.
-final _rx = Path()
+/// The old sign for a prescription, an R with a crossed leg. A line to [ArtCanvas.stroke].
+final kRxSign = Path()
   ..moveTo(33, 38)
   ..lineTo(33, 23)
   ..lineTo(39, 23)
@@ -777,7 +783,7 @@ void _prescription(Canvas canvas, Inks ink, double s) {
   canvas
     ..solid(_pad, ink.paper)
     ..fill(_padFold, ink.mid)
-    ..stroke(_rx, ink.a, 3.6);
+    ..stroke(kRxSign, ink.a, 3.6);
   for (final (i, (x0, x1, y)) in _written.indexed) {
     final from = 0.35 + i * (line + hop);
     if (t < from - hop) break;
@@ -1015,15 +1021,33 @@ final _helmet = Solid(
 );
 final _helmetShine = Path()..addArc(const Rect.fromLTRB(-9.8, -22.6, 6, -8), 3.75, 0.95);
 
-void _team(Canvas canvas, Inks ink, double s) {
-  final hair = Color.lerp(ink.deep, ink.a, 0.3)!;
-  double up(int i) => math.sin(part((s + 3.2 - i * 0.4) % 3.6, 0, 0.55) * math.pi);
-  void face() => canvas
-    ..dot(0, -9, 11, ink.paper)
-    ..dot(-3.7, -7.6, 1.25, ink.deep)
-    ..dot(3.7, -7.6, 1.25, ink.deep)
-    ..stroke(_smile, ink.deep, 1.3);
+void _face(Canvas canvas, Inks ink) => canvas
+  ..dot(0, -9, 11, ink.paper)
+  ..dot(-3.7, -7.6, 1.25, ink.deep)
+  ..dot(3.7, -7.6, 1.25, ink.deep)
+  ..stroke(_smile, ink.deep, 1.3);
 
+Color _hairColor(Inks ink) => Color.lerp(ink.deep, ink.a, 0.3)!;
+
+/// The pharmacist in a white coat, seen from the chest up. The shoulders start at the
+/// origin; [tilt] leans the head.
+void paintPharmacist(Canvas canvas, Inks ink, {double tilt = 0}) {
+  canvas
+    ..fill(_torso, ink.paper)
+    ..fill(_collar, ink.a)
+    ..drawRect(const Rect.fromLTRB(-0.6, 13, 0.6, 46), Paint()..color = ink.mid)
+    ..pill(5.6, 17, 12.6, 19.4, ink.a)
+    ..pill(7.9, 14.7, 10.3, 21.7, ink.a)
+    ..pivot(0, 2, angle: tilt);
+  _face(canvas, ink);
+  canvas
+    ..fill(_hair, _hairColor(ink))
+    ..restore();
+}
+
+void _team(Canvas canvas, Inks ink, double s) {
+  final hair = _hairColor(ink);
+  double up(int i) => math.sin(part((s + 3.2 - i * 0.4) % 3.6, 0, 0.55) * math.pi);
   _backdrop(canvas, ink);
   canvas
     ..save()
@@ -1033,7 +1057,7 @@ void _team(Canvas canvas, Inks ink, double s) {
     ..pill(-13.4, -24, 13.4, 3, hair)
     ..fill(_torso, ink.b)
     ..pivot(0, 2, angle: up(0) * -0.14);
-  face();
+  _face(canvas, ink);
   canvas
     ..fill(_fringe, hair)
     ..stroke(_headband, ink.a, 2.6)
@@ -1046,25 +1070,18 @@ void _team(Canvas canvas, Inks ink, double s) {
     // The rider, with a bag strap.
     ..place(77, 57 - up(2) * 5, size: 0.92)
     ..fill(_torso, ink.a)
-    ..stroke(track(const [Offset(-8, 0.5), Offset(5, 40)]), ink.b, 3.6)
+    ..line(-8, 0.5, 5, 40, ink.b, 3.6)
     ..pivot(0, 2, angle: up(2) * 0.14);
-  face();
+  _face(canvas, ink);
   canvas
     ..solid(_helmet, ink.b)
     ..pill(-10.5, -17.2, 10.5, -13.6, ink.deep)
     ..stroke(_helmetShine, const Color(0x8CFFFFFF), 2.2)
     ..restore()
     ..restore()
-    // The pharmacist, in a white coat.
-    ..place(50, 51 - up(1) * 5, size: 1.1)
-    ..fill(_torso, ink.paper)
-    ..fill(_collar, ink.a)
-    ..drawRect(const Rect.fromLTRB(-0.6, 13, 0.6, 46), Paint()..color = ink.mid)
-    ..pill(5.6, 17, 12.6, 19.4, ink.a)
-    ..pill(7.9, 14.7, 10.3, 21.7, ink.a);
-  face();
+    ..place(50, 51 - up(1) * 5, size: 1.1);
+  paintPharmacist(canvas, ink);
   canvas
-    ..fill(_hair, hair)
     ..restore()
     ..restore();
   _ground(canvas, ink, 6, 94, 85.5);

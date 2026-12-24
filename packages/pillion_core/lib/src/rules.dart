@@ -29,8 +29,7 @@ extension ProductRules on Product {
   bool get isLow => stock <= lowAt;
 
   /// Whole percent below the printed price.
-  int get offPercent =>
-      mrp.minor <= price.minor ? 0 : ((mrp.minor - price.minor) * 100 / mrp.minor).floor();
+  int get offPercent => mrp.minor <= price.minor ? 0 : (mrp.minor - price.minor) * 100 ~/ mrp.minor;
 
   /// Most units one order may take right now.
   int get buyLimit => stock < maxPerOrder ? stock : maxPerOrder;
@@ -54,13 +53,26 @@ extension CouponRules on Coupon {
   };
 }
 
+/// The name left on the reviews and orders of someone who deleted their account.
+const formerCustomer = 'Former customer';
+
+/// "Asha R.", for places other customers can read.
+String publicName(String name) {
+  final parts = name.trim().split(RegExp(r'\s+'));
+  if (parts.length < 2 || name == formerCustomer) return name.trim();
+  return '${parts.first} ${_firstLetter(parts.last).toUpperCase()}.';
+}
+
+/// Whole characters only: half an emoji cannot be drawn.
+String _firstLetter(String word) => String.fromCharCode(word.runes.first);
+
 extension AppUserRules on AppUser {
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '?';
-    final last = parts.length > 1 ? parts.last[0] : '';
-    return (parts.first[0] + last).toUpperCase();
+    final last = parts.length > 1 ? _firstLetter(parts.last) : '';
+    return (_firstLetter(parts.first) + last).toUpperCase();
   }
 
   bool get isActive => status == UserStatus.active;
@@ -110,15 +122,18 @@ extension OrderRules on Order {
   /// Customers may cancel until the bag is sealed.
   bool get customerCanCancel => status == OrderStatus.placed || status == OrderStatus.accepted;
 
-  /// Waiting for a rider to say yes.
+  /// Waiting for a rider to say yes. Express orders are offered while the shop packs. An order
+  /// for a later slot has to be packed first, or somebody could take tomorrow's tonight.
   bool get isOpenJob =>
       !isCounter &&
       rider == null &&
-      (status == OrderStatus.accepted || status == OrderStatus.packed);
+      (status == OrderStatus.packed || (status == OrderStatus.accepted && !isScheduled));
 
-  /// Cash the rider must collect at the door.
+  /// Cash the rider must collect at the door. Nothing once the order is over.
   Money get cashToCollect =>
-      payMethod == PayMethod.cash && payStatus == PayStatus.due ? bill.payable : Money.zero;
+      status.isOpen && payMethod == PayMethod.cash && payStatus == PayStatus.due
+      ? bill.payable
+      : Money.zero;
 
   DateTime? timeOf(OrderStatus status) {
     for (final e in events.reversed) {
@@ -188,9 +203,12 @@ extension ShopSettingsRules on ShopSettings {
 List<DeliverySlot> slotsFrom(ShopSettings shop, DateTime now, {int days = 3}) {
   const window = 120;
   final slots = <DeliverySlot>[];
-  for (var d = 0; d < days; d++) {
+  // A shop open past midnight closes on the next day, so last night's hours still count.
+  final overnight = shop.closesAt < shop.opensAt;
+  final closesAt = overnight ? shop.closesAt + 24 * 60 : shop.closesAt;
+  for (var d = overnight ? -1 : 0; d < days; d++) {
     final day = DateTime(now.year, now.month, now.day + d);
-    for (var m = shop.opensAt; m + window <= shop.closesAt; m += window) {
+    for (var m = shop.opensAt; m + window <= closesAt; m += window) {
       final start = DateTime(day.year, day.month, day.day, m ~/ 60, m % 60);
       if (start.isBefore(now.add(const Duration(hours: 1)))) continue;
       slots.add(

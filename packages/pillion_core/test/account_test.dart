@@ -6,14 +6,6 @@ import 'package:test/test.dart';
 
 import 'support.dart';
 
-/// Expects [action] to be refused with [code], leaving the records and passwords untouched.
-Future<void> refused(World w, String code, Future<Object?> Function() action) async {
-  String state() => jsonEncode([w.db.toJson(), w.engine.vault]);
-  final before = state();
-  await expectLater(action, throwsA(isA<AppFault>().having((f) => f.code, 'code', code)));
-  expect(state(), before, reason: 'a refused command must change nothing');
-}
-
 AppUser join(
   World w, {
   String name = 'Asha Rao',
@@ -57,20 +49,6 @@ Address place({
   at: const GeoPoint(12.9812, 77.6489),
   isDefault: isDefault,
 );
-
-/// Takes an order through the shop and to the door.
-Future<Order> deliver(World w, Order o, {String rider = 'ride1'}) async {
-  await w.as('shop1').acceptOrder(o.id);
-  for (final l in o.lines) {
-    await w.as('shop1').setLinePacked(o.id, l.productId, true);
-  }
-  await w.as('shop1').packOrder(o.id);
-  await w.as(rider).takeJob(o.id);
-  await w.as(rider).pickUp(o.id, w.order(o.id).pickupCode!);
-  await w.as(rider).arrive(o.id);
-  await w.as(rider).deliver(o.id, w.order(o.id).deliveryCode!);
-  return w.order(o.id);
-}
 
 void main() {
   late World w;
@@ -163,8 +141,8 @@ void main() {
 
     test('tells a blocked person so, but only once the password is right', () async {
       await w.as('boss').setUserStatus('cust', UserStatus.blocked);
-      await refused(w, 'blocked', () async => w.engine.signIn('9000000001', 'secret1'));
-      await refused(w, 'bad-login', () async => w.engine.signIn('9000000001', 'secret2'));
+      await w.refuses('blocked', () async => w.engine.signIn('9000000001', 'secret1'));
+      await w.refuses('bad-login', () async => w.engine.signIn('9000000001', 'secret2'));
     });
 
     test('lets riders and shopkeepers in while they wait for approval, but not to work', () async {
@@ -172,18 +150,18 @@ void main() {
       final keeper = join(w, name: 'Neha', phone: '9845000002', role: Role.shopkeeper);
       expect(w.engine.signIn('9845012345', 'mango tree').status, UserStatus.pending);
       expect(w.engine.signIn('9845000002', 'mango tree').status, UserStatus.pending);
-      await refused(w, 'pending', () => w.as(rider.id).setOnline(true));
-      await refused(w, 'pending', () => w.as(keeper.id).setShopOpen(false));
+      await w.refuses('pending', () => w.as(rider.id).setOnline(true));
+      await w.refuses('pending', () => w.as(keeper.id).setShopOpen(false));
       await w.as(rider.id).updateProfile(name: 'Ravi Kumar');
       expect(w.user(rider.id).name, 'Ravi Kumar');
     });
 
     test('is impossible without a stored password', () async {
       w.engine.vault.remove('cust');
-      await refused(w, 'bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
-      await refused(w, 'bad-login', () async => w.engine.signIn('9000000001', ''));
+      await w.refuses('bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
+      await w.refuses('bad-login', () async => w.engine.signIn('9000000001', ''));
       w.engine.vault['cust'] = 'damaged';
-      await refused(w, 'bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
+      await w.refuses('bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
     });
   });
 
@@ -235,7 +213,7 @@ void main() {
 
     test('cannot make an admin or support account', () async {
       for (final role in [Role.admin, Role.support]) {
-        await refused(w, 'denied', () async => join(w, role: role));
+        await w.refuses('denied', () async => join(w, role: role));
       }
     });
 
@@ -243,10 +221,9 @@ void main() {
       join(w, email: 'asha@example.com');
       await w.as('boss').setUserStatus('other', UserStatus.blocked);
       for (final phone in ['9845012345', '+91-98450-12345', '0 98450 12345', '9000000002']) {
-        await refused(w, 'taken', () async => join(w, name: 'Someone', phone: phone));
+        await w.refuses('taken', () async => join(w, name: 'Someone', phone: phone));
       }
-      await refused(
-        w,
+      await w.refuses(
         'taken',
         () async => join(w, name: 'Someone', phone: '9845099999', email: 'ASHA@example.com'),
       );
@@ -254,7 +231,7 @@ void main() {
 
     test('refuses details nobody could use', () async {
       for (final name in ['', ' ', 'A', '12345', '...', 'Asha 😀', 'Asha <3 ₹', 'x' * 61]) {
-        await refused(w, 'bad-input', () async => join(w, name: name));
+        await w.refuses('bad-input', () async => join(w, name: name));
       }
       for (final phone in [
         '',
@@ -265,7 +242,7 @@ void main() {
         '98450 12345 ext',
         '1234567890123456',
       ]) {
-        await refused(w, 'bad-input', () async => join(w, phone: phone));
+        await w.refuses('bad-input', () async => join(w, phone: phone));
       }
       for (final email in [
         'asha',
@@ -275,11 +252,11 @@ void main() {
         'a b@example.com',
         'a@@b.c',
       ]) {
-        await refused(w, 'bad-input', () async => join(w, email: email));
+        await w.refuses('bad-input', () async => join(w, email: email));
       }
-      await refused(w, 'bad-input', () async => join(w, email: '${'a' * 250}@example.com'));
-      await refused(w, 'bad-input', () async => join(w, role: Role.rider, plate: 'K' * 21));
-      await refused(w, 'bad-input', () async => join(w, role: Role.rider, licence: 'L' * 31));
+      await w.refuses('bad-input', () async => join(w, email: '${'a' * 250}@example.com'));
+      await w.refuses('bad-input', () async => join(w, role: Role.rider, plate: 'K' * 21));
+      await w.refuses('bad-input', () async => join(w, role: Role.rider, licence: 'L' * 31));
     });
 
     test('refuses passwords that are short, endless or easy to guess', () async {
@@ -295,7 +272,7 @@ void main() {
         '9845012345',
         '+91 98450 12345',
       ]) {
-        await refused(w, 'bad-input', () async => join(w, password: password));
+        await w.refuses('bad-input', () async => join(w, password: password));
       }
       expect(join(w, password: 'a mango' * 18).name, 'Asha Rao');
     });
@@ -334,14 +311,12 @@ void main() {
 
     test('refuses an invite code that is wrong or whose owner was blocked', () async {
       final inviter = join(w);
-      await refused(
-        w,
+      await w.refuses(
         'bad-input',
         () async => join(w, name: 'Vikram', phone: '9845067890', code: 'NOPE999'),
       );
       await w.as('boss').setUserStatus(inviter.id, UserStatus.blocked);
-      await refused(
-        w,
+      await w.refuses(
         'bad-input',
         () async => join(w, name: 'Vikram', phone: '9845067890', code: inviter.referralCode),
       );
@@ -381,7 +356,7 @@ void main() {
     test('leaves nothing behind when it is refused half way', () async {
       final changes = <Touched>[];
       w.engine.changes.listen(changes.add);
-      await refused(w, 'bad-input', () async => join(w, password: 'short'));
+      await w.refuses('bad-input', () async => join(w, password: 'short'));
       expect(changes, isEmpty);
     });
   });
@@ -400,11 +375,11 @@ void main() {
 
     test('refuses details that are taken or unusable', () async {
       await w.as('other').updateProfile(email: 'other@example.com');
-      await refused(w, 'taken', () => w.as('cust').updateProfile(phone: '+91 90000 00002'));
-      await refused(w, 'taken', () => w.as('cust').updateProfile(email: 'OTHER@example.com'));
-      await refused(w, 'bad-input', () => w.as('cust').updateProfile(phone: ''));
-      await refused(w, 'bad-input', () => w.as('cust').updateProfile(name: ' '));
-      await refused(w, 'bad-input', () => w.as('cust').updateProfile(name: 'Fine', email: 'nope'));
+      await w.refuses('taken', () => w.as('cust').updateProfile(phone: '+91 90000 00002'));
+      await w.refuses('taken', () => w.as('cust').updateProfile(email: 'OTHER@example.com'));
+      await w.refuses('bad-input', () => w.as('cust').updateProfile(phone: ''));
+      await w.refuses('bad-input', () => w.as('cust').updateProfile(name: ' '));
+      await w.refuses('bad-input', () => w.as('cust').updateProfile(name: 'Fine', email: 'nope'));
       await w.as('cust').updateProfile(phone: '+91 90000 00001', name: 'Person cust');
       expect(w.user('cust').phone, '+91 90000 00001', reason: 'your own number is not taken');
     });
@@ -414,7 +389,7 @@ void main() {
       final ticket = await w.as('cust').openTicket(subject: 'Help', text: 'Hello');
       final theirs = await w.as('other').openTicket(subject: 'Other', text: 'Hello');
       await w.as('help').sendMessage(ticket.id, text: 'Hi');
-      await deliver(w, await w.as('cust').placeOrder(w.draft({'para': 1})));
+      await w.orderAt(OrderStatus.delivered);
       await w.as('cust').reviewProduct('para', stars: 5, text: 'Good');
 
       await w.as('cust').updateProfile(name: 'New Name', phone: '9845012345');
@@ -429,7 +404,7 @@ void main() {
     });
 
     test("updates a rider's number on the deliveries under way, not on old ones", () async {
-      final done = await deliver(w, await w.as('cust').placeOrder(w.draft({'para': 1})));
+      final done = await w.orderAt(OrderStatus.delivered);
       final open = await w.as('cust').placeOrder(w.draft({'para': 1}));
       await w.as('shop1').acceptOrder(open.id);
       await w.as('ride1').takeJob(open.id);
@@ -454,7 +429,7 @@ void main() {
       w.engine.changes.listen(changes.add);
       await w.as('cust').changePassword(current: 'secret1', next: 'mango tree');
       expect(w.engine.signIn('9000000001', 'mango tree').id, 'cust');
-      await refused(w, 'bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
+      await w.refuses('bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
       expect(w.engine.signIn('9000000002', 'secret1').id, 'other', reason: 'only their own');
       expect(changes, [isEmpty], reason: 'it still has to be saved');
     });
@@ -462,10 +437,10 @@ void main() {
     test('needs the current password and a decent new one', () async {
       Future<void> change(String current, String next) =>
           w.as('cust').changePassword(current: current, next: next);
-      await refused(w, 'bad-login', () => change('wrong', 'mango tree'));
-      await refused(w, 'bad-login', () => change('', 'mango tree'));
+      await w.refuses('bad-login', () => change('wrong', 'mango tree'));
+      await w.refuses('bad-login', () => change('', 'mango tree'));
       for (final next in ['', 'short', 'secret1', '123456', '9000000001', 'x y z ' * 30]) {
-        await refused(w, 'bad-input', () => change('secret1', next));
+        await w.refuses('bad-input', () => change('secret1', next));
       }
     });
   });
@@ -528,27 +503,27 @@ void main() {
         place(label: 'x' * 31),
         place(recipient: 'x' * 61),
       ]) {
-        await refused(w, 'bad-input', () => w.as('cust').saveAddress(bad));
+        await w.refuses('bad-input', () => w.as('cust').saveAddress(bad));
       }
       final json = place().toJson()..['at'] = {'lat': 200, 'lng': 0};
-      await refused(w, 'bad-input', () => w.as('cust').call('saveAddress', json));
+      await w.refuses('bad-input', () => w.as('cust').call('saveAddress', json));
     });
 
     test('stop at ten, though the ten can still be edited', () async {
       while (mine().length < 10) {
         await w.as('cust').saveAddress(place(line1: '${mine().length} Palm Grove'));
       }
-      await refused(w, 'too-many', () => w.as('cust').saveAddress(place()));
+      await w.refuses('too-many', () => w.as('cust').saveAddress(place()));
       await w.as('cust').saveAddress(place(id: mine().last.id, line1: '99 Palm Grove'));
       expect(mine(), hasLength(10));
       expect(mine().last.line1, '99 Palm Grove');
     });
 
     test('belong to one person', () async {
-      await refused(w, 'not-found', () => w.as('other').saveAddress(place(id: 'home')));
-      await refused(w, 'not-found', () => w.as('other').deleteAddress('home'));
-      await refused(w, 'not-found', () => w.as('cust').saveAddress(place(id: 'made-up')));
-      await refused(w, 'not-found', () => w.as('cust').deleteAddress('made-up'));
+      await w.refuses('not-found', () => w.as('other').saveAddress(place(id: 'home')));
+      await w.refuses('not-found', () => w.as('other').deleteAddress('home'));
+      await w.refuses('not-found', () => w.as('cust').saveAddress(place(id: 'made-up')));
+      await w.refuses('not-found', () => w.as('cust').deleteAddress('made-up'));
     });
 
     test('always have exactly one default, whatever happens to them', () async {
@@ -608,14 +583,14 @@ void main() {
     });
 
     test('are checked and limited to ten', () async {
-      await refused(w, 'bad-input', () => w.as('cust').savePatient(person(name: ' ')));
-      await refused(w, 'bad-input', () => w.as('cust').savePatient(person(born: 2027)));
-      await refused(w, 'bad-input', () => w.as('cust').savePatient(person(born: 1700)));
-      await refused(w, 'bad-input', () => w.as('cust').savePatient(person(allergies: ['x' * 61])));
+      await w.refuses('bad-input', () => w.as('cust').savePatient(person(name: ' ')));
+      await w.refuses('bad-input', () => w.as('cust').savePatient(person(born: 2027)));
+      await w.refuses('bad-input', () => w.as('cust').savePatient(person(born: 1700)));
+      await w.refuses('bad-input', () => w.as('cust').savePatient(person(allergies: ['x' * 61])));
       for (var i = 0; i < 10; i++) {
         await w.as('cust').savePatient(person(name: 'Child $i', born: 2026));
       }
-      await refused(w, 'too-many', () => w.as('cust').savePatient(person()));
+      await w.refuses('too-many', () => w.as('cust').savePatient(person()));
       await w.as('cust').savePatient(person(id: w.user('cust').patients.last.id, name: 'Renamed'));
       expect(w.user('cust').patients.last.name, 'Renamed');
     });
@@ -623,10 +598,10 @@ void main() {
     test('belong to one person', () async {
       await w.as('cust').savePatient(person());
       final id = w.user('cust').patients.single.id;
-      await refused(w, 'not-found', () => w.as('other').savePatient(person(id: id)));
-      await refused(w, 'not-found', () => w.as('other').deletePatient(id));
-      await refused(w, 'not-found', () => w.as('cust').savePatient(person(id: 'made-up')));
-      await refused(w, 'not-found', () => w.as('cust').deletePatient('made-up'));
+      await w.refuses('not-found', () => w.as('other').savePatient(person(id: id)));
+      await w.refuses('not-found', () => w.as('other').deletePatient(id));
+      await w.refuses('not-found', () => w.as('cust').savePatient(person(id: 'made-up')));
+      await w.refuses('not-found', () => w.as('cust').deletePatient('made-up'));
     });
 
     test('take their reminders with them', () async {
@@ -660,8 +635,8 @@ void main() {
     await w.as('shop1').setProductActive('para', false);
     await w.as('cust').toggleFavourite('para');
     expect(w.user('cust').favourites, ['amox'], reason: 'it can still be taken off');
-    await refused(w, 'not-found', () => w.as('cust').toggleFavourite('para'));
-    await refused(w, 'not-found', () => w.as('cust').toggleFavourite('made-up'));
+    await w.refuses('not-found', () => w.as('cust').toggleFavourite('para'));
+    await w.refuses('not-found', () => w.as('cust').toggleFavourite('made-up'));
     expect(w.user('other').favourites, isEmpty);
   });
 
@@ -680,22 +655,22 @@ void main() {
     }
 
     test('needs the password', () async {
-      await refused(w, 'bad-login', () => leave('cust', 'wrong one'));
-      await refused(w, 'bad-login', () => leave('cust', ''));
+      await w.refuses('bad-login', () => leave('cust', 'wrong one'));
+      await w.refuses('bad-login', () => leave('cust', ''));
       await leave('cust');
-      await refused(w, 'signed-out', () => w.as('cust').updateProfile(name: 'Back again'));
-      await refused(w, 'bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
+      await w.refuses('signed-out', () => w.as('cust').updateProfile(name: 'Back again'));
+      await w.refuses('bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
       expect(w.engine.vault.containsKey('cust'), isFalse);
       expect(w.engine.signIn('9000000002', 'secret1').id, 'other');
     });
 
     test('waits for open orders, on both ends of the trip', () async {
       final o = await w.as('cust').placeOrder(w.draft({'para': 1}));
-      await refused(w, 'busy', () => leave('cust'));
+      await w.refuses('busy', () => leave('cust'));
       await w.as('shop1').acceptOrder(o.id);
       await w.as('ride1').takeJob(o.id);
-      await refused(w, 'busy', () => leave('cust'));
-      await refused(w, 'busy', () => leave('ride1'));
+      await w.refuses('busy', () => leave('cust'));
+      await w.refuses('busy', () => leave('ride1'));
       await w.as('ride1').passJob(o.id);
       await leave('ride1');
       await w.as('shop1').cancelOrder(o.id, 'Closed early');
@@ -703,8 +678,8 @@ void main() {
     });
 
     test('waits until a rider is square with the shop', () async {
-      final o = await deliver(w, await w.as('cust').placeOrder(w.draft({'para': 1})));
-      await refused(w, 'busy', () => leave('ride1'));
+      final o = await w.orderAt(OrderStatus.delivered);
+      await w.refuses('busy', () => leave('ride1'));
       await w.as('shop1').settleCash('ride1', o.bill.total);
       await expectLater(
         leave('ride1'),
@@ -717,12 +692,12 @@ void main() {
     });
 
     test('is not possible for the last admin', () async {
-      await refused(w, 'last-admin', () => leave('boss'));
+      await w.refuses('last-admin', () => leave('boss'));
       w.addUser('boss2', Role.admin, '9000000008', status: UserStatus.blocked);
-      await refused(w, 'last-admin', () => leave('boss'));
+      await w.refuses('last-admin', () => leave('boss'));
       await w.as('boss').setUserStatus('boss2', UserStatus.active);
       await leave('boss');
-      await refused(w, 'last-admin', () => leave('boss2'));
+      await w.refuses('last-admin', () => leave('boss2'));
     });
 
     test('works while still waiting for approval, and clears the admin’s to-do', () async {
@@ -786,7 +761,8 @@ void main() {
       await w.as('shop1').setShopNote(order.id, 'Asha Rao is a regular');
       final chat = await w.as(me).orderChat(order.id);
       await w.as(me).sendMessage(chat.id, text: 'Asha here, is it ready?');
-      final bill = await deliver(w, order);
+      await w.advance(order.id, OrderStatus.delivered);
+      final bill = w.order(order.id);
       await w.as(me).rateOrder(order.id, shopStars: 5, riderStars: 4, comment: 'Love, Asha Rao');
       await w.as(me).reviewProduct('para', stars: 5, text: 'Asha says it works. asha rao');
       final failed = await w.as(me).placeOrder(w.draft({'para': 1}, address: home.id));
@@ -1043,7 +1019,7 @@ void main() {
       await w.as('shop1').updateProfile(name: 'Neha Shah', email: 'neha@example.com');
       final rx = await w.as('cust').addPrescription(patientName: 'Cust', photos: ['pic_1']);
       await w.as('shop1').reviewPrescription(rx.id, approve: true);
-      final o = await deliver(w, await w.as('cust').placeOrder(w.draft({'para': 1})));
+      final o = await w.orderAt(OrderStatus.delivered);
       await w.as('shop1').settleCash('ride1', o.bill.total);
       final chat = await w.as('cust').orderChat(o.id);
       await w.as('shop1').sendMessage(chat.id, text: 'Neha Shah from the shop');

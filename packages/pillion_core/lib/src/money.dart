@@ -44,27 +44,28 @@ final class Money implements Comparable<Money> {
     final showMinor = decimals ?? abs % 100 != 0;
     final whole = _group('${showMinor ? abs ~/ 100 : (abs / 100).round()}');
     final tail = showMinor ? '.${(abs % 100).toString().padLeft(2, '0')}' : '';
-    final sign = minor < 0 ? '-' : (plus && minor > 0 ? '+' : '');
+    // 40 paise shown without decimals is ₹0, not -₹0.
+    final nothing = !showMinor && whole == '0';
+    final sign = nothing ? '' : (minor < 0 ? '-' : (plus && minor > 0 ? '+' : ''));
     return '$sign$symbol$whole$tail';
   }
 
   /// Short form for tiles and chart axes: ₹950, ₹12.4K, ₹3.2L.
   String get compact {
     final v = major.abs();
-    final sign = minor < 0 ? '-' : '';
-    String trim(double n) {
-      final s = n.toStringAsFixed(n >= 100 ? 0 : 1);
-      return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+    // Each unit starts where the one below would round up into it, so ₹99,960 reads
+    // ₹1L and not ₹100K.
+    final units = symbol == '₹'
+        ? const [(9995000, 1e7, 'Cr'), (99950, 1e5, 'L'), (999.5, 1e3, 'K')]
+        : const [(999500, 1e6, 'M'), (999.5, 1e3, 'K')];
+    for (final (from, size, suffix) in units) {
+      if (v < from) continue;
+      final n = v / size;
+      var text = n.toStringAsFixed(n >= 100 ? 0 : 1);
+      if (text.endsWith('.0')) text = text.substring(0, text.length - 2);
+      return '${minor < 0 ? '-' : ''}$symbol$text$suffix';
     }
-
-    if (symbol == '₹') {
-      if (v >= 1e7) return '$sign$symbol${trim(v / 1e7)}Cr';
-      if (v >= 1e5) return '$sign$symbol${trim(v / 1e5)}L';
-    } else if (v >= 1e6) {
-      return '$sign$symbol${trim(v / 1e6)}M';
-    }
-    if (v >= 1000) return '$sign$symbol${trim(v / 1000)}K';
-    return '$sign$symbol${v.round()}';
+    return format(decimals: false);
   }
 
   static String _group(String digits) {

@@ -137,7 +137,14 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
     return Offset(lerpDouble(a.x, b.x, t)!, lerpDouble(y(a), y(b), t)!);
   }
 
-  String _describe(int i) => '${_points[i].fullName}, ${spoken(widget.format(_points[i].total))}';
+  String _describe(int i) => [
+    _points[i].fullName,
+    spoken(widget.format(_points[i].total)),
+    if (widget.series case (final first, final second)) ...[
+      '$first ${spoken(widget.format(_points[i].value))}',
+      '$second ${spoken(widget.format(_points[i].second))}',
+    ],
+  ].join(', ');
 
   String _summary() {
     var best = 0;
@@ -168,7 +175,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
           ];
 
     final chart = SizedBox(
-      height: widget.height + (scaler.scale(14) - 14) * 2.4,
+      height: chartHeight(context, widget.height, rows: names == null ? 0 : 2),
       child: LayoutBuilder(
         builder: (context, box) {
           final axis = ChartAxis.fit(
@@ -184,6 +191,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
             style: style,
             scaler: scaler,
             lane: lane,
+            legend: ChartLegend.height(context, marks, box.maxWidth),
             slotted: true,
           );
           _lay(axis);
@@ -197,6 +205,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
                     bars: _current,
                     spot: () => _top(at.value),
                     lane: lane,
+                    ghost: _points.isEmpty,
                     shown: shown,
                     near: near,
                     pal: pal,
@@ -212,7 +221,11 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
                     spot: () => _top(home.toDouble()).translate(0, 4),
                     shown: () => (_shift.value * 2 - 1) * (1 - shown.value * 1.6),
                     moves: moves,
-                    child: Text(words, style: tag),
+                    // A little card behind it, so no gridline runs through the number.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.small),
+                      child: Text(words, style: tag),
+                    ),
                   ),
               ValueListenableBuilder(
                 valueListenable: picked,
@@ -221,7 +234,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
                   if (i == null || i >= _points.length) return const SizedBox.shrink();
                   final p = _points[i];
                   return FloatAbove(
-                    rises: true,
+                    lane: lane,
                     left: axis.plot.left,
                     spot: () => _top(at.value),
                     shown: () => shown.value,
@@ -280,15 +293,14 @@ final class _Bars {
   const _Bars(this.plot, this.low, this.high, this.bars, {required this.paired});
 
   factory _Bars.on(ChartAxis axis, List<ChartPoint> points, int? highlight) {
-    double clean(num v) => v.isFinite ? v.toDouble() : 0;
     final width = math.max(1.5, math.min(26, axis.slot * 0.6)).toDouble();
     return _Bars(axis.plot, axis.scale.low, axis.scale.high, [
       for (final (i, p) in points.indexed)
         (
           x: axis.xAt(i),
           width: width,
-          value: clean(p.value),
-          second: clean(p.second),
+          value: p.value.toDouble(),
+          second: p.second.toDouble(),
           focus: i == highlight ? 1.0 : 0.0,
           quiet: highlight == null || i == highlight ? 0.0 : 1.0,
           strand: false,
@@ -374,6 +386,7 @@ class _BarsPainter extends CustomPainter {
     required this.bars,
     required this.spot,
     required this.lane,
+    required this.ghost,
     required this.shown,
     required this.near,
     required this.pal,
@@ -385,6 +398,9 @@ class _BarsPainter extends CustomPainter {
   /// The top of the bar being read.
   final Offset Function() spot;
   final double lane;
+
+  /// No points at all: faint bars hint at what will be here.
+  final bool ghost;
   final Animation<double> shown;
   final double Function(int index) near;
   final Pal pal;
@@ -392,6 +408,7 @@ class _BarsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final set = bars();
+    if (ghost) _ghosts(canvas, set.plot);
     final touched = shown.value.clamp(0.0, 1.0);
     if (touched > 0.01) drawStem(canvas, spot(), lane: lane, shown: touched, pal: pal);
     // Strands go behind the bar they belong to.
@@ -399,6 +416,24 @@ class _BarsPainter extends CustomPainter {
       for (final (i, bar) in set.bars.indexed) {
         if (bar.strand == strands) _bar(canvas, set, bar, touched, near(i));
       }
+    }
+  }
+
+  void _ghosts(Canvas canvas, Rect plot) {
+    const heights = [0.42, 0.58, 0.36, 0.7, 0.52, 0.84, 0.62];
+    final slot = plot.width / heights.length, wide = math.min(26.0, slot * 0.6);
+    for (final (i, height) in heights.indexed) {
+      final x = plot.left + slot * (i + 0.5);
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          x - wide / 2,
+          plot.bottom - plot.height * height,
+          x + wide / 2,
+          plot.bottom,
+          Radius.circular(wide / 2),
+        ),
+        Paint()..color = pal.sunken,
+      );
     }
   }
 

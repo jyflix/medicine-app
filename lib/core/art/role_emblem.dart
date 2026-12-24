@@ -332,7 +332,7 @@ void _mortar(Canvas canvas, Inks ink, double t) {
       ..restore();
   }
   canvas
-    ..stroke(track(const [Offset(36, 50), Offset(36, 32)]), ink.a, 2)
+    ..line(36, 50, 36, 32, ink.a, 2)
     ..restore()
     ..pivot(50, 60, angle: lean, dy: -lift)
     ..pill(45, 12, 55, 64, ink.b)
@@ -435,7 +435,7 @@ void _scooter(Canvas canvas, Inks ink, double t) {
     }
   }
   canvas
-    ..stroke(track(const [Offset(73, 40), Offset(78, 66)]), ink.deep, 3.4)
+    ..line(73, 40, 78, 66, ink.deep, 3.4)
     ..stroke(_shield, ink.a, 7.4)
     ..stroke(_fender, ink.a, 5)
     ..stroke(_handlebar, ink.deep, 3.4)

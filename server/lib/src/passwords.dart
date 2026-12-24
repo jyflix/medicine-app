@@ -1,0 +1,57 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
+
+import 'package:pillion_core/pillion_core.dart';
+
+import 'limits.dart';
+
+/// What the engine itself hashes with, on the thread that serves everybody.
+const quickPasswords = Passwords(rounds: 1);
+
+/// Checks and makes password hashes on other threads. One takes about a quarter of a second,
+/// which is what makes guessing slow, and nobody else should have to wait for that.
+final class Hasher {
+  Hasher({this.strong = const Passwords(rounds: 50000), int? atOnce})
+    // One processor stays free for everything else.
+    : _free = atOnce ?? max(1, Platform.numberOfProcessors - 1);
+
+  /// How passwords are kept.
+  final Passwords strong;
+
+  /// How many may wait. Sign-ins beyond that would only time out on the phone.
+  static const _longestQueue = 40;
+
+  int _free;
+  final _waiting = Queue<Completer<void>>();
+
+  /// Whether [stored] was made from [password]. Takes as long when there is nothing [stored],
+  /// so the time does not tell who has an account.
+  Future<bool> matches(String password, String? stored) {
+    final strong = this.strong;
+    return _inTurn(() => Isolate.run(() => strong.matches(password, stored ?? strong.decoy)));
+  }
+
+  Future<String> hash(String password) {
+    final strong = this.strong;
+    return _inTurn(() => Isolate.run(() => strong.hash(password)));
+  }
+
+  Future<T> _inTurn<T>(Future<T> Function() work) async {
+    if (_free > 0) {
+      _free--;
+    } else {
+      if (_waiting.length >= _longestQueue) throw const SlowDown(Duration(seconds: 5));
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await work();
+    } finally {
+      _waiting.isEmpty ? _free++ : _waiting.removeFirst().complete();
+    }
+  }
+}

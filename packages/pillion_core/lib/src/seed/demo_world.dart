@@ -1029,21 +1029,27 @@ final class _Builder {
         _review(productId, buyers[i], stars, text);
       }
       if (productId == 'multivitamin-30' && buyers.length > lines.length) {
-        // An admin has already taken this one down.
         const spam = 'Message me for the same thing without a prescription.';
-        _review(productId, buyers[lines.length], 1, spam, hidden: true);
+        final at = _review(productId, buyers[lines.length], 1, spam, hidden: true);
+        final about = 'On ${db.get(Col.products, productId).name}';
+        _log(demoAdminId, 'Hid a review', about, _between(at, _after(at, 20, 600)));
       }
     });
   }
 
-  void _review(
+  /// [wanted], or half-way from [start] to now if that is still to come.
+  DateTime _between(DateTime start, DateTime wanted) =>
+      wanted.isBefore(now) ? wanted : start.add(now.difference(start) ~/ 2);
+
+  /// Returns when it was written.
+  DateTime _review(
     String productId,
     MapEntry<String, DateTime> buyer,
     int stars,
     String text, {
     bool hidden = false,
   }) {
-    final written = _after(buyer.value, 60, 4000);
+    final written = _between(buyer.value, _after(buyer.value, 60, 4000));
     db.put(
       Col.reviews,
       Review(
@@ -1054,9 +1060,10 @@ final class _Builder {
         stars: stars,
         text: text,
         hidden: hidden,
-        createdAt: written.isBefore(now) ? written : now,
+        createdAt: written,
       ),
     );
+    return written;
   }
 
   /// Copies what the history adds up to onto products, coupons and riders.
@@ -1391,7 +1398,7 @@ final class _Builder {
       'usr_rohan',
       const {'bandage-roll': 2, 'antiseptic-liquid-100': 1},
       pay: PayMethod.cash,
-      note: demoOrderNotes[3],
+      note: 'Please bring change for 500.',
     );
   }
 

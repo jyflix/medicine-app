@@ -39,7 +39,7 @@ extension Talk on Engine {
   ChatThread? _chatOf(Order o) =>
       db.all(Col.threads).where((t) => t.kind == ThreadKind.order && t.orderId == o.id).firstOrNull;
 
-  /// Lets the right people into an order's chat after its rider or status changed.
+  /// Lets the right people into an order's chat. Call it whenever a rider or status changes.
   void _refreshChat(Order o) {
     final chat = _chatOf(o);
     final members = _chatMembers(o);
@@ -47,19 +47,17 @@ extension Talk on Engine {
     _put(Col.threads, chat.copyWith(members: members));
   }
 
-  static Never _notYourTrip() =>
-      Engine._refuse('closed', 'You are no longer on this delivery, so its chat is closed.');
-
   Object? _orderChat(AppUser me, Json args) {
     final o = _order(args);
     final isStaff = me.role != Role.customer && me.role != Role.rider;
     final mine = isStaff || o.customer.id == me.id || o.rider?.id == me.id;
     if (!mine || o.isCounter) throw const AppFault.notFound();
-    if (me.role == Role.rider && !o.status.isOpen) _notYourTrip();
+    if (me.role == Role.rider && !o.status.isOpen) {
+      Engine._refuse('closed', 'This delivery is over, so its chat is closed.');
+    }
     if (db.find(Col.users, o.customer.id) == null) {
       Engine._refuse('no-account', 'This customer has closed their account.');
     }
-    _refreshChat(o);
     if (_chatOf(o) case final old?) return old.toJson();
     return _put(
       Col.threads,
@@ -142,9 +140,6 @@ extension Talk on Engine {
     final message = _message(me, args);
     final isTicket = t.kind == ThreadKind.support;
     final helping = isTicket && me.id != t.customerId;
-    final order = isTicket ? null : db.find(Col.orders, t.orderId);
-    final members = order == null ? t.members : _chatMembers(order);
-    if (!isTicket && me.role == Role.rider && !members.contains(me.id)) _notYourTrip();
     // Whoever answers takes the ticket, unless a colleague who still works here has it.
     final takes = helping && !(db.find(Col.users, t.agentId)?.isActive ?? false);
     // Long chats keep their most recent part so every update stays small.
@@ -152,7 +147,6 @@ extension Talk on Engine {
     final next = _put(
       Col.threads,
       t.copyWith(
-        members: members,
         messages: all.length > 300 ? all.sublist(all.length - 300) : all,
         readAt: {...t.readAt, me.id: now.millisecondsSinceEpoch},
         // A last word from the helper leaves a solved ticket solved. A reply reopens it.
@@ -167,7 +161,7 @@ extension Talk on Engine {
       ),
     );
     final to = {
-      for (final id in members) ?db.find(Col.users, id),
+      for (final id in t.members) ?db.find(Col.users, id),
       if (isTicket ? !helping : me.role != Role.shopkeeper) ..._answering(next),
     }..removeWhere((u) => u.id == me.id);
     for (final u in to) {

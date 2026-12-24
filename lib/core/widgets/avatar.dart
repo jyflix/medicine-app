@@ -84,12 +84,17 @@ class AvatarStack extends StatelessWidget {
                   final (back, ink) = i < shown
                       ? _tintOf(context, people[i].tint)
                       : (pal.sunken, pal.muted);
+                  final covered = i < circles - 1;
                   return CustomPaint(
-                    painter: _DiscPainter(back, next: i < circles - 1 ? step : null),
-                    child: _Initials(
-                      i < shown ? _initialsOf(people[i].name) : '+$more',
-                      size: size,
-                      ink: ink,
+                    painter: _DiscPainter(back, next: covered ? step : null),
+                    // One letter, in the middle of what the next circle leaves free.
+                    child: Transform.translate(
+                      offset: Offset(covered ? size * -0.09 : 0, 0),
+                      child: _Initials(
+                        i < shown ? _initialsOf(people[i].name).characters.first : '+$more',
+                        size: size,
+                        ink: ink,
+                      ),
                     ),
                   );
                 }(),
@@ -211,10 +216,11 @@ class _AvatarPainter extends CustomPainter {
       return;
     }
     final at = Offset(r, r) + Offset.fromDirection(math.pi / 4, r * 0.98);
-    final d = r * 0.27 * dot;
+    final t = lit.clamp(0.0, 1.0);
+    // Swells a little on the way from hollow to full, so a change catches the eye.
+    final d = r * 0.27 * dot * (1 + 0.22 * math.sin(math.pi * t));
     final bite = Path()..addOval(Rect.fromCircle(center: at, radius: d + r * 0.11 * dot));
     canvas.drawPath(Path.combine(PathOperation.difference, disc, bite), Paint()..color = back);
-    final t = lit.clamp(0.0, 1.0);
     // A ring whose line grows until it closes the middle.
     final line = lerpDouble(d * 0.46, d, t)!;
     canvas.drawCircle(

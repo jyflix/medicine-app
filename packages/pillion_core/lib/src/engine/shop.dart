@@ -1,6 +1,9 @@
 part of 'engine.dart';
 
 extension ShopWork on Engine {
+  /// More than anything in a local pharmacy costs: one crore rupees.
+  static const _mostMoney = Money(1000000000);
+
   Map<String, _Command> get _shopCommands => {
     'setShopOpen': _Command(_staff, _setShopOpen),
     'saveProduct': _Command(_staff, _saveProduct),
@@ -41,6 +44,8 @@ extension ShopWork on Engine {
     if (typed.price > typed.mrp) {
       Engine._refuse('bad-input', 'The price cannot be above the printed price (MRP).');
     }
+    // A barcode scanned into the price field is a very large number.
+    if (typed.mrp > _mostMoney) Engine._refuse('bad-input', 'Check the price. It is far too high.');
     if (typed.maxPerOrder < 1) Engine._refuse('bad-input', 'Allow at least 1 per order.');
     if (typed.lowAt < 0) Engine._refuse('bad-input', 'The low-stock level cannot be negative.');
     if (typed.gstPercent < 0 || typed.gstPercent > 40) {
@@ -178,7 +183,14 @@ extension ShopWork on Engine {
         .all(Col.categories)
         .any((o) => o.id != c.id && o.name.toLowerCase() == name.toLowerCase());
     if (clash) Engine._refuse('taken', 'There is already a category called $name.');
-    _put(Col.categories, c.copyWith(id: c.id.isEmpty ? _newId('cat') : c.id, name: name));
+    _put(
+      Col.categories,
+      c.copyWith(
+        id: c.id.isEmpty ? _newId('cat') : c.id,
+        name: name,
+        art: Engine._text(args, 'art', or: c.art, max: 40),
+      ),
+    );
     return null;
   }
 

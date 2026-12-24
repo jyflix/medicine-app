@@ -74,13 +74,23 @@ class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: RepaintBoundary(
-        child: CustomPaint(size: Size.infinite, painter: _BurstPainter(_world!, _run)),
+  Widget build(BuildContext context) {
+    final world = _world!;
+    final pills = RepaintBoundary(
+      child: CustomPaint(size: Size.infinite, painter: _BurstPainter(world, _run)),
+    );
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: world.still ? FadeTransition(opacity: _run.drive(_glimpse), child: pills) : pills,
       ),
-    ),
-  );
+    );
+  }
+
+  static final _glimpse = TweenSequence([
+    TweenSequenceItem(tween: Tween<double>(begin: 0, end: 1), weight: 2),
+    TweenSequenceItem(tween: ConstantTween<double>(1), weight: 4),
+    TweenSequenceItem(tween: Tween<double>(begin: 1, end: 0), weight: 4),
+  ]);
 }
 
 enum _Kind { capsule, tablet, half }
@@ -98,6 +108,7 @@ class _Pill {
     required this.spin,
     required this.tilt,
     required this.roll,
+    required this.air,
   });
 
   final _Kind kind;
@@ -112,7 +123,9 @@ class _Pill {
 
   /// Turning towards and away from you.
   double tilt, roll;
-  bool landed = false;
+
+  /// How much the air slows it down.
+  final double air;
 }
 
 /// The physics: gravity, air that slows light things down, and a floor.
@@ -121,13 +134,8 @@ class _World {
     final random = math.Random();
     double between(double low, double high) => low + random.nextDouble() * (high - low);
     final cream = Color.lerp(pal.accent, Colors.white, 0.72)!;
-    final pairs = [
-      (pal.primary, pal.accent),
-      (pal.accent, cream),
-      (pal.primary, cream),
-      (pal.accent, pal.primary),
-    ];
-    final plain = [pal.accent, cream, Color.lerp(pal.primary, Colors.white, 0.55)!];
+    final pairs = [(pal.primary, pal.accent), (pal.primary, cream), (pal.accent, cream)];
+    final plain = [pal.accent, cream, pal.primary];
     // Taller screens need a stronger throw to look the same.
     final power = (size.height / 844).clamp(0.7, 1.5);
     for (var i = 0; i < _count; i++) {
@@ -138,22 +146,25 @@ class _World {
       };
       final (a, b) = kind == _Kind.capsule
           ? pairs[random.nextInt(pairs.length)]
-          : (plain[random.nextInt(plain.length)], pal.ink);
+          : (plain[random.nextInt(plain.length)], cream);
       // Mostly up, some to the sides, like something popping open.
-      final direction = -math.pi / 2 + (random.nextDouble() + random.nextDouble() - 1) * 1.75;
-      final speed = between(420, 1550) * power;
+      final direction = -math.pi / 2 + (random.nextDouble() + random.nextDouble() - 1) * 1.7;
+      final speed = between(420, 1650) * power;
+      // Many small ones and a few big ones give the burst some depth.
+      final big = math.pow(random.nextDouble(), 1.7).toDouble();
       pills.add(
         _Pill(
           kind: kind,
           a: a,
           b: b,
-          size: kind == _Kind.capsule ? between(8.5, 13) : between(7, 10.5),
+          size: kind == _Kind.capsule ? 8.5 + 8 * big : 7 + 6 * big,
           at: from + Offset.fromDirection(direction, 6),
           speed: Offset.fromDirection(direction, speed),
           angle: between(0, 2 * math.pi),
           spin: between(-9, 9),
           tilt: between(0, 2 * math.pi),
           roll: between(3, 11) * (random.nextBool() ? 1 : -1),
+          air: 2.4 - 0.7 * big,
         ),
       );
     }
@@ -163,7 +174,7 @@ class _World {
   }
 
   static const life = Duration(milliseconds: 1700);
-  static const _count = 54, _gravity = 2300.0, _air = 2.0, _step = 1 / 240;
+  static const _count = 54, _gravity = 2300.0, _step = 1 / 240;
 
   final Size size;
   final bool still;
@@ -181,8 +192,8 @@ class _World {
       for (final p in pills) {
         p
           ..speed = Offset(
-            p.speed.dx * (1 - _air * _step),
-            p.speed.dy * (1 - _air * _step) + _gravity * _step,
+            p.speed.dx * (1 - p.air * _step),
+            p.speed.dy * (1 - p.air * _step) + _gravity * _step,
           )
           ..at += p.speed * _step
           ..angle += p.spin * _step
@@ -193,8 +204,7 @@ class _World {
             ..at = Offset(p.at.dx, floor)
             ..speed = Offset(p.speed.dx * 0.62, -p.speed.dy * 0.34)
             ..spin = p.spin * 0.6 + p.speed.dx * 0.02
-            ..roll = p.roll * 0.5
-            ..landed = true;
+            ..roll = p.roll * 0.5;
         }
       }
     }
@@ -208,30 +218,26 @@ class _BurstPainter extends CustomPainter {
   final _World world;
   final Animation<double> run;
 
-  static final _paint = Paint();
+  final _fill = Paint();
+  final _line = Paint()..strokeCap = StrokeCap.round;
 
   /// A tablet snapped along its line, one unit in radius, centred on its weight.
+  static const _chord = -0.42;
   static final _halfMoon = Path()
-    ..addArc(Rect.fromCircle(center: const Offset(0, -0.42), radius: 1), 0, math.pi)
+    ..addArc(Rect.fromCircle(center: const Offset(0, _chord), radius: 1), 0, math.pi)
     ..close();
 
   @override
   void paint(Canvas canvas, Size size) {
     final t = run.value;
     if (t >= 1) return;
-    final double show;
-    if (world.still) {
-      show = math.min(t / 0.2, (1 - t) / 0.35).clamp(0, 1);
-    } else {
-      world.run(t * _World.life.inMicroseconds / Duration.microsecondsPerSecond);
-      show = 1;
-    }
+    if (!world.still) world.run(t * _World.life.inMicroseconds / Duration.microsecondsPerSecond);
+    // Pops into being and shrinks away at the end. Fading would show what is behind.
+    final scale = world.still
+        ? 1.0
+        : Motion.out.transform((t / 0.07).clamp(0, 1)) *
+              (1 - Motion.exit.transform(((t - 0.8) / 0.2).clamp(0, 1)));
     for (final p in world.pills) {
-      // Pops into being and shrinks away at the end instead of fading, so it stays solid.
-      final scale = world.still
-          ? 1.0
-          : Motion.out.transform((t / 0.07).clamp(0, 1)) *
-                (1 - Motion.exit.transform(((t - 0.8) / 0.2).clamp(0, 1)));
       final at = p.at + p.speed * world.spare;
       if (at.dy < -40 || at.dx < -40 || at.dx > size.width + 40) continue;
       canvas
@@ -241,45 +247,37 @@ class _BurstPainter extends CustomPainter {
         ..scale(scale);
       switch (p.kind) {
         case _Kind.capsule:
-          _capsule(canvas, p, show);
+          _capsule(canvas, p);
         case _Kind.tablet:
-          _tablet(canvas, p, show);
+          _tablet(canvas, p);
         case _Kind.half:
-          _half(canvas, p, show);
+          _half(canvas, p);
       }
       canvas.restore();
     }
   }
 
-  Paint _fill(Color color, double show) => _paint
-    ..color = color.withValues(alpha: show)
-    ..style = PaintingStyle.fill;
-
-  Color _shade(Color color, [double by = 0.14]) => Color.lerp(color, Colors.black, by)!;
-
-  /// Which way up-left is from the point of view of something turned by [angle].
-  static Offset _light(double angle) => Offset.fromDirection(-2.2 - angle);
+  static Color _shade(Color color, double by) => Color.lerp(color, Colors.black, by)!;
 
   /// A real capsule seen from any side: end on it is a circle, and the seam between its
   /// colours is a ring that bulges away from whichever end points at you.
-  void _capsule(Canvas canvas, _Pill p, double show) {
+  void _capsule(Canvas canvas, _Pill p) {
     final r = p.size / 2;
     final flat = math.cos(p.tilt), near = math.sin(p.tilt);
     final half = r + r * 1.35 * flat.abs();
     // Past the vertical the ends have changed places.
     final (left, right) = flat >= 0 ? (p.a, p.b) : (p.b, p.a);
-    final towards = flat >= 0 ? near : -near;
-    final round = Radius.circular(r);
-    final body = Rect.fromLTRB(-half, -r, half, r);
-    final light = _light(p.angle);
-    final lit = body.shift(Offset(0, light.dy.sign * r * 0.16)).deflate(r * 0.1);
+    final rightIsNear = (flat >= 0 ? near : -near) >= 0;
+    // Which way is up on the screen, however the capsule has turned.
+    final up = math.cos(p.angle) >= 0 ? -1.0 : 1.0;
 
-    void halves(Rect box, Color left, Color right, double r) {
-      final (behind, front, side) = towards >= 0 ? (left, right, 1.0) : (right, left, -1.0);
+    void draw(Rect box, Color left, Color right) {
+      final round = Radius.circular(box.height / 2);
+      final (behind, front) = rightIsNear ? (left, right) : (right, left);
       canvas
-        ..drawRRect(RRect.fromRectAndRadius(box, round), _fill(behind, show))
+        ..drawRRect(RRect.fromRectAndRadius(box, round), _fill..color = behind)
         ..drawRRect(
-          side > 0
+          rightIsNear
               ? RRect.fromRectAndCorners(
                   Rect.fromLTRB(0, box.top, box.right, box.bottom),
                   topRight: round,
@@ -290,70 +288,63 @@ class _BurstPainter extends CustomPainter {
                   topLeft: round,
                   bottomLeft: round,
                 ),
-          _fill(front, show),
+          _fill..color = front,
         )
         ..drawOval(
           Rect.fromCenter(
             center: Offset(0, box.center.dy),
-            width: 2 * r * near.abs(),
+            width: box.height * near.abs(),
             height: box.height,
           ),
-          _fill(front, show),
+          _fill,
         );
     }
 
-    halves(body, _shade(left), _shade(right), r);
-    halves(lit, left, right, r * 0.9);
+    final body = Rect.fromLTRB(-half, -r, half, r);
+    draw(body, _shade(left, 0.14), _shade(right, 0.14));
+    draw(body.deflate(r * 0.1).translate(0, up * r * 0.1), left, right);
     if (half > r * 1.35) {
-      final y = light.dy.sign * r * 0.42;
       canvas.drawLine(
-        Offset(-half + r * 0.9, y),
-        Offset(half - r * 0.9, y),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.42 * show)
-          ..strokeWidth = r * 0.24
-          ..strokeCap = StrokeCap.round,
+        Offset(-half + r * 0.9, up * r * 0.45),
+        Offset(half - r * 0.9, up * r * 0.45),
+        _line
+          ..color = Colors.white.withValues(alpha: 0.42)
+          ..strokeWidth = r * 0.22,
       );
     }
   }
 
   /// A coin with some thickness, scored across the middle.
-  void _tablet(Canvas canvas, _Pill p, double show) {
+  void _tablet(Canvas canvas, _Pill p) {
     final r = p.size;
-    final face = math.cos(p.tilt).abs(), edge = math.sin(p.tilt) * r * 0.44;
-    final flat = r * math.max(face, 0.06);
-    final front = Rect.fromCenter(center: Offset(0, edge / 2), width: r * 2, height: flat * 2);
-    final back = front.shift(Offset(0, -edge));
+    final face = math.max(math.cos(p.tilt).abs(), 0.06), edge = math.sin(p.tilt) * r * 0.44;
+    final front = Rect.fromCenter(center: Offset(0, edge / 2), width: r * 2, height: r * 2 * face);
     canvas
-      ..drawOval(back, _fill(_shade(p.a, 0.18), show))
-      ..drawRect(
-        Rect.fromLTRB(-r, math.min(-edge, edge) / 2, r, math.max(-edge, edge) / 2),
-        _fill(_shade(p.a, 0.18), show),
-      )
-      ..drawOval(front, _fill(p.a, show));
-    if (face > 0.25) {
-      canvas.drawLine(
-        Offset(-r * 0.62, front.center.dy),
-        Offset(r * 0.62, front.center.dy),
-        Paint()
-          ..color = _shade(p.a, 0.2).withValues(alpha: show)
-          ..strokeWidth = r * 0.16 * face
-          ..strokeCap = StrokeCap.round,
-      );
-    }
+      ..drawOval(front.translate(0, -edge), _fill..color = _shade(p.a, 0.18))
+      ..drawRect(Rect.fromPoints(Offset(-r, -edge / 2), Offset(r, edge / 2)), _fill)
+      ..drawOval(front, _fill..color = p.a);
+    if (face < 0.25) return;
+    canvas.drawLine(
+      Offset(-r * 0.62, edge / 2),
+      Offset(r * 0.62, edge / 2),
+      _line
+        ..color = _shade(p.a, 0.2)
+        ..strokeWidth = r * 0.16 * face,
+    );
   }
 
-  void _half(Canvas canvas, _Pill p, double show) {
+  /// The same coin, broken along its line.
+  void _half(Canvas canvas, _Pill p) {
     final r = p.size * 1.12;
-    final face = math.max(math.cos(p.tilt).abs(), 0.1), edge = math.sin(p.tilt) * r * 0.4;
+    final face = math.max(math.cos(p.tilt).abs(), 0.06), edge = math.sin(p.tilt) * r * 0.4;
+    final rise = edge / (r * face) / 2;
     canvas
-      ..save()
-      ..translate(0, -edge / 2)
       ..scale(r, r * face)
-      ..drawPath(_halfMoon, _fill(_shade(p.a, 0.18), show))
-      ..translate(0, edge / (r * face))
-      ..drawPath(_halfMoon, _fill(p.a, show))
-      ..restore();
+      ..translate(0, -rise)
+      ..drawPath(_halfMoon, _fill..color = _shade(p.a, 0.18))
+      ..drawRect(Rect.fromPoints(const Offset(-1, _chord), Offset(1, _chord + 2 * rise)), _fill)
+      ..translate(0, 2 * rise)
+      ..drawPath(_halfMoon, _fill..color = p.a);
   }
 
   @override

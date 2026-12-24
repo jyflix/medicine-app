@@ -4,11 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../format.dart';
 import '../theme/app_theme.dart';
-import 'motion.dart';
+import 'numbers.dart';
 
 /// Time left as text: "2:41", or "1:02:41" when it is more than an hour. The digits keep
-/// their places, and each rolls over as it changes.
+/// their places and roll over like a clock.
 ///
 /// Pass the app's own clock as [clock] when there is one, so tests can move time along.
 class Countdown extends StatefulWidget {
@@ -31,11 +32,15 @@ class Countdown extends StatefulWidget {
 
   /// The same text for use inside a sentence or a button.
   static String format(Duration left) {
+    final (h, m, s) = _split(left);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+  }
+
+  static (int h, int m, int s) _split(Duration left) {
     // Rounds up, so it shows 0:00 only when there is nothing left.
     final all = math.max(0, (left.inMilliseconds / 1000).ceil());
-    String two(int n) => n.toString().padLeft(2, '0');
-    final (h, m, s) = (all ~/ 3600, all ~/ 60 % 60, all % 60);
-    return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+    return (all ~/ 3600, all ~/ 60 % 60, all % 60);
   }
 
   @override
@@ -88,62 +93,26 @@ class _CountdownState extends State<Countdown> {
   @override
   Widget build(BuildContext context) {
     final style = widget.style ?? numberStyle(20, color: context.pal.ink);
-    final words = Countdown.format(_left);
+    final (h, m, s) = Countdown._split(_left);
+    final colon = Text(':', style: style);
     return Semantics(
-      label: '${_spoken(_left)} left',
+      label: [
+        if (h > 0) count(h, 'hour'),
+        if (m > 0) count(m, 'minute'),
+        if (s > 0 || h + m == 0) count(s, 'second'),
+        'left',
+      ].join(' '),
       excludeSemantics: true,
-      child: _Digits(words, style: style),
-    );
-  }
-
-  static String _spoken(Duration left) {
-    final all = math.max(0, (left.inMilliseconds / 1000).ceil());
-    String some(int n, String unit) => '$n $unit${n == 1 ? '' : 's'}';
-    final (h, m, s) = (all ~/ 3600, all ~/ 60 % 60, all % 60);
-    return [
-      if (h > 0) some(h, 'hour'),
-      if (m > 0) some(m, 'minute'),
-      if (s > 0 || all == 0) some(s, 'second'),
-    ].join(' ');
-  }
-}
-
-/// Digits in columns of equal width. The number font has a narrow 1 and a wide 0, and
-/// without this the whole text would twitch every second.
-class _Digits extends StatelessWidget {
-  const _Digits(this.words, {required this.style});
-
-  final String words;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final style = DefaultTextStyle.of(context).style.merge(this.style);
-    final zero = TextPainter(
-      text: TextSpan(text: '0', style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-    )..layout();
-    final column = zero.width;
-    zero.dispose();
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      textDirection: TextDirection.ltr,
-      children: [
-        for (final (i, mark) in words.split('').indexed)
-          if (mark == ':')
-            Text(mark, style: style)
-          else
-            SizedBox(
-              // Counted from the right, so the seconds stay the seconds when a digit goes.
-              key: ValueKey(words.length - i),
-              width: column,
-              child: Swap(
-                child: Text(mark, key: ValueKey(mark), style: style),
-              ),
-            ),
-      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.ltr,
+        children: [
+          if (h > 0) ...[RollingNumber(value: h, style: style), colon],
+          RollingNumber(value: m, minDigits: h > 0 ? 2 : 1, style: style),
+          colon,
+          RollingNumber(value: s, minDigits: 2, style: style),
+        ],
+      ),
     );
   }
 }
@@ -336,8 +305,11 @@ class _RingPainter extends CustomPainter {
       ..strokeWidth = line
       ..strokeCap = StrokeCap.round;
     canvas.drawOval(box, paint..color = track);
-    final share = total <= 0 ? 0.0 : (seconds.value / total).clamp(0.0, 1.0);
+    final left = seconds.value;
+    final share = total <= 0 ? 0.0 : (left / total).clamp(0.0, 1.0);
     if (share <= 0) return;
+    // Round ends leave a dot when the arc has no length any more, so that shrinks away.
+    final width = line * math.min(1, left / 0.3);
     // The gap opens at the top and follows the clock round.
     canvas.drawArc(
       box,
@@ -346,7 +318,7 @@ class _RingPainter extends CustomPainter {
       false,
       paint
         ..color = color
-        ..strokeWidth = line * (beats ? 1 + 0.35 * _CountdownRingState._beat(seconds.value) : 1),
+        ..strokeWidth = width * (beats ? 1 + 0.35 * _CountdownRingState._beat(left) : 1),
     );
   }
 

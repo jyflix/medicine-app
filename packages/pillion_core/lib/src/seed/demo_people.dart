@@ -76,7 +76,7 @@ const demoOrderNotes = [
   'Please ring the bell once.',
   'Call me when you reach the gate.',
   'Leave it with the security guard if I am out.',
-  'Please bring change for 500.',
+  'The entrance is on the side street.',
   'The lift is slow, the stairs are quicker.',
   'Please send the bill as well.',
 ];
@@ -92,22 +92,22 @@ const demoComments = <int, List<String>>{
     'Quick and no fuss, as always.',
     'Found my flat without a single call.',
     'Much easier than standing in a queue.',
-    'The pharmacist rang to check my prescription. Good service.',
+    'Good prices and a proper bill.',
     'My parents can order on their own now.',
   ],
   4: [
     'Good overall, the bag was a little crushed.',
     'Came on time, but the bill was missing from the bag.',
     'Nice service. More brands would help.',
-    'Smooth delivery, slightly late.',
+    'Smooth delivery. A smaller bag would do.',
     'All good, though I had to come down to the gate.',
   ],
   3: [
-    'Came ten minutes after the time shown.',
+    'He went to the wrong floor first.',
     'Had to explain the address twice.',
-    'The medicines were fine, the wait was long.',
+    'The medicines were fine, but one strip was bent.',
   ],
-  2: ['The bag was wet from the rain.', 'Nobody told me it would be late.'],
+  2: ['The bag was wet from the rain.', 'Two calls to find a gate that is on the map.'],
 };
 
 /// Questions customers bring to support, and what each of them says once it is answered.

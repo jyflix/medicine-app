@@ -1,0 +1,1022 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:pillion_core/pillion_core.dart';
+import 'package:pillion_core/src/seed/demo_people.dart';
+import 'package:test/test.dart';
+
+/// The demo shop on a clock the test turns by hand, one second for every step.
+final class Stage {
+  Stage(this.role, {int seed = 1, DateTime? at}) : start = at ?? DateTime(2026, 12, 24, 18, 45) {
+    time = start;
+    final world = buildDemoWorld(start);
+    db = world.db;
+    engine = Engine(
+      db: db,
+      vault: world.vault,
+      clock: () => time,
+      random: Random(seed),
+      passwords: const Passwords(rounds: 1),
+      planner: demoPlanner,
+    );
+    pilot = DemoAutopilot(engine, playing: () => role, random: Random(seed));
+  }
+
+  Role? role;
+  final DateTime start;
+  late DateTime time;
+  late final Db db;
+  late final Engine engine;
+  late final DemoAutopilot pilot;
+
+  void play(int seconds, {void Function()? each}) {
+    for (var i = 0; i < seconds; i++) {
+      time = time.add(const Duration(seconds: 1));
+      pilot.step();
+      each?.call();
+    }
+  }
+
+  /// Plays until [done] and returns the seconds that took.
+  int until(String what, bool Function() done, {int within = 300, void Function()? each}) {
+    for (var i = 0; i <= within; i++) {
+      if (done()) return i;
+      play(1, each: each);
+    }
+    return fail('Waited $within seconds and still not: $what');
+  }
+
+  Object? run(String userId, String method, [Json args = const {}]) =>
+      engine.run(userId, method, args);
+
+  String idOf(Object? reply) => asJson(reply).str('id');
+
+  Order order(String id) => db.get(Col.orders, id);
+  Iterable<Order> get open => db.all(Col.orders).where((o) => o.status.isOpen);
+  Iterable<Order> get placed => open.where((o) => o.status == OrderStatus.placed);
+  Order liveOrderOf(String userId) => open.firstWhere((o) => o.customer.id == userId);
+  List<ChatMessage> messages(String threadId) => db.get(Col.threads, threadId).messages;
+
+  String place(
+    Map<String, int> packs, {
+    String by = demoCustomerId,
+    String? address,
+    String? rx,
+    DeliverySlot? slot,
+  }) {
+    final home = db.all(Col.addresses).firstWhere((a) => a.userId == by && a.isDefault);
+    final draft = OrderDraft(
+      items: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
+      addressId: address ?? home.id,
+      slot: slot ?? DeliverySlot(kind: SlotKind.express, start: time, end: time),
+      payMethod: PayMethod.upi,
+      prescriptionId: rx,
+    );
+    return idOf(run(by, 'placeOrder', draft.toJson()));
+  }
+
+  String addPrescription({String by = demoCustomerId, String photo = 'pic_1'}) => idOf(
+    run(by, 'addPrescription', {
+      'patientName': 'Ananya Rao',
+      'photos': [photo],
+    }),
+  );
+
+  /// Accepts [orderId], ticks everything off and closes the bag, as the shopkeeper.
+  void pack(String orderId) {
+    final rx = db.find(Col.prescriptions, order(orderId).prescriptionId);
+    if (rx?.status == RxStatus.pending) {
+      run(demoShopkeeperId, 'reviewPrescription', {'id': rx!.id, 'approve': true});
+    }
+    run(demoShopkeeperId, 'acceptOrder', {'id': orderId});
+    for (final l in order(orderId).lines) {
+      final tick = {'id': orderId, 'productId': l.productId, 'packed': true};
+      run(demoShopkeeperId, 'setLinePacked', tick);
+    }
+    run(demoShopkeeperId, 'packOrder', {'id': orderId});
+  }
+
+  /// Writes [text] into the chat of [orderId] and returns the chat's id.
+  String say(String userId, String orderId, String text) {
+    final chat = idOf(run(userId, 'orderChat', {'id': orderId}));
+    run(userId, 'sendMessage', {'id': chat, 'text': text});
+    return chat;
+  }
+
+  /// The next message somebody else writes in [threadId].
+  ChatMessage answerIn(String threadId, {int within = 25}) {
+    final before = messages(threadId).length;
+    until('an answer', () => messages(threadId).length > before, within: within);
+    return messages(threadId).last;
+  }
+
+  /// Everything on record since the start that anybody with [role] did.
+  List<String> deedsOf(Role role) {
+    final ids = {
+      for (final u in db.all(Col.users))
+        if (u.role == role) u.id,
+    };
+    bool since(DateTime? t) => t != null && t.isAfter(start);
+    return [
+      for (final o in db.all(Col.orders)) ...[
+        for (final e in o.events)
+          if (since(e.at) && ids.contains(e.byUserId)) '${o.number} ${e.status.name}',
+        if (role == Role.customer && since(o.rating?.at)) '${o.number} rated',
+      ],
+      for (final t in db.all(Col.threads)) ...[
+        for (final m in t.messages)
+          if (since(m.at) && ids.contains(m.senderId)) 'said "${m.text}"',
+      ],
+      for (final a in db.all(Col.audit))
+        if (since(a.at) && ids.contains(a.actorId)) a.action,
+      for (final p in db.all(Col.prescriptions)) ...[
+        if (role == Role.customer && since(p.createdAt)) 'added a prescription',
+        if (role == Role.shopkeeper && since(p.reviewedAt)) 'checked a prescription',
+      ],
+    ];
+  }
+
+  /// Where every rider is and whether he works.
+  Map<String, String> get riders => {
+    for (final u in db.all(Col.users))
+      if (u.role == Role.rider) u.id: '${u.rider!.online} ${u.rider!.at}',
+  };
+}
+
+/// How far [p] is from [road], in kilometres.
+double _offRoad(GeoPoint p, List<GeoPoint> road) {
+  var best = double.infinity;
+  for (var i = 1; i < road.length; i++) {
+    final a = road[i - 1], b = road[i];
+    final dx = b.lng - a.lng, dy = b.lat - a.lat, len = dx * dx + dy * dy;
+    final t = len == 0 ? 0.0 : ((p.lng - a.lng) * dx + (p.lat - a.lat) * dy) / len;
+    best = min(best, p.kmTo(a.lerp(b, t.clamp(0.0, 1.0))));
+  }
+  return best;
+}
+
+double _turn(double a, double b) => ((a - b + 540) % 360 - 180).abs();
+
+void main() {
+  group('signed in as a customer', () {
+    test('an order goes from prescription to doorstep by itself', () {
+      final s = Stage(Role.customer)..play(3);
+      final rx = s.addPrescription();
+      final id = s.place({'azithromycin-500': 1, 'ors-orange': 3, 'cetirizine-10': 1}, rx: rx);
+      Order o() => s.order(id);
+
+      final checked = s.until(
+        'prescription approved',
+        () => s.db.get(Col.prescriptions, rx).status == RxStatus.approved,
+      );
+      expect(checked, inInclusiveRange(3, 7));
+      expect(o().status, OrderStatus.placed, reason: 'the shop looks at the prescription first');
+
+      final accepted = s.until('accepted', () => o().status == OrderStatus.accepted);
+      expect(accepted, inInclusiveRange(2, 6));
+
+      final ticks = <int>[];
+      final packing = s.until(
+        'packed',
+        () => o().status == OrderStatus.packed,
+        each: () => ticks.add(o().packedCount),
+      );
+      expect(packing, inInclusiveRange(4, 14));
+      expect(ticks.toSet(), {0, 1, 2, 3}, reason: 'items go in one at a time');
+
+      s.until('a rider', () => o().rider != null, within: 5);
+      expect(o().rider!.id, demoOtherRiders.first, reason: 'the main rider is for the person');
+      s.until('collected', () => o().status == OrderStatus.pickedUp, within: 9);
+
+      final ride = s.until('at the door', () => o().status == OrderStatus.arrived);
+      expect(ride, inInclusiveRange(59, 92));
+      final wait = s.until('delivered', () => o().status == OrderStatus.delivered);
+      expect(wait, inInclusiveRange(25, 37));
+
+      expect(o().payStatus, PayStatus.paid);
+      expect(o().events.map((e) => e.byUserId).toSet(), {
+        demoCustomerId,
+        demoShopkeeperId,
+        demoOtherRiders.first,
+      });
+      expect(s.deedsOf(Role.customer), hasLength(2), reason: 'only what the test did');
+    });
+
+    test('the order that is already on its way arrives first', () {
+      final s = Stage(Role.customer);
+      final id = s.liveOrderOf(demoCustomerId).id;
+      final ride = s.until('at the door', () => s.order(id).status == OrderStatus.arrived);
+      expect(ride, inInclusiveRange(40, 75), reason: 'a quarter of the way is behind him');
+      s.until('delivered', () => s.order(id).status == OrderStatus.delivered, within: 37);
+    });
+
+    for (final (address, km) in [('adr_home', 3.0), ('adr_work', 5.5), ('adr_amma', 5.0)]) {
+      test('the rider follows the road to $address and looks where he goes', () {
+        final s = Stage(Role.customer, seed: km.round())..play(1);
+        final id = s.place({'ors-orange': 2}, address: address);
+        s.until('on the way', () => s.order(id).status == OrderStatus.pickedUp);
+        final road = s.order(id).path;
+        expect(road.length, greaterThan(10));
+
+        final spots = [s.order(id).riderAt!], looks = <double>[0];
+        final seconds = s.until(
+          'at the door',
+          () => s.order(id).status == OrderStatus.arrived,
+          each: () {
+            final o = s.order(id);
+            spots.add(o.riderAt!);
+            looks.add(o.riderHeading);
+            expect(_offRoad(o.riderAt!, road), lessThan(0.003), reason: 'second ${spots.length}');
+          },
+        );
+        expect(seconds, inInclusiveRange(59, 92), reason: 'however far it is');
+        final steps = [for (var i = 1; i < spots.length; i++) spots[i - 1].kmTo(spots[i])];
+        final usual = pathKm(road) / seconds;
+        expect(steps.reduce(max), lessThan(usual * 1.6), reason: 'no jumps');
+        expect(steps.fold(0.0, (t, k) => t + k), closeTo(pathKm(road), pathKm(road) * 0.06));
+        expect(spots.last.kmTo(s.order(id).address!.at), lessThan(0.001));
+
+        var straight = 0;
+        for (var i = 1; i < spots.length - 2; i++) {
+          final before = spots[i - 1], after = spots[i + 1];
+          if (before.kmTo(after) < usual * 1.99) continue;
+          straight++;
+          expect(_turn(looks[i], before.bearingTo(after)), lessThan(12), reason: 'second $i');
+        }
+        expect(straight, greaterThan(20));
+      });
+    }
+
+    test('reading the code out in the chat ends the wait at the door', () {
+      final s = Stage(Role.customer);
+      final id = s.liveOrderOf(demoCustomerId).id;
+      s.until('at the door', () => s.order(id).status == OrderStatus.arrived);
+
+      final wrong = s.order(id).deliveryCode == '4821' ? '4822' : '4821';
+      final chat = s.say(demoCustomerId, id, 'It is $wrong');
+      final answer = s.answerIn(chat);
+      expect(answer.senderRole, Role.rider);
+      expect(answer.text, startsWith('That does not match.'));
+      expect(s.order(id).status, OrderStatus.arrived);
+
+      s.say(demoCustomerId, id, 'Sorry, ${s.order(id).deliveryCode}');
+      expect(
+        s.until('delivered', () => s.order(id).status == OrderStatus.delivered),
+        lessThanOrEqualTo(4),
+      );
+      expect(s.messages(chat).last.text, 'Thank you. Here is your bag.');
+    });
+
+    test('a prescription on its own is checked too', () {
+      final s = Stage(Role.customer)..play(1);
+      final known = s.addPrescription(photo: 'sample:2'), own = s.addPrescription();
+      Prescription rx(String id) => s.db.get(Col.prescriptions, id);
+      final took = s.until(
+        'both approved',
+        () => rx(known).status == RxStatus.approved && rx(own).status == RxStatus.approved,
+      );
+      expect(took, inInclusiveRange(12, 21));
+      expect({
+        for (final i in rx(known).suggested) i.productId: i.qty,
+      }, samplePrescriptions['sample:2']!.packs);
+      expect(rx(own).suggested, isEmpty, reason: 'nobody really read this photo');
+    });
+
+    test('the neighbours leave the shopkeeper something to do', () {
+      final s = Stage(Role.customer);
+      Map<String, OrderStatus> neighbours() => {
+        for (final o in s.db.all(Col.orders))
+          if (o.customer.id != demoCustomerId && o.status.index < OrderStatus.pickedUp.index)
+            o.number: o.status,
+      };
+      final before = neighbours();
+      expect(before, hasLength(4));
+      s.play(600);
+      expect(neighbours(), before);
+      expect(s.db.all(Col.orders).where((o) => o.createdAt.isAfter(s.start)), isEmpty);
+    });
+
+    test('bags left over from another day do not lie around', () {
+      final s = Stage(Role.customer)..play(1);
+      s.time = s.time.add(const Duration(days: 1));
+      final mine = s.place({'ors-orange': 1});
+      s.until('mine packed', () => s.order(mine).status == OrderStatus.packed, within: 20);
+      s.until('all done', () => s.open.isEmpty, within: 900);
+    });
+
+    test('a scheduled order waits for its window', () {
+      final s = Stage(Role.customer)..play(1);
+      final slot = slotsFrom(s.db.shop, s.time).first;
+      final id = s.place({'ors-orange': 1}, slot: slot);
+      s.until('accepted', () => s.order(id).status == OrderStatus.accepted, within: 6);
+      s.play(60);
+      expect(s.order(id).packedCount, 0);
+      final chat = s.say(demoCustomerId, id, 'When will it come?');
+      expect(s.answerIn(chat).text, contains('is planned for today, 8:00 pm to 10:00 pm'));
+
+      s.time = slot.start.subtract(const Duration(minutes: 59));
+      s.until('packed', () => s.order(id).status == OrderStatus.packed, within: 20);
+      s.play(60);
+      expect(s.order(id).rider, isNull);
+
+      s.time = slot.start.subtract(const Duration(minutes: 2));
+      s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
+      final arrived = s.order(id).timeOf(OrderStatus.arrived)!;
+      expect(arrived.isBefore(slot.start.subtract(const Duration(minutes: 1))), isFalse);
+      expect(arrived.isBefore(slot.end), isTrue);
+    });
+
+    test('cancelling half-way stops everybody', () {
+      final s = Stage(Role.customer)..play(1);
+      final id = s.place({'ors-orange': 1, 'zinc-20': 1});
+      s.until('packing', () => s.order(id).packedCount == 1);
+      s.run(demoCustomerId, 'cancelOrder', {'id': id, 'reason': 'Ordered by mistake'});
+      s.play(120);
+      expect(s.order(id).status, OrderStatus.cancelled);
+    });
+
+    test('new shopkeepers and riders are let in, the applicants wait for the admin', () {
+      final s = Stage(Role.rider)..play(1);
+      final session = s.engine.signUp(
+        const SignUp(
+          name: 'Test Rider',
+          phone: '98765 43210',
+          password: 'secret12',
+          role: Role.rider,
+        ),
+      );
+      UserStatus status(String id) => s.db.get(Col.users, id).status;
+      expect(status(session.id), UserStatus.pending);
+      final wait = s.until('approved', () => status(session.id) == UserStatus.active);
+      expect(wait, inInclusiveRange(10, 17));
+      for (final id in demoApplicants) {
+        expect(status(id), UserStatus.pending);
+      }
+    });
+  });
+
+  group('signed in as the shopkeeper', () {
+    test('customers order now and then, but never flood the counter', () {
+      final s = Stage(Role.shopkeeper);
+      final first = s.db.counters['order']!;
+      final placed = <String>{for (final o in s.db.all(Col.orders)) o.id};
+      final came = <int>[];
+      var second = 0;
+      void look() {
+        second++;
+        for (final o in s.db.all(Col.orders)) {
+          if (placed.add(o.id)) came.add(second);
+        }
+        expect(s.placed.length, lessThanOrEqualTo(4));
+      }
+
+      s.play(400, each: look);
+      expect(came, hasLength(2), reason: 'two were waiting already and four are enough');
+      expect(came.first, inInclusiveRange(5, 10));
+      expect(came.last - came.first, inInclusiveRange(40, 91));
+      expect(s.db.counters['order'], first + 2);
+
+      for (var i = 0; i < 600; i++) {
+        final next = s.placed.firstOrNull;
+        if (next != null && i % 5 == 0) s.pack(next.id);
+        s.play(1, each: look);
+      }
+      final gaps = [for (var i = 3; i < came.length; i++) came[i] - came[i - 1]];
+      expect(gaps.length, greaterThan(5));
+      expect(gaps, everyElement(inInclusiveRange(40, 91)));
+    });
+
+    test('a packed order is collected, delivered and often rated', () {
+      final s = Stage(Role.shopkeeper);
+      final id = s.placed.firstWhere((o) => !o.needsRx).id;
+      s
+        ..play(2)
+        ..pack(id);
+      Order o() => s.order(id);
+      s.until('a rider', () => o().rider != null, within: 10);
+      expect(o().rider!.id, isNot(demoRiderId), reason: 'he stays free for the person');
+      // Both others are out with a bag at first, so this one waits until one is back.
+      s.until('collected', () => o().status == OrderStatus.pickedUp, within: 150);
+      final ride = s.until('at the door', () => o().status == OrderStatus.arrived);
+      expect(ride, inInclusiveRange(59, 92));
+      s.until('delivered', () => o().status == OrderStatus.delivered, within: 12);
+
+      s.play(1200);
+      final done = s.db.all(Col.orders).where((o) {
+        final at = o.timeOf(OrderStatus.delivered);
+        return at != null && at.isAfter(s.start);
+      });
+      expect(done.where((o) => o.rating != null), isNotEmpty);
+      expect(s.deedsOf(Role.shopkeeper), hasLength(2), reason: 'accepting and packing one order');
+    });
+
+    test('the seeded bags all find their way', () {
+      final s = Stage(Role.shopkeeper);
+      final ready = [
+        for (final o in s.open)
+          if (o.status.index >= OrderStatus.packed.index) o.id,
+      ];
+      expect(ready, hasLength(3));
+      s.until('all handed over', () => ready.every((id) => !s.order(id).status.isOpen));
+      expect(ready.map((id) => s.order(id).status), everyElement(OrderStatus.delivered));
+    });
+
+    test('a refused prescription makes the customer cancel', () {
+      final s = Stage(Role.shopkeeper);
+      final order = s.placed.firstWhere((o) => o.needsRx);
+      s.play(1);
+      s.run(demoShopkeeperId, 'reviewPrescription', {
+        'id': order.prescriptionId,
+        'approve': false,
+        'note': 'The date is missing.',
+      });
+      final took = s.until(
+        'cancelled',
+        () => s.order(order.id).status == OrderStatus.cancelled,
+        within: 27,
+      );
+      expect(took, greaterThanOrEqualTo(15));
+      expect(s.order(order.id).cancelReason, startsWith('I will ask the doctor'));
+    });
+
+    test('customers answer the shop and support stays out of it', () {
+      final s = Stage(Role.shopkeeper)..play(1);
+      final order = s.placed.first;
+      final chat = s.say(demoShopkeeperId, order.id, 'The gel is out of stock. Is that okay?');
+      final answer = s.answerIn(chat);
+      expect(answer.senderId, order.customer.id);
+      expect(answer.text, contains('leave it out'));
+      s.play(60);
+      expect(s.messages(chat).last.at, answer.at, reason: 'one answer is enough');
+    });
+  });
+
+  group('signed in as a rider', () {
+    Iterable<Order> offers(Stage s) => s.open.where((o) => o.isOpenJob);
+
+    test('one or two jobs are always waiting and nobody else takes them', () {
+      final s = Stage(Role.rider);
+      expect(offers(s), isNotEmpty, reason: 'there is one at first sign-in');
+      final seen = <String, int>{};
+      final riders = s.riders;
+      s.play(
+        600,
+        each: () {
+          expect(offers(s).length, inInclusiveRange(1, 2));
+          for (final o in offers(s)) {
+            seen.update(o.id, (n) => n + 1, ifAbsent: () => 1);
+          }
+        },
+      );
+      expect(seen, hasLength(2));
+      expect(seen.values.reduce(min), greaterThan(500), reason: 'they stay on offer');
+      expect(s.riders, riders, reason: 'no rider moves by himself');
+      expect(s.deedsOf(Role.rider), isEmpty);
+    });
+
+    test('the shop packs what the person takes and both codes arrive in the chat', () {
+      final s = Stage(Role.rider)..play(45);
+      expect(offers(s), hasLength(2));
+      final id = offers(s).firstWhere((o) => o.status == OrderStatus.accepted).id;
+      Order o() => s.order(id);
+      final inTheBag = o().packedCount;
+      s.play(60);
+      expect(o().packedCount, inTheBag, reason: 'packing goes on once somebody takes the job');
+
+      s.run(demoRiderId, 'takeJob', {'id': id});
+      s.until('packed', () => o().status == OrderStatus.packed, within: 20);
+      ChatThread? chat() => s.db.all(Col.threads).where((t) => t.orderId == id).firstOrNull;
+      s.until('the pickup code', () => chat() != null, within: 8);
+      expect(chat()!.last!.senderId, demoShopkeeperId);
+      expect(
+        chat()!.last!.text,
+        'It is ready at the counter. The pickup code is ${o().pickupCode}.',
+      );
+
+      s.run(demoRiderId, 'pickUp', {'id': id, 'code': o().pickupCode});
+      s.play(90);
+      expect(o().status, OrderStatus.pickedUp);
+      expect(o().riderAt, s.db.shop.at, reason: 'the person does the riding');
+      s.run(demoRiderId, 'moveRider', {'at': o().address!.at.toJson(), 'heading': 10});
+      s.run(demoRiderId, 'arrive', {'id': id});
+      final before = chat()!.messages.length;
+      s.until('the door code', () => chat()!.messages.length > before, within: 8);
+      expect(chat()!.last!.text, 'Coming to the door. My code is ${o().deliveryCode}.');
+      expect(chat()!.last!.senderId, o().customer.id);
+      s.run(demoRiderId, 'deliver', {'id': id, 'code': o().deliveryCode});
+      s.play(30);
+      expect(chat()!.messages, hasLength(before + 1), reason: 'each code is told once');
+      expect(offers(s).length, inInclusiveRange(1, 2), reason: 'the next job is there');
+    });
+
+    test('passing on a job brings another one', () {
+      final s = Stage(Role.rider)..play(45);
+      final passed = offers(s).map((o) => o.id).toList();
+      for (final id in passed) {
+        s.run(demoRiderId, 'passJob', {'id': id});
+      }
+      List<Order> fresh() => [
+        for (final o in offers(s))
+          if (o.declinedBy.isEmpty) o,
+      ];
+      expect(fresh(), isEmpty);
+      s.until('a new job', () => fresh().length == 1, within: 6);
+      s.until('and another', () => fresh().length == 2, within: 42);
+      s.until(
+        'the passed ones are gone',
+        () => passed.every((id) => s.order(id).status == OrderStatus.cancelled),
+        within: 100,
+      );
+    });
+
+    test('the other rider cannot be played either', () {
+      final s = Stage(Role.rider);
+      final onTheRoad = [
+        for (final o in s.open)
+          if (o.status == OrderStatus.pickedUp) o.id,
+      ];
+      expect(onTheRoad, hasLength(2));
+      s.play(300);
+      for (final id in onTheRoad) {
+        expect(s.order(id).status, OrderStatus.pickedUp);
+      }
+    });
+  });
+
+  group('signed in as an admin', () {
+    test('the whole shop goes about its day', () {
+      final s = Stage(Role.admin, seed: 4);
+      final before = s.db.all(Col.orders).length;
+      var most = 0;
+      s.play(1800, each: () => most = max(most, s.open.length));
+      final since = [
+        for (final o in s.db.all(Col.orders))
+          if (o.createdAt.isAfter(s.start)) o,
+      ];
+      expect(s.db.all(Col.orders).length, before + since.length);
+      expect(since.length, inInclusiveRange(15, 40));
+      expect(since.where((o) => o.isCounter).length, inInclusiveRange(4, 13));
+      expect(since.where((o) => o.status == OrderStatus.delivered && !o.isCounter), isNotEmpty);
+      expect(most, lessThanOrEqualTo(7), reason: 'work does not pile up');
+
+      expect(s.deedsOf(Role.admin), isEmpty);
+      for (final id in demoApplicants) {
+        expect(s.db.get(Col.users, id).status, UserStatus.pending);
+      }
+      final notices = <String, int>{};
+      for (final n in s.db.all(Col.notices)) {
+        notices.update(n.userId, (c) => c + 1, ifAbsent: () => 1);
+      }
+      for (final id in [...demoNeighbours, ...demoOtherRiders]) {
+        expect(notices[id] ?? 0, lessThan(45), reason: 'nobody reads the notices of $id');
+      }
+    });
+  });
+
+  group('signed in as support', () {
+    test('questions come in and people answer back', () {
+      final s = Stage(Role.support, seed: 2);
+      final known = {for (final t in s.db.all(Col.threads)) t.id};
+      ChatThread? fresh() => s.db.all(Col.threads).where((t) => !known.contains(t.id)).firstOrNull;
+      final first = s.until('a question', () => fresh() != null, within: 92);
+      expect(first, greaterThanOrEqualTo(45));
+      final id = fresh()!.id;
+      final question = demoQuestions.firstWhere((q) => q.text == fresh()!.last!.text);
+
+      s.run(demoSupportId, 'sendMessage', {'id': id, 'text': 'I have looked into it for you.'});
+      expect(s.db.get(Col.threads, id).status, TicketStatus.waiting);
+      final answer = s.answerIn(id);
+      expect(answer.senderId, s.db.get(Col.threads, id).customerId);
+      expect(answer.text, question.then);
+
+      s.play(1200);
+      final waiting = s.db
+          .all(Col.threads)
+          .where((t) => t.kind == ThreadKind.support && t.status != TicketStatus.resolved);
+      expect(waiting.length, inInclusiveRange(3, 5));
+      expect(s.deedsOf(Role.support), hasLength(1));
+    });
+
+    test('someone the agent answered before this comes back too', () {
+      final s = Stage(Role.support);
+      final ticket = s.db.all(Col.threads).firstWhere((t) => t.status == TicketStatus.waiting);
+      final before = ticket.messages.length;
+      final took = s.until('a reply', () => s.messages(ticket.id).length > before, within: 152);
+      expect(took, greaterThanOrEqualTo(60));
+      expect(s.db.get(Col.threads, ticket.id).status, TicketStatus.open);
+    });
+
+    test('a refund is noticed', () {
+      final s = Stage(Role.support)..play(1);
+      final done = s.db
+          .all(Col.orders)
+          .lastWhere((o) => o.status == OrderStatus.delivered && !o.isCounter);
+      final asked = s.run(done.customer.id, 'openTicket', {
+        'subject': 'One pack is missing',
+        'topic': 'Order',
+        'text': 'One pack is missing from the bag.',
+        'orderId': done.id,
+      });
+      final ticket = s.idOf(asked);
+      s.play(5);
+      s.run(demoSupportId, 'refundOrder', {
+        'id': done.id,
+        'amount': 1000,
+        'reason': 'One pack was missing',
+      });
+      s.run(demoSupportId, 'sendMessage', {'id': ticket, 'text': 'I have refunded it.'});
+      expect(s.answerIn(ticket).text, 'I can see it in my wallet. Thank you.');
+    });
+  });
+
+  group('conversations', () {
+    /// Asks [text] in an order chat with the shop, one with a rider, and a support ticket.
+    Map<String, ChatMessage> askEverywhere(String text, {int seed = 1}) {
+      final s = Stage(Role.customer, seed: seed)..play(1);
+      // A long list, so that the shop is still packing when the answer comes.
+      final list = s.db.all(Col.products).where((p) => !p.needsRx && p.stockOn(s.time) > 2);
+      final packing = s.place({for (final p in list.take(16)) p.id: 1});
+      s.until('accepted', () => s.order(packing).status == OrderStatus.accepted);
+      final riding = s.liveOrderOf(demoCustomerId).id;
+      expect(s.order(riding).status, OrderStatus.pickedUp);
+      final ticket = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': 'A question',
+          'topic': 'Order',
+          'text': text,
+        }),
+      );
+      final chats = {
+        'shop': s.say(demoCustomerId, packing, text),
+        'rider': s.say(demoCustomerId, riding, text),
+        'support': ticket,
+      };
+      final before = {for (final c in chats.values) c: s.messages(c).length};
+      s.until(
+        'three answers to "$text"',
+        () => before.entries.every((e) => s.messages(e.key).length > e.value),
+        within: 12,
+      );
+      return chats.map((who, chat) => MapEntry(who, s.messages(chat)[before[chat]!]));
+    }
+
+    const pharmacist = 'I will ask the pharmacist to call you.';
+
+    for (final question in const [
+      'Can I take this after food?',
+      'how many tablets a day',
+      'Is it safe during pregnancy?',
+      'My son has a fever, what should I give him',
+      'Can I take paracetamol and ibuprofen together?',
+      'What is the dose for a 5 year old?',
+      'Any side effects?',
+      'Is there a generic for this one?',
+      'I missed my morning tablet',
+      'Does cetirizine make you sleepy?',
+      'My sugar is 240 since yesterday',
+      'should i stop taking amlodipine',
+      'which is stronger, the 500 or the 650 tablet?',
+      'Can I give it to my daughter? She is 4',
+      'Is Dolo the same as paracetamol?',
+      'The strip is expired. Can I still use it?',
+    ]) {
+      test('nobody gives medical advice: $question', () {
+        final answers = askEverywhere(question);
+        expect(answers.values.map((m) => m.text), everyElement(pharmacist));
+        expect(answers['rider']!.senderRole, Role.shopkeeper, reason: 'the shop steps in');
+        expect(answers['support']!.senderRole, Role.support);
+      });
+    }
+
+    for (final cry in const [
+      'My baby swallowed the whole bottle',
+      'he took too many tablets',
+      'She has chest pain',
+      'my father cannot breathe properly',
+    ]) {
+      test('an emergency is sent to 112: $cry', () {
+        final answers = askEverywhere(cry);
+        expect(
+          answers.values.map((m) => m.text),
+          everyElement('If this is an emergency, please call 112 now. $pharmacist'),
+        );
+      });
+    }
+
+    for (final (text, shop, rider, support) in const [
+      ('Where is my order?', 'items are in the bag', 'km away', 'P-1'),
+      ('How much do I have to pay?', 'at the door', 'at the door', '₹'),
+      ('Please ring the bell twice', '.', '.', 'landmark'),
+      ('Can I cancel it?', 'cancel', 'can no longer be cancelled', 'cancel'),
+      ('One strip is damaged', 'write to them from Help', 'write to them from Help', 'sorry'),
+      ('Are you a real person?', 'This is the demo', 'This is the demo', 'This is the demo'),
+      ('Do you have any coupon codes?', 'FREERIDE', 'FREERIDE', 'FREERIDE'),
+      ('Can you send me the invoice', 'after delivery', 'after delivery', 'after delivery'),
+      ('What are your timings?', 'day and night', 'day and night', 'day and night'),
+      ('Do you have a wheelchair?', 'search for it', 'search for it', 'search for it'),
+      ('I gave the wrong address', 'cannot change', 'Please call me', 'keeps the one it has'),
+      ('I forgot my password', 'An admin can', 'An admin can', 'An admin can'),
+    ]) {
+      test('the answer fits: $text', () {
+        for (var seed = 1; seed <= 3; seed++) {
+          final answers = askEverywhere(text, seed: seed);
+          expect(answers['shop']!.text, contains(shop));
+          expect(answers['rider']!.text, contains(rider));
+          expect(answers['support']!.text, contains(support));
+        }
+      });
+    }
+
+    test('thanking support closes the ticket', () {
+      final s = Stage(Role.customer)..play(1);
+      final ticket = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': 'Hello',
+          'topic': 'Account',
+          'text': 'How do I change my password?',
+        }),
+      );
+      expect(s.answerIn(ticket).text, contains('from your account page'));
+      expect(s.db.get(Col.threads, ticket).agentId, demoSupportId);
+      s.run(demoCustomerId, 'sendMessage', {'id': ticket, 'text': 'That worked, thank you'});
+      expect(s.answerIn(ticket).text, endsWith('I will mark this as solved.'));
+      s.play(1);
+      expect(s.db.get(Col.threads, ticket).status, TicketStatus.resolved);
+    });
+
+    test('two quick messages get one answer, and nobody repeats himself', () {
+      final s = Stage(Role.customer)..play(1);
+      final id = s.place({'ors-orange': 1, 'zinc-20': 1});
+      final chat = s.say(demoCustomerId, id, 'Hello');
+      s
+        ..play(2)
+        ..say(demoCustomerId, id, 'Please leave it with the guard')
+        ..play(30);
+      expect(s.messages(chat), hasLength(3));
+
+      final said = <String>{s.messages(chat).last.text};
+      s.say(demoCustomerId, id, 'The guard sits next to the gate');
+      expect(said.add(s.answerIn(chat).text), isTrue);
+    });
+  });
+
+  group('behind the scenes', () {
+    test('nothing moves while nobody is signed in', () {
+      final s = Stage(null);
+      final before = s.db.toJson().toString();
+      s.play(300);
+      expect(s.db.toJson().toString(), before);
+    });
+
+    test('pausing freezes a ride and nobody jumps afterwards', () {
+      final s = Stage(Role.customer);
+      final id = s.liveOrderOf(demoCustomerId).id;
+      s.play(20);
+      final usual = s.order(id).riderAt!;
+      s.play(1);
+      final step = usual.kmTo(s.order(id).riderAt!);
+
+      s.pilot.paused = true;
+      final frozen = s.db.toJson().toString();
+      s.play(60);
+      expect(s.db.toJson().toString(), frozen);
+
+      final at = s.order(id).riderAt!;
+      s.pilot.paused = false;
+      s.play(1);
+      expect(at.kmTo(s.order(id).riderAt!), lessThan(step * 2.5));
+
+      // The same when the phone was in a pocket for an hour.
+      final there = s.order(id).riderAt!;
+      s.time = s.time.add(const Duration(hours: 1));
+      s.play(1);
+      expect(there.kmTo(s.order(id).riderAt!), lessThan(step * 2.5));
+      expect(s.order(id).status, OrderStatus.pickedUp);
+    });
+
+    test('changing roles half-way carries on from there', () {
+      final s = Stage(Role.customer)..play(1);
+      final id = s.place({'ors-orange': 1});
+      s
+        ..until('on the way', () => s.order(id).status == OrderStatus.pickedUp)
+        ..play(20);
+      final at = s.order(id).riderAt!;
+
+      s.role = Role.rider;
+      s.play(60);
+      expect(s.order(id).riderAt, at, reason: 'riders are up to the person now');
+
+      s.role = Role.shopkeeper;
+      s.play(1);
+      expect(s.order(id).riderAt!.kmTo(at), lessThan(0.1));
+      final rest = s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
+      expect(rest, inInclusiveRange(30, 85));
+    });
+
+    test('someone signed in as a neighbour is served like the main customer', () {
+      final s = Stage(Role.customer)..play(1);
+      final id = s.place({'ors-orange': 1}, by: 'usr_meenakshi');
+      s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
+    });
+
+    test('people who cannot help are simply left out', () {
+      final s = Stage(Role.customer)..play(1);
+      final id = s.place({'ors-orange': 1});
+      for (final who in [demoShopkeeperId, demoSupportId]) {
+        s.run(demoAdminId, 'setUserStatus', {'id': who, 'status': UserStatus.blocked.name});
+      }
+      final ticket = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {'subject': 'Hi', 'topic': 'Order', 'text': 'Hello'}),
+      );
+      s.play(120);
+      expect(s.order(id).status, OrderStatus.placed);
+      expect(s.messages(ticket), hasLength(1));
+
+      s.run(demoAdminId, 'setUserStatus', {
+        'id': demoShopkeeperId,
+        'status': UserStatus.active.name,
+      });
+      s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
+    });
+
+    test('a closed shop gets no orders', () {
+      final s = Stage(Role.admin);
+      s.run(demoShopkeeperId, 'setShopOpen', {'open': false});
+      final last = s.db.counters['order'];
+      s.play(400);
+      expect(
+        s.db.counters['order'],
+        last! +
+            s.db.all(Col.orders).where((o) {
+              return o.isCounter && o.createdAt.isAfter(s.start);
+            }).length,
+      );
+    });
+
+    test('an empty database is no problem', () {
+      var time = DateTime(2026);
+      final pilot = DemoAutopilot(
+        Engine(db: Db(), vault: {}, clock: () => time),
+        playing: () => Role.customer,
+      );
+      for (var i = 0; i < 10; i++) {
+        time = time.add(const Duration(seconds: 1));
+        pilot.step();
+      }
+    });
+
+    test('runs on one timer', () {
+      final timers = <_FakeTimer>[];
+      runZoned(
+        () {
+          final s = Stage(Role.customer);
+          expect(s.pilot.running, isFalse);
+          s.pilot
+            ..start()
+            ..start();
+          expect(s.pilot.running, isTrue);
+          expect(timers, hasLength(1));
+
+          final id = s.liveOrderOf(demoCustomerId).id;
+          final from = s.order(id).riderAt!;
+          for (var i = 0; i < 5; i++) {
+            s.time = s.time.add(timers.single.every);
+            timers.single.fire();
+          }
+          expect(from.kmTo(s.order(id).riderAt!), greaterThan(0.05));
+
+          s.pilot
+            ..stop()
+            ..stop();
+          expect(s.pilot.running, isFalse);
+          expect(timers.single.isActive, isFalse);
+          s.pilot.start();
+          expect(timers, hasLength(2));
+          s.pilot.stop();
+        },
+        zoneSpecification: ZoneSpecification(
+          createPeriodicTimer: (self, parent, zone, every, tick) {
+            final timer = _FakeTimer(every, tick);
+            timers.add(timer);
+            return timer;
+          },
+        ),
+      );
+    });
+
+    test('a second of nothing to do costs nearly nothing', () {
+      for (final role in Role.values) {
+        final s = Stage(role)..play(600);
+        final watch = Stopwatch()..start();
+        s.play(200);
+        final each = watch.elapsedMicroseconds / 200;
+        printOnFailure('${role.name}: ${each.round()} microseconds a second');
+        expect(each, lessThan(4000));
+      }
+    });
+
+    for (final role in Role.values) {
+      test('never does anything as the ${role.name} and never throws', () {
+        for (var seed = 1; seed <= 2; seed++) {
+          final s = Stage(role, seed: seed), person = _Person(s, Random(seed + 10));
+          s.play(900, each: person.act);
+          expect(s.deedsOf(role).length, person.deeds, reason: 'only what the person did');
+        }
+      });
+    }
+  });
+}
+
+final class _FakeTimer implements Timer {
+  _FakeTimer(this.every, this._tick);
+
+  final Duration every;
+  final void Function(Timer) _tick;
+
+  void fire() {
+    tick++;
+    _tick(this);
+  }
+
+  @override
+  int tick = 0;
+  @override
+  bool isActive = true;
+  @override
+  void cancel() => isActive = false;
+}
+
+/// Somebody who taps on anything, in no sensible order.
+final class _Person {
+  _Person(this.s, this.random) : id = _accounts[s.role]!;
+
+  static const _accounts = {
+    Role.customer: demoCustomerId,
+    Role.shopkeeper: demoShopkeeperId,
+    Role.rider: demoRiderId,
+    Role.admin: demoAdminId,
+    Role.support: demoSupportId,
+  };
+
+  final Stage s;
+  final Random random;
+  final String id;
+  int deeds = 0;
+
+  T? any<T>(Iterable<T> from) => from.isEmpty ? null : from.elementAt(random.nextInt(from.length));
+
+  /// Tries something and remembers whether it left a trace that [Stage.deedsOf] counts.
+  void act() {
+    if (random.nextInt(6) != 0) return;
+    final before = s.deedsOf(s.role!).length;
+    try {
+      _tap();
+    } on AppFault {
+      // Not every button does something.
+    }
+    deeds += s.deedsOf(s.role!).length - before;
+  }
+
+  void _tap() {
+    final o = any(s.open);
+    if (o == null) return;
+    final target = {'id': o.id};
+    if (random.nextInt(8) == 0) {
+      const lines = ['Hello', 'Where is it?', 'Can I take it after food?', 'Okay', 'Thank you'];
+      s.say(id, o.id, any(lines)!);
+      return;
+    }
+    switch (s.role!) {
+      case Role.customer:
+        random.nextInt(4) == 0
+            ? s.run(id, 'cancelOrder', {...target, 'reason': 'Changed my mind'})
+            : s.place({any(demoBaskets)!.keys.first: 1});
+      case Role.shopkeeper:
+        final method = any(const ['acceptOrder', 'packOrder', 'setLinePacked', 'cancelOrder'])!;
+        s.run(id, method, {
+          ...target,
+          'productId': any(o.lines)!.productId,
+          'packed': true,
+          'reason': 'Out of stock',
+        });
+      case Role.rider:
+        final method = any(const [
+          'takeJob', 'passJob', 'pickUp', 'arrive', 'deliver', 'failDelivery', //
+        ])!;
+        final code = method == 'pickUp' ? o.pickupCode : o.deliveryCode;
+        s.run(id, method, {...target, 'code': code, 'reason': 'Nobody is at home'});
+      case Role.admin:
+        final (method, args) = any([
+          ('cancelOrder', {'reason': 'Duplicate order'}),
+          ('assignRider', {'riderId': any(demoOtherRiders)}),
+          ('setShopNote', {'note': 'Handle with care'}),
+        ])!;
+        s.run(id, method, {...target, ...args});
+      case Role.support:
+        final ticket = any(s.db.all(Col.threads).where((t) => t.kind == ThreadKind.support))!;
+        random.nextBool()
+            ? s.run(id, 'sendMessage', {'id': ticket.id, 'text': 'Let me look into that.'})
+            : s.run(id, 'updateTicket', {'id': ticket.id, 'status': TicketStatus.resolved.name});
+    }
+  }
+}

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
 import 'capsule_button.dart';
+import 'fields.dart';
 import 'motion.dart';
 import 'page.dart';
 import 'pressable.dart';
@@ -74,7 +75,8 @@ Future<bool> askFirst(
 ///
 /// [suggestions] show above the field as quick answers: one tap fills it in. With
 /// [required] the button waits until there is something to send, otherwise an empty text
-/// is a valid answer. Pass [initial] to edit words that already exist.
+/// is a valid answer. Pass [initial] to edit words that already exist. Set [secret] to ask
+/// for a password: it stays hidden and comes back exactly as typed.
 Future<String?> askText(
   BuildContext context, {
   required String title,
@@ -86,9 +88,11 @@ Future<String?> askText(
   int maxLength = 200,
   String initial = '',
   bool danger = false,
+  bool secret = false,
 }) => _open<String>(
   context,
   title: title,
+  scrolls: false,
   builder: (context) => _TextQuestion(
     body: body,
     hint: hint,
@@ -98,6 +102,7 @@ Future<String?> askText(
     maxLength: maxLength,
     initial: initial,
     danger: danger,
+    secret: secret,
   ),
 );
 
@@ -106,6 +111,7 @@ Future<T?> _open<T>(
   required WidgetBuilder builder,
   required String? title,
   bool tall = false,
+  bool? scrolls,
   bool closable = true,
   EdgeInsets padding = const EdgeInsets.symmetric(horizontal: Gap.page),
 }) {
@@ -115,6 +121,7 @@ Future<T?> _open<T>(
       builder: builder,
       title: title,
       tall: tall,
+      scrolls: scrolls ?? !tall,
       closable: closable,
       padding: padding,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
@@ -128,6 +135,7 @@ class _SheetRoute<T> extends PopupRoute<T> {
     required this.builder,
     required this.title,
     required this.tall,
+    required this.scrolls,
     required this.closable,
     required this.padding,
     required this.themes,
@@ -137,6 +145,10 @@ class _SheetRoute<T> extends PopupRoute<T> {
   final WidgetBuilder builder;
   final String? title;
   final bool tall;
+
+  /// The sheet scrolls its content. Off when the content has a list of its own, which gets
+  /// the sheet's scroll controller as the primary one.
+  final bool scrolls;
 
   /// Show a close button beside the title. Off when the content has its own way out.
   final bool closable;
@@ -264,8 +276,7 @@ class _SheetState extends State<_Sheet> {
   /// Letting go now closes the sheet.
   final _past = ValueNotifier(false);
 
-  /// Whether a list runs on past the top and the bottom of the space it has.
-  final _more = ValueNotifier((above: false, below: false));
+  final _more = ValueNotifier<_More>((above: false, below: false, top: 0, bottom: 0));
 
   /// The finger is moving the sheet rather than the list in it.
   bool pulled = false;
@@ -297,18 +308,18 @@ class _SheetState extends State<_Sheet> {
     _past.value = false;
   }
 
-  /// Only a list that touches the edge gets a line or a fade there. One with a search field
-  /// above it or a button below it already ends cleanly.
   bool _look(ViewportNotificationMixin note, ScrollMetrics metrics, BuildContext? list) {
-    final box = list?.findRenderObject(), room = _content.currentContext?.findRenderObject();
-    // Text fields scroll too, inside the page or beside the list.
     if (note.depth > 0 || metrics.axis != Axis.vertical) return false;
+    // A long text field scrolls too, but has edges of its own.
+    if (list?.findAncestorWidgetOfExactType<EditableText>() != null) return false;
+    final box = list?.findRenderObject(), room = _content.currentContext?.findRenderObject();
     if (box is! RenderBox || room is! RenderBox) return false;
     final top = box.localToGlobal(Offset.zero, ancestor: room).dy;
-    final (:above, :below) = _more.value;
     _more.value = (
-      above: top < 1 ? metrics.extentBefore > 1 : above,
-      below: top + box.size.height > room.size.height - 1 ? metrics.extentAfter > 1 : below,
+      above: metrics.extentBefore > 1,
+      below: metrics.extentAfter > 1,
+      top: math.max(0, top),
+      bottom: math.max(0, room.size.height - top - box.size.height),
     );
     return false;
   }
@@ -354,23 +365,23 @@ class _SheetState extends State<_Sheet> {
                 more: _more,
                 child: KeyedSubtree(
                   key: _content,
-                  child: route.tall
-                      ? PrimaryScrollController(
-                          controller: _scroll,
-                          child: Padding(padding: route.padding, child: content),
-                        )
-                      : SingleChildScrollView(
+                  child: route.scrolls
+                      ? SingleChildScrollView(
                           controller: _scroll,
                           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                           padding: route.padding + EdgeInsets.only(bottom: foot),
                           child: content,
+                        )
+                      : PrimaryScrollController(
+                          controller: _scroll,
+                          child: Padding(padding: route.padding, child: content),
                         ),
                 ),
               ),
             ),
           ),
         ),
-        SizedBox(height: keyboard + (route.tall ? foot : 0)),
+        SizedBox(height: keyboard + (route.scrolls ? 0 : foot)),
       ],
     );
 
@@ -546,12 +557,16 @@ class _GripPainter extends CustomPainter {
       part != old.part || rest != old.rest || a != old.a || b != old.b;
 }
 
-/// A hairline once content has slipped under the title, and a short fade where a list is
-/// cut off above the home indicator.
+/// Whether the list in a sheet runs on past its top and its bottom, and how far those are
+/// from the edges of the space below the title.
+typedef _More = ({bool above, bool below, double top, double bottom});
+
+/// A hairline where content has slipped under what is above it, and a short fade where it
+/// is cut off below.
 class _Edges extends StatelessWidget {
   const _Edges({required this.more, required this.child});
 
-  final ValueNotifier<({bool above, bool below})> more;
+  final ValueNotifier<_More> more;
   final Widget child;
 
   @override
@@ -565,7 +580,7 @@ class _Edges extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            top: 0,
+            top: more.top,
             height: 1,
             child: AnimatedContainer(
               duration: Motion.quick,
@@ -575,7 +590,7 @@ class _Edges extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            bottom: 0,
+            bottom: more.bottom,
             height: 28,
             child: IgnorePointer(
               child: AnimatedContainer(
@@ -657,6 +672,7 @@ class _TextQuestion extends StatefulWidget {
     required this.maxLength,
     required this.initial,
     required this.danger,
+    required this.secret,
   });
 
   final String body;
@@ -667,6 +683,7 @@ class _TextQuestion extends StatefulWidget {
   final int maxLength;
   final String initial;
   final bool danger;
+  final bool secret;
 
   @override
   State<_TextQuestion> createState() => _TextQuestionState();
@@ -681,14 +698,15 @@ class _TextQuestionState extends State<_TextQuestion> {
     super.dispose();
   }
 
-  bool get _ready => !widget.required || _words.text.trim().isNotEmpty;
+  String get _answer => widget.secret ? _words.text : _words.text.trim();
+  bool get _ready => !widget.required || _answer.isNotEmpty;
 
   void _send() {
-    if (_ready) Navigator.pop(context, _words.text.trim());
+    if (_ready) Navigator.pop(context, _answer);
   }
 
   void _pick(String words) {
-    final same = _words.text.trim() == words;
+    final same = _answer == words;
     _words.value = same
         ? TextEditingValue.empty
         : TextEditingValue(
@@ -699,45 +717,44 @@ class _TextQuestionState extends State<_TextQuestion> {
 
   @override
   Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (widget.body.isNotEmpty) ...[_Body(widget.body), const SizedBox(height: Gap.l)],
-      if (widget.suggestions.isNotEmpty) ...[
-        const SizedBox(height: Gap.xs),
-        ValueListenableBuilder(
-          valueListenable: _words,
-          builder: (context, words, _) => Wrap(
-            spacing: Gap.s,
-            runSpacing: Gap.s,
+      Flexible(
+        child: SingleChildScrollView(
+          primary: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (i, s) in widget.suggestions.indexed)
-                Arrive(
-                  index: i + 1,
-                  child: _Answer(s, chosen: words.text.trim() == s, onTap: () => _pick(s)),
+              if (widget.body.isNotEmpty) ...[
+                _Body(widget.body),
+                const SizedBox(height: Gap.xl - Gap.xs),
+              ] else
+                const SizedBox(height: Gap.s),
+              if (widget.suggestions.isNotEmpty) ...[
+                ValueListenableBuilder(
+                  valueListenable: _words,
+                  builder: (context, _, _) => Wrap(
+                    spacing: Gap.s,
+                    runSpacing: Gap.s,
+                    children: [
+                      for (final (i, s) in widget.suggestions.indexed)
+                        Arrive(
+                          index: i + 1,
+                          child: _Answer(s, chosen: _answer == s, onTap: () => _pick(s)),
+                        ),
+                    ],
+                  ),
                 ),
+                const SizedBox(height: Gap.l),
+              ],
+              _field(),
             ],
           ),
         ),
-        const SizedBox(height: Gap.l),
-      ],
-      TextField(
-        controller: _words,
-        // With quick answers on show, let the person see them before the keyboard.
-        autofocus: widget.suggestions.isEmpty,
-        minLines: 2,
-        maxLines: 5,
-        maxLength: widget.maxLength,
-        keyboardType: TextInputType.text,
-        textInputAction: TextInputAction.done,
-        textCapitalization: TextCapitalization.sentences,
-        onSubmitted: (_) => _send(),
-        decoration: InputDecoration(hintText: widget.hint),
-        buildCounter: (context, {required currentLength, required isFocused, maxLength}) {
-          final left = maxLength! - currentLength;
-          return left > maxLength * 0.2 ? null : Text('$left left', style: context.text.bodySmall);
-        },
       ),
       const SizedBox(height: Gap.l),
+      // Stays in sight however long the words get and however tall the keyboard is.
       ValueListenableBuilder(
         valueListenable: _words,
         builder: (context, _, _) => CapsuleButton(
@@ -748,6 +765,31 @@ class _TextQuestionState extends State<_TextQuestion> {
       ),
     ],
   );
+
+  Widget _field() {
+    // With quick answers on show, let the person see them before the keyboard.
+    final autofocus = widget.suggestions.isEmpty;
+    return widget.secret
+        ? PasswordField(
+            label: widget.hint,
+            controller: _words,
+            autofocus: autofocus,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _send(),
+          )
+        : AppField(
+            hint: widget.hint,
+            controller: _words,
+            autofocus: autofocus,
+            maxLines: 5,
+            maxLength: widget.maxLength,
+            capitalization: TextCapitalization.sentences,
+            // One thought, not a letter: the Enter key sends it.
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _send(),
+          );
+  }
 }
 
 /// One quick answer above the field.

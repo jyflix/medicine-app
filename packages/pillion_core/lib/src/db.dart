@@ -40,8 +40,8 @@ final class Db {
   factory Db.fromJson(Json j) {
     final db = Db();
     for (final col in Col.values) {
-      for (final row in (j[col.name] as List<Object?>? ?? const [])) {
-        db.put(col, col.read(asJson(row)));
+      for (final row in j.list(col.name, col.read)) {
+        db.put(col, row);
       }
     }
     db.counters.addAll(j.intMap('counters'));
@@ -76,19 +76,29 @@ final class Db {
 
   Json toJson() => {
     for (final col in Col.values) col.name: [for (final e in _rows[col]!.values) e.toJson()],
-    'counters': counters,
+    'counters': {...counters},
   };
 
   /// Applies changes sent by the engine or server and reports what they touched.
   Set<Col<Entity>> apply(Delta delta) {
+    // Everything is read before anything is stored, so one bad row cannot leave half a
+    // change behind.
+    final rows = [
+      for (final MapEntry(key: col, value: all) in delta.puts.entries)
+        for (final row in all) (col, col.read(row)),
+    ];
     if (delta.reset) clear();
-    delta.puts.forEach((col, rows) {
-      for (final row in rows) {
-        put(col, col.read(row));
+    final changed = delta.reset ? Col.values.toSet() : <Col<Entity>>{};
+    for (final (col, row) in rows) {
+      put(col, row);
+      changed.add(col);
+    }
+    delta.removes.forEach((col, ids) {
+      for (final id in ids) {
+        if (_rows[col]!.remove(id) != null) changed.add(col);
       }
     });
-    delta.removes.forEach((col, ids) => ids.forEach(_rows[col]!.remove));
-    return delta.reset ? Col.values.toSet() : {...delta.puts.keys, ...delta.removes.keys};
+    return changed;
   }
 }
 
@@ -97,15 +107,19 @@ final class Delta {
   const Delta({this.reset = false, this.puts = const {}, this.removes = const {}});
 
   factory Delta.fromJson(Json j) {
-    Map<Col<Entity>, List<T>> read<T>(String key, List<T> Function(Object?) rows) => {
-      for (final e in asJson(j[key] ?? const <String, Object?>{}).entries)
+    // Kinds this version of the app does not know yet are skipped.
+    Map<Col<Entity>, T> read<T>(String key, T Function(Json all, String col) rows) {
+      final all = asJson(j[key] ?? const <String, Object?>{}, key);
+      return {
         for (final col in Col.values)
-          if (col.name == e.key) col: rows(e.value),
-    };
+          if (all.containsKey(col.name)) col: rows(all, col.name),
+      };
+    }
+
     return Delta(
       reset: j.flag('reset', or: false),
-      puts: read('puts', (v) => [for (final r in v! as List<Object?>) asJson(r)]),
-      removes: read('removes', (v) => (v! as List<Object?>).cast<String>()),
+      puts: read('puts', (all, col) => all.list(col, (row) => row)),
+      removes: read('removes', (all, col) => all.strings(col)),
     );
   }
 

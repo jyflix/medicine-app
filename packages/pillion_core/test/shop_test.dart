@@ -1,17 +1,7 @@
-import 'dart:convert';
-
 import 'package:pillion_core/pillion_core.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
-
-/// Expects [action] to be refused with [code], leaving the records and passwords untouched.
-Future<void> refused(World w, String code, Future<Object?> Function() action) async {
-  String state() => jsonEncode([w.db.toJson(), w.engine.vault]);
-  final before = state();
-  await expectLater(action, throwsA(isA<AppFault>().having((f) => f.code, 'code', code)));
-  expect(state(), before, reason: 'a refused command must change nothing');
-}
 
 StockBatch batch(String no, int qty, [DateTime? expiry]) =>
     StockBatch(batchNo: no, expiry: expiry ?? DateTime(2027, 6, 30), qty: qty);
@@ -28,20 +18,6 @@ void main() {
   List<(String, String, String)> notices() => [
     for (final n in w.db.all(Col.notices)) (n.userId, n.title, n.route),
   ];
-
-  /// Takes an order all the way to the door.
-  Future<Order> deliver(Order o, {PayMethod? paidBy}) async {
-    await shop.acceptOrder(o.id);
-    for (final l in o.lines) {
-      await shop.setLinePacked(o.id, l.productId, true);
-    }
-    await shop.packOrder(o.id);
-    await w.as('ride1').takeJob(o.id);
-    await w.as('ride1').pickUp(o.id, w.order(o.id).pickupCode!);
-    await w.as('ride1').arrive(o.id);
-    await w.as('ride1').deliver(o.id, w.order(o.id).deliveryCode!, paidBy: paidBy);
-    return w.order(o.id);
-  }
 
   test('the shutter opens and closes, and each change is logged once', () async {
     await shop.setShopOpen(true);
@@ -109,6 +85,8 @@ void main() {
         form(price: 0),
         form(price: -5),
         form(price: 30.01),
+        // A barcode scanned into the wrong field.
+        form(mrp: 8901234567890),
         form(category: 'gone'),
         form(category: ''),
         form().copyWith(pack: ' '),
@@ -129,15 +107,13 @@ void main() {
         form(batches: [batch('B1', 0)]),
         form(batches: [batch(' ', 5)]),
       ]) {
-        await refused(w, 'bad-input', () => shop.saveProduct(bad));
+        await w.refuses('bad-input', () => shop.saveProduct(bad));
       }
-      await refused(
-        w,
+      await w.refuses(
         'too-many',
         () => shop.saveProduct(form().copyWith(uses: [for (var i = 0; i < 21; i++) 'Use $i'])),
       );
-      await refused(
-        w,
+      await w.refuses(
         'expired',
         () => shop.saveProduct(form(batches: [batch('B1', 5, DateTime(2026, 6, 14))])),
       );
@@ -146,16 +122,16 @@ void main() {
 
     test('is refused when parts are missing', () async {
       for (final key in ['name', 'salt', 'maker', 'categoryId', 'form', 'pack', 'mrp', 'price']) {
-        await refused(w, 'bad-input', () => shop.call('saveProduct', form().toJson()..remove(key)));
+        await w.refuses('bad-input', () => shop.call('saveProduct', form().toJson()..remove(key)));
       }
       final json = form().toJson()..['price'] = 28.5;
-      await refused(w, 'bad-input', () => shop.call('saveProduct', json));
+      await w.refuses('bad-input', () => shop.call('saveProduct', json));
     });
   });
 
   group('editing a product', () {
     test('never touches stock, sales or ratings', () async {
-      await deliver(await w.as('cust').placeOrder(w.draft({'para': 2})));
+      await w.orderAt(OrderStatus.delivered);
       await w.as('cust').reviewProduct('para', stars: 4);
       final before = w.product('para');
       expect((before.stockOn(w.time), before.sold, before.ratingCount), (18, 2, 1));
@@ -178,12 +154,11 @@ void main() {
     });
 
     test('needs a product that exists', () async {
-      await refused(
-        w,
+      await w.refuses(
         'not-found',
         () => shop.saveProduct(w.product('para').copyWith(id: 'made-up')),
       );
-      await refused(w, 'not-found', () => shop.setProductActive('made-up', true));
+      await w.refuses('not-found', () => shop.setProductActive('made-up', true));
     });
 
     test('logs the changes that matter, and only those', () async {
@@ -212,7 +187,7 @@ void main() {
       await shop.setProductActive('para', false);
       final seen = Db()..apply(w.engine.snapshot((id: 'cust', role: Role.customer)));
       expect(seen.find(Col.products, 'para'), isNull);
-      await refused(w, 'out-of-stock', () => w.as('cust').placeOrder(w.draft({'para': 1})));
+      await w.refuses('out-of-stock', () => w.as('cust').placeOrder(w.draft({'para': 1})));
     });
 
     test('keeps every barcode on one product', () async {
@@ -220,8 +195,8 @@ void main() {
           shop.saveProduct(w.product(id).copyWith(barcode: () => code));
       await scan('para', '8901234567890');
       await scan('para', '8901234567890');
-      await refused(w, 'taken', () => scan('amox', '8901234567890'));
-      await refused(w, 'taken', () => scan('amox', ' 8901234567890 '));
+      await w.refuses('taken', () => scan('amox', '8901234567890'));
+      await w.refuses('taken', () => scan('amox', ' 8901234567890 '));
       // An empty field is not a barcode, so many products may have it.
       expect((await scan('para', ' ')).barcode, isNull);
       expect((await scan('amox', '')).barcode, isNull);
@@ -247,16 +222,16 @@ void main() {
 
     test('is refused when the label cannot be right', () async {
       Future<void> add(StockBatch b) => shop.addStock('para', b);
-      await refused(w, 'bad-input', () => add(batch('', 5)));
-      await refused(w, 'bad-input', () => add(batch('x' * 41, 5)));
-      await refused(w, 'bad-input', () => add(batch('B2', 0)));
-      await refused(w, 'bad-input', () => add(batch('B2', -5)));
-      await refused(w, 'bad-input', () => add(batch('B2', 100001)));
-      await refused(w, 'expired', () => add(batch('B2', 5, DateTime(2026, 6, 14, 23, 59))));
-      await refused(w, 'bad-input', () => add(batch('B2', 5, DateTime(2062, 6, 30))));
+      await w.refuses('bad-input', () => add(batch('', 5)));
+      await w.refuses('bad-input', () => add(batch('x' * 41, 5)));
+      await w.refuses('bad-input', () => add(batch('B2', 0)));
+      await w.refuses('bad-input', () => add(batch('B2', -5)));
+      await w.refuses('bad-input', () => add(batch('B2', 100001)));
+      await w.refuses('expired', () => add(batch('B2', 5, DateTime(2026, 6, 14, 23, 59))));
+      await w.refuses('bad-input', () => add(batch('B2', 5, DateTime(2062, 6, 30))));
       // One batch has one expiry date. Mixing them would hide the sooner one.
-      await refused(w, 'bad-input', () => add(batch('b1', 5, DateTime(2027, 5, 31))));
-      await refused(w, 'not-found', () => shop.addStock('made-up', batch('B1', 5)));
+      await w.refuses('bad-input', () => add(batch('b1', 5, DateTime(2027, 5, 31))));
+      await w.refuses('not-found', () => shop.addStock('made-up', batch('B1', 5)));
       // Today is the last day it can be sold.
       await add(batch('B2', 5, DateTime(2026, 6, 15)));
       expect(w.product('para').stockOn(w.time), 25);
@@ -277,18 +252,18 @@ void main() {
     test('corrections are refused without a reason or a real batch', () async {
       Future<void> fix(String no, int qty, [String why = 'Count']) =>
           shop.adjustStock('para', no, qty, why);
-      await refused(w, 'bad-input', () => fix('B1', 5, ' '));
-      await refused(w, 'bad-input', () => fix('B1', 5, 'x' * 201));
-      await refused(w, 'bad-input', () => fix('B1', -1));
-      await refused(w, 'bad-input', () => fix('B1', 100001));
-      await refused(w, 'not-found', () => fix('B9', 5));
-      await refused(w, 'not-found', () => shop.adjustStock('made-up', 'B1', 5, 'Count'));
+      await w.refuses('bad-input', () => fix('B1', 5, ' '));
+      await w.refuses('bad-input', () => fix('B1', 5, 'x' * 201));
+      await w.refuses('bad-input', () => fix('B1', -1));
+      await w.refuses('bad-input', () => fix('B1', 100001));
+      await w.refuses('not-found', () => fix('B9', 5));
+      await w.refuses('not-found', () => shop.adjustStock('made-up', 'B1', 5, 'Count'));
     });
 
     test('that has expired is off sale and can be thrown away', () async {
       w.time = DateTime(2027, 7, 1, 11);
       expect(w.product('para').stockOn(w.time), 0);
-      await refused(w, 'out-of-stock', () => w.as('cust').placeOrder(w.draft({'para': 1})));
+      await w.refuses('out-of-stock', () => w.as('cust').placeOrder(w.draft({'para': 1})));
       await shop.adjustStock('para', 'B1', 0, 'Expired');
       expect(shelf(), isEmpty);
     });
@@ -303,7 +278,7 @@ void main() {
       expect(w.db.get(Col.categories, added.id).name, 'Skin');
 
       await shop.saveProduct(w.product('para').copyWith(categoryId: added.id));
-      await refused(w, 'in-use', () => shop.deleteCategory(added.id));
+      await w.refuses('in-use', () => shop.deleteCategory(added.id));
       await shop.saveProduct(w.product('para').copyWith(categoryId: 'cat'));
       await shop.deleteCategory(added.id);
       expect(w.db.all(Col.categories).single.id, 'cat');
@@ -312,18 +287,22 @@ void main() {
     test('need a name of their own', () async {
       Future<void> save(String name, {String id = ''}) =>
           shop.saveCategory(Category(id: id, name: name));
-      await refused(w, 'bad-input', () => save(' '));
-      await refused(w, 'bad-input', () => save('x' * 41));
-      await refused(w, 'taken', () => save(' EVERYDAY'));
-      await refused(w, 'not-found', () => save('Skin', id: 'made-up'));
-      await refused(w, 'not-found', () => shop.deleteCategory('made-up'));
+      await w.refuses('bad-input', () => save(' '));
+      await w.refuses('bad-input', () => save('x' * 41));
+      await w.refuses(
+        'bad-input',
+        () => shop.saveCategory(Category(id: '', name: 'Skin', art: 'x' * 41)),
+      );
+      await w.refuses('taken', () => save(' EVERYDAY'));
+      await w.refuses('not-found', () => save('Skin', id: 'made-up'));
+      await w.refuses('not-found', () => shop.deleteCategory('made-up'));
       await save('Every day', id: 'cat');
     });
 
     test('count products that are off sale too', () async {
       await shop.setProductActive('para', false);
       await shop.setProductActive('amox', false);
-      await refused(w, 'in-use', () => shop.deleteCategory('cat'));
+      await w.refuses('in-use', () => shop.deleteCategory('cat'));
     });
   });
 
@@ -363,17 +342,17 @@ void main() {
     test('are refused without a readable photo or a name', () async {
       Future<void> send(List<String> photos, {String name = 'Baby', String note = ''}) =>
           w.as('cust').addPrescription(patientName: name, photos: photos, note: note);
-      await refused(w, 'bad-input', () => send([]));
-      await refused(w, 'bad-input', () => send(['', ' ']));
-      await refused(w, 'bad-input', () => send([for (var i = 0; i < 6; i++) 'pic_$i']));
-      await refused(w, 'bad-input', () => send(['data:image/png;base64,${'A' * 5000}']));
-      await refused(w, 'bad-input', () => send(['pic_1'], name: ' '));
-      await refused(w, 'bad-input', () => send(['pic_1'], note: 'x' * 501));
+      await w.refuses('bad-input', () => send([]));
+      await w.refuses('bad-input', () => send(['', ' ']));
+      await w.refuses('bad-input', () => send([for (var i = 0; i < 6; i++) 'pic_$i']));
+      await w.refuses('bad-input', () => send(['data:image/png;base64,${'A' * 5000}']));
+      await w.refuses('bad-input', () => send(['pic_1'], name: ' '));
+      await w.refuses('bad-input', () => send(['pic_1'], note: 'x' * 501));
     });
 
     test('cannot flood the shop', () async {
       final sent = [for (var i = 0; i < 10; i++) await add()];
-      await refused(w, 'too-many', add);
+      await w.refuses('too-many', add);
       await add(user: 'other');
       await shop.reviewPrescription(sent.first.id, approve: true);
       await add();
@@ -428,9 +407,8 @@ void main() {
 
     test('are only turned down with a reason', () async {
       final sent = await add();
-      await refused(w, 'bad-input', () => shop.reviewPrescription(sent.id, approve: false));
-      await refused(
-        w,
+      await w.refuses('bad-input', () => shop.reviewPrescription(sent.id, approve: false));
+      await w.refuses(
         'bad-input',
         () => shop.reviewPrescription(sent.id, approve: false, note: '  '),
       );
@@ -454,49 +432,45 @@ void main() {
       final sent = await add();
       Future<void> approve({List<CartItem> basket = const [], int days = 90}) =>
           shop.reviewPrescription(sent.id, approve: true, suggested: basket, validDays: days);
-      await refused(w, 'bad-input', () => approve(days: 0));
-      await refused(w, 'bad-input', () => approve(days: 366));
-      await refused(
-        w,
+      await w.refuses('bad-input', () => approve(days: 0));
+      await w.refuses('bad-input', () => approve(days: 366));
+      await w.refuses(
         'not-found',
         () => approve(basket: const [CartItem(productId: 'made-up', qty: 1)]),
       );
-      await refused(
-        w,
+      await w.refuses(
         'bad-input',
         () => approve(basket: const [CartItem(productId: 'para', qty: 0)]),
       );
-      await refused(
-        w,
+      await w.refuses(
         'too-many',
         () => approve(basket: const [CartItem(productId: 'para', qty: 11)]),
       );
       await shop.setProductActive('para', false);
-      await refused(
-        w,
+      await w.refuses(
         'not-found',
         () => approve(basket: const [CartItem(productId: 'para', qty: 1)]),
       );
-      await refused(w, 'not-found', () => shop.reviewPrescription('made-up', approve: true));
+      await w.refuses('not-found', () => shop.reviewPrescription('made-up', approve: true));
     });
 
     test('are checked by a shopkeeper, not by an admin', () async {
       final sent = await add();
-      await refused(w, 'denied', () => w.as('boss').reviewPrescription(sent.id, approve: true));
+      await w.refuses('denied', () => w.as('boss').reviewPrescription(sent.id, approve: true));
     });
 
     test('cannot be turned down while their medicines are being packed', () async {
       final sent = await add();
       final o = await w.as('cust').placeOrder(w.draft({'amox': 1}, rx: sent.id));
       await shop.reviewPrescription(sent.id, approve: false, note: 'Is this yours?');
-      await refused(w, 'needs-rx', () => shop.acceptOrder(o.id));
+      await w.refuses('needs-rx', () => shop.acceptOrder(o.id));
       await shop.reviewPrescription(sent.id, approve: true);
       await shop.acceptOrder(o.id);
       Future<void> reject() => shop.reviewPrescription(sent.id, approve: false, note: 'Forged');
-      await refused(w, 'in-use', reject);
+      await w.refuses('in-use', reject);
       await shop.setLinePacked(o.id, 'amox', true);
       await shop.packOrder(o.id);
-      await refused(w, 'in-use', reject);
+      await w.refuses('in-use', reject);
       await shop.cancelOrder(o.id, 'The prescription is not real');
       await reject();
       expect(rx(sent.id).status, RxStatus.rejected);
@@ -504,8 +478,8 @@ void main() {
 
     test('can be deleted by their owner while nobody needs them', () async {
       final sent = await add();
-      await refused(w, 'not-found', () => w.as('other').deletePrescription(sent.id));
-      await refused(w, 'not-found', () => w.as('cust').deletePrescription('made-up'));
+      await w.refuses('not-found', () => w.as('other').deletePrescription(sent.id));
+      await w.refuses('not-found', () => w.as('cust').deletePrescription('made-up'));
       await w.as('cust').deletePrescription(sent.id);
       expect(w.db.all(Col.prescriptions), isEmpty);
     });
@@ -516,10 +490,11 @@ void main() {
       Future<Order> order() => w.as('cust').placeOrder(w.draft({'amox': 1}, rx: sent.id));
 
       final cancelled = await order();
-      await refused(w, 'in-use', () => w.as('cust').deletePrescription(sent.id));
+      await w.refuses('in-use', () => w.as('cust').deletePrescription(sent.id));
       await w.as('cust').cancelOrder(cancelled.id, 'Changed my mind');
 
-      final done = await deliver(await order());
+      final done = await order();
+      await w.advance(done.id, OrderStatus.delivered);
       await expectLater(
         w.as('cust').deletePrescription(sent.id),
         throwsA(isA<AppFault>().having((f) => f.message, 'message', contains(done.number))),
@@ -539,18 +514,18 @@ void main() {
     int owed() => balanceOf(w.db, 'ride1', LedgerKind.earning);
 
     test('cash can be handed over in parts, but never more than was collected', () async {
-      await refused(w, 'bad-input', () => shop.settleCash('ride1', Money.of(1)));
-      final o = await deliver(await w.as('cust').placeOrder(w.draft({'para': 2})));
+      await w.refuses('bad-input', () => shop.settleCash('ride1', Money.of(1)));
+      final o = await w.orderAt(OrderStatus.delivered);
       expect(cash(), o.bill.total.minor);
       await shop.settleCash('ride1', Money.of(10));
       expect(cash(), o.bill.total.minor - 1000);
       final rest = o.bill.total - Money.of(10);
-      await refused(w, 'bad-input', () => shop.settleCash('ride1', rest + const Money(1)));
-      await refused(w, 'bad-input', () => shop.settleCash('ride1', Money.zero));
-      await refused(w, 'bad-input', () => shop.settleCash('ride1', Money.of(-5)));
+      await w.refuses('bad-input', () => shop.settleCash('ride1', rest + const Money(1)));
+      await w.refuses('bad-input', () => shop.settleCash('ride1', Money.zero));
+      await w.refuses('bad-input', () => shop.settleCash('ride1', Money.of(-5)));
       await w.as('boss').settleCash('ride1', rest);
       expect(cash(), 0);
-      await refused(w, 'bad-input', () => shop.settleCash('ride1', const Money(1)));
+      await w.refuses('bad-input', () => shop.settleCash('ride1', const Money(1)));
       expect(audit(), [
         'Received cash: ₹10 from Person ride1',
         'Received cash: $rest from Person ride1',
@@ -559,16 +534,17 @@ void main() {
     });
 
     test('pay is limited to what the shop owes', () async {
-      await refused(w, 'bad-input', () => shop.payRider('ride1', Money.of(1)));
-      final o = await deliver(
-        await w.as('cust').placeOrder(w.draft({'para': 1}, pay: PayMethod.upi, tip: Money.of(20))),
+      await w.refuses('bad-input', () => shop.payRider('ride1', Money.of(1)));
+      final o = await w.orderAt(
+        OrderStatus.delivered,
+        of: w.draft({'para': 1}, pay: PayMethod.upi, tip: Money.of(20)),
       );
       final earned = o.riderPay + Money.of(20);
       expect(owed(), earned.minor);
       expect(cash(), 0, reason: 'paid by UPI');
-      await refused(w, 'bad-input', () => shop.payRider('ride1', earned + const Money(1)));
-      await refused(w, 'bad-input', () => shop.payRider('ride1', Money.zero));
-      await refused(w, 'bad-input', () => shop.payRider('ride1', Money.of(-1)));
+      await w.refuses('bad-input', () => shop.payRider('ride1', earned + const Money(1)));
+      await w.refuses('bad-input', () => shop.payRider('ride1', Money.zero));
+      await w.refuses('bad-input', () => shop.payRider('ride1', Money.of(-1)));
       await shop.payRider('ride1', Money.of(20));
       await shop.payRider('ride1', o.riderPay);
       expect(owed(), 0);
@@ -578,10 +554,10 @@ void main() {
 
     test('is only for riders, and still works after one was blocked', () async {
       for (final id in ['cust', 'shop1', 'boss', 'made-up', '']) {
-        await refused(w, 'not-found', () => shop.settleCash(id, Money.of(1)));
-        await refused(w, 'not-found', () => shop.payRider(id, Money.of(1)));
+        await w.refuses('not-found', () => shop.settleCash(id, Money.of(1)));
+        await w.refuses('not-found', () => shop.payRider(id, Money.of(1)));
       }
-      final o = await deliver(await w.as('cust').placeOrder(w.draft({'para': 1})));
+      final o = await w.orderAt(OrderStatus.delivered);
       await w.as('boss').setUserStatus('ride1', UserStatus.blocked);
       await shop.settleCash('ride1', o.bill.total);
       await shop.payRider('ride1', o.riderPay);

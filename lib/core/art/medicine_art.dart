@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -58,9 +59,26 @@ final class Lit {
 
   static Path pill(Rect box) => block(box, box.shortestSide / 2);
 
-  static Path cut(Path from, Path hole) => Path.combine(PathOperation.difference, from, hole);
+  /// A plus of two crossed capsules, reaching [r] from its middle.
+  static Path plus(Offset at, double r, double thick) => Path.combine(
+    PathOperation.union,
+    pill(Rect.fromCenter(center: at, width: r * 2, height: thick)),
+    pill(Rect.fromCenter(center: at, width: thick, height: r * 2)),
+  );
 
-  static Path both(Path one, Path other) => Path.combine(PathOperation.intersect, one, other);
+  static Path heart(Offset at, double r) =>
+      (Path()
+            ..moveTo(0, r * 1.05)
+            ..cubicTo(-r * 1.7, -r * 0.1, -r * 1.1, -r * 1.3, 0, -r * 0.45)
+            ..cubicTo(r * 1.1, -r * 1.3, r * 1.7, -r * 0.1, 0, r * 1.05)
+            ..close())
+          .shift(at);
+
+  /// [shape] with a [hole] through it, which has to lie wholly inside.
+  static Path pierced(Path shape, Path hole) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addPath(shape, Offset.zero)
+    ..addPath(hole, Offset.zero);
 
   /// [length] towards the light, as seen from the current, possibly turned, frame.
   Offset toLight(double length) => Offset.fromDirection(-math.pi * 3 / 4 - _turn, length);
@@ -83,18 +101,41 @@ final class Lit {
   void still(String name, VoidCallback draw) {
     final stills = _stills;
     if (stills == null) return draw();
+    _canvas.drawPicture(stills[name] ??= _record(draw));
+  }
+
+  /// Draws the same thing at each of [places] for the price of working it out once.
+  void repeat(Iterable<Offset> places, VoidCallback draw) {
+    final picture = _record(draw);
+    for (final at in places) {
+      _canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..drawPicture(picture)
+        ..restore();
+    }
+    picture.dispose();
+  }
+
+  ui.Picture _record(VoidCallback draw) {
     final live = _canvas;
-    final picture = stills[name] ??= () {
-      final recorder = ui.PictureRecorder();
-      _canvas = Canvas(recorder);
-      draw();
-      _canvas = live;
-      return recorder.endRecording();
-    }();
-    live.drawPicture(picture);
+    final recorder = ui.PictureRecorder();
+    _canvas = Canvas(recorder);
+    draw();
+    _canvas = live;
+    return recorder.endRecording();
   }
 
   void fill(Path shape, Color color) => _canvas.drawPath(shape, Paint()..color = color);
+
+  /// Draws only where [shape] is.
+  void inside(Path shape, VoidCallback draw) {
+    _canvas
+      ..save()
+      ..clipPath(shape);
+    draw();
+    _canvas.restore();
+  }
 
   /// A solid object: its colour, and an underside [depth] thick.
   void solid(Path shape, Color color, {double depth = 4, double shade = 0.1}) {
@@ -102,22 +143,35 @@ final class Lit {
     under(shape, depth, shade);
   }
 
-  /// Fills [shape] with [base] and wraps [bands] around it. The base is left out under each
-  /// band, so it never shows as a thin rim along the edge.
-  void banded(Path shape, Color base, List<(Rect, Color)> bands) {
-    var rest = shape;
-    for (final (box, _) in bands) {
-      rest = cut(rest, block(box.deflate(0.3)));
+  /// Fills [shape] with [base], if it has one, and wraps [bands] around it.
+  void banded(Path shape, Color? base, List<(Rect, Color)> bands) => inside(shape, () {
+    final layers = [if (base != null) (shape.getBounds().inflate(1), base), ...bands];
+    for (final (i, (box, color)) in layers.indexed) {
+      _canvas.save();
+      // Left out under what comes on top, so it never shows as a thin rim along the edge.
+      for (final (above, _) in layers.skip(i + 1)) {
+        _canvas.clipRect(above.deflate(0.3), clipOp: ui.ClipOp.difference);
+      }
+      _canvas
+        ..drawRect(box, Paint()..color = color)
+        ..restore();
     }
-    fill(rest, base);
-    for (final (box, color) in bands) {
-      fill(both(shape, block(box)), color);
-    }
-  }
+  });
 
   /// Darkens the edge of [shape] that faces away from the light.
   void under(Path shape, double depth, [double shade = 0.1]) =>
-      fill(cut(shape, shape.shift(toLight(depth))), Colors.black.withValues(alpha: shade));
+      edge(shape, depth, Colors.black.withValues(alpha: shade));
+
+  /// Paints the edge of [shape] that faces away from the light, [depth] wide. When [depth]
+  /// is below zero it is the edge that faces the light, as inside a hole.
+  void edge(Path shape, double depth, Color color) => inside(shape, () {
+    // Not Path.combine: at a few angles it returns the edge on both sides.
+    final rest = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(shape.getBounds().inflate(depth.abs() + 1))
+      ..addPath(shape, toLight(depth));
+    fill(rest, color);
+  });
 
   void line(Offset from, Offset to, double width, Color color) => _canvas.drawLine(
     from,
@@ -273,18 +327,39 @@ final class Lit {
         box.right,
         level - sway,
       );
-    _canvas
-      ..save()
-      ..clipPath(vessel);
-    fill(
-      Path.from(top)
-        ..lineTo(box.right, box.bottom)
-        ..lineTo(box.left, box.bottom)
-        ..close(),
-      color,
-    );
-    stroke(top, 2.2, Color.lerp(color, paper, 0.35)!);
-    _canvas.restore();
+    inside(vessel, () {
+      fill(
+        Path.from(top)
+          ..lineTo(box.right, box.bottom)
+          ..lineTo(box.left, box.bottom)
+          ..close(),
+        color,
+      );
+      stroke(top, 2.2, Color.lerp(color, paper, 0.35)!);
+    });
+  }
+
+  /// A first-aid box that fills the frame.
+  void aidBox(Color a, Color b) {
+    final handle = Path()
+      ..moveTo(33, 32)
+      ..lineTo(33, 21)
+      ..quadraticBezierTo(33, 13, 41, 13)
+      ..lineTo(59, 13)
+      ..quadraticBezierTo(67, 13, 67, 21)
+      ..lineTo(67, 32);
+    stroke(handle, 8, Color.lerp(a, night, 0.35)!);
+    solid(block(const Rect.fromLTRB(5, 27, 95, 93), 15), a, depth: 8);
+    line(const Offset(6, 44), const Offset(94, 44), 2.2, Colors.black.withValues(alpha: 0.14));
+    for (final x in const [16.0, 73.0]) {
+      solid(block(Rect.fromLTWH(x, 39, 11, 11), 3.4), b, depth: 2);
+    }
+    solid(disc(const Offset(50, 60), 23), paper, depth: 4);
+    // A red cross on white is the protected emblem of the Red Cross, so a red box gets a
+    // green one.
+    final hue = HSLColor.fromColor(a).hue;
+    fill(plus(const Offset(50, 60), 14, 9.4), hue < 28 || hue > 320 ? const Color(0xFF12855A) : a);
+    gloss(const Offset(20, 33), const Offset(44, 33), 3.4);
   }
 
   /// A screw cap with ribs down its side.
@@ -309,6 +384,7 @@ enum _Kind {
   strip,
   capsules,
   jar,
+  capsuleJar,
   syrup,
   bottle,
   cream,
@@ -321,10 +397,15 @@ enum _Kind {
   thermometer,
   pressure,
   glucose,
+  oximeter,
+  nebuliser,
   pump,
   roll,
   wipes,
   plaster,
+  kit,
+  diapers,
+  pads,
 
   /// A plain box, for anything whose name gives no clue. A wrong picture is worse.
   carton;
@@ -338,33 +419,37 @@ enum _Kind {
     (thermometer, RegExp(r'thermo|temperature')),
     (pressure, RegExp(r'\bbp\b|pressure')),
     (glucose, RegExp(r'gluco|sugar|test strip|lancet')),
+    (oximeter, RegExp(r'oximeter|oxygen')),
+    (nebuliser, RegExp(r'nebuli[sz]er|vapou?ri[sz]er|steam')),
   ];
   static final _care = [
+    (kit, RegExp(r'first.?aid|\bkit\b')),
     (plaster, RegExp(r'plaster|band.?aid|adhesive')),
     (roll, RegExp(r'bandage|gauze|crepe|\btape\b|cotton')),
-    (wipes, RegExp(r'wipe|tissue|diaper|napkin|\bpads?\b')),
+    (diapers, RegExp(r'diaper|napp(y|ies)')),
+    (pads, RegExp(r'\bpads?\b|napkin')),
+    (wipes, RegExp(r'wipe|tissue')),
+    (cream, RegExp(r'sunscreen|\bspf\b|paste|cream|balm|ointment')),
     (bottle, RegExp(r'antiseptic|disinfect|mouth|\boil\b|spirit|solution')),
     (pump, RegExp(r'lotion|wash|saniti|pump|moistur|shampoo|soap|gel\b')),
   ];
-
   static _Kind of(DosageForm form, String? hint, int seed) {
     final words = hint?.toLowerCase();
-    _Kind pick(List<(_Kind, RegExp)> kinds) {
+    _Kind pick(List<(_Kind, RegExp)> kinds, {_Kind or = carton}) {
       if (words == null) return kinds[seed % kinds.length].$1;
       for (final (kind, clue) in kinds) {
         if (clue.hasMatch(words)) return kind;
       }
-      return carton;
+      return or;
     }
 
     return switch (form) {
-      DosageForm.tablet || DosageForm.capsule when words != null && _loose.hasMatch(words) => jar,
-      DosageForm.tablet => strip,
-      DosageForm.capsule => capsules,
+      DosageForm.tablet => words != null && _loose.hasMatch(words) ? jar : strip,
+      DosageForm.capsule => words != null && _loose.hasMatch(words) ? capsuleJar : capsules,
       DosageForm.syrup => syrup,
       DosageForm.cream => cream,
       DosageForm.drops => drops,
-      DosageForm.injection => pick(_injections),
+      DosageForm.injection => pick(_injections, or: vial),
       DosageForm.inhaler => inhaler,
       DosageForm.sachet => sachet,
       DosageForm.spray => spray,
@@ -378,6 +463,7 @@ enum _Kind {
         strip => _StripPainter(look, t, stills),
         capsules => _CapsulesPainter(look, t, stills),
         jar => _JarPainter(look, t, stills),
+        capsuleJar => _JarPainter(look, t, stills, capsules: true),
         syrup => _BottlePainter(look, t, stills, cup: true),
         bottle => _BottlePainter(look, t, stills),
         cream => _CreamPainter(look, t, stills),
@@ -390,10 +476,15 @@ enum _Kind {
         thermometer => _ThermometerPainter(look, t, stills),
         pressure => _PressurePainter(look, t, stills),
         glucose => _GlucosePainter(look, t, stills),
+        oximeter => _OximeterPainter(look, t, stills),
+        nebuliser => _NebuliserPainter(look, t, stills),
         pump => _PumpPainter(look, t, stills),
         roll => _RollPainter(look, t, stills),
         wipes => _WipesPainter(look, t, stills),
         plaster => _PlasterPainter(look, t, stills),
+        kit => _KitPainter(look, t, stills),
+        diapers => _SoftPackPainter(look, t, stills),
+        pads => _SoftPackPainter(look, t, stills, pads: true),
         carton => _CartonPainter(look, t, stills),
       };
 }
@@ -430,6 +521,14 @@ class MedicineArt extends StatelessWidget {
       seed = seedOf(l.productId),
       hint = '${l.name} ${l.pack}';
 
+  /// The medicine someone set a reminder for.
+  MedicineArt.reminder(Reminder r, {super.key, this.size = 72, this.alive = false})
+    : form = r.form,
+      a = Color(r.colorA),
+      b = Color(r.colorB),
+      seed = seedOf(r.productId ?? r.medicine),
+      hint = r.medicine;
+
   final DosageForm form;
 
   /// The pack's two colours.
@@ -452,15 +551,67 @@ class MedicineArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final kind = _Kind.of(form, hint, seed);
-    final look = (a: a, b: b, seed: seed);
-    return alive
-        ? _LivingArt(kind: kind, look: look, size: size)
-        : CustomPaint(size: Size.square(size), painter: kind.painter(look));
+    if (alive) return _LivingArt(kind: _kind, look: _look, size: size);
+    return Image(
+      image: _Print(_kind, _look, size, MediaQuery.devicePixelRatioOf(context)),
+      width: size,
+      height: size,
+      excludeFromSemantics: true,
+      // A shelf flung past at speed is drawn once it slows down, and fades in.
+      frameBuilder: (_, child, frame, atOnce) => atOnce
+          ? child
+          : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.quick, child: child),
+    );
   }
+
+  _Kind get _kind => _Kind.of(form, hint, seed);
+  _Look get _look => (a: a, b: b, seed: seed);
+
+  /// Drawn afresh every time, for a picture whose [size] changes on every frame.
+  Widget get _unprinted => CustomPaint(size: Size.square(size), painter: _kind.painter(_look));
 }
 
 typedef _Look = ({Color a, Color b, int seed});
+
+/// A finished picture as an image. One pack is made of up to eighty shapes and a shelf shows
+/// fifteen packs, which is too much to draw on every frame of a scroll. So each is drawn once
+/// and then only copied, and the app's image cache keeps it or drops it like any photo.
+@immutable
+final class _Print extends ImageProvider<_Print> {
+  const _Print(this.kind, this.look, this.size, this.ratio);
+
+  final _Kind kind;
+  final _Look look;
+  final double size;
+
+  /// Real pixels to a logical one.
+  final double ratio;
+
+  @override
+  Future<_Print> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_Print key, ImageDecoderCallback decode) {
+    final side = math.max(1, (size * ratio).ceil());
+    final recorder = ui.PictureRecorder();
+    kind.painter(look).paint(Canvas(recorder)..scale(side / size), Size.square(size));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(side, side);
+    picture.dispose();
+    return OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: image, scale: ratio)));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Print &&
+      other.kind == kind &&
+      other.look == look &&
+      other.size == size &&
+      other.ratio == ratio;
+
+  @override
+  int get hashCode => Object.hash(kind, look, size, ratio);
+}
 
 class _LivingArt extends StatefulWidget {
   const _LivingArt({required this.kind, required this.look, required this.size});
@@ -526,8 +677,10 @@ abstract base class _ArtPainter extends CustomPainter {
   Color get b => look.b;
 
   /// [a], dark enough to be small print on white paper.
-  Color get ink {
-    final hsl = HSLColor.fromColor(a);
+  Color get ink => _deep(a);
+
+  static Color _deep(Color color) {
+    final hsl = HSLColor.fromColor(color);
     return hsl.withLightness(math.min(hsl.lightness, 0.36)).toColor();
   }
 
@@ -538,6 +691,9 @@ abstract base class _ArtPainter extends CustomPainter {
     h = (h ^ h >> 16) * 0x45D9F3B & 0xFFFFFFFF;
     return (h ^ h >> 16) % 1000 / 999;
   }
+
+  /// Heads or tails, from the seed.
+  bool toss(int what) => vary(what) > 0.5;
 
   /// Progress through the part of the movement between [from] and [to].
   double part(double from, double to, [Curve curve = Curves.linear]) =>
@@ -551,9 +707,23 @@ abstract base class _ArtPainter extends CustomPainter {
 
   void draw(Lit l);
 
+  /// The capsule printed on every pack where a brand would be. When both its halves are pale
+  /// the first turns dark, or only the shine would show on a white pack.
+  void mark(
+    Lit l,
+    Offset at,
+    double thick,
+    Color first,
+    Color second, {
+    double angle = -math.pi / 4,
+  }) {
+    final faint = math.min(first.computeLuminance(), second.computeLuminance()) > 0.72;
+    l.capsule(at, thick, faint ? _deep(first) : first, second, angle: angle);
+  }
+
   /// A label wrapped around something round, over [box]: paper, a block of colour, the
   /// capsule mark and some words. Three layouts, so two bottles side by side are not twins.
-  /// Paints [shape] in [base] too, unless something else already has.
+  /// Paints [shape] in [base] first, unless something else already has.
   void wrap(Lit l, Path shape, Rect box, [Color? base]) {
     final Rect(:left, :top, :right, :bottom, :width, :height) = box;
     final style = (vary(5) * 2.99).floor();
@@ -564,13 +734,7 @@ abstract base class _ArtPainter extends CustomPainter {
       1 => Rect.fromLTRB(paper.left, top, paper.right, top + height * 0.24),
       _ => Rect.fromLTRB(paper.left, top, left + width * 0.42, bottom),
     };
-    if (base == null) {
-      l
-        ..fill(Lit.both(shape, Lit.block(paper)), Lit.paper)
-        ..fill(Lit.both(shape, Lit.block(block)), b);
-    } else {
-      l.banded(shape, base, [(paper, Lit.paper), (block, b)]);
-    }
+    l.banded(shape, base, [(paper, Lit.paper), (block, b)]);
     final split = style == 2;
     final (free, middle) = switch (style) {
       0 => (height * 0.76, top + height * 0.38),
@@ -578,20 +742,20 @@ abstract base class _ArtPainter extends CustomPainter {
       _ => (height, box.center.dy),
     };
     // On a thumbnail the mark sits alone in the middle. It moves over as the words appear.
-    final mark = Offset(left + width * (split ? 0.22 : 0.28), middle);
-    l
-      ..capsule(
-        split ? mark : Offset.lerp(Offset(box.center.dx, middle), mark, l.detail)!,
-        math.min(free * 0.38, width * 0.165) * (split ? 1 : 1.3 - 0.3 * l.detail),
-        a,
-        split ? Lit.paper : b,
-      )
-      ..words(
-        Offset(left + width * (split ? 0.52 : 0.49), middle - 5.4),
-        [width * 0.34, width * 0.34, width * 0.2],
-        2.3,
-        ink,
-      );
+    final side = Offset(left + width * (split ? 0.22 : 0.28), middle);
+    mark(
+      l,
+      split ? side : Offset.lerp(Offset(box.center.dx, middle), side, l.detail)!,
+      math.min(free * 0.38, width * 0.165) * (split ? 1 : 1.3 - 0.3 * l.detail),
+      a,
+      split ? Lit.paper : b,
+    );
+    l.words(
+      Offset(left + width * (split ? 0.52 : 0.49), middle - 5.4),
+      [width * 0.34, width * 0.34, width * 0.2],
+      2.3,
+      ink,
+    );
   }
 
   /// A label on the front of a flat pack, the mark above the words. Two layouts.
@@ -609,20 +773,20 @@ abstract base class _ArtPainter extends CustomPainter {
     } else {
       l.fill(sheet, Lit.paper);
     }
-    l
-      ..capsule(
-        center.translate(0, -height * (blocked ? 0.25 : 0.19) * l.detail),
-        math.min(width * 0.27, height * (blocked ? 0.2 : 0.24)) * (1.4 - 0.4 * l.detail),
-        a,
-        blocked ? Lit.paper : b,
-      )
-      ..words(
-        center.translate(0, height * (blocked ? 0.13 : 0.1)),
-        [width * 0.66, width * 0.66, width * 0.38],
-        2.3,
-        ink,
-        centred: true,
-      );
+    mark(
+      l,
+      center.translate(0, -height * (blocked ? 0.25 : 0.19) * l.detail),
+      math.min(width * 0.27, height * (blocked ? 0.2 : 0.24)) * (1.4 - 0.4 * l.detail),
+      a,
+      blocked ? Lit.paper : b,
+    );
+    l.words(
+      center.translate(0, height * (blocked ? 0.13 : 0.1)),
+      [width * 0.66, width * 0.66, width * 0.38],
+      2.3,
+      ink,
+      centred: true,
+    );
   }
 
   @override
@@ -654,7 +818,7 @@ abstract base class _ArtPainter extends CustomPainter {
         }(),
     ], true);
   final hole = ring(0.5, 0.74, 100);
-  return (hole: hole, edge: Lit.cut(ring(0.8, 1, 200), hole));
+  return (hole: hole, edge: Lit.pierced(ring(0.8, 1, 200), hole));
 }
 
 /// Tablets under clear domes on a tilted strip. One has been used, and lies in front.
@@ -689,7 +853,7 @@ final class _StripPainter extends _ArtPainter {
     l.turned(const Offset(50, 41), -0.5 + vary(1) * 0.14, () {
       l.still('strip', () {
         final tear = _tear(dome(used), long ? 7.4 : r * 0.82, long ? 5 : r * 0.82, vary);
-        final strip = Lit.cut(
+        final strip = Lit.pierced(
           Lit.block(Rect.fromCenter(center: Offset.zero, width: w, height: h), 7),
           tear.hole,
         );
@@ -700,26 +864,31 @@ final class _StripPainter extends _ArtPainter {
           ])
           ..under(strip, 2.8)
           ..gloss(const Offset(-w / 2 + 7, -h / 2 + 3), const Offset(w / 2 - 7, -h / 2 + 3), 1.6)
-          ..capsule(Offset(x, -8 * l.detail), 6.6, bare ? b : a, Lit.paper, angle: -math.pi / 2)
           ..words(Offset(x, 6), [11, 11, 7], 2.2, bare ? Lit.paper : ink, centred: true);
-        for (var i = 0; i < columns * 2; i++) {
-          final at = dome(i);
-          final bump = long
-              ? Lit.pill(Rect.fromCenter(center: at, width: 19.6, height: 13.8))
-              : Lit.disc(at, r);
-          l
-            ..fill(bump.shift(-l.toLight(1.3)), Colors.black.withValues(alpha: 0.12))
-            ..fill(
-              i == used ? Lit.cut(bump, tear.hole) : bump,
-              Color.lerp(body, Lit.paper, bare ? 0.6 : 0.26)!,
-            );
-          if (i == used) {
-            l.solid(tear.edge, bare ? const Color(0xFFBECAC6) : Lit.foil, depth: 1);
-          } else if (i != lively) {
-            put(at, 1);
-            shine(at, 0.55);
-          }
-        }
+        mark(l, Offset(x, -8 * l.detail), 6.6, bare ? b : a, Lit.paper, angle: -math.pi / 2);
+        Path bump(Offset at) => long
+            ? Lit.pill(Rect.fromCenter(center: at, width: 19.6, height: 13.8))
+            : Lit.disc(at, r);
+        final clear = Color.lerp(body, Lit.paper, bare ? 0.6 : 0.26)!;
+        void pocket() => l
+          ..fill(bump(-l.toLight(1.3)), Colors.black.withValues(alpha: 0.12))
+          ..fill(bump(Offset.zero), clear);
+        l
+          ..repeat(
+            [
+              for (var i = 0; i < columns * 2; i++)
+                if (i != used && i != lively) dome(i),
+            ],
+            () {
+              pocket();
+              put(Offset.zero, 1);
+              shine(Offset.zero, 0.55);
+            },
+          )
+          ..repeat([dome(lively)], pocket)
+          ..fill(bump(dome(used)).shift(-l.toLight(1.3)), Colors.black.withValues(alpha: 0.12))
+          ..fill(Lit.pierced(bump(dome(used)), tear.hole), clear)
+          ..solid(tear.edge, bare ? const Color(0xFFBECAC6) : Lit.foil, depth: 1);
       });
       final up = swing(0.05, 0.6), land = swing(0.6, 0.8) * 0.07;
       final at = dome(lively);
@@ -751,7 +920,7 @@ final class _CapsulesPainter extends _ArtPainter {
       l.turned(const Offset(50, 39), 0.32 + vary(1) * 0.14, () {
         Offset dome(int i) => Offset(-way * end / 2 + (i - (count - 1) / 2) * pitch, 0.4);
         final tear = _tear(dome(0), thick * 0.52, 13, vary);
-        final strip = Lit.cut(
+        final strip = Lit.pierced(
           Lit.block(Rect.fromCenter(center: Offset.zero, width: w, height: h), 7),
           tear.hole,
         );
@@ -767,23 +936,21 @@ final class _CapsulesPainter extends _ArtPainter {
             1.6,
             0.7,
           )
-          ..capsule(Offset(x, -7.6 * l.detail), 6.6, b, Lit.paper, angle: -math.pi / 2)
           ..words(Offset(x, 6), [11, 11, 7], 2.2, Lit.paper, centred: true);
-        for (var i = 0; i < count; i++) {
-          final shape = Lit.pill(
-            Rect.fromCenter(center: dome(i), width: thick + 3.2, height: thick * 1.6 + 16.6),
-          );
-          l.fill(shape.shift(-l.toLight(1.2)), Colors.black.withValues(alpha: 0.12));
-          if (i == 0) {
+        mark(l, Offset(x, -7.6 * l.detail), 6.6, b, Lit.paper, angle: -math.pi / 2);
+        Path bump(Offset at) =>
+            Lit.pill(Rect.fromCenter(center: at, width: thick + 3.2, height: thick * 1.6 + 16.6));
+        final shadow = Colors.black.withValues(alpha: 0.12);
+        l
+          ..repeat([for (var i = 1; i < count; i++) dome(i)], () {
             l
-              ..fill(Lit.cut(shape, tear.hole), Color.lerp(Lit.foil, Lit.paper, 0.4)!)
-              ..solid(tear.edge, const Color(0xFFBECAC6), depth: 1);
-          } else {
-            l
-              ..fill(shape, Color.lerp(Lit.foil, Lit.paper, 0.65)!)
-              ..capsule(dome(i), thick, a, b, angle: -math.pi / 2, aspect: many ? 3 : 2.7);
-          }
-        }
+              ..fill(bump(-l.toLight(1.2)), shadow)
+              ..fill(bump(Offset.zero), Color.lerp(Lit.foil, Lit.paper, 0.65)!)
+              ..capsule(Offset.zero, thick, a, b, angle: -math.pi / 2, aspect: many ? 3 : 2.7);
+          })
+          ..fill(bump(dome(0) - l.toLight(1.2)), shadow)
+          ..fill(Lit.pierced(bump(dome(0)), tear.hole), Color.lerp(Lit.foil, Lit.paper, 0.4)!)
+          ..solid(tear.edge, const Color(0xFFBECAC6), depth: 1);
       });
     });
     final open = part(0.05, 0.35, Motion.out) * (1 - part(0.55, 0.8, Motion.travel));
@@ -791,31 +958,40 @@ final class _CapsulesPainter extends _ArtPainter {
   }
 }
 
-/// Tablets or capsules sold loose, in a jar with a wide cap.
+/// Tablets or capsules sold loose, in a jar with a wide cap. Two have been tipped out, on
+/// one side of it or the other.
 final class _JarPainter extends _ArtPainter {
-  const _JarPainter(super.look, super.t, super.stills);
+  const _JarPainter(super.look, super.t, super.stills, {this.capsules = false});
+
+  final bool capsules;
 
   @override
   void draw(Lit l) {
     final hop = swing(0.05, 0.5) * 9 + swing(0.5, 0.7) * 2;
+    final way = toss(6) ? 1.0 : -1.0;
+    final x = 50 - 5 * way;
     final tablet = Color.lerp(b, Lit.paper, 0.35)!;
+    void loose(Offset at, double angle) => capsules
+        ? l.capsule(at, 11.4, a, b, angle: angle * way)
+        : l.tablet(at, 9.6, tablet, mark: angle * way);
+
     l.still('jar', () {
       final jar = Lit.soft([
-        (18, 95, 9),
-        (18, 38, 9),
-        (24, 32, 2),
-        (66, 32, 2),
-        (72, 38, 9),
-        (72, 95, 9),
+        (x - 27, 95, 9),
+        (x - 27, 38, 9),
+        (x - 21, 32, 2),
+        (x + 21, 32, 2),
+        (x + 27, 38, 9),
+        (x + 27, 95, 9),
       ]);
-      wrap(l, jar, const Rect.fromLTRB(18, 47, 72, 83), a);
+      wrap(l, jar, Rect.fromLTRB(x - 27, 47, x + 27, 83), a);
       l
         ..under(jar, 7)
-        ..gloss(const Offset(24.4, 43), const Offset(24.4, 86), 2.8)
-        ..cap(const Rect.fromLTRB(20, 7, 70, 33), b, r: 4.4, depth: 4)
-        ..tablet(const Offset(85, 77), 9.6, tablet, mark: -1.2);
+        ..gloss(Offset(x - 20.6, 43), Offset(x - 20.6, 86), 2.8)
+        ..cap(Rect.fromLTRB(x - 25, 7, x + 25, 33), b, r: 4.4, depth: 4);
+      loose(Offset(x + 40 * way, capsules ? 72 : 77), -1.2);
     });
-    l.tablet(Offset(76, 87 - hop), 9.6, tablet, mark: -0.4);
+    loose(Offset(x + (capsules ? 34 : 31) * way, 87 - hop), -0.4);
   }
 }
 
@@ -838,15 +1014,17 @@ final class _BottlePainter extends _ArtPainter {
 
   @override
   void draw(Lit l) {
-    final x = cup ? 39.0 : 50.0;
+    // The cup stands on one side of the bottle or the other.
+    final left = toss(6);
+    final x = !cup ? 50.0 : (left ? 61.0 : 39.0);
     final shape = _shape(x, 0);
     l
       ..still('glass', () => l.fill(shape, Color.lerp(a, Lit.paper, 0.62)!))
-      ..liquid(_shape(x, 2.6), 49, a, sway: slosh * 3.2)
+      ..liquid(_shape(x, 2.6), 46.5 + vary(7) * 6, a, sway: slosh * 3.2)
       ..still('front', () {
         wrap(l, shape, Rect.fromLTRB(x - 24, 57, x + 24, 87));
         l
-          ..under(Lit.both(shape, Lit.block(Rect.fromLTRB(0, 34, 100, 100))), 7)
+          ..inside(Lit.block(const Rect.fromLTRB(0, 34, 100, 100)), () => l.under(shape, 7))
           ..stroke(
             Path()
               ..moveTo(x - 13, 40.4)
@@ -860,11 +1038,14 @@ final class _BottlePainter extends _ArtPainter {
       });
     if (!cup) return;
     final beaker = Lit.soft([(66, 68, 2), (94, 68, 2), (90.5, 96, 4), (69.5, 96, 4)]);
+    l.canvas
+      ..save()
+      ..translate(left ? -60 : 0, 0);
     l
       ..still('cup', () => l.fill(beaker, Lit.glass))
       ..liquid(
         Lit.soft([(68, 70, 1), (92, 70, 1), (88.8, 94, 3), (71.2, 94, 3)]),
-        82,
+        78 + vary(8) * 8,
         a,
         sway: slosh * -1.6,
       )
@@ -877,6 +1058,7 @@ final class _BottlePainter extends _ArtPainter {
           ..solid(Lit.pill(const Rect.fromLTRB(64, 66, 96, 70)), Lit.paper, depth: 1.4)
           ..gloss(const Offset(72, 75), const Offset(73.6, 89), 2);
       });
+    l.canvas.restore();
   }
 }
 
@@ -888,17 +1070,20 @@ final class _CreamPainter extends _ArtPainter {
   void draw(Lit l) {
     final cream = Color.lerp(b, Lit.paper, 0.78)!;
     final p = swing(0.05, 0.75);
+    // Leans to the right, or to the left.
+    final way = toss(6) ? 1.0 : -1.0;
+    double x(double right) => 50 + (right - 50) * way;
     final curl = Path()
-      ..moveTo(41, 71)
-      ..cubicTo(33, 79, 14 - p * 3, 74 - p, 13 - p * 3, 85)
-      ..cubicTo(13 - p * 2, 95, 31, 95, 32 + p * 2, 88)
-      ..cubicTo(32.4 + p * 2, 83.6, 26.6, 82, 24 - p, 84.6);
+      ..moveTo(x(41), 71)
+      ..cubicTo(x(33), 79, x(14 - p * 3), 74 - p, x(13 - p * 3), 85)
+      ..cubicTo(x(13 - p * 2), 95, x(31), 95, x(32 + p * 2), 88)
+      ..cubicTo(x(32.4 + p * 2), 83.6, x(26.6), 82, x(24 - p), 84.6);
     l
       ..stroke(curl, 9, Color.alphaBlend(const Color(0x24000000), cream))
       ..stroke(curl.shift(l.toLight(1.3)), 7.2, cream)
       ..stroke(curl.shift(l.toLight(2.6)), 1.6, Colors.white.withValues(alpha: 0.8))
       ..still('tube', () {
-        l.turned(const Offset(58, 48), 0.6 + vary(1) * 0.08, scale: 0.9, () {
+        l.turned(Offset(x(58), 48), way * (0.6 + vary(1) * 0.08), scale: 0.9, () {
           final tube = Lit.soft([
             (-19, -41, 0),
             (19, -41, 0),
@@ -911,7 +1096,7 @@ final class _CreamPainter extends _ArtPainter {
           for (var y = 26.5; y < 32; y += 2.6) {
             l.groove(Offset(-4.4, y), Offset(4.4, y), 1);
           }
-          l.banded(tube, a, [(const Rect.fromLTRB(-30, -4, 30, 30), b)]);
+          l.banded(tube, a, [(Rect.fromLTRB(-30, -8 + vary(7) * 12, 30, 30), b)]);
           panel(l, const Rect.fromLTRB(-11.5, -28, 11.5, 9), r: 4);
           l
             ..under(tube, 6)
@@ -922,7 +1107,7 @@ final class _CreamPainter extends _ArtPainter {
             l.groove(Offset(x, -46), Offset(x, -41), 1);
           }
         });
-        l.turned(const Offset(74, 88), 0, () {
+        l.turned(Offset(x(74), 88), 0, () {
           final cap = Lit.soft([(-7.4, -8, 2.6), (7.4, -8, 2.6), (10, 8, 2), (-10, 8, 2)]);
           l.solid(cap, b, depth: 3);
           for (var i = -2; i < 3; i++) {
@@ -950,7 +1135,10 @@ final class _DropsPainter extends _ArtPainter {
 
   @override
   void draw(Lit l) {
-    const tip = Offset(33, 62), size = 9.8;
+    // Held from the right, or from the left.
+    final way = toss(6) ? 1.0 : -1.0;
+    final tip = Offset(50 - 17 * way, 62);
+    const size = 9.8;
     final water = Color.lerp(a, Lit.paper, 0.22)!;
     void drop(Offset top, double r, double alpha) {
       if (r <= 0.2 || alpha <= 0) return;
@@ -969,7 +1157,7 @@ final class _DropsPainter extends _ArtPainter {
     drop(tip, size * part(0.45, 0.85, Motion.out), 1);
 
     l.still('bottle', () {
-      l.turned(const Offset(58, 37), -2.36 + vary(1) * 0.08, scale: 1.04, () {
+      l.turned(Offset(50 + 8 * way, 37), way * (-2.36 + vary(1) * 0.08), scale: 1.04, () {
         final body = Lit.soft([
           (-17, 36, 8),
           (-17, -4, 9),
@@ -987,7 +1175,7 @@ final class _DropsPainter extends _ArtPainter {
         l
           ..under(body, 6)
           ..solid(Lit.block(const Rect.fromLTRB(-10, -17, 10, -11), 2), b, depth: 2)
-          ..gloss(const Offset(12.4, 0), const Offset(12.4, 30), 2.4);
+          ..gloss(Offset(12.4 * way, 0), Offset(12.4 * way, 30), 2.4);
       });
     });
   }
@@ -1000,6 +1188,8 @@ final class _PenPainter extends _ArtPainter {
   @override
   void draw(Lit l) {
     final milk = Color.lerp(a, Lit.paper, 0.72)!;
+    final dose = 6 + (vary(6) * 6).round() * 2;
+    final plunger = -24 + vary(7) * 8;
     l
       ..turned(const Offset(50, 49), -math.pi / 4 + vary(1) * 0.08, () {
         l.still('pen', () {
@@ -1014,10 +1204,10 @@ final class _PenPainter extends _ArtPainter {
             )
             ..fill(holder, milk)
             ..fill(
-              Lit.block(const Rect.fromLTRB(-37, -5.8, -17, 5.8), 2),
+              Lit.block(Rect.fromLTRB(-37, -5.8, plunger, 5.8), 2),
               Color.lerp(a, Lit.paper, 0.32)!,
             )
-            ..fill(Lit.block(const Rect.fromLTRB(-17, -5.8, -12.6, 5.8), 1), Lit.night)
+            ..fill(Lit.block(Rect.fromLTRB(plunger, -5.8, plunger + 4.4, 5.8), 1), Lit.night)
             ..under(holder, 3)
             ..gloss(const Offset(-34, -4.6), const Offset(-15, -4.6), 1.9, 0.75)
             ..solid(Lit.block(const Rect.fromLTRB(38, -8.4, 51, 8.4), 4), b, depth: 3.4)
@@ -1028,11 +1218,11 @@ final class _PenPainter extends _ArtPainter {
           }
           l
             ..fill(Lit.pill(const Rect.fromLTRB(-6, -2, 13, 7)), Lit.paper)
-            ..capsule(const Offset(20.4, 2.5), 5.4, b, Lit.paper, angle: 0)
             ..gloss(const Offset(-5, -7), const Offset(24, -7), 2.3);
+          mark(l, const Offset(20.4, 2.5), 5.4, b, Lit.paper, angle: 0);
         });
         l.digits(
-          '${t == 0 ? 12 : (12 * part(0.1, 0.6)).round()}',
+          '${t == 0 ? dose : (dose * part(0.1, 0.6)).round()}',
           const Offset(3.5, 2.5),
           5,
           Lit.night,
@@ -1065,11 +1255,11 @@ final class _VialPainter extends _ArtPainter {
     final glass = _glass(0);
     l
       ..still('glass', () => l.fill(glass, Color.lerp(a, Lit.paper, 0.72)!))
-      ..liquid(_glass(2.6), 49, Color.lerp(a, Lit.paper, 0.38)!, sway: slosh * 2.4)
+      ..liquid(_glass(2.6), 45 + vary(7) * 8, Color.lerp(a, Lit.paper, 0.38)!, sway: slosh * 2.4)
       ..still('front', () {
         wrap(l, glass, const Rect.fromLTRB(27, 56, 73, 87));
         l
-          ..under(Lit.both(glass, Lit.block(const Rect.fromLTRB(0, 35, 100, 100))), 7)
+          ..inside(Lit.block(const Rect.fromLTRB(0, 35, 100, 100)), () => l.under(glass, 7))
           ..gloss(const Offset(33, 46), const Offset(33, 88), 2.6)
           ..solid(Lit.block(const Rect.fromLTRB(35, 13, 65, 28), 2.4), Lit.foil, depth: 4)
           ..gloss(const Offset(40, 17.4), const Offset(40, 24), 2, 0.8)
@@ -1092,13 +1282,19 @@ final class _InhalerPainter extends _ArtPainter {
   @override
   void draw(Lit l) {
     final press = swing(0.05, 0.4);
-    l.turned(const Offset(57, 52), 0.1 + vary(1) * 0.08, () {
+    // The mouthpiece points left, or right.
+    final flip = toss(6);
+    double x(double left) => flip ? 8 - left : left;
+    Rect box(double left, double top, double right, double bottom) =>
+        Rect.fromPoints(Offset(x(left), top), Offset(x(right), bottom));
+    final lean = 0.1 + vary(1) * 0.08;
+    l.turned(Offset(flip ? 43 : 57, 52), flip ? -lean : lean, () {
       final puff = part(0.14, 0.7, Motion.out);
       final fade = 1 - part(0.4, 0.75);
       if (puff > 0 && fade > 0) {
         for (final m in _mist) {
           l.fill(
-            Lit.disc(Offset(-39 + m.x * puff * 1.3, 27 + m.y * puff * 1.4), m.r * (0.6 + puff)),
+            Lit.disc(Offset(x(-37 + m.x * puff), 27 + m.y * puff * 1.4), m.r * (0.6 + puff)),
             Color.lerp(a, Lit.paper, 0.4)!.withValues(alpha: fade),
           );
         }
@@ -1119,31 +1315,24 @@ final class _InhalerPainter extends _ArtPainter {
       l.canvas.restore();
       l.still('boot', () {
         final boot = Lit.soft([
-          (-14, -21, 4),
-          (22, -21, 4),
-          (22, 42, 18),
-          (-38, 42, 4),
-          (-38, 12, 4),
-          (-14, 12, 10),
+          (x(-14), -21, 4),
+          (x(22), -21, 4),
+          (x(22), 42, 18),
+          (x(-38), 42, 4),
+          (x(-38), 12, 4),
+          (x(-14), 12, 10),
         ]);
         l
-          ..banded(boot, a, [(const Rect.fromLTRB(-60, 0, -21, 60), b)])
+          ..banded(boot, a, [(box(-60, 0, -21, 60), b)])
           ..under(boot, 6)
-          ..fill(
-            Lit.pill(const Rect.fromLTRB(-37, 16, -34.4, 38)),
-            Lit.night.withValues(alpha: 0.35),
-          )
+          ..fill(Lit.pill(box(-37, 16, -34.4, 38)), Lit.night.withValues(alpha: 0.35))
           ..gloss(const Offset(-8.6, -14.6), const Offset(-8.6, 8), 2.6)
-          ..solid(
-            Lit.block(const Rect.fromLTRB(-3, -14, 16, -3), 3.4),
-            Lit.paper,
-            depth: -1,
-            shade: 0.1,
-          )
-          ..digits('200', const Offset(6.5, -8.5), 5.4, Lit.night)
-          ..capsule(const Offset(6.5, 10), 8, b, Lit.paper);
+          ..solid(Lit.block(box(-3, -14, 16, -3), 3.4), Lit.paper, depth: -1, shade: 0.1)
+          // Puffs left.
+          ..digits('${120 + (vary(7) * 8).round() * 10}', Offset(x(6.5), -8.5), 5.4, Lit.night);
+        mark(l, Offset(x(6.5), 10), 8, b, Lit.paper);
         for (var i = 0; i < 3; i++) {
-          l.groove(Offset(-1, 27.0 + i * 3.6), Offset(11, 27.0 + i * 3.6), 1.3);
+          l.groove(Offset(x(-1), 27.0 + i * 3.6), Offset(x(11), 27.0 + i * 3.6), 1.3);
         }
       });
     });
@@ -1235,7 +1424,9 @@ final class _SprayPainter extends _ArtPainter {
   void draw(Lit l) {
     final press = swing(0.05, 0.35);
     final fog = Color.lerp(a, Lit.paper, 0.3)!;
-    l.turned(const Offset(36, 62), 0.46 + vary(1) * 0.08, scale: 0.88, () {
+    // Sprays to the right, or to the left.
+    final way = toss(6) ? 1.0 : -1.0;
+    l.turned(Offset(50 - 14 * way, 62), way * (0.46 + vary(1) * 0.08), scale: 0.88, () {
       final far = t == 0 ? 1.0 : part(0.16, 0.6, Motion.out);
       final seen = t == 0 ? 1.0 : math.max(1 - part(0, 0.12), part(0.16, 0.24));
       for (final m in _mist) {
@@ -1285,7 +1476,7 @@ final class _ThermometerPainter extends _ArtPainter {
 
   @override
   void draw(Lit l) {
-    l.turned(const Offset(52, 48), -math.pi / 4 + vary(1) * 0.08, () {
+    l.turned(const Offset(52, 48), -0.86 + vary(1) * 0.22, () {
       l.still('stick', () {
         final body = Path()
           ..moveTo(-28, -5.6)
@@ -1314,7 +1505,8 @@ final class _ThermometerPainter extends _ArtPainter {
           )
           ..solid(Lit.disc(const Offset(37, 1), 5), Lit.paper, depth: 1.8);
       });
-      final read = t == 0 ? 36.8 : 35.2 + 1.6 * part(0.1, 0.7, Motion.out);
+      final healthy = 36.4 + vary(6) * 0.6;
+      final read = t == 0 ? healthy : 35 + (healthy - 35) * part(0.1, 0.7, Motion.out);
       l.digits(read.toStringAsFixed(1), const Offset(5.5, 1.8), 8, Lit.night);
     });
   }
@@ -1330,11 +1522,11 @@ final class _PressurePainter extends _ArtPainter {
     l.turned(const Offset(70, 28), 0, scale: squeeze, () {
       l.still('cuff', () {
         final arm = Lit.disc(Offset.zero, 14);
-        final ring = Lit.cut(Lit.disc(Offset.zero, 25.6), arm);
+        final ring = Lit.pierced(Lit.disc(Offset.zero, 25.6), arm);
         final strap = Path()
-          ..addArc(Rect.fromCircle(center: Offset.zero, radius: 19.8), -1.15, 1.1);
+          ..addArc(Rect.fromCircle(center: Offset.zero, radius: 19.8), -1.15 + vary(6), 1.1);
         l
-          ..fill(Lit.cut(arm, arm.shift(-l.toLight(4.6))), Color.lerp(a, Lit.night, 0.4)!)
+          ..edge(arm, -4.6, Color.lerp(a, Lit.night, 0.4)!)
           ..fill(ring, a)
           ..stroke(strap, 6.4, b)
           ..under(ring, 4)
@@ -1358,18 +1550,13 @@ final class _PressurePainter extends _ArtPainter {
         ..solid(Lit.disc(const Offset(62.4, 77), 6.6), a, depth: 2.4)
         ..glint(const Offset(62.4, 77), 4.2, 1.4)
         ..solid(Lit.disc(const Offset(62.4, 58), 4), b, depth: 1.4)
-        ..digits('118', const Offset(33, 57.6), 14, Lit.night)
-        ..digits('76', const Offset(36.6, 76), 11, Lit.night);
+        // Always a healthy reading.
+        ..digits('${108 + (vary(7) * 10).round()}', const Offset(33, 57.6), 14, Lit.night)
+        ..digits('${68 + (vary(8) * 10).round()}', const Offset(36.6, 76), 11, Lit.night);
     });
     final beat = 1 + 0.3 * (swing(0.05, 0.2) + swing(0.3, 0.45) + swing(0.55, 0.7));
-    l.turned(const Offset(21.6, 76), 0, scale: beat, () => l.fill(heart(4), a));
+    l.turned(const Offset(21.6, 76), 0, scale: beat, () => l.fill(Lit.heart(Offset.zero, 4), a));
   }
-
-  static Path heart(double r) => Path()
-    ..moveTo(0, r * 1.05)
-    ..cubicTo(-r * 1.7, -r * 0.1, -r * 1.1, -r * 1.3, 0, -r * 0.45)
-    ..cubicTo(r * 1.1, -r * 1.3, r * 1.7, -r * 0.1, 0, r * 1.05)
-    ..close();
 }
 
 /// A blood sugar meter with a test strip in it.
@@ -1378,7 +1565,7 @@ final class _GlucosePainter extends _ArtPainter {
 
   @override
   void draw(Lit l) {
-    l.turned(const Offset(50, 47), 0.12 + vary(1) * 0.1, () {
+    l.turned(const Offset(50, 47), (toss(6) ? 1 : -1) * (0.09 + vary(1) * 0.1), () {
       l.still('meter', () {
         final body = Lit.soft([(-27, -43, 21), (27, -43, 21), (22, 32, 18), (-22, 32, 18)]);
         l
@@ -1398,7 +1585,8 @@ final class _GlucosePainter extends _ArtPainter {
       });
       final counting = t > 0 && t < 0.55;
       if (!counting || (t * 14).floor().isEven) {
-        l.digits(counting ? '00' : '104', const Offset(1.4, -15.4), 14.5, Lit.night);
+        final read = 92 + (vary(7) * 14).round();
+        l.digits(counting ? '00' : '$read', const Offset(1.4, -15.4), 14.5, Lit.night);
       }
     });
   }
@@ -1412,9 +1600,12 @@ final class _PumpPainter extends _ArtPainter {
   void draw(Lit l) {
     final press = swing(0.05, 0.45) * 6;
     final blob = part(0.2, 0.45, Motion.out), gone = part(0.6, 0.95, Curves.easeInQuad);
+    // The spout points left or right.
+    final flip = toss(6);
+    double x(double left) => flip ? 101 - left : left;
     if (blob > 0 && gone < 1) {
       l.solid(
-        Lit.disc(Offset(24, 24 + press + blob * 4 + gone * 34), 4.2 * blob * (1 - gone * 0.4)),
+        Lit.disc(Offset(x(24), 24 + press + blob * 4 + gone * 34), 4.2 * blob * (1 - gone * 0.4)),
         Color.lerp(b, Lit.paper, 0.6)!.withValues(alpha: 1 - part(0.85, 0.95)),
         depth: 1.6,
       );
@@ -1426,14 +1617,21 @@ final class _PumpPainter extends _ArtPainter {
       l
         ..solid(Lit.block(const Rect.fromLTRB(46.5, 16, 54.5, 40)), Lit.foil, depth: 3)
         ..solid(
-          Lit.soft([(19, 24, 2), (19, 12, 6), (66, 6, 5), (66, 20, 5), (30, 20, 3), (28, 24, 2)]),
+          Lit.soft([
+            for (final (left, y, r) in const [
+              (19.0, 24.0, 2.0), (19.0, 12.0, 6.0), (66.0, 6.0, 5.0), //
+              (66.0, 20.0, 5.0), (30.0, 20.0, 3.0), (28.0, 24.0, 2.0),
+            ])
+              (x(left), y, r),
+          ]),
           Lit.paper,
           depth: 3,
         );
     });
     l.canvas.restore();
     l.still('bottle', () {
-      final body = Lit.soft([(25, 96, 10), (25, 44, 14), (77, 44, 14), (77, 96, 10)]);
+      final shoulder = 8 + vary(7) * 12;
+      final body = Lit.soft([(25, 96, 10), (25, 44, shoulder), (77, 44, shoulder), (77, 96, 10)]);
       l
         ..cap(const Rect.fromLTRB(38, 32, 63, 47), b)
         ..solid(body, a, depth: 7);
@@ -1468,6 +1666,9 @@ final class _RollPainter extends _ArtPainter {
     final cloth = Color.lerp(b, Lit.paper, 0.72)!;
     final lift = swing(0.05, 0.6) * 9;
     final bottom = _at.dy + _outer;
+    final end = 84 + vary(6) * 12, core = 11.4 + vary(7) * 4;
+    // Some are woven with a coloured thread along the edge.
+    final thread = toss(8) ? a.withValues(alpha: 0.5) : Colors.black.withValues(alpha: 0.13);
     final shape = Path()
       ..addPolygon(_outline, false)
       ..cubicTo(
@@ -1475,21 +1676,21 @@ final class _RollPainter extends _ArtPainter {
         bottom - _layer,
         74,
         bottom - _layer - lift * 0.4,
-        95,
+        end,
         bottom - _layer - 1 - lift,
       )
-      ..lineTo(95, bottom - 1 - lift)
+      ..lineTo(end, bottom - 1 - lift)
       ..cubicTo(74, bottom - lift * 0.4, 62, bottom, _at.dx, bottom)
       ..close();
     l
       ..solid(shape, cloth, depth: 3.2)
       ..still('roll', () {
         l
-          ..stroke(_inside, 1.5, Colors.black.withValues(alpha: 0.13))
+          ..stroke(_inside, 1.5, thread)
           ..glint(_at, _outer - 5, 2.6, 0.9, 1)
-          ..solid(Lit.disc(_at, 13.4), a, depth: 3.4)
-          ..glint(_at, 10, 1.7)
-          ..fill(Lit.disc(_at, 6.6), Color.lerp(a, Lit.night, 0.55)!);
+          ..solid(Lit.disc(_at, core), a, depth: 3.4)
+          ..glint(_at, core - 3.4, 1.7)
+          ..fill(Lit.disc(_at, core * 0.49), Color.lerp(a, Lit.night, 0.55)!);
       });
   }
 }
@@ -1501,6 +1702,9 @@ final class _WipesPainter extends _ArtPainter {
   @override
   void draw(Lit l) {
     final up = swing(0.05, 0.6) * 6;
+    // The tissue leans one way or the other, and the label is set the other way round.
+    final flip = toss(6);
+    double x(double left) => flip ? 100 - left : left;
     l.still('pack', () {
       final pack = Lit.block(const Rect.fromLTRB(4, 42, 96, 95), 10);
       l
@@ -1514,20 +1718,20 @@ final class _WipesPainter extends _ArtPainter {
       l
         ..solid(Lit.block(const Rect.fromLTRB(21, 52, 79, 88), 11), b, depth: 3)
         ..fill(Lit.pill(const Rect.fromLTRB(30, 57, 70, 69)), Color.lerp(a, Lit.night, 0.45)!)
-        ..capsule(Offset(50 - 13 * l.detail, 78.6), 6, a, Lit.paper, angle: 0)
-        ..words(const Offset(47.4, 75), [22, 14], 2.4, ink);
+        ..words(Offset(flip ? 30.6 : 47.4, 75), [22, 14], 2.4, ink);
+      mark(l, Offset(x(50 - 13 * l.detail), 78.6), 6, a, Lit.paper, angle: 0);
     });
     final wipe = Path()
-      ..moveTo(35, 64)
-      ..cubicTo(33, 48, 22, 40 - up, 27, 22 - up)
-      ..cubicTo(38, 27 - up, 42, 12 - up, 53, 16 - up)
-      ..cubicTo(60, 18 - up, 66, 12 - up, 73, 17 - up)
-      ..cubicTo(75, 36 - up, 66, 46, 65, 64)
-      ..cubicTo(56, 67, 44, 67, 35, 64)
+      ..moveTo(x(35), 64)
+      ..cubicTo(x(33), 48, x(22), 40 - up, x(27), 22 - up)
+      ..cubicTo(x(38), 27 - up, x(42), 12 - up, x(53), 16 - up)
+      ..cubicTo(x(60), 18 - up, x(66), 12 - up, x(73), 17 - up)
+      ..cubicTo(x(75), 36 - up, x(66), 46, x(65), 64)
+      ..cubicTo(x(56), 67, x(44), 67, x(35), 64)
       ..close();
     Path fold(double from, double bend, double to) => Path()
-      ..moveTo(from, 60)
-      ..quadraticBezierTo(bend, 43, to, 31 - up);
+      ..moveTo(x(from), 60)
+      ..quadraticBezierTo(x(bend), 43, x(to), 31 - up);
     final crease = Colors.black.withValues(alpha: 0.09);
     l
       ..solid(wipe, Lit.paper, depth: 4)
@@ -1564,9 +1768,181 @@ final class _PlasterPainter extends _ArtPainter {
   @override
   void draw(Lit l) {
     final tap = swing(0.05, 0.45) * 0.1 - swing(0.45, 0.8) * 0.03;
+    // Which way the top one lies.
+    final way = toss(6) ? 1.0 : -1.0;
+    final back = way * (0.54 + vary(1) * 0.18), front = -way * (0.64 + vary(2) * 0.18 + tap);
     l
-      ..still('back', () => l.turned(const Offset(50, 50), 0.62, () => _plaster(l, a, pad: false)))
-      ..turned(const Offset(50, 50), -0.72 - tap, () => l.still('front', () => _plaster(l, b)));
+      ..still('back', () => l.turned(const Offset(50, 50), back, () => _plaster(l, a, pad: false)))
+      ..turned(const Offset(50, 50), front, () => l.still('front', () => _plaster(l, b)));
+  }
+}
+
+/// A fingertip oximeter with a dark screen. Its heart keeps the pulse.
+final class _OximeterPainter extends _ArtPainter {
+  const _OximeterPainter(super.look, super.t, super.stills);
+
+  @override
+  void draw(Lit l) {
+    l.turned(const Offset(50, 49), (toss(6) ? 1 : -1) * (0.05 + vary(1) * 0.1), () {
+      l.still('clip', () {
+        final top = Lit.block(const Rect.fromLTRB(-30, -45, 28, 40), 18);
+        l
+          ..solid(Lit.block(const Rect.fromLTRB(-26, -38, 32, 46), 18), b, depth: 5)
+          ..solid(top, a, depth: 5)
+          // Where the finger goes in.
+          ..inside(
+            top,
+            () => l.fill(Lit.disc(const Offset(-1, 45), 15), Color.lerp(a, Lit.night, 0.6)!),
+          )
+          ..solid(Lit.block(const Rect.fromLTRB(-20, -33, 18, 7), 7), Lit.night, depth: 0.1)
+          ..digits('${97 + (vary(7) * 2).round()}', const Offset(-1, -17), 16, Lit.screen)
+          ..fill(Lit.pill(const Rect.fromLTRB(-3, -2.6, 13, 0.6)), b)
+          ..solid(Lit.pill(const Rect.fromLTRB(-8, 13, 6, 21)), b, depth: 2)
+          ..gloss(const Offset(-25, -22), const Offset(-25, 14), 2.4);
+      });
+      final beat = 1 + 0.3 * (swing(0.05, 0.2) + swing(0.3, 0.45) + swing(0.55, 0.7));
+      l.turned(const Offset(-11, -1.2), 0, scale: beat, () {
+        l.fill(Lit.heart(Offset.zero, 3.6), b);
+      });
+    });
+  }
+}
+
+/// A nebuliser: the compressor, its tube, and the mask breathing out mist.
+final class _NebuliserPainter extends _ArtPainter {
+  const _NebuliserPainter(super.look, super.t, super.stills);
+
+  static const _mist = [
+    (x: 42.0, y: 30.0, r: 3.2), (x: 36.0, y: 20.0, r: 2.8), (x: 30.0, y: 33.0, r: 2.8), //
+    (x: 25.0, y: 23.0, r: 2.4), (x: 28.0, y: 11.0, r: 2.0), (x: 18.0, y: 34.0, r: 2.0),
+    (x: 14.0, y: 20.0, r: 1.7),
+  ];
+
+  @override
+  void draw(Lit l) {
+    final fog = Color.lerp(a, Lit.paper, 0.45)!;
+    for (final (i, m) in _mist.indexed) {
+      // At rest the mist hangs in the air. Breathing sends a wave through it.
+      final wave = swing(0.05 + i * 0.07, 0.4 + i * 0.07);
+      final at = Offset(m.x + vary(i + 10) * 3 - wave * 3, m.y + vary(i + 20) * 3);
+      l.fill(Lit.disc(at, m.r * (0.85 + vary(i + 30) * 0.35 + wave * 0.5)), fog);
+    }
+    l.still('machine', () {
+      final tube = Path()
+        ..moveTo(71, 60)
+        ..cubicTo(72, 76, 96, 66, 92, 82)
+        ..cubicTo(89, 93, 72, 86, 56, 84);
+      final cushion = Lit.soft([(71, -7, 10), (106, 53, 11), (36, 53, 11)]);
+      final shell = Lit.soft([(71, 10, 6), (91, 45, 7), (51, 45, 7)]);
+      l
+        ..stroke(tube, 4.4, Color.lerp(b, Lit.night, 0.2)!)
+        ..solid(Lit.block(const Rect.fromLTRB(63, 46, 79, 65), 4), b, depth: 3)
+        ..solid(cushion, b, depth: 5)
+        ..fill(shell, Color.lerp(b, Lit.paper, 0.6)!)
+        ..gloss(const Offset(63.6, 13.4), const Offset(50, 37), 2.6, 0.75);
+      for (final x in const [66.0, 71.0, 76.0]) {
+        l.line(Offset(x, 34), Offset(x, 39.4), 2.2, Color.lerp(a, b, 0.3)!);
+      }
+      l
+        ..solid(Lit.block(const Rect.fromLTRB(4, 50, 62, 96), 13), a, depth: 6)
+        ..gloss(const Offset(16, 56), const Offset(43, 56), 2.6)
+        ..solid(Lit.disc(const Offset(47.4, 74), 7.4), b, depth: 2.6)
+        ..line(
+          const Offset(47.4, 74),
+          const Offset(47.4, 74) + Offset.fromDirection(-math.pi * (0.1 + vary(6) * 0.8), 5),
+          2,
+          Lit.night.withValues(alpha: 0.5),
+        );
+      for (var y = 67.0; y < 84; y += 6.4) {
+        l.line(Offset(13, y), Offset(31, y), 3, Color.lerp(a, Lit.night, 0.4)!);
+      }
+    });
+  }
+}
+
+/// A first-aid box.
+final class _KitPainter extends _ArtPainter {
+  const _KitPainter(super.look, super.t, super.stills);
+
+  @override
+  void draw(Lit l) {
+    final hop = swing(0.05, 0.4);
+    final lean = -0.05 + vary(1) * 0.1;
+    final rock = swing(0.05, 0.25) * -0.05 + swing(0.4, 0.6) * 0.02;
+    l.turned(Offset(50, 94 - hop * 5), lean + rock, () {
+      l.canvas.translate(-50, -94);
+      l.still('box', () => l.aidBox(a, b));
+    });
+  }
+}
+
+/// A soft plastic pack with its contents pictured on the front: diapers or pads.
+final class _SoftPackPainter extends _ArtPainter {
+  const _SoftPackPainter(super.look, super.t, super.stills, {this.pads = false});
+
+  final bool pads;
+
+  static final _diaper = Path()
+    ..moveTo(-20, -15)
+    ..lineTo(20, -15)
+    ..lineTo(20, -5)
+    ..cubicTo(10, -3, 7, 6, 7.4, 14)
+    ..quadraticBezierTo(0, 18, -7.4, 14)
+    ..cubicTo(-7, 6, -10, -3, -20, -5)
+    ..close();
+  static final _pad = Path.combine(
+    PathOperation.union,
+    Lit.pill(const Rect.fromLTRB(-8.4, -20, 8.4, 20)),
+    Lit.block(const Rect.fromLTRB(-16, -7.4, 16, 7.4), 6),
+  );
+
+  @override
+  void draw(Lit l) {
+    final squeeze = swing(0.05, 0.4) * 0.05 - swing(0.4, 0.7) * 0.02;
+    l.turned(const Offset(50, 96), -0.05 + vary(1) * 0.1, () {
+      l.canvas
+        ..scale(1 + squeeze * 0.5, 1 - squeeze)
+        ..translate(-50, -96);
+      l.still('pack', () {
+        final neck = Lit.soft([(27, 5, 5), (73, 5, 5), (80, 30, 4), (20, 30, 4)]);
+        final pack = Lit.soft([
+          (18, 22, 11),
+          (82, 22, 11),
+          (90, 60, 40),
+          (87, 96, 11),
+          (13, 96, 11),
+          (10, 60, 40),
+        ]);
+        final window = Lit.disc(const Offset(50, 61), 26);
+        l
+          ..solid(neck, Color.lerp(a, Lit.night, 0.16)!, depth: 3)
+          ..fill(Lit.pill(const Rect.fromLTRB(39, 10, 61, 17)), Color.lerp(a, Lit.night, 0.55)!)
+          ..banded(pack, a, [
+            (
+              toss(6) ? const Rect.fromLTRB(0, 76, 100, 100) : const Rect.fromLTRB(0, 0, 100, 44),
+              b,
+            ),
+          ])
+          ..under(pack, 6)
+          ..gloss(const Offset(20.4, 38), const Offset(19, 72), 2.8)
+          ..solid(window, Color.lerp(b, Lit.paper, 0.36)!, depth: -2);
+        l.turned(const Offset(50, 61), pads ? 0.5 : 0, () {
+          l.solid(pads ? _pad : _diaper, Lit.paper, depth: 2.6);
+          if (pads) {
+            l.stroke(
+              Lit.pill(const Rect.fromLTRB(-4.4, -14.6, 4.4, 14.6)),
+              1.5,
+              a.withValues(alpha: 0.55),
+            );
+          } else {
+            l
+              ..fill(Lit.block(const Rect.fromLTRB(-20, -15, 20, -10.6)), a)
+              ..fill(Lit.pill(const Rect.fromLTRB(-19, -8.6, -10, -5)), a)
+              ..fill(Lit.pill(const Rect.fromLTRB(10, -8.6, 19, -5)), a);
+          }
+        });
+      });
+    });
   }
 }
 
@@ -1588,9 +1964,9 @@ final class _CartonPainter extends _ArtPainter {
         panel(l, const Rect.fromLTRB(-25, -22, 15, 27), r: 6);
         l
           ..groove(const Offset(-33, -33), const Offset(23.4, -33), 1, 0.18)
-          ..fill(
-            Lit.both(front, Lit.disc(const Offset(-5, -42), 5)),
-            Color.lerp(a, Lit.night, 0.45)!,
+          ..inside(
+            front,
+            () => l.fill(Lit.disc(const Offset(-5, -42), 5), Color.lerp(a, Lit.night, 0.45)!),
           )
           ..under(front, 2.6)
           ..gloss(const Offset(-30, -28), const Offset(-30, 36), 2.4);
@@ -1629,14 +2005,27 @@ class MedicineTile extends StatelessWidget {
   /// The soft colour behind a pack: its own hue, always pale in light and deep in dark, so
   /// the pack stands out whatever its colours are.
   static Color wellOf(Product product, Brightness brightness) {
-    final a = HSLColor.fromColor(Color(product.colorA));
-    final b = HSLColor.fromColor(Color(product.colorB));
-    // Greys have no hue of their own to borrow.
-    final from = a.saturation < 0.12 ? b : a;
-    final strength = from.saturation < 0.12 ? 0.25 : 1.0;
+    final a = Color(product.colorA), b = Color(product.colorB);
+    double grey(Color c) => HSLColor.fromColor(c).saturation < 0.12 ? 1 : 0;
+    // A grey has no hue to borrow. If both are grey the well takes the app's own faint green.
+    final hue = grey(a) == 0 ? HSLColor.fromColor(a).hue : HSLColor.fromColor(b).hue;
+    final (from, strength) = grey(a) + grey(b) == 2 ? (150.0, 0.25) : (hue, 1.0);
+    final light = math.max(a.computeLuminance(), b.computeLuminance());
+    final dark = math.min(a.computeLuminance(), b.computeLuminance());
     return switch (brightness) {
-      Brightness.light => HSLColor.fromAHSL(1, from.hue, 0.48 * strength, 0.9),
-      Brightness.dark => HSLColor.fromAHSL(1, from.hue, 0.26 * strength, 0.2),
+      // A white pack needs a slightly deeper well, and a navy one a slightly paler.
+      Brightness.light => HSLColor.fromAHSL(
+        1,
+        from,
+        0.48 * strength,
+        0.9 - 0.06 * ((dark - 0.6) / 0.3).clamp(0, 1),
+      ),
+      Brightness.dark => HSLColor.fromAHSL(
+        1,
+        from,
+        0.26 * strength,
+        0.2 + 0.12 * (1 - light / 0.08).clamp(0, 1),
+      ),
     }.toColor();
   }
 
@@ -1650,6 +2039,8 @@ class MedicineTile extends StatelessWidget {
           ? face
           : Hero(
               tag: 'product-${product.id}',
+              // Width and height grow together, or the tile would be stretched on the way.
+              createRectTween: (from, to) => MaterialRectCenterArcTween(begin: from, end: to),
               flightShuttleBuilder: (_, flight, direction, _, _) => AnimatedBuilder(
                 animation: flight,
                 builder: (context, child) {
@@ -1660,7 +2051,11 @@ class MedicineTile extends StatelessWidget {
                     child: child,
                   );
                 },
-                child: _TileFace(product: product),
+                // Text needs a Material above it, and there is none between two pages.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: _TileFace(product: product, flying: true),
+                ),
               ),
               child: face,
             ),
@@ -1670,10 +2065,13 @@ class MedicineTile extends StatelessWidget {
 
 /// Everything on a [MedicineTile], drawn to fill whatever room it gets.
 class _TileFace extends StatelessWidget {
-  const _TileFace({required this.product, this.alive = false});
+  const _TileFace({required this.product, this.alive = false, this.flying = false});
 
   final Product product;
   final bool alive;
+
+  /// On its way between two pages, and a different size on every frame.
+  final bool flying;
 
   static Color _faded(int argb) {
     final hsl = HSLColor.fromColor(Color(argb));
@@ -1691,40 +2089,42 @@ class _TileFace extends StatelessWidget {
       builder: (context, box) {
         final side = box.biggest.shortestSide;
         final radius = BorderRadius.circular((side * 0.26).clamp(Corner.s, Corner.l));
-        final art = side * 0.82;
+        final art = MedicineArt(
+          form: product.form,
+          a: inStock ? Color(product.colorA) : _faded(product.colorA),
+          b: inStock ? Color(product.colorB) : _faded(product.colorB),
+          seed: MedicineArt.seedOf(product.id),
+          hint: '${product.name} ${product.pack}',
+          size: side * 0.82,
+          alive: alive && inStock,
+        );
         return DecoratedBox(
           decoration: BoxDecoration(
             color: inStock ? MedicineTile.wellOf(product, pal.brightness) : pal.sunken,
             borderRadius: radius,
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (inStock)
-                MedicineArt.product(product, size: art, alive: alive)
-              else ...[
-                MedicineArt(
-                  form: product.form,
-                  a: _faded(product.colorA),
-                  b: _faded(product.colorB),
-                  seed: MedicineArt.seedOf(product.id),
-                  hint: '${product.name} ${product.pack}',
-                  size: art,
-                ),
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: radius,
-                    child: _Ribbon(side: side),
+          // The marks follow the person's text size, but never so far that they hide the pack.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: (side / 43).clamp(1, 1.3),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                flying ? art._unprinted : art,
+                if (!inStock)
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: _Ribbon(side: side),
+                    ),
                   ),
-                ),
+                if (product.needsRx)
+                  Positioned(
+                    top: side * 0.06,
+                    left: side * 0.06,
+                    child: RxBadge._onArt(height: (side * 0.2).clamp(15, 26)),
+                  ),
               ],
-              if (product.needsRx)
-                Positioned(
-                  top: side * 0.06,
-                  left: side * 0.06,
-                  child: RxBadge(height: (side * 0.2).clamp(15, 26)),
-                ),
-            ],
+            ),
           ),
         );
       },
@@ -1741,7 +2141,7 @@ class _Ribbon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final thick = (side * 0.18).clamp(14.0, 30.0);
+    final thick = MediaQuery.textScalerOf(context).scale((side * 0.18).clamp(14, 30));
     return Transform.translate(
       offset: Offset(side * 0.11, side * 0.11),
       child: Transform.rotate(
@@ -1769,28 +2169,38 @@ class _Ribbon extends StatelessWidget {
   }
 }
 
-/// The mark on anything that cannot be sold without a prescription. Already on
-/// [MedicineTile]. Use it alone beside a name where there is no picture.
+/// The mark on anything that cannot be sold without a prescription. [MedicineTile] already
+/// wears one. Use it alone beside a name where there is no picture.
 class RxBadge extends StatelessWidget {
-  const RxBadge({super.key, this.height = 20});
+  const RxBadge({super.key, this.height = 20}) : _onArt = false;
 
+  const RxBadge._onArt({required this.height}) : _onArt = true;
+
+  /// Before the person's text size, which it follows.
   final double height;
+
+  /// On a picture it is plain, so it stands out from any pack. On a card that would vanish.
+  final bool _onArt;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final (back, front) = _onArt ? (pal.surface, pal.ink) : (pal.infoSoft, pal.info);
+    final tall = MediaQuery.textScalerOf(context).scale(height);
     return Semantics(
       label: 'Prescription needed',
       child: ExcludeSemantics(
         child: Container(
-          height: height,
-          padding: EdgeInsets.symmetric(horizontal: height * 0.36),
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.surface),
-          child: Text(
-            'Rx',
-            textScaler: TextScaler.noScaling,
-            style: numberStyle(height * 0.58, color: pal.ink).copyWith(height: 1),
+          height: tall,
+          padding: EdgeInsets.symmetric(horizontal: tall * 0.36),
+          decoration: ShapeDecoration(shape: const StadiumBorder(), color: back),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              'Rx',
+              textScaler: TextScaler.noScaling,
+              style: numberStyle(tall * 0.58, color: front).copyWith(height: 1),
+            ),
           ),
         ),
       ),

@@ -6,6 +6,7 @@ import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/talk.dart';
+import 'money.dart';
 import 'rules.dart';
 
 /// The signed-in person a request comes from.
@@ -40,7 +41,11 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
     case final Promo p:
       return p.active || isAdmin ? p : null;
     case final Review r:
-      return !r.hidden || r.userId == me || isAdmin || isShop ? r : null;
+      if (r.userId == me || isAdmin || isShop) return r;
+      if (r.hidden) return null;
+      // In a neighbourhood shop a full name beside a medicine says too much, and the id
+      // would let anyone gather everything one person has reviewed.
+      return isSupport ? r : r.copyWith(userId: '', userName: publicName(r.userName));
 
     case final Order o:
       return _orderFor(who, o);
@@ -72,10 +77,16 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
 Order? _orderFor(Actor who, Order o) {
   switch (who.role) {
     case Role.customer:
-      return o.customer.id == who.id ? o.copyWith(pickupCode: () => null) : null;
-    case Role.shopkeeper:
+      if (o.customer.id != who.id) return null;
+      return o.copyWith(
+        pickupCode: () => null,
+        // The rider can be called while they are on the job, not for ever after.
+        rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
+      );
+    case Role.shopkeeper || Role.admin:
+      // Admins can run the counter too, and the rider needs this code from whoever does.
       return o.copyWith(deliveryCode: () => null);
-    case Role.admin || Role.support:
+    case Role.support:
       return o.copyWith(pickupCode: () => null, deliveryCode: () => null);
     case Role.rider:
       final hidden = o.copyWith(
@@ -84,25 +95,36 @@ Order? _orderFor(Actor who, Order o) {
         prescriptionId: () => null,
       );
       if (o.rider?.id == who.id) {
-        // Once the job is over the rider keeps the record, not the contact details.
-        return o.status.isOpen ? hidden : _withoutContact(hidden);
+        // Once the job is over the rider keeps the record of the trip and nothing more.
+        return o.status.isOpen ? hidden : _tripOnly(hidden);
       }
       final offered = o.isOpenJob && !o.declinedBy.contains(who.id);
-      return offered ? _withoutContact(hidden) : null;
+      return offered ? _tripOnly(hidden) : null;
   }
 }
 
-/// Keeps the area so a rider can judge the trip, and drops the name, phone and door.
-Order _withoutContact(Order o) {
+/// What a rider sees of a job that is not theirs at the moment: how far, how much and
+/// roughly where, but not who it is for or what is in the bag.
+///
+/// That also drops where the rider stood when they arrived, notes that may repeat any of
+/// it, and ids that would show which jobs are for the same person.
+Order _tripOnly(Order o) {
   final a = o.address;
   double near(double v) => (v * 500).round() / 500;
   return o.copyWith(
     customer: Contact(id: '', name: o.customer.name.split(' ').first, phone: ''),
+    lines: [for (final l in o.lines) _unnamed(l)],
     customerNote: '',
+    shopNote: '',
+    events: [for (final e in o.events) e.copyWith(byUserId: '')],
+    riderAt: () => null,
+    riderHeading: 0,
     address: a == null
         ? null
         : () => a.copyWith(
+            id: '',
             userId: '',
+            label: '',
             recipient: '',
             phone: '',
             line1: '',
@@ -113,13 +135,43 @@ Order _withoutContact(Order o) {
   );
 }
 
+/// "Syrup" instead of the medicine. The product list is public, so an id, a price or the
+/// colours of the pack would give the name away.
+OrderLine _unnamed(OrderLine l) => OrderLine(
+  productId: '',
+  name: l.form.label,
+  pack: '',
+  form: l.form,
+  colorA: 0xFFB8C4C2,
+  colorB: 0xFFE8EDEC,
+  qty: l.qty,
+  price: Money.zero,
+  mrp: Money.zero,
+  packed: l.packed,
+);
+
+/// [viewOf] for an account as it stands today.
+///
+/// Anybody can sign up as a shopkeeper, so until an admin approves an account, and once
+/// one is blocked, it gets its own profile and notices and the shop's details. An account
+/// that no longer exists gets nothing.
+Entity? Function(Col<Entity> col, Entity row) _eyesOf(Actor who, Db db) {
+  final me = db.find(Col.users, who.id);
+  if (me == null) return (_, _) => null;
+  final actor = (id: me.id, role: me.role);
+  if (me.isActive) return (col, row) => viewOf(actor, col, row);
+  return (col, row) =>
+      col == Col.settings || col == Col.notices || row.id == me.id ? viewOf(actor, col, row) : null;
+}
+
 /// Everything [who] may see, for a device that has just signed in.
 Delta snapshotFor(Actor who, Db db) {
+  final view = _eyesOf(who, db);
   final puts = <Col<Entity>, List<Json>>{};
   for (final col in Col.values) {
     final rows = [
       for (final row in db.all<Entity>(col))
-        if (viewOf(who, col, row) case final seen?) seen.toJson(),
+        if (view(col, row) case final seen?) seen.toJson(),
     ];
     if (rows.isNotEmpty) puts[col] = rows;
   }
@@ -128,18 +180,37 @@ Delta snapshotFor(Actor who, Db db) {
 
 /// The part of a change that [who] may see. A record they can no longer see is removed.
 Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched) {
+  // Approving, blocking or deleting an account changes what every record looks like to its
+  // owner, so their device starts again. Changing someone's access is the only thing that
+  // touches both a person and the audit log.
+  if (touched[Col.users]?.contains(who.id) ?? false) {
+    final active = db.find(Col.users, who.id)?.isActive ?? false;
+    if (!active || touched.containsKey(Col.audit)) return snapshotFor(who, db);
+  }
+  final view = _eyesOf(who, db);
   final puts = <Col<Entity>, List<Json>>{};
   final removes = <Col<Entity>, List<String>>{};
   touched.forEach((col, ids) {
     for (final id in ids) {
       final row = db.find<Entity>(col, id);
-      final seen = row == null ? null : viewOf(who, col, row);
-      if (seen == null) {
-        (removes[col] ??= []).add(id);
-      } else {
+      final seen = row == null ? null : view(col, row);
+      if (seen != null) {
         (puts[col] ??= []).add(seen.toJson());
+      } else if (row == null || _mayHaveSeen(who.role, col)) {
+        (removes[col] ??= []).add(id);
       }
     }
   });
   return Delta(puts: puts, removes: removes);
 }
+
+/// Whether a record that [role] cannot see now could have been on their device before.
+///
+/// The shop can hide things from the catalogue, and a rider sees a job until somebody else
+/// takes it. Everything else belongs to the same people for good, so there is nothing to
+/// remove, and other people's devices need not hear that it changed.
+bool _mayHaveSeen(Role role, Col<Entity> col) => switch (col) {
+  Col.products || Col.coupons || Col.promos || Col.reviews => true,
+  Col.orders || Col.threads => role == Role.rider,
+  _ => false,
+};

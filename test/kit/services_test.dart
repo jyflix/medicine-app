@@ -1,6 +1,129 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/backend/backend.dart';
+import 'package:pillion/core/services/alerts.dart';
 import 'package:pillion/core/services/invoice.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/core/state/store.dart';
+import 'package:pillion/core/theme/app_theme.dart';
 import 'package:pillion_core/pillion_core.dart';
+
+/// Photos in memory. Counts how often each was asked for.
+final class FakeBackend implements Backend {
+  FakeBackend({this.isDemo = true, this.slow = Duration.zero});
+
+  @override
+  final bool isDemo;
+
+  /// How long storing and fetching a photo takes.
+  Duration slow;
+
+  /// Thrown instead of storing the next photo.
+  Object? refuse;
+  final Map<String, Uint8List> photos = {};
+  final Map<String, int> asked = {};
+
+  @override
+  final Db db = Db();
+  final StreamController<Set<Col<Entity>>> feed = StreamController.broadcast();
+  @override
+  Stream<Set<Col<Entity>>> get changes => feed.stream;
+  @override
+  final ValueNotifier<Session?> session = ValueNotifier(null);
+  @override
+  final ValueNotifier<Link> link = ValueNotifier(Link.online);
+
+  @override
+  Future<String> putPhoto(Uint8List bytes) async {
+    await Future<void>.delayed(slow);
+    if (refuse case final error?) throw error;
+    final id = 'pic_${photos.length + 1}';
+    photos[id] = bytes;
+    return id;
+  }
+
+  @override
+  Future<Uint8List?> photo(String id) async {
+    asked.update(id, (n) => n + 1, ifAbsent: () => 1);
+    if (slow > Duration.zero) await Future<void>.delayed(slow);
+    return link.value == Link.online ? photos[id] : null;
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// One app around [child], the way `main` sets it up.
+Widget app(
+  Widget child, {
+  required Backend backend,
+  Alerts? alerts,
+  Role role = Role.customer,
+  Brightness mode = Brightness.light,
+}) => ProviderScope(
+  overrides: [
+    firstBackendProvider.overrideWithValue(backend),
+    storeProvider.overrideWithValue(MemoryStore()),
+    alertsProvider.overrideWithValue(alerts ?? SilentAlerts()),
+  ],
+  child: MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(role, mode),
+    home: Scaffold(body: child),
+  ),
+);
+
+/// A made-up photograph: a pack on a table, with a grid to show any stretching.
+Future<Uint8List> samplePhoto({int width = 1200, int height = 1600, int seed = 0}) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final size = Size(width.toDouble(), height.toDouble());
+  final hue = (seed * 67.0) % 360;
+  canvas.drawRect(
+    Offset.zero & size,
+    Paint()..color = HSVColor.fromAHSV(1, (hue + 30) % 360, 0.28, 0.86).toColor(),
+  );
+  final line = Paint()
+    ..color = const Color(0x33000000)
+    ..strokeWidth = 3;
+  for (var x = 0.0; x < size.width; x += 100) {
+    canvas.drawLine(Offset(x, 0), Offset(x, size.height), line);
+  }
+  for (var y = 0.0; y < size.height; y += 100) {
+    canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
+  }
+  final side = size.shortestSide;
+  final box = Rect.fromCenter(
+    center: size.center(Offset.zero),
+    width: side * 0.7,
+    height: side * 0.5,
+  );
+  canvas
+    ..drawRRect(
+      RRect.fromRectAndRadius(box.shift(const Offset(14, 18)), const Radius.circular(24)),
+      Paint()..color = const Color(0x40000000),
+    )
+    ..drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(24)),
+      Paint()..color = HSVColor.fromAHSV(1, hue, 0.62, 0.62).toColor(),
+    )
+    ..drawCircle(box.center, side * 0.14, Paint()..color = const Color(0xFFFDF6E3));
+  final image = await recorder.endRecording().toImage(width, height);
+  return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+}
+
+/// Lets pictures decode, which takes real time, and shows what came of it.
+Future<void> develop(WidgetTester tester, {int rounds = 6}) async {
+  for (var i = 0; i < rounds; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
 
 /// A made-up shop, order and customer. The picture tests use them too.
 final sampleShop = ShopSettings(

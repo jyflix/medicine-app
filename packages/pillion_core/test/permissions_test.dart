@@ -1,0 +1,788 @@
+import 'dart:convert';
+
+import 'package:pillion_core/pillion_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+const everyone = {...Role.values};
+const staff = {Role.shopkeeper, Role.admin};
+const helpers = {Role.admin, Role.support};
+
+/// Who may do what, written out so that a slip in the engine's own table shows up here.
+/// Orders have their own tests.
+const Map<String, Set<Role>> allowed = {
+  'updateProfile': everyone,
+  'changePassword': everyone,
+  'deleteAccount': everyone,
+  'readNotices': everyone,
+  'clearNotices': everyone,
+  'saveAddress': {Role.customer},
+  'deleteAddress': {Role.customer},
+  'savePatient': {Role.customer},
+  'deletePatient': {Role.customer},
+  'toggleFavourite': {Role.customer},
+  'setShopOpen': staff,
+  'saveProduct': staff,
+  'setProductActive': staff,
+  'addStock': staff,
+  'adjustStock': staff,
+  'saveCategory': staff,
+  'deleteCategory': staff,
+  'settleCash': staff,
+  'payRider': staff,
+  'addPrescription': {Role.customer},
+  'deletePrescription': {Role.customer},
+  'reviewPrescription': {Role.shopkeeper},
+  'saveReminder': {Role.customer},
+  'deleteReminder': {Role.customer},
+  'logDose': {Role.customer},
+  'saveRefill': {Role.customer},
+  'deleteRefill': {Role.customer},
+  'saveSettings': {Role.admin},
+  'saveCoupon': {Role.admin},
+  'deleteCoupon': {Role.admin},
+  'savePromo': {Role.admin},
+  'deletePromo': {Role.admin},
+  'setUserStatus': {Role.admin},
+  'createStaff': {Role.admin},
+  'resetPassword': {Role.admin},
+  'setReviewHidden': {Role.admin},
+  'broadcast': {Role.admin},
+  'creditWallet': helpers,
+  'refundOrder': helpers,
+  'updateTicket': helpers,
+  'orderChat': everyone,
+  'openTicket': {Role.customer, Role.rider, Role.shopkeeper},
+  'sendMessage': everyone,
+  'readThread': everyone,
+};
+
+/// What someone may do about their own account before an admin has approved it.
+const whilePending = {
+  'updateProfile',
+  'changePassword',
+  'deleteAccount',
+  'readNotices',
+  'clearNotices',
+  'updateVehicle',
+};
+
+String stateOf(World w) => jsonEncode([w.db.toJson(), w.engine.vault]);
+
+/// The code [action] was refused with, or null when it was allowed.
+String? refusal(Object? Function() action) {
+  try {
+    action();
+    return null;
+  } on AppFault catch (f) {
+    return f.code;
+  }
+}
+
+/// A customer with one of everything, some of it shared with the people who serve them.
+final class Lived {
+  Lived._(this.w);
+
+  static Future<Lived> of(World w) async {
+    final it = Lived._(w);
+    final cust = w.as('cust');
+    await cust.updateProfile(name: 'Asha Rao', email: 'asha@example.com');
+    await cust.saveAddress(
+      w.db
+          .get(Col.addresses, 'home')
+          .copyWith(
+            recipient: 'Asha Rao',
+            landmark: 'Blue gate',
+            at: const GeoPoint(12.9876, 77.6543),
+          ),
+    );
+    await cust.savePatient(
+      const Patient(id: '', name: 'Kavya', relation: 'Daughter', allergies: ['Penicillin']),
+    );
+    await cust.toggleFavourite('amox');
+    it.patient = w.user('cust').patients.single.id;
+    it.reminder = (await cust.saveReminder(
+      Reminder(
+        id: '',
+        userId: '',
+        patientId: it.patient,
+        medicine: 'Thyroxine',
+        times: const [480],
+        startsOn: DateTime(2026, 6, 15),
+        createdAt: w.time,
+      ),
+    )).id;
+    await cust.logDose(it.reminder, DateTime(2026, 6, 15, 8), DoseState.taken);
+    it.dose = w.db.all(Col.doses).single.id;
+    it.refill = (await cust.saveRefill(
+      RefillPlan(
+        id: '',
+        userId: '',
+        title: 'Thyroid',
+        items: const [CartItem(productId: 'para', qty: 1)],
+        nextOn: DateTime(2026, 7),
+        createdAt: w.time,
+      ),
+    )).id;
+    it.rx = (await cust.addPrescription(patientName: 'Kavya', photos: ['pic_rx'])).id;
+    await w.as('shop1').reviewPrescription(it.rx, approve: true);
+    it.order = (await cust.placeOrder(
+      OrderDraft(
+        items: const [
+          CartItem(productId: 'amox', qty: 1),
+          CartItem(productId: 'para', qty: 1),
+        ],
+        addressId: 'home',
+        slot: w.express,
+        payMethod: PayMethod.cash,
+        prescriptionId: it.rx,
+        note: 'Dog in the yard',
+      ),
+    )).id;
+    await w.as('shop1').acceptOrder(it.order);
+    it.chat = (await cust.orderChat(it.order)).id;
+    await cust.sendMessage(it.chat, text: 'It is for my thyroid');
+    it.ticket = (await cust.openTicket(subject: 'Billing', text: 'Charged for thyroid twice')).id;
+    await w.as('help').creditWallet('cust', Money.of(75), 'Billing mistake');
+    it.notice = w.db.all(Col.notices).lastWhere((n) => n.userId == 'cust').id;
+    return it;
+  }
+
+  final World w;
+  late final String patient, reminder, dose, refill, rx, order, chat, ticket, notice;
+
+  /// What [user] has on their phone.
+  Db phone(String user) => Db()..apply(w.engine.snapshot((id: user, role: w.user(user).role)));
+}
+
+/// A request that works for every command in [allowed], with who sends it.
+Map<String, (String, Json)> requests(
+  Lived it, {
+  required String delivered,
+  required String spareRx,
+}) {
+  final w = it.w;
+  Json row(Col<Entity> col, String id) => w.db.get<Entity>(col, id).toJson();
+  final due = DateTime(2026, 6, 15, 8).millisecondsSinceEpoch;
+  return {
+    'updateProfile': (
+      'cust',
+      {'name': 'Asha Kulkarni', 'phone': '9845012345', 'email': 'asha@example.in'},
+    ),
+    'changePassword': ('cust', {'current': 'secret1', 'next': 'mango tree'}),
+    'deleteAccount': ('other', {'password': 'secret1'}),
+    'readNotices': (
+      'cust',
+      {
+        'ids': [it.notice],
+      },
+    ),
+    'clearNotices': ('cust', {}),
+    'saveAddress': ('cust', row(Col.addresses, 'home')),
+    'deleteAddress': ('cust', {'id': 'home'}),
+    'savePatient': ('cust', w.user('cust').patients.single.toJson()),
+    'deletePatient': ('cust', {'id': it.patient}),
+    'toggleFavourite': ('cust', {'id': 'para'}),
+    'setShopOpen': ('shop1', {'open': false}),
+    'saveProduct': (
+      'shop1',
+      w
+          .product('para')
+          .copyWith(
+            id: '',
+            uses: ['Fever'],
+            sideEffects: ['Nausea'],
+            warnings: ['Not with alcohol'],
+            photo: () => 'pic_1',
+            barcode: () => '8901234567890',
+          )
+          .toJson(),
+    ),
+    'setProductActive': ('shop1', {'id': 'para', 'active': false}),
+    'addStock': (
+      'shop1',
+      {
+        'id': 'para',
+        'batch': {
+          'batchNo': 'B2',
+          'expiry': DateTime(2027, 12, 31).millisecondsSinceEpoch,
+          'qty': 5,
+        },
+      },
+    ),
+    'adjustStock': ('shop1', {'id': 'para', 'batchNo': 'B1', 'qty': 3, 'reason': 'Counted'}),
+    'saveCategory': ('shop1', row(Col.categories, 'cat')),
+    'deleteCategory': ('shop1', {'id': 'empty'}),
+    'settleCash': ('shop1', {'riderId': 'ride1', 'amount': 100}),
+    'payRider': ('shop1', {'riderId': 'ride1', 'amount': 100}),
+    'addPrescription': (
+      'cust',
+      {
+        'patientName': 'Kavya',
+        'doctorName': 'Dr. Mehta',
+        'photos': ['pic_1'],
+        'note': 'For the winter',
+      },
+    ),
+    'deletePrescription': ('other', {'id': spareRx}),
+    'reviewPrescription': (
+      'shop1',
+      {
+        'id': spareRx,
+        'approve': true,
+        'note': 'After food',
+        'validDays': 30,
+        'suggested': [
+          {'productId': 'para', 'qty': 1},
+        ],
+      },
+    ),
+    'saveReminder': (
+      'cust',
+      w.db
+          .get(Col.reminders, it.reminder)
+          .copyWith(
+            endsOn: () => DateTime(2026, 7),
+            stockLeft: () => 6,
+            productId: () => 'para',
+            weekdays: [1, 2],
+          )
+          .toJson(),
+    ),
+    'deleteReminder': ('cust', {'id': it.reminder}),
+    'logDose': ('cust', {'id': it.reminder, 'dueAt': due, 'state': 'skipped'}),
+    'saveRefill': ('cust', row(Col.refills, it.refill)),
+    'deleteRefill': ('cust', {'id': it.refill}),
+    'saveSettings': (
+      'boss',
+      w.db.shop
+          .copyWith(email: 'shop@example.com', whatsapp: '9000000000', upiId: 'shop@bank')
+          .toJson(),
+    ),
+    'saveCoupon': ('boss', row(Col.coupons, 'coupon')),
+    'deleteCoupon': ('boss', {'id': 'coupon'}),
+    'savePromo': ('boss', row(Col.promos, 'promo')),
+    'deletePromo': ('boss', {'id': 'promo'}),
+    'setUserStatus': ('boss', {'id': 'ride1', 'status': 'blocked'}),
+    'createStaff': (
+      'boss',
+      {'name': 'Neha Shah', 'phone': '9845012345', 'role': 'rider', 'password': 'mango tree'},
+    ),
+    'resetPassword': ('boss', {'id': 'cust', 'next': 'mango tree'}),
+    'setReviewHidden': ('boss', {'id': 'review', 'hidden': true}),
+    'broadcast': (
+      'boss',
+      {
+        'title': 'Hello',
+        'body': 'We are open',
+        'roles': ['customer', 'rider'],
+        'route': Paths.offers,
+      },
+    ),
+    'creditWallet': ('help', {'userId': 'cust', 'amount': 100, 'reason': 'Sorry'}),
+    'refundOrder': ('help', {'id': delivered, 'amount': 100, 'reason': 'Sorry'}),
+    'updateTicket': (
+      'help',
+      {'id': it.ticket, 'status': 'resolved', 'priority': 'high', 'assignToMe': true},
+    ),
+    'orderChat': ('cust', {'id': delivered}),
+    'openTicket': (
+      'cust',
+      {
+        'subject': 'Late',
+        'text': 'Where is it?',
+        'topic': 'Order',
+        'orderId': it.order,
+        'photo': 'pic_1',
+      },
+    ),
+    'sendMessage': ('cust', {'id': it.chat, 'text': 'Hello', 'photo': 'pic_1'}),
+    'readThread': ('shop1', {'id': it.chat}),
+  };
+}
+
+/// Things that turn up in broken or hostile requests. The big numbers fit in a request, and
+/// are the first and last moments Dart can hold.
+final junk = <Object?>[
+  null,
+  true,
+  -1,
+  0,
+  7,
+  8640000000000000,
+  -8640000000000000,
+  0.5,
+  '',
+  ' ',
+  '\u0000',
+  'x' * 5000,
+  '😀',
+  'made-up',
+  <Object?>[],
+  <Object?>[null],
+  <Object?>[-1],
+  <Object?>['', ''],
+  <String, Object?>{},
+];
+
+/// Copies of [value] with one part of it left out or replaced by [junk].
+Iterable<Object?> spoiled(Object? value) sync* {
+  if (value is Map<String, Object?>) {
+    for (final key in value.keys) {
+      yield {...value}..remove(key);
+      for (final v in junk.followedBy(spoiled(value[key]))) {
+        yield {...value, key: v};
+      }
+    }
+  } else if (value is List<Object?>) {
+    for (var i = 0; i < value.length; i++) {
+      for (final v in junk.followedBy(spoiled(value[i]))) {
+        yield [...value]..[i] = v;
+      }
+    }
+  }
+}
+
+void main() {
+  late World w;
+  setUp(() => w = World());
+
+  group('every command', () {
+    test('is open to exactly the roles written above', () {
+      final own = {
+        for (final e in w.engine.permissions.entries)
+          if (allowed.containsKey(e.key)) e.key: e.value,
+      };
+      expect(own, allowed);
+    });
+
+    test('is refused for every other role', () {
+      const byRole = {
+        Role.customer: 'cust',
+        Role.shopkeeper: 'shop1',
+        Role.rider: 'ride1',
+        Role.admin: 'boss',
+        Role.support: 'help',
+      };
+      final before = stateOf(w);
+      var checked = 0;
+      w.engine.permissions.forEach((method, roles) {
+        for (final role in Role.values.where((r) => !roles.contains(r))) {
+          final code = refusal(() => w.engine.run(byRole[role]!, method));
+          expect(code, 'denied', reason: '$method as ${role.name}');
+          checked++;
+        }
+      });
+      expect(checked, greaterThan(100));
+      expect(stateOf(w), before);
+    });
+
+    test('waits for approval, except for someone’s own account', () {
+      for (final role in Role.values) {
+        w.addUser('new-${role.name}', role, '98450000${role.index}0', status: UserStatus.pending);
+      }
+      final before = stateOf(w);
+      w.engine.permissions.forEach((method, roles) {
+        for (final role in roles) {
+          final code = refusal(
+            () => w.engine.transact(() {
+              w.engine.run('new-${role.name}', method);
+              // Allowed: nothing about it should last beyond this check.
+              throw const AppFault('allowed', '');
+            }),
+          );
+          expect(
+            code,
+            whilePending.contains(method) ? isNot('pending') : 'pending',
+            reason: '$method as ${role.name}',
+          );
+        }
+      });
+      expect(stateOf(w), before);
+    });
+
+    test('is refused for blocked people, whatever their role', () {
+      for (final role in Role.values) {
+        w.addUser('out-${role.name}', role, '98450000${role.index}0', status: UserStatus.blocked);
+      }
+      final before = stateOf(w);
+      for (final method in w.engine.permissions.keys) {
+        for (final role in Role.values) {
+          final code = refusal(() => w.engine.run('out-${role.name}', method));
+          expect(code, 'blocked', reason: '$method as ${role.name}');
+        }
+      }
+      expect(stateOf(w), before);
+    });
+
+    test('needs somebody who exists, and has to exist itself', () {
+      final before = stateOf(w);
+      for (final method in w.engine.permissions.keys) {
+        expect(refusal(() => w.engine.run('nobody', method)), 'signed-out');
+        expect(refusal(() => w.engine.run('', method)), 'signed-out');
+      }
+      expect(refusal(() => w.engine.run('boss', 'dropTables')), 'unknown');
+      expect(refusal(() => w.engine.run('boss', '')), 'unknown');
+      expect(stateOf(w), before);
+    });
+  });
+
+  group('someone’s private records', () {
+    late Lived it;
+    setUp(() async => it = await Lived.of(w));
+
+    /// Asks as [user], who has the right role but no business with these records.
+    void untouched(String user, String method, Json args, {String? code = 'not-found'}) {
+      final before = stateOf(w);
+      expect(refusal(() => w.engine.run(user, method, args)), code, reason: '$method as $user');
+      expect(stateOf(w), before, reason: '$method as $user');
+    }
+
+    test('cannot be changed by another customer', () {
+      Json mine(Entity row) => row.toJson()..['userId'] = 'other';
+      final address = w.db.get(Col.addresses, 'home');
+      untouched('other', 'saveAddress', mine(address));
+      untouched('other', 'deleteAddress', {'id': 'home'});
+      untouched('other', 'savePatient', w.user('cust').patients.single.toJson());
+      untouched('other', 'deletePatient', {'id': it.patient});
+      untouched('other', 'saveReminder', mine(w.db.get(Col.reminders, it.reminder)));
+      untouched('other', 'deleteReminder', {'id': it.reminder});
+      untouched('other', 'logDose', {
+        'id': it.reminder,
+        'dueAt': DateTime(2026, 6, 15, 8).millisecondsSinceEpoch,
+      });
+      untouched('other', 'saveRefill', mine(w.db.get(Col.refills, it.refill)));
+      untouched('other', 'deleteRefill', {'id': it.refill});
+      untouched('other', 'deletePrescription', {'id': it.rx});
+      untouched('other', 'cancelOrder', {'id': it.order, 'reason': 'Fun'});
+      untouched('other', 'rateOrder', {'id': it.order, 'shopStars': 1, 'riderStars': 1});
+      untouched('other', 'orderChat', {'id': it.order});
+      untouched('other', 'openTicket', {'orderId': it.order, 'subject': 'Hi', 'text': 'Hi'});
+      for (final thread in [it.chat, it.ticket]) {
+        untouched('other', 'sendMessage', {'id': thread, 'text': 'Hi'});
+        untouched('other', 'readThread', {'id': thread});
+      }
+      // Not refused, because the list may be out of date, but nothing happens either.
+      untouched('other', 'readNotices', {
+        'ids': [it.notice],
+      }, code: null);
+      untouched('other', 'clearNotices', {}, code: null);
+    });
+
+    test('cannot be used by another customer', () {
+      Json draft({String address = 'home', String? rx}) =>
+          w.draft({rx == null ? 'para' : 'amox': 1}, address: address, rx: rx).toJson();
+      untouched('other', 'placeOrder', draft(), code: 'no-address');
+      w.db.put(
+        Col.addresses,
+        w.db.get(Col.addresses, 'home').copyWith(id: 'theirs', userId: 'other'),
+      );
+      untouched(
+        'other',
+        'placeOrder',
+        draft(address: 'theirs', rx: it.rx),
+        code: 'needs-rx',
+      );
+      final reminder = w.db.get(Col.reminders, it.reminder);
+      untouched('other', 'saveReminder', reminder.copyWith(id: '').toJson(), code: 'bad-input');
+    });
+
+    test('cannot be reached by staff who have nothing to do with them', () {
+      for (final user in ['ride1', 'ride2']) {
+        untouched(user, 'orderChat', {'id': it.order});
+        untouched(user, 'pickUp', {'id': it.order, 'code': '0000'});
+        untouched(user, 'openTicket', {'orderId': 'made-up', 'subject': 'Hi', 'text': 'Hi'});
+        untouched(user, 'sendMessage', {'id': it.chat, 'text': 'Hi'});
+        untouched(user, 'readThread', {'id': it.chat});
+      }
+      for (final user in ['ride1', 'shop1']) {
+        untouched(user, 'sendMessage', {'id': it.ticket, 'text': 'Hi'});
+        untouched(user, 'readThread', {'id': it.ticket});
+      }
+    });
+
+    test('are not on another customer’s phone', () {
+      final seen = it.phone('other');
+      for (final col in [
+        Col.addresses,
+        Col.orders,
+        Col.prescriptions,
+        Col.reminders,
+        Col.doses,
+        Col.refills,
+        Col.notices,
+        Col.threads,
+        Col.ledger,
+        Col.audit,
+      ]) {
+        expect(seen.all<Entity>(col), isEmpty, reason: col.name);
+      }
+      expect([for (final u in seen.all(Col.users)) u.id], ['other']);
+      final text = jsonEncode(seen.toJson());
+      for (final trace in ['Asha', '"cust"', 'Kavya', 'Thyro', '9000000001', 'Lake View']) {
+        expect(text, isNot(contains(trace)));
+      }
+    });
+
+    test('are only on the phones of staff who need them', () {
+      const never = {
+        // Reminders, addresses and notifications are nobody's business but theirs.
+        'shop1': [Col.addresses, Col.reminders, Col.doses, Col.refills],
+        'help': [Col.addresses, Col.reminders, Col.doses, Col.refills, Col.prescriptions],
+        'boss': [Col.addresses, Col.reminders, Col.doses, Col.refills, Col.prescriptions],
+        'ride1': [
+          Col.addresses,
+          Col.reminders,
+          Col.doses,
+          Col.refills,
+          Col.prescriptions,
+          Col.threads,
+          Col.ledger,
+          Col.audit,
+        ],
+      };
+      never.forEach((user, cols) {
+        final seen = it.phone(user);
+        for (final col in cols) {
+          expect(seen.all<Entity>(col), isEmpty, reason: '$user, ${col.name}');
+        }
+        expect(seen.all(Col.notices).every((n) => n.userId == user), isTrue, reason: user);
+        final about = seen.find(Col.users, 'cust');
+        expect(about?.favourites ?? const [], isEmpty, reason: user);
+        if (user != 'shop1') expect(about?.patients ?? const [], isEmpty, reason: user);
+      });
+      final shop = it.phone('shop1');
+      expect(shop.find(Col.threads, it.ticket), isNull);
+      expect(shop.all(Col.ledger).where((e) => e.userId == 'cust'), isEmpty);
+    });
+
+    test('are only shown to a rider for as long as the trip lasts', () async {
+      List<String> found(String user) {
+        final seen = jsonEncode([for (final o in it.phone(user).all(Col.orders)) o.toJson()]);
+        const private = ['9000000001', '12 Lake View', 'Blue gate', 'Asha Rao', 'Dog'];
+        return [
+          for (final p in private)
+            if (seen.contains(p)) p,
+        ];
+      }
+
+      expect(found('ride1'), isEmpty, reason: 'an offer shows the area');
+      await w.as('ride1').takeJob(it.order);
+      expect(found('ride1'), hasLength(5));
+      expect(found('ride2'), isEmpty);
+      for (final p in ['amox', 'para']) {
+        await w.as('shop1').setLinePacked(it.order, p, true);
+      }
+      await w.as('shop1').packOrder(it.order);
+      await w.as('ride1').pickUp(it.order, w.order(it.order).pickupCode!);
+      await w.as('ride1').arrive(it.order);
+      await w.as('ride1').deliver(it.order, w.order(it.order).deliveryCode!);
+      expect(found('ride1'), isEmpty);
+    });
+
+    test('include the two codes, each shown to one side only', () {
+      final o = w.order(it.order);
+      for (final (user, pickup, delivery) in [
+        ('cust', null, o.deliveryCode),
+        ('shop1', o.pickupCode, null),
+        ('ride1', null, null),
+        ('help', null, null),
+        // Admins can stand at the counter too.
+        ('boss', o.pickupCode, null),
+      ]) {
+        final seen = it.phone(user).get(Col.orders, it.order);
+        expect((seen.pickupCode, seen.deliveryCode), (pickup, delivery), reason: user);
+      }
+    });
+
+    test('stay private in live updates too', () async {
+      // Each phone keeps up from changes alone, and must end up with what a fresh one shows.
+      final people = [for (final u in w.db.all(Col.users)) u.id];
+      final phones = {for (final id in people) id: it.phone(id)};
+      w.engine.changes.listen((touched) {
+        phones.forEach((id, phone) {
+          if (w.db.find(Col.users, id) case final u?) {
+            phone.apply(w.engine.delta((id: id, role: u.role), touched));
+          }
+        });
+      });
+      final cust = w.as('cust'), shop = w.as('shop1'), rider = w.as('ride1');
+      await rider.takeJob(it.order);
+      await rider.sendMessage(it.chat, text: 'On my way');
+      await shop.assignRider(it.order, 'ride2');
+      await w.as('ride2').passJob(it.order);
+      await cust.deleteReminder(it.reminder);
+      await cust.saveAddress(w.db.get(Col.addresses, 'home').copyWith(id: '', line1: 'New place'));
+      await cust.deleteAddress('home');
+      await w.as('help').sendMessage(it.ticket, text: 'Refunded');
+      await shop.setProductActive('para', false);
+      await w.as('boss').resetPassword('cust', 'mango tree');
+      await shop.cancelOrder(it.order, 'Out of stock');
+      await cust.deleteAccount('mango tree');
+      Json sorted(Db db) => {
+        for (final col in Col.values)
+          col.name: [...db.all<Entity>(col).map((e) => jsonEncode(e.toJson()))]..sort(),
+      };
+      for (final id in people.where((id) => id != 'cust')) {
+        expect(sorted(phones[id]!), sorted(it.phone(id)), reason: id);
+      }
+    });
+
+    test('never include a password, on any phone', () {
+      for (final user in w.db.all(Col.users)) {
+        final text = jsonEncode(w.engine.snapshot((id: user.id, role: user.role)).toJson());
+        for (final hash in w.engine.vault.values) {
+          expect(text, isNot(contains(hash.split(':').last)));
+        }
+      }
+      expect(jsonEncode(w.db.toJson()), isNot(contains(w.engine.vault['cust'])));
+    });
+  });
+
+  test('broken requests are refused politely and change nothing', () async {
+    final it = await Lived.of(w);
+    final done = await w.as('cust').placeOrder(w.draft({'para': 5}));
+    await w.as('shop1').acceptOrder(done.id);
+    await w.as('shop1').setLinePacked(done.id, 'para', true);
+    await w.as('shop1').packOrder(done.id);
+    await w.as('ride1').takeJob(done.id);
+    await w.as('ride1').pickUp(done.id, w.order(done.id).pickupCode!);
+    await w.as('ride1').arrive(done.id);
+    await w.as('ride1').deliver(done.id, w.order(done.id).deliveryCode!);
+    w.db
+      ..put(Col.categories, const Category(id: 'empty', name: 'Empty'))
+      ..put(Col.promos, const Promo(id: 'promo', title: 'Hello', body: '', target: 'product:para'))
+      ..put(
+        Col.coupons,
+        Coupon(
+          id: 'coupon',
+          code: 'SAVE20',
+          title: 'Save',
+          kind: CouponKind.percent,
+          value: 20,
+          maxOff: Money.of(50),
+          startsAt: DateTime(2026, 6),
+          endsAt: DateTime(2026, 7),
+        ),
+      )
+      ..put(
+        Col.reviews,
+        Review(
+          id: 'review',
+          productId: 'para',
+          userId: 'cust',
+          userName: 'Asha Rao',
+          stars: 5,
+          createdAt: w.time,
+        ),
+      );
+
+    /// Runs a request, checks what it left behind, and takes it back again.
+    String attempt(String user, String method, Json args) {
+      try {
+        w.engine.transact(() {
+          w.engine.run(user, method, args);
+          // It has to survive being saved, and nobody may be sent to a screen they cannot open.
+          final stored = Db.fromJson(asJson(jsonDecode(jsonEncode(w.db.toJson()))));
+          for (final n in stored.all(Col.notices).where((n) => n.route.isNotEmpty)) {
+            final role = stored.get(Col.users, n.userId).role;
+            expect(Paths.allowed(role, n.route), isTrue, reason: '${role.name} to ${n.route}');
+          }
+          throw const AppFault('allowed', '');
+        });
+      } on AppFault catch (f) {
+        expect(f.message, isNot(contains('null')), reason: '$method $args');
+        return f.code;
+      } catch (e) {
+        return '$e';
+      }
+    }
+
+    String sorted() => jsonEncode([
+      for (final col in Col.values)
+        [for (final e in w.db.all<Entity>(col)) jsonEncode(e.toJson())]..sort(),
+      w.db.counters,
+      w.engine.vault,
+    ]);
+    final spareRx = (await w.as('other').addPrescription(patientName: 'Dev', photos: ['pic_2'])).id;
+    final all = requests(it, delivered: done.id, spareRx: spareRx);
+    final before = sorted();
+    expect(all.keys.toSet(), allowed.keys.toSet());
+    final codes = <String, int>{};
+    all.forEach((method, request) {
+      final (user, args) = request;
+      expect(attempt(user, method, args), 'allowed', reason: method);
+      for (final bad in spoiled(args)) {
+        final code = attempt(user, method, bad! as Json);
+        expect(code, matches(r'^[a-z-]+$'), reason: '$method $bad');
+        codes.update(code, (n) => n + 1, ifAbsent: () => 1);
+      }
+      expect(sorted(), before, reason: method);
+    });
+    expect(codes['bad-input'], greaterThan(1000));
+  });
+
+  test('what people rely on still holds after a crowd has been at it', () async {
+    for (var story = 1; story <= 4; story++) {
+      final w = World(testMoney: true);
+      final crowd = Crowd(w, story);
+      final everyone = <String, String>{};
+      for (var step = 0; step < 1500; step++) {
+        await crowd.step();
+        if (step % 5 == 0) _checkEveryone(w, 'step $step of story $story');
+        if (step % 100 > 0) continue;
+        for (final u in w.db.all(Col.users)) {
+          everyone[u.id] = u.phone;
+        }
+        final text = jsonEncode(w.db.toJson());
+        everyone.forEach((id, phone) {
+          if (w.db.find(Col.users, id) != null) return;
+          expect(text, isNot(contains(phone)), reason: '$id left, step $step of story $story');
+        });
+      }
+      expect(crowd.done['deleteAccount'], greaterThan(0), reason: 'somebody has to leave');
+    }
+  });
+}
+
+/// Things that no command checks for itself, because all of them have to keep them true.
+void _checkEveryone(World w, String when) {
+  final db = w.db;
+  final people = {for (final u in db.all(Col.users)) u.id: u};
+  expect(w.engine.vault.keys.toSet(), people.keys.toSet(), reason: 'one password each, $when');
+  for (final u in people.values) {
+    final why = '${u.id}, $when';
+    final homes = db.all(Col.addresses).where((a) => a.userId == u.id);
+    final defaults = homes.where((a) => a.isDefault);
+    expect(defaults, hasLength(homes.isEmpty ? 0 : 1), reason: 'default address of $why');
+    for (final kind in LedgerKind.values) {
+      expect(balanceOf(db, u.id, kind), isNonNegative, reason: '${kind.name} of $why');
+    }
+    if (u.role == Role.rider && !u.isActive) {
+      final jobs = db.all(Col.orders).where((o) => o.rider?.id == u.id && o.status.isOpen);
+      expect(jobs, isEmpty, reason: 'nobody else can finish the jobs of $why');
+    }
+  }
+  for (final o in db.all(Col.orders)) {
+    expect(o.refunded <= o.bill.total, isTrue, reason: '${o.number} refunded, $when');
+  }
+  for (final t in db.all(Col.threads)) {
+    final o = t.kind == ThreadKind.order ? db.get(Col.orders, t.orderId!) : null;
+    final mayRead = {t.customerId, if (o != null && o.status.isOpen) ?o.rider?.id};
+    expect(mayRead, containsAll(t.members), reason: 'members of ${t.subject}, $when');
+    if (o == null) expect(people, contains(t.customerId), reason: 'owner of ${t.subject}, $when');
+    if (t.agentId case final id?) expect(people, contains(id), reason: 'agent, $when');
+  }
+  for (final r in db.all(Col.reminders)) {
+    final isFor = {'', for (final p in people[r.userId]!.patients) p.id};
+    expect(isFor, contains(r.patientId), reason: 'a reminder is for someone, $when');
+  }
+  for (final d in db.all(Col.doses)) {
+    expect(db.find(Col.reminders, d.reminderId), isNotNull, reason: 'a dose has a reminder, $when');
+  }
+  for (final n in db.all(Col.notices)) {
+    final opens = n.route.isEmpty || Paths.allowed(people[n.userId]!.role, n.route);
+    expect(opens, isTrue, reason: '"${n.title}" leads to ${n.route}, $when');
+  }
+}

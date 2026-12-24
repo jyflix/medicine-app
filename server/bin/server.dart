@@ -1,0 +1,57 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:pillion_server/pillion_server.dart';
+
+Future<void> main(List<String> arguments) => runZonedGuarded(
+  () => _run(arguments),
+  (error, stack) =>
+      stderr.writeln('Something unexpected went wrong: ${error.runtimeType}.\n$stack'),
+)!;
+
+Future<void> _run(List<String> arguments) async {
+  keepFilesPrivate();
+  final PillionServer server;
+  try {
+    final config = Config.read(Platform.environment, arguments);
+    if (config.isDemo) {
+      stdout.writeln(
+        '\n'
+        '  THIS IS THE DEMO PHARMACY. EVERYBODY KNOWS ITS PASSWORDS.\n'
+        '  Do not put anything real into it, and do not let the internet reach it.\n',
+      );
+    }
+    server = await PillionServer.start(config, say: stdout.writeln);
+    stdout.writeln('The shop is open at http://${config.host}:${server.port}.');
+  } on StartProblem catch (e) {
+    return _leave(e.message);
+  } on SocketException catch (e) {
+    return _leave('Cannot listen for phones: ${e.osError?.message ?? e.message}.');
+  } on FileSystemException catch (e) {
+    return _leave('Cannot use ${e.path}: ${e.osError?.message ?? e.message}.');
+  }
+
+  var isStopping = false;
+  Future<void> stop(ProcessSignal _) async {
+    // Whoever asks twice does not want to wait.
+    if (isStopping) exit(1);
+    isStopping = true;
+    await server.stop();
+    stdout.writeln('The shop is closed.');
+    await stdout.flush();
+    exit(0);
+  }
+
+  ProcessSignal.sigint.watch().listen(stop);
+  if (!Platform.isWindows) ProcessSignal.sigterm.watch().listen(stop);
+
+  final reason = await server.broken;
+  final why = reason is FileSystemException ? reason.osError?.message ?? reason.message : reason;
+  await _leave('The server stopped, because the disk did not take a change: $why.');
+}
+
+Future<void> _leave(String reason) async {
+  stderr.writeln(reason);
+  await stderr.flush();
+  exit(1);
+}

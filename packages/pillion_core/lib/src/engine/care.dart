@@ -87,13 +87,18 @@ extension CareWork on Engine {
     final state = args.pickOrNull('state', DoseState.values);
     final id = 'dose_${r.id}_${dueAt.millisecondsSinceEpoch}';
     final old = db.find(Col.doses, id);
-    // A dose that was logged can always be corrected, even if the times have moved since.
+    // A dose that was logged can always be corrected.
     if (old == null) {
-      final offset = args.integerOrNull('offset') ?? dueAt.timeZoneOffset.inMinutes;
-      if (!_asksFor(r.copyWith(active: true), dueAt, Duration(minutes: offset))) {
+      // Which doses are due depends on the clock where the person is, and only their phone
+      // knows that. So this refuses just what no clock in the world could show.
+      const day = Duration(hours: 25); // The longest one, when the clocks go back.
+      if (dueAt.second != 0 ||
+          dueAt.millisecond != 0 ||
+          r.startsOn.difference(dueAt) > day ||
+          dueAt.difference(r.endsOn ?? dueAt) > day) {
         Engine._refuse('bad-input', 'That dose is not part of this reminder.');
       }
-      if (dayOf(dueAt).isAfter(dayOf(now)) && dueAt.difference(now) > const Duration(hours: 12)) {
+      if (dueAt.difference(now) > day) {
         Engine._refuse('too-early', 'You can mark this dose on the day it is due.');
       }
     }
@@ -114,19 +119,6 @@ extension CareWork on Engine {
       if (isTaken && !r.needsRefill && next.needsRefill) _suggestRefill(next, left);
     }
     return null;
-  }
-
-  /// Whether [r] has a dose at exactly [dueAt] on a phone whose clock is [offset] ahead of UTC.
-  /// Someone travelling takes their medicine by the clock where they are, not by the shop's.
-  static bool _asksFor(Reminder r, DateTime dueAt, Duration offset) {
-    if (offset == dueAt.timeZoneOffset) return r.dosesOn(dueAt).contains(dueAt);
-    DateTime there(DateTime t) => t.toUtc().add(offset);
-    final at = there(dueAt), end = r.endsOn;
-    return at == DateTime.utc(at.year, at.month, at.day, at.hour, at.minute) &&
-        r.times.contains(at.hour * 60 + at.minute) &&
-        r
-            .copyWith(startsOn: there(r.startsOn), endsOn: () => end == null ? null : there(end))
-            .dueOnDay(at);
   }
 
   /// How many units a dose uses: 2 for "2 tablets". Medicines that are not counted out by
@@ -188,8 +180,8 @@ extension CareWork on Engine {
     return saved.toJson();
   }
 
-  /// A basket kept for later, with repeats merged and only things the shop sells. Items in
-  /// [already] pass, so a plan can still be paused after one of its products is gone.
+  /// A basket kept for later, with repeats merged and only things the shop sells. What is in
+  /// [already] may stay, so a plan can still be paused after one of its products is gone.
   List<CartItem> _basket(List<CartItem> typed, {List<CartItem> already = const []}) {
     final counts = <String, int>{};
     for (final i in typed) {
@@ -197,7 +189,7 @@ extension CareWork on Engine {
       counts.update(i.productId, (q) => q + i.qty, ifAbsent: () => i.qty);
     }
     for (final MapEntry(key: id, value: qty) in counts.entries) {
-      if (already.any((i) => i.productId == id)) continue;
+      if (already.any((i) => i.productId == id && i.qty >= qty)) continue;
       final p = db.find(Col.products, id);
       if (p == null || !p.active) {
         throw AppFault.notFound('${p?.name ?? 'One of the items'} is no longer sold here.');
@@ -219,6 +211,8 @@ extension CareWork on Engine {
   /// Tells customers when a refill is due and moves the plan to its next date. A plan that
   /// missed several dates, because nobody opened the app, still speaks up once.
   void _remindRefills() {
+    // A plan falls due at midnight, but nobody wants to hear about it before breakfast.
+    if (now.hour < 8) return;
     final today = dayOf(now);
     for (final r in db.all(Col.refills).where((r) => r.active).toList()) {
       final late = _daysBetween(r.nextOn, today);

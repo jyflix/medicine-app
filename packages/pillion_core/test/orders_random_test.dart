@@ -1,0 +1,261 @@
+import 'dart:convert';
+
+import 'package:pillion_core/pillion_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+/// Lets a crowd loose on the shop and checks after every step that nothing was lost, made
+/// up or counted twice.
+void main() {
+  test('money, stock and points add up, whatever happens', () async {
+    final done = <String, int>{};
+    for (var story = 1; story <= _stories; story++) {
+      final world = World(testMoney: true);
+      final crowd = Crowd(world, story);
+      final books = _Books(crowd);
+      for (var i = 0; i < 2500; i++) {
+        await crowd.step();
+        books.check('step $i of story $story');
+      }
+      crowd.done.forEach((c, n) => done.update(c, (all) => all + n, ifAbsent: () => n));
+      final saved = jsonEncode(world.db.toJson());
+      expect(jsonEncode(Db.fromJson(asJson(jsonDecode(saved))).toJson()), saved);
+    }
+    // The stories only prove something when the commands really went through.
+    for (final command in [
+      'placeOrder',
+      'acceptOrder',
+      'setLinePacked',
+      'dropLine',
+      'packOrder',
+      'assignRider',
+      'takeJob',
+      'passJob',
+      'pickUp',
+      'arrive',
+      'deliver',
+      'failDelivery',
+      'cancelOrder',
+      'markPaid',
+      'refundOrder',
+      'counterSale',
+      'adjustStock',
+      'settleCash',
+      'payRider',
+    ]) {
+      expect(done[command] ?? 0, greaterThan(_stories), reason: '$command hardly happened');
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+}
+
+const _stories = int.fromEnvironment('stories', defaultValue: 5);
+
+/// An independent set of books, kept only from what can be seen after each change.
+final class _Books {
+  _Books(this.crowd) {
+    for (final p in _db.all(Col.products)) {
+      _opening[p.id] = _onShelf(p);
+    }
+    crowd.world.engine.changes.listen(_news.add);
+  }
+
+  final Crowd crowd;
+  Db get _db => crowd.world.db;
+
+  final _news = <Touched>[];
+  final _opening = <String, int>{};
+  final _orders = <String, Order>{};
+  final _ledger = <String>{};
+
+  /// Money that came from outside the app for each order, and the cash part at the door.
+  final _paid = <String, Money>{}, _cash = <String, Money>{};
+
+  static int _onShelf(Product p) => p.batches.fold(0, (t, b) => t + b.qty);
+
+  void check(String when) {
+    expect(_news.length, lessThanOrEqualTo(1), reason: 'One command, one announcement, $when');
+    for (final touched in _news) {
+      for (final id in touched[Col.ledger] ?? const <String>{}) {
+        expect(_ledger.add(id), isTrue, reason: 'A ledger entry was rewritten, $when');
+        expect(_db.get(Col.ledger, id).amount, isNot(0), reason: when);
+      }
+      for (final id in touched[Col.orders] ?? const <String>{}) {
+        final order = _db.get(Col.orders, id);
+        _moved(_orders[id], order, when);
+        _orders[id] = order;
+      }
+      for (final id in {...?touched[Col.orders]}) {
+        _settled(_db.get(Col.orders, id), when);
+      }
+    }
+    if (_news.isEmpty) return;
+    _news.clear();
+    _wholeShop(when);
+  }
+
+  /// From one version of an order to the next.
+  void _moved(Order? from, Order to, String when) {
+    final why = '${to.number} ${from?.status.name} to ${to.status.name}, $when';
+    if (from == null) {
+      expect(to.status, to.isCounter ? OrderStatus.delivered : OrderStatus.placed, reason: why);
+      expect(to.events, hasLength(1), reason: why);
+    } else if (from.status != to.status) {
+      expect(nextStatuses[from.status], contains(to.status), reason: why);
+      expect(to.events, hasLength(from.events.length + 1), reason: why);
+      expect(to.events.last.status, to.status, reason: why);
+      if (to.status == OrderStatus.packed && to.needsRx) {
+        final rx = _db.find(Col.prescriptions, to.prescriptionId);
+        expect(rx?.status, RxStatus.approved, reason: why);
+      }
+    } else {
+      expect(to.events, hasLength(from.events.length), reason: why);
+    }
+    // Whatever changes from "to pay" to "paid" without the wallet came from outside.
+    final wasDue = from == null || from.payStatus == PayStatus.due;
+    if (wasDue && to.payStatus == PayStatus.paid) {
+      _paid[to.id] = to.bill.payable;
+      final atDoor = !to.isCounter && to.status == OrderStatus.delivered;
+      if (atDoor && to.payMethod == PayMethod.cash) _cash[to.id] = to.bill.payable;
+    }
+    expect(from?.payStatus == PayStatus.refunded && to.payStatus != PayStatus.refunded, isFalse);
+  }
+
+  int _entries(Order o, LedgerKind kind, {String? user, bool Function(LedgerEntry e)? where}) => _db
+      .all(Col.ledger)
+      .where((e) => e.orderId == o.id && e.kind == kind)
+      .where((e) => user == null || e.userId == user)
+      .where(where ?? (_) => true)
+      .fold(0, (t, e) => t + e.amount);
+
+  /// The money, points and pay of one order as it stands.
+  void _settled(Order o, String when) {
+    final b = o.bill;
+    final why = '${o.number} (${o.status.name}, ${o.payStatus.name}) $when';
+    expect(b.subtotal, Money.sum(o.lines.map((l) => l.total)), reason: why);
+    expect(b.mrpTotal, Money.sum(o.lines.map((l) => l.mrpValue)), reason: why);
+    expect(
+      b.total,
+      b.subtotal - b.couponOff - b.pointsOff + b.deliveryFee + b.expressFee + b.handlingFee + b.tip,
+      reason: why,
+    );
+    for (final part in [
+      b.subtotal,
+      b.couponOff,
+      b.pointsOff,
+      b.deliveryFee,
+      b.expressFee,
+      b.handlingFee,
+      b.tip,
+      b.total,
+      b.walletUsed,
+      b.payable,
+      b.gstIncluded,
+      o.refunded,
+      Money(b.pointsUsed),
+    ]) {
+      expect(part.isNegative, isFalse, reason: '$why ${b.toJson()}');
+    }
+    expect(b.couponOff + b.pointsOff <= b.subtotal, isTrue, reason: why);
+    for (final l in o.lines) {
+      expect(l.batches.fold(0, (t, u) => t + u.qty), l.qty, reason: '$why ${l.name}');
+    }
+    if (o.isCounter) {
+      expect(_db.all(Col.ledger).where((e) => e.orderId == o.id), isEmpty, reason: why);
+      return;
+    }
+
+    // What the customer is really out of pocket: money from outside, less what the wallet
+    // got back. For a failed order that is nothing, and otherwise exactly the bill.
+    final wallet = Money(_entries(o, LedgerKind.wallet));
+    final spent = (_paid[o.id] ?? Money.zero) - wallet;
+    expect(
+      spent,
+      o.status.isFailed
+          ? Money.zero
+          : o.payStatus == PayStatus.due
+          ? b.walletUsed
+          : b.total - o.refunded,
+      reason: '$why has cost the customer the wrong amount',
+    );
+    bool earned(LedgerEntry e) => e.title.startsWith('Earned');
+    final got = _entries(o, LedgerKind.points, where: earned);
+    final used = _entries(o, LedgerKind.points, where: (e) => !earned(e));
+    if (o.status == OrderStatus.delivered && o.payStatus == PayStatus.refunded) {
+      // Nothing was bought in the end. Points that were earned on it go again, as far as
+      // they have not been spent.
+      expect(got + used, inInclusiveRange(0, got), reason: '$why points after a full refund');
+    } else {
+      expect(used, o.status.isFailed ? 0 : -b.pointsUsed, reason: '$why used the wrong points');
+      expect(o.status == OrderStatus.delivered || got == 0, isTrue, reason: '$why earned early');
+    }
+    final pay = switch (o.status) {
+      OrderStatus.delivered => o.riderPay + b.tip,
+      OrderStatus.returned => o.riderPay,
+      _ => Money.zero,
+    };
+    expect(Money(_entries(o, LedgerKind.earning)), pay, reason: '$why paid the rider wrongly');
+    expect(Money(_entries(o, LedgerKind.earning, user: o.rider?.id)), pay, reason: why);
+    final cash = _cash[o.id] ?? Money.zero;
+    expect(Money(_entries(o, LedgerKind.cash)), cash, reason: '$why cash at the door');
+  }
+
+  void _wholeShop(String when) {
+    final orders = _db.all(Col.orders).toList();
+    final standing = orders.where((o) => !o.status.isFailed).toList();
+
+    // Nobody is ever in debt.
+    final balances = <(String, LedgerKind), int>{};
+    for (final e in _db.all(Col.ledger)) {
+      balances.update((e.userId, e.kind), (n) => n + e.amount, ifAbsent: () => e.amount);
+    }
+    balances.forEach((of, n) => expect(n, greaterThanOrEqualTo(0), reason: '$of $when'));
+
+    // Every unit is on the shelf, in an order, or written off.
+    for (final p in _db.all(Col.products)) {
+      expect(p.batches.every((b) => b.qty >= 0), isTrue, reason: '${p.id} $when');
+      final numbers = [for (final b in p.batches) b.batchNo];
+      expect(numbers.toSet(), hasLength(numbers.length), reason: '${p.id} batches $when');
+      int units(Iterable<Order> all) => all.fold(
+        0,
+        (t, o) => t + o.lines.where((l) => l.productId == p.id).fold(0, (t, l) => t + l.qty),
+      );
+      expect(
+        _onShelf(p) + units(standing) + (crowd.missing[p.id] ?? 0),
+        _opening[p.id]! + (crowd.shelf[p.id] ?? 0),
+        reason: '${p.id} was lost or made up, $when',
+      );
+      expect(
+        p.sold,
+        units(orders.where((o) => o.status == OrderStatus.delivered)),
+        reason: '${p.id} sold, $when',
+      );
+    }
+
+    for (final c in _db.all(Col.coupons)) {
+      final uses = standing.where((o) => o.bill.couponCode == c.code);
+      expect(c.used, uses.length, reason: '${c.code} $when');
+      if (c.perUser == 0) continue;
+      final each = <String, int>{};
+      for (final o in uses) {
+        each.update(o.customer.id, (n) => n + 1, ifAbsent: () => 1);
+      }
+      each.forEach((id, n) => expect(n, lessThanOrEqualTo(c.perUser), reason: '$id ${c.code}'));
+    }
+
+    final jobs = <String, int>{};
+    for (final o in orders.where((o) => o.rider != null && o.status.isOpen)) {
+      jobs.update(o.rider!.id, (n) => n + 1, ifAbsent: () => 1);
+    }
+    jobs.forEach((id, n) => expect(n, lessThanOrEqualTo(3), reason: '$id carries $n, $when'));
+
+    for (final t in _db.all(Col.threads).where((t) => t.kind == ThreadKind.order)) {
+      final o = _db.get(Col.orders, t.orderId!);
+      final rider = o.status.isOpen ? o.rider?.id : null;
+      expect(t.members, [o.customer.id, ?rider], reason: 'Chat about ${o.number}, $when');
+    }
+
+    final numbers = [for (final o in orders) int.parse(o.number.substring(2))];
+    expect(numbers, [for (var n = 0; n < orders.length; n++) 1001 + n], reason: when);
+  }
+}

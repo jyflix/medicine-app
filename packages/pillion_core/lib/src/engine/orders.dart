@@ -23,30 +23,39 @@ extension Orders on Engine {
     'moveRider': _Command(const {Role.rider}, _moveRider),
     'arrive': _Command(const {Role.rider}, _arrive),
     'deliver': _Command(const {Role.rider}, _deliver),
-    'failDelivery': _Command(const {Role.rider}, _failDelivery),
+    // Staff can close a delivery too, or it would stay open for ever when a rider is
+    // blocked or unreachable with the bag.
+    'failDelivery': _Command(const {Role.rider, ..._staff}, _failDelivery),
   };
 
   /// Jobs a rider may carry at once.
   static const maxJobs = 3;
+
+  /// Catches a slipped finger, such as 5000 for 50.
+  static const maxTip = Money(100000);
 
   // ── Placing ───────────────────────────────────────────────────────────────
 
   Object? _placeOrder(AppUser me, Json args) {
     final draft = OrderDraft.fromJson(args);
     final shop = db.shop;
-    final items = _pricedItems(draft.items);
+    _checkSlot(shop, draft.slot);
+    final scheduled = draft.slot.kind == SlotKind.scheduled;
+    // Packs that expire before a later slot must not be promised for it.
+    final day = scheduled ? draft.slot.end : now;
+    final items = _pricedItems(draft.items, day: day);
 
     final address = db.find(Col.addresses, draft.addressId);
     if (address == null || address.userId != me.id) {
       Engine._refuse('no-address', 'Choose a delivery address.');
     }
     if (!shop.delivers(address.at)) {
-      Engine._refuse(
-        'too-far',
-        'That address is outside our ${shop.radiusKm.toStringAsFixed(0)} km delivery area.',
-      );
+      final radius = shop.radiusKm.toStringAsFixed(shop.radiusKm % 1 == 0 ? 0 : 1);
+      Engine._refuse('too-far', 'That address is outside our $radius km delivery area.');
     }
-    _checkSlot(shop, draft.slot);
+    if (draft.tip.isNegative || draft.tip > maxTip) {
+      Engine._refuse('bad-input', 'Tips can be up to $maxTip.');
+    }
 
     final rxId = _prescriptionFor(me, items, draft.prescriptionId);
 
@@ -62,9 +71,9 @@ extension Orders on Engine {
       firstOrder: past.isEmpty,
       points: min(draft.points, _balance(me.id, LedgerKind.points)),
       wallet: draft.useWallet || draft.payMethod == PayMethod.wallet
-          ? Money(max(0, _balance(me.id, LedgerKind.wallet)))
+          ? Money(_balance(me.id, LedgerKind.wallet))
           : Money.zero,
-      tip: Money.max(draft.tip, Money.zero),
+      tip: draft.tip,
     );
     if (result.couponProblem case final problem?) Engine._refuse('coupon', problem);
     final bill = result.bill;
@@ -83,18 +92,19 @@ extension Orders on Engine {
 
     final path = _planner(shop.at, address.at);
     final km = pathKm(path);
+    final eta = scheduled ? draft.slot.end : now.add(Duration(minutes: 10 + etaMinutes(km)));
     final order = _put(
       Col.orders,
       Order(
         id: _newId('ord'),
         number: 'P-${_next('order', 1001)}',
         customer: Contact(id: me.id, name: address.recipient, phone: address.phone),
-        lines: [for (final i in items) _takeFromShelf(i)],
+        lines: [for (final i in items) _takeFromShelf(i, day: day)],
         bill: bill,
         payMethod: draft.payMethod,
         payStatus: bill.payable.isZero ? PayStatus.paid : PayStatus.due,
         address: address,
-        slot: draft.slot,
+        slot: scheduled ? draft.slot : DeliverySlot(kind: SlotKind.express, start: now, end: eta),
         events: [OrderEvent(status: OrderStatus.placed, at: now, byUserId: me.id)],
         prescriptionId: rxId,
         pickupCode: _newCode(),
@@ -103,9 +113,7 @@ extension Orders on Engine {
         distanceKm: km,
         riderPay: shop.riderBase + shop.riderPerKm * km,
         customerNote: Engine._text({'n': draft.note}, 'n', max: 300),
-        eta: draft.slot.kind == SlotKind.scheduled
-            ? draft.slot.end
-            : now.add(Duration(minutes: 10 + etaMinutes(km))),
+        eta: eta,
         createdAt: now,
         updatedAt: now,
       ),
@@ -129,19 +137,32 @@ extension Orders on Engine {
       Role.shopkeeper,
       NoticeKind.order,
       'New order ${order.number}',
-      body: '${order.units} items for ${bill.total}. ${order.summary}',
+      body:
+          '${order.units} ${order.units == 1 ? 'item' : 'items'} for ${bill.total}. '
+          '${order.summary}',
       route: Paths.shopOrder(order.id),
     );
-    return order.toJson();
+    return _asSeenBy(me, order);
   }
 
-  /// Merges repeats and checks each product can be sold in that quantity.
-  List<PricedItem> _pricedItems(List<CartItem> wanted, {bool counter = false}) {
+  /// An order as a reply to [who], with the same parts left out as in their own data.
+  Json _asSeenBy(AppUser who, Order o) =>
+      viewOf((id: who.id, role: who.role), Col.orders, o)!.toJson();
+
+  /// Merges repeats and checks each product can be sold in that quantity on [day].
+  List<PricedItem> _pricedItems(
+    List<CartItem> wanted, {
+    required DateTime day,
+    bool counter = false,
+  }) {
     if (wanted.isEmpty) Engine._refuse('empty', 'Your basket is empty.');
     final counts = <String, int>{};
     for (final i in wanted) {
       if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
-      counts.update(i.productId, (q) => q + i.qty, ifAbsent: () => i.qty);
+      // More than any shelf holds, and small enough that adding repeats cannot overflow
+      // into a negative count.
+      final qty = min(i.qty, 1000000);
+      counts.update(i.productId, (q) => q + qty, ifAbsent: () => qty);
     }
     return [
       for (final MapEntry(key: id, value: qty) in counts.entries)
@@ -150,11 +171,15 @@ extension Orders on Engine {
           if (p == null || !p.active) {
             Engine._refuse('out-of-stock', 'One of your items is no longer sold here.');
           }
-          final have = p.stockOn(now);
+          final have = p.stockOn(day);
           if (have < qty) {
             Engine._refuse(
               'out-of-stock',
-              have == 0 ? '${p.name} just went out of stock.' : 'Only $have of ${p.name} left.',
+              p.stockOn(now) >= qty
+                  ? 'Our ${p.name} expires before that delivery. Pick an earlier slot.'
+                  : have == 0
+                  ? '${p.name} just went out of stock.'
+                  : 'Only $have of ${p.name} left.',
             );
           }
           if (!counter && qty > p.maxPerOrder) {
@@ -204,8 +229,9 @@ extension Orders on Engine {
 
   // ── Stock ─────────────────────────────────────────────────────────────────
 
-  /// Takes units off the shelf, soonest expiry first, and remembers which batches.
-  OrderLine _takeFromShelf(PricedItem item, {bool packed = false}) {
+  /// Takes units that are good until [day] off the shelf, soonest expiry first, and
+  /// remembers which batches they came from.
+  OrderLine _takeFromShelf(PricedItem item, {required DateTime day, bool packed = false}) {
     final p = db.get(Col.products, item.product.id);
     final before = p.stockOn(now);
     var need = item.qty;
@@ -213,7 +239,7 @@ extension Orders on Engine {
     final sorted = [...p.batches]..sort((a, b) => a.expiry.compareTo(b.expiry));
     final left = <StockBatch>[];
     for (final b in sorted) {
-      final take = b.expiredOn(now) ? 0 : min(need, b.qty);
+      final take = b.expiredOn(day) ? 0 : min(need, b.qty);
       if (take > 0) used.add(BatchUse(batchNo: b.batchNo, expiry: b.expiry, qty: take));
       need -= take;
       if (b.qty - take > 0) left.add(b.copyWith(qty: b.qty - take));
@@ -250,7 +276,9 @@ extension Orders on Engine {
     if (p == null) return;
     final batches = [...p.batches];
     for (final use in line.batches) {
-      final at = batches.indexWhere((b) => b.batchNo == use.batchNo && b.expiry == use.expiry);
+      // The number alone identifies a batch. Its row may have been counted out and entered
+      // again since, with the expiry corrected.
+      final at = batches.indexWhere((b) => b.batchNo == use.batchNo);
       if (at < 0) {
         batches.add(StockBatch(batchNo: use.batchNo, expiry: use.expiry, qty: use.qty));
       } else {
@@ -265,9 +293,7 @@ extension Orders on Engine {
   Order _order(Json args) => db.get(Col.orders, args.str('id'));
 
   Order _move(Order o, OrderStatus next, AppUser by, {String note = ''}) {
-    if (!o.canMoveTo(next)) {
-      Engine._refuse('wrong-step', '${o.number} is already ${o.status.label.toLowerCase()}.');
-    }
+    if (!o.canMoveTo(next)) Engine._refuse('wrong-step', _whyNot(o, next));
     return _put(
       Col.orders,
       o.copyWith(
@@ -283,15 +309,42 @@ extension Orders on Engine {
 
   Order _edit(Order o) => _put(Col.orders, o.copyWith(updatedAt: now));
 
+  /// Why [o] cannot become [next] now, for whoever just tapped the button. Often somebody
+  /// else got there first on another phone.
+  static String _whyNot(Order o, OrderStatus next) {
+    final n = o.number;
+    final passed = o.status.index >= next.index;
+    return switch (o.status) {
+      OrderStatus.cancelled => '$n was cancelled.',
+      OrderStatus.returned => '$n was brought back to the shop.',
+      OrderStatus.delivered => '$n was already delivered.',
+      OrderStatus.pickedUp || OrderStatus.arrived when next == OrderStatus.cancelled =>
+        '$n has left the shop, so it can no longer be cancelled.',
+      OrderStatus.placed => 'Accept $n first.',
+      OrderStatus.accepted => passed ? '$n is already accepted.' : '$n is still being packed.',
+      OrderStatus.packed => passed ? '$n is already packed.' : 'Collect $n from the shop first.',
+      OrderStatus.pickedUp =>
+        passed ? '$n is already on the way.' : 'Mark that you have arrived, then enter the code.',
+      OrderStatus.arrived => '$n is already at the door.',
+    };
+  }
+
+  /// Nothing on prescription leaves the shelf until a pharmacist has approved it.
+  void _requireRx(Order o) {
+    if (!o.needsRx) return;
+    if (db.find(Col.prescriptions, o.prescriptionId)?.status != RxStatus.approved) {
+      Engine._refuse('needs-rx', 'Check and approve the prescription first.');
+    }
+  }
+
   Object? _acceptOrder(AppUser me, Json args) {
     final o = _order(args);
-    if (o.needsRx) {
-      final rx = db.find(Col.prescriptions, o.prescriptionId);
-      if (rx?.status != RxStatus.approved) {
-        Engine._refuse('needs-rx', 'Check and approve the prescription first.');
-      }
+    if (o.status == OrderStatus.placed) _requireRx(o);
+    var next = _move(o, OrderStatus.accepted, me);
+    // Express counts from the shop's yes, however long the order waited for it.
+    if (!o.isScheduled) {
+      next = _edit(next.copyWith(eta: () => now.add(Duration(minutes: etaMinutes(o.distanceKm)))));
     }
-    final next = _move(o, OrderStatus.accepted, me);
     _notify(
       o.customer.id,
       NoticeKind.order,
@@ -303,10 +356,13 @@ extension Orders on Engine {
     return null;
   }
 
+  Iterable<AppUser> _onlineRiders() =>
+      _activeUsers(Role.rider).where((r) => r.rider?.online ?? false);
+
   void _offerToRiders(Order o) {
     if (!o.isOpenJob) return;
-    for (final r in _activeUsers(Role.rider)) {
-      if (!(r.rider?.online ?? false) || o.declinedBy.contains(r.id)) continue;
+    for (final r in _onlineRiders()) {
+      if (o.declinedBy.contains(r.id)) continue;
       _notify(
         r.id,
         NoticeKind.order,
@@ -320,10 +376,11 @@ extension Orders on Engine {
   Object? _setLinePacked(AppUser me, Json args) {
     final o = _order(args);
     if (o.status != OrderStatus.accepted) {
-      Engine._refuse('wrong-step', 'Accept the order before packing it.');
+      Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
     }
     final id = args.str('productId');
     final packed = args.flag('packed');
+    if (o.lines.every((l) => l.productId != id)) throw const AppFault.notFound();
     _edit(
       o.copyWith(
         lines: [for (final l in o.lines) l.productId == id ? l.copyWith(packed: packed) : l],
@@ -335,7 +392,7 @@ extension Orders on Engine {
   Object? _dropLine(AppUser me, Json args) {
     final o = _order(args);
     if (o.status != OrderStatus.placed && o.status != OrderStatus.accepted) {
-      Engine._refuse('wrong-step', 'This order is already packed.');
+      Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
     }
     final id = args.str('productId');
     final line = o.lines.where((l) => l.productId == id).firstOrNull;
@@ -343,12 +400,22 @@ extension Orders on Engine {
     if (o.lines.length == 1) {
       Engine._refuse('last-line', 'That is the only item. Cancel the order instead.');
     }
+    // The units are not put back: they were counted as stock but were not on the shelf.
     final lines = [...o.lines.where((l) => l.productId != id)];
-    // The discount the customer was promised stays, up to what is left to pay for.
     final old = o.bill;
     final subtotal = Money.sum(lines.map((l) => l.total));
-    final couponOff = Money.min(old.couponOff, subtotal);
-    final pointsOff = Money.min(old.pointsOff, subtotal - couponOff);
+    // The discount the customer was promised stays, up to what is left to pay for. Only a
+    // percentage is worked out again: 20% of a costly item that never came would
+    // otherwise make the rest of the basket free.
+    final coupon = db.all(Col.coupons).where((c) => c.code == old.couponCode).firstOrNull;
+    final couponOff = Money.min(
+      old.couponOff,
+      coupon?.kind == CouponKind.percent ? couponDiscount(coupon!, subtotal) : subtotal,
+    );
+    // Points with nothing left to pay for go back, each still worth what it was.
+    final worth = old.pointsUsed == 0 ? 0 : old.pointsOff.minor ~/ old.pointsUsed;
+    final pointsUsed = worth == 0 ? 0 : min(old.pointsUsed, (subtotal - couponOff).minor ~/ worth);
+    final pointsOff = Money(worth * pointsUsed);
     final total =
         subtotal -
         couponOff -
@@ -362,6 +429,7 @@ extension Orders on Engine {
       mrpTotal: Money.sum(lines.map((l) => l.mrpValue)),
       subtotal: subtotal,
       couponOff: couponOff,
+      pointsUsed: pointsUsed,
       pointsOff: pointsOff,
       total: total,
       walletUsed: walletUsed,
@@ -369,30 +437,38 @@ extension Orders on Engine {
         for (final l in lines) (total: l.total, percent: l.gstPercent),
       ], off: couponOff + pointsOff),
     );
-    var back = old.walletUsed - walletUsed;
-    if (o.payStatus == PayStatus.paid) back += old.payable - bill.payable;
-    _enter(
-      o.customer.id,
-      LedgerKind.wallet,
-      back.minor,
-      '${line.name} was unavailable',
-      orderId: o.id,
+    // Someone who has paid gets the difference; otherwise only the wallet part was taken.
+    final back = o.payStatus == PayStatus.paid ? old.total - total : old.walletUsed - walletUsed;
+    final why = '${line.name} was unavailable';
+    _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
+    _enter(o.customer.id, LedgerKind.points, old.pointsUsed - pointsUsed, why, orderId: o.id);
+    // `refunded` counts money given back out of the bill as it stands. This money is
+    // already off the bill, so counting it there too would block a later refund.
+    _edit(
+      o.copyWith(
+        lines: lines,
+        bill: bill,
+        payStatus: bill.payable.isZero ? PayStatus.paid : o.payStatus,
+      ),
     );
-    _edit(o.copyWith(lines: lines, bill: bill, refunded: o.refunded + back));
     _notify(
       o.customer.id,
       NoticeKind.order,
       '${line.name} is unavailable',
-      body: 'We took it off ${o.number}. Your new total is $total.',
+      body: back.isPositive
+          ? 'We took it off ${o.number} and put $back in your wallet. Your new total is $total.'
+          : 'We took it off ${o.number}. Your new total is $total.',
       route: Paths.customerOrder(o.id),
     );
+    _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}');
     return null;
   }
 
   Object? _packOrder(AppUser me, Json args) {
     final o = _order(args);
-    if (o.status == OrderStatus.accepted && !o.allPacked) {
-      Engine._refuse('not-packed', 'Tick off every item first.');
+    if (o.status == OrderStatus.accepted) {
+      if (!o.allPacked) Engine._refuse('not-packed', 'Tick off every item first.');
+      _requireRx(o);
     }
     final next = _move(o, OrderStatus.packed, me);
     if (o.rider case final rider?) {
@@ -415,13 +491,31 @@ extension Orders on Engine {
 
   Object? _markPaid(AppUser me, Json args) {
     final o = _order(args);
+    if (o.status.isFailed) Engine._refuse('wrong-step', _whyNot(o, OrderStatus.delivered));
     if (o.payStatus != PayStatus.due) {
       Engine._refuse('wrong-step', '${o.number} is already settled.');
     }
-    if (o.status.isFailed) Engine._refuse('wrong-step', 'This order is closed.');
     final method = args.pick('method', PayMethod.values);
     if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose how they paid.');
     _edit(o.copyWith(payMethod: method, payStatus: PayStatus.paid));
+    final paid = '${o.bill.payable} ${method == PayMethod.cash ? 'in cash' : 'by ${method.label}'}';
+    _notify(
+      o.customer.id,
+      NoticeKind.order,
+      'We received your payment for ${o.number}',
+      body: '$paid. There is nothing left to pay at the door.',
+      route: Paths.customerOrder(o.id),
+    );
+    if (o.rider case final rider?) {
+      _notify(
+        rider.id,
+        NoticeKind.order,
+        '${o.number} is already paid',
+        body: 'Do not collect money at the door.',
+        route: Paths.riderJob(o.id),
+      );
+    }
+    _log(me, 'Marked an order as paid', '$paid for ${o.number}');
     return null;
   }
 
@@ -432,7 +526,7 @@ extension Orders on Engine {
     final byCustomer = me.role == Role.customer;
     if (byCustomer) {
       if (o.customer.id != me.id) throw const AppFault.notFound();
-      if (o.status.isOpen && !o.customerCanCancel) {
+      if (o.status == OrderStatus.packed) {
         Engine._refuse(
           'wrong-step',
           'Your order is already packed, so it can no longer be cancelled.',
@@ -441,7 +535,7 @@ extension Orders on Engine {
     }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
-    _undo(next.copyWith(cancelReason: reason));
+    final back = _undo(next.copyWith(cancelReason: reason));
     if (byCustomer) {
       _notifyRole(
         Role.shopkeeper,
@@ -455,7 +549,7 @@ extension Orders on Engine {
         o.customer.id,
         NoticeKind.order,
         'We could not fulfil ${o.number}',
-        body: reason,
+        body: _withRefund(reason, back),
         route: Paths.customerOrder(o.id),
       );
     }
@@ -465,10 +559,16 @@ extension Orders on Engine {
     return null;
   }
 
+  static String _withRefund(String reason, Money back) =>
+      back.isPositive ? '$back is back in your wallet. $reason' : reason;
+
   /// Puts stock, wallet, points and coupon back the way they were before the order.
-  void _undo(Order o) {
+  /// Returns what the customer got back, tip included. It goes to their wallet however
+  /// they paid.
+  Money _undo(Order o) {
     o.lines.forEach(_returnToShelf);
-    final paid = o.bill.walletUsed + (o.payStatus == PayStatus.paid ? o.bill.payable : Money.zero);
+    _refreshChat(o);
+    final paid = o.payStatus == PayStatus.paid ? o.bill.total : o.bill.walletUsed;
     _enter(o.customer.id, LedgerKind.wallet, paid.minor, 'Refund for ${o.number}', orderId: o.id);
     _enter(
       o.customer.id,
@@ -487,6 +587,7 @@ extension Orders on Engine {
         payStatus: paid.isPositive ? PayStatus.refunded : o.payStatus,
       ),
     );
+    return paid;
   }
 
   // ── Riders ────────────────────────────────────────────────────────────────
@@ -502,8 +603,22 @@ extension Orders on Engine {
 
   Object? _setOnline(AppUser me, Json args) {
     final online = args.flag('online');
-    if (!online && _openJobsOf(me.id).isNotEmpty) {
-      Engine._refuse('busy', 'Finish your current delivery before going offline.');
+    // An order for tomorrow morning does not keep anyone at work tonight.
+    final soon = now.add(const Duration(hours: 1));
+    final jobs = _openJobsOf(me.id).where(
+      (o) =>
+          !o.isScheduled ||
+          o.status.index >= OrderStatus.pickedUp.index ||
+          !o.slot!.start.isAfter(soon),
+    );
+    if (!online && jobs.isNotEmpty) {
+      final waiting = jobs.every((o) => o.status.index < OrderStatus.pickedUp.index);
+      Engine._refuse(
+        'busy',
+        waiting
+            ? 'You still have a delivery to collect. Finish it or pass on it first.'
+            : 'Finish your current delivery before going offline.',
+      );
     }
     final info = me.rider ?? const RiderInfo(vehicle: VehicleType.scooter);
     _put(Col.users, me.copyWith(rider: () => info.copyWith(online: online)));
@@ -512,7 +627,7 @@ extension Orders on Engine {
 
   Object? _updateVehicle(AppUser me, Json args) {
     final info = me.rider ?? const RiderInfo(vehicle: VehicleType.scooter);
-    _put(
+    final updated = _put(
       Col.users,
       me.copyWith(
         rider: () => info.copyWith(
@@ -522,6 +637,10 @@ extension Orders on Engine {
         ),
       ),
     );
+    // Customers look for this plate at their door.
+    for (final o in _openJobsOf(me.id).toList()) {
+      _edit(o.copyWith(rider: () => _riderContact(updated)));
+    }
     return null;
   }
 
@@ -537,11 +656,15 @@ extension Orders on Engine {
   );
 
   void _giveJob(Order o, AppUser rider) {
-    _edit(o.copyWith(rider: () => _riderContact(rider), riderAt: () => rider.rider?.at));
-    final chat = db.all(Col.threads).where((t) => t.orderId == o.id && t.kind == ThreadKind.order);
-    for (final t in chat.toList()) {
-      _put(Col.threads, t.copyWith(members: {o.customer.id, rider.id}.toList()));
-    }
+    final next = _edit(
+      o.copyWith(
+        rider: () => _riderContact(rider),
+        riderAt: () => rider.rider?.at,
+        riderHeading: rider.rider?.heading ?? 0,
+        declinedBy: [...o.declinedBy.where((id) => id != rider.id)],
+      ),
+    );
+    _refreshChat(next);
     _notify(
       o.customer.id,
       NoticeKind.order,
@@ -552,8 +675,15 @@ extension Orders on Engine {
 
   Object? _takeJob(AppUser me, Json args) {
     final o = _order(args);
+    // A second tap, or a retry after a lost reply, is not a second rider.
+    if (o.rider?.id == me.id && o.status.isOpen) return null;
     if (!(me.rider?.online ?? false)) Engine._refuse('offline', 'Go online to take jobs.');
-    if (!o.isOpenJob) Engine._refuse('gone', 'Another rider got there first.');
+    if (!o.isOpenJob) {
+      Engine._refuse(
+        'gone',
+        o.rider == null ? 'This job is no longer available.' : 'Another rider got there first.',
+      );
+    }
     if (_openJobsOf(me.id).length >= maxJobs) {
       Engine._refuse('too-many', 'You can carry up to $maxJobs orders at a time.');
     }
@@ -563,21 +693,38 @@ extension Orders on Engine {
 
   Object? _passJob(AppUser me, Json args) {
     final o = _order(args);
-    if (o.rider?.id == me.id) {
-      if (o.status.index >= OrderStatus.pickedUp.index) {
-        Engine._refuse('wrong-step', 'You already collected this order.');
-      }
-      final next = _edit(o.copyWith(rider: () => null, declinedBy: [...o.declinedBy, me.id]));
+    final mine = o.rider?.id == me.id;
+    if (!mine && (!o.isOpenJob || o.declinedBy.contains(me.id))) return null;
+    if (mine && !o.status.isOpen) {
+      Engine._refuse('wrong-step', _whyNot(o, OrderStatus.accepted));
+    }
+    if (mine && o.status.index >= OrderStatus.pickedUp.index) {
+      Engine._refuse('wrong-step', 'You already collected this order.');
+    }
+    final next = _edit(
+      o.copyWith(
+        rider: () => null,
+        riderAt: () => null,
+        riderHeading: 0,
+        declinedBy: [...o.declinedBy.where((id) => id != me.id), me.id],
+      ),
+    );
+    if (mine) {
+      _refreshChat(next);
       _offerToRiders(next);
+    }
+    // Once everybody has said no, no rider can see the job and nobody would take it.
+    final nobody = _onlineRiders().every((r) => next.declinedBy.contains(r.id));
+    if (mine || nobody) {
       _notifyRole(
         Role.shopkeeper,
         NoticeKind.order,
-        '${o.number} needs a new rider',
-        body: '${me.firstName} passed on it.',
+        '${o.number} needs a ${mine ? 'new ' : ''}rider',
+        body:
+            '${me.firstName} passed on it.'
+            '${nobody ? ' Nobody else is available, so please choose someone yourself.' : ''}',
         route: Paths.shopOrder(o.id),
       );
-    } else if (o.isOpenJob && !o.declinedBy.contains(me.id)) {
-      _put(Col.orders, o.copyWith(declinedBy: [...o.declinedBy, me.id]));
     }
     return null;
   }
@@ -620,12 +767,7 @@ extension Orders on Engine {
       Engine._refuse('bad-code', 'That code does not match. Ask the shopkeeper to read it again.');
     }
     final next = _move(o, OrderStatus.pickedUp, me);
-    _edit(
-      next.copyWith(
-        riderAt: () => db.shop.at,
-        eta: () => now.add(Duration(minutes: etaMinutes(o.distanceKm))),
-      ),
-    );
+    _edit(next.copyWith(riderAt: () => db.shop.at, eta: () => now.add(_ride(o.distanceKm))));
     _notify(
       o.customer.id,
       NoticeKind.order,
@@ -635,6 +777,9 @@ extension Orders on Engine {
     );
     return null;
   }
+
+  /// Time on the road for [km], with a minute to park. The packing is already done.
+  static Duration _ride(double km) => Duration(seconds: (km * 3.5 * 60).round() + 60);
 
   Object? _moveRider(AppUser me, Json args) {
     final at = args.obj('at', GeoPoint.fromJson);
@@ -655,9 +800,7 @@ extension Orders on Engine {
           riderAt: () => at,
           riderHeading: heading,
           // Roads run about a third longer than the straight line.
-          eta: () => to == null
-              ? o.eta
-              : now.add(Duration(seconds: (at.kmTo(to) * 1.35 * 3.5 * 60).round() + 60)),
+          eta: () => to == null ? o.eta : now.add(_ride(at.kmTo(to) * 1.35)),
         ),
       );
     }
@@ -694,6 +837,7 @@ extension Orders on Engine {
         me,
       ).copyWith(payMethod: due.isPositive ? paidBy : o.payMethod, payStatus: PayStatus.paid),
     );
+    _refreshChat(o);
     if (paidBy == PayMethod.cash) {
       _enter(me.id, LedgerKind.cash, due.minor, 'Cash for ${o.number}', orderId: o.id);
     }
@@ -727,7 +871,7 @@ extension Orders on Engine {
     _enter(
       customer.id,
       LedgerKind.points,
-      goods.minor ~/ 10000 * db.shop.pointsPer100,
+      pointsFor(goods, db.shop),
       'Earned on ${o.number}',
       orderId: o.id,
     );
@@ -737,6 +881,13 @@ extension Orders on Engine {
     final reward = db.shop.referralReward;
     if (customer.referredBy != null && delivered.length == 1 && reward.isPositive) {
       _enter(customer.id, LedgerKind.wallet, reward.minor, 'Welcome reward');
+      _notify(
+        customer.id,
+        NoticeKind.wallet,
+        '$reward welcome reward',
+        body: 'It is in your wallet, ready for your next order.',
+        route: Paths.customerWallet,
+      );
       final inviter = db.find(Col.users, customer.referredBy);
       if (inviter != null) {
         _enter(inviter.id, LedgerKind.wallet, reward.minor, '${customer.firstName} joined');
@@ -751,17 +902,28 @@ extension Orders on Engine {
   }
 
   Object? _failDelivery(AppUser me, Json args) {
-    final o = _myJob(me, args);
+    final byRider = me.role == Role.rider;
+    final o = byRider ? _myJob(me, args) : _order(args);
+    if (o.status.index < OrderStatus.pickedUp.index) {
+      Engine._refuse(
+        'wrong-step',
+        byRider
+            ? 'You have not collected ${o.number} yet. You can still pass on it.'
+            : '${o.number} is still in the shop. You can cancel it instead.',
+      );
+    }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
     final next = _move(o, OrderStatus.returned, me, note: reason);
-    _undo(next.copyWith(cancelReason: reason));
-    // The trip still happened, so the rider is still paid for it.
-    _enter(me.id, LedgerKind.earning, o.riderPay.minor, 'Trip for ${o.number}', orderId: o.id);
+    final back = _undo(next.copyWith(cancelReason: reason));
+    // The trip still happened, so the rider is still paid for it. The tip was for bringing
+    // the order, and went back to the customer with the rest.
+    final riderId = o.rider!.id;
+    _enter(riderId, LedgerKind.earning, o.riderPay.minor, 'Trip for ${o.number}', orderId: o.id);
     _notify(
       o.customer.id,
       NoticeKind.order,
       'We could not deliver ${o.number}',
-      body: reason,
+      body: _withRefund(reason, back),
       route: Paths.customerOrder(o.id),
     );
     _notifyRole(
@@ -770,7 +932,18 @@ extension Orders on Engine {
       '${o.number} is coming back',
       body: reason,
       route: Paths.shopOrder(o.id),
+      except: me.id,
     );
+    if (!byRider) {
+      _notify(
+        riderId,
+        NoticeKind.order,
+        'The shop closed ${o.number}',
+        body: 'Please bring it back. You are still paid for the trip.',
+        route: Paths.riderEarnings,
+      );
+      _log(me, 'Closed a delivery', '${o.number}. $reason');
+    }
     return null;
   }
 
@@ -836,6 +1009,8 @@ extension Orders on Engine {
         userName: me.name,
         stars: _stars(args, 'stars'),
         text: Engine._text(args, 'text', or: ''),
+        // Writing it again must not undo a moderator's decision.
+        hidden: old?.hidden ?? false,
         createdAt: now,
       ),
     );
@@ -869,7 +1044,7 @@ extension Orders on Engine {
   // ── Counter ───────────────────────────────────────────────────────────────
 
   Object? _counterSale(AppUser me, Json args) {
-    final items = _pricedItems(args.list('items', CartItem.fromJson), counter: true);
+    final items = _pricedItems(args.list('items', CartItem.fromJson), day: now, counter: true);
     final method = args.pick('method', PayMethod.values);
     if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose cash, UPI or card.');
     if (items.any((i) => i.product.needsRx) && !args.flag('rxChecked', or: false)) {
@@ -892,7 +1067,7 @@ extension Orders on Engine {
           name: name.isEmpty ? 'Walk-in customer' : name,
           phone: Engine._text(args, 'customerPhone', or: '', max: 20),
         ),
-        lines: [for (final i in items) _takeFromShelf(i, packed: true)],
+        lines: [for (final i in items) _takeFromShelf(i, day: now, packed: true)],
         bill: quote(shop: plain, items: items, now: now, slot: SlotKind.scheduled).bill,
         payMethod: method,
         payStatus: PayStatus.paid,
@@ -903,6 +1078,6 @@ extension Orders on Engine {
       ),
     );
     _finishSale(sale);
-    return sale.toJson();
+    return _asSeenBy(me, sale);
   }
 }

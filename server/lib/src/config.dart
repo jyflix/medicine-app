@@ -1,0 +1,88 @@
+/// Why the server does not start, in words for whoever runs it.
+final class StartProblem implements Exception {
+  const StartProblem(this.message);
+
+  /// Something is wrong with the saved data, and a person has to decide what to do about it.
+  const StartProblem.damaged(String what)
+    : message =
+          '$what Nothing was changed. '
+          'See "When the server refuses to start" in README.md for what to do.';
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// What the server is told by its surroundings. README.md explains each setting.
+final class Config {
+  const Config({
+    required this.data,
+    this.host = '0.0.0.0',
+    this.port = 8080,
+    this.adminPhone = '',
+    this.adminPassword = '',
+    this.shopName = 'My pharmacy',
+    this.webOrigin,
+    this.isBehindProxy = false,
+    this.isDemo = false,
+  });
+
+  factory Config.read(Map<String, String> environment, List<String> arguments) {
+    for (final argument in arguments) {
+      if (argument != '--demo') {
+        throw StartProblem('Unknown option $argument. The only one there is is --demo.');
+      }
+    }
+    String? read(String name) {
+      final value = environment[name]?.trim() ?? '';
+      return value.isEmpty ? null : value;
+    }
+
+    final port = int.tryParse(read('PORT') ?? '8080') ?? -1;
+    if (port < 0 || port > 65535) {
+      throw const StartProblem('PORT must be a number up to 65535, such as 8080.');
+    }
+    final webOrigin = read('PILLION_WEB_ORIGIN');
+    if (webOrigin != null && !RegExp(r'^https?://[^/*\s]+$').hasMatch(webOrigin)) {
+      throw const StartProblem(
+        'PILLION_WEB_ORIGIN must be the address of one website without a path, '
+        'such as https://app.example.com.',
+      );
+    }
+    final behindProxy = read('PILLION_BEHIND_PROXY')?.toLowerCase();
+    return Config(
+      data: read('DATA_DIR') ?? 'data',
+      host: read('HOST') ?? '0.0.0.0',
+      port: port,
+      adminPhone: read('PILLION_ADMIN_PHONE') ?? '',
+      // Spaces may be part of a password.
+      adminPassword: environment['PILLION_ADMIN_PASSWORD'] ?? '',
+      shopName: read('PILLION_SHOP_NAME') ?? 'My pharmacy',
+      webOrigin: webOrigin,
+      isBehindProxy: !const {null, '0', 'false', 'no'}.contains(behindProxy),
+      isDemo: arguments.contains('--demo'),
+    );
+  }
+
+  /// The folder that holds everything the shop knows.
+  final String data;
+  final String host;
+
+  /// 0 takes any port that is free.
+  final int port;
+
+  /// The first admin, for a server that has no data yet.
+  final String adminPhone;
+  final String adminPassword;
+  final String shopName;
+
+  /// The one website that may call this server from a browser.
+  final String? webOrigin;
+
+  /// Whether a proxy in front tells who is calling.
+  final bool isBehindProxy;
+
+  /// Runs the demo pharmacy, apart from the real data.
+  final bool isDemo;
+}

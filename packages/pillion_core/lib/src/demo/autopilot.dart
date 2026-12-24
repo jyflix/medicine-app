@@ -110,8 +110,6 @@ final class DemoAutopilot {
     _ratedOrNot.clear();
   }
 
-  // ── Small tools ───────────────────────────────────────────────────────────
-
   /// True once, a random time between [from] and [to] seconds after it was first asked.
   /// A wait that nobody asks about for a while is forgotten.
   bool _after(String what, num from, num to) {
@@ -149,8 +147,12 @@ final class DemoAutopilot {
   bool _byPerson(String userId, DateTime at) => !_extras.contains(userId) || !at.isBefore(_since);
 
   /// While the person shops, the neighbours' bags wait at the counter, so that there is
-  /// something left to do when they sign in as the shopkeeper next.
-  bool _isOnHold(Order o) => _role == Role.customer && !_byPerson(o.customer.id, o.createdAt);
+  /// something left to do when they sign in as the shopkeeper next. Bags left over from
+  /// another day are cleared.
+  bool _isOnHold(Order o) =>
+      _role == Role.customer &&
+      !_byPerson(o.customer.id, o.createdAt) &&
+      _engine.now.difference(o.createdAt).inHours < 6;
 
   /// Whether a scheduled order is still more than [minutes] away from its time slot.
   bool _isTooEarly(Order o, int minutes) =>
@@ -164,11 +166,9 @@ final class DemoAutopilot {
         id: min(qty, p.maxPerOrder),
   };
 
-  static List<Json> _basket(Map<String, int> packs) => [
-    for (final e in packs.entries) CartItem(productId: e.key, qty: e.value).toJson(),
+  static List<CartItem> _basket(Map<String, int> packs) => [
+    for (final e in packs.entries) CartItem(productId: e.key, qty: e.value),
   ];
-
-  // ── The shop ──────────────────────────────────────────────────────────────
 
   void _runShop(List<Order> open) {
     final shop = _someone(Role.shopkeeper, demoShopkeeperId);
@@ -180,13 +180,17 @@ final class DemoAutopilot {
         if (o.status == OrderStatus.placed && !_isOnHold(o)) _accept(shop, o);
       }
     }
-    for (final o in open) {
-      if (o.status != OrderStatus.accepted || _isOnHold(o) || _isTooEarly(o, 60)) continue;
-      // With the person riding, bags are only packed once they have taken the job.
-      if (_role == Role.rider && o.rider == null) continue;
-      _pack(shop, o);
-      break; // One bag at a time.
-    }
+    final bags = [
+      for (final o in open)
+        if (o.status == OrderStatus.accepted && !_isOnHold(o) && !_isTooEarly(o, 60))
+          // With the person riding, bags are only packed once they have taken the job.
+          if (_role != Role.rider || o.rider != null) o,
+    ];
+    // One bag at a time, the person's own before anything left over from another day.
+    final own = _role == Role.customer
+        ? bags.where((o) => _byPerson(o.customer.id, o.createdAt)).firstOrNull
+        : null;
+    if (own ?? bags.firstOrNull case final next?) _pack(shop, next);
     if (_role == Role.customer) {
       final waiting = _db.all(Col.prescriptions).where((p) => p.status == RxStatus.pending);
       final needed = {for (final o in open) o.prescriptionId};
@@ -225,7 +229,10 @@ final class DemoAutopilot {
       'note': sample == null
           ? 'Accepted. The demo pharmacist accepts every photo.'
           : 'Checked. Everything on it is clear.',
-      'suggested': _basket(_sellable(sample?.packs ?? const {}, onPrescription: true)),
+      'suggested': [
+        for (final i in _basket(_sellable(sample?.packs ?? const {}, onPrescription: true)))
+          i.toJson(),
+      ],
     });
   }
 
@@ -276,8 +283,6 @@ final class DemoAutopilot {
     }
     _do(shop, 'acceptOrder', {'id': next.id});
   }
-
-  // ── Riders ────────────────────────────────────────────────────────────────
 
   void _runRiders(List<Order> open) {
     final riders = [
@@ -366,7 +371,12 @@ final class DemoAutopilot {
     final t = _trips[trip] ??= _Trip(road(), from + _random.nextDouble() * (to - from));
     t.done = min(1, t.done + _passed / t.seconds);
     final spot = pointAlong(t.road, t.done);
-    _do(r.id, 'moveRider', {'at': spot.at.toJson(), 'heading': spot.heading});
+    // Real roads have kinks a few metres long. Looking a little way back and ahead turns the
+    // scooter smoothly instead of spinning it on the spot.
+    final near = 0.6 / t.seconds;
+    final back = pointAlong(t.road, t.done - near).at, ahead = pointAlong(t.road, t.done + near).at;
+    final heading = back.kmTo(ahead) < 0.003 ? spot.heading : back.bearingTo(ahead);
+    _do(r.id, 'moveRider', {'at': spot.at.toJson(), 'heading': heading});
     if (t.done < 1) return false;
     _trips.remove(trip);
     return true;
@@ -410,8 +420,6 @@ final class DemoAutopilot {
     }
     return [at, ...road.skip(next)];
   }
-
-  // ── Customers ─────────────────────────────────────────────────────────────
 
   void _runCustomers(List<Order> open, List<Order> unrated) {
     final waiting = open.where((o) => o.status == OrderStatus.placed).length;
@@ -489,40 +497,38 @@ final class DemoAutopilot {
     } else if (luck < 42) {
       final sample = _any(samplePrescriptions.entries.toList())!;
       packs = _sellable(sample.value.packs, onPrescription: true);
-      final added = packs.isEmpty
-          ? null
-          : _do(home.userId, 'addPrescription', {
-              'patientName': home.recipient,
-              'doctorName': sample.value.doctor,
-              'photos': [sample.key],
-            });
-      if (added == null) return null;
-      rxId = asJson(added).str('id');
+      if (packs.isNotEmpty) {
+        final added = _do(home.userId, 'addPrescription', {
+          'patientName': home.recipient,
+          'doctorName': sample.value.doctor,
+          'photos': [sample.key],
+        });
+        if (added == null) return null;
+        rxId = asJson(added).str('id');
+      }
     }
     if (packs.isEmpty) {
-      packs =
-          _any([
-            for (final b in demoBaskets)
-              if (_sellable(b) case final all when all.length == b.length) all,
-          ]) ??
-          const {};
+      final baskets = [
+        for (final b in demoBaskets)
+          if (_sellable(b) case final all when all.length == b.length) all,
+      ];
+      if (baskets.isEmpty) return null;
+      packs = _any(baskets)!;
     }
-    final reply = _do(home.userId, 'placeOrder', {
-      ...OrderDraft(
-        items: const [],
-        addressId: home.id,
-        slot: DeliverySlot(
-          kind: SlotKind.express,
-          start: now,
-          end: now.add(const Duration(minutes: 40)),
-        ),
-        payMethod: _any(_doorPay)!,
-        prescriptionId: rxId,
-        note: _random.nextInt(4) == 0 ? _any(demoOrderNotes)! : '',
-        tip: Money.of(_random.nextInt(5) == 0 ? 20 : 0),
-      ).toJson(),
-      'items': _basket(packs),
-    });
+    final draft = OrderDraft(
+      items: _basket(packs),
+      addressId: home.id,
+      slot: DeliverySlot(
+        kind: SlotKind.express,
+        start: now,
+        end: now.add(const Duration(minutes: 40)),
+      ),
+      payMethod: _any(_doorPay)!,
+      prescriptionId: rxId,
+      note: _random.nextInt(4) == 0 ? _any(demoOrderNotes)! : '',
+      tip: Money.of(_random.nextInt(5) == 0 ? 20 : 0),
+    );
+    final reply = _do(home.userId, 'placeOrder', draft.toJson());
     return reply == null ? null : Order.fromJson(asJson(reply));
   }
 
@@ -538,12 +544,10 @@ final class DemoAutopilot {
     final packs = _sellable(_any(demoBaskets)!);
     if (packs.isEmpty) return;
     _do(_someone(Role.shopkeeper, demoShopkeeperId), 'counterSale', {
-      'items': _basket(packs),
+      'items': [for (final i in _basket(packs)) i.toJson()],
       'method': _any(_doorPay)!.name,
     });
   }
-
-  // ── Accounts ──────────────────────────────────────────────────────────────
 
   /// Approves people who signed up on this phone. The applicants in the sample data are left
   /// for the person to look at as an admin.
@@ -569,8 +573,6 @@ final class DemoAutopilot {
     });
   }
 
-  // ── Conversations ─────────────────────────────────────────────────────────
-
   ChatThread? _chatOf(Order o) => _db
       .all(Col.threads)
       .where((t) => t.kind == ThreadKind.order && t.orderId == o.id)
@@ -594,9 +596,7 @@ final class DemoAutopilot {
     final answered = tickets
         .where((t) => t.status == TicketStatus.waiting && t.last?.senderId != t.customerId)
         .firstOrNull;
-    if (answered != null && _after('come back', 60, 150)) {
-      _reply(_db.find(Col.users, answered.customerId), answered);
-    }
+    if (answered != null && _after('come back', 60, 150)) _reply(answered);
     if (tickets.length >= 5 || !_firstThen('question', (45, 90), (120, 240))) return;
     final q = _any([
       for (final q in demoQuestions)
@@ -620,61 +620,63 @@ final class DemoAutopilot {
       if (!_byPerson(last.senderId, last.at)) continue;
       // The last word on a solved ticket needs no answer.
       if (t.status == TicketStatus.resolved && last.senderId != t.customerId) continue;
-      final who = _listenerIn(t, last);
-      if (who == null || !who.isActive || who.role == _role) continue;
       final (soon, late) = _role == Role.support ? (8, 20) : (4, 9);
-      if (_after('answer ${last.id}', soon, late)) _reply(who, t);
+      if (_after('answer ${last.id}', soon, late)) _reply(t);
     }
   }
 
-  AppUser? _listenerIn(ChatThread t, ChatMessage last) {
-    AppUser? user(String? id) => _db.find(Col.users, id);
-    if (t.kind == ThreadKind.support) {
-      if (last.senderId != t.customerId) return user(t.customerId);
-      final agent = user(t.agentId);
-      return agent?.isActive ?? false ? agent : user(_someone(Role.support, demoSupportId));
-    }
-    final o = _db.find(Col.orders, t.orderId);
-    if (o == null) return null;
-    final onTheRoad = o.status == OrderStatus.pickedUp || o.status == OrderStatus.arrived;
-    final shop = user(_someone(Role.shopkeeper, demoShopkeeperId));
-    return switch (last.senderRole) {
-      Role.customer => onTheRoad ? user(o.rider?.id) : shop,
-      Role.rider => onTheRoad ? user(o.customer.id) : shop,
-      _ => user(o.customer.id),
-    };
-  }
-
-  void _reply(AppUser? who, ChatThread t) {
+  /// Answers the last message in [t] as whoever it was meant for.
+  void _reply(ChatThread t) {
     final last = t.last;
-    if (who == null || last == null) return;
-    // Everything said since somebody else spoke, so two quick messages get one answer.
-    final asked = [
-      for (final m in t.messages.reversed.takeWhile((m) => m.senderRole == last.senderRole)) m.text,
-    ].reversed.join(' ').trim();
-    final o = _db.find(Col.orders, t.orderId);
-    final talk = _Talk(_db, _engine.now, t, o, asked);
-    final List<String> options;
-    if (o == null || t.kind == ThreadKind.support) {
-      options = who.id == t.customerId ? talk.asAsker() : talk.asSupport();
-    } else {
-      options = switch (who.role) {
-        Role.customer => talk.asCustomer(o),
-        Role.rider => talk.asRider(o, pathKm(_restOf(_roadOf(o), o.riderAt ?? _db.shop.at))),
-        _ => talk.asShop(o),
+    if (last == null) return;
+    final talk = _Talk(_db, _engine.now, t);
+    final o = talk.order;
+    AppUser? who;
+    var options = const <String>[];
+    if (t.kind == ThreadKind.support) {
+      final helping = last.senderId != t.customerId;
+      final agent = _db.find(Col.users, t.agentId);
+      who = helping
+          ? _db.find(Col.users, t.customerId)
+          : agent?.isActive ?? false
+          ? agent
+          : _db.find(Col.users, _someone(Role.support, demoSupportId));
+      options = helping ? talk.asAsker() : talk.asSupport();
+    } else if (o != null) {
+      final onTheRoad = o.status == OrderStatus.pickedUp || o.status == OrderStatus.arrived;
+      final forShop = talk.about.isForShop || talk.about == _About.other && talk.isQuestion;
+      final shop = _db.find(Col.users, _someone(Role.shopkeeper, demoShopkeeperId));
+      final rider = _db.find(Col.users, o.rider?.id);
+      final customer = _db.find(Col.users, o.customer.id);
+      (who, options) = switch (last.senderRole) {
+        Role.customer when onTheRoad && !forShop && rider != null => (
+          rider,
+          talk.asRider(o, pathKm(_restOf(_roadOf(o), o.riderAt ?? _db.shop.at))),
+        ),
+        Role.customer => (shop, talk.asShop(o)),
+        Role.rider when onTheRoad && !talk.about.isForShop && !talk.noAnswer => (
+          customer,
+          talk.asCustomerToRider(o),
+        ),
+        Role.rider => (shop, talk.asShopToRider(o)),
+        _ => (customer, talk.asCustomer(o)),
       };
     }
+    if (who == null || options.isEmpty) return;
+
     final said = {
       for (final m in t.messages)
         if (m.senderId == who.id) m.text,
     };
-    final fresh = [
-      for (final s in options)
-        if (!said.contains(s)) s,
-    ];
+    final text =
+        _any([
+          for (final s in options)
+            if (!said.contains(s)) s,
+        ]) ??
+        _any(options)!;
     _do(who.id, 'readThread', {'id': t.id});
-    _do(who.id, 'sendMessage', {'id': t.id, 'text': _any(fresh.isEmpty ? options : fresh)});
-    if (talk.about == _About.thanks && t.kind == ThreadKind.support && who.id != t.customerId) {
+    _do(who.id, 'sendMessage', {'id': t.id, 'text': text});
+    if (text.endsWith(_Talk.solved)) {
       _do(who.id, 'updateTicket', {'id': t.id, 'status': TicketStatus.resolved.name});
     }
   }
@@ -692,314 +694,564 @@ final class _Trip {
 /// What a message is about, as far as a few telling words can say.
 enum _About {
   emergency,
-  offers,
-  medicine,
   code,
+  demo,
+  medicine,
+  offers,
   cancel,
   trouble,
+  more,
+  invoice,
+  account,
   hours,
   money,
+  stock,
+  call,
+  prescription,
   where,
   door,
-  account,
   hello,
   thanks,
+  okay,
   photo,
-  other,
+  other;
+
+  /// The shop answers these even while a rider has the bag.
+  bool get isForShop => switch (this) {
+    emergency || medicine || offers || cancel || trouble || more => true,
+    invoice || account || hours || stock || call || prescription => true,
+    _ => false,
+  };
 }
 
 RegExp _words(String any) => RegExp('(?<![a-z])(?:$any)(?![a-z])', caseSensitive: false);
 
-/// Checked in this order. Anything that could be a medicine question counts as one, unless
-/// it is clearly about something else.
+/// Checked in this order. Medicine comes early and casts a wide net: sending the pharmacist
+/// a question about the lift is a small mistake, brushing off a real one is not.
 final _cues = <(_About, RegExp)>[
   (
     _About.emergency,
     _words(
-      r'emergency|ambulance|overdos\w*|unconscious|faint(?:ed|ing)|poison\w*|chest pain|'
-      r"(?:can't|cant|cannot|can not) breathe|bleeding",
+      r'emergency|ambulance|overdos\w*|unconscious|unresponsive|faint(?:ed|ing)|poison\w*|'
+      r'swallowed|chest pain|heart attack|seizures?|bleeding|suicid\w*|'
+      r"(?:can't|cant|cannot|can not|not|trouble|difficulty) breath\w*|"
+      r'(?:took|taken|ate|eaten|drank|gave|given) (?:\w+ ){0,3}too (?:many|much)(?! time)|'
+      r'(?:took|taken|ate|eaten|drank) (?:\w+ ){0,3}(?:all of (?:it|them)|'
+      r'(?:whole|entire) (?:strip|bottle|pack|box|course|thing))',
     ),
   ),
-  (_About.offers, _words('coupons?|promo|discounts?|offers?')),
+  (
+    _About.code,
+    _words(r'(?<!pin |coupon |promo |discount |gate |door |lift )codes?|otp|^\W*(?:\d\W*){4}$'),
+  ),
+  (
+    _About.demo,
+    _words('(?:chat)?bots?|robot|humans?|automated|ai|real person|are you (?:a )?real'),
+  ),
   (
     _About.medicine,
     _words(
-      r'dos(?:e|es|age)|how many (?:tablets?|times|pills?|spoons?|ml)|side effects?|allerg\w*|'
-      r'pregnan\w*|breast ?feeding|interact\w*|symptoms?|fever|pain|headache|rash|vomit\w*|'
-      r'dizz\w*|infection|blood pressure|sugar levels?|expir\w+|empty stomach|strength|'
-      r'substitut\w*|alternatives?|instead of|(?:before|after|with) (?:food|meals?|milk|alcohol)|'
-      r'safe (?:to take|for (?:my|a|the)|with|during)|i (?:took|take|missed)|'
-      r'(?:can|should|may|could|must|do|did) (?:i|he|she|we|they|my \w+) (?:\w+ )?'
-      r'(?:take|took|eat|swallow|mix|stop taking)',
+      r'dos(?:e|es|age|ages|ing)|side[ -]?effects?|allerg\w*|pregnan\w*|breast[ -]?feed\w*|'
+      r'interact\w*|symptoms?|fever\w*|pain(?! relief)|painful|\w*ache|rash\w*|itch\w*|'
+      r'swelling|swollen|vomit\w*|nausea|dizz\w*|drows\w*|sleepy|infect\w*|cough(?! syrup)|'
+      r'coughing|(?:a|for|has|have|with) cold|flu|diarrh\w*|loose motions?|constipat\w*|'
+      r'acidity|migraine|asthma\w*|diabet\w*|thyroid|cholesterol|wounds?|injur\w*|sick|unwell|'
+      r'surgery|(?:blood pressure|bp)(?! monitor| machine)|sugar(?! strips?| free)|doctor\w*|'
+      r'expir\w+|empty stomach|strength|substitut\w*|alternatives?|instead of|generic|alcohol|'
+      r'(?:before|after|with|without) (?:food|meals?|eating|milk)|'
+      r'safe (?:to|for|with|during)|is (?:it|this|that) safe|(?:good|used|taken) for|'
+      r'(?:be|to|i|we) (?:cut|crush)(?:ed)?|(?:once|twice|times|one|two|three|\d+) (?:a|per) day|'
+      r'every \w+ hours|how (?:many|much|often) (?:of )?(?:\w+ )?'
+      r'(?:tablets?|pills?|capsules?|spoons?|drops?|times|ml|puffs?|units?)|'
+      r'(?:i|he|she|we|they|to|my \w+|the (?:baby|child|kids?|patient)) (?:\w+ )?'
+      r'(?:takes?|took|taken|stop taking|eats?|ate|drinks?|swallow|mix|missed|skip(?:ped)?)'
+      // These are taken too, but not with water.
+      r'(?! (?:cash|cards?|upi|payments?|money|long|time|care|part|(?:it|them|this) (?:back|to|up)|'
+      r'(?:the|a|my|your|this|an) (?:lift|stairs|bag|order|parcel|money|calls?|rider|delivery|'
+      r'address|number|road|look|while|minute|few|hour)|so|too|more|less|about|your|\d+ min))|'
+      r'give (?:him|her|them|my \w+|(?:the|a) (?:baby|child|kids?))'
+      r'(?! (?:the code|the cash|cash|money|a tip|a call))|'
+      r'(?:can|could|should|shall|may) (?:i|we) give(?! (?:you|cash|money|a tip|the (?:code|cash|money)))',
     ),
   ),
-  (_About.code, _words('codes?|otp')),
-  (_About.cancel, _words(r"cancel\w*|changed my mind|(?:don't|dont|do not) (?:want|need)")),
+  (_About.offers, _words(r'coupons?|promo\w*|discounts?|offers?|vouchers?')),
+  // A bell that does not work is news for the rider, not a complaint.
+  (
+    _About.door,
+    _words(
+      'bell|intercom|lift|gate|wrong (?:address|flat|door|floor|building|house|pin|lane|street)',
+    ),
+  ),
+  (
+    _About.cancel,
+    _words(
+      r"cancel\w*|changed my mind|(?:don't|dont|do not) (?:want|need) (?:it|this|them|the order|"
+      r'my order)',
+    ),
+  ),
   (
     _About.trouble,
     _words(
-      r'wrong|missing|broken|damaged?|leak\w*|torn|crushed|incorrect|refund\w*|return\w*|'
-      r'replac\w*|exchange|complain\w*|problem|issue|mistake|never (?:came|arrived)|'
-      r"(?:didn't|didnt|did not) (?:get|receive|come)",
+      r'wrong|missing|broken|damaged?|leak\w*|torn|crushed|spoil\w*|incorrect|refund\w*|'
+      r'returns|return (?:it|this|the|these|them|my)|replac\w*|exchange|complain\w*|'
+      r'(?<!no )(?:problems?|issues?)|mistake|short|overcharged|charged (?:twice|extra|more)|'
+      r"(?:never|(?:did|have|has)(?:n't|nt| not)|not) (?:get|got|receive\w*|working)|"
+      r'(?:does not|doesn.?t|stopped) work\w*|'
+      r'faulty|defective|broke down|puncture|accident',
+    ),
+  ),
+  (
+    _About.more,
+    _words(
+      r'add (?:one|two|another|more|some|a|an|the|it|this|my|\d+)|(?:one|two|\d) more|extra|'
+      r'also (?:send|need|want|add)|forgot to (?:add|order)|include',
+    ),
+  ),
+  (_About.invoice, _words('bill|invoice|receipt|gst')),
+  (
+    _About.account,
+    _words(
+      r'password|log ?in|sign ?in|(?:my|delete) account|email|profile|'
+      r'(?:change|update|new|wrong) (?:\w+ )?(?:phone|number|mobile|name)',
     ),
   ),
   (
     _About.hours,
     _words(
-      r'opening|closing|hours|timings?|are you open|do you deliver|clos(?:e|ed)|open (?:now|at)',
+      r'opening|closing|hours|timings?|are you (?:still )?open|open (?:now|at|till|until|today)|'
+      r'clos(?:e|ed)|do you deliver',
     ),
   ),
   (
     _About.money,
     _words(
-      r'pay\w*|paid|cash|upi|cards?|change for|bill|invoice|receipt|gst|price|cost|total|'
-      r'charg\w*|fees?|wallet|points?|top.?up|money|balance|earn\w*',
+      r'pay\w*|paid|cash|upi|cards?|change (?:for|of)|price|cost|total|how much|charg\w*|fees?|'
+      r'wallet|points?|top.?up|money|balance|earn\w*|amount',
+    ),
+  ),
+  (
+    _About.stock,
+    _words(
+      r'(?:do|does) you (?:have|sell|stock|keep)(?! (?:my|the|our))|in stock|out of stock|'
+      r'availab\w*|(?:which|other|another) brands?',
+    ),
+  ),
+  (_About.call, _words('(?:call|ring|phone) (?:me|us|back)(?! when| once| before| if)|call back')),
+  (_About.prescription, _words('prescriptions?')),
+  (
+    _About.where,
+    _words(
+      r"where(?:'s|s| is| are) (?:my|the|it|he|she|you) ?(?:order|bag|parcel|package|delivery|"
+      r'rider|tablets?|medicines?|now)?(?! (?:door|building|entrance|house|flat|landmark))',
+    ),
+  ),
+  (
+    _About.door,
+    _words(
+      r'door|floor|stairs?|guard|security|address|landmark|lane|street|building|block|flat|'
+      r'house|entrance|parking|knock|dog|map|location|directions?|leave|call|ring|come down|'
+      r'come out|outside|downstairs|reached|(?:am|is|are) here|find|at home',
     ),
   ),
   (
     _About.where,
     _words(
       r'where|when|how (?:long|far|soon|much time)|eta|late|delay\w*|status|track\w*|coming|'
-      r'arriv\w*|waiting|still|yet|soon|minutes?|mins?|ready|packed|hurry|urgent\w*|quick\w*|'
-      r'traffic|on (?:the|my|your) way',
+      r'come|came|arriv\w*|waiting|wait|still|yet|soon|minutes?|mins?|ready|packed|hurry|urgent\w*|'
+      r'quick\w*|fast|traffic|collect|on (?:the|my|your) way|at the shop',
     ),
   ),
   (
-    _About.door,
-    _words(
-      r'gate|door|floor|lift|stairs?|bell|ring|guard|security|leave|address|landmark|lane|'
-      r'street|building|block|flat|house|parking|call|knock|dog|map|location|directions?|'
-      r'outside|downstairs|here|reached|find',
+    _About.hello,
+    _words('hi+|hello|hey|namaste|good (?:morning|afternoon|evening)|(?:anyone|are you) there'),
+  ),
+  (_About.thanks, _words('thanks?|thank you|thx|ty|dhanyavaad?|shukriya')),
+  (
+    _About.okay,
+    RegExp(
+      r'^(?:\W*(?:ok|okay|k|fine|cool|great|good|perfect|super|nice|alright|all good|done|sure|'
+      r"yes|yeah|yep|no|nope|got it|understood|that's all|that is all|no problem))*\W*$",
+      caseSensitive: false,
     ),
-  ),
-  (
-    _About.account,
-    _words('password|phone|number|email|name|account|log ?in|sign ?in|delete|profile'),
-  ),
-  (_About.hello, _words('hi|hello|hey|namaste|good (?:morning|afternoon|evening)')),
-  (
-    _About.thanks,
-    _words('thanks?|thank you|thx|great|perfect|okay|ok|fine|cool|got it|super|nice|alright|done'),
   ),
 ];
 
-/// Answers that somebody could honestly give to [asked]. They say what the records say, or
+final _question = RegExp(
+  r'\?|^(?:(?:hi|hello|hey|please|ok|okay|and|so|but|also)[ ,.]+)*'
+  r'(?:can|could|should|shall|may|is|are|does|do|did|will|would|what|which|how|why|when|where|'
+  r'who|any) ',
+  caseSensitive: false,
+);
+
+final _medicines = _words(
+  'tablets?|pills?|capsules?|medicines?|medications?|meds|syrup|drops|ointments?|creams?|gel|'
+  'inhalers?|injections?|insulin|antibiotics?|vitamins?|painkillers?|drugs?|sachets?|spray',
+);
+
+/// Answers that somebody could honestly give in [thread]. They say what the records say, or
 /// point to whoever can help. Nobody here gives medical advice: the pharmacist calls.
 final class _Talk {
-  _Talk(this.db, this.now, this.thread, this.order, this.asked);
+  _Talk(this.db, this.now, this.thread);
 
   final Db db;
   final DateTime now;
   final ChatThread thread;
-  final Order? order;
-  final String asked;
 
-  late final _About about = asked.isEmpty
-      ? _About.photo
-      : _cues.where((c) => c.$2.hasMatch(asked)).firstOrNull?.$1 ?? _About.other;
+  late final Order? order = db.find(Col.orders, thread.orderId);
 
-  bool get _isQuestion => asked.contains('?');
+  /// Everything said since somebody else spoke, so two quick messages get one answer.
+  late final String asked = [
+    for (final m in thread.messages.reversed.takeWhile((m) => m.senderRole == _askerRole)) m.text,
+  ].reversed.join(' ').replaceAll('’', "'").replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  late final _About about = _subject();
+
+  _About _subject() {
+    if (asked.isEmpty) return _About.photo;
+    final cue = _cues.where((c) => c.$2.hasMatch(asked)).firstOrNull?.$1;
+    return switch (cue) {
+      null ||
+      _About.where ||
+      _About.hello ||
+      _About.thanks ||
+      _About.okay when _readsCode => _About.code,
+      null => isQuestion && _namesMedicine ? _About.medicine : _About.other,
+      _ => cue,
+    };
+  }
+
+  /// With the rider at the door, four digits in a message are the code.
+  bool get _readsCode =>
+      order?.status == OrderStatus.arrived &&
+      RegExp(
+        r'(?<![\d₹-])\d{4}(?!\d| ?(?:rs|rupees|notes?))',
+        caseSensitive: false,
+      ).hasMatch(asked);
+
+  late final bool isQuestion = _question.hasMatch(asked);
+
+  Role? get _askerRole => thread.last?.senderRole;
+
+  bool get _namesMedicine =>
+      _medicines.hasMatch(asked) ||
+      db.all(Col.products).any((p) {
+        final salt = p.salt.split(RegExp(r'[ ,]')).first;
+        final isMedicine = p.form != DosageForm.device && p.form != DosageForm.care;
+        return isMedicine && salt.length > 3 && _says(RegExp.escape(salt));
+      });
+
   bool _says(String words) => _words(words).hasMatch(asked);
 
   static const _pharmacist = 'I will ask the pharmacist to call you.';
   static const _emergency = 'If this is an emergency, please call 112 now. $_pharmacist';
-  static const _photo = ['Thank you for the photo.'];
+  static const _demo = 'This is the demo, so the app answers for everyone except you.';
+  static const _invoice = 'You can share or print the invoice from the order page after delivery.';
+  static const _onTheShelf =
+      'Please search for it in the app. What you can order there is in stock.';
+  static const _tooLate =
+      'We cannot add to an order that is already placed. Please order that separately.';
+  static const _whenNeeded =
+      'Some medicines need a prescription. The app tells you which ones, and the pharmacist '
+      'checks it before we pack.';
+  static const _newPassword =
+      'An admin can set a new password for you. Please call the shop about that.';
+  static const _myNumber = 'Please call me about that. My number is on the order.';
 
-  /// The shopkeeper, to a customer or to the rider who collects the bag.
-  List<String> asShop(Order o) {
-    final toRider = thread.last?.senderRole == Role.rider;
+  /// Every answer that ends like this also closes the ticket.
+  static const solved = 'I will mark this as solved.';
+
+  /// The shopkeeper, to a customer.
+  List<String> asShop(Order o) => switch (about) {
+    _About.emergency => const [_emergency],
+    _About.medicine || _About.call => const [_pharmacist],
+    _About.demo => const [_demo],
+    _About.photo => const [
+      'Thank you for the photo. If it is a prescription, please add it under Prescriptions so '
+          'the pharmacist can check it.',
+    ],
+    _About.where => [_progress(o, ours: true)],
+    _About.prescription => [_prescription(o)],
+    _About.code => const ['Keep that code for the delivery partner, who asks for it at the door.'],
+    _About.money => [_bill(o)],
+    _About.invoice => const [_invoice],
+    _About.door when _wantsOtherAddress => [
+      o.customerCanCancel
+          ? 'The address on an order cannot change. Please cancel it and order again with the '
+                'right one.'
+          : 'Please call the delivery partner about that. The number is on your order page.',
+    ],
+    _About.door => const [
+      'Thank you. The delivery partner can read that here too.',
+      'Noted, thank you.',
+    ],
+    _About.cancel => [_cancelling(o)],
+    _About.trouble => const [
+      'I am sorry about that. Support can check it and refund you. Please write to them from Help.',
+    ],
+    _About.more => const [_tooLate],
+    _About.stock => const [_onTheShelf],
+    _About.offers => [_codes()],
+    _About.hours => [_hours()],
+    _About.account => [_forgot ? _newPassword : 'You can change that from your account page.'],
+    _About.hello => const [
+      'Hello. How can I help?',
+      'Hello, this is the pharmacy. What do you need?',
+    ],
+    _About.thanks => const ['You are welcome.', 'Happy to help.', 'Any time.'],
+    _About.okay => const ['Write here any time if you need something else.'],
+    _About.other when isQuestion => const [
+      'I am not sure about that. Support can look it up for you, please ask them from Help.',
+    ],
+    _About.other => const ['Noted, thank you.', 'Okay, thank you for telling me.'],
+  };
+
+  /// The shopkeeper, to the rider who comes for the bag or has it.
+  List<String> asShopToRider(Order o) {
+    final hasBag = o.status.index >= OrderStatus.pickedUp.index;
+    if (noAnswer) return const [_ringAgain];
+    if (about == _About.where && _says(r'late|delay\w*|traffic|minutes?|mins?|on my way')) {
+      return const ['No problem. Thank you for telling me.', 'That is fine. Please ride safely.'];
+    }
+    if (about == _About.code || about == _About.where || _says('here|outside|reached')) {
+      return [_collecting(o)];
+    }
     return switch (about) {
       _About.emergency => const [_emergency],
-      _About.medicine => const [_pharmacist],
-      _About.photo => _photo,
-      _About.where when toRider => [_collecting(o)],
-      _About.where => [_progress(o)],
-      _About.code when toRider => [_collecting(o)],
-      _About.code => const [
-        'Keep that code for the delivery partner, who asks for it at the door.',
-      ],
-      _About.money when toRider => [
+      _About.medicine || _About.call => const [_pharmacist],
+      _About.demo => const [_demo],
+      _About.photo => const ['Thank you for the photo.'],
+      _About.door => ['It goes to ${o.address?.oneLine}.'],
+      _About.money => [
         o.payStatus == PayStatus.due
             ? 'Please collect ${o.bill.payable} at the door.'
             : 'It is already paid. There is nothing to collect.',
       ],
-      _About.money => [_bill(o)],
-      _About.door when toRider => ['It goes to ${o.address?.oneLine}.'],
-      _About.door => const [
-        'Thank you. The delivery partner can read that here too.',
-        'Noted, thank you.',
+      _About.cancel || _About.trouble when hasBag => const [
+        'If you cannot hand it over, please bring the bag back to the shop.',
       ],
-      _About.cancel || _About.trouble when toRider => const [
-        'If you cannot take it, pass on the job and it goes back on offer.',
-      ],
-      _About.cancel => [_cancelling(o)],
-      _About.trouble => const [
-        'I am sorry about that. Support can check it and refund you. Please write to them from Help.',
-      ],
-      _About.offers => [_codes()],
-      _About.hours => [_hours()],
-      _About.account => const ['You can change that from your account page.'],
-      _About.hello => const [
-        'Hello. How can I help?',
-        'Hello, this is the pharmacy. What do you need?',
-      ],
-      _About.thanks => const ['You are welcome.', 'Happy to help.', 'Any time.'],
-      _About.other when _isQuestion && !toRider => const [
-        'I am not sure about that. Support can look it up for you, please ask them from Help.',
-      ],
-      _About.other => const ['Noted, thank you.', 'Okay, thank you for telling me.'],
+      _About.cancel ||
+      _About.trouble => const ['If you cannot take it, pass on the job and it goes back on offer.'],
+      _About.hello => const ['Hello. How can I help?'],
+      _About.thanks || _About.okay => const ['Thank you. Please ride safely.', 'Any time.'],
+      _ when isQuestion => const ['I will tell you at the counter.'],
+      _ => const ['Noted, thank you.', 'Okay, thank you for telling me.'],
     };
   }
 
-  /// The rider, on the way with the bag or at the door.
+  /// The rider, on the way with the bag or at the door. The shop answers the rest.
   List<String> asRider(Order o, double kmLeft) {
     final atDoor = o.status == OrderStatus.arrived;
     return switch (about) {
-      _About.emergency => const [_emergency],
-      _About.medicine => const [_pharmacist],
-      _About.photo => _photo,
       _About.where when atDoor => const ['I am at your door now.'],
       _About.where when kmLeft < 0.3 => const ['I am almost there. You can come to the door.'],
       _About.where => ['I am about ${kmLeft.toStringAsFixed(1)} km away and on my way to you.'],
       _About.money => [_bill(o)],
-      _About.code when atDoor => const [
-        'I need the 4-digit code from your order page, please.',
+      _About.code when !atDoor => const ['Please keep the code until I am at your door.'],
+      _About.code when RegExp(r'\d{4}').hasMatch(asked) => const [
         'That does not match. Please read the 4 digits on your order page again.',
       ],
-      _About.code => const ['Please keep the code until I am at your door.'],
-      _About.door => const [
-        'Got it, thank you.',
-        'Thank you, that helps.',
-        'Okay, I will look for it.',
+      _About.code => const ['I need the 4 digits on your order page, please.'],
+      _About.door when _wantsOtherAddress => const [
+        'Please call me about that. My number is on your order page.',
       ],
-      _About.cancel ||
-      _About.trouble => const ['The shop can help with that. They read this chat too.'],
+      _About.door when _says('leave|guard|security') => [
+        atDoor
+            ? 'I can do that. Please send me the 4 digits on your order page.'
+            : 'I can do that. Please send me the code here once I arrive.',
+      ],
+      _About.door when atDoor => const ['Thank you. I am waiting outside.'],
+      _About.door => const ['Got it, thank you.', 'Thank you, that helps.', 'Okay, noted.'],
+      _About.demo => const [_demo],
+      _About.photo => const ['Thank you for the photo.'],
       _About.hello => const ['Hello. I have your bag with me.'],
       _About.thanks => const ['You are welcome.', 'No problem.', 'Happy to help.'],
-      _About.other when !_isQuestion => const ['Okay.', 'Alright, thank you.', 'Got it.'],
-      _ => const [
-        'I am on the road right now. The shop knows better, and they read this chat too.',
-      ],
+      _About.okay when atDoor => const ['I am at your door now.'],
+      _About.okay => const ['See you soon.'],
+      _ => const ['Okay.', 'Alright, thank you.', 'Got it.'],
     };
   }
 
-  /// The customer, to the shop or to the rider.
+  /// The customer, to the shop.
   List<String> asCustomer(Order o) {
-    final toRider = thread.last?.senderRole == Role.rider;
-    final a = o.address;
-    final place = [a?.line1 ?? '', a?.landmark ?? ''].where((s) => s.isNotEmpty).join('. ');
-    final code = 'My code is ${o.deliveryCode}.';
-    if (!toRider) {
-      if (_says(
-        r"out of stock|unavailable|(?:not|n't) (?:available|have)|only have|substitut\w*|other brand|another brand",
-      )) {
-        return const ['Please leave it out and send the rest.', 'That is fine, just leave it out.'];
-      }
-      if (_says('prescription|doctor')) return const ['I will ask my doctor for a clear copy.'];
-    } else if (o.status == OrderStatus.arrived && about != _About.money) {
-      return ['Coming to the door. $code', code];
-    } else if (_says('outside|downstairs|here|reached|arrived')) {
-      return const ['I am coming to the door.'];
+    if (_says(r"unavailable|(?:not|n't) (?:available|have)|only have")) {
+      return const ['Please leave it out and send the rest.', 'That is fine, just leave it out.'];
     }
+    if (_says('at home')) return const ['Yes, I am at home.'];
     return switch (about) {
-      _About.emergency ||
-      _About.medicine => const ['Please call me about that. My number is on the order.'],
-      _About.code => const ['I will tell you the code at the door.'],
-      _About.door || _About.account => ['$place.'],
-      _About.where => [
-        toRider ? 'No problem. Please ride safely.' : 'No problem, I am at home.',
-        'That is fine. Thank you for telling me.',
+      _About.stock => const ['Please leave it out and send the rest.'],
+      _About.prescription when !_says('approved|accepted|checked|fine|okay|ok') => const [
+        'I will ask my doctor for a clear copy.',
       ],
-      _About.money => [
-        o.payStatus == PayStatus.due
-            ? 'I will pay ${o.bill.payable} ${_by(o.payMethod)}.'
-            : 'It is already paid.',
+      _About.where when _says(r'late|delay\w*|sorry|longer|minutes?|mins?|hours?|traffic|wait') =>
+        const ['No problem, I can wait.', 'That is fine. Thank you for telling me.'],
+      _About.cancel when isQuestion => const ['No, please send it.'],
+      _About.invoice => const ['Yes, please put the bill in the bag.'],
+      _About.money => [_payment(o)],
+      _About.call => const ['Yes, please call me. My number is on the order.'],
+      _About.door when _says('call|ring') => const [
+        'Yes, please call me. My number is on the order.',
       ],
+      _About.door => ['${_place(o)}.'],
+      _About.demo => const [_demo],
+      _About.photo => const ['Thank you for the photo.'],
       _About.hello => const ['Hello.', 'Hello, yes?'],
-      _About.photo => _photo,
-      _ when _isQuestion => const ['Yes, that is fine with me.', 'Yes, please.'],
+      _About.thanks => const ['Thank you.'],
+      _About.emergency || _About.medicine when isQuestion => const [_myNumber],
+      _ when isQuestion && _says('how|what|which|who|why|when|or') => const [_myNumber],
+      _ when isQuestion => const ['Yes, that is fine with me.', 'Yes, please.'],
+      _ => const ['Okay, thank you.', 'Alright, thank you.', 'Thank you for telling me.'],
+    };
+  }
+
+  /// The customer, to the rider who has the bag.
+  List<String> asCustomerToRider(Order o) {
+    final code = 'My code is ${o.deliveryCode}.';
+    final atDoor = o.status == OrderStatus.arrived;
+    return switch (about) {
+      _About.money => [_payment(o)],
+      _About.thanks || _About.okay => const ['Thank you.', 'Thank you. Ride safely.'],
+      _About.demo => const [_demo],
+      _ when atDoor => ['Coming to the door. $code', code],
+      _About.code => const ['I will tell you the code at the door.'],
+      _About.call => const ['Yes, please call me. My number is on the order.'],
+      _About.door || _About.where when _says('come (?:down|out)|outside|downstairs|here|reached') =>
+        const ['I am coming to the door.'],
+      _About.door => ['${_place(o)}.'],
+      _About.where when _says(r'where|find') => ['${_place(o)}.'],
+      _About.where => const ['No problem. Please ride safely.', 'Thank you. I am at home.'],
+      _About.photo => const ['Thank you for the photo.'],
+      _About.hello => const ['Hello.', 'Hello, yes?'],
+      _ when isQuestion => const [_myNumber],
       _ => const ['Okay, thank you.', 'Alright, thank you.', 'Thank you for telling me.'],
     };
   }
 
   /// Support, to whoever opened the ticket.
   List<String> asSupport() {
-    final o = order ?? _latestOrder();
-    final user = db.find(Col.users, thread.customerId);
-    final isFirst = !thread.messages.any((m) => m.senderId != thread.customerId);
+    final named = _namedOrder();
+    final o = order ?? named ?? _latestOrder();
+    final asker = db.find(Col.users, thread.customerId);
+    final isCustomer = asker?.role == Role.customer;
+    final before = thread.messages.where((m) => m.senderId != thread.customerId);
     const which = ['Which order is it? The number starts with P.'];
+    const anythingElse = 'Is there anything else I can help with?';
+    if (!isCustomer && noAnswer) return const [_ringAgain];
     return switch (about) {
+      _About.other || _About.code when named != null => [_progress(named)],
       _About.emergency => const [_emergency],
-      _About.medicine => const [_pharmacist],
-      _About.photo => _photo,
+      _About.medicine || _About.call => const [_pharmacist],
+      _About.demo => const [_demo],
+      _About.photo => const ['Thank you for the photo.'],
       _About.offers => [_codes()],
       _About.hours => [_hours()],
-      _About.money when user?.role == Role.customer => [
-        if (order case final o? when o.status.isOpen) _bill(o) else ..._wallet(),
+      _About.invoice => const [_invoice],
+      _About.stock => const [_onTheShelf],
+      _About.more => const [_tooLate],
+      _About.account when _says('password') => [
+        _forgot ? _newPassword : 'You can change your password from your account page.',
       ],
-      _About.money when user?.role == Role.rider => [
+      _About.account => const [
+        'You can change your name, phone number and email from your account page.',
+      ],
+      _About.money when asker?.role == Role.rider => [
         'The shop owes you ${_balance(LedgerKind.earning)} right now, and you are holding '
             '${_balance(LedgerKind.cash)} in cash.',
       ],
+      _About.money when isCustomer && _says('use|part|half') => const [
+        'Your wallet can cover part of an order. You pay the rest at the door.',
+      ],
+      _About.money when isCustomer && _says('wallet|points?|top.?up|balance') => [
+        'Your wallet has ${_balance(LedgerKind.wallet)} right now, and you have '
+            '${balanceOf(db, thread.customerId, LedgerKind.points)} points.',
+      ],
+      _About.money when o != null && o.status.isOpen => [_bill(o)],
+      _About.money when isCustomer => const [
+        'You can pay at the door in cash, by UPI or by card, or from your wallet.',
+      ],
+      _About.code when isCustomer => const [
+        'That code is for the delivery partner. Please share it only when they are at your door.',
+      ],
+      _About.code => const [
+        'The shop reads out the pickup code at the counter, and the customer has the one for the '
+            'door.',
+      ],
       _About.where => o == null ? which : [_progress(o)],
+      // Only the pharmacist sees prescriptions.
+      _About.prescription when !_asksIfNeeded => const [
+        'You can see under Prescriptions whether the pharmacist has checked it.',
+      ],
+      _About.prescription => const [_whenNeeded],
       _About.cancel => o == null ? which : [_cancelling(o)],
-      _About.trouble when o != null && o.refunded.isPositive => [_bill(o)],
+      _About.trouble when order != null && order!.refunded.isPositive => [_bill(order!)],
+      _About.trouble when !isCustomer => const ['I am sorry about that. Thank you for telling us.'],
+      _About.trouble when asked.length < 40 && _says(r'refund\w*|return\w*|problems?|issues?') =>
+        const ['I am sorry to hear that. Could you tell me what happened?'],
       _About.trouble when asked.length < 40 => const [
-        'I am sorry about that. Which item was it, and what was wrong with it?',
-        'I am sorry to hear that. Could you tell me what happened?',
+        'I am sorry about that. Which item was it, and what was wrong?',
       ],
       _About.trouble => const [
         'I am sorry about that. Thank you for the details.',
         'Thank you for explaining, and I am sorry for the trouble.',
       ],
-      _About.code => const [
-        'That code is for the delivery partner. Please share it only when they are at your door.',
+      _About.door when isCustomer && _wantsOtherAddress => const [
+        'You can change your addresses from your account page. An order that is already placed '
+            'keeps the one it has.',
       ],
-      _About.door when user?.role == Role.customer => const [
-        'Thank you. You can also save it as a landmark with your address.',
+      _About.door when isCustomer => const [
+        'Thank you. If you save that as a landmark with your address, every rider sees it.',
       ],
       _About.door => const ['Thank you for telling us. That will help the next rider too.'],
-      _About.account => const [
-        'You can change your name, phone number, email and password from your account page.',
-      ],
-      _About.hello => ['Hello ${user?.firstName ?? thread.customerName}. What can I do for you?'],
-      _About.thanks => const [
-        'You are welcome. I will mark this as solved.',
-        'Happy to help. I will mark this as solved.',
-      ],
-      _ when isFirst => const [
+      _About.hello => ['Hello ${asker?.firstName ?? thread.customerName}. What can I do for you?'],
+      _About.thanks => const ['You are welcome. $solved', 'Happy to help. $solved'],
+      _About.okay when before.lastOrNull?.text == anythingElse => const ['Alright. $solved'],
+      _About.okay => const [anythingElse],
+      _ when before.isEmpty => const [
         'Thank you for writing. Could you tell me a little more?',
         'Hello, this is support. Could you tell me a little more about it?',
       ],
       _ => const [
         'Thank you. I have added that to your request.',
-        'I see. Is there anything else I should know?',
-        'Understood, thank you.',
+        'Understood, thank you. It is all in your request now.',
       ],
     };
   }
 
   /// Whoever opened the ticket, to support.
   List<String> asAsker() {
+    if (about == _About.demo) return const [_demo];
     final me = thread.customerId;
-    final question = demoQuestions.where((q) => q.subject == thread.subject).firstOrNull;
     final spoken = thread.messages.where((m) => m.senderId == me);
-    if (question != null && !spoken.any((m) => m.text == question.then)) return [question.then];
-    final since = spoken.lastOrNull?.at ?? thread.createdAt;
+    final said = spoken.lastOrNull?.at ?? thread.createdAt;
     final paidBack = db
         .all(Col.ledger)
         .any(
           (e) =>
-              e.userId == me && e.kind == LedgerKind.wallet && e.amount > 0 && e.at.isAfter(since),
+              e.userId == me && e.kind == LedgerKind.wallet && e.amount > 0 && e.at.isAfter(said),
         );
     if (paidBack) return const ['I can see it in my wallet. Thank you.'];
-    if (_says(r'which|what item')) {
-      if (order case final o?) return ['It was the ${o.lines.first.name}.'];
+    if (_says('how (?:can|may) (?:i|we)|what can (?:i|we)|what happened|(?:more|the) details?')) {
+      return const ['It is what I wrote above. Could you check it for me?'];
     }
+    if (_says('anything else')) return const ['No, that is all. Thank you.'];
     if (_says('photos?|pictures?')) return const ['I do not have a photo, sorry.'];
+    if (_says('which|what item') && order != null) {
+      return [
+        _says('order') ? 'It is ${order!.number}.' : 'It was the ${order!.lines.first.name}.',
+      ];
+    }
+    if (_says("let me|one moment|a (?:minute|moment)|please wait|(?:will|i'll) (?:ask|check)") &&
+        !_says('send|tell')) {
+      return const ['Okay, I will wait.', 'Thank you, I will wait.'];
+    }
+    final script = demoQuestions.where((q) => q.subject == thread.subject).firstOrNull?.then;
+    if (script != null && !spoken.any((m) => m.text == script)) return [script];
+    if (isQuestion && _says('refund')) return const ['Yes, a refund would be fine. Thank you.'];
+    if (isQuestion && _says('working|solved|fixed|now')) {
+      return const ['Yes, it is fine now. Thank you.'];
+    }
     if (_says('sorry')) return const ['No problem. Thank you for looking into it.'];
-    return _isQuestion
-        ? const ['Yes, that is right.', 'Yes, please.']
+    return isQuestion
+        ? const ['Yes, that is right.', 'Yes. Thank you for checking.']
         : const [
             'That helps, thank you.',
             'Okay, thank you.',
@@ -1007,8 +1259,24 @@ final class _Talk {
           ];
   }
 
-  // ── Facts ─────────────────────────────────────────────────────────────────
+  bool get _forgot => _says('forgot|forgotten|lost|reset');
 
+  bool get _wantsOtherAddress => _says(
+    r'(?:wrong|other|another|different|new|change (?:the|my|this)) (?:delivery )?'
+    r'(?:address|flat|house|building|location)',
+  );
+
+  static const _ringAgain =
+      'Please ring once more and wait a few minutes. If nobody answers, bring the bag back to '
+      'the shop.';
+
+  /// A rider stands at a door that stays shut.
+  bool get noAnswer => _says(
+    "(?:not|n't) (?:picking|answering|opening|responding|at home)|no answer|nobody|no one|"
+    'switched off',
+  );
+
+  /// The newest order of whoever opened the ticket, which is usually the one they mean.
   Order? _latestOrder() {
     Order? latest;
     for (final o in db.all(Col.orders)) {
@@ -1018,12 +1286,42 @@ final class _Talk {
     return latest;
   }
 
-  String _progress(Order o) {
+  /// An order of theirs whose number they typed, with or without the P.
+  Order? _namedOrder() {
+    final numbers = {for (final m in RegExp(r'\d{4,}').allMatches(asked)) 'P-${m[0]}'};
+    if (numbers.isEmpty) return null;
+    final asker = thread.customerId;
+    return db
+        .all(Col.orders)
+        .where((o) => numbers.contains(o.number))
+        .where((o) => o.customer.id == asker || o.rider?.id == asker)
+        .firstOrNull;
+  }
+
+  bool get _asksIfNeeded => _says('without|need|needed|required|must|compulsory');
+
+  /// The rider reads the order chat too, so this names no patient and no medicine.
+  String _prescription(Order o) {
+    if (_asksIfNeeded) return _whenNeeded;
+    final own = db.all(Col.prescriptions).where((p) => p.userId == o.customer.id).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final rx = db.find(Col.prescriptions, o.prescriptionId) ?? own.lastOrNull;
+    return switch (rx?.status) {
+      null => 'You can add one under Prescriptions. The pharmacist checks it there.',
+      RxStatus.pending =>
+        'The pharmacist is checking it. You get a notification when that is done.',
+      RxStatus.approved => 'Your prescription is approved.',
+      RxStatus.rejected => 'We could not accept it. The reason is under Prescriptions.',
+    };
+  }
+
+  String _progress(Order o, {bool ours = false}) {
     final rx = db.find(Col.prescriptions, o.prescriptionId);
     final rider = o.rider?.name.split(' ').first ?? 'The delivery partner';
     return switch (o.status) {
       OrderStatus.placed when rx?.status == RxStatus.pending =>
         'The prescription for ${o.number} is being checked. Packing starts right after that.',
+      OrderStatus.placed when ours => 'We have ${o.number} and will start packing it soon.',
       OrderStatus.placed => 'The shop has ${o.number}. Packing has not started yet.',
       OrderStatus.accepted when o.isScheduled && now.isBefore(o.slot!.start) =>
         '${o.number} is planned for ${_day(o.slot!.start)}, '
@@ -1043,9 +1341,14 @@ final class _Talk {
   }
 
   /// What a rider who comes to collect [o] needs to know.
-  String _collecting(Order o) => o.status == OrderStatus.packed
-      ? 'It is ready at the counter. The pickup code is ${o.pickupCode}.'
-      : 'Not yet. ${o.packedCount} of ${o.lines.length} items are in the bag.';
+  String _collecting(Order o) => switch (o.status) {
+    OrderStatus.packed => 'It is ready at the counter. The pickup code is ${o.pickupCode}.',
+    OrderStatus.placed || OrderStatus.accepted when o.allPacked =>
+      'Nearly. Everything is in the bag and I am closing it now.',
+    OrderStatus.placed ||
+    OrderStatus.accepted => 'Not yet. ${o.packedCount} of ${o.lines.length} items are in the bag.',
+    _ => 'You already have the bag. It goes to ${o.address?.oneLine}.',
+  };
 
   String _bill(Order o) => switch (o.payStatus) {
     PayStatus.due when o.status.isOpen =>
@@ -1057,12 +1360,19 @@ final class _Talk {
     _ => 'Nothing was charged for ${o.number}.',
   };
 
+  static String _payment(Order o) => o.payStatus == PayStatus.due
+      ? 'I will pay ${o.bill.payable} ${_by(o.payMethod)}.'
+      : 'It is already paid.';
+
   static String _by(PayMethod method) => switch (method) {
     PayMethod.cash => 'in cash',
     PayMethod.upi => 'by UPI',
     PayMethod.card => 'by card',
     PayMethod.wallet => 'from the wallet',
   };
+
+  static String _place(Order o) =>
+      [?o.address?.line1, ?o.address?.landmark].where((s) => s.isNotEmpty).join('. ');
 
   String _cancelling(Order o) => o.customerCanCancel
       ? 'You can still cancel ${o.number} yourself from the order page.'
@@ -1072,31 +1382,26 @@ final class _Talk {
 
   Money _balance(LedgerKind kind) => Money(balanceOf(db, thread.customerId, kind));
 
-  List<String> _wallet() => [
-    'Your wallet has ${_balance(LedgerKind.wallet)} right now, and you have '
-        '${balanceOf(db, thread.customerId, LedgerKind.points)} points.',
-    'Your wallet can cover part of an order. You pay the rest at the door.',
-  ];
-
   String _codes() {
     final live = [
       for (final c in db.all(Col.coupons))
         if (c.liveOn(now) && !c.firstOrderOnly) '${c.code} for ${c.headline.toLowerCase()}',
     ];
-    return live.isEmpty
-        ? 'There is no code running right now.'
-        : 'You can use ${live.take(3).join(' or ')}.';
+    return switch (live) {
+      [] => 'There is no code running right now.',
+      [final only] => 'You can use $only.',
+      _ => 'You can use ${live.take(2).join(' or ')}. All codes are under Offers.',
+    };
   }
 
   String _hours() {
     final shop = db.shop;
     final area = 'deliver up to ${shop.radiusKm.toStringAsFixed(0)} km from the shop.';
     if (!shop.open) return 'The shop is closed right now. When it is open, we $area';
-    final allDay = shop.opensAt == 0 && shop.closesAt == 1440;
+    if (shop.opensAt == 0 && shop.closesAt == 1440) return 'We are open day and night, and $area';
     DateTime at(int minutes) => DateTime(now.year, now.month, now.day, minutes ~/ 60, minutes % 60);
-    return allDay
-        ? 'We are open day and night, and $area'
-        : 'We are open from ${_clock(at(shop.opensAt))} to ${_clock(at(shop.closesAt))}, and $area';
+    return 'We are open from ${_clock(at(shop.opensAt))} to ${_clock(at(shop.closesAt))}, '
+        'and $area';
   }
 
   static String _clock(DateTime t) =>

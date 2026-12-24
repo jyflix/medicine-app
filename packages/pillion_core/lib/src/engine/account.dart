@@ -288,7 +288,7 @@ extension Accounts on Engine {
     drop(Col.refills, (r) => r.userId == me.id);
     drop(Col.notices, (n) => n.userId == me.id);
     drop(Col.threads, (t) => t.customerId == me.id);
-    _forget(me, gone);
+    _Eraser(this, me, gone).run();
     if (me.role == Role.customer) {
       // Closes the books, so the shop does not go on owing money to nobody.
       for (final kind in const [LedgerKind.wallet, LedgerKind.points]) {
@@ -296,184 +296,12 @@ extension Accounts on Engine {
       }
     }
     _log(
-      me.role == Role.customer ? me.copyWith(name: _formerCustomer) : me,
+      me.role == Role.customer ? me.copyWith(name: formerCustomer) : me,
       'Deleted their account',
     );
     _remove(Col.users, me.id);
     vault.remove(me.id);
     return null;
-  }
-
-  static const _formerCustomer = 'Former customer';
-
-  /// Takes someone out of the records that outlive their account. [gone] holds the ids of
-  /// everything already removed.
-  ///
-  /// A customer disappears from all of them. A team member's name stays in three places
-  /// where the pharmacy must be able to say who did what: the audit trail, cash handovers
-  /// and the prescriptions they checked.
-  void _forget(AppUser me, Set<String> gone) {
-    final isCustomer = me.role == Role.customer;
-    final alias = isCustomer ? _formerCustomer : 'Former team member';
-    final audit = db.all(Col.audit).toList();
-    final names = {me.name, for (final a in audit.where((a) => a.actorId == me.id)) a.actorName};
-    final firstNames = {for (final n in names) n.trim().split(RegExp(r'\s+')).first};
-    // An owner may have signed up with the shop's own number, which has to stay.
-    final shop = db.find(Col.settings, 'shop');
-    final isShops = [
-      shop?.phone ?? '',
-      shop?.whatsapp ?? '',
-    ].map(phoneKey).contains(phoneKey(me.phone));
-    final number = isShops ? '' : phoneKey(me.phone);
-
-    // Contact details only mean this person, so they go wherever somebody typed them. Names
-    // go only from text known to be about them: a customer called "Paracetamol" must not be
-    // able to spoil other people's records by leaving.
-    final contact = _anyOf([if (me.email != shop?.email) ?me.email], number: number);
-    final fullName = _anyOf(names), firstName = _anyOf(firstNames, alone: true);
-    String hideContact(String text) => text.replaceAll(contact, alias);
-    String hide(String text) =>
-        hideContact(text).replaceAll(fullName, alias).replaceAll(firstName, alias);
-
-    // Order numbers of their bills, and ids of other people's records that are about them.
-    final bills = <String>{}, shared = <String>{};
-    for (final o in db.all(Col.orders).toList()) {
-      final atCounter = o.isCounter && number.isNotEmpty && phoneKey(o.customer.phone) == number;
-      if (o.customer.id == me.id || atCounter) {
-        gone.add(o.id);
-        bills.add(o.number);
-        _put(Col.orders, _billOnly(o));
-      } else if (o.rider?.id == me.id) {
-        shared.add(o.id);
-        _put(
-          Col.orders,
-          o.copyWith(
-            rider: () => Contact(id: me.id, name: alias, phone: ''),
-            events: [for (final e in o.events) e.copyWith(note: hide(e.note))],
-            customerNote: hide(o.customerNote),
-            shopNote: hide(o.shopNote),
-            cancelReason: hide(o.cancelReason),
-            rating: () => o.rating?.copyWith(comment: hide(o.rating!.comment)),
-          ),
-        );
-      } else if (o.declinedBy.contains(me.id)) {
-        shared.add(o.id);
-      }
-    }
-
-    for (final r in db.all(Col.reviews).where((r) => r.userId == me.id).toList()) {
-      _put(Col.reviews, r.copyWith(userName: alias, text: hide(r.text)));
-    }
-
-    for (final t in db.all(Col.threads).toList()) {
-      final isAgent = t.agentId == me.id;
-      final tookPart =
-          isAgent ||
-          t.members.contains(me.id) ||
-          t.readAt.containsKey(me.id) ||
-          t.messages.any((m) => m.senderId == me.id);
-      final isAbout = tookPart || gone.contains(t.orderId) || shared.contains(t.orderId);
-      if (isAbout) shared.add(t.id);
-      final change = isAbout ? hide : hideContact;
-      if (!tookPart &&
-          [t.subject, for (final m in t.messages) m.text].every((s) => change(s) == s)) {
-        continue;
-      }
-      _put(
-        Col.threads,
-        t.copyWith(
-          members: [...t.members.where((id) => id != me.id)],
-          agentId: isAgent ? () => null : null,
-          agentName: isAgent ? () => null : null,
-          subject: change(t.subject),
-          messages: [
-            for (final m in t.messages)
-              m.copyWith(senderName: m.senderId == me.id ? alias : null, text: change(m.text)),
-          ],
-          readAt: {...t.readAt}..remove(me.id),
-        ),
-      );
-    }
-
-    // What the person who invited them was told.
-    final invited = RegExp(
-      '^(?:${firstNames.map(RegExp.escape).join('|')})(?= joined\$)|'
-      '(?<= for inviting )(?:${firstNames.map(RegExp.escape).join('|')})\$',
-      unicode: true,
-    );
-    for (final n in db.all(Col.notices).toList()) {
-      final target = n.route.split('/').last;
-      if (gone.contains(target)) {
-        _remove(Col.notices, n.id);
-        continue;
-      }
-      final change = shared.contains(target) ? hide : hideContact;
-      final title = n.userId == me.referredBy ? n.title.replaceAll(invited, alias) : n.title;
-      final next = n.copyWith(title: change(title), body: change(n.body));
-      if (next.title != n.title || next.body != n.body) _put(Col.notices, next);
-    }
-    for (final e in db.all(Col.ledger).toList()) {
-      final title = isCustomer && e.userId == me.id
-          ? hide(e.title)
-          : hideContact(e.userId == me.referredBy ? e.title.replaceAll(invited, alias) : e.title);
-      if (title != e.title) _put(Col.ledger, e.copyWith(title: title));
-    }
-
-    if (!isCustomer) return;
-    const onAccounts = {
-      'Credited a wallet',
-      'Blocked an account',
-      'Unblocked an account',
-      'Reset a password',
-    };
-    final named = RegExp(
-      '(?:^| to )(?:${names.map(RegExp.escape).join('|')})(?:[.,]|\$)',
-      unicode: true,
-    );
-    for (final a in audit) {
-      if (a.actorId == me.id) {
-        _remove(Col.audit, a.id);
-        continue;
-      }
-      final isAbout =
-          onAccounts.contains(a.action) && named.hasMatch(a.details) ||
-          bills.any(a.details.contains);
-      final details = isAbout ? hide(a.details) : hideContact(a.details);
-      if (details != a.details) _put(Col.audit, a.copyWith(details: details));
-    }
-  }
-
-  /// Bills must be kept, so a past order stays with everything personal taken out.
-  static Order _billOnly(Order o) => o.copyWith(
-    customer: Contact(id: o.customer.id, name: _formerCustomer, phone: ''),
-    address: () => null,
-    riderAt: () => null,
-    path: const [],
-    prescriptionId: () => null,
-    events: [for (final e in o.events) e.copyWith(note: '')],
-    customerNote: '',
-    shopNote: '',
-    cancelReason: '',
-    rating: () => o.rating?.copyWith(comment: ''),
-  );
-
-  /// Finds any of [words] as a whole word, and [number] however it is spaced. [alone] is for
-  /// first names: it minds capitals and skips "Ravi Sharma" when looking for "Ravi".
-  static RegExp _anyOf(Iterable<String> words, {String number = '', bool alone = false}) {
-    const letter = r'[\p{L}\p{M}\p{N}]';
-    final longestFirst = words.map(RegExp.escape).toList()
-      ..sort((a, b) => b.length.compareTo(a.length));
-    return RegExp(
-      [
-        if (longestFirst.isNotEmpty)
-          '(?<!$letter)(?:${longestFirst.join('|')})(?!$letter)${alone ? r'(?! \p{Lu})' : ''}',
-        if (number.isNotEmpty) '[+(\\d]*${number.split('').join(r'[\s().-]*')}',
-        // Matches nothing, for when there is nothing to look for.
-        '(?!)',
-      ].join('|'),
-      unicode: true,
-      caseSensitive: alone,
-    );
   }
 
   Object? _readNotices(AppUser me, Json args) {
@@ -595,5 +423,219 @@ extension Accounts on Engine {
       ),
     );
     return null;
+  }
+}
+
+/// Takes someone out of the records that outlive their account.
+///
+/// A customer disappears from all of them. A team member's name stays in three places where
+/// the pharmacy must be able to say who did what: the audit trail, cash handovers and the
+/// prescriptions they checked.
+final class _Eraser {
+  _Eraser(this._engine, this._me, this._gone);
+
+  final Engine _engine;
+  final AppUser _me;
+
+  /// Ids of the records that were removed with the account.
+  final Set<String> _gone;
+
+  /// Ids of other people's records that are about this person, and numbers of their bills.
+  final _shared = <String>{}, _bills = <String>{};
+
+  Db get _db => _engine.db;
+  late final bool _isCustomer = _me.role == Role.customer;
+  late final String _alias = _isCustomer ? formerCustomer : 'Former team member';
+
+  /// Every name they have used here. The audit trail remembers the earlier ones.
+  late final Set<String> _names = {
+    _me.name,
+    for (final a in _db.all(Col.audit))
+      if (a.actorId == _me.id) a.actorName,
+  };
+  late final Set<String> _firstNames = {
+    for (final n in _names) n.trim().split(RegExp(r'\s+')).first,
+  };
+
+  /// Their number as [phoneKey] writes it. Empty for an owner who signed up with the shop's
+  /// own number, which has to stay.
+  late final String _number = () {
+    final shop = _db.find(Col.settings, 'shop');
+    final key = phoneKey(_me.phone);
+    return {shop?.phone, shop?.whatsapp}.nonNulls.map(phoneKey).contains(key) ? '' : key;
+  }();
+
+  late final RegExp _contact = () {
+    final isShops = _me.email == _db.find(Col.settings, 'shop')?.email;
+    return _anyOf([if (!isShops) ?_me.email], number: _number);
+  }();
+  late final RegExp _fullName = _anyOf(_names);
+  late final RegExp _firstName = _anyOf(_firstNames, alone: true);
+
+  /// What the person who invited them was told.
+  late final RegExp _invited = () {
+    final first = '(?:${_firstNames.map(RegExp.escape).join('|')})';
+    return RegExp('^$first(?= joined\$)|(?<= for inviting )$first\$', unicode: true);
+  }();
+
+  void run() {
+    _orders();
+    _reviews();
+    _chats();
+    _notices();
+    _ledger();
+    if (_isCustomer) _audit();
+  }
+
+  /// Contact details only mean this person, so they go wherever somebody typed them.
+  String _hideContact(String text) => text.replaceAll(_contact, _alias);
+
+  /// Names go only from text known to be about them: a customer called "Paracetamol" must
+  /// not be able to spoil other people's records by leaving.
+  String _hide(String text) =>
+      _hideContact(text).replaceAll(_fullName, _alias).replaceAll(_firstName, _alias);
+
+  void _orders() {
+    for (final o in _db.all(Col.orders).toList()) {
+      final atCounter = o.isCounter && _number.isNotEmpty && phoneKey(o.customer.phone) == _number;
+      if (o.customer.id == _me.id || atCounter) {
+        _gone.add(o.id);
+        _bills.add(o.number);
+        _engine._put(Col.orders, _billOnly(o));
+      } else if (o.rider?.id == _me.id) {
+        _shared.add(o.id);
+        _engine._put(
+          Col.orders,
+          o.copyWith(
+            rider: () => Contact(id: _me.id, name: _alias, phone: ''),
+            events: [for (final e in o.events) e.copyWith(note: _hide(e.note))],
+            customerNote: _hide(o.customerNote),
+            shopNote: _hide(o.shopNote),
+            cancelReason: _hide(o.cancelReason),
+            rating: () => o.rating?.copyWith(comment: _hide(o.rating!.comment)),
+          ),
+        );
+      } else if (o.declinedBy.contains(_me.id)) {
+        _shared.add(o.id);
+      }
+    }
+  }
+
+  /// Bills must be kept, so a past order stays with everything personal taken out.
+  static Order _billOnly(Order o) => o.copyWith(
+    customer: Contact(id: o.customer.id, name: formerCustomer, phone: ''),
+    address: () => null,
+    riderAt: () => null,
+    path: const [],
+    prescriptionId: () => null,
+    events: [for (final e in o.events) e.copyWith(note: '')],
+    customerNote: '',
+    shopNote: '',
+    cancelReason: '',
+    rating: () => o.rating?.copyWith(comment: ''),
+  );
+
+  void _reviews() {
+    for (final r in _db.all(Col.reviews).where((r) => r.userId == _me.id).toList()) {
+      _engine._put(Col.reviews, r.copyWith(userName: _alias, text: _hide(r.text)));
+    }
+  }
+
+  void _chats() {
+    for (final t in _db.all(Col.threads).toList()) {
+      final isAgent = t.agentId == _me.id;
+      final tookPart =
+          isAgent ||
+          t.members.contains(_me.id) ||
+          t.readAt.containsKey(_me.id) ||
+          t.messages.any((m) => m.senderId == _me.id);
+      final isAbout = tookPart || _gone.contains(t.orderId) || _shared.contains(t.orderId);
+      if (isAbout) _shared.add(t.id);
+      final change = isAbout ? _hide : _hideContact;
+      final texts = [t.subject, for (final m in t.messages) m.text];
+      if (!tookPart && texts.every((s) => change(s) == s)) continue;
+      _engine._put(
+        Col.threads,
+        t.copyWith(
+          members: [...t.members.where((id) => id != _me.id)],
+          agentId: isAgent ? () => null : null,
+          agentName: isAgent ? () => null : null,
+          subject: change(t.subject),
+          messages: [
+            for (final m in t.messages)
+              m.copyWith(senderName: m.senderId == _me.id ? _alias : null, text: change(m.text)),
+          ],
+          readAt: {...t.readAt}..remove(_me.id),
+        ),
+      );
+    }
+  }
+
+  void _notices() {
+    for (final n in _db.all(Col.notices).toList()) {
+      final about = n.route.split('/').last;
+      if (_gone.contains(about)) {
+        _engine._remove(Col.notices, n.id);
+        continue;
+      }
+      final change = _shared.contains(about) ? _hide : _hideContact;
+      final title = n.userId == _me.referredBy ? n.title.replaceAll(_invited, _alias) : n.title;
+      final next = n.copyWith(title: change(title), body: change(n.body));
+      if (next.title != n.title || next.body != n.body) _engine._put(Col.notices, next);
+    }
+  }
+
+  void _ledger() {
+    for (final e in _db.all(Col.ledger).toList()) {
+      final title = _isCustomer && e.userId == _me.id
+          ? _hide(e.title)
+          : _hideContact(
+              e.userId == _me.referredBy ? e.title.replaceAll(_invited, _alias) : e.title,
+            );
+      if (title != e.title) _engine._put(Col.ledger, e.copyWith(title: title));
+    }
+  }
+
+  void _audit() {
+    const onAccounts = {
+      'Credited a wallet',
+      'Blocked an account',
+      'Unblocked an account',
+      'Reset a password',
+    };
+    final named = RegExp(
+      '(?:^| to )(?:${_names.map(RegExp.escape).join('|')})(?:[.,]|\$)',
+      unicode: true,
+    );
+    for (final a in _db.all(Col.audit).toList()) {
+      if (a.actorId == _me.id) {
+        _engine._remove(Col.audit, a.id);
+        continue;
+      }
+      final isAbout =
+          onAccounts.contains(a.action) && named.hasMatch(a.details) ||
+          _bills.any(a.details.contains);
+      final details = isAbout ? _hide(a.details) : _hideContact(a.details);
+      if (details != a.details) _engine._put(Col.audit, a.copyWith(details: details));
+    }
+  }
+
+  /// Finds any of [words] as a whole word, and [number] however it is spaced. [alone] is for
+  /// first names: it minds capitals and skips "Ravi Sharma" when looking for "Ravi".
+  static RegExp _anyOf(Iterable<String> words, {String number = '', bool alone = false}) {
+    const letter = r'[\p{L}\p{M}\p{N}]';
+    final longestFirst = words.map(RegExp.escape).toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    return RegExp(
+      [
+        if (longestFirst.isNotEmpty)
+          '(?<!$letter)(?:${longestFirst.join('|')})(?!$letter)${alone ? r'(?! \p{Lu})' : ''}',
+        if (number.isNotEmpty) '[+(\\d]*${number.split('').join(r'[\s().-]*')}',
+        // Matches nothing, for when there is nothing to look for.
+        '(?!)',
+      ].join('|'),
+      unicode: true,
+      caseSensitive: alone,
+    );
   }
 }

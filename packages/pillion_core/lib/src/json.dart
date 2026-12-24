@@ -35,11 +35,18 @@ extension JsonReads on Json {
     return v;
   }
 
-  DateTime date(String key) => DateTime.fromMillisecondsSinceEpoch(integer(key));
+  DateTime date(String key) => _date(key, integer(key));
   DateTime? dateOrNull(String key) => switch (integerOrNull(key)) {
     null => null,
-    final ms => DateTime.fromMillisecondsSinceEpoch(ms),
+    final ms => _date(key, ms),
   };
+
+  /// Dart throws a different error for dates it cannot hold, so those stop here too.
+  DateTime _date(String key, int ms) {
+    const endOfYear9999 = 253402300799999;
+    if (ms < -endOfYear9999 || ms > endOfYear9999) throw FormatException('Bad value for "$key"');
+    return DateTime.fromMillisecondsSinceEpoch(ms);
+  }
 
   Money money(String key, {Money? or}) => Money(integer(key, or: or?.minor));
   Money? moneyOrNull(String key) => switch (integerOrNull(key)) {

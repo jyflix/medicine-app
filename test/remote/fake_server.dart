@@ -1,0 +1,485 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:pillion_core/pillion_core.dart';
+
+/// Everyone in the test shop, with the phone number they sign in with.
+const people = {
+  'cust': '9000000001',
+  'other': '9000000002',
+  'shop1': '9000000003',
+  'ride1': '9000000004',
+  'boss': '9000000006',
+};
+const password = 'secret1';
+
+/// A pharmacy's server as the protocol describes it: the real rules engine behind real sockets,
+/// on this machine only, with a switch for everything that can go wrong on the way.
+final class FakeServer {
+  FakeServer({int products = 2}) {
+    _stock(products);
+    engine.changes.listen(_onTouched);
+  }
+
+  /// The shop's clock stands still on a Monday morning.
+  static final now = DateTime(2026, 6, 15, 11);
+
+  final db = Db();
+  late final engine = Engine(
+    db: db,
+    clock: () => now,
+    random: Random(7),
+    passwords: const Passwords(rounds: 1),
+  );
+
+  /// What reached the server, such as `POST /v1/signin`, and which commands really ran.
+  final List<String> requests = [];
+  final List<String> ran = [];
+  final Map<String, ({Uint8List bytes, String type, String owner})> photos = {};
+
+  /// How long the server thinks, how long a reply is on its way, and how long a live message is.
+  Duration work = Duration.zero;
+  Duration replyDelay = Duration.zero;
+  Duration frameDelay = Duration.zero;
+
+  /// Live messages wait here while this is set.
+  Completer<void>? frameGate;
+
+  /// This many requests are still dealt with and then lose their reply.
+  int losesReplies = 0;
+
+  /// Whether live links are let in.
+  bool isLive = true;
+
+  /// Sent instead of the next answers, first one first.
+  final List<({int status, String body, Map<String, String> headers})> instead = [];
+
+  int _port = 0;
+  int _seq = 0;
+  int _given = 0;
+  HttpServer? _http;
+  final _tokens = <String, String>{};
+  final _phones = <_Phone>{};
+  final _answers = <String, Future<({int status, Json body})>>{};
+
+  Uri get address => Uri.parse('http://127.0.0.1:$_port');
+  int get port => _port;
+  int get liveCount => _phones.where((p) => p.userId != null).length;
+  int get sessionCount => _tokens.length;
+
+  /// Every open connection, live or not.
+  int get connections => (_http?.connectionsInfo().total ?? 0) + _phones.length;
+
+  /// Listens on the same port as before, if there was one.
+  Future<void> start() async {
+    final server = _http = await HttpServer.bind(InternetAddress.loopbackIPv4, _port);
+    _port = server.port;
+    server.listen((r) => unawaited(_serve(r).catchError((Object _) {})));
+  }
+
+  /// Goes down. Sessions and data are still there after [start].
+  Future<void> stop() async {
+    for (final phone in _phones.toList()) {
+      unawaited(phone.socket.close(1001));
+    }
+    _phones.clear();
+    _answers.clear();
+    await _http?.close(force: true);
+    _http = null;
+  }
+
+  int ranTimes(String method) => ran.where((m) => m == method).length;
+  int asked(String request) => requests.where((r) => r == request).length;
+
+  /// Runs a command as someone whose phone is not part of the test.
+  Rpc as(String userId) => _Inside(this, userId);
+
+  /// Ends every session of one person, as a password reset does.
+  void expire(String userId) {
+    forget(userId);
+    _hangUp(userId, 4401);
+  }
+
+  /// The same, without a word to their phones.
+  void forget(String userId) => _tokens.removeWhere((_, id) => id == userId);
+
+  Future<void> block(String userId) async {
+    await as('boss').setUserStatus(userId, UserStatus.blocked);
+    _hangUp(userId, 4403);
+  }
+
+  void _hangUp(String userId, int code) {
+    for (final phone in _phones.where((p) => p.userId == userId).toList()) {
+      unawaited(phone.outbox.then((_) => phone.socket.close(code)));
+    }
+  }
+
+  /// Sends [text] down every live link, whatever it is.
+  void say(String text) {
+    for (final phone in _phones) {
+      phone.socket.add(text);
+    }
+  }
+
+  // ── Requests ──────────────────────────────────────────────────────────────
+
+  Future<void> _serve(HttpRequest r) async {
+    final path = r.uri.path;
+    requests.add('${r.method} $path');
+    if (path == '/v1/live') return isLive ? _live(r) : _reply(r, 503, const []);
+    final body = BytesBuilder();
+    await r.forEach(body.add);
+    if (instead.isNotEmpty) {
+      final answer = instead.removeAt(0);
+      answer.headers.forEach(r.response.headers.set);
+      return _reply(r, answer.status, utf8.encode(answer.body));
+    }
+    ({int status, Json body}) answer;
+    try {
+      if (path.startsWith('/v1/photos/')) return await _sendPhoto(r, path.split('/').last);
+      answer = await _answer(r, path, body.takeBytes());
+    } on AppFault catch (e) {
+      answer = _refusal(e);
+    }
+    if (losesReplies > 0) {
+      losesReplies--;
+      return (await r.response.detachSocket(writeHeaders: false)).destroy();
+    }
+    r.response.headers.contentType = ContentType.json;
+    await _reply(r, answer.status, utf8.encode(jsonEncode(answer.body)));
+  }
+
+  Future<void> _reply(HttpRequest r, int status, List<int> bytes) async {
+    if (replyDelay > Duration.zero) await Future<void>.delayed(replyDelay);
+    r.response
+      ..statusCode = status
+      ..add(bytes);
+    await r.response.close();
+  }
+
+  Future<({int status, Json body})> _answer(HttpRequest r, String path, Uint8List body) async {
+    ({int status, Json body}) ok(Json body) => (status: 200, body: body);
+    Json json() => asJson(jsonDecode(utf8.decode(body)));
+    switch (path) {
+      case '/v1/hello':
+        return ok({'app': 'pillion', 'protocol': 1, 'name': db.shop.name, 'open': true});
+      case '/v1/signin':
+        final j = json();
+        return ok(_begin(engine.signIn(j.str('login'), j.str('password'))));
+      case '/v1/signup':
+        return ok(_begin(engine.signUp(SignUp.fromJson(json()))));
+      case '/v1/signout':
+        _who(r);
+        _tokens.remove(_tokenOf(r));
+        return ok({});
+      case '/v1/photos':
+        final id = 'pic_${photos.length}abc';
+        photos[id] = (bytes: body, type: '${r.headers.contentType}', owner: _who(r).id);
+        return ok({'id': id});
+    }
+    if (!path.startsWith('/v1/call/')) throw const AppFault.notFound();
+    final me = _who(r).id;
+    final key = r.headers.value('idempotency-key');
+    final run = _run(me, path.split('/').last, json());
+    return key == null ? run() : _answers['$me $key'] ??= run();
+  }
+
+  Future<({int status, Json body})> Function() _run(String me, String method, Json args) =>
+      () async {
+        if (work > Duration.zero) await Future<void>.delayed(work);
+        try {
+          ran.add(method);
+          final result = engine.run(me, method, args);
+          final seq = _seq;
+          for (final phone in _phones.where((p) => p.userId == me && p.seq < seq)) {
+            _push(phone, seq);
+          }
+          return (status: 200, body: {'result': jsonDecode(jsonEncode(result)), 'seq': seq});
+        } on AppFault catch (e) {
+          return _refusal(e);
+        }
+      };
+
+  static ({int status, Json body}) _refusal(AppFault e) => (
+    status: switch (e.code) {
+      'signed-out' => 401,
+      'denied' || 'blocked' || 'pending' => 403,
+      'not-found' || 'unknown' => 404,
+      'bad-input' => 400,
+      _ => 409,
+    },
+    body: {'code': e.code, 'message': e.message},
+  );
+
+  Json _begin(AppUser user) {
+    final token = 'token ${_given++} of ${user.id}'.replaceAll(' ', '-');
+    _tokens[token] = user.id;
+    return Session(userId: user.id, role: user.role, token: token).toJson();
+  }
+
+  static String _tokenOf(HttpRequest r) =>
+      (r.headers.value('authorization') ?? '').replaceFirst('Bearer ', '');
+
+  Actor _who(HttpRequest r) {
+    final user = db.find(Col.users, _tokens[_tokenOf(r)]);
+    if (user == null) throw const AppFault.signedOut();
+    return (id: user.id, role: user.role);
+  }
+
+  Future<void> _sendPhoto(HttpRequest r, String id) async {
+    final me = _who(r);
+    final photo = photos[id];
+    if (photo == null || !_maySee(me, id, photo.owner)) throw const AppFault.notFound();
+    r.response.headers.set('content-type', photo.type);
+    await _reply(r, 200, photo.bytes);
+  }
+
+  bool _maySee(Actor me, String id, String owner) {
+    final users = [
+      for (final p in db.all(Col.products))
+        if (p.photo == id) (Col.products, p),
+      for (final p in db.all(Col.prescriptions))
+        if (p.photos.contains(id)) (Col.prescriptions, p),
+      for (final t in db.all(Col.threads))
+        if (t.messages.any((m) => m.photo == id)) (Col.threads, t),
+    ];
+    if (users.isEmpty) return owner == me.id;
+    return users.any((use) => viewOf(me, use.$1, use.$2) != null);
+  }
+
+  // ── The live link ─────────────────────────────────────────────────────────
+
+  Future<void> _live(HttpRequest r) async {
+    final phone = _Phone(await WebSocketTransformer.upgrade(r));
+    _phones.add(phone);
+    phone.socket.listen((message) {
+      if (phone.userId != null) return;
+      final user = db.find(Col.users, _tokens[asJson(jsonDecode(message as String))['token']]);
+      if (user == null) return unawaited(phone.socket.close(4401));
+      if (user.status == UserStatus.blocked) return unawaited(phone.socket.close(4403));
+      phone
+        ..userId = user.id
+        ..role = user.role
+        ..status = user.status;
+      _push(phone, _seq, _viewFor(user));
+    }, onDone: () => _phones.remove(phone));
+  }
+
+  /// People who wait for approval see themselves and the shop, and nothing of anyone else.
+  Delta _viewFor(AppUser user) => user.status == UserStatus.active
+      ? engine.snapshot((id: user.id, role: user.role))
+      : Delta(
+          reset: true,
+          puts: {
+            Col.settings: [db.shop.toJson()],
+            Col.users: [user.toJson()],
+          },
+        );
+
+  void _onTouched(Touched touched) {
+    _seq++;
+    for (final phone in _phones) {
+      final userId = phone.userId, role = phone.role;
+      if (userId == null || role == null) continue;
+      final status = db.find(Col.users, userId)?.status;
+      if (status != null && status != phone.status) {
+        // They may see far more or far less from now on.
+        phone.status = status;
+        _push(phone, _seq, _viewFor(db.get(Col.users, userId)));
+      } else if (status != UserStatus.pending) {
+        final delta = engine.delta((id: userId, role: role), touched);
+        if (!delta.isEmpty) _push(phone, _seq, delta);
+      }
+    }
+  }
+
+  void _push(_Phone phone, int seq, [Delta? delta]) {
+    phone.seq = seq;
+    // Written down now, because the data moves on while the message waits.
+    final text = jsonEncode({'seq': seq, if (delta != null) 'delta': delta.toJson()});
+    phone.outbox = phone.outbox.then((_) async {
+      await frameGate?.future;
+      if (frameDelay > Duration.zero) await Future<void>.delayed(frameDelay);
+      phone.socket.add(text);
+    });
+  }
+
+  // ── The shop ──────────────────────────────────────────────────────────────
+
+  void _stock(int products) {
+    db
+      ..put(
+        Col.settings,
+        ShopSettings(
+          id: 'shop',
+          name: 'Test Pharmacy',
+          phone: '9000000000',
+          addressLine: '1 Main Road',
+          at: const GeoPoint(12.97, 77.64),
+          opensAt: 0,
+          closesAt: 1440,
+          deliveryFee: Money.of(30),
+          freeDeliveryAbove: Money.of(500),
+          riderBase: Money.of(25),
+          riderPerKm: Money.of(8),
+          updatedAt: now,
+        ),
+      )
+      ..put(Col.categories, const Category(id: 'cat', name: 'Everyday'))
+      ..put(
+        Col.addresses,
+        const Address(
+          id: 'home',
+          userId: 'cust',
+          label: 'Home',
+          recipient: 'Cust',
+          phone: '9000000001',
+          line1: '12 Lake View',
+          line2: 'Indiranagar',
+          city: 'Bengaluru',
+          pincode: '560038',
+          at: GeoPoint(12.98, 77.645),
+          isDefault: true,
+        ),
+      );
+    for (var i = 0; i < products; i++) {
+      db.put(
+        Col.products,
+        Product(
+          id: 'p$i',
+          name: 'Medicine $i',
+          salt: 'Salt $i',
+          maker: 'Test Labs',
+          categoryId: 'cat',
+          form: DosageForm.tablet,
+          pack: 'Strip of 10 tablets',
+          mrp: Money.of(50),
+          price: Money.of(40),
+          batches: [StockBatch(batchNo: 'B$i', expiry: DateTime(2028), qty: 100)],
+          createdAt: now,
+        ),
+      );
+    }
+    people.forEach((id, phone) {
+      db.put(
+        Col.users,
+        AppUser(
+          id: id,
+          role: switch (id) {
+            'shop1' => Role.shopkeeper,
+            'ride1' => Role.rider,
+            'boss' => Role.admin,
+            _ => Role.customer,
+          },
+          name: 'Person $id',
+          phone: phone,
+          rider: id == 'ride1' ? const RiderInfo(vehicle: VehicleType.scooter) : null,
+          createdAt: now,
+        ),
+      );
+      engine.vault[id] = const Passwords(rounds: 1).hash(password);
+    });
+  }
+
+  /// One strip of the first medicine to `cust`, paid at the door.
+  OrderDraft draft({int qty = 1}) => OrderDraft(
+    items: [CartItem(productId: 'p0', qty: qty)],
+    addressId: 'home',
+    slot: DeliverySlot(
+      kind: SlotKind.express,
+      start: now,
+      end: now.add(const Duration(minutes: 40)),
+    ),
+    payMethod: PayMethod.cash,
+  );
+}
+
+final class _Phone {
+  _Phone(this.socket);
+
+  final WebSocket socket;
+  String? userId;
+  Role? role;
+  UserStatus? status;
+  int seq = -1;
+  Future<void> outbox = Future.value();
+}
+
+final class _Inside implements Rpc {
+  _Inside(this.server, this.userId);
+
+  final FakeServer server;
+  final String userId;
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async =>
+      jsonDecode(jsonEncode(server.engine.run(userId, method, args)));
+}
+
+/// The stretch of network between a phone and the server. It can break, and it can go dark,
+/// which is worse: nothing arrives any more and nobody is told.
+final class FakeNetwork {
+  FakeNetwork._(this._entry, this._server) {
+    _entry.listen(_join);
+  }
+
+  static Future<FakeNetwork> to(FakeServer server) async =>
+      FakeNetwork._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), server);
+
+  final ServerSocket _entry;
+  final FakeServer _server;
+
+  /// Every connection of a phone, and whether it is a live link.
+  final _open = <Socket, bool>{};
+
+  /// Everything sent from now on disappears, both ways.
+  bool isDark = false;
+
+  /// New connections break at once.
+  bool isDown = false;
+
+  Uri get address => Uri.parse('http://127.0.0.1:${_entry.port}');
+  int get connections => _open.length;
+
+  Future<void> _join(Socket phone) async {
+    if (isDown) return phone.destroy();
+    _open[phone] = false;
+    final Socket server;
+    try {
+      server = await Socket.connect(InternetAddress.loopbackIPv4, _server.port);
+    } on SocketException {
+      _open.remove(phone);
+      return phone.destroy();
+    }
+    void end() {
+      _open.remove(phone);
+      phone.destroy();
+      server.destroy();
+    }
+
+    phone.listen(
+      (data) {
+        if (ascii.decode(data, allowInvalid: true).startsWith('GET /v1/live')) _open[phone] = true;
+        if (!isDark) server.add(data);
+      },
+      onError: (_) {},
+      onDone: end,
+    );
+    server.listen((data) => isDark ? null : phone.add(data), onError: (_) {}, onDone: end);
+  }
+
+  /// Breaks the open connections, and leaves live links alone when [live] is false.
+  void cut({bool live = true}) {
+    for (final MapEntry(key: phone, value: isLive) in _open.entries.toList()) {
+      if (live || !isLive) phone.destroy();
+    }
+  }
+
+  Future<void> close() async {
+    cut();
+    await _entry.close();
+  }
+}

@@ -108,7 +108,13 @@ final class TownColors {
 /// One strip of the street. It is cut into lots; each lot is drawn once from its own
 /// number, kept as a picture and reused while it is on screen.
 final class _Strip {
-  _Strip({required this.pace, required this.lot, required this.seed, required this.draw});
+  _Strip({
+    required this.pace,
+    required this.lot,
+    required this.seed,
+    required this.draw,
+    this.within = (0, 0),
+  });
 
   /// Share of the scooter's speed this strip moves at. Far things move less.
   final double pace;
@@ -116,19 +122,24 @@ final class _Strip {
   final int seed;
   final void Function(Canvas canvas, math.Random dice) draw;
 
+  /// The part of a lot that has something standing on it.
+  final (double, double) within;
+
   /// Things may stick out of their lot by this much.
   static const _overhang = 30.0;
 
   final _pictures = <int, ui.Picture>{};
 
-  void paint(Canvas canvas, Rect view, double travel) {
+  void paint(Canvas canvas, Rect view, double travel, {List<(double, double)> clear = const []}) {
     final shift = travel * pace;
     final first = ((view.left + shift - _overhang) / lot).floor();
     final last = ((view.right + shift + _overhang) / lot).floor();
     for (var i = first; i <= last; i++) {
+      final left = i * lot - shift;
+      if (clear.any((gap) => _fills(gap, left))) continue;
       canvas
         ..save()
-        ..translate(i * lot - shift, 0)
+        ..translate(left, 0)
         ..drawPicture(_pictures[i] ??= _record(i))
         ..restore();
     }
@@ -141,9 +152,21 @@ final class _Strip {
     }
   }
 
+  /// Whether what stands in the lot at [left] is in the way of a [gap] in the road. A strip
+  /// further back slides past that gap, so what counts is where it will be once the gap is
+  /// right at the origin. That way nothing comes or goes while the two move.
+  bool _fills((double, double) gap, double left) {
+    final (from, to) = gap;
+    final then = left + (from + to) / 2 * (1 - pace);
+    return then + within.$1 < to && then + within.$2 > from;
+  }
+
   ui.Picture _record(int i) {
+    // Neighbouring numbers would throw nearly the same dice, so stir them well first.
+    var stirred = (i * 374761393 + seed * 668265263) & 0x7fffffff;
+    stirred = ((stirred ^ stirred >> 13) * 1274126177) & 0x7fffffff;
     final recorder = ui.PictureRecorder();
-    draw(Canvas(recorder), math.Random((i * 73856093) ^ (seed * 19349663) & 0x3fffffff));
+    draw(Canvas(recorder), math.Random(stirred ^ stirred >> 16));
     return recorder.endRecording();
   }
 
@@ -158,15 +181,16 @@ final class _Strip {
 /// The endless street behind the scooter, in scooter units: the origin is on the road under
 /// it, y points down and 100 units are a metre. Shared by every scene with a road.
 final class Street {
-  Street(this.colors, {int seed = 7}) {
+  Street(this.colors, {int seed = 5}) {
     _far = _Strip(pace: 0.12, lot: 300, seed: seed, draw: _drawFar);
     _town = _Strip(pace: 0.46, lot: 340, seed: seed + 1, draw: _drawTown);
-    _trees = _Strip(pace: 0.8, lot: 260, seed: seed + 2, draw: _drawTrees);
-    _lamps = _Strip(pace: 1, lot: 310, seed: seed + 3, draw: _drawLamps);
+    _trees = _Strip(pace: 0.8, lot: 260, seed: seed + 2, draw: _drawTrees, within: (2, 244));
+    _lamps = _Strip(pace: 1, lot: 310, seed: seed + 3, draw: _drawLamp, within: (180, 218));
+    _props = _Strip(pace: 1, lot: 155, seed: seed + 4, draw: _drawProp, within: (37, 125));
   }
 
   final TownColors colors;
-  late final _Strip _far, _town, _trees, _lamps;
+  late final _Strip _far, _town, _trees, _lamps, _props;
 
   /// Where the houses stand.
   static const back = -34.0;
@@ -176,24 +200,31 @@ final class Street {
   static const depth = 24.0;
 
   void dispose() {
-    for (final strip in [_far, _town, _trees, _lamps]) {
+    for (final strip in [_far, _town, _trees, _lamps, _props]) {
       strip.dispose();
     }
   }
 
+  /// Paints what [view] can see from [travel].
+  ///
+  /// No tree, lamp post or bench stands in the gaps of [clear], each given by its left and
+  /// right end, so that a scene can put a building of its own there. The birds shrink into the
+  /// distance as [birds] goes to 0.
   void paint(
     Canvas canvas,
     Rect view, {
     required double travel,
     required double time,
-    double speed = 0,
+    List<(double, double)> clear = const [],
+    double birds = 1,
   }) {
-    _sky(canvas, view, travel, time);
+    _sky(canvas, view, travel, time, birds);
     _far.paint(canvas, view, travel);
     _town.paint(canvas, view, travel);
     _road(canvas, view, travel);
-    _trees.paint(canvas, view, travel);
-    _lamps.paint(canvas, view, travel);
+    _trees.paint(canvas, view, travel, clear: clear);
+    _lamps.paint(canvas, view, travel, clear: clear);
+    _props.paint(canvas, view, travel, clear: clear);
     _leaves(canvas, view, travel, time);
   }
 
@@ -203,16 +234,19 @@ final class Street {
     Path()..addOval(Rect.fromCircle(center: const Offset(-8.5, -5), radius: 17)),
   );
 
-  void _sky(Canvas canvas, Rect view, double travel, double time) {
+  final _air = Paint();
+  double? _skyFrom;
+
+  void _sky(Canvas canvas, Rect view, double travel, double time, double birds) {
     final fill = Paint();
-    canvas.drawRect(
-      view,
-      Paint()
-        ..shader = ui.Gradient.linear(Offset(0, view.top), const Offset(0, back - 20), [
-          colors.skyTop,
-          colors.skyLow,
-        ]),
-    );
+    if (_skyFrom != view.top) {
+      _skyFrom = view.top;
+      _air.shader = ui.Gradient.linear(Offset(0, view.top), const Offset(0, back - 20), [
+        colors.skyTop,
+        colors.skyLow,
+      ]);
+    }
+    canvas.drawRect(view, _air);
     final at = Offset(view.left + view.width * 0.78, view.top + view.height * 0.19);
     if (colors.night) {
       final dice = math.Random(5);
@@ -235,7 +269,7 @@ final class Street {
         ..restore();
     } else {
       canvas.drawCircle(at, 22, fill..color = colors.sun);
-      _birds(canvas, view, time);
+      if (birds > 0) _birds(canvas, view, time, birds);
     }
     _clouds(canvas, view, travel * 0.05 + time * 2.2);
   }
@@ -261,11 +295,11 @@ final class Street {
   }
 
   /// Three birds that flap a few times and then glide.
-  void _birds(Canvas canvas, Rect view, double time) {
+  void _birds(Canvas canvas, Rect view, double time, double size) {
     final line = Paint()
       ..color = colors.post
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.7
+      ..strokeWidth = 1.7 * size
       ..strokeCap = StrokeCap.round;
     final span = view.width + 260;
     for (final (i, spot) in const [Offset(0, 0), Offset(-19, 9), Offset(-34, -3)].indexed) {
@@ -274,9 +308,9 @@ final class Street {
       final y = view.top + view.height * 0.3 + spot.dy + math.sin(time * 0.9 + i) * 3;
       canvas.drawPath(
         Path()
-          ..moveTo(x - 7, y - 4 * beat)
-          ..quadraticBezierTo(x - 3, y - 2.6, x, y)
-          ..quadraticBezierTo(x + 3, y - 2.6, x + 7, y - 4 * beat),
+          ..moveTo(x - 7 * size, y - 4 * beat * size)
+          ..quadraticBezierTo(x - 3 * size, y - 2.6 * size, x, y)
+          ..quadraticBezierTo(x + 3 * size, y - 2.6 * size, x + 7 * size, y - 4 * beat * size),
         line,
       );
     }
@@ -403,8 +437,11 @@ final class Street {
 
   static final _shade = Paint()..color = Colors.black.withValues(alpha: 0.07);
 
-  Color _window(math.Random dice) =>
-      colors.night && dice.nextDouble() < 0.7 ? colors.lit : colors.glass;
+  Color _window(math.Random dice) {
+    // Thrown by day as well, so that it is the same town at night.
+    final home = dice.nextDouble() < 0.7;
+    return colors.night && home ? colors.lit : colors.glass;
+  }
 
   Color _wall(math.Random dice) => colors.walls[dice.nextInt(colors.walls.length)];
 
@@ -648,18 +685,18 @@ final class Street {
       ..restore();
   }
 
-  void _drawLamps(Canvas canvas, math.Random dice) {
-    canvas.translate(0, -21);
-    _lamp(canvas, 40);
-    for (final x in [120 + dice.nextDouble() * 40, 220 + dice.nextDouble() * 50]) {
-      switch (dice.nextInt(6)) {
-        case 0:
-          _planter(canvas, dice, x);
-        case 1:
-          _letterbox(canvas, x);
-        case 2:
-          _bench(canvas, x);
-      }
+  /// The first post stands clear of a scooter that has not left yet.
+  void _drawLamp(Canvas canvas, math.Random dice) => _lamp(canvas..translate(0, -21), 185);
+
+  void _drawProp(Canvas canvas, math.Random dice) {
+    canvas.translate(62 + dice.nextDouble() * 38, -21);
+    switch (dice.nextInt(7)) {
+      case 0 || 1:
+        _planter(canvas, dice);
+      case 2:
+        _letterbox(canvas);
+      case 3:
+        _bench(canvas);
     }
   }
 
@@ -696,41 +733,41 @@ final class Street {
       );
   }
 
-  void _planter(Canvas canvas, math.Random dice, double x) {
+  void _planter(Canvas canvas, math.Random dice) {
     final fill = Paint();
     final crown = colors.crowns[dice.nextInt(colors.crowns.length)];
     canvas
-      ..drawRRect(_pill(x - 15, -32, x + 15, -8), fill..color = crown)
+      ..drawRRect(_pill(-15, -32, 15, -8), fill..color = crown)
       ..drawRRect(
         RRect.fromLTRBAndCorners(
-          x - 12,
+          -12,
           -14,
-          x + 12,
+          12,
           1,
           bottomLeft: const Radius.circular(6),
           bottomRight: const Radius.circular(6),
         ),
         fill..color = colors.shutter,
       )
-      ..drawRRect(_pill(x - 14, -16, x + 14, -11), fill..color = colors.trim);
+      ..drawRRect(_pill(-14, -16, 14, -11), fill..color = colors.trim);
   }
 
-  void _letterbox(Canvas canvas, double x) {
+  void _letterbox(Canvas canvas) {
     final fill = Paint();
     canvas
-      ..drawRect(Rect.fromLTRB(x - 2, -14, x + 2, 1), fill..color = colors.post)
-      ..drawRRect(_pill(x - 9, -48, x + 9, -8), fill..color = colors.shutter)
-      ..drawRRect(_top(x - 9, -48, x + 9, -28, 9), fill..color = colors.awning)
-      ..drawRRect(_pill(x - 5, -36, x + 5, -33), fill..color = colors.post);
+      ..drawRect(Rect.fromLTRB(-2, -14, 2, 1), fill..color = colors.post)
+      ..drawRRect(_pill(-9, -48, 9, -8), fill..color = colors.shutter)
+      ..drawRRect(_top(-9, -48, 9, -28, 9), fill..color = colors.awning)
+      ..drawRRect(_pill(-5, -36, 5, -33), fill..color = colors.post);
   }
 
-  void _bench(Canvas canvas, double x) {
+  void _bench(Canvas canvas) {
     final fill = Paint()..color = colors.post;
     canvas
-      ..drawRect(Rect.fromLTRB(x - 17, -14, x - 14, 1), fill)
-      ..drawRect(Rect.fromLTRB(x + 14, -14, x + 17, 1), fill)
-      ..drawRRect(_pill(x - 23, -30, x + 23, -24), fill..color = colors.trim)
-      ..drawRRect(_pill(x - 25, -16, x + 25, -11), fill..color = colors.shutter);
+      ..drawRect(Rect.fromLTRB(-17, -14, -14, 1), fill)
+      ..drawRect(Rect.fromLTRB(14, -14, 17, 1), fill)
+      ..drawRRect(_pill(-23, -30, 23, -24), fill..color = colors.trim)
+      ..drawRRect(_pill(-25, -16, 25, -11), fill..color = colors.shutter);
   }
 }
 
@@ -778,10 +815,14 @@ final class _Ride {
   /// Scooter units covered so far.
   double travel = 0;
 
-  double get speed => _pace.value;
-
   /// Units a second at speed 1.
   static const _cruise = 150.0;
+
+  /// Units for each metre of a measured distance. At 30 km/h it looks the same as speed 1.
+  static const _metre = 18.0;
+
+  /// Where the street was when the measured distance was 0.
+  double? _origin;
 
   void advance(double now, {required double speed, required bool rider, double? distance}) {
     // After a pause, such as a hidden page, carry on instead of catching up.
@@ -794,24 +835,30 @@ final class _Ride {
     }
   }
 
-  void _step(double dt, double target, bool rider, double? distance) {
+  void _step(double dt, double speed, bool rider, double? distance) {
     // The stand has to be up before it can go, and it only comes down once it has stopped.
     final ready = _stand.value < 0.35;
-    _pace.step(ready ? target : 0, dt);
-    if (target == 0 && _pace.value.abs() < 0.004) _pace.rest(0);
-    _stand.step(target == 0 && _pace.value < 0.05 ? 1 : 0, dt);
+    if (distance == null || !ready) {
+      _origin = null;
+      _pace.step(ready ? speed : 0, dt);
+      if (speed == 0 && _pace.value.abs() < 0.004) _pace.rest(0);
+    } else {
+      _follow(distance * _metre, dt);
+    }
+    travel += _pace.value * _cruise * dt;
 
-    final before = travel;
-    travel = distance == null
-        ? travel + _pace.value * _cruise * dt
-        : travel + (distance * 100 - travel) * (1 - math.exp(-dt * 7));
+    _stand.step(speed == 0 && _pace.value < 0.05 ? 1 : 0, dt);
+    if (_stand.value < 0) {
+      // The front wheel is back on the road, so the suspension takes the rest of the fall.
+      _lean.velocity -= _stand.velocity * 0.7;
+      _squash.velocity -= _stand.velocity * 0.6;
+      _stand.rest(0);
+    }
 
     _lean.step((-_pace.velocity * 0.75).clamp(-1.3, 1.3), dt);
     if (travel > _nextBump) {
-      _squash.velocity += 3.4 * math.min(_pace.value, 1.4);
+      _squash.velocity += 3.4 * _pace.value.clamp(0, 1.4);
       _nextBump = travel + 210 + (travel * 7.3) % 260;
-    } else if (travel < before) {
-      _nextBump = math.min(_nextBump, travel + 260);
     }
     _squash.step(0, dt);
 
@@ -824,6 +871,20 @@ final class _Ride {
     }
   }
 
+  /// Keeps up with a distance that is measured elsewhere, smoothing over the time between two
+  /// readings. The street has no end, so after a long gap it only moves on by a little.
+  void _follow(double at, double dt) {
+    const pull = 2.2, most = 900.0;
+    var gap = at + (_origin ??= travel - at) - travel;
+    if (gap.abs() > most) {
+      gap = most * gap.sign;
+      _origin = travel + gap - at;
+    }
+    _pace
+      ..velocity = pull * pull * gap / _cruise - 2 * pull * _pace.value
+      ..value += _pace.velocity * dt;
+  }
+
   /// Jumps to where it would end up, for when less movement is asked for.
   void settle({required double speed, required bool rider, double? distance}) {
     _pace.rest(speed);
@@ -831,18 +892,20 @@ final class _Ride {
     _lean.rest(0);
     _squash.rest(0);
     _hop = rider ? 0 : 1;
-    if (distance != null) travel = distance * 100;
+    _origin = null;
+    if (distance != null) travel = distance * _metre;
   }
 
   ScooterPose pose(double time) {
     final going = _pace.value.clamp(0.0, 1.2);
+    final idle = 1 - going.clamp(0.0, 1.0);
     return ScooterPose(
       wheels: travel / ScooterPainter.wheelRadius,
       lean: _lean.value,
       squash:
           _squash.value +
           math.sin(travel * 0.05) * 0.10 * going +
-          math.sin(time * 1.9) * 0.05 * (1 - going.clamp(0, 1)),
+          math.sin(time * 1.9) * 0.05 * idle,
       stand: _stand.value,
       foot: _stand.value.clamp(0, 1),
       wind: going.clamp(0, 1),
@@ -852,6 +915,17 @@ final class _Ride {
   }
 }
 
+/// A scooter riding through town. The scooter stays put and the street goes by, in daylight
+/// in the light theme and at night in the dark one, in the colours of the role on screen.
+///
+/// Set [speed] and the rest follows: it pulls away, brakes, and at 0 rocks back onto its stand
+/// with a foot on the ground. Use it on the rider's home screen, above an order that is on its
+/// way, and wherever else something is moving.
+///
+/// ```dart
+/// RideScene(speed: online ? 1 : 0, rider: online)
+/// RideScene(height: 180, speed: 1, distance: metresRidden, label: 'Your order is on its way')
+/// ```
 class RideScene extends StatefulWidget {
   const RideScene({
     super.key,
@@ -861,14 +935,30 @@ class RideScene extends StatefulWidget {
     this.light,
     this.distance,
     this.foreground,
+    this.label,
   });
 
+  /// Anything from about 110. The picture fits the height and fills the width.
   final double height;
+
+  /// 0 is parked, 1 a calm ride through town and 2 in a hurry. Changes ease in.
   final double speed;
+
+  /// Whether somebody is on it. They hop on and off.
   final bool rider;
+
+  /// The headlight. Left out, it is on while riding at night.
   final bool? light;
+
+  /// Metres covered so far, for a ride whose progress is known. The street then moves on by
+  /// this much, smoothly, however far apart the readings are. A [speed] of 0 still parks it.
   final double? distance;
+
+  /// Drawn over the street, such as an address or the minutes left.
   final Widget? foreground;
+
+  /// What a screen reader says. Leave it out when the words beside the picture say it already.
+  final String? label;
 
   @override
   State<RideScene> createState() => _RideSceneState();
@@ -899,9 +989,10 @@ class _RideSceneState extends State<RideScene> {
   @override
   Widget build(BuildContext context) {
     final look = ScooterLook.of(context.pal);
-    final light = widget.light ?? context.pal.isDark;
+    final light = widget.light ?? (context.pal.isDark && widget.speed > 0);
     final still = Motion.reduced(context);
-    return RepaintBoundary(
+    return Pictured(
+      label: widget.label,
       child: SizedBox(
         height: widget.height,
         width: double.infinity,

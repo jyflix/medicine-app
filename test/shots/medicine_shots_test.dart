@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/art/category_art.dart';
 import 'package:pillion/core/art/medicine_art.dart';
+import 'package:pillion/core/art/prescription_art.dart';
 import 'package:pillion/core/theme/app_theme.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -17,6 +19,33 @@ Widget host(
   theme: buildTheme(role, mode),
   home: Scaffold(body: child),
 );
+
+/// Shows [child] on a card's surface, in a fresh app so the theme does not fade in.
+Future<void> board(
+  WidgetTester tester,
+  String name,
+  Widget child, {
+  Brightness mode = Brightness.light,
+  Role role = Role.customer,
+}) async {
+  await tester.pumpWidget(
+    host(
+      key: UniqueKey(),
+      role: role,
+      mode: mode,
+      Builder(
+        builder: (context) => ColoredBox(
+          color: context.pal.surface,
+          child: SizedBox.expand(
+            child: Padding(padding: const EdgeInsets.all(8), child: child),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 400));
+  await shot(tester, 'medicine_$name');
+}
 
 const forms = [
   (DosageForm.tablet, 'Paracetamol 650', 0xFF087F5B, 0xFFFFD45E),
@@ -38,7 +67,14 @@ const forms = [
   (DosageForm.care, 'Baby wipes', 0xFF4BA3C7, 0xFFD9F3FF),
   (DosageForm.care, 'Sticking plaster', 0xFFE2A36B, 0xFFF6CFA3),
   (DosageForm.care, 'Antiseptic liquid', 0xFFB5651D, 0xFF2E7D32),
-  (DosageForm.device, 'Nebuliser', 0xFF6741D9, 0xFFFFC9A8),
+  (DosageForm.device, 'Pulse oximeter', 0xFF862E9C, 0xFFFFC078),
+  (DosageForm.device, 'Nebuliser', 0xFF0C8599, 0xFFC5F6FA),
+  (DosageForm.care, 'Home first aid kit', 0xFFD6293E, 0xFFFFD8C2),
+  (DosageForm.care, 'Baby diaper pants', 0xFF0CA678, 0xFFB2F2DD),
+  (DosageForm.care, 'Sanitary pads XL', 0xFFC2255C, 0xFFFFB3D1),
+  (DosageForm.care, 'Sunscreen SPF 50', 0xFFE8A200, 0xFFFFF0B3),
+  (DosageForm.device, 'Walking stick', 0xFF6741D9, 0xFFFFC9A8),
+  (DosageForm.capsule, 'Fish oil jar of 60 capsules', 0xFF1864AB, 0xFFFFC34D),
 ];
 
 Product productOf(int i, {int stock = 20, bool rx = false}) {
@@ -64,163 +100,143 @@ Product productOf(int i, {int stock = 20, bool rx = false}) {
 void main() {
   setUpAll(loadFonts);
 
-  testWidgets('big', (tester) async {
-    usePhone(tester, size: const Size(1240, 840));
-    for (final (page, from) in const [0, 6, 12, 18].indexed) {
-      await tester.pumpWidget(
-        host(
-          Center(
-            child: Wrap(
-              spacing: 24,
-              runSpacing: 24,
-              children: [
-                for (final (i, (form, name, a, b)) in forms.skip(from).take(6).indexed)
-                  ColoredBox(
-                    color: Color.lerp(Colors.white, Color(a), 0.12)!,
-                    child: SizedBox.square(
-                      dimension: 380,
-                      child: Center(
-                        child: ColoredBox(
-                          color: const Color(0x08000000),
-                          child: MedicineArt(
-                            form: form,
-                            a: Color(a),
-                            b: Color(b),
-                            hint: name,
-                            seed: i + page * 6,
-                            size: 340,
-                          ),
+  testWidgets('neighbours', (tester) async {
+    usePhone(tester, size: const Size(1040, 1160), scale: 1);
+    for (final (page, from) in const [0, 9, 18].indexed) {
+      await board(
+        tester,
+        'neighbours_$page',
+        Column(
+          children: [
+            for (final (form, name, a, b) in forms.skip(from).take(9))
+              Row(
+                children: [
+                  for (var n = 0; n < 8; n++)
+                    Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: ColoredBox(
+                        color: Color.lerp(Colors.white, Color(a), 0.12)!,
+                        child: MedicineArt(
+                          form: form,
+                          a: Color(a),
+                          b: Color(b),
+                          hint: name,
+                          seed: MedicineArt.seedOf('$name$n'),
+                          size: 120,
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ),
+                ],
+              ),
+          ],
         ),
       );
-      await tester.pump();
-      await shot(tester, 'medicine_big_$page');
-    }
-  });
-
-  testWidgets('seeds', (tester) async {
-    usePhone(tester, size: const Size(1200, 1300), scale: 1);
-    for (final (page, from) in const [0, 10].indexed) {
-      await tester.pumpWidget(
-        host(
-          Column(
-            children: [
-              for (final (form, name, a, b) in forms.skip(from).take(10))
-                Row(
-                  children: [
-                    for (var seed = 0; seed < 9; seed++)
-                      Padding(
-                        padding: const EdgeInsets.all(3),
-                        child: ColoredBox(
-                          color: Color.lerp(Colors.white, Color(a), 0.12)!,
-                          child: MedicineArt(
-                            form: form,
-                            a: Color(a),
-                            b: Color(b),
-                            hint: name,
-                            seed: MedicineArt.seedOf('$name$seed'),
-                            size: 122,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      );
-      await tester.pump();
-      await shot(tester, 'medicine_seeds_$page');
     }
   });
 
   testWidgets('tiles', (tester) async {
+    usePhone(tester, size: const Size(620, 640), scale: 2);
     for (final mode in Brightness.values) {
-      usePhone(tester, size: const Size(620, 700), scale: 2);
-      await tester.pumpWidget(
-        host(
+      await board(
+        tester,
+        'tiles_${mode.name}',
+        mode: mode,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < 20; i++)
+                  MedicineTile(product: productOf(i, rx: i % 3 == 0), size: 52),
+              ],
+            ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (var i = 0; i < 20; i++)
+                  MedicineTile(
+                    product: productOf(i, rx: i % 4 == 0, stock: i % 5 == 1 ? 0 : 9),
+                    size: 110,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+  });
+
+  testWidgets('marks', (tester) async {
+    for (final text in const [1.0, 2.0]) {
+      usePhone(tester, size: const Size(700, 620), scale: 2, text: text);
+      for (final mode in Brightness.values) {
+        await board(
+          tester,
+          'marks_${mode.name}_${text.toInt()}',
           mode: mode,
-          Builder(
-            builder: (context) => ColoredBox(
-              color: context.pal.surface,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              for (final (rx, stock) in const [(true, 9), (false, 0), (true, 0)])
+                Row(
                   spacing: 10,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (var i = 0; i < 20; i++)
-                          MedicineTile(product: productOf(i, rx: i % 3 == 0), size: 52),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (var i = 0; i < 20; i++)
-                          MedicineTile(
-                            product: productOf(i, rx: i % 4 == 0, stock: i % 5 == 1 ? 0 : 9),
-                            size: 110,
-                          ),
-                      ],
-                    ),
+                    for (final size in const [40.0, 48.0, 56.0, 72.0, 96.0, 130.0, 170.0])
+                      MedicineTile(
+                        product: productOf(3, rx: rx, stock: stock),
+                        size: size,
+                      ),
+                  ],
+                ),
+              Builder(
+                builder: (context) => Row(
+                  spacing: Gap.s,
+                  children: [
+                    Text('Amoxicillin 500', style: context.text.titleMedium),
+                    const RxBadge(),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 400));
-      await shot(tester, 'medicine_tiles_${mode.name}');
+        );
+      }
     }
   });
 
   testWidgets('hero size', (tester) async {
-    usePhone(tester, size: const Size(840, 560), scale: 2);
-    for (final (page, from) in const [0, 6, 12, 18].indexed) {
-      await tester.pumpWidget(
-        host(
-          Builder(
-            builder: (context) => ColoredBox(
-              color: context.pal.surface,
-              child: Wrap(
-                children: [
-                  for (var i = from; i < from + 6 && i < forms.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: MedicineTile(product: productOf(i, rx: i == 3), size: 260),
-                    ),
-                ],
-              ),
-            ),
-          ),
+    usePhone(tester, size: const Size(840, 570), scale: 2);
+    for (final (page, from) in const [0, 6, 12, 18, 24].indexed) {
+      await board(
+        tester,
+        'hero_$page',
+        mode: page.isOdd ? Brightness.dark : Brightness.light,
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            for (var i = from; i < from + 6 && i < forms.length; i++)
+              MedicineTile(product: productOf(i, rx: i == 3), size: 260),
+          ],
         ),
       );
-      await tester.pump(const Duration(milliseconds: 400));
-      await shot(tester, 'medicine_hero_$page');
     }
   });
 
   testWidgets('alive', (tester) async {
     usePhone(tester, size: const Size(650, 130));
-    for (final (page, from) in const [0, 5, 10, 15].indexed) {
+    for (final (page, from) in const [0, 5, 10, 15, 20].indexed) {
       await tester.pumpWidget(
         host(
           key: ValueKey(page),
           Row(
             children: [
-              for (var i = from; i < from + 5; i++)
+              for (var i = from; i < from + 5 && i < forms.length; i++)
                 Padding(
                   padding: const EdgeInsets.all(3),
                   child: MedicineTile(product: productOf(i), size: 124, alive: true),
@@ -240,37 +256,203 @@ void main() {
     final shelf = buildDemoWorld(DateTime.now()).db.all(Col.products).toList();
     usePhone(tester, size: const Size(1000, 880));
     for (final mode in Brightness.values) {
-      await tester.pumpWidget(
-        host(
-          mode: mode,
-          Builder(
-            builder: (context) => ColoredBox(
-              color: context.pal.surface,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+      await board(
+        tester,
+        'shelf_${mode.name}',
+        mode: mode,
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final p in shelf)
+              SizedBox(
+                width: 81,
+                child: Column(
                   children: [
-                    for (final p in shelf)
-                      SizedBox(
-                        width: 82,
-                        child: Column(
-                          children: [
-                            MedicineTile(product: p, size: 82),
-                            Text(p.name, maxLines: 2, style: const TextStyle(fontSize: 9)),
-                          ],
-                        ),
-                      ),
+                    MedicineTile(product: p, size: 81),
+                    Text(p.name, maxLines: 2, style: const TextStyle(fontSize: 9)),
                   ],
                 ),
+              ),
+          ],
+        ),
+      );
+    }
+  });
+
+  testWidgets('categories', (tester) async {
+    final shelves = buildDemoWorld(DateTime.now()).db.all(Col.categories).toList();
+    usePhone(tester, size: const Size(860, 700), scale: 2);
+    for (final mode in Brightness.values) {
+      await board(
+        tester,
+        'categories_${mode.name}',
+        mode: mode,
+        Column(
+          spacing: 14,
+          children: [
+            Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                for (final (i, art) in CategoryArt.keys.indexed)
+                  CategoryArt(art, size: 90, tint: Color(shelves[i % shelves.length].tint)),
+              ],
+            ),
+            Wrap(
+              spacing: 18,
+              runSpacing: 14,
+              children: [
+                for (final c in shelves)
+                  SizedBox(
+                    width: 120,
+                    child: Column(
+                      children: [
+                        CategoryArt(c.art, size: 64, tint: Color(c.tint)),
+                        const SizedBox(height: 6),
+                        Text(c.name, style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            Row(
+              spacing: 14,
+              children: [
+                for (final art in CategoryArt.keys)
+                  CategoryArt(art, size: 36, tint: const Color(0xFFDDF3E8)),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+  });
+
+  testWidgets('roles', (tester) async {
+    usePhone(tester, size: const Size(1150, 90), scale: 1.4);
+    for (final mode in Brightness.values) {
+      for (final role in Role.values) {
+        await board(
+          tester,
+          'role_${role.name}_${mode.name}',
+          mode: mode,
+          role: role,
+          Row(
+            spacing: 10,
+            children: [
+              for (final art in CategoryArt.keys) CategoryArt(art, size: 56),
+              MedicineTile(product: productOf(3, rx: true, stock: 0), size: 72),
+            ],
+          ),
+        );
+      }
+    }
+  });
+
+  testWidgets('prescriptions', (tester) async {
+    usePhone(tester, size: const Size(600, 800), scale: 1.6);
+    for (var i = 1; i < 4; i++) {
+      await tester.pumpWidget(host(Center(child: SamplePrescription(number: i))));
+      await shot(tester, 'medicine_rx_$i');
+    }
+    await tester.pumpWidget(
+      host(
+        Center(
+          child: Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              for (var i = 1; i < 4; i++) ...[
+                SizedBox(width: 132, child: SamplePrescription(number: i)),
+                SizedBox.square(dimension: 120, child: SamplePrescription(number: i)),
+                SizedBox.square(dimension: 56, child: SamplePrescription(number: i)),
+                SizedBox(width: 160, height: 90, child: SamplePrescription(number: i)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    await shot(tester, 'medicine_rx_small');
+  });
+
+  testWidgets('flight', (tester) async {
+    usePhone(tester, size: const Size(300, 520));
+    final product = productOf(0, rx: true);
+    Widget page(double size, Alignment at, {VoidCallback? onTap}) => Scaffold(
+      body: Align(
+        alignment: at,
+        child: GestureDetector(
+          onTap: onTap,
+          child: MedicineTile(product: product, size: size, hero: true, alive: onTap == null),
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      host(
+        Builder(
+          builder: (context) => page(
+            84,
+            const Alignment(-0.8, 0.7),
+            onTap: () => Navigator.of(context).push(
+              PageRouteBuilder<void>(
+                transitionDuration: Motion.slow,
+                pageBuilder: (_, _, _) => page(260, const Alignment(0, -0.6)),
+                transitionsBuilder: (_, animation, _, child) =>
+                    FadeTransition(opacity: animation, child: child),
               ),
             ),
           ),
         ),
+      ),
+    );
+    await tester.tap(find.byType(MedicineTile));
+    await tester.pump();
+    await filmstrip(tester, 'medicine_flight', [
+      0, 64, 128, 192, 256, 320, 384, 448, 520, 600, //
+    ], columns: 5);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump();
+    await filmstrip(tester, 'medicine_flight_back', [
+      0, 64, 128, 192, 256, 320, 384, 448, 520, 600, //
+    ], columns: 5);
+  });
+
+  testWidgets('hard colours', (tester) async {
+    const packs = [
+      (0xFFFFFFFF, 0xFFFFFFFF),
+      (0xFFFFF3C4, 0xFFFFFDE7),
+      (0xFF9E9E9E, 0xFFD6D6D6),
+      (0xFF000000, 0xFF000000),
+      (0xFF14204A, 0xFF0B1026),
+      (0xFFFF1744, 0xFF00E676),
+    ];
+    const kinds = [0, 1, 2, 3, 4, 5, 6, 9, 14, 19];
+    usePhone(tester, size: const Size(940, 580), scale: 1.6);
+    for (final mode in Brightness.values) {
+      await board(
+        tester,
+        'hard_${mode.name}',
+        mode: mode,
+        Column(
+          children: [
+            for (final (a, b) in packs)
+              Row(
+                children: [
+                  for (final i in kinds)
+                    Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: MedicineTile(
+                        product: productOf(i).copyWith(colorA: a, colorB: b),
+                        size: 84,
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
       );
-      await tester.pump(const Duration(milliseconds: 400));
-      await shot(tester, 'medicine_shelf_${mode.name}');
     }
   });
 }

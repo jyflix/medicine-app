@@ -31,7 +31,7 @@ final class ScooterLook {
       dark: dark,
       cloth: Color.lerp(dark, pale, pal.isDark ? 0.24 : 0.26)!,
       pale: pale,
-      signal: pal.isDark ? const Color(0xFFE5584F) : pal.bad,
+      signal: pal.isDark ? Color.lerp(pal.badSoft, pal.bad, 0.72)! : pal.bad,
       beam: Color.lerp(trim, Colors.white, 0.45)!,
     );
   }
@@ -148,7 +148,8 @@ class ScooterPainter extends CustomPainter {
   final ScooterPose pose;
   final bool rider, parcel, light;
 
-  /// Draws something else on the pillion. The origin is the middle of the seat top.
+  /// Draws something of your own on the pillion, with the origin in the middle of the seat.
+  /// Together with a [parcel] it is inside the box and shows once that opens.
   final void Function(Canvas canvas)? cargo;
 
   static const width = 180.0;
@@ -261,7 +262,7 @@ class ScooterPainter extends CustomPainter {
     if (pose.stand != 0) {
       canvas
         ..translate(_rear.dx, 0)
-        ..rotate(-0.075 * pose.stand)
+        ..rotate(_prop)
         ..translate(-_rear.dx, 0);
     }
     _wheel(canvas, _rear);
@@ -273,10 +274,10 @@ class ScooterPainter extends CustomPainter {
     canvas
       ..save()
       ..translate(0, 5 * pose.squash - 30)
-      ..rotate(0.055 * pose.lean)
+      ..rotate(_tilt)
       ..translate(0, 30);
     if (light) _beam(canvas);
-    if (pose.stand > 0) _stand(canvas);
+    if (pose.stand > 0.02) _stand(canvas);
     canvas
       ..drawPath(_body, fill..color = look.a)
       ..drawPath(_bodyUnder, _shade)
@@ -291,15 +292,12 @@ class ScooterPainter extends CustomPainter {
         fill..color = look.signal,
       );
     _badge(canvas);
-    if (parcel) _capsule(canvas);
-    canvas.drawPath(_seat, fill..color = look.dark);
-    if (cargo != null) {
-      canvas
-        ..save()
-        ..translate(pillion.dx, pillion.dy);
-      cargo!(canvas);
-      canvas.restore();
+    if (parcel) {
+      if (pose.open > 0) _load(canvas);
+      _capsule(canvas);
     }
+    canvas.drawPath(_seat, fill..color = look.dark);
+    if (!parcel) _load(canvas);
     _cockpit(canvas);
     if (rider && pose.hop < 1) {
       if (pose.hop > 0) {
@@ -318,18 +316,54 @@ class ScooterPainter extends CustomPainter {
       ..restore();
   }
 
-  /// Two flat wedges of light. The nearer one is brighter because they overlap.
-  void _beam(Canvas canvas) {
-    final glow = Paint()..color = look.beam.withValues(alpha: 0.16);
-    canvas
-      ..drawPath(_reach(96, 20), glow)
-      ..drawPath(_reach(150, 44), glow);
+  /// Where a point on the body is in this [pose]. For a scene that takes the load over from
+  /// the scooter and has to start exactly where it was.
+  Offset place(Offset at) {
+    Offset turn(Offset at, double by) {
+      final c = math.cos(by), s = math.sin(by);
+      return Offset(at.dx * c - at.dy * s, at.dx * s + at.dy * c);
+    }
+
+    final sprung = turn(at.translate(0, 30), _tilt).translate(0, 5 * pose.squash - 30);
+    return turn(sprung.translate(-_rear.dx, 0), _prop).translate(_rear.dx, 0);
   }
 
-  static Path _reach(double length, double drop) => Path()
+  /// How far the body and what is on it are turned in this [pose].
+  double get turned => _tilt + _prop;
+
+  double get _tilt => 0.055 * pose.lean;
+  double get _prop => -0.075 * pose.stand;
+
+  void _load(Canvas canvas) {
+    if (cargo == null) return;
+    canvas
+      ..save()
+      ..translate(pillion.dx, pillion.dy);
+    cargo!(canvas);
+    canvas.restore();
+  }
+
+  /// Two flat wedges of light that end on the road. Where they overlap it is brighter.
+  void _beam(Canvas canvas) {
+    final glow = Paint()..color = look.beam.withValues(alpha: 0.15);
+    canvas
+      ..drawPath(_nearBeam, glow)
+      ..drawPath(_farBeam, glow);
+  }
+
+  static final _nearBeam = Path()
+    ..moveTo(44, -98)
+    ..lineTo(186, -58)
+    ..quadraticBezierTo(198, -26, 186, 3)
+    ..lineTo(150, 3)
+    ..lineTo(44, -91)
+    ..close();
+
+  static final _farBeam = Path()
     ..moveTo(44, -99)
-    ..lineTo(44 + length, -108)
-    ..quadraticBezierTo(44 + length * 1.1, -108 + drop, 44 + length, -108 + drop * 2)
+    ..lineTo(232, -84)
+    ..quadraticBezierTo(250, -38, 230, 3)
+    ..lineTo(138, 3)
     ..lineTo(44, -90)
     ..close();
 
@@ -367,14 +401,15 @@ class ScooterPainter extends CustomPainter {
 
   void _stand(Canvas canvas) {
     final t = pose.stand.clamp(0.0, 1.0);
+    // It slides in a little as it swings up, so that it ends hidden behind the body.
+    final foot = 6 + 15.5 * t;
+    final leg = _line(look.dark, 4.6);
     canvas
       ..save()
       ..translate(-20, -21)
-      ..rotate((1 - t) * 1.5 + 0.18);
-    final leg = _line(look.dark, 4.6);
-    canvas
-      ..drawLine(Offset.zero, const Offset(0, 21.5), leg)
-      ..drawLine(const Offset(-3, 22), const Offset(4, 21), leg)
+      ..rotate((1 - t) * 1.5 + 0.18)
+      ..drawLine(Offset.zero, Offset(0, foot), leg)
+      ..drawLine(Offset(-3 * t, foot + 0.5 * t), Offset(4 * t, foot - 0.5 * t), leg)
       ..restore();
   }
 
@@ -403,11 +438,11 @@ class ScooterPainter extends CustomPainter {
       ..restore()
       ..drawRRect(
         RRect.fromLTRBAndCorners(
-          -87,
+          -85,
           -82.5,
           -58,
           -74,
-          topLeft: const Radius.circular(4),
+          topLeft: const Radius.circular(5),
           topRight: const Radius.circular(4),
         ),
         Paint()..color = look.dark,
@@ -434,10 +469,11 @@ class ScooterPainter extends CustomPainter {
     const board = Offset(11, -36);
     // The front is off the ground while on the stand, so the road is a little further down.
     final ankle = Offset.lerp(board, Offset(2, -7 + 4.2 * pose.stand), pose.foot)!;
-    final swing = Offset.fromDirection(-0.5, math.sin(pose.time * 9) * 3.4 * pose.wave);
-    final hand = Offset.lerp(grip, const Offset(24, -127), pose.wave)! + swing;
+    // The hand goes up beside the helmet, clear of the mirror, and swings about the elbow.
+    final swing = Offset.fromDirection(0.95, math.sin(pose.time * 9) * 5 * pose.wave);
+    final hand = Offset.lerp(grip, const Offset(24, -139), pose.wave)! + swing;
     final fill = Paint();
-    final sleeve = _limb(shoulder, hand, 24, 23, -1);
+    final sleeve = _limb(shoulder, hand, 24 + 3 * pose.wave, 23 + 4 * pose.wave, -1);
     final scarf = Color.lerp(look.a, Colors.black, 0.18)!;
     final far = Color.lerp(look.cloth, look.dark, 0.5)!;
     canvas
@@ -492,28 +528,35 @@ class ScooterPainter extends CustomPainter {
   /// A ribbon from the back of the neck. Each step along it turns a little more than the
   /// last, which is what makes it look like cloth.
   Path _scarf() {
-    const steps = 7, reach = 5.4;
+    const steps = 6;
     final wind = pose.wind.clamp(0.0, 1.0);
+    final reach = 3.4 + 2.9 * wind;
     var at = const Offset(-28, -119);
     final upper = <Offset>[], lower = <Offset>[];
     for (var i = 0; i <= steps; i++) {
       final s = i / steps;
       final flap = math.sin(pose.time * 11 - s * 4.4) * (0.10 + 0.55 * wind) * s;
-      final angle = math.pi * (0.56 + 0.5 * wind) + flap;
+      final angle = math.pi * (0.62 - 0.1 * s + (0.44 + 0.1 * s) * wind) + flap;
       final side = Offset.fromDirection(angle + math.pi / 2, 4.2 - 0.8 * s);
       upper.add(at + side);
       lower.add(at - side);
       at += Offset.fromDirection(angle, reach);
     }
     final path = Path()..moveTo(upper.first.dx, upper.first.dy);
-    for (final p in upper.skip(1)) {
-      path.lineTo(p.dx, p.dy);
-    }
+    _curve(path, upper);
     path.lineTo(at.dx, at.dy);
-    for (final p in lower.reversed) {
-      path.lineTo(p.dx, p.dy);
-    }
+    _curve(path, [...lower.reversed]);
     return path..close();
+  }
+
+  /// Carries on through [points] in one smooth line that starts and ends on the outer two.
+  static void _curve(Path path, List<Offset> points) {
+    path.lineTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length - 1; i++) {
+      final p = points[i];
+      final next = i == points.length - 2 ? points[i + 1] : Offset.lerp(p, points[i + 1], 0.5)!;
+      path.quadraticBezierTo(p.dx, p.dy, next.dx, next.dy);
+    }
   }
 
   /// An arm or a leg from [from] to [to], bending at the elbow or knee with a soft corner.
@@ -542,6 +585,38 @@ class ScooterPainter extends CustomPainter {
       cargo != old.cargo;
 }
 
+/// A picture as a screen reader meets it: one image with a [label], or nothing at all when
+/// it is only there to look nice. Art that moves all the time also gets its own layer here.
+class Pictured extends StatelessWidget {
+  const Pictured({super.key, this.label, required this.child});
+
+  final String? label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = RepaintBoundary(child: child);
+    if (label == null) return art;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      image: true,
+      label: label,
+      child: art,
+    );
+  }
+}
+
+/// The app's hero: a small scooter seen from the side, with a capsule for a delivery box on
+/// the back seat. Good for empty states, headers and cards. For one that rides through town
+/// there is `RideScene`.
+///
+/// It holds one pose, which starts at rest. To move it, build it again with other values.
+///
+/// ```dart
+/// const Scooter(size: 200)
+/// Springy(target: braking ? 1 : 0, builder: (_, lean, _) => Scooter(lean: lean))
+/// ```
 class Scooter extends StatelessWidget {
   const Scooter({
     super.key,
@@ -558,52 +633,93 @@ class Scooter extends StatelessWidget {
     this.light = false,
     this.a,
     this.b,
+    this.label,
   });
 
-  final double wind, wave, time;
+  /// Width. It is a little less tall than wide, and lower still without a rider.
   final double size;
+
+  /// Radians the wheels have turned.
   final double wheels;
+
+  /// -1 nose up, as when pulling away, to 1 nose down, as when braking.
   final double lean;
+
+  /// How far the suspension is pressed, 0 to 1.
   final double squash;
+
+  /// 1 when it is propped on its stand and the rider has a foot on the ground.
   final double stand;
+
+  /// 1 when the scarf streams out behind.
+  final double wind;
+
+  /// 1 when the rider has a hand in the air.
+  final double wave;
+
+  /// Seconds, which keep the scarf and the waving hand going.
+  final double time;
+
+  /// Whether somebody is on it.
   final bool rider;
+
+  /// Whether the delivery box is on the back.
   final bool parcel;
+
+  /// Whether the headlight is on. Its beam reaches past the right edge.
   final bool light;
+
+  /// Body and helmet. Defaults to the role's primary colour.
   final Color? a;
+
+  /// Jacket and fender. Defaults to the role's accent colour.
   final Color? b;
 
+  /// What a screen reader says. Leave it out when the picture is only decoration.
+  final String? label;
+
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size(
-      size,
-      size * (rider ? ScooterPainter.height : ScooterPainter.heightAlone) / ScooterPainter.width,
-    ),
-    painter: ScooterPainter(
-      look: ScooterLook.of(context.pal, a: a, b: b),
-      pose: ScooterPose(
-        wheels: wheels,
-        lean: lean,
-        squash: squash,
-        stand: stand,
-        foot: stand,
-        wind: wind,
-        wave: wave,
-        time: time,
+  Widget build(BuildContext context) => Pictured(
+    label: label,
+    child: CustomPaint(
+      size: Size(
+        size,
+        size * (rider ? ScooterPainter.height : ScooterPainter.heightAlone) / ScooterPainter.width,
       ),
-      rider: rider,
-      parcel: parcel,
-      light: light,
+      painter: ScooterPainter(
+        look: ScooterLook.of(context.pal, a: a, b: b),
+        pose: ScooterPose(
+          wheels: wheels,
+          lean: lean,
+          squash: squash,
+          stand: stand,
+          foot: stand,
+          wind: wind,
+          wave: wave,
+          time: time,
+        ),
+        rider: rider,
+        parcel: parcel,
+        light: light,
+      ),
     ),
   );
 }
 
-/// The scooter from the side, drawn for very small sizes such as list rows and chips.
+/// The scooter as a small sign, for list rows, chips and buttons. Fewer and thicker shapes
+/// than [Scooter], so it stays readable down to 20 px.
 class ScooterMark extends StatelessWidget {
   const ScooterMark({super.key, this.size = 28, this.a, this.b, this.ink});
 
   final double size;
+
+  /// Body. Defaults to the role's primary colour.
   final Color? a;
+
+  /// Back half of the box. Defaults to the role's accent colour.
   final Color? b;
+
+  /// Wheels. Defaults to the text colour.
   final Color? ink;
 
   @override
@@ -663,6 +779,18 @@ class _MarkPainter extends CustomPainter {
         ),
         fill..color = a,
       )
+      // The front half reaches under the back one, so that no page shows between them.
+      ..drawRRect(
+        RRect.fromLTRBAndCorners(
+          6.6,
+          5.4,
+          13,
+          11.4,
+          topRight: const Radius.circular(3),
+          bottomRight: const Radius.circular(3),
+        ),
+        fill,
+      )
       ..drawRRect(
         RRect.fromLTRBAndCorners(
           1.8,
@@ -674,17 +802,6 @@ class _MarkPainter extends CustomPainter {
         ),
         fill..color = b,
       )
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          7.4,
-          5.4,
-          13,
-          11.4,
-          topRight: const Radius.circular(3),
-          bottomRight: const Radius.circular(3),
-        ),
-        fill..color = a,
-      )
       ..restore();
   }
 
@@ -692,7 +809,8 @@ class _MarkPainter extends CustomPainter {
   bool shouldRepaint(_MarkPainter old) => a != old.a || b != old.b || ink != old.ink;
 }
 
-/// The scooter from above, for the map. Turns the short way round to its new [heading].
+/// The scooter from above on a round marker, for the map. It points up at [heading] 0 and
+/// turns the short way round when that changes. Place its centre on the spot it marks.
 class ScooterPin extends StatefulWidget {
   const ScooterPin({super.key, this.size = 56, this.heading = 0, this.a, this.b});
 
@@ -700,7 +818,11 @@ class ScooterPin extends StatefulWidget {
 
   /// Degrees clockwise from north, as `GeoPoint.bearingTo` gives them.
   final double heading;
+
+  /// Scooter and helmet. Defaults to the role's primary colour.
   final Color? a;
+
+  /// Jacket and fender. Defaults to the role's accent colour.
   final Color? b;
 
   @override

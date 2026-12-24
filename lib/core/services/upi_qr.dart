@@ -129,9 +129,10 @@ class _UpiQrState extends State<UpiQr> with SingleTickerProviderStateMixin {
 final class QrModules {
   QrModules._(this.count, this._dark);
 
-  /// Uses the highest error correction, so the mark in the middle costs nothing.
+  /// Medium correction, because larger squares help a camera more than spare ones: codes
+  /// with the mark in place read better from afar and out of focus than with high.
   factory QrModules.encode(String text) {
-    final bars = Barcode.qrCode(errorCorrectLevel: BarcodeQRCorrectionLevel.high)
+    final bars = Barcode.qrCode(errorCorrectLevel: BarcodeQRCorrectionLevel.medium)
         .make(text, width: 1, height: 1)
         .whereType<BarcodeBar>()
         .toList();
@@ -156,16 +157,61 @@ final class QrModules {
     final dx = x + 0.5 - count / 2, dy = y + 0.5 - count / 2;
     final along = (dx - dy) * math.sqrt1_2, across = (dx + dy) * math.sqrt1_2;
     final past = math.max(0, along.abs() - (markLength - markWidth) / 2);
-    return math.sqrt(past * past + across * across) < markWidth / 2 + 0.85;
+    return math.sqrt(past * past + across * across) < markWidth / 2 + 1;
   }
 
-  /// The mark covers about 4% of the code. Up to 30% may be missing.
-  double get markLength => count * 0.27;
+  /// With the light edge around it the mark hides about 4% of the code.
+  double get markLength => count * 0.24;
   double get markWidth => markLength / 2.3;
+
+  /// The square that the tilted mark just fits in.
+  double get markBox => markWidth + (markLength - markWidth) * math.sqrt1_2;
 
   /// The three big corner squares, drawn separately.
   bool inEye(int x, int y) =>
       (x < 7 && y < 7) || (x >= count - 7 && y < 7) || (x < 7 && y >= count - 7);
+
+  static const _rings = 12;
+
+  /// The squares in rings from the middle outwards, in units of one square, for the code to
+  /// open ring by ring. The last entry holds everything, as one shape without seams.
+  late final List<Path> _bands = () {
+    // Even-odd leaves the light rings of the eyes open.
+    final bands = List.generate(_rings + 1, (_) => Path()..fillType = PathFillType.evenOdd);
+    bool dark(int x, int y) => isDark(x, y) && !underMark(x, y) && !inEye(x, y);
+    // Rounder than this and some scanners no longer find the corners.
+    const round = Radius.circular(0.3);
+    for (var y = 0; y < count; y++) {
+      for (var x = 0; x < count; x++) {
+        if (!dark(x, y)) continue;
+        final up = dark(x, y - 1), down = dark(x, y + 1);
+        final left = dark(x - 1, y), right = dark(x + 1, y);
+        // Only free corners are soft, so neighbours run into one another.
+        final box = RRect.fromLTRBAndCorners(
+          x.toDouble(),
+          y.toDouble(),
+          x + 1.0,
+          y + 1.0,
+          topLeft: up || left ? Radius.zero : round,
+          topRight: up || right ? Radius.zero : round,
+          bottomLeft: down || left ? Radius.zero : round,
+          bottomRight: down || right ? Radius.zero : round,
+        );
+        final away = math.max((x + 0.5 - count / 2).abs(), (y + 0.5 - count / 2).abs());
+        bands[(away / (count / 2) * _rings).floor().clamp(0, _rings - 1)].addRRect(box);
+        bands.last.addRRect(box);
+      }
+    }
+    for (final (x, y) in [(0.0, 0.0), (count - 7.0, 0.0), (0.0, count - 7.0)]) {
+      for (final band in [bands[_rings - 1], bands.last]) {
+        band
+          ..addRRect(RRect.fromLTRBR(x, y, x + 7, y + 7, const Radius.circular(0.4)))
+          ..addRRect(RRect.fromLTRBR(x + 1, y + 1, x + 6, y + 6, const Radius.circular(0.2)))
+          ..addRRect(RRect.fromLTRBR(x + 2, y + 2, x + 5, y + 5, round));
+      }
+    }
+    return bands;
+  }();
 }
 
 class _QrPainter extends CustomPainter {
@@ -186,51 +232,10 @@ class _QrPainter extends CustomPainter {
 
   static const _ink = Color(0xFF0E1F19);
   static const _quiet = 4;
-  static const _rings = 12;
 
   /// Whole pixels per square keep every edge sharp.
   double _side(Size size) =>
       math.max(1, size.shortestSide / (code.count + _quiet * 2) / pixel).floor() * pixel;
-
-  /// The squares in bands from the middle outwards, in units of one square. The last
-  /// entry holds everything, as one shape without seams.
-  late final List<Path> _bands = () {
-    final n = code.count;
-    final bands = List.generate(_rings + 1, (_) => Path());
-    bool dark(int x, int y) => code.isDark(x, y) && !code.underMark(x, y) && !code.inEye(x, y);
-    const round = Radius.circular(0.5);
-    for (var y = 0; y < n; y++) {
-      for (var x = 0; x < n; x++) {
-        if (!dark(x, y)) continue;
-        final up = dark(x, y - 1), down = dark(x, y + 1);
-        final left = dark(x - 1, y), right = dark(x + 1, y);
-        // Free ends are round, so lone squares are dots and runs are capsules.
-        final box = RRect.fromLTRBAndCorners(
-          x.toDouble(),
-          y.toDouble(),
-          x + 1.0,
-          y + 1.0,
-          topLeft: up || left ? Radius.zero : round,
-          topRight: up || right ? Radius.zero : round,
-          bottomLeft: down || left ? Radius.zero : round,
-          bottomRight: down || right ? Radius.zero : round,
-        );
-        final away = math.max((x + 0.5 - n / 2).abs(), (y + 0.5 - n / 2).abs()) / (n / 2);
-        bands[(away * _rings).floor().clamp(0, _rings - 1)].addRRect(box);
-        bands.last.addRRect(box);
-      }
-    }
-    for (final (x, y) in [(0.0, 0.0), (n - 7.0, 0.0), (0.0, n - 7.0)]) {
-      final eye = Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRRect(RRect.fromLTRBR(x, y, x + 7, y + 7, const Radius.circular(2)))
-        ..addRRect(RRect.fromLTRBR(x + 1, y + 1, x + 6, y + 6, const Radius.circular(1.2)))
-        ..addRRect(RRect.fromLTRBR(x + 2, y + 2, x + 5, y + 5, const Radius.circular(0.9)));
-      bands[_rings - 1].addPath(eye, Offset.zero);
-      bands.last.addPath(eye, Offset.zero);
-    }
-    return bands;
-  }();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -246,12 +251,12 @@ class _QrPainter extends CustomPainter {
         ..save()
         ..translate(start, start)
         ..scale(side)
-        ..drawPath(_bands.last, Paint()..color = _ink)
+        ..drawPath(code._bands.last, Paint()..color = _ink)
         ..restore();
     } else {
       // The code opens outwards from the capsule, ring after ring.
-      for (var i = 0; i < _rings; i++) {
-        final p = Motion.out.transform(((t * 1.7 - i / _rings * 0.7)).clamp(0, 1));
+      for (var i = 0; i < QrModules._rings; i++) {
+        final p = Motion.out.transform((t * 1.7 - i / QrModules._rings * 0.7).clamp(0, 1));
         if (p == 0) continue;
         final scale = side * lerpDouble(0.86, 1, p)!;
         canvas
@@ -259,21 +264,21 @@ class _QrPainter extends CustomPainter {
           ..translate(start + whole / 2, start + whole / 2)
           ..scale(scale)
           ..translate(-code.count / 2, -code.count / 2)
-          ..drawPath(_bands[i], Paint()..color = _ink.withValues(alpha: p))
+          ..drawPath(code._bands[i], Paint()..color = _ink.withValues(alpha: p))
           ..restore();
       }
     }
     // The halves start apart and click shut as the code appears around them.
-    final long = code.markLength * side;
+    final box = code.markBox * side;
     canvas
       ..save()
-      ..translate(start + whole / 2 - long / 2, start + whole / 2 - long / 2);
+      ..translate(start + (whole - box) / 2, start + (whole - box) / 2);
     CapsulePainter(
       a: a,
       b: b,
       split: 0.5 * (1 - Motion.pop.transform((t * 1.5).clamp(0, 1))).clamp(0.0, 1.0),
       angle: -math.pi / 4,
-    ).paint(canvas, Size.square(long));
+    ).paint(canvas, Size.square(box));
     canvas.restore();
   }
 

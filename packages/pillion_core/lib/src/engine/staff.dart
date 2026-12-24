@@ -44,6 +44,9 @@ extension StaffWork on Engine {
     if (amounts.any((m) => m.isNegative) || s.pointsPer100 < 0) {
       Engine._refuse('bad-input', 'Amounts cannot be negative.');
     }
+    if (amounts.any((m) => m > ShopWork._mostMoney)) {
+      Engine._refuse('bad-input', 'Check the amounts. One of them is far too high.');
+    }
     // Points worth more than the purchase that earned them would be free money.
     if (s.pointsPer100 > Money.of(100).minor ~/ max(1, s.pointValue.minor)) {
       Engine._refuse('bad-input', 'Points would be worth more than what customers spend.');
@@ -157,6 +160,7 @@ extension StaffWork on Engine {
         title: Engine._text(args, 'title', max: 60, need: 'Give the banner a title.'),
         body: Engine._text(args, 'body', max: 160),
         cta: Engine._text(args, 'cta', or: 'Shop now', max: 24),
+        art: Engine._text(args, 'art', or: p.art, max: 40),
         target: target,
       ),
     );
@@ -214,42 +218,25 @@ extension StaffWork on Engine {
     return null;
   }
 
-  /// A blocked rider cannot finish anything. Orders still at the shop go to someone else.
-  /// Orders they already carry are closed and refunded, because no one else can move them on
-  /// and the customer would wait for ever.
+  /// A blocked rider cannot finish anything, and the customers would wait for ever. Orders
+  /// still at the shop go to someone else. The ones on the road are closed and refunded.
   void _releaseJobs(AppUser rider, AppUser by) {
     for (final o in _openJobsOf(rider.id).toList()) {
-      if (o.status.index < OrderStatus.pickedUp.index) {
-        final next = _edit(o.copyWith(rider: () => null, riderAt: () => null));
-        _refreshChat(next);
-        _offerToRiders(next);
-        _notifyRole(
-          Role.shopkeeper,
-          NoticeKind.order,
-          '${o.number} needs a new rider',
-          body: '${rider.firstName} can no longer deliver it.',
-          route: Paths.shopOrder(o.id),
-        );
-      } else {
+      if (o.status.index >= OrderStatus.pickedUp.index) {
         const reason = 'The delivery partner could not finish the trip.';
-        final next = _move(o, OrderStatus.returned, by, note: reason);
-        _undo(next.copyWith(cancelReason: reason));
-        _refreshChat(next);
-        _notify(
-          o.customer.id,
-          NoticeKind.order,
-          'We could not deliver ${o.number}',
-          body: '$reason Please order again, or message us.',
-          route: Paths.customerOrder(o.id),
-        );
-        _notifyRole(
-          Role.shopkeeper,
-          NoticeKind.order,
-          'Get ${o.number} back from ${rider.firstName}',
-          body: 'Its items are counted as back on the shelf. Correct the stock if they are not.',
-          route: Paths.shopOrder(o.id),
-        );
+        _failDelivery(by, {'id': o.id, 'reason': reason});
+        continue;
       }
+      final next = _edit(o.copyWith(rider: () => null, riderAt: () => null, riderHeading: 0));
+      _refreshChat(next);
+      _offerToRiders(next);
+      _notifyRole(
+        Role.shopkeeper,
+        NoticeKind.order,
+        '${o.number} needs a new rider',
+        body: '${rider.firstName} can no longer deliver it.',
+        route: Paths.shopOrder(o.id),
+      );
     }
   }
 

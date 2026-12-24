@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math';
 
 import '../access.dart';
@@ -81,9 +82,12 @@ final class Engine {
   final RoutePlanner _planner;
 
   final _changes = StreamController<Touched>.broadcast(sync: true);
+  final _news = Queue<Touched>();
+  var _announcing = false;
 
   /// Fires after each successful command with what it touched. Empty when only a
-  /// password changed, which still needs saving.
+  /// password changed, which still needs saving. A listener may run more commands;
+  /// everyone hears about those once they have heard about this one.
   Stream<Touched> get changes => _changes.stream;
 
   DateTime get now => _clock();
@@ -120,6 +124,9 @@ final class Engine {
 
   Map<Col<Entity>, Map<String, Entity?>>? _before;
 
+  /// The ids of each collection that lost a row, in the order they were in.
+  final Map<Col<Entity>, List<String>> _places = {};
+
   /// Runs [work] so that a fault part-way leaves the data exactly as it was.
   T transact<T>(T Function() work) {
     if (_before != null) return work();
@@ -129,9 +136,20 @@ final class Engine {
     final T result;
     try {
       result = work();
-    } catch (error) {
+    } catch (error, stack) {
       before.forEach((col, rows) {
         rows.forEach((id, row) => row == null ? db.remove(col, id) : db.put(col, row));
+      });
+      // A row that was removed and put back is now last. Order matters to anything that
+      // takes the first match, so every row goes back to its place.
+      _places.forEach((col, ids) {
+        for (final id in ids) {
+          final row = db.find<Entity>(col, id);
+          if (row == null) continue;
+          db
+            ..remove(col, id)
+            ..put(col, row);
+        }
       });
       db.counters
         ..clear()
@@ -139,16 +157,37 @@ final class Engine {
       vault
         ..clear()
         ..addAll(hashes);
+      if (error is! FormatException) rethrow;
+      // Only an app that is out of step with the shop sends something unreadable.
+      final fault = AppFault(
+        'bad-input',
+        'The shop could not read that request (${error.message}). Update the app and try again.',
+      );
+      Error.throwWithStackTrace(fault, stack);
+    } finally {
       _before = null;
-      if (error is FormatException) throw AppFault('bad-input', error.message);
-      rethrow;
+      _places.clear();
     }
-    _before = null;
     final touched = {for (final e in before.entries) e.key: e.value.keys.toSet()};
     final newHashes =
         vault.length != hashes.length || vault.entries.any((e) => hashes[e.key] != e.value);
-    if (touched.isNotEmpty || newHashes) _changes.add(touched);
+    if (touched.isNotEmpty || newHashes) _announce(touched);
     return result;
+  }
+
+  /// Without the queue, a command run by a listener would be saved and then fail, because
+  /// a stream cannot fire while it is firing.
+  void _announce(Touched touched) {
+    _news.add(touched);
+    if (_announcing) return;
+    _announcing = true;
+    try {
+      while (_news.isNotEmpty) {
+        _changes.add(_news.removeFirst());
+      }
+    } finally {
+      _announcing = false;
+    }
   }
 
   T _put<T extends Entity>(Col<T> col, T row) {
@@ -160,6 +199,7 @@ final class Engine {
   void _remove(Col<Entity> col, String id) {
     final row = db.find<Entity>(col, id);
     if (row == null) return;
+    _places[col] ??= [for (final r in db.all<Entity>(col)) r.id];
     (_before![col] ??= {}).putIfAbsent(id, () => row);
     db.remove(col, id);
   }
