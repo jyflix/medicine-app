@@ -9,7 +9,7 @@ void main() {
   setUp(() => w = World());
 
   List<RxSale> register([DateTime? from, DateTime? to]) =>
-      rxRegister(w.db, from: from ?? w.time, to: to ?? w.time);
+      rxRegister(w.db.all(Col.orders), from: from ?? w.time, to: to ?? w.time);
 
   test('lists prescription medicines that left the shop, and nothing else', () async {
     final rx = await w
@@ -89,6 +89,36 @@ void main() {
     }
     final days = register(DateTime(2026, 6, 15, 18), DateTime(2026, 6, 16, 9));
     expect(days.map((s) => s.at), [DateTime(2026, 6, 16, 23, 59), DateTime(2026, 6, 15)]);
+  });
+
+  test('of an older month comes from the shop, because phones do not carry it', () async {
+    final rx = await w.prescription();
+    final o = await w.orderAt(OrderStatus.delivered, of: w.draft({'amox': 2}, rx: rx));
+    final other = await w.orderAt(OrderStatus.delivered);
+    final open = await w.orderAt(OrderStatus.accepted);
+    final day = w.time;
+    w.time = DateTime(2027, 1, 10, 11);
+    final phone = Db()..apply(w.engine.snapshot((id: 'shop1', role: Role.shopkeeper)));
+    expect([for (final o in phone.all(Col.orders)) o.id], [open.id]);
+
+    final june = (from: DateTime(2026, 6), to: DateTime(2026, 7));
+    final found = await w.as('shop1').pastOrders(from: june.from, to: june.to, onlyRx: true);
+    final sale = rxRegister(found, from: day, to: day).single;
+    expect((sale.order.id, sale.patient, sale.line.batches.single.batchNo), (o.id, 'Asha', 'B1'));
+
+    final asked = await w.as('help').pastOrders(from: june.from, to: june.to);
+    expect({for (final o in asked) o.id}, {o.id, other.id});
+    expect(asked.map((o) => o.patientName), everyElement(''), reason: 'support sees what it may');
+
+    // The first moment counts and the last does not, so months join without a gap.
+    Future<int> count(DateTime from, DateTime to) async =>
+        (await w.as('boss').pastOrders(from: from, to: to)).length;
+    final done = o.timeOf(OrderStatus.delivered)!;
+    expect(await count(done, done.add(const Duration(minutes: 1))), 2);
+    expect(await count(done.subtract(const Duration(days: 1)), done), 0);
+
+    await w.refuses('bad-input', () => count(DateTime(2026, 5), DateTime(2026, 7)));
+    await w.refuses('bad-input', () => count(june.to, june.from));
   });
 
   test('becomes a table an inspector can read', () async {

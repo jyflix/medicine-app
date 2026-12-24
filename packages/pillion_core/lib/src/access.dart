@@ -5,6 +5,7 @@ import 'json.dart';
 import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
+import 'models/shop.dart';
 import 'models/talk.dart';
 import 'money.dart';
 import 'rules.dart';
@@ -83,6 +84,9 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
 }
 
 Order? _orderFor(Actor who, Order o) {
+  // The road matters to the customer, who may look at the map again. Staff have thousands of
+  // finished orders on their phones.
+  if (who.role != Role.customer && !o.status.isOpen) o = o.copyWith(path: const []);
   switch (who.role) {
     case Role.customer:
       if (o.customer.id != who.id) return null;
@@ -175,14 +179,63 @@ Entity? Function(Col<Entity> col, Entity row) _eyesOf(Actor who, Db db) {
       col == Col.settings || col == Col.notices || row.id == me.id ? viewOf(actor, col, row) : null;
 }
 
-/// Everything [who] may see, for a device that has just signed in.
-Delta snapshotFor(Actor who, Db db) {
+/// Decides which of the records that somebody with [role] may see go on their phone when it
+/// starts from nothing: all but the work that was finished before [from]. Years of that would
+/// not fit on the phones of a busy shop. Customers always get all of theirs, which is not much.
+final class FirstLoad {
+  FirstLoad(Role role, DateTime? from) : _from = role == Role.customer ? null : from;
+
+  final DateTime? _from;
+  final _before = <(String, LedgerKind), int>{};
+
+  /// Ask this once about every record.
+  bool takes(Entity row) {
+    final from = _from;
+    if (from == null) return true;
+    final isOld = switch (row) {
+      final Order o => !o.status.isOpen && o.updatedAt.isBefore(from),
+      final LedgerEntry e => e.at.isBefore(from),
+      final AuditEntry a => a.at.isBefore(from),
+      final ChatThread t =>
+        t.updatedAt.isBefore(from) &&
+            (t.kind == ThreadKind.order || t.status == TicketStatus.resolved),
+      final Prescription p =>
+        p.status != RxStatus.pending && (p.validUntil ?? p.createdAt).isBefore(from),
+      _ => false,
+    };
+    if (isOld && row is LedgerEntry) {
+      _before.update((row.userId, row.kind), (n) => n + row.amount, ifAbsent: () => row.amount);
+    }
+    return !isOld;
+  }
+
+  /// Send these after the ledger. Each stands for all the entries of one person and kind that
+  /// were left out, so the balances on the phone still add up.
+  List<LedgerEntry> get carriedForward => [
+    for (final MapEntry(key: (userId, kind), value: amount) in _before.entries)
+      if (amount != 0)
+        LedgerEntry(
+          id: 'led_before_${userId}_${kind.name}',
+          userId: userId,
+          kind: kind,
+          amount: amount,
+          title: 'Carried forward',
+          at: _from!,
+        ),
+  ];
+}
+
+/// Everything [who] may see, for a device that has just signed in, as [FirstLoad] picks it.
+Delta snapshotFor(Actor who, Db db, {DateTime? from}) {
   final view = _eyesOf(who, db);
+  final first = FirstLoad(db.find(Col.users, who.id)?.role ?? who.role, from);
   final puts = <Col<Entity>, List<Json>>{};
   for (final col in Col.values) {
     final rows = [
       for (final row in db.all<Entity>(col))
-        if (view(col, row) case final seen?) seen.toJson(),
+        if (view(col, row) case final seen? when first.takes(seen)) seen.toJson(),
+      if (col == Col.ledger)
+        for (final entry in first.carriedForward) entry.toJson(),
     ];
     if (rows.isNotEmpty) puts[col] = rows;
   }
@@ -190,13 +243,13 @@ Delta snapshotFor(Actor who, Db db) {
 }
 
 /// The part of a change that [who] may see. A record they can no longer see is removed.
-Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched) {
+Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTime? from}) {
   // Approving, blocking or deleting an account changes what every record looks like to its
   // owner, so their device starts again. Changing someone's access is the only thing that
   // touches both a person and the audit log.
   if (touched[Col.users]?.contains(who.id) ?? false) {
     final active = db.find(Col.users, who.id)?.isActive ?? false;
-    if (!active || touched.containsKey(Col.audit)) return snapshotFor(who, db);
+    if (!active || touched.containsKey(Col.audit)) return snapshotFor(who, db, from: from);
   }
   final view = _eyesOf(who, db);
   final puts = <Col<Entity>, List<Json>>{};

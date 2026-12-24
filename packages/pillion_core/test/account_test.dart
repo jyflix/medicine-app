@@ -902,7 +902,7 @@ void main() {
       expect((kept.rating!.shopStars, kept.rating!.riderStars), (5, 4));
       expect(kept.rider!.id, 'ride1');
       expect(w.order(failed.id).doctorName, isEmpty, reason: 'nothing was handed over');
-      final register = rxRegister(w.db, from: w.time, to: w.time);
+      final register = rxRegister(w.db.all(Col.orders), from: w.time, to: w.time);
       expect(
         {for (final s in register) (s.line.productId, s.patient, s.doctor, s.checkedBy)},
         {

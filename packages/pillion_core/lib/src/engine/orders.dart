@@ -16,6 +16,7 @@ extension Orders on Engine {
     'markPaid': _Command(_staff, _markPaid),
     'setShopNote': _Command(_staff, _setShopNote),
     'counterSale': _Command(_staff, _counterSale),
+    'pastOrders': _Command(const {..._staff, Role.support}, _pastOrders),
     'setOnline': _Command(const {Role.rider}, _setOnline),
     'updateVehicle': _Command(const {Role.rider}, _updateVehicle, whilePending: true),
     'takeJob': _Command(const {Role.rider}, _takeJob),
@@ -1167,6 +1168,25 @@ extension Orders on Engine {
     );
     _log(me, 'Undid a counter sale', '${o.number}, ${o.bill.total}. $reason');
     return null;
+  }
+
+  // ── Looking back ──────────────────────────────────────────────────────────
+
+  /// Orders that were finished between two moments, a month at most. Phones only carry the
+  /// latest ones.
+  Object? _pastOrders(AppUser me, Json args) {
+    final from = args.date('from'), to = args.date('to');
+    if (!from.isBefore(to) || to.difference(from) > const Duration(days: 32)) {
+      Engine._refuse('bad-input', 'Choose a month or less.');
+    }
+    final onlyRx = args.flag('onlyRx', or: false);
+    return [
+      for (final o in db.all(Col.orders))
+        if (!o.status.isOpen && (!onlyRx || o.needsRx))
+          if (o.timeOf(o.status) ?? o.updatedAt case final at
+              when !at.isBefore(from) && at.isBefore(to))
+            _asSeenBy(me, o),
+    ];
   }
 
   // ── Reminders ─────────────────────────────────────────────────────────────

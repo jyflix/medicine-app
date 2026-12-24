@@ -198,6 +198,22 @@ extension PillionApi on Rpc {
     'doctorName': doctorName,
   }, Order.fromJson);
 
+  /// The orders that were finished from [from] until just before [to], a month at most. The
+  /// phones of staff only have those of the last hundred days. With [onlyRx] it is only the
+  /// ones for the prescription register.
+  Future<List<Order>> pastOrders({
+    required DateTime from,
+    required DateTime to,
+    bool onlyRx = false,
+  }) async {
+    final found = await call('pastOrders', {
+      'from': from.millisecondsSinceEpoch,
+      'to': to.millisecondsSinceEpoch,
+      'onlyRx': onlyRx,
+    });
+    return {'found': found}.list('found', Order.fromJson);
+  }
+
   /// Leave [doctorName] out when it is already right.
   Future<void> reviewPrescription(
     String id, {

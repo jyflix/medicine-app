@@ -1,4 +1,3 @@
-import 'db.dart';
 import 'enums.dart';
 import 'models/orders.dart';
 import 'rules.dart';
@@ -15,12 +14,13 @@ typedef RxSale = ({
   String checkedBy,
 });
 
-/// The prescription register: every prescription medicine handed over from the day of [from]
-/// to the day of [to], newest first. Pharmacies have to keep this for years.
-List<RxSale> rxRegister(Db db, {required DateTime from, required DateTime to}) {
+/// The prescription register: every prescription medicine among [orders] that was handed over
+/// from the day of [from] to the day of [to], newest first. Pharmacies have to keep this for
+/// years, and phones do not carry it all, so ask `pastOrders` for the orders.
+List<RxSale> rxRegister(Iterable<Order> orders, {required DateTime from, required DateTime to}) {
   final first = dayOf(from), last = dayOf(to);
   final sales = <RxSale>[];
-  for (final o in db.all(Col.orders)) {
+  for (final o in orders) {
     if (o.status != OrderStatus.delivered || !o.needsRx) continue;
     final at = o.timeOf(OrderStatus.delivered) ?? o.updatedAt;
     if (at.isBefore(first) || dayOf(at).isAfter(last)) continue;

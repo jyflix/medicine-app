@@ -649,6 +649,11 @@ final class Crowd {
       pick([PayMethod.cash, PayMethod.upi]),
     ),
     () async => _counter.setShopNote(_someOrder()?.id ?? '', 'Fragile'),
+    () => _any(pick(const [Role.shopkeeper, Role.admin, Role.support])).pastOrders(
+      from: world.time.subtract(const Duration(days: 7)),
+      to: world.time,
+      onlyRx: chance(50),
+    ),
     () async => _counter.assignRider(
       _someOrder((o) => o.status.isOpen)?.id ?? '',
       pick(['ride1', 'ride2', 'ride3']),

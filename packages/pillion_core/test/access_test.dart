@@ -608,6 +608,88 @@ void main() {
     });
   });
 
+  test(
+    'the first load of staff leaves out finished work from long ago, and the money adds up',
+    () async {
+      final old = await w.orderAt(OrderStatus.delivered);
+      final chat = await w.as('cust').orderChat(old.id);
+      await w.as('help').creditWallet('cust', Money.of(40), 'Sorry');
+      await w.as('shop1').payRider('ride1', Money.of(10));
+      final solved = await w.as('cust').openTicket(subject: 'Late', text: 'Where is it?');
+      await w.as('help').updateTicket(solved.id, status: TicketStatus.resolved);
+      final asked = await w.as('cust').openTicket(subject: 'Refund', text: 'Please');
+      final rx = await w.prescription();
+      final checking = await w.prescription(approve: null);
+      final stuck = await w.orderAt(OrderStatus.accepted);
+
+      w.time = w.time.add(const Duration(days: 90 + Engine.daysOnPhones + 1));
+      final fresh = await w.orderAt(OrderStatus.delivered);
+      await w.as('help').creditWallet('cust', Money.of(5), 'Sorry');
+
+      for (final id in ['shop1', 'boss', 'help', 'ride1']) {
+        final phone = device(id);
+        expect(phone.find(Col.orders, old.id), isNull, reason: id);
+        expect(phone.find(Col.orders, fresh.id), isNotNull, reason: id);
+        expect(phone.find(Col.orders, stuck.id), isNotNull, reason: '$id: it still has to be done');
+      }
+      final shop = device('shop1'), help = device('help'), boss = device('boss');
+      expect(shop.find(Col.threads, chat.id), isNull);
+      expect({for (final t in help.all(Col.threads)) t.id}, {asked.id});
+      expect({for (final p in shop.all(Col.prescriptions)) p.id}, {checking}, reason: 'not $rx');
+      expect(boss.all(Col.audit), hasLength(1));
+
+      // Whoever could work out a balance before still can.
+      for (final (id, role, kinds) in [
+        ('boss', Role.admin, LedgerKind.values),
+        ('help', Role.support, [LedgerKind.wallet, LedgerKind.points]),
+        ('shop1', Role.shopkeeper, [LedgerKind.cash, LedgerKind.earning]),
+      ]) {
+        final phone = Db()..apply(w.engine.snapshot((id: id, role: role)));
+        for (final kind in kinds) {
+          for (final person in ['cust', 'ride1']) {
+            expect(
+              balanceOf(phone, person, kind),
+              balanceOf(w.db, person, kind),
+              reason: '$id: ${kind.name} of $person',
+            );
+          }
+        }
+      }
+      expect(balanceOf(device('ride1'), 'ride1', LedgerKind.earning), isPositive);
+      final carried = boss.all(Col.ledger).where((e) => e.title == 'Carried forward');
+      expect(
+        {for (final e in carried) (e.userId, e.kind)},
+        {
+          ('cust', LedgerKind.wallet),
+          ('cust', LedgerKind.points),
+          ('ride1', LedgerKind.cash),
+          ('ride1', LedgerKind.earning),
+        }.where((e) => balanceOf(w.db, e.$1, e.$2) != 0).toSet(),
+      );
+
+      // Customers keep all of theirs.
+      final mine = device('cust');
+      expect({for (final o in mine.all(Col.orders)) o.id}, {old.id, stuck.id, fresh.id});
+      expect(
+        [for (final e in mine.all(Col.ledger)) e.id],
+        [
+          for (final e in w.db.all(Col.ledger))
+            if (e.userId == 'cust') e.id,
+        ],
+      );
+    },
+  );
+
+  test('finished orders go to staff without the road', () async {
+    final o = await w.orderAt(OrderStatus.arrived);
+    expect(device('shop1').get(Col.orders, o.id).path, isNotEmpty);
+    await w.advance(o.id, OrderStatus.delivered);
+    for (final id in ['shop1', 'boss', 'help', 'ride1']) {
+      expect(device(id).get(Col.orders, o.id).path, isEmpty, reason: id);
+    }
+    expect(device('cust').get(Col.orders, o.id).path, isNotEmpty, reason: 'they may look again');
+  });
+
   // The heart of syncing. A device gets everything once and only changes after that, so any
   // change it was not told about stays wrong until the app is started again.
   test('a device that follows along has exactly what a new one would get', () async {

@@ -21,6 +21,7 @@ const _roles = {
   'markPaid': _staff,
   'setShopNote': _staff,
   'counterSale': _staff,
+  'pastOrders': {..._staff, Role.support},
   'setOnline': {Role.rider},
   'updateVehicle': {Role.rider},
   'takeJob': {Role.rider},

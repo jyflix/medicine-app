@@ -68,6 +68,13 @@ final class Engine {
        _passwords = passwords ?? const Passwords(),
        _planner = planner ?? streetPath;
 
+  /// How many days of finished work staff and riders carry on their phones. The `pastOrders`
+  /// command has the rest.
+  static const daysOnPhones = 100;
+
+  /// Finished work from before this day stays off the phones of staff and riders.
+  DateTime get phonesFrom => DateTime(now.year, now.month, now.day - daysOnPhones);
+
   /// How many notices each person keeps.
   static const noticesKept = 100;
 
@@ -324,8 +331,8 @@ final class Engine {
     }
   }
 
-  Delta snapshot(Actor who) => snapshotFor(who, db);
-  Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched);
+  Delta snapshot(Actor who) => snapshotFor(who, db, from: phonesFrom);
+  Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched, from: phonesFrom);
 }
 
 /// A user's running balance: minor units, or a count for points.

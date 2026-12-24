@@ -150,6 +150,15 @@ void main() {
         },
       ),
       'cancelOrder': ('cust', {'id': open.id, 'reason': 'No'}),
+      'swapPrescription': ('cust', {'id': open.id, 'prescriptionId': 'x'}),
+      'pastOrders': (
+        'shop1',
+        {
+          'from': DateTime(2026, 6).millisecondsSinceEpoch,
+          'to': DateTime(2026, 7).millisecondsSinceEpoch,
+          'onlyRx': true,
+        },
+      ),
       'rateOrder': ('cust', {'id': done.id, 'shopStars': 5, 'riderStars': 5, 'comment': ''}),
       'reviewProduct': ('cust', {'id': 'para', 'stars': 4, 'text': ''}),
       'addTestMoney': ('cust', {'amount': 100}),
