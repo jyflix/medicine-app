@@ -1,0 +1,119 @@
+import 'package:pillion_core/pillion_core.dart';
+
+/// Dates, times and numbers in the words people use. Everything the app says about time
+/// goes through here, so it always sounds the same.
+
+/// Follows the phone's own setting. Set by the app when it builds.
+bool use24HourClock = false;
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/// "9:41 am", or "09:41" on a 24-hour phone. Whole hours are just "9 am".
+String clockLabel(DateTime t) => minuteLabel(t.hour * 60 + t.minute);
+
+/// A time of day given as minutes after midnight.
+String minuteLabel(int minutes) {
+  final h = minutes ~/ 60 % 24, m = minutes % 60;
+  final mm = m.toString().padLeft(2, '0');
+  if (use24HourClock) return '${h.toString().padLeft(2, '0')}:$mm';
+  final twelve = h % 12 == 0 ? 12 : h % 12;
+  return '$twelve${m == 0 ? '' : ':$mm'} ${h < 12 ? 'am' : 'pm'}';
+}
+
+int _daysApart(DateTime a, DateTime b) =>
+    // Counted in UTC, so a day with 23 or 25 hours is still one day.
+    DateTime.utc(a.year, a.month, a.day).difference(DateTime.utc(b.year, b.month, b.day)).inDays;
+
+/// "Today", "Tomorrow", "Friday", "3 Mar" or "3 Mar 2025".
+String dayLabel(DateTime t, DateTime now) => switch (_daysApart(t, now)) {
+  0 => 'Today',
+  1 => 'Tomorrow',
+  -1 => 'Yesterday',
+  > 1 && < 7 => _days[t.weekday - 1],
+  _ => dateLabel(t, now),
+};
+
+/// "3 Mar", with the year when it is not this one.
+String dateLabel(DateTime t, DateTime now) =>
+    '${t.day} ${_months[t.month - 1]}${t.year == now.year ? '' : ' ${t.year}'}';
+
+/// "3 Mar 2027", always with the year.
+String fullDateLabel(DateTime t) => '${t.day} ${_months[t.month - 1]} ${t.year}';
+
+/// "Mar 2027", for expiry dates.
+String monthLabel(DateTime t) => '${_months[t.month - 1]} ${t.year}';
+
+/// "Mon" for 1 to "Sun" for 7.
+String weekdayShort(int weekday) => _days[weekday - 1].substring(0, 3);
+
+/// "Today, 9:41 am".
+String dayTimeLabel(DateTime t, DateTime now) => '${dayLabel(t, now)}, ${clockLabel(t)}';
+
+/// "Just now", "5 min ago", "2 h ago", then the day.
+String agoLabel(DateTime t, DateTime now) {
+  final gone = now.difference(t);
+  if (gone.inMinutes < 1) return 'Just now';
+  if (gone.inMinutes < 60) return '${gone.inMinutes} min ago';
+  if (gone.inHours < 12 && t.day == now.day) return '${gone.inHours} h ago';
+  return dayTimeLabel(t, now);
+}
+
+/// "12 min", "1 h 5 min", "3 days".
+String spanLabel(Duration span) {
+  if (span.inMinutes < 1) return 'less than a minute';
+  if (span.inMinutes < 60) return '${span.inMinutes} min';
+  if (span.inHours < 24) {
+    final m = span.inMinutes % 60;
+    return '${span.inHours} h${m == 0 ? '' : ' $m min'}';
+  }
+  return count(span.inDays, 'day');
+}
+
+/// "Today, 4 pm to 6 pm", or how soon for express.
+String slotLabel(DeliverySlot? slot, DateTime now) => slot == null || slot.kind == SlotKind.express
+    ? 'As soon as possible'
+    : '${dayLabel(slot.start, now)}, ${clockLabel(slot.start)} to ${clockLabel(slot.end)}';
+
+/// "850 m", "2.4 km".
+String distanceLabel(double km) => km < 1
+    ? '${((km * 1000 / 50).round() * 50).clamp(50, 950)} m'
+    : '${km.toStringAsFixed(km < 10 ? 1 : 0)} km';
+
+/// "1 item", "3 items".
+String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
+
+/// "A", "A and B", "A, B and C".
+String joinWords(List<String> words) => words.length < 2
+    ? words.join()
+    : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
+
+/// "98765 43210", or "+91 98765 43210" when the country code was given.
+String phoneLabel(String phone) {
+  final digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (digits.length < 10) return phone;
+  final local = digits.substring(digits.length - 10);
+  final code = digits.substring(0, digits.length - 10);
+  final spaced = '${local.substring(0, 5)} ${local.substring(5)}';
+  return code.isEmpty || !phone.trim().startsWith('+') ? spaced : '+$code $spaced';
+}
+
+/// "Good morning", "Good afternoon" or "Good evening".
+String greeting(DateTime now) => switch (now.hour) {
+  >= 4 && < 12 => 'Good morning',
+  >= 12 && < 17 => 'Good afternoon',
+  _ => 'Good evening',
+};

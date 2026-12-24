@@ -21,4 +21,5 @@ export 'src/money.dart';
 export 'src/paths.dart';
 export 'src/pricing.dart';
 export 'src/rules.dart';
+export 'src/search.dart';
 export 'src/session.dart';

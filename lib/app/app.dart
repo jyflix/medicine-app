@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../core/backend/local_backend.dart';
+import '../core/format.dart';
 import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
@@ -71,6 +72,7 @@ class _PillionAppState extends ConsumerState<PillionApp> {
       supportedLocales: const [Locale('en', 'IN'), Locale('en')],
       builder: (context, child) {
         final media = MediaQuery.of(context);
+        use24HourClock = media.alwaysUse24HourFormat;
         return MediaQuery(
           data: media.copyWith(
             disableAnimations: media.disableAnimations || settings.lessMotion,
