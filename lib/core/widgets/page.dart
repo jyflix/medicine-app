@@ -179,7 +179,7 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: pal.bg.withValues(alpha: 0.96),
+                  color: pal.bg,
                   border: Border(
                     bottom: BorderSide(color: pal.line.withValues(alpha: t > 0.95 ? 0.9 : 0)),
                   ),
@@ -197,13 +197,22 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
                     Transform.scale(
                       scale: shrink,
                       alignment: Alignment.topLeft,
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style.copyWith(fontSize: scaler.scale(style.fontSize!)),
+                      // Scaled down, the title has room for more letters than its box.
+                      child: SizedBox(
+                        height: _titleHeight,
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minWidth: 0,
+                          maxWidth: (box.maxWidth - left - right) / shrink,
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style.copyWith(fontSize: scaler.scale(style.fontSize!)),
+                            ),
+                          ),
                         ),
                       ),
                     ),
