@@ -12,6 +12,24 @@ final class Passwords {
   final int rounds;
 
   static const minLength = 6;
+  static const maxLength = 128;
+
+  /// Far above any sensible cost. A damaged record could otherwise ask for years of work.
+  static const _mostRounds = 10000000;
+
+  static const _triedFirst = {
+    '1234567890',
+    '123123',
+    '123321',
+    'abc123',
+    'iloveyou',
+    'passw0rd',
+    'password',
+    'password1',
+    'qwerty',
+    'qwerty123',
+    'welcome',
+  };
 
   String hash(String password, [Random? random]) {
     final source = random ?? Random.secure();
@@ -19,17 +37,38 @@ final class Passwords {
     return '$rounds:${base64Encode(salt)}:${base64Encode(_derive(password, salt, rounds))}';
   }
 
+  /// Matches nothing, but takes as long to check as a real hash. Checking it for an unknown
+  /// account keeps the reply time from giving away who has one.
+  String get decoy => '$rounds:${base64Encode(Uint8List(16))}:${base64Encode(Uint8List(32))}';
+
+  /// Whether [stored] was made from [password]. A damaged [stored] matches nothing.
   bool matches(String password, String stored) {
     final parts = stored.split(':');
-    if (parts.length != 3) return false;
-    final want = base64Decode(parts[2]);
-    final got = _derive(password, base64Decode(parts[1]), int.parse(parts[0]));
+    final rounds = parts.length == 3 ? int.tryParse(parts[0]) : null;
+    if (rounds == null || rounds < 1 || rounds > _mostRounds) return false;
+    final Uint8List salt, want;
+    try {
+      salt = base64Decode(parts[1]);
+      want = base64Decode(parts[2]);
+    } on FormatException {
+      return false;
+    }
+    final got = _derive(password, salt, rounds);
     // Compares every byte so timing does not reveal how much matched.
     var diff = want.length ^ got.length;
     for (var i = 0; i < want.length && i < got.length; i++) {
       diff |= want[i] ^ got[i];
     }
     return diff == 0;
+  }
+
+  /// One key held down, a run such as 123456 or fedcba, or one that everybody tries first.
+  static bool isEasyToGuess(String password) {
+    final typed = password.toLowerCase();
+    final units = typed.codeUnits;
+    final steps = {for (var i = 1; i < units.length; i++) units[i] - units[i - 1]};
+    final isRun = steps.length < 2 && steps.every((s) => s.abs() < 2);
+    return isRun || _triedFirst.contains(typed);
   }
 
   /// One 32-byte block is all SHA-256 needs here.

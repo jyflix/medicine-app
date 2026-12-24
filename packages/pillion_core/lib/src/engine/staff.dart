@@ -22,10 +22,8 @@ extension StaffWork on Engine {
 
   Object? _saveSettings(AppUser me, Json args) {
     final s = ShopSettings.fromJson(args);
-    if (s.name.trim().isEmpty) Engine._refuse('bad-input', 'Give the shop a name.');
-    if (phoneKey(s.phone).length < 8) Engine._refuse('bad-input', 'Add a phone number.');
-    if (s.currency.trim().isEmpty) Engine._refuse('bad-input', 'Choose a currency symbol.');
-    if (s.radiusKm <= 0 || s.radiusKm > 100) {
+    final old = db.find(Col.settings, 'shop');
+    if (s.radiusKm < 1 || s.radiusKm > 100) {
       Engine._refuse('bad-input', 'The delivery area must be between 1 and 100 km.');
     }
     final minutes = [s.opensAt, s.closesAt];
@@ -46,13 +44,59 @@ extension StaffWork on Engine {
     if (amounts.any((m) => m.isNegative) || s.pointsPer100 < 0) {
       Engine._refuse('bad-input', 'Amounts cannot be negative.');
     }
-    _put(Col.settings, s.copyWith(id: 'shop', name: s.name.trim(), updatedAt: now));
-    _log(me, 'Changed shop settings');
+    // Points worth more than the purchase that earned them would be free money.
+    if (s.pointsPer100 > Money.of(100).minor ~/ max(1, s.pointValue.minor)) {
+      Engine._refuse('bad-input', 'Points would be worth more than what customers spend.');
+    }
+    final whatsapp = Engine._text(args, 'whatsapp', or: '', max: 25);
+    final email = Engine._text(args, 'email', or: '', max: 254).toLowerCase();
+    if (email.isNotEmpty && !Accounts._isEmail(email)) {
+      Engine._refuse('bad-input', 'Please enter a valid email address.');
+    }
+    final upiId = Engine._text(args, 'upiId', or: '', max: 100);
+    if (upiId.isNotEmpty && !RegExp(r'^[\w.-]{2,}@[A-Za-z][\w.-]+$').hasMatch(upiId)) {
+      Engine._refuse('bad-input', 'Check the UPI ID. It looks like name@bank.');
+    }
+    final saved = _put(
+      Col.settings,
+      s.copyWith(
+        id: 'shop',
+        name: Engine._text(args, 'name', max: 60, need: 'Give the shop a name.'),
+        tagline: Engine._text(args, 'tagline', or: '', max: 120),
+        phone: Accounts._dialable(s.phone, 'Add a phone number customers can call.'),
+        whatsapp: whatsapp.isEmpty
+            ? ''
+            : Accounts._dialable(whatsapp, 'Check the WhatsApp number.'),
+        email: email,
+        addressLine: Engine._text(args, 'addressLine', max: 200, need: "Add the shop's address."),
+        licenceNo: Engine._text(args, 'licenceNo', or: '', max: 60),
+        gstin: Engine._text(args, 'gstin', or: '', max: 20).toUpperCase(),
+        currency: Engine._text(
+          args,
+          'currency',
+          or: '₹',
+          max: 5,
+          need: 'Choose a currency symbol.',
+        ),
+        upiId: upiId,
+        // The shutter has its own switch. A form that was open for a while must not undo it.
+        open: old?.open,
+        updatedAt: now,
+      ),
+    );
+    // Whoever controls this address gets the customers' money, so it is spelled out.
+    final moved = old != null && old.upiId != saved.upiId;
+    _log(
+      me,
+      'Changed shop settings',
+      moved ? 'UPI payments now go to ${saved.upiId.isEmpty ? 'nobody' : saved.upiId}' : '',
+    );
     return null;
   }
 
   Object? _saveCoupon(AppUser me, Json args) {
     final c = Coupon.fromJson(args);
+    final old = c.id.isEmpty ? null : db.get(Col.coupons, c.id);
     final code = c.code.trim().toUpperCase();
     if (!RegExp(r'^[A-Z0-9]{3,16}$').hasMatch(code)) {
       Engine._refuse('bad-input', 'Use 3 to 16 letters and numbers for the code.');
@@ -60,18 +104,34 @@ extension StaffWork on Engine {
     if (db.all(Col.coupons).any((o) => o.id != c.id && o.code == code)) {
       Engine._refuse('taken', 'There is already a coupon called $code.');
     }
-    if (c.title.trim().isEmpty) Engine._refuse('bad-input', 'Give the coupon a title.');
     if (c.kind == CouponKind.percent && (c.value < 1 || c.value > 100)) {
       Engine._refuse('bad-input', 'Percent off must be between 1 and 100.');
     }
     if (c.kind == CouponKind.flat && c.value < 1) {
       Engine._refuse('bad-input', 'Enter how much to take off.');
     }
+    if (c.maxOff case final cap? when !cap.isPositive) {
+      Engine._refuse('bad-input', 'The most it can take off must be above zero.');
+    }
+    if (c.minOrder.isNegative) {
+      Engine._refuse('bad-input', 'The smallest order cannot be negative.');
+    }
+    if (c.perUser < 0) {
+      Engine._refuse('bad-input', 'Enter how often one person can use it, or 0 for no limit.');
+    }
     if (!c.endsAt.isAfter(c.startsAt)) {
       Engine._refuse('bad-input', 'The end date must be after the start date.');
     }
-    final old = c.id.isEmpty ? null : db.get(Col.coupons, c.id);
-    _put(Col.coupons, c.copyWith(id: old?.id ?? _newId('cpn'), code: code, used: old?.used ?? 0));
+    _put(
+      Col.coupons,
+      c.copyWith(
+        id: old?.id ?? _newId('cpn'),
+        code: code,
+        title: Engine._text(args, 'title', max: 60, need: 'Give the coupon a title.'),
+        details: Engine._text(args, 'details', or: '', max: 300),
+        used: old?.used ?? 0,
+      ),
+    );
     _log(me, old == null ? 'Created a coupon' : 'Changed a coupon', code);
     return null;
   }
@@ -85,10 +145,37 @@ extension StaffWork on Engine {
 
   Object? _savePromo(AppUser me, Json args) {
     final p = Promo.fromJson(args);
-    if (p.title.trim().isEmpty) Engine._refuse('bad-input', 'Give the banner a title.');
     if (p.id.isNotEmpty) db.get(Col.promos, p.id);
-    _put(Col.promos, p.copyWith(id: p.id.isEmpty ? _newId('prm') : p.id));
+    final target = p.target.trim();
+    if (!_leadsSomewhere(target)) {
+      Engine._refuse('bad-input', 'Choose where the banner leads. That link does not exist.');
+    }
+    _put(
+      Col.promos,
+      p.copyWith(
+        id: p.id.isEmpty ? _newId('prm') : p.id,
+        title: Engine._text(args, 'title', max: 60, need: 'Give the banner a title.'),
+        body: Engine._text(args, 'body', max: 160),
+        cta: Engine._text(args, 'cta', or: 'Shop now', max: 24),
+        target: target,
+      ),
+    );
     return null;
+  }
+
+  /// Checks a banner's link, written like `category:<id>`. An empty one goes nowhere on purpose.
+  bool _leadsSomewhere(String target) {
+    if (target.isEmpty) return true;
+    final at = target.indexOf(':');
+    if (at < 0) return false;
+    final to = target.substring(at + 1);
+    return switch (target.substring(0, at)) {
+      'category' => db.find(Col.categories, to) != null,
+      'product' => db.find(Col.products, to) != null,
+      'coupon' => db.all(Col.coupons).any((c) => c.code == to.toUpperCase()),
+      'route' => Paths.allowed(Role.customer, to),
+      _ => false,
+    };
   }
 
   Object? _deletePromo(AppUser me, Json args) {
@@ -104,13 +191,14 @@ extension StaffWork on Engine {
     if (user.status == status) return null;
     final approved = user.status == UserStatus.pending && status == UserStatus.active;
     final offline = status == UserStatus.blocked && user.rider != null;
-    _put(
+    final next = _put(
       Col.users,
       user.copyWith(
         status: status,
         rider: offline ? () => user.rider!.copyWith(online: false) : null,
       ),
     );
+    if (offline) _releaseJobs(next, me);
     if (approved) {
       _notify(user.id, NoticeKind.account, 'You are approved', body: 'Welcome to the team.');
     }
@@ -124,6 +212,45 @@ extension StaffWork on Engine {
       '${user.name}, ${user.role.label.toLowerCase()}',
     );
     return null;
+  }
+
+  /// A blocked rider cannot finish anything. Orders still at the shop go to someone else.
+  /// Orders they already carry are closed and refunded, because no one else can move them on
+  /// and the customer would wait for ever.
+  void _releaseJobs(AppUser rider, AppUser by) {
+    for (final o in _openJobsOf(rider.id).toList()) {
+      if (o.status.index < OrderStatus.pickedUp.index) {
+        final next = _edit(o.copyWith(rider: () => null, riderAt: () => null));
+        _refreshChat(next);
+        _offerToRiders(next);
+        _notifyRole(
+          Role.shopkeeper,
+          NoticeKind.order,
+          '${o.number} needs a new rider',
+          body: '${rider.firstName} can no longer deliver it.',
+          route: Paths.shopOrder(o.id),
+        );
+      } else {
+        const reason = 'The delivery partner could not finish the trip.';
+        final next = _move(o, OrderStatus.returned, by, note: reason);
+        _undo(next.copyWith(cancelReason: reason));
+        _refreshChat(next);
+        _notify(
+          o.customer.id,
+          NoticeKind.order,
+          'We could not deliver ${o.number}',
+          body: '$reason Please order again, or message us.',
+          route: Paths.customerOrder(o.id),
+        );
+        _notifyRole(
+          Role.shopkeeper,
+          NoticeKind.order,
+          'Get ${o.number} back from ${rider.firstName}',
+          body: 'Its items are counted as back on the shelf. Correct the stock if they are not.',
+          route: Paths.shopOrder(o.id),
+        );
+      }
+    }
   }
 
   Object? _createStaff(AppUser me, Json args) {
@@ -142,33 +269,51 @@ extension StaffWork on Engine {
 
   Object? _resetPassword(AppUser me, Json args) {
     final user = db.get(Col.users, args.str('id'));
+    // Otherwise a phone left unlocked would be enough to take over an admin's account.
+    if (user.id == me.id) {
+      Engine._refuse('bad-input', 'Change your own password from your profile.');
+    }
     final next = args.str('next');
-    _checkPassword(next);
+    Accounts._checkPassword(next, user.phone);
     vault[user.id] = _passwords.hash(next, _random);
+    _notify(
+      user.id,
+      NoticeKind.account,
+      'Your password was reset',
+      body: 'The pharmacy set a new one for you. Contact us if you did not ask for this.',
+    );
     _log(me, 'Reset a password', user.name);
     return null;
   }
 
   Object? _setReviewHidden(AppUser me, Json args) {
     final r = db.get(Col.reviews, args.str('id'));
-    _put(Col.reviews, r.copyWith(hidden: args.flag('hidden')));
+    final hidden = args.flag('hidden');
+    if (r.hidden == hidden) return null;
+    _put(Col.reviews, r.copyWith(hidden: hidden));
     _refreshRating(r.productId);
+    final about = db.find(Col.products, r.productId)?.name ?? 'a product';
+    _log(me, hidden ? 'Hid a review' : 'Showed a review again', 'On $about');
     return null;
   }
 
   Object? _broadcast(AppUser me, Json args) {
     final title = Engine._text(args, 'title', max: 80, need: 'Write a title.');
     final body = Engine._text(args, 'body', or: '', max: 300);
+    final route = Engine._text(args, 'route', or: '', max: 200);
     final names = args.strings('roles').toSet();
     final roles = Role.values.where((r) => names.contains(r.name)).toSet();
-    if (roles.isEmpty) Engine._refuse('bad-input', 'Choose who should get it.');
+    if (roles.isEmpty || roles.length < names.length) {
+      Engine._refuse('bad-input', 'Choose who should get it.');
+    }
     for (final role in roles) {
       _notifyRole(
         role,
         role == Role.customer ? NoticeKind.offer : NoticeKind.system,
         title,
         body: body,
-        route: args.str('route', or: ''),
+        // A link to one role's screens would be a dead end for the others.
+        route: Paths.allowed(role, route) ? route : '',
         except: me.id,
       );
     }
@@ -205,20 +350,39 @@ extension StaffWork on Engine {
     if (o.status != OrderStatus.delivered) {
       Engine._refuse('wrong-step', 'Only delivered orders can be refunded here.');
     }
+    final title = 'Refund for ${o.number}';
+    final back = db
+        .all(Col.ledger)
+        .where((e) => e.orderId == o.id && e.kind == LedgerKind.wallet && e.amount > 0);
+    int sum(Iterable<LedgerEntry> entries) => entries.fold(0, (t, e) => t + e.amount);
+    // The bill already went down for items that were taken off before delivery, so only
+    // refunds count against it, not the money that came back for those items.
+    final refunds = Money(
+      sum(back.where((e) => e.title == title)) + max(0, o.refunded.minor - sum(back)),
+    );
     final amount = args.money('amount');
-    final most = o.bill.total - o.refunded;
+    final most = o.bill.total - refunds;
+    if (!most.isPositive) Engine._refuse('bad-input', '${o.number} is already refunded in full.');
     if (!amount.isPositive || amount > most) {
       Engine._refuse('bad-input', 'You can refund up to $most on this order.');
     }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
-    final refunded = o.refunded + amount;
     _edit(
       o.copyWith(
-        refunded: refunded,
-        payStatus: refunded == o.bill.total ? PayStatus.refunded : o.payStatus,
+        refunded: o.refunded + amount,
+        payStatus: amount == most ? PayStatus.refunded : o.payStatus,
       ),
     );
-    _enter(o.customer.id, LedgerKind.wallet, amount.minor, 'Refund for ${o.number}', orderId: o.id);
+    _enter(o.customer.id, LedgerKind.wallet, amount.minor, title, orderId: o.id);
+    if (amount == most) {
+      // Nothing was bought in the end, so points used come back and points earned go,
+      // unless they are already spent.
+      final moved = sum(
+        db.all(Col.ledger).where((e) => e.orderId == o.id && e.kind == LedgerKind.points),
+      );
+      final left = _balance(o.customer.id, LedgerKind.points);
+      _enter(o.customer.id, LedgerKind.points, max(-moved, -left), title, orderId: o.id);
+    }
     _notify(
       o.customer.id,
       NoticeKind.wallet,

@@ -11,9 +11,15 @@ extension CareWork on Engine {
 
   Object? _saveReminder(AppUser me, Json args) {
     final typed = Reminder.fromJson(args);
-    final old = typed.id.isEmpty ? null : db.find(Col.reminders, typed.id);
-    if (typed.id.isNotEmpty && old?.userId != me.id) throw const AppFault.notFound();
-    if (typed.medicine.trim().isEmpty) Engine._refuse('bad-input', 'Which medicine is it?');
+    final mine = db.all(Col.reminders).where((r) => r.userId == me.id).toList();
+    final old = mine.where((r) => r.id == typed.id).firstOrNull;
+    if (old == null && typed.id.isNotEmpty) throw const AppFault.notFound();
+    if (old == null && mine.length >= 50) {
+      Engine._refuse('too-many', 'You can keep up to 50 reminders. Delete one you no longer need.');
+    }
+    if (typed.patientId.isNotEmpty && me.patients.every((p) => p.id != typed.patientId)) {
+      Engine._refuse('bad-input', 'Choose who this reminder is for.');
+    }
     if (typed.times.isEmpty) Engine._refuse('bad-input', 'Pick at least one time.');
     if (typed.times.length > 8) Engine._refuse('bad-input', 'Pick up to 8 times a day.');
     if (typed.times.any((m) => m < 0 || m >= 1440)) {
@@ -22,18 +28,33 @@ extension CareWork on Engine {
     if (typed.weekdays.any((d) => d < 1 || d > 7)) {
       Engine._refuse('bad-input', 'One of the days is not valid.');
     }
-    if (typed.endsOn case final end? when dayOf(end).isBefore(dayOf(typed.startsOn))) {
+    if (_daysBetween(now, typed.startsOn) > 366) {
+      Engine._refuse('bad-input', 'Choose a first day within the next year.');
+    }
+    final first = dayOf(typed.startsOn);
+    if (typed.endsOn case final end? when dayOf(end).isBefore(first)) {
       Engine._refuse('bad-input', 'The last day is before the first day.');
     }
-    if ((typed.stockLeft ?? 0) < 0) {
-      Engine._refuse('bad-input', 'The number left cannot be negative.');
+    // A short course on the wrong weekdays would never ring, and nobody would notice.
+    final week = [for (var i = 0; i < 7; i++) DateTime(first.year, first.month, first.day + i)];
+    if (!week.any(typed.copyWith(active: true).dueOnDay)) {
+      Engine._refuse('bad-input', 'None of those days are between the first and last day.');
+    }
+    if (typed.stockLeft case final left? when left < 0 || left > 10000) {
+      Engine._refuse('bad-input', 'Enter how many are left, from 0 to 10,000.');
+    }
+    if (typed.refillAt < 0 || typed.refillAt > 1000) {
+      Engine._refuse('bad-input', 'Choose a refill level from 0 to 1,000.');
     }
     final saved = _put(
       Col.reminders,
       typed.copyWith(
         id: old?.id ?? _newId('rem'),
         userId: me.id,
-        medicine: typed.medicine.trim(),
+        medicine: Engine._text(args, 'medicine', max: 80, need: 'Which medicine is it?'),
+        dose: Engine._text(args, 'dose', or: '1 tablet', max: 40),
+        note: Engine._text(args, 'note', or: '', max: 300),
+        productId: () => db.find(Col.products, typed.productId)?.id,
         times: ({...typed.times}.toList()..sort()),
         weekdays: ({...typed.weekdays}.toList()..sort()),
         createdAt: old?.createdAt ?? now,
@@ -49,23 +70,34 @@ extension CareWork on Engine {
   }
 
   Object? _deleteReminder(AppUser me, Json args) {
-    final r = _myReminder(me, args);
+    _dropReminder(_myReminder(me, args));
+    return null;
+  }
+
+  void _dropReminder(Reminder r) {
     _remove(Col.reminders, r.id);
     for (final d in db.all(Col.doses).where((d) => d.reminderId == r.id).toList()) {
       _remove(Col.doses, d.id);
     }
-    return null;
   }
 
   Object? _logDose(AppUser me, Json args) {
     final r = _myReminder(me, args);
     final dueAt = args.date('dueAt');
     final state = args.pickOrNull('state', DoseState.values);
-    if (!r.times.contains(dueAt.hour * 60 + dueAt.minute)) {
-      Engine._refuse('bad-input', 'That dose is not part of this reminder.');
-    }
     final id = 'dose_${r.id}_${dueAt.millisecondsSinceEpoch}';
     final old = db.find(Col.doses, id);
+    // A dose that was logged can always be corrected, even if the times have moved since.
+    if (old == null) {
+      final offset = args.integerOrNull('offset') ?? dueAt.timeZoneOffset.inMinutes;
+      if (!_asksFor(r.copyWith(active: true), dueAt, Duration(minutes: offset))) {
+        Engine._refuse('bad-input', 'That dose is not part of this reminder.');
+      }
+      if (dayOf(dueAt).isAfter(dayOf(now)) && dueAt.difference(now) > const Duration(hours: 12)) {
+        Engine._refuse('too-early', 'You can mark this dose on the day it is due.');
+      }
+    }
+    if (old?.state == state) return null;
     if (state == null) {
       _remove(Col.doses, id);
     } else {
@@ -74,46 +106,107 @@ extension CareWork on Engine {
         DoseLog(id: id, userId: me.id, reminderId: r.id, dueAt: dueAt, state: state, at: now),
       );
     }
-    // Taking a dose uses one unit from the strip at home; undoing puts it back.
+    // Taking a dose uses up what is left at home; undoing it puts that back.
     final was = old?.state == DoseState.taken, isTaken = state == DoseState.taken;
     if (r.stockLeft != null && was != isTaken) {
-      final left = max(0, r.stockLeft! + (isTaken ? -1 : 1));
+      final left = max(0, r.stockLeft! + (isTaken ? -1 : 1) * _unitsPerDose(r));
       final next = _put(Col.reminders, r.copyWith(stockLeft: () => left));
-      if (isTaken && !r.needsRefill && next.needsRefill) {
-        _notify(
-          me.id,
-          NoticeKind.reminder,
-          '${r.medicine} is running out',
-          body: '$left left at home. Order a refill now.',
-          route: r.productId == null ? Paths.customerCare : Paths.product(r.productId!),
-        );
-      }
+      if (isTaken && !r.needsRefill && next.needsRefill) _suggestRefill(next, left);
     }
     return null;
   }
 
+  /// Whether [r] has a dose at exactly [dueAt] on a phone whose clock is [offset] ahead of UTC.
+  /// Someone travelling takes their medicine by the clock where they are, not by the shop's.
+  static bool _asksFor(Reminder r, DateTime dueAt, Duration offset) {
+    if (offset == dueAt.timeZoneOffset) return r.dosesOn(dueAt).contains(dueAt);
+    DateTime there(DateTime t) => t.toUtc().add(offset);
+    final at = there(dueAt), end = r.endsOn;
+    return at == DateTime.utc(at.year, at.month, at.day, at.hour, at.minute) &&
+        r.times.contains(at.hour * 60 + at.minute) &&
+        r
+            .copyWith(startsOn: there(r.startsOn), endsOn: () => end == null ? null : there(end))
+            .dueOnDay(at);
+  }
+
+  /// How many units a dose uses: 2 for "2 tablets". Medicines that are not counted out by
+  /// the piece, such as syrups, count one unit a dose.
+  static int _unitsPerDose(Reminder r) {
+    const byThePiece = {DosageForm.tablet, DosageForm.capsule, DosageForm.sachet};
+    if (!byThePiece.contains(r.form)) return 1;
+    // "500 mg" is a strength, not a count, so the word after the number matters.
+    final count = RegExp(r'^([1-9]\d?)\s*(?:$|x\b|tab|cap|pill|sachet)', caseSensitive: false);
+    return int.parse(count.firstMatch(r.dose.trim())?[1] ?? '1');
+  }
+
+  void _suggestRefill(Reminder r, int left) {
+    final title = '${r.medicine} is running out';
+    // Undoing and taking the same dose again should not say it twice.
+    final said = db
+        .all(Col.notices)
+        .any((n) => n.userId == r.userId && n.title == title && now.difference(n.at).inDays < 1);
+    if (said) return;
+    final onSale = db.find(Col.products, r.productId)?.active ?? false;
+    _notify(
+      r.userId,
+      NoticeKind.reminder,
+      title,
+      body: left == 0
+          ? 'None left at home. Order a refill now.'
+          : '$left left at home. Order a refill now.',
+      route: onSale ? Paths.product(r.productId!) : Paths.customerCare,
+    );
+  }
+
   Object? _saveRefill(AppUser me, Json args) {
     final typed = RefillPlan.fromJson(args);
-    final old = typed.id.isEmpty ? null : db.find(Col.refills, typed.id);
-    if (typed.id.isNotEmpty && old?.userId != me.id) throw const AppFault.notFound();
-    if (typed.items.isEmpty) Engine._refuse('bad-input', 'Add at least one item.');
-    if (typed.items.any((i) => i.qty < 1)) {
-      Engine._refuse('bad-input', 'Quantities must be at least 1.');
+    final mine = db.all(Col.refills).where((r) => r.userId == me.id).toList();
+    final old = mine.where((r) => r.id == typed.id).firstOrNull;
+    if (old == null && typed.id.isNotEmpty) throw const AppFault.notFound();
+    if (old == null && mine.length >= 20) {
+      Engine._refuse('too-many', 'You can keep up to 20 refill plans.');
     }
+    if (typed.items.isEmpty) Engine._refuse('bad-input', 'Add at least one item.');
     if (typed.everyDays < 7 || typed.everyDays > 180) {
       Engine._refuse('bad-input', 'Choose between 7 and 180 days.');
     }
+    if (_daysBetween(now, typed.nextOn).abs() > 366) {
+      Engine._refuse('bad-input', 'Choose a date within the next year.');
+    }
+    final title = Engine._text(args, 'title', max: 60);
     final saved = _put(
       Col.refills,
       typed.copyWith(
         id: old?.id ?? _newId('ref'),
         userId: me.id,
-        title: typed.title.trim().isEmpty ? 'Monthly medicines' : typed.title.trim(),
+        title: title.isEmpty ? 'Regular medicines' : title,
+        items: _basket(typed.items, already: old?.items ?? const []),
         nextOn: dayOf(typed.nextOn),
         createdAt: old?.createdAt ?? now,
       ),
     );
     return saved.toJson();
+  }
+
+  /// A basket kept for later, with repeats merged and only things the shop sells. Items in
+  /// [already] pass, so a plan can still be paused after one of its products is gone.
+  List<CartItem> _basket(List<CartItem> typed, {List<CartItem> already = const []}) {
+    final counts = <String, int>{};
+    for (final i in typed) {
+      if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
+      counts.update(i.productId, (q) => q + i.qty, ifAbsent: () => i.qty);
+    }
+    for (final MapEntry(key: id, value: qty) in counts.entries) {
+      if (already.any((i) => i.productId == id)) continue;
+      final p = db.find(Col.products, id);
+      if (p == null || !p.active) {
+        throw AppFault.notFound('${p?.name ?? 'One of the items'} is no longer sold here.');
+      }
+      if (qty > p.maxPerOrder) {
+        Engine._refuse('too-many', 'One order can have up to ${p.maxPerOrder} of ${p.name}.');
+      }
+    }
+    return [for (final e in counts.entries) CartItem(productId: e.key, qty: e.value)];
   }
 
   Object? _deleteRefill(AppUser me, Json args) {
@@ -123,16 +216,19 @@ extension CareWork on Engine {
     return null;
   }
 
-  /// Tells customers when a refill is due and moves the plan to its next date.
+  /// Tells customers when a refill is due and moves the plan to its next date. A plan that
+  /// missed several dates, because nobody opened the app, still speaks up once.
   void _remindRefills() {
     final today = dayOf(now);
     for (final r in db.all(Col.refills).where((r) => r.active).toList()) {
-      if (dayOf(r.nextOn).isAfter(today)) continue;
-      var next = r.nextOn;
-      while (!dayOf(next).isAfter(today)) {
-        next = DateTime(next.year, next.month, next.day + r.everyDays);
-      }
-      _put(Col.refills, r.copyWith(nextOn: next));
+      final late = _daysBetween(r.nextOn, today);
+      if (late < 0) continue;
+      final every = max(1, r.everyDays);
+      final ahead = (late ~/ every + 1) * every;
+      _put(
+        Col.refills,
+        r.copyWith(nextOn: DateTime(r.nextOn.year, r.nextOn.month, r.nextOn.day + ahead)),
+      );
       _notify(
         r.userId,
         NoticeKind.reminder,
@@ -142,4 +238,8 @@ extension CareWork on Engine {
       );
     }
   }
+
+  /// Calendar days from [a] to [b]. Counting hours would lose a day when the clocks change.
+  static int _daysBetween(DateTime a, DateTime b) =>
+      DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 }

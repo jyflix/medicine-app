@@ -1,0 +1,1586 @@
+import 'dart:math';
+
+import '../api.dart';
+import '../db.dart';
+import '../engine/engine.dart';
+import '../engine/passwords.dart';
+import '../enums.dart';
+import '../geo.dart';
+import '../json.dart';
+import '../models/care.dart';
+import '../models/catalog.dart';
+import '../models/orders.dart';
+import '../models/people.dart';
+import '../models/shop.dart';
+import '../models/talk.dart';
+import '../money.dart';
+import '../paths.dart';
+import '../pricing.dart';
+import '../rules.dart';
+import 'catalogue.dart';
+import 'demo_people.dart';
+
+/// A pharmacy that has delivered for a month and a half, with work waiting for every role.
+final class DemoWorld {
+  const DemoWorld({required this.db, required this.vault, required this.accounts});
+
+  final Db db;
+
+  /// Password hashes by user id, for `Engine.vault`.
+  final Map<String, String> vault;
+
+  /// Accounts worth signing in to: one for each role, a second rider, and a rider and a
+  /// shopkeeper who wait for an admin's approval.
+  final List<AppUser> accounts;
+}
+
+/// Fills a shop as if it had been running until [now], a moment ago. The same [now] and
+/// [seed] always give the same shop.
+DemoWorld buildDemoWorld(DateTime now, {int seed = 7}) => _Builder(now, Random(seed)).build();
+
+/// An order somebody placed in the past, before it becomes a record.
+final class _Plan {
+  const _Plan(
+    this.at,
+    this.basket, {
+    this.to,
+    this.pay = PayMethod.upi,
+    this.scheduled = false,
+    this.end = OrderStatus.delivered,
+    this.reason = '',
+    this.stars,
+    this.comment = '',
+    this.note = '',
+    this.coupon = false,
+    this.points = 0,
+    this.tip = Money.zero,
+  });
+
+  final DateTime at;
+
+  /// Packs by product id.
+  final Map<String, int> basket;
+
+  /// Null for a sale over the counter.
+  final Address? to;
+  final PayMethod pay;
+  final bool scheduled;
+  final OrderStatus end;
+
+  /// Why it was cancelled or came back.
+  final String reason;
+  final int? stars;
+  final String comment;
+  final String note;
+
+  /// Uses the best coupon of the day.
+  final bool coupon;
+  final int points;
+  final Money tip;
+}
+
+final class _Builder {
+  _Builder(this.now, this.random);
+
+  static const _days = 45;
+
+  /// How busy each hour of the day is, midnight first.
+  static const _hours = [
+    1, 0, 0, 0, 0, 0, 1, 3, 6, 9, 11, 10, //
+    8, 6, 5, 6, 9, 13, 18, 21, 19, 13, 7, 3,
+  ];
+
+  final DateTime now;
+  final Random random;
+  final db = Db();
+
+  late final ShopSettings shop = ShopSettings(
+    id: 'shop',
+    name: 'Copperpod Pharmacy',
+    tagline: 'Your medicines, from just down the road',
+    phone: '90000 00000',
+    whatsapp: '90000 00000',
+    email: 'hello@example.com',
+    addressLine: '214, 100 Feet Road, Indiranagar, Bengaluru 560038',
+    at: demoShopAt,
+    licenceNo: 'KA-DEMO-20B-0001',
+    gstin: 'DEMO-29-GSTIN-0001',
+    // Open round the clock, so the demo works whenever someone tries it.
+    opensAt: 0,
+    closesAt: 1440,
+    deliveryFee: Money.of(25),
+    freeDeliveryAbove: Money.of(299),
+    expressFee: Money.of(15),
+    handlingFee: Money.of(5),
+    riderBase: Money.of(25),
+    riderPerKm: Money.of(7),
+    referralReward: Money.of(50),
+    upiId: 'copperpod@example',
+    updatedAt: _ago(20, 11),
+  );
+
+  /// Prescription that covers each customer's regular medicines.
+  final _rxOf = <String, String>{};
+  final _sold = <String, int>{};
+
+  /// When each product first reached each customer, by product and then customer.
+  final _received = <String, Map<String, DateTime>>{};
+  final _riderStars = <String, List<int>>{};
+
+  /// Orders each customer kept, and how often each used a coupon.
+  final _kept = <String, int>{};
+  final _couponUses = <(String, String), int>{};
+  final _delivered = <String, int>{};
+
+  /// The road to each address and its length, by address id.
+  final _roads = <String, (List<GeoPoint>, double)>{};
+  final _batches = <String, BatchUse>{};
+  var _returned = 0;
+  var _serial = 0;
+
+  DemoWorld build() {
+    db.put(Col.settings, shop);
+    for (final c in demoCategories()) {
+      db.put(Col.categories, c);
+    }
+    for (final p in demoProducts(now)) {
+      db.put(Col.products, p);
+    }
+    for (final c in demoCoupons(now)) {
+      db.put(Col.coupons, c);
+    }
+    for (final p in demoPromos()) {
+      db.put(Col.promos, p);
+    }
+    for (final u in demoPeople(now)) {
+      db.put(Col.users, u);
+    }
+    for (final a in demoAddresses()) {
+      db.put(Col.addresses, a);
+    }
+    _regularPrescriptions();
+    _wallets();
+    for (final plan in _plans()) {
+      plan.to == null ? _counterSale(plan) : _delivery(plan);
+    }
+    _settleWithRiders();
+    _reviews();
+    _tally();
+    _care();
+    _auditTrail();
+    _live();
+    _notices();
+
+    // Everyone shares a password that is printed on the sign-in screen, so a slow hash
+    // would only slow down the first launch.
+    final hash = const Passwords(rounds: 1).hash(demoPassword, random);
+    return DemoWorld(
+      db: db,
+      vault: {for (final u in db.all(Col.users)) u.id: hash},
+      accounts: [
+        for (final id in {
+          demoCustomerId,
+          demoShopkeeperId,
+          demoRiderId,
+          demoAdminId,
+          demoSupportId,
+          demoOtherRiders.first,
+          ...demoApplicants,
+        })
+          db.get(Col.users, id),
+      ],
+    );
+  }
+
+  DateTime _ago(int days, [int hour = 0, int minute = 0]) =>
+      DateTime(now.year, now.month, now.day - days, hour, minute);
+
+  /// A moment between [from] and [to] minutes after [t].
+  DateTime _after(DateTime t, int from, int to) =>
+      t.add(Duration(seconds: from * 60 + random.nextInt((to - from) * 60 + 1)));
+
+  bool _chance(int percent) => random.nextInt(100) < percent;
+  T _any<T>(List<T> from) => from[random.nextInt(from.length)];
+  String _id(String prefix) => '${prefix}_${++_serial}';
+  String _code() => '${1000 + random.nextInt(9000)}';
+
+  void _enter(
+    String userId,
+    LedgerKind kind,
+    int amount,
+    String title,
+    DateTime at, {
+    String? orderId,
+  }) {
+    if (amount == 0) return;
+    final id = _id('led');
+    db.put(
+      Col.ledger,
+      LedgerEntry(
+        id: id,
+        userId: userId,
+        kind: kind,
+        amount: amount,
+        title: title,
+        orderId: orderId,
+        at: at,
+      ),
+    );
+  }
+
+  void _notice(
+    String userId,
+    NoticeKind kind,
+    String title,
+    DateTime at, {
+    String body = '',
+    String route = '',
+    bool read = false,
+  }) => db.put(
+    Col.notices,
+    Notice(
+      id: _id('ntc'),
+      userId: userId,
+      kind: kind,
+      title: title,
+      body: body,
+      route: route,
+      read: read,
+      at: at,
+    ),
+  );
+
+  void _log(String actorId, String action, String details, DateTime at) {
+    final actor = db.get(Col.users, actorId);
+    db.put(
+      Col.audit,
+      AuditEntry(
+        id: _id('aud'),
+        actorId: actor.id,
+        actorName: actor.name,
+        actorRole: actor.role,
+        action: action,
+        details: details,
+        at: at,
+      ),
+    );
+  }
+
+  /// Approved prescriptions for everyone who takes something regularly.
+  void _regularPrescriptions() {
+    const regulars = <String, (String photo, String doctor, Map<String, int> packs)>{
+      'usr_zoya': ('sample:1', 'Dr. Rekha Menon', {'levothyroxine-50': 2}),
+      'usr_thomas': ('sample:1', 'Dr. S. Hegde', {'amlodipine-5': 2, 'atorvastatin-10': 2}),
+      'usr_harish': ('sample:1', 'Dr. S. Hegde', {'metformin-500': 4, 'glimepiride-1': 2}),
+      'usr_meenakshi': (
+        'sample:1',
+        'Dr. Rekha Menon',
+        {'telmisartan-40': 2, 'levothyroxine-50': 2},
+      ),
+      'usr_sunita': ('sample:2', 'Dr. Anita Paul', {'amoxicillin-500': 1}),
+      'usr_gurpreet': ('sample:1', 'Dr. S. Hegde', {'ibuprofen-400': 2, 'pantoprazole-40': 1}),
+      'usr_maria': ('sample:3', 'Dr. K. Srinivas', {'salbutamol-inhaler': 1}),
+      'usr_vikram': ('sample:1', 'Dr. Rekha Menon', {'pantoprazole-40': 2}),
+      'usr_lalitha': (
+        'sample:1',
+        'Dr. S. Hegde',
+        {'amlodipine-5': 2, 'metformin-500': 4, 'atorvastatin-10': 2},
+      ),
+    };
+    regulars.forEach((userId, rx) {
+      final (photo, doctor, packs) = rx;
+      final user = db.get(Col.users, userId);
+      final at = _after(_ago(_days + 1, 9), 0, 600);
+      _approved(user, user.patients.firstOrNull?.name ?? user.name, photo, doctor, packs, at);
+    });
+    final sample = samplePrescriptions['sample:1']!;
+    _approved(
+      db.get(Col.users, demoCustomerId),
+      'Lakshmi Rao',
+      'sample:1',
+      sample.doctor,
+      sample.packs,
+      _ago(42, 18, 25),
+      note: 'For my mother. Same tablets every month.',
+      reply: 'Checked. A month of each is in your basket.',
+    );
+  }
+
+  void _approved(
+    AppUser user,
+    String patient,
+    String photo,
+    String doctor,
+    Map<String, int> packs,
+    DateTime at, {
+    String note = '',
+    String reply = '',
+  }) {
+    final id = 'rx_${user.id.substring(4)}';
+    final reviewed = _after(at, 4, 25);
+    _rxOf[user.id] = id;
+    db.put(
+      Col.prescriptions,
+      Prescription(
+        id: id,
+        userId: user.id,
+        customerName: user.name,
+        customerPhone: user.phone,
+        patientName: patient,
+        doctorName: doctor,
+        photos: [photo],
+        note: note,
+        status: RxStatus.approved,
+        reviewNote: reply,
+        reviewedBy: db.get(Col.users, demoShopkeeperId).name,
+        reviewedAt: reviewed,
+        validUntil: DateTime(reviewed.year, reviewed.month, reviewed.day + 90),
+        suggested: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
+        createdAt: at,
+      ),
+    );
+  }
+
+  void _wallets() {
+    _enter(demoCustomerId, LedgerKind.wallet, 50000, 'Test top-up', _ago(43, 9, 40));
+    _enter(demoCustomerId, LedgerKind.wallet, 30000, 'Test top-up', _ago(12, 21, 5));
+    final lately = now.subtract(const Duration(minutes: 196));
+    _enter('usr_sunita', LedgerKind.wallet, 20000, 'Test top-up', lately);
+  }
+
+  /// Every past order in the sequence it was placed, so the numbers run in order.
+  List<_Plan> _plans() {
+    // Harish got the wrong tablets this time and writes to support about it.
+    final harish = now.subtract(const Duration(minutes: 170));
+    final plans = [
+      ..._ananyasOrders(),
+      _Plan(harish, const {
+        'zinc-20': 1,
+        'cetirizine-10': 1,
+      }, to: db.get(Col.addresses, 'adr_harish')),
+    ];
+    final homes = [
+      for (final a in db.all(Col.addresses))
+        if (a.userId != demoCustomerId) a,
+    ];
+    final lastOrder = <String, DateTime>{}, lastRefill = <String, DateTime>{};
+
+    // The newest orders are the live ones, so history stops a little before now.
+    final end = now.subtract(const Duration(minutes: 75));
+    for (var day = _days; day >= 0; day--) {
+      final date = _ago(day);
+      final weekend = date.weekday >= DateTime.saturday;
+      final count = 6 + random.nextInt(4) + (_days - day) ~/ 16 + (weekend ? 3 : 0);
+      for (final minute in [for (var i = 0; i < count; i++) _busyMinute()]..sort()) {
+        final at = date.add(Duration(minutes: minute, seconds: random.nextInt(60)));
+        if (at.isAfter(end)) break;
+        final free = [
+          for (final a in homes)
+            if (_wants(a.userId, at, lastOrder[a.userId]))
+              if (a.userId != 'usr_harish' || harish.difference(at).inHours >= 12) a,
+        ];
+        if (free.isEmpty || _chance(30)) {
+          // Walk-in customers bring their paper prescription, so anything goes.
+          plans.add(_Plan(at, _offTheShelf(at, onPrescription: true), pay: _any(_doorPay)));
+          continue;
+        }
+        final home = _any(free);
+        lastOrder[home.userId] = at;
+        final before = lastRefill[home.userId];
+        // Sunita's son needed one course of antibiotics. The others refill every month.
+        final due =
+            before == null || home.userId != 'usr_sunita' && at.difference(before).inDays > 24;
+        final refill = due && _rxOf.containsKey(home.userId) && _chance(60);
+        if (refill) lastRefill[home.userId] = at;
+        plans.add(_neighbourPlan(home, at, refill: refill));
+      }
+    }
+    return plans..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  /// Nobody shops before joining, or twice within half a day.
+  bool _wants(String userId, DateTime at, DateTime? last) =>
+      at.isAfter(db.get(Col.users, userId).createdAt) &&
+      (last == null || at.difference(last).inHours >= 12);
+
+  int _busyMinute() {
+    var pick = random.nextInt(_hours.fold(0, (t, h) => t + h));
+    var hour = 0;
+    while (pick >= _hours[hour]) {
+      pick -= _hours[hour++];
+    }
+    return hour * 60 + random.nextInt(60);
+  }
+
+  static const _doorPay = [
+    PayMethod.upi,
+    PayMethod.upi,
+    PayMethod.upi,
+    PayMethod.cash,
+    PayMethod.cash,
+    PayMethod.cash,
+    PayMethod.card,
+  ];
+
+  _Plan _neighbourPlan(Address home, DateTime at, {required bool refill}) {
+    final rx = db.find(Col.prescriptions, _rxOf[home.userId]);
+    final basket = refill
+        ? {for (final i in rx!.suggested) i.productId: i.qty}
+        : _chance(55)
+        ? {..._any(demoBaskets)}
+        : _offTheShelf(at);
+    if (_chance(30)) basket.addAll(_offTheShelf(at));
+
+    final luck = random.nextInt(100);
+    final end = luck < 4
+        ? OrderStatus.cancelled
+        : luck < 6 && _returned < 2
+        ? OrderStatus.returned
+        : OrderStatus.delivered;
+    if (end == OrderStatus.returned) _returned++;
+    final stars = _chance(62) ? _any(const [5, 5, 5, 5, 5, 5, 4, 4, 4, 3, 5, 5, 4, 3, 2]) : null;
+    return _Plan(
+      at,
+      basket,
+      to: home,
+      pay: _any(_doorPay),
+      scheduled: _chance(26),
+      end: end,
+      reason: switch (end) {
+        OrderStatus.cancelled => _any(_cancelReasons),
+        OrderStatus.returned => _any(_returnReasons),
+        _ => '',
+      },
+      stars: stars,
+      comment: stars != null && _chance(35) ? _any(demoComments[stars]!) : '',
+      note: _chance(14) ? _any(demoOrderNotes) : '',
+      coupon: _chance(18),
+      tip: _chance(16) ? Money.of(_any(const [10, 20, 20, 30])) : Money.zero,
+    );
+  }
+
+  late final List<Product> _shelf = db.all(Col.products).where((p) => p.active).toList();
+  late final int _shelfSold = _shelf.fold(0, (t, p) => t + p.sold + 1);
+
+  /// One to three things the shop sold on [at], popular ones more often.
+  Map<String, int> _offTheShelf(DateTime at, {bool onPrescription = false}) {
+    final basket = <String, int>{};
+    for (var left = 1 + random.nextInt(3); left > 0; left--) {
+      Product p;
+      do {
+        var pick = random.nextInt(_shelfSold);
+        p = _shelf.firstWhere((p) => (pick -= p.sold + 1) < 0);
+      } while (p.createdAt.isAfter(at) || p.needsRx && !onPrescription);
+      basket[p.id] = p.price < Money.of(60) && _chance(50) ? 2 : 1;
+    }
+    return basket;
+  }
+
+  static const _cancelReasons = [
+    'Ordered by mistake',
+    'Found a strip at home',
+    'I will collect it from the shop instead',
+    'The full quantity is not in stock today',
+  ];
+
+  static const _returnReasons = [
+    'Nobody answered the door or the phone',
+    'The customer is out of town and asked for another day',
+  ];
+
+  /// The main demo customer's own orders, the ones people look at most closely.
+  List<_Plan> _ananyasOrders() {
+    final home = db.get(Col.addresses, 'adr_home');
+    final work = db.get(Col.addresses, 'adr_work');
+    final amma = db.get(Col.addresses, 'adr_amma');
+    return [
+      _Plan(
+        _ago(44, 19, 12),
+        const {'digital-thermometer': 1, 'paracetamol-650': 1, 'ors-orange': 4},
+        to: home,
+        stars: 5,
+        comment: 'First order and it came in half an hour. Neatly packed.',
+        coupon: true,
+      ),
+      _Plan(
+        _ago(41, 9, 48),
+        samplePrescriptions['sample:1']!.packs,
+        to: amma,
+        scheduled: true,
+        stars: 5,
+        comment: 'Amma was happy that he carried it upstairs.',
+        tip: Money.of(20),
+      ),
+      _Plan(
+        _ago(35, 20, 36),
+        const {'baby-wipes-72': 2, 'moisturiser-lotion-200': 1},
+        to: home,
+        pay: PayMethod.cash,
+        stars: 4,
+      ),
+      _Plan(
+        _ago(31, 13, 4),
+        const {'antacid-gel-170': 1, 'eye-drops-10': 1},
+        to: work,
+        pay: PayMethod.wallet,
+      ),
+      _Plan(
+        _ago(26, 21, 9),
+        const {'cough-syrup-100': 1, 'cetirizine-10': 1, 'vitamin-c-500': 1},
+        to: home,
+        pay: PayMethod.card,
+        stars: 5,
+        comment: 'Late evening and still quick.',
+      ),
+      _Plan(
+        _ago(22, 18, 31),
+        const {'multivitamin-30': 1},
+        to: home,
+        pay: PayMethod.wallet,
+        end: OrderStatus.cancelled,
+        reason: 'Ordered by mistake',
+      ),
+      _Plan(
+        _ago(19, 10, 22),
+        const {'glucometer-strips-50': 1, 'metformin-500': 2},
+        to: amma,
+        stars: 4,
+        comment: 'All good, though the lift was out and he had to climb.',
+      ),
+      _Plan(
+        _ago(14, 19, 51),
+        const {'zinc-20': 1, 'ors-orange': 6},
+        to: home,
+        pay: PayMethod.cash,
+        points: 10,
+        stars: 5,
+      ),
+      _Plan(
+        _ago(11, 8, 40),
+        samplePrescriptions['sample:1']!.packs,
+        to: amma,
+        scheduled: true,
+        stars: 5,
+        tip: Money.of(20),
+      ),
+      _Plan(
+        _ago(7, 20, 17),
+        const {'vitamin-d3-60k': 1, 'multivitamin-30': 1, 'bandage-roll': 1},
+        to: home,
+        stars: 5,
+        coupon: true,
+      ),
+      _Plan(
+        _ago(4, 17, 26),
+        const {'vitamin-c-500': 2, 'antiseptic-liquid-100': 1},
+        to: home,
+        stars: 3,
+        comment: 'Quick as ever, but one strip was missing from the bag.',
+      ),
+      _Plan(_ago(2, 19, 5), const {'paracetamol-650': 2, 'nasal-spray-10': 1}, to: home),
+    ];
+  }
+
+  (String id, String number) _next() {
+    final n = db.counters.update('order', (n) => n + 1, ifAbsent: () => 1001);
+    return ('ord_$n', 'P-$n');
+  }
+
+  /// Leaves out anything the customer has no prescription for, and more than one order may hold.
+  List<PricedItem> _items(_Plan p) {
+    final mayHaveRx = p.to == null || _rxOf.containsKey(p.to!.userId);
+    return [
+      for (final MapEntry(key: id, value: qty) in p.basket.entries)
+        if (db.get(Col.products, id) case final product when !product.needsRx || mayHaveRx)
+          (product: product, qty: min(qty, product.maxPerOrder)),
+    ];
+  }
+
+  /// The batch past sales came from: the one sold first today, or one that has since run out.
+  BatchUse _batchOf(Product p) {
+    final left = [...p.batches.where((b) => !b.expiredOn(now))]
+      ..sort((a, b) => a.expiry.compareTo(b.expiry));
+    return left.isEmpty
+        ? BatchUse(batchNo: 'CP2601', expiry: _ago(-300), qty: 1)
+        : BatchUse(batchNo: left.first.batchNo, expiry: left.first.expiry, qty: 1);
+  }
+
+  OrderLine _line(PricedItem item, {required bool packed}) {
+    final p = item.product;
+    final batch = _batches[p.id] ??= _batchOf(p);
+    return OrderLine(
+      productId: p.id,
+      name: p.name,
+      pack: p.pack,
+      form: p.form,
+      colorA: p.colorA,
+      colorB: p.colorB,
+      qty: item.qty,
+      price: p.price,
+      mrp: p.mrp,
+      needsRx: p.needsRx,
+      gstPercent: p.gstPercent,
+      packed: packed,
+      batches: [batch.copyWith(qty: item.qty)],
+    );
+  }
+
+  void _counterSale(_Plan p) {
+    final items = _items(p);
+    final (id, number) = _next();
+    final counter = shop.copyWith(
+      deliveryFee: Money.zero,
+      expressFee: Money.zero,
+      handlingFee: Money.zero,
+    );
+    db.put(
+      Col.orders,
+      Order(
+        id: id,
+        number: number,
+        channel: OrderChannel.counter,
+        customer: Contact(
+          id: '',
+          name: _chance(70)
+              ? 'Walk-in customer'
+              : _any(const ['Anil', 'Shobha', 'Prakash', 'Nazia', 'Mrs. Pinto', 'Deepak']),
+          phone: '',
+        ),
+        lines: [for (final i in items) _line(i, packed: true)],
+        bill: quote(shop: counter, items: items, now: p.at, slot: SlotKind.scheduled).bill,
+        payMethod: p.pay,
+        payStatus: PayStatus.paid,
+        status: OrderStatus.delivered,
+        events: [OrderEvent(status: OrderStatus.delivered, at: p.at, byUserId: demoShopkeeperId)],
+        createdAt: p.at,
+        updatedAt: p.at,
+      ),
+    );
+    for (final i in items) {
+      _sold.update(i.product.id, (n) => n + i.qty, ifAbsent: () => i.qty);
+    }
+  }
+
+  void _delivery(_Plan p) {
+    final to = p.to!;
+    final me = to.userId;
+    final items = _items(p);
+    if (items.isEmpty) return;
+    final (id, number) = _next();
+    final (path, km) = _roads[to.id] ??= _roadTo(to);
+    final slot = _slot(p, km);
+
+    final code = p.coupon ? _couponFor(p, items, slot) : null;
+    final bill = _price(p, items, slot, code).bill;
+    final done = p.end == OrderStatus.delivered;
+
+    final riderId = _any(const [
+      demoRiderId,
+      demoRiderId,
+      demoRiderId,
+      'usr_faizan',
+      'usr_faizan',
+      'usr_kiran',
+    ]);
+    final events = _events(p, slot, km, riderId);
+    final collected = events.any((e) => e.status == OrderStatus.pickedUp);
+    final end = events.last.at;
+
+    final due = bill.payable;
+    final paid = due.isZero || done;
+    final back = done ? Money.zero : bill.walletUsed;
+    final riderPay = shop.riderBase + shop.riderPerKm * km;
+
+    final rated = done && p.stars != null ? _after(end, 4, 420) : null;
+    final rating = rated == null || !rated.isBefore(now)
+        ? null
+        : OrderRating(
+            shopStars: p.stars!,
+            riderStars: min(5, p.stars! + random.nextInt(2)),
+            comment: p.comment,
+            at: rated,
+          );
+
+    db.put(
+      Col.orders,
+      Order(
+        id: id,
+        number: number,
+        customer: Contact(id: me, name: to.recipient, phone: to.phone),
+        lines: [
+          for (final i in items)
+            _line(i, packed: events.any((e) => e.status == OrderStatus.packed)),
+        ],
+        bill: bill,
+        payMethod: p.pay,
+        payStatus: back.isPositive
+            ? PayStatus.refunded
+            : paid
+            ? PayStatus.paid
+            : PayStatus.due,
+        address: to,
+        slot: slot,
+        status: p.end,
+        events: events,
+        prescriptionId: items.any((i) => i.product.needsRx) ? _rxOf[me] : null,
+        rider: collected ? _contact(riderId) : null,
+        pickupCode: _code(),
+        deliveryCode: _code(),
+        // The road is only kept where the customer can still open the map.
+        path: me == demoCustomerId ? path : const [],
+        distanceKm: km,
+        riderPay: riderPay,
+        customerNote: p.note,
+        cancelReason: p.reason,
+        refunded: back,
+        rating: rating,
+        eta: events.where((e) => e.status == OrderStatus.arrived).firstOrNull?.at ?? slot.end,
+        createdAt: p.at,
+        updatedAt: rating?.at ?? end,
+      ),
+    );
+
+    _enter(me, LedgerKind.wallet, -bill.walletUsed.minor, 'Order $number', p.at, orderId: id);
+    _enter(me, LedgerKind.points, -bill.pointsUsed, 'Used on $number', p.at, orderId: id);
+    if (!done) {
+      _enter(me, LedgerKind.wallet, back.minor, 'Refund for $number', end, orderId: id);
+      _enter(me, LedgerKind.points, bill.pointsUsed, 'Points back from $number', end, orderId: id);
+      if (collected) {
+        _enter(riderId, LedgerKind.earning, riderPay.minor, 'Trip for $number', end, orderId: id);
+      }
+      return;
+    }
+
+    _kept.update(me, (n) => n + 1, ifAbsent: () => 1);
+    if (code != null) _couponUses.update((code.id, me), (n) => n + 1, ifAbsent: () => 1);
+    if (rating != null) (_riderStars[riderId] ??= []).add(rating.riderStars);
+    if (p.pay == PayMethod.cash) {
+      _enter(riderId, LedgerKind.cash, due.minor, 'Cash for $number', end, orderId: id);
+    }
+    _enter(
+      riderId,
+      LedgerKind.earning,
+      (riderPay + p.tip).minor,
+      'Delivered $number',
+      end,
+      orderId: id,
+    );
+    final goods = bill.subtotal - bill.couponOff - bill.pointsOff;
+    _enter(
+      me,
+      LedgerKind.points,
+      goods.minor ~/ 10000 * shop.pointsPer100,
+      'Earned on $number',
+      end,
+      orderId: id,
+    );
+    for (final i in items) {
+      _sold.update(i.product.id, (n) => n + i.qty, ifAbsent: () => i.qty);
+      (_received[i.product.id] ??= {}).putIfAbsent(me, () => end);
+    }
+    final user = db.get(Col.users, me);
+    final first = _delivered.update(me, (n) => n + 1, ifAbsent: () => 1) == 1;
+    if (first && user.referredBy != null) {
+      final reward = shop.referralReward.minor;
+      _enter(me, LedgerKind.wallet, reward, 'Welcome reward', end);
+      _enter(user.referredBy!, LedgerKind.wallet, reward, '${user.firstName} joined', end);
+    }
+  }
+
+  (List<GeoPoint>, double) _roadTo(Address to) {
+    final path = demoPlanner(demoShopAt, to.at);
+    return (path, pathKm(path));
+  }
+
+  Quote _price(_Plan p, List<PricedItem> items, DeliverySlot slot, Coupon? coupon) => quote(
+    shop: shop,
+    items: items,
+    now: p.at,
+    slot: slot.kind,
+    coupon: coupon,
+    couponUses: _couponUses[(coupon?.id ?? '', p.to!.userId)] ?? 0,
+    firstOrder: (_kept[p.to!.userId] ?? 0) == 0,
+    points: p.points,
+    wallet: p.pay == PayMethod.wallet
+        ? Money(balanceOf(db, p.to!.userId, LedgerKind.wallet))
+        : Money.zero,
+    tip: p.tip,
+  );
+
+  /// The coupon that saves the most, if any does.
+  Coupon? _couponFor(_Plan p, List<PricedItem> items, DeliverySlot slot) {
+    if (p.end != OrderStatus.delivered) return null;
+    Coupon? best;
+    var least = _price(p, items, slot, null).bill.total;
+    for (final c in db.all(Col.coupons)) {
+      final total = _price(p, items, slot, c).bill.total;
+      if (total < least) (best, least) = (c, total);
+    }
+    return best;
+  }
+
+  /// The promised time: right away, or a daytime window from those the shop offered.
+  DeliverySlot _slot(_Plan p, double km) {
+    if (p.scheduled) {
+      // Windows last two hours, start on even hours and are at least an hour away.
+      final soonest = (p.at.hour * 60 + p.at.minute + 180) ~/ 120 * 2;
+      var hour = max(8, soonest + 2 * random.nextInt(3));
+      if (hour > 20) hour = 32;
+      DateTime at(int hour) => DateTime(p.at.year, p.at.month, p.at.day, hour);
+      if (at(hour + 2).isBefore(now)) {
+        return DeliverySlot(kind: SlotKind.scheduled, start: at(hour), end: at(hour + 2));
+      }
+    }
+    return DeliverySlot(
+      kind: SlotKind.express,
+      start: p.at,
+      end: p.at.add(Duration(minutes: 10 + etaMinutes(km))),
+    );
+  }
+
+  List<OrderEvent> _events(_Plan p, DeliverySlot slot, double km, String riderId) {
+    final me = p.to!.userId;
+    var t = p.at;
+    final events = [OrderEvent(status: OrderStatus.placed, at: t, byUserId: me)];
+    void then(OrderStatus status, int from, int to, String by, [String note = '']) {
+      t = _after(t, from, to);
+      events.add(OrderEvent(status: status, at: t, byUserId: by, note: note));
+    }
+
+    if (p.end == OrderStatus.cancelled) {
+      final byShop = p.reason == _cancelReasons.last;
+      if (byShop) then(OrderStatus.accepted, 1, 4, demoShopkeeperId);
+      then(OrderStatus.cancelled, 2, 7, byShop ? demoShopkeeperId : me, p.reason);
+      return events;
+    }
+    then(OrderStatus.accepted, 1, 4, demoShopkeeperId);
+    final ready = slot.start.subtract(const Duration(minutes: 6));
+    if (slot.kind == SlotKind.scheduled && ready.isAfter(t)) t = ready;
+    then(OrderStatus.packed, 3, 8, demoShopkeeperId);
+    then(OrderStatus.pickedUp, 1, 5, riderId);
+    then(OrderStatus.arrived, (km * 2.6).round() + 2, (km * 3.8).round() + 6, riderId);
+    if (p.end == OrderStatus.returned) {
+      then(OrderStatus.returned, 6, 12, riderId, p.reason);
+    } else {
+      then(OrderStatus.delivered, 1, 3, riderId);
+    }
+    return events;
+  }
+
+  /// A rider as the customer saw them that day.
+  Contact _contact(String riderId) {
+    final u = db.get(Col.users, riderId);
+    final stars = _riderStars[riderId] ?? const [];
+    return Contact(
+      id: u.id,
+      name: u.name,
+      phone: u.phone,
+      detail: '${u.rider!.vehicle.label} · ${u.rider!.plate}',
+      rating: stars.isEmpty ? 0 : stars.reduce((a, b) => a + b) / stars.length,
+    );
+  }
+
+  /// Riders hand in their cash every fourth night and are paid once a week. The latest
+  /// rounds were two and three days ago, which leaves the shop something to settle today.
+  void _settleWithRiders() {
+    void settle(String riderId, LedgerKind kind, DateTime at) {
+      final held = db
+          .all(Col.ledger)
+          .where((e) => e.userId == riderId && e.kind == kind && e.at.isBefore(at))
+          .fold(0, (t, e) => t + e.amount);
+      if (held <= 0) return;
+      final rider = db.get(Col.users, riderId), amount = Money(held);
+      if (kind == LedgerKind.cash) {
+        _enter(riderId, kind, -held, 'Handed to Ravi', at);
+        _log(demoShopkeeperId, 'Received cash', '$amount from ${rider.name}', at);
+      } else {
+        _enter(riderId, kind, -held, 'Paid out', at);
+        _log(demoShopkeeperId, 'Paid a rider', '$amount to ${rider.name}', at);
+      }
+    }
+
+    for (final (i, riderId) in [demoRiderId, ...demoOtherRiders.take(2)].indexed) {
+      for (var day = 42; day >= 2; day -= 4) {
+        settle(riderId, LedgerKind.cash, _ago(day, 22, 40 + i * 3));
+      }
+      for (var day = 38; day >= 3; day -= 7) {
+        settle(riderId, LedgerKind.earning, _ago(day, 11, 15 + i * 2));
+      }
+    }
+  }
+
+  /// Reviews by people who really received the product.
+  void _reviews() {
+    const texts = <String, List<(int, String)>>{
+      'paracetamol-650': [
+        (5, 'There is always a strip of this at home. Fresh stock, long expiry.'),
+        (4, 'Same tablets I usually buy, a little cheaper here.'),
+        (5, 'Ordered at eleven at night and had it before midnight.'),
+      ],
+      'ibuprofen-400': [
+        (4, 'Sealed strip, clearly labelled.'),
+        (3, 'Fine, but I would have liked a smaller pack.'),
+      ],
+      'cetirizine-10': [
+        (5, 'My usual every pollen season.'),
+        (4, 'Good price for the strip. It does make me a bit sleepy.'),
+      ],
+      'amlodipine-5': [
+        (5, 'I order this every month for my father. Never a mix-up.'),
+        (4, 'Correct strength, correct brand.'),
+      ],
+      'telmisartan-40': [
+        (5, 'Exactly what the doctor wrote. Good expiry date.'),
+        (4, 'Regular refill, no trouble at all.'),
+      ],
+      'metformin-500': [
+        (5, 'The monthly refill reminder is a blessing for my parents.'),
+        (4, 'Strips are easy to tell apart from my other tablets.'),
+        (5, 'They checked with me before sending a different pack size.'),
+      ],
+      'glimepiride-1': [(4, 'Packed separately with the name written on the cover.')],
+      'atorvastatin-10': [
+        (4, 'Cheaper than the big chains.'),
+        (5, 'Two months of tablets in one go, all from the same batch.'),
+      ],
+      'levothyroxine-50': [
+        (5, 'My prescription was checked in ten minutes.'),
+        (3, 'Good, but the print on the label is very small.'),
+      ],
+      'vitamin-d3-60k': [
+        (4, 'Once a week is easy to remember.'),
+        (4, 'The strip lasts a month. Reordering took two taps.'),
+        (5, 'Good price and it came with a proper bill.'),
+      ],
+      'ors-orange': [
+        (5, 'The children actually drink this one.'),
+        (4, 'I keep a few in the office drawer all summer.'),
+        (5, 'Not too salty. Mixes in seconds.'),
+        (3, 'One sachet had a small tear. The rest were fine.'),
+      ],
+      'amoxicillin-500': [(4, 'The full course came together, with the times on the cover.')],
+      'pantoprazole-40': [(4, 'Same as my prescription. No waiting at the counter.')],
+      'salbutamol-inhaler': [(5, 'The dose counter is easy to read. Came in twenty minutes.')],
+      'cough-syrup-100': [
+        (3, 'Far too sweet for me, but my son likes it.'),
+        (4, 'A measuring cup is included, which helps.'),
+        (2, 'The cap was loose and a little had leaked. The shop replaced it.'),
+      ],
+      'antacid-gel-170': [
+        (4, 'Mild mint taste, not chalky.'),
+        (5, 'A must after wedding season lunches.'),
+        (4, 'The bottle is easy to pour from.'),
+      ],
+      'vitamin-c-500': [
+        (4, 'Tastes like an orange sweet. I have to hide the strip.'),
+        (4, 'Chewable and not chalky.'),
+        (3, 'Nice taste, but the strip is hard to open.'),
+      ],
+      'multivitamin-30': [
+        (4, 'The tablets are a bit large.'),
+        (5, 'One bottle lasts exactly a month.'),
+        (4, 'Good value compared with the imported ones.'),
+      ],
+      'bandage-roll': [
+        (4, 'Soft and keeps its shape.'),
+        (5, 'Good stretch. Stays in place all day.'),
+      ],
+      'antiseptic-liquid-100': [
+        (5, 'Essential with a toddler in the house.'),
+        (4, 'Small bottle, fits in a travel bag.'),
+      ],
+      'digital-thermometer': [
+        (5, 'Beeps when it is done and the screen is clear.'),
+        (4, 'Battery included. Good value.'),
+        (2, 'Stopped after a week. The shop exchanged it without a fuss.'),
+      ],
+      'glucometer-strips-50': [
+        (5, 'Genuine strips with more than a year left on them.'),
+        (4, 'Cheaper than buying at the hospital.'),
+      ],
+      'bp-monitor': [
+        (5, 'My mother uses it on her own. The numbers are big.'),
+        (3, 'Works well, but the cuff is small for me.'),
+      ],
+      'baby-wipes-72': [
+        (5, 'Thick, and no strong smell.'),
+        (4, 'The lid keeps them moist to the last wipe.'),
+        (5, 'We go through a pack a week. Always in stock here.'),
+      ],
+      'clotrimazole-cream-15': [(4, 'Small tube, but it lasts.')],
+      'moisturiser-lotion-200': [
+        (5, 'Not sticky at all, even in summer.'),
+        (4, 'Light smell. A pump would be nicer than a cap.'),
+        (5, 'The whole family uses this now.'),
+      ],
+      'eye-drops-10': [
+        (4, 'Handy after long days at the screen.'),
+        (3, 'The dropper takes some practice.'),
+      ],
+      'nasal-spray-10': [(4, 'Fine mist, no dripping.'), (4, 'Fits in a pocket.')],
+      'zinc-20': [
+        (4, 'Dissolves quickly in a spoon of water.'),
+        (5, 'The doctor asked for this with ORS. Found both here.'),
+      ],
+    };
+    texts.forEach((productId, lines) {
+      final buyers = [...?_received[productId]?.entries]..shuffle(random);
+      for (final (i, (stars, text)) in lines.indexed.take(buyers.length)) {
+        _review(productId, buyers[i], stars, text);
+      }
+      if (productId == 'multivitamin-30' && buyers.length > lines.length) {
+        // An admin has already taken this one down.
+        const spam = 'Message me for the same thing without a prescription.';
+        _review(productId, buyers[lines.length], 1, spam, hidden: true);
+      }
+    });
+  }
+
+  void _review(
+    String productId,
+    MapEntry<String, DateTime> buyer,
+    int stars,
+    String text, {
+    bool hidden = false,
+  }) {
+    final written = _after(buyer.value, 60, 4000);
+    db.put(
+      Col.reviews,
+      Review(
+        id: _id('rev'),
+        productId: productId,
+        userId: buyer.key,
+        userName: db.get(Col.users, buyer.key).name,
+        stars: stars,
+        text: text,
+        hidden: hidden,
+        createdAt: written.isBefore(now) ? written : now,
+      ),
+    );
+  }
+
+  /// Copies what the history adds up to onto products, coupons and riders.
+  void _tally() {
+    for (final p in db.all(Col.products).toList()) {
+      final shown = [
+        for (final r in db.all(Col.reviews))
+          if (r.productId == p.id && !r.hidden) r.stars,
+      ];
+      db.put(
+        Col.products,
+        p.copyWith(
+          // On top of what the shop sold before it started delivering.
+          sold: p.sold + (_sold[p.id] ?? 0),
+          rating: shown.isEmpty ? 0 : shown.reduce((a, b) => a + b) / shown.length,
+          ratingCount: shown.length,
+        ),
+      );
+    }
+    for (final c in db.all(Col.coupons).toList()) {
+      var used = 0;
+      _couponUses.forEach((key, n) => used += key.$1 == c.id ? n : 0);
+      db.put(Col.coupons, c.copyWith(used: used));
+    }
+    _riderStars.forEach((id, stars) {
+      final u = db.get(Col.users, id);
+      final info = u.rider!.copyWith(
+        rating: stars.reduce((a, b) => a + b) / stars.length,
+        ratingCount: stars.length,
+      );
+      db.put(Col.users, u.copyWith(rider: () => info));
+    });
+  }
+
+  /// The main customer's reminders with three weeks of doses, and what she buys every month.
+  void _care() {
+    const weeks = 3;
+    Reminder remind(
+      String id,
+      String productId,
+      List<int> times, {
+      String patientId = '',
+      List<int> weekdays = const [],
+      MealTiming meal = MealTiming.any,
+      int? stockLeft,
+      String note = '',
+    }) {
+      final p = db.get(Col.products, productId);
+      return Reminder(
+        id: id,
+        userId: demoCustomerId,
+        patientId: patientId,
+        medicine: p.name,
+        form: p.form,
+        dose: '1 ${p.form.label.toLowerCase()}',
+        times: times,
+        weekdays: weekdays,
+        meal: meal,
+        startsOn: _ago(weeks * 7),
+        stockLeft: stockLeft,
+        productId: p.id,
+        colorA: p.colorA,
+        colorB: p.colorB,
+        note: note,
+        createdAt: _ago(weeks * 7),
+      );
+    }
+
+    final reminders = [
+      remind(
+        'rem_thyroid',
+        'levothyroxine-50',
+        const [6 * 60 + 30],
+        meal: MealTiming.before,
+        stockLeft: 22,
+        note: 'With water, before tea.',
+      ),
+      remind(
+        'rem_sugar',
+        'metformin-500',
+        const [8 * 60 + 30, 20 * 60 + 30],
+        patientId: 'pat_lakshmi',
+        meal: MealTiming.withFood,
+        stockLeft: 4,
+      ),
+      remind(
+        'rem_vitamin',
+        'vitamin-d3-60k',
+        const [13 * 60 + 30],
+        weekdays: const [DateTime.sunday],
+        meal: MealTiming.after,
+        stockLeft: 6,
+      ),
+      remind(
+        'rem_pressure',
+        'telmisartan-40',
+        const [21 * 60],
+        patientId: 'pat_lakshmi',
+        meal: MealTiming.after,
+        stockLeft: 17,
+      ),
+    ];
+    // The last dose of today always stays open, so there is one to tick off at any hour.
+    final lastToday = [
+      for (final r in reminders) ...r.dosesOn(now),
+    ].reduce((a, b) => a.isAfter(b) ? a : b);
+    final settled = now.subtract(const Duration(minutes: 45));
+    for (final r in reminders) {
+      db.put(Col.reminders, r);
+      for (var day = weeks * 7; day >= 0; day--) {
+        for (final due in r.dosesOn(_ago(day))) {
+          final luck = random.nextInt(100);
+          if (due.isAfter(settled) || due == lastToday || luck < 4) continue;
+          db.put(
+            Col.doses,
+            DoseLog(
+              id: 'dose_${r.id}_${due.millisecondsSinceEpoch}',
+              userId: demoCustomerId,
+              reminderId: r.id,
+              dueAt: due,
+              state: luck < 10 ? DoseState.skipped : DoseState.taken,
+              at: _after(due, 0, 40),
+            ),
+          );
+        }
+      }
+    }
+
+    void refill(String id, String title, Map<String, int> packs, int inDays, DateTime since) =>
+        db.put(
+          Col.refills,
+          RefillPlan(
+            id: id,
+            userId: demoCustomerId,
+            title: title,
+            items: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
+            nextOn: _ago(-inDays),
+            createdAt: since,
+          ),
+        );
+    refill(
+      'ref_amma',
+      "Amma's monthly tablets",
+      samplePrescriptions['sample:1']!.packs,
+      3,
+      _ago(41, 10),
+    );
+    refill(
+      'ref_vitamins',
+      'Vitamins for home',
+      const {'multivitamin-30': 1, 'vitamin-d3-60k': 1},
+      23,
+      _ago(7, 20, 40),
+    );
+  }
+
+  void _auditTrail() {
+    final products = db.all(Col.products).toList();
+    Product product(String id) => products.firstWhere((p) => p.id == id);
+    final paracetamol = product('paracetamol-650'), ors = product('ors-orange');
+    final lotion = product('moisturiser-lotion-200');
+
+    _log(demoAdminId, 'Approved an account', 'Kiran Gowda, delivery partner', _ago(44, 12, 10));
+    _log(demoAdminId, 'Changed shop settings', '', _ago(20, 11));
+    for (final c in db.all(Col.coupons).take(2)) {
+      _log(demoAdminId, 'Created a coupon', c.code, c.startsAt.isBefore(now) ? c.startsAt : now);
+    }
+    _log(
+      demoShopkeeperId,
+      'Added stock',
+      '60 × ${paracetamol.name}, batch ${_batchOf(paracetamol).batchNo}',
+      _ago(9, 10, 30),
+    );
+    _log(
+      demoShopkeeperId,
+      'Changed a price',
+      '${lotion.name}: ${lotion.price + Money.of(10)} to ${lotion.price}',
+      _ago(6, 12, 45),
+    );
+    _log(
+      demoShopkeeperId,
+      'Corrected stock',
+      '${ors.name}, batch ${_batchOf(ors).batchNo}: 82 to 80. Two sachets were torn',
+      _ago(3, 9, 50),
+    );
+  }
+
+  /// What is going on this minute. These go through the real engine on a clock set in the
+  /// past, so every record is just what it would have written.
+  void _live() {
+    var clock = now;
+    final engine = Engine(db: db, clock: () => clock, random: random, planner: demoPlanner);
+    Object? run(num minutesAgo, String userId, String method, [Json args = const {}]) {
+      clock = now.subtract(Duration(seconds: (minutesAgo * 60).round()));
+      return engine.run(userId, method, args);
+    }
+
+    String idOf(Object? reply) => asJson(reply).str('id');
+
+    String place(
+      num minutesAgo,
+      String userId,
+      Map<String, int> packs, {
+      PayMethod pay = PayMethod.upi,
+      String? rx,
+      String note = '',
+      num tip = 0,
+    }) {
+      final at = now.subtract(Duration(seconds: (minutesAgo * 60).round()));
+      final home = db.all(Col.addresses).firstWhere((a) => a.userId == userId && a.isDefault);
+      final draft = OrderDraft(
+        items: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
+        addressId: home.id,
+        slot: DeliverySlot(
+          kind: SlotKind.express,
+          start: at,
+          end: at.add(const Duration(minutes: 30)),
+        ),
+        payMethod: pay,
+        prescriptionId: rx,
+        note: note,
+        tip: Money.of(tip),
+      );
+      return idOf(run(minutesAgo, userId, 'placeOrder', draft.toJson()));
+    }
+
+    /// Accepts, ticks off [ticks] items (all when null) and seals the bag when all are in.
+    void pack(String id, num accepted, num done, {int? ticks}) {
+      run(accepted, demoShopkeeperId, 'acceptOrder', {'id': id});
+      final lines = db.get(Col.orders, id).lines;
+      final last = ticks ?? lines.length;
+      for (final (i, l) in lines.take(last).indexed) {
+        run(
+          accepted - (accepted - done) * (i + 1) / (last + 1),
+          demoShopkeeperId,
+          'setLinePacked',
+          {'id': id, 'productId': l.productId, 'packed': true},
+        );
+      }
+      if (last == lines.length) run(done, demoShopkeeperId, 'packOrder', {'id': id});
+    }
+
+    /// Has [riderId] on the road, a [share] of the way there.
+    void ride(String id, String riderId, num taken, num collected, double share) {
+      run(taken, riderId, 'takeJob', {'id': id});
+      run(collected, riderId, 'pickUp', {'id': id, 'code': db.get(Col.orders, id).pickupCode});
+      final spot = pointAlong(db.get(Col.orders, id).path, share);
+      run(0.1, riderId, 'moveRider', {'at': spot.at.toJson(), 'heading': spot.heading});
+    }
+
+    _tickets(run);
+
+    final cropped = samplePrescriptions['sample:3']!;
+    final rejected = idOf(
+      run(2 * 1440 + 65, demoCustomerId, 'addPrescription', {
+        'patientName': 'Vihaan Rao',
+        'photos': ['sample:3'],
+        'doctorName': cropped.doctor,
+      }),
+    );
+    run(2 * 1440 + 52, demoShopkeeperId, 'reviewPrescription', {
+      'id': rejected,
+      'approve': false,
+      'note':
+          'The date and the stamp at the bottom are cut off. '
+          'Please take the photo again with the whole page in view.',
+    });
+    final fresh = samplePrescriptions['sample:2']!;
+    run(38, demoCustomerId, 'addPrescription', {
+      'patientName': 'Karthik Rao',
+      'photos': ['sample:2'],
+      'doctorName': fresh.doctor,
+      'note': 'He saw the doctor this morning.',
+    });
+
+    final toGurpreet = place(
+      34,
+      'usr_gurpreet',
+      const {'antacid-gel-170': 1, 'paracetamol-650': 1},
+      pay: PayMethod.cash,
+      tip: 20,
+    );
+    pack(toGurpreet, 32, 26);
+    ride(toGurpreet, demoOtherRiders[0], 25, 14, 0.5);
+
+    final toAnanya = place(
+      27,
+      demoCustomerId,
+      const {'cough-syrup-100': 1, 'vitamin-c-500': 1, 'ors-orange': 4},
+      note: 'Please ring the bell once. My son is asleep.',
+      tip: 20,
+    );
+    pack(toAnanya, 25, 17);
+    ride(toAnanya, demoOtherRiders[1], 19, 6, 0.25);
+    final chat = idOf(run(16, demoCustomerId, 'orderChat', {'id': toAnanya}));
+    void say(num minutesAgo, String userId, String text) {
+      run(minutesAgo, userId, 'readThread', {'id': chat});
+      run(minutesAgo, userId, 'sendMessage', {'id': chat, 'text': text});
+    }
+
+    say(16, demoCustomerId, 'Hello, could you add a measuring cup for the syrup?');
+    say(15, demoShopkeeperId, 'Of course. There is one inside the box, and I have added a spare.');
+    say(14, demoCustomerId, 'Thank you.');
+    say(5, demoOtherRiders[1], 'I have your order and I am on my way. I will ring just once.');
+
+    final waiting = place(17, 'usr_meenakshi', const {
+      'paracetamol-650': 2,
+      'ors-orange': 4,
+      'digital-thermometer': 1,
+    }, pay: PayMethod.cash);
+    pack(waiting, 15, 6);
+
+    final halfPacked = place(
+      12,
+      'usr_lalitha',
+      const {'amlodipine-5': 2, 'atorvastatin-10': 2, 'glucometer-strips-50': 1, 'eye-drops-10': 1},
+      rx: _rxOf['usr_lalitha'],
+      note: 'Please use the ramp at the side entrance.',
+    );
+    pack(halfPacked, 7, 1, ticks: 2);
+
+    final rx = idOf(
+      run(5, 'usr_pooja', 'addPrescription', {
+        'patientName': 'Pooja Patil',
+        'photos': ['sample:2'],
+        'doctorName': fresh.doctor,
+      }),
+    );
+    place(4, 'usr_pooja', fresh.packs, rx: rx, note: demoOrderNotes[1]);
+    place(
+      1.5,
+      'usr_rohan',
+      const {'bandage-roll': 2, 'antiseptic-liquid-100': 1},
+      pay: PayMethod.cash,
+      note: demoOrderNotes[3],
+    );
+  }
+
+  /// Questions people asked support, some still open.
+  void _tickets(Object? Function(num minutesAgo, String userId, String method, [Json args]) run) {
+    const day = 1440;
+    // Counted back from now, but never at an hour when nobody would be answering.
+    num eveningAgo(int days, int hour, int minute) =>
+        now.difference(_ago(days, hour, minute)).inSeconds / 60;
+
+    String open(
+      num minutesAgo,
+      String userId,
+      String topic,
+      String subject,
+      String text, {
+      String? orderId,
+    }) => asJson(
+      run(minutesAgo, userId, 'openTicket', {
+        'subject': subject,
+        'topic': topic,
+        'text': text,
+        'orderId': ?orderId,
+      }),
+    ).str('id');
+    void say(num minutesAgo, String userId, String id, String text) {
+      run(minutesAgo, userId, 'readThread', {'id': id});
+      run(minutesAgo, userId, 'sendMessage', {'id': id, 'text': text});
+    }
+
+    Order lastOf(String userId, bool Function(Order) test) =>
+        db.all(Col.orders).lastWhere((o) => o.customer.id == userId && test(o));
+
+    // The one the main customer sees: settled within the hour, with a refund to show for it.
+    final short = lastOf(
+      demoCustomerId,
+      (o) =>
+          o.status == OrderStatus.delivered && o.lines.any((l) => l.productId == 'vitamin-c-500'),
+    );
+    final strip = short.lines.firstWhere((l) => l.productId == 'vitamin-c-500');
+    final mine = open(
+      eveningAgo(4, 18, 40),
+      demoCustomerId,
+      'Order',
+      'One strip is missing',
+      'I ordered two strips of ${strip.name} and got one. Everything else is fine.',
+      orderId: short.id,
+    );
+    say(
+      eveningAgo(4, 18, 46),
+      demoSupportId,
+      mine,
+      'I am sorry about that. Let me check with the shop.',
+    );
+    run(eveningAgo(4, 18, 58), demoSupportId, 'refundOrder', {
+      'id': short.id,
+      'amount': strip.price.minor,
+      'reason': 'One strip of ${strip.name} was missing',
+    });
+    say(
+      eveningAgo(4, 18, 59),
+      demoSupportId,
+      mine,
+      'You are right, one strip was still on the counter. '
+      'I have put ${strip.price} in your wallet.',
+    );
+    say(eveningAgo(4, 19, 5), demoCustomerId, mine, 'I can see it. Thank you for the quick help.');
+    run(eveningAgo(4, 19, 10), demoSupportId, 'updateTicket', {'id': mine, 'status': 'resolved'});
+
+    String ask(num minutesAgo, String userId, String subject) {
+      final q = demoQuestions.firstWhere((q) => q.subject == subject);
+      return open(minutesAgo, userId, q.topic, q.subject, q.text);
+    }
+
+    final invoice = ask(day + 200, 'usr_vikram', 'Bill with my shop name');
+    say(
+      day + 170,
+      demoSupportId,
+      invoice,
+      'Yes. Please send me the exact name and I will ask the shop to print it on your next bill.',
+    );
+
+    final topUp = ask(190, 'usr_sunita', 'Top-up not showing');
+    say(
+      150,
+      demoSupportId,
+      topUp,
+      'I can see the top-up on your account. Please open Wallet once and tell me what it shows.',
+    );
+    say(
+      26,
+      'usr_sunita',
+      topUp,
+      demoQuestions.firstWhere((q) => q.subject == 'Top-up not showing').then,
+    );
+
+    final wrong = open(
+      48,
+      'usr_harish',
+      'Order',
+      'Wrong item in my bag',
+      'I ordered zinc tablets and got vitamin C instead. The bag is still sealed.',
+      orderId: lastOf('usr_harish', (o) => o.status == OrderStatus.delivered).id,
+    );
+    run(46, demoSupportId, 'updateTicket', {'id': wrong, 'priority': 'high'});
+
+    open(
+      13,
+      demoOtherRiders[0],
+      'Delivery',
+      'Gate closed on 80 Feet Road',
+      'The main gate at Silver Oak Heights is shut after ten. Please note the side gate.',
+    );
+  }
+
+  void _notices() {
+    // People have seen anything old, the shopkeeper has opened every order he accepted, and
+    // the main rider has looked at the offers that went to somebody else.
+    final old = now.subtract(const Duration(minutes: 90));
+    final missed = now.subtract(const Duration(minutes: 16));
+    final opened = {
+      for (final o in db.all(Col.orders))
+        if (o.status != OrderStatus.placed) Paths.shopOrder(o.id),
+    };
+    for (final n in db.all(Col.notices).toList()) {
+      final seen =
+          n.at.isBefore(old) ||
+          opened.contains(n.route) ||
+          (n.userId == demoRiderId && n.at.isBefore(missed));
+      if (seen) db.put(Col.notices, n.copyWith(read: true));
+    }
+
+    for (final id in demoApplicants) {
+      final u = db.get(Col.users, id);
+      _notice(
+        demoAdminId,
+        NoticeKind.account,
+        'New ${u.role.label.toLowerCase()} to approve',
+        u.createdAt,
+        body: u.name,
+        route: Paths.adminPerson(id),
+      );
+    }
+
+    final last = db
+        .all(Col.orders)
+        .lastWhere((o) => o.customer.id == demoCustomerId && o.status == OrderStatus.delivered);
+    _notice(
+      demoCustomerId,
+      NoticeKind.order,
+      '${last.number} was delivered',
+      last.timeOf(OrderStatus.delivered)!,
+      body: 'How did we do? Tap to rate it.',
+      route: Paths.customerOrder(last.id),
+    );
+    final sugar = db.get(Col.reminders, 'rem_sugar');
+    _notice(
+      demoCustomerId,
+      NoticeKind.reminder,
+      '${sugar.medicine} is running out',
+      _after(_ago(1, 20, 30), 1, 20),
+      body: '${sugar.stockLeft} left at home. Order a refill now.',
+      route: Paths.product(sugar.productId!),
+    );
+
+    final low = db.all(Col.products).where((p) => p.active && p.stockOn(now) <= p.lowAt).take(2);
+    for (final (i, p) in low.indexed) {
+      final stock = p.stockOn(now);
+      _notice(
+        demoShopkeeperId,
+        NoticeKind.stock,
+        '${p.name} is running low',
+        _ago(1, 18 + i, 12),
+        body: '$stock left on the shelf.',
+        route: Paths.shopProduct(p.id),
+      );
+    }
+
+    for (final e in db.all(Col.ledger).where((e) => e.userId == demoRiderId && e.orderId == null)) {
+      if (e.at.isBefore(_ago(8))) continue;
+      final amount = Money(-e.amount);
+      _notice(
+        demoRiderId,
+        NoticeKind.wallet,
+        e.kind == LedgerKind.cash ? '$amount cash received by the shop' : 'You were paid $amount',
+        e.at,
+        route: Paths.riderEarnings,
+        read: true,
+      );
+    }
+  }
+}

@@ -29,10 +29,14 @@ extension ShopWork on Engine {
   Object? _saveProduct(AppUser me, Json args) {
     final typed = Product.fromJson(args);
     final old = typed.id.isEmpty ? null : db.get(Col.products, typed.id);
-    if (typed.name.trim().isEmpty) Engine._refuse('bad-input', 'Give the product a name.');
-    if (typed.pack.trim().isEmpty) {
-      Engine._refuse('bad-input', 'Describe the pack, such as "Strip of 10 tablets".');
-    }
+    final name = Engine._text(args, 'name', max: 80, need: 'Give the product a name.');
+    final pack = Engine._text(
+      args,
+      'pack',
+      max: 80,
+      need: 'Describe the pack, such as "Strip of 10 tablets".',
+    );
+    final salt = Engine._text(args, 'salt', max: 300);
     if (!typed.price.isPositive) Engine._refuse('bad-input', 'Set a price above zero.');
     if (typed.price > typed.mrp) {
       Engine._refuse('bad-input', 'The price cannot be above the printed price (MRP).');
@@ -45,72 +49,114 @@ extension ShopWork on Engine {
     if (db.find(Col.categories, typed.categoryId) == null) {
       Engine._refuse('bad-input', 'Choose a category.');
     }
-    final barcode = typed.barcode?.trim() ?? '';
-    if (barcode.isNotEmpty &&
-        db.all(Col.products).any((p) => p.id != typed.id && p.barcode == barcode)) {
-      Engine._refuse('taken', 'Another product already has this barcode.');
+    final barcode = Engine._text(args, 'barcode', or: '', max: 60);
+    if (barcode.isNotEmpty) {
+      final holder = db
+          .all(Col.products)
+          .where((p) => p.id != typed.id && p.barcode == barcode)
+          .firstOrNull;
+      if (holder != null) Engine._refuse('taken', '${holder.name} already has this barcode.');
     }
-    if (old == null) typed.batches.forEach(_checkBatch);
     final saved = _put(
       Col.products,
       typed.copyWith(
         id: old?.id ?? _newId('prd'),
-        name: typed.name.trim(),
-        salt: typed.salt.trim().isEmpty ? typed.name.trim() : typed.salt.trim(),
+        name: name,
+        // Substitutes are found by matching salt and strength, so stray spaces matter.
+        salt: salt.isEmpty ? name : salt,
+        strength: Engine._text(args, 'strength', or: '', max: 60),
+        maker: Engine._text(args, 'maker', max: 80),
+        pack: pack,
+        about: Engine._text(args, 'about', or: '', max: 2000),
+        uses: Accounts._labels(args, 'uses', max: 200),
+        howToUse: Engine._text(args, 'howToUse', or: '', max: 1000),
+        sideEffects: Accounts._labels(args, 'sideEffects', max: 200),
+        warnings: Accounts._labels(args, 'warnings', max: 300),
+        storage: Engine._text(args, 'storage', or: typed.storage, max: 300),
+        photo: () => _photoRef(typed.photo),
         barcode: () => barcode.isEmpty ? null : barcode,
         // Stock and sales history only change through their own commands.
-        batches: old?.batches ?? typed.batches,
+        batches: old?.batches ?? typed.batches.fold<List<StockBatch>>(const [], _shelve),
         rating: old?.rating ?? 0,
         ratingCount: old?.ratingCount ?? 0,
         sold: old?.sold ?? 0,
         createdAt: old?.createdAt ?? now,
       ),
     );
-    if (old != null && old.price != saved.price) {
+    if (old == null) {
+      _log(me, 'Added a product', '${saved.name}, ${saved.price}');
+      return saved.toJson();
+    }
+    if (old.price != saved.price) {
       _log(me, 'Changed a price', '${saved.name}: ${old.price} to ${saved.price}');
     }
+    if (old.mrp != saved.mrp) {
+      _log(me, 'Changed a printed price', '${saved.name}: ${old.mrp} to ${saved.mrp}');
+    }
+    if (old.needsRx != saved.needsRx) {
+      final needs = saved.needsRx ? 'now needs' : 'no longer needs';
+      _log(me, 'Changed a prescription rule', '${saved.name} $needs a prescription');
+    }
+    if (old.active != saved.active) _logOnSale(me, saved);
     return saved.toJson();
   }
 
   Object? _setProductActive(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
-    _put(Col.products, p.copyWith(active: args.flag('active')));
+    final active = args.flag('active');
+    if (p.active == active) return null;
+    _logOnSale(me, _put(Col.products, p.copyWith(active: active)));
     return null;
   }
 
-  void _checkBatch(StockBatch b) {
-    if (b.batchNo.trim().isEmpty) Engine._refuse('bad-input', 'Enter the batch number.');
-    if (b.qty < 1 || b.qty > 100000) Engine._refuse('bad-input', 'Enter how many units arrived.');
-    if (b.expiredOn(now)) Engine._refuse('expired', 'This batch has already expired.');
+  void _logOnSale(AppUser me, Product p) =>
+      _log(me, p.active ? 'Put a product on sale' : 'Took a product off sale', p.name);
+
+  /// Null when there is no photo. Records hold a short reference to a stored photo, never
+  /// the picture itself.
+  static String? _photoRef(String? typed) {
+    final ref = typed?.trim() ?? '';
+    if (ref.length > 100) Engine._refuse('bad-input', 'Upload the photo again.');
+    return ref.isEmpty ? null : ref;
+  }
+
+  /// [shelf] with a delivery added, joined to the same batch if some is left.
+  List<StockBatch> _shelve(List<StockBatch> shelf, StockBatch arrived) {
+    final no = arrived.batchNo.trim().toUpperCase();
+    if (no.isEmpty) Engine._refuse('bad-input', 'Enter the batch number.');
+    if (no.length > 40) Engine._refuse('bad-input', 'That batch number is too long.');
+    if (arrived.qty < 1 || arrived.qty > 100000) {
+      Engine._refuse('bad-input', 'Enter how many units arrived.');
+    }
+    if (arrived.expiredOn(now)) Engine._refuse('expired', 'This batch has already expired.');
+    // A slip such as 2062 for 2026 would keep an expired medicine on sale for decades.
+    if (arrived.expiry.year > now.year + 15) {
+      Engine._refuse('bad-input', 'Check the expiry date. It is more than 15 years away.');
+    }
+    final at = shelf.indexWhere((b) => b.batchNo.toUpperCase() == no);
+    if (at < 0) return [...shelf, arrived.copyWith(batchNo: no)];
+    if (dayOf(shelf[at].expiry) != dayOf(arrived.expiry)) {
+      Engine._refuse('bad-input', 'Batch $no is already on the shelf with a different expiry.');
+    }
+    return [...shelf]..[at] = shelf[at].copyWith(qty: shelf[at].qty + arrived.qty);
   }
 
   Object? _addStock(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
     final batch = args.obj('batch', StockBatch.fromJson);
-    _checkBatch(batch);
+    _put(Col.products, p.copyWith(batches: _shelve(p.batches, batch)));
     final no = batch.batchNo.trim().toUpperCase();
-    final batches = [...p.batches];
-    final at = batches.indexWhere((b) => b.batchNo == no);
-    if (at >= 0) {
-      if (dayOf(batches[at].expiry) != dayOf(batch.expiry)) {
-        Engine._refuse('bad-input', 'Batch $no is already on the shelf with a different expiry.');
-      }
-      batches[at] = batches[at].copyWith(qty: batches[at].qty + batch.qty);
-    } else {
-      batches.add(batch.copyWith(batchNo: no));
-    }
-    _put(Col.products, p.copyWith(batches: batches));
     _log(me, 'Added stock', '${batch.qty} × ${p.name}, batch $no');
     return null;
   }
 
   Object? _adjustStock(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
-    final no = args.str('batchNo');
+    final no = args.str('batchNo').trim().toUpperCase();
     final qty = args.integer('qty');
     if (qty < 0 || qty > 100000) Engine._refuse('bad-input', 'Enter a count of zero or more.');
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please say why.');
-    final at = p.batches.indexWhere((b) => b.batchNo == no);
+    final at = p.batches.indexWhere((b) => b.batchNo.toUpperCase() == no);
     if (at < 0) throw const AppFault.notFound('That batch is no longer on the shelf.');
     final batches = [...p.batches];
     final was = batches[at].qty;
@@ -126,9 +172,13 @@ extension ShopWork on Engine {
 
   Object? _saveCategory(AppUser me, Json args) {
     final c = Category.fromJson(args);
-    if (c.name.trim().isEmpty) Engine._refuse('bad-input', 'Give the category a name.');
+    final name = Engine._text(args, 'name', max: 40, need: 'Give the category a name.');
     if (c.id.isNotEmpty) db.get(Col.categories, c.id);
-    _put(Col.categories, c.copyWith(id: c.id.isEmpty ? _newId('cat') : c.id, name: c.name.trim()));
+    final clash = db
+        .all(Col.categories)
+        .any((o) => o.id != c.id && o.name.toLowerCase() == name.toLowerCase());
+    if (clash) Engine._refuse('taken', 'There is already a category called $name.');
+    _put(Col.categories, c.copyWith(id: c.id.isEmpty ? _newId('cat') : c.id, name: name));
     return null;
   }
 
@@ -145,10 +195,15 @@ extension ShopWork on Engine {
   // ── Prescriptions ─────────────────────────────────────────────────────────
 
   Object? _addPrescription(AppUser me, Json args) {
-    final photos = args.strings('photos');
+    final photos = args.strings('photos').map(_photoRef).nonNulls.toList();
     if (photos.isEmpty) Engine._refuse('bad-input', 'Add a photo of the prescription.');
     if (photos.length > 5) Engine._refuse('bad-input', 'Add up to 5 photos.');
-    if (photos.any((p) => p.length > 100)) Engine._refuse('bad-input', 'Upload the photo again.');
+    final waiting = db
+        .all(Col.prescriptions)
+        .where((p) => p.userId == me.id && p.status == RxStatus.pending);
+    if (waiting.length >= 10) {
+      Engine._refuse('too-many', 'We are still checking 10 of yours. Please wait for those first.');
+    }
     final rx = _put(
       Col.prescriptions,
       Prescription(
@@ -176,12 +231,20 @@ extension ShopWork on Engine {
   Object? _deletePrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
     if (rx.userId != me.id) throw const AppFault.notFound();
-    if (db.all(Col.orders).any((o) => o.prescriptionId == rx.id && o.status.isOpen)) {
+    final uses = db.all(Col.orders).where((o) => o.prescriptionId == rx.id && !o.status.isFailed);
+    if (uses.any((o) => o.status.isOpen)) {
       Engine._refuse('in-use', 'An open order uses this prescription.');
+    }
+    // The shop must be able to show what it dispensed these medicines on.
+    if (uses.firstOrNull case final o?) {
+      Engine._refuse('in-use', 'The pharmacy has to keep this prescription for ${o.number}.');
     }
     _remove(Col.prescriptions, rx.id);
     return null;
   }
+
+  static bool _canStillStop(Order o) =>
+      o.status == OrderStatus.accepted || o.status == OrderStatus.packed;
 
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
@@ -192,11 +255,17 @@ extension ShopWork on Engine {
     }
     final days = args.integer('validDays', or: 90);
     if (days < 1 || days > 365) Engine._refuse('bad-input', 'Choose between 1 day and a year.');
-    final suggested = args.list('suggested', CartItem.fromJson);
-    for (final i in suggested) {
-      if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
-      db.get(Col.products, i.productId);
+    // Turning it down now would leave these medicines on their way without a prescription.
+    final packing = db
+        .all(Col.orders)
+        .where((o) => o.prescriptionId == rx.id && _canStillStop(o))
+        .firstOrNull;
+    if (!approve && packing != null) {
+      Engine._refuse('in-use', 'Cancel ${packing.number} first. You accepted it with this one.');
     }
+    final suggested = approve
+        ? _basket(args.list('suggested', CartItem.fromJson))
+        : const <CartItem>[];
     _put(
       Col.prescriptions,
       rx.copyWith(
@@ -204,8 +273,8 @@ extension ShopWork on Engine {
         reviewNote: note,
         reviewedBy: () => me.name,
         reviewedAt: () => now,
-        validUntil: () => approve ? dayOf(now).add(Duration(days: days)) : null,
-        suggested: approve ? suggested : const [],
+        validUntil: () => approve ? DateTime(now.year, now.month, now.day + days) : null,
+        suggested: suggested,
       ),
     );
     _notify(

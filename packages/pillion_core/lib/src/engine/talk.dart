@@ -2,7 +2,7 @@ part of 'engine.dart';
 
 extension Talk on Engine {
   Map<String, _Command> get _talkCommands => {
-    'orderChat': _Command(const {Role.customer, Role.shopkeeper, Role.rider}, _orderChat),
+    'orderChat': _Command(_everyone, _orderChat),
     'openTicket': _Command(const {Role.customer, Role.rider, Role.shopkeeper}, _openTicket),
     'sendMessage': _Command(_everyone, _sendMessage),
     'readThread': _Command(_everyone, _readThread),
@@ -18,9 +18,8 @@ extension Talk on Engine {
 
   ChatMessage _message(AppUser from, Json args) {
     final text = Engine._text(args, 'text', or: '', max: 1000);
-    final photo = args.strOrNull('photo');
+    final photo = ShopWork._photoRef(args.strOrNull('photo'));
     if (text.isEmpty && photo == null) Engine._refuse('bad-input', 'Write a message first.');
-    if ((photo?.length ?? 0) > 100) Engine._refuse('bad-input', 'Upload the photo again.');
     return ChatMessage(
       id: _newId('msg'),
       senderId: from.id,
@@ -32,15 +31,36 @@ extension Talk on Engine {
     );
   }
 
+  /// Who shares an order's chat with the shop: the customer, and the rider while the
+  /// delivery lasts. Afterwards people ask about their medicines there, which is not a
+  /// rider's business.
+  static List<String> _chatMembers(Order o) => [o.customer.id, if (o.status.isOpen) ?o.rider?.id];
+
+  ChatThread? _chatOf(Order o) =>
+      db.all(Col.threads).where((t) => t.kind == ThreadKind.order && t.orderId == o.id).firstOrNull;
+
+  /// Lets the right people into an order's chat after its rider or status changed.
+  void _refreshChat(Order o) {
+    final chat = _chatOf(o);
+    final members = _chatMembers(o);
+    if (chat == null || chat.members.join(' ') == members.join(' ')) return;
+    _put(Col.threads, chat.copyWith(members: members));
+  }
+
+  static Never _notYourTrip() =>
+      Engine._refuse('closed', 'You are no longer on this delivery, so its chat is closed.');
+
   Object? _orderChat(AppUser me, Json args) {
     final o = _order(args);
-    final mine = me.role == Role.shopkeeper || o.customer.id == me.id || o.rider?.id == me.id;
+    final isStaff = me.role != Role.customer && me.role != Role.rider;
+    final mine = isStaff || o.customer.id == me.id || o.rider?.id == me.id;
     if (!mine || o.isCounter) throw const AppFault.notFound();
-    final old = db
-        .all(Col.threads)
-        .where((t) => t.kind == ThreadKind.order && t.orderId == o.id)
-        .firstOrNull;
-    if (old != null) return old.toJson();
+    if (me.role == Role.rider && !o.status.isOpen) _notYourTrip();
+    if (db.find(Col.users, o.customer.id) == null) {
+      Engine._refuse('no-account', 'This customer has closed their account.');
+    }
+    _refreshChat(o);
+    if (_chatOf(o) case final old?) return old.toJson();
     return _put(
       Col.threads,
       ChatThread(
@@ -48,7 +68,7 @@ extension Talk on Engine {
         kind: ThreadKind.order,
         customerId: o.customer.id,
         customerName: o.customer.name,
-        members: [o.customer.id, ?o.rider?.id],
+        members: _chatMembers(o),
         orderId: o.id,
         orderNumber: o.number,
         subject: 'Order ${o.number}',
@@ -63,6 +83,17 @@ extension Talk on Engine {
     final order = orderId == null ? null : db.get(Col.orders, orderId);
     if (order != null && viewOf((id: me.id, role: me.role), Col.orders, order) == null) {
       throw const AppFault.notFound();
+    }
+    final unsolved = db
+        .all(Col.threads)
+        .where(
+          (t) =>
+              t.kind == ThreadKind.support &&
+              t.customerId == me.id &&
+              t.status != TicketStatus.resolved,
+        );
+    if (unsolved.length >= 10) {
+      Engine._refuse('too-many', 'You already have 10 open requests. Please reply in one of them.');
     }
     final thread = _put(
       Col.threads,
@@ -82,56 +113,75 @@ extension Talk on Engine {
         updatedAt: now,
       ),
     );
-    _notifyRole(
-      Role.support,
-      NoticeKind.chat,
-      'New ticket: ${thread.subject}',
-      body: 'From ${me.name}.',
-      route: Paths.supportTicket(thread.id),
-    );
+    for (final u in _answering(thread)) {
+      _notifyChat(u, thread, 'New ticket: ${thread.subject}', 'From ${me.name}.');
+    }
     return thread.toJson();
   }
+
+  /// The people who should answer: a ticket's agent, or the whole team when it has none or
+  /// that agent has left. In a small shop nobody may have the role, so the admins step in.
+  Iterable<AppUser> _answering(ChatThread t) {
+    final agent = db.find(Col.users, t.agentId);
+    if (agent != null && agent.isActive) return [agent];
+    final team = _activeUsers(t.kind == ThreadKind.support ? Role.support : Role.shopkeeper);
+    return team.isEmpty ? _activeUsers(Role.admin) : team;
+  }
+
+  /// Support staff open conversations in their ticket desk; everyone else in the chat.
+  void _notifyChat(AppUser to, ChatThread t, String title, String body) => _notify(
+    to.id,
+    NoticeKind.chat,
+    title,
+    body: body,
+    route: to.role == Role.support ? Paths.supportTicket(t.id) : Paths.chat(t.id),
+  );
 
   Object? _sendMessage(AppUser me, Json args) {
     final t = _thread(me, args);
     final message = _message(me, args);
-    final helping = t.kind == ThreadKind.support && me.id != t.customerId;
+    final isTicket = t.kind == ThreadKind.support;
+    final helping = isTicket && me.id != t.customerId;
+    final order = isTicket ? null : db.find(Col.orders, t.orderId);
+    final members = order == null ? t.members : _chatMembers(order);
+    if (!isTicket && me.role == Role.rider && !members.contains(me.id)) _notYourTrip();
+    // Whoever answers takes the ticket, unless a colleague who still works here has it.
+    final takes = helping && !(db.find(Col.users, t.agentId)?.isActive ?? false);
     // Long chats keep their most recent part so every update stays small.
     final all = [...t.messages, message];
-    final kept = all.length > 300 ? all.sublist(all.length - 300) : all;
-    _put(
+    final next = _put(
       Col.threads,
       t.copyWith(
-        messages: kept,
+        members: members,
+        messages: all.length > 300 ? all.sublist(all.length - 300) : all,
         readAt: {...t.readAt, me.id: now.millisecondsSinceEpoch},
-        status: t.kind == ThreadKind.order
+        // A last word from the helper leaves a solved ticket solved. A reply reopens it.
+        status: !isTicket || (helping && t.status == TicketStatus.resolved)
             ? null
             : helping
             ? TicketStatus.waiting
             : TicketStatus.open,
-        agentId: helping && t.agentId == null ? () => me.id : null,
-        agentName: helping && t.agentId == null ? () => me.name : null,
+        agentId: takes ? () => me.id : null,
+        agentName: takes ? () => me.name : null,
         updatedAt: now,
       ),
     );
-    final preview = message.text.isEmpty ? 'Sent a photo' : message.text;
     final to = {
-      ...t.members,
-      if (t.kind == ThreadKind.support && !helping) ?t.agentId,
-      if (t.kind == ThreadKind.order && me.role != Role.shopkeeper)
-        for (final u in _activeUsers(Role.shopkeeper)) u.id,
-    }..remove(me.id);
-    for (final id in to) {
-      final helper = db.find(Col.users, id)?.role == Role.support;
-      _notify(
-        id,
-        NoticeKind.chat,
-        me.name,
-        body: preview.length > 120 ? '${preview.substring(0, 117)}…' : preview,
-        route: helper ? Paths.supportTicket(t.id) : Paths.chat(t.id),
-      );
+      for (final id in members) ?db.find(Col.users, id),
+      if (isTicket ? !helping : me.role != Role.shopkeeper) ..._answering(next),
+    }..removeWhere((u) => u.id == me.id);
+    for (final u in to) {
+      _notifyChat(u, next, me.name, _preview(message));
     }
     return null;
+  }
+
+  static String _preview(ChatMessage m) {
+    final text = m.text.replaceAll(RegExp(r'\s+'), ' ');
+    if (text.isEmpty) return 'Sent a photo';
+    // Counted in whole characters: half an emoji cannot be drawn.
+    final runes = text.runes;
+    return runes.length > 120 ? '${String.fromCharCodes(runes.take(117))}…' : text;
   }
 
   Object? _readThread(AppUser me, Json args) {

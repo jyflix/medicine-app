@@ -1,0 +1,315 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart' show AppFault;
+
+import '../theme/app_theme.dart';
+import 'capsule.dart';
+import 'capsule_button.dart';
+import 'motion.dart';
+
+/// What a screen or a list shows when there is nothing in it yet.
+///
+/// Say what will appear here in [title], how to make that happen in [body], and offer the
+/// way there with [action]. Sizes itself, so it works in a page, a sheet or a
+/// `SliverFillRemaining(hasScrollBody: false)`.
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.title,
+    this.body,
+    this.art,
+    this.action,
+    this.onAction,
+  });
+
+  final String title;
+  final String? body;
+
+  /// Replaces the floating capsule. About 200 wide and 160 high looks right.
+  final Widget? art;
+
+  /// Label of the button. Shows only together with [onAction].
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => _Scene(
+    art: art ?? const _FloatingCapsule(),
+    title: title,
+    body: body,
+    button: action == null || onAction == null
+        ? null
+        : CapsuleButton(label: action!, expand: false, onPressed: onAction),
+  );
+}
+
+/// What a screen shows when it could not load. Says why in plain words and offers another
+/// try. Return the future from [onRetry] so the button can show that it is working.
+class ErrorState extends StatelessWidget {
+  const ErrorState({super.key, required this.error, this.onRetry});
+
+  final Object error;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, body) = switch (error) {
+      AppFault(code: 'offline') => ('No connection', 'Check your internet and try again.'),
+      AppFault(code: 'not-found', :final message) => ('Nothing here now', message),
+      AppFault(:final message) => ('That did not work', message),
+      _ => ('Something went wrong', 'It is not you, it is us. Please try again.'),
+    };
+    return _Scene(
+      art: const _FloatingCapsule(broken: true),
+      title: title,
+      body: body,
+      button: onRetry == null
+          ? null
+          : CapsuleButton(
+              label: 'Try again',
+              icon: Icons.refresh_rounded,
+              tone: ButtonTone.soft,
+              expand: false,
+              celebrate: false,
+              onPressed: onRetry,
+            ),
+    );
+  }
+}
+
+/// The brand capsule tumbling in the middle of the page. Waits a moment before it shows,
+/// so quick loads never flash.
+class LoadingState extends StatefulWidget {
+  const LoadingState({super.key, this.label = 'Loading'});
+
+  /// Read aloud, and shown when less movement is asked for.
+  final String label;
+
+  @override
+  State<LoadingState> createState() => _LoadingStateState();
+}
+
+class _LoadingStateState extends State<LoadingState> {
+  bool _shown = false;
+  late final Timer _patience;
+
+  @override
+  void initState() {
+    super.initState();
+    _patience = Timer(const Duration(milliseconds: 250), () => setState(() => _shown = true));
+  }
+
+  @override
+  void dispose() {
+    _patience.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(Gap.xxl),
+      child: _shown
+          ? Arrive(
+              from: Offset.zero,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RepaintBoundary(child: CapsuleLoader(size: 60, label: widget.label)),
+                  // Standing still, the capsule alone does not say that anything is happening.
+                  if (Motion.reduced(context)) ...[
+                    const SizedBox(height: Gap.m),
+                    ExcludeSemantics(child: Text(widget.label, style: context.text.bodySmall)),
+                  ],
+                ],
+              ),
+            )
+          : const SizedBox.square(dimension: 60),
+    ),
+  );
+}
+
+class _Scene extends StatelessWidget {
+  const _Scene({required this.art, required this.title, this.body, this.button});
+
+  final Widget art;
+  final String title;
+  final String? body;
+  final Widget? button;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      primary: false,
+      padding: const EdgeInsets.symmetric(horizontal: Gap.xxl, vertical: 40),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: RepaintBoundary(child: art)),
+            const SizedBox(height: Gap.l),
+            Arrive(
+              index: 1,
+              child: Semantics(
+                header: true,
+                child: Text(title, textAlign: TextAlign.center, style: context.text.headlineMedium),
+              ),
+            ),
+            if (body case final body?) ...[
+              const SizedBox(height: Gap.s),
+              Arrive(
+                index: 2,
+                child: Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
+                ),
+              ),
+            ],
+            if (button != null) ...[
+              const SizedBox(height: Gap.xl),
+              Arrive(index: 3, child: button!),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The capsule opens as it appears and then floats, its grains wandering from one half to
+/// the other. When [broken] it has lost its colour, and the halves keep failing to close.
+class _FloatingCapsule extends StatelessWidget {
+  const _FloatingCapsule({this.broken = false});
+
+  final bool broken;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Springy(
+      from: 0,
+      target: 1,
+      spring: Motion.bouncy,
+      builder: (context, open, _) => Ambient(
+        rest: 1.3,
+        builder: (context, seconds, _) => CustomPaint(
+          size: const Size(200, 168),
+          painter: _FloatPainter(
+            seconds: seconds,
+            open: open,
+            broken: broken,
+            a: broken ? Color.lerp(pal.muted, pal.surface, 0.25)! : pal.primary,
+            b: broken ? Color.lerp(pal.line, pal.muted, 0.18)! : pal.accent,
+            ground: pal.isDark ? pal.sunken : pal.line,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatPainter extends CustomPainter {
+  const _FloatPainter({
+    required this.seconds,
+    required this.open,
+    required this.broken,
+    required this.a,
+    required this.b,
+    required this.ground,
+  });
+
+  final double seconds;
+
+  /// 0 shut, 1 as open as it gets.
+  final double open;
+  final bool broken;
+  final Color a, b, ground;
+
+  static const _thick = 58.0, _aspect = 2.3, _split = 0.62;
+
+  /// Where each grain starts, how fast it goes, which lane it keeps and how big it is.
+  static const _grains = [
+    (at: 0.02, speed: 0.11, lane: -0.52, size: 4.6),
+    (at: 0.38, speed: 0.09, lane: 0.30, size: 6.2),
+    (at: 0.71, speed: 0.12, lane: -0.12, size: 3.6),
+    (at: 0.22, speed: 0.08, lane: 0.62, size: 3.8),
+    (at: 0.56, speed: 0.10, lane: -0.70, size: 3.2),
+    (at: 0.86, speed: 0.09, lane: 0.05, size: 5.4),
+    (at: 0.46, speed: 0.13, lane: 0.48, size: 2.8),
+  ];
+
+  /// The halves reach for each other, knock and spring back.
+  double get _knock {
+    final t = seconds % 3.6 - 2.2;
+    if (t < 0) return 0;
+    if (t < 0.22) return -0.86 * (t / 0.22) * (t / 0.22);
+    final after = t - 0.22;
+    return -0.86 * math.exp(-after * 5.5) * math.cos(after * 13);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const turn = 2 * math.pi;
+    final bob = math.sin(seconds * turn / 4.4) * 6;
+    final angle = -0.66 + math.sin(seconds * turn / 7.1) * 0.06;
+    final split = math.max(0.0, _split * (open + (broken ? _knock : 0)));
+    final centre = Offset(size.width / 2, size.height * 0.45 + bob);
+
+    // The spot under it tightens as it comes down.
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width / 2, size.height - 9),
+        width: (96 + bob * 1.6) * open.clamp(0, 1.1),
+        height: 10,
+      ),
+      Paint()..color = ground,
+    );
+
+    final gap = _thick * _aspect * 0.42 * split / 2;
+    canvas
+      ..save()
+      ..translate(centre.dx, centre.dy)
+      ..rotate(angle);
+    // Drawn first, so grains slip out from inside one half and into the other.
+    if (gap > 1 && !broken) {
+      const r = _thick / 2;
+      final reach = gap + r * 0.7;
+      for (final (i, g) in _grains.indexed) {
+        final along = (g.at + seconds * g.speed) % 1;
+        final wander = math.sin((along + g.at) * turn) * 0.16;
+        canvas.drawCircle(
+          Offset(-reach + 2 * reach * along, (g.lane + wander) * r * 0.86),
+          g.size,
+          Paint()..color = i.isEven ? a : b,
+        );
+      }
+    }
+    canvas.restore();
+
+    // The painter fits its capsule to the box, so hand it the box that keeps this one the
+    // same thickness however far it is open.
+    final long = _aspect * (1 + split * 0.42) - 1;
+    final box = Size(
+      _thick * (long * math.cos(angle).abs() + 1),
+      _thick * (long * math.sin(angle).abs() + 1),
+    );
+    canvas
+      ..save()
+      ..translate(centre.dx - box.width / 2, centre.dy - box.height / 2);
+    CapsulePainter(a: a, b: b, split: split, angle: angle).paint(canvas, box);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FloatPainter old) =>
+      seconds != old.seconds ||
+      open != old.open ||
+      broken != old.broken ||
+      a != old.a ||
+      b != old.b ||
+      ground != old.ground;
+}

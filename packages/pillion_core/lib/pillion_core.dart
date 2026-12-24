@@ -4,6 +4,7 @@ library;
 export 'src/access.dart';
 export 'src/api.dart';
 export 'src/db.dart';
+export 'src/demo/autopilot.dart';
 export 'src/engine/engine.dart'
     show Accounts, Engine, RoutePlanner, Touched, balanceOf, phoneKey, streetPath;
 export 'src/engine/passwords.dart';
@@ -23,4 +24,6 @@ export 'src/pricing.dart';
 export 'src/rules.dart';
 export 'src/safety.dart';
 export 'src/search.dart';
+export 'src/seed/demo_people.dart' show demoLogins, demoPassword, demoPlanner;
+export 'src/seed/demo_world.dart' show DemoWorld, buildDemoWorld;
 export 'src/session.dart';
