@@ -7,6 +7,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import 'help_sheet.dart';
+import 'layout.dart';
 import 'order_words.dart';
 import 'rate_sheet.dart';
 import 'review_sheet.dart';
@@ -36,10 +37,12 @@ class AnotherRx extends ConsumerWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('The pharmacist could not use the last one', style: context.text.titleMedium),
+        Text('The pharmacist says', style: context.text.titleMedium),
         const SizedBox(height: 4),
         Text(
-          rx.reviewNote.isEmpty ? 'Please send one that is clear and still valid.' : rx.reviewNote,
+          rx.reviewNote.isEmpty
+              ? 'I cannot use this one. Please send one that is clear and still valid.'
+              : rx.reviewNote,
           style: context.text.bodyMedium,
         ),
         const SizedBox(height: Gap.l),
@@ -94,18 +97,37 @@ class AtTheDoor extends ConsumerWidget {
       ),
     );
     final rider = order.rider;
+    final who = rider ?? Contact(id: shop.id, name: shop.name, phone: shop.phone);
+    final what = rider == null
+        ? 'Your pharmacy'
+        : rider.detail.isEmpty
+        ? 'Your rider'
+        // The plate is what to look for at the door, so it gets a line to itself.
+        : rider.detail.replaceAll(' · ', '\n');
     final (icon, title, subtitle) = _pay;
+    final roomy = isRoomy(context);
+    void chat() => openOrderChat(context, ref, order.id).ignore();
     return PanelGroup(
       children: [
         Swap(
           child: ContactRow(
             key: ValueKey(rider?.id),
-            contact: rider ?? Contact(id: shop.id, name: shop.name, phone: shop.phone),
-            what: rider == null ? 'Your pharmacy' : 'Your rider',
-            onChat: () => openOrderChat(context, ref, order.id).ignore(),
+            contact: who.copyWith(detail: '', phone: roomy ? null : ''),
+            what: what,
+            onChat: roomy ? chat : null,
             chatBadge: unread,
           ),
         ),
+        // Beside very large words there is no room for buttons.
+        if (!roomy) ...[
+          PanelRow(
+            title: 'Send a message',
+            subtitle: unread == 0 ? null : '$unread new',
+            onTap: chat,
+          ),
+          if (who.phone.isNotEmpty)
+            PanelRow(title: 'Call', onTap: () => Launch.call(context, who.phone)),
+        ],
         Swap(
           child: PanelRow(key: ValueKey(title), icon: icon, title: title, subtitle: subtitle),
         ),
@@ -130,7 +152,7 @@ class InTheBag extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const SectionTitle('In the bag'),
+      SectionTitle(order.status.isFailed ? 'What you ordered' : 'In the bag'),
       const SizedBox(height: Gap.m),
       OrderLinesPanel(
         lines: order.lines,
@@ -167,11 +189,42 @@ Widget? orderFacts(BuildContext context, WidgetRef ref, Order order) {
   return rows.isEmpty ? null : PanelGroup(children: rows);
 }
 
-/// Why an order did not happen, and where its money went. Null for an order that went well.
-Widget? orderEnding(BuildContext context, Order order, Story story) {
+/// The bill of an order, and how it was paid.
+class OrderBill extends StatelessWidget {
+  const OrderBill(this.order, {super.key});
+
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final Order(:bill, :payMethod, :payStatus, :refunded, :status) = order;
+    // While it is on its way the row beside the rider says how it is paid, and very large
+    // words need a row of their own for it.
+    final onBill = !status.isOpen && isRoomy(context);
+    final paid = payStatus == PayStatus.paid && !status.isOpen;
+    return Column(
+      children: [
+        BillPanel(
+          bill: bill,
+          method: onBill ? payMethod : null,
+          status: onBill ? payStatus : null,
+          refunded: refunded,
+        ),
+        if (paid && !onBill) ...[
+          const SizedBox(height: Gap.l),
+          PanelGroup(children: [PanelRow(title: 'Paid by ${payMethod.phrase}')]),
+        ],
+      ],
+    );
+  }
+}
+
+/// Where the money of a finished order is, and why it did not happen if it did not: [story]
+/// says that, for pages that do not have it as their headline. Null when all is well.
+Widget? orderEnding(BuildContext context, Order order, {Story? story}) {
   final money = moneyWords(order);
   final rows = [
-    if (order.status.isFailed)
+    if (story != null && order.status.isFailed)
       PanelRow(
         icon: order.status.icon,
         title: story.headline,

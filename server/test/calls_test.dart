@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:pillion_core/pillion_core.dart';
 import 'package:test/test.dart';
 
@@ -91,6 +93,38 @@ void main() {
 
     expect((await cust.tryCall('clearNotices', {}, 'k1')).outcome, '400 bad-input');
     expect((await cust.tryCall('clearNotices', {}, 'k' * 101)).outcome, '400 bad-input');
+  });
+
+  test('looking up old orders is done anew each time and leaves no trace', () async {
+    final help = await server.phone('help');
+    final live = await help.live();
+    await live.opening;
+    final order = await cust.order();
+    await cust.cancelOrder(order.id, 'Changed my mind');
+    final month = {
+      'from': server.time.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      'to': server.time.add(const Duration(days: 1)).millisecondsSinceEpoch,
+    };
+    int written() =>
+        server.folder.listSync().whereType<File>().fold(0, (sum, file) => sum + file.lengthSync());
+
+    final before = written();
+    final first = await help.tryCall('pastOrders', month, 'k1');
+    expect(first.outcome, '200');
+    expect(first.json.keys, unorderedEquals(['result', 'seq']));
+    expect(first.json.list('result', Order.fromJson).single.id, order.id);
+    // The phone waits until its live connection got that far, as after any call.
+    expect(first.json.integer('seq'), cust.seq);
+    await live.reach(cust.seq);
+    expect((await help.tryCall('pastOrders', month, 'k1')).json, first.json);
+    expect(written(), before);
+    expect(live.frames.last, {'seq': cust.seq});
+
+    final another = await cust.order();
+    await cust.cancelOrder(another.id, 'Changed my mind');
+    final later = await help.tryCall('pastOrders', month, 'k1');
+    expect(later.json.list('result', Order.fromJson).map((o) => o.id), [order.id, another.id]);
+    expect((await cust.tryCall('pastOrders', month, 'k1')).outcome, '403 denied');
   });
 
   test('without a key every call runs', () async {

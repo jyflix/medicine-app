@@ -7,6 +7,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../glance.dart';
 import '../shelf.dart';
 import 'pack_flight.dart';
 
@@ -81,7 +82,8 @@ class PackPictureState extends State<PackPicture> with SingleTickerProviderState
             child: ValueListenableBuilder(
               valueListenable: _traveller,
               builder: (context, who, _) => MedicineTile(
-                product: p,
+                // The header of its page draws the badge, because this shrinks into the bar.
+                product: widget.large ? p.copyWith(needsRx: false) : p,
                 size: widget.size,
                 hero: widget.large || who == this,
                 alive: widget.large,

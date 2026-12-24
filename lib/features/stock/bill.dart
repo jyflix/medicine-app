@@ -1,0 +1,168 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../core/state/reads.dart';
+import '../../core/state/store.dart';
+
+/// The bill of the customer at the counter. It stays on this phone until the sale is done, so
+/// a look at another tab, a call or an empty battery costs nobody a second scan.
+@immutable
+final class CounterBill {
+  const CounterBill({
+    this.items = const {},
+    this.rxSeen = false,
+    this.doctor = '',
+    this.customer = '',
+    this.phone = '',
+  });
+
+  factory CounterBill.fromJson(Json j) => CounterBill(
+    items: j.intMap('items'),
+    rxSeen: j.flag('rxSeen', or: false),
+    doctor: j.str('doctor', or: ''),
+    customer: j.str('customer', or: ''),
+    phone: j.str('phone', or: ''),
+  );
+
+  /// Units by product id, in the order they were added.
+  final Map<String, int> items;
+
+  /// Somebody looked at the paper prescription for what is on this bill.
+  final bool rxSeen;
+
+  /// Who wrote it, and who it is for. Both may be empty.
+  final String doctor;
+  final String customer;
+  final String phone;
+
+  bool get isEmpty => items.isEmpty;
+
+  Json toJson() => {
+    'items': items,
+    'rxSeen': rxSeen,
+    'doctor': doctor,
+    'customer': customer,
+    'phone': phone,
+  };
+
+  CounterBill copyWith({
+    Map<String, int>? items,
+    bool? rxSeen,
+    String? doctor,
+    String? customer,
+    String? phone,
+  }) => CounterBill(
+    items: items ?? this.items,
+    rxSeen: rxSeen ?? this.rxSeen,
+    doctor: doctor ?? this.doctor,
+    customer: customer ?? this.customer,
+    phone: phone ?? this.phone,
+  );
+}
+
+final counterBillProvider = NotifierProvider<CounterBillKeeper, CounterBill>(CounterBillKeeper.new);
+
+final class CounterBillKeeper extends Notifier<CounterBill> {
+  String? _key;
+
+  @override
+  CounterBill build() {
+    final me = ref.watch(sessionProvider.select((s) => s?.userId));
+    _key = me == null ? null : 'counter-bill:$me';
+    final saved = _key == null ? null : ref.watch(storeProvider).read(_key!);
+    if (saved == null) return const CounterBill();
+    try {
+      return CounterBill.fromJson(asJson(jsonDecode(saved)));
+    } on FormatException {
+      return const CounterBill();
+    }
+  }
+
+  void _keep(CounterBill bill) {
+    state = bill;
+    if (_key case final key?) {
+      ref.read(storeProvider).write(key, bill.isEmpty ? null : jsonEncode(bill.toJson()));
+    }
+  }
+
+  /// Puts back a bill that was cleared or undone.
+  void restore(CounterBill bill) => _keep(bill);
+
+  /// Sets how many of a product are on the bill, as far as the shelf goes. Returns how many
+  /// there are now.
+  int setQty(Product product, int qty) {
+    final units = math.max(0, math.min(qty, product.stockOn(ref.read(clockProvider)())));
+    final items = {...state.items};
+    units == 0 ? items.remove(product.id) : items[product.id] = units;
+    _keep(state.copyWith(items: items));
+    return units;
+  }
+
+  /// One more of [product]. False when the shelf has no more.
+  bool add(Product product) {
+    final before = state.items[product.id] ?? 0;
+    return setQty(product, before + 1) > before;
+  }
+
+  void noteRx({required bool seen, required String doctor, required String customer}) =>
+      _keep(state.copyWith(rxSeen: seen, doctor: doctor.trim(), customer: customer.trim()));
+
+  void noteCustomer({required String name, required String phone}) =>
+      _keep(state.copyWith(customer: name.trim(), phone: phone.trim()));
+
+  void clear() => _keep(const CounterBill());
+}
+
+/// One product on the bill, at today's price.
+typedef BillLine = ({Product product, int qty, int stock});
+
+/// The counter bill worked out against today's prices and shelves.
+@immutable
+final class BillView {
+  const BillView({required this.lines, required this.bill});
+
+  /// The one that was added last comes first, right under the shelf it came from.
+  final List<BillLine> lines;
+  final Bill bill;
+
+  Money get total => bill.total;
+  bool get isEmpty => lines.isEmpty;
+  bool get needsRx => lines.any((l) => l.product.needsRx);
+  int get units => lines.fold(0, (sum, l) => sum + l.qty);
+
+  /// Lines with more units than are left on the shelf, for example because an order took some.
+  Iterable<BillLine> get short => lines.where((l) => l.qty > l.stock);
+}
+
+final billViewProvider = Provider<BillView>((ref) {
+  final now = ref.watch(clockProvider)();
+  final items = ref.watch(counterBillProvider.select((b) => b.items));
+  final lines = <BillLine>[
+    for (final MapEntry(key: id, value: qty) in items.entries)
+      if (ref.row(Col.products, id) case final p? when p.active)
+        (product: p, qty: qty, stock: p.stockOn(now)),
+  ];
+  // The same sum the sale is made with: no delivery, no packing.
+  final result = quote(
+    shop: ref
+        .watch(shopProvider)
+        .copyWith(deliveryFee: Money.zero, expressFee: Money.zero, handlingFee: Money.zero),
+    items: [for (final l in lines) (product: l.product, qty: l.qty)],
+    now: now,
+    slot: SlotKind.scheduled,
+  );
+  return BillView(lines: lines.reversed.toList(), bill: result.bill);
+});
+
+/// Doctors whose prescriptions came over this counter lately, the most frequent first.
+final knownDoctorsProvider = Provider<List<String>>((ref) {
+  final seen = <String, int>{};
+  for (final o in ref.watch(ordersProvider)) {
+    if (o.doctorName.isNotEmpty) seen.update(o.doctorName, (n) => n + 1, ifAbsent: () => 1);
+  }
+  return [...seen.keys]..sort((a, b) => seen[b]!.compareTo(seen[a]!));
+});

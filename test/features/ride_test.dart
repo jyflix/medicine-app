@@ -1,0 +1,1148 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/backend/backend.dart';
+import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/ride/ride_tracker.dart';
+import 'package:pillion/features/ride/rides.dart';
+import 'package:pillion/features/ride/widgets/job_strip.dart';
+import 'package:pillion/features/ride/widgets/offer_card.dart';
+import 'package:pillion/features/ride/widgets/pay_step.dart';
+import 'package:pillion/features/ride/widgets/rider_street.dart';
+import 'package:pillion/features/ride/widgets/trip_row.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../support/app_harness.dart';
+
+const _shop = 'usr_ravi', _me = 'usr_santhosh', _other = 'usr_faizan', _ananya = 'usr_ananya';
+
+/// The demo pharmacy, looking like one on a server. Remembers where the rider was.
+final class _Server implements Backend {
+  _Server(this._inner);
+
+  final LocalBackend _inner;
+
+  /// Every position that was sent, whether it got through or not.
+  final moves = <GeoPoint>[];
+  bool offline = false;
+
+  /// How long an answer takes.
+  Duration pause = Duration.zero;
+
+  /// Runs a command as somebody else.
+  void as(String userId, String method, [Json args = const {}]) =>
+      _inner.engine.run(userId, method, args);
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    if (method == 'moveRider') moves.add(args.obj('at', GeoPoint.fromJson));
+    if (pause > Duration.zero) await Future<void>.delayed(pause);
+    if (offline) throw const AppFault.offline();
+    return _inner.call(method, args);
+  }
+
+  @override
+  bool get isDemo => false;
+  @override
+  Db get db => _inner.db;
+  @override
+  Stream<Set<Col<Entity>>> get changes => _inner.changes;
+  @override
+  ValueListenable<Session?> get session => _inner.session;
+  @override
+  ValueListenable<Link> get link => _inner.link;
+  @override
+  Future<void> open() => _inner.open();
+  @override
+  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
+  @override
+  Future<Session> signUp(SignUp form) => _inner.signUp(form);
+  @override
+  Future<void> signOut() => _inner.signOut();
+  @override
+  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
+  @override
+  Future<Uint8List?> photo(String id) => _inner.photo(id);
+  @override
+  void setActive(bool active) => _inner.setActive(active);
+  @override
+  Future<void> dispose() => _inner.dispose();
+}
+
+/// A phone whose position and answers can be chosen.
+final class _Phone extends GeolocatorPlatform {
+  bool on = true;
+  LocationPermission allowed = LocationPermission.whileInUse;
+  LocationPermission afterAsking = LocationPermission.whileInUse;
+  int asked = 0;
+  final opened = <String>[];
+
+  /// One for each time somebody started to listen.
+  final streams = <StreamController<Position>>[];
+  final settings = <LocationSettings?>[];
+
+  bool get listening => streams.isNotEmpty && streams.last.hasListener;
+
+  void move(GeoPoint at, {double accuracy = 8, double speed = 7, double heading = 90}) =>
+      streams.last.add(
+        Position(
+          latitude: at.lat,
+          longitude: at.lng,
+          timestamp: DateTime(2026),
+          accuracy: accuracy,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: heading,
+          headingAccuracy: 0,
+          speed: speed,
+          speedAccuracy: 0,
+        ),
+      );
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    settings.add(locationSettings);
+    streams.add(StreamController());
+    return streams.last.stream;
+  }
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => on;
+  @override
+  Future<LocationPermission> checkPermission() async => allowed;
+  @override
+  Future<LocationPermission> requestPermission() async {
+    asked++;
+    return allowed = afterAsking;
+  }
+
+  @override
+  Future<bool> openLocationSettings() async {
+    opened.add('location');
+    return on = true;
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    opened.add('app');
+    return true;
+  }
+}
+
+/// A round button, by what it says to a screen reader.
+Finder round(String label) =>
+    find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
+
+Finder row(String title) =>
+    find.byWidgetPredicate((w) => w is PanelRow && w.title == title, description: title);
+
+extension on TestApp {
+  Order order(String id) => all.get(Col.orders, id);
+
+  Order _only(OrderStatus status) =>
+      all.all(Col.orders).firstWhere((o) => o.status == status && o.rider == null);
+
+  /// ₹340.80 in cash, packed.
+  Order get cashJob => _only(OrderStatus.packed);
+
+  /// ₹1,076.70 by UPI, not packed yet.
+  Order get upiJob => _only(OrderStatus.accepted);
+
+  Money balance(LedgerKind kind) => Money(balanceOf(all, _me, kind));
+
+  /// Everything on the screen as one text.
+  String get words => [
+    for (final e in find.byType(RichText).evaluate())
+      (e.widget as RichText).text.toPlainText(includePlaceholders: false),
+  ].join('\n');
+
+  bool shows(String text) => find.text(text).evaluate().isNotEmpty;
+
+  /// Scrolls until [what] is there, and to the middle of the page.
+  Future<void> reveal(Finder what) async {
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    for (var i = 0; i < 14 && what.evaluate().isEmpty; i++) {
+      // From below the map, which has its own use for a finger.
+      await tester.dragFrom(Offset(size.width / 2, size.height * 0.72), const Offset(0, -240));
+      await settle(300);
+    }
+    if (what.evaluate().isEmpty) fail('$what is not on this page:\n$words');
+    final target = tester.element(what.first);
+    if (Scrollable.maybeOf(target) != null) {
+      Scrollable.ensureVisible(target, alignment: 0.5).ignore();
+      await settle(200);
+    }
+  }
+
+  /// Scrolls to [what] and taps it.
+  Future<void> press(Finder what) async {
+    await reveal(what);
+    await tester.tap(what.first);
+    await settle();
+  }
+
+  /// Presses a button by its label, where the page has the same words elsewhere.
+  Future<void> button(String label) => press(find.widgetWithText(CapsuleButton, label));
+
+  Future<void> say(String words) => press(find.text(words));
+
+  Future<void> swipe([Finder? which]) async {
+    final track = tester.getRect(which ?? find.byType(SwipeToConfirm).first);
+    await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
+    await settle(2600);
+  }
+
+  Future<void> type(String code) async {
+    await tester.enterText(find.byType(TextField), code);
+    await settle(1800);
+  }
+
+  /// Writes in the chat of an order.
+  void write(String from, String orderId, String text) {
+    final chat = as(from, 'orderChat', {'id': orderId})! as Json;
+    as(from, 'sendMessage', {'id': chat['id'], 'text': text});
+  }
+
+  void pack(String id) {
+    for (final line in order(id).lines) {
+      as(_shop, 'setLinePacked', {'id': id, 'productId': line.productId, 'packed': true});
+    }
+    as(_shop, 'packOrder', {'id': id});
+  }
+
+  /// Takes a job without the screens, as far as [to].
+  Order take(Order job, [OrderStatus to = OrderStatus.packed]) {
+    as(_me, 'takeJob', {'id': job.id});
+    if (order(job.id).status == OrderStatus.accepted) pack(job.id);
+    if (to.index >= OrderStatus.pickedUp.index) {
+      as(_me, 'pickUp', {'id': job.id, 'code': order(job.id).pickupCode});
+    }
+    if (to.index >= OrderStatus.arrived.index) as(_me, 'arrive', {'id': job.id});
+    return order(job.id);
+  }
+
+  /// A new order from Ananya, accepted by the shop and offered to the riders.
+  Order place({PayMethod pay = PayMethod.cash, int tip = 0, DeliverySlot? slot}) {
+    final now = container.read(clockProvider)();
+    final draft = OrderDraft(
+      items: const [
+        CartItem(productId: 'paracetamol-650', qty: 2),
+        CartItem(productId: 'ors-orange', qty: 4),
+      ],
+      addressId: all.all(Col.addresses).firstWhere((a) => a.userId == _ananya).id,
+      slot: slot ?? DeliverySlot(kind: SlotKind.express, start: now, end: now),
+      payMethod: pay,
+      tip: Money.of(tip),
+    );
+    final id = Order.fromJson(asJson(as(_ananya, 'placeOrder', draft.toJson()))).id;
+    as(_shop, 'acceptOrder', {'id': id});
+    return order(id);
+  }
+
+  /// Leaves the demo for a pharmacy on a server.
+  Future<_Server> connect() async {
+    final inner = LocalBackend.inMemory(
+      backend.engine.db,
+      backend.engine.vault,
+      clock: container.read(clockProvider),
+    );
+    await inner.signIn(demoLogins[Role.rider]!, demoPassword);
+    final server = _Server(inner);
+    container.read(backendProvider.notifier).use(server).ignore();
+    await settle();
+    return server;
+  }
+
+  RideShare get share => container.read(rideTrackerProvider);
+}
+
+Future<TestApp> _ride(
+  WidgetTester tester, {
+  String path = Paths.riderHome,
+  void Function(Db db)? prepare,
+}) => startApp(tester, role: Role.rider, path: path, prepare: prepare);
+
+/// Every link that was opened outside the app.
+List<Uri> _watchLinks() {
+  final opened = <Uri>[], was = Launch.opener;
+  Launch.opener = (uri, _) async {
+    opened.add(uri);
+    return true;
+  };
+  addTearDown(() => Launch.opener = was);
+  return opened;
+}
+
+void main() {
+  group('going online', () {
+    testWidgets('wakes the street and brings in the offers', (tester) async {
+      final app = await _ride(tester);
+      RiderStreet street() => tester.widget(find.byType(RiderStreet));
+      expect(app.shows('You are online'), isTrue);
+      expect(find.byType(OfferCard), findsNWidgets(2));
+
+      await tester.tap(find.byType(CapsuleSwitch));
+      await app.settle(3000);
+      expect(app.me.rider!.online, isFalse);
+      expect(app.shows('You are offline'), isTrue);
+      expect(app.shows('Go online to get jobs.'), isTrue);
+      expect(find.byType(OfferCard), findsNothing);
+      expect(street().online, isFalse);
+
+      await tester.tap(find.byType(CapsuleSwitch));
+      await app.settle(600);
+      expect(app.me.rider!.online, isTrue);
+      expect(street().online, isTrue);
+      expect(find.byType(OfferCard), findsNothing, reason: 'the street comes first');
+      await app.settle(1500);
+      expect(find.byType(OfferCard), findsNWidgets(2));
+      expect(app.shows('2 offers for you'), isTrue);
+    });
+
+    testWidgets('says that it waits when there is nothing to take', (tester) async {
+      final app = await _ride(tester);
+      for (final job in [app.cashJob, app.upiJob]) {
+        app.as(_other, 'takeJob', {'id': job.id});
+      }
+      await app.settle();
+      expect(find.byType(OfferCard), findsNothing);
+      expect(app.shows('Offers appear here.'), isTrue);
+    });
+
+    testWidgets('cannot go offline with a job to collect', (tester) async {
+      final app = await _ride(tester);
+      app.take(app.cashJob);
+      await app.settle();
+      await tester.tap(find.byType(CapsuleSwitch));
+      await app.settle();
+      expect(app.me.rider!.online, isTrue);
+      expect(app.shows('You are online'), isTrue);
+      expect(tester.widget<CapsuleSwitch>(find.byType(CapsuleSwitch)).value, isTrue);
+      expect(find.textContaining('You still have a delivery to collect.'), findsOneWidget);
+      await app.settle(4000);
+    });
+
+    testWidgets('asks once whether the phone may tell about new work', (tester) async {
+      final app = await _ride(tester);
+      app.alerts.answer = AlertAccess.denied;
+      Future<void> flip() async {
+        await tester.tap(find.byType(CapsuleSwitch));
+        await app.settle(3500);
+      }
+
+      await flip();
+      expect(app.shows('Hear about new work'), isFalse);
+      await flip();
+      expect(app.shows('Hear about new work'), isTrue);
+      await tester.tapAt(const Offset(200, 60));
+      await app.settle();
+      await flip();
+      await flip();
+      expect(app.shows('Hear about new work'), isFalse);
+    });
+  });
+
+  group('offers', () {
+    testWidgets('say what counts, and nothing about medicines or people', (tester) async {
+      final app = await _ride(tester);
+      final job = app.cashJob;
+      for (final words in [
+        '${job.riderPay}',
+        '3.1 km',
+        'Halasuru',
+        '${job.units} items',
+        'Collect ₹340.80 in cash',
+      ]) {
+        expect(app.shows(words), isTrue, reason: words);
+      }
+      final page = app.words;
+      for (final line in job.lines) {
+        expect(page, isNot(contains(line.name)));
+      }
+      expect(page, isNot(contains(job.customer.name.split(' ').first)));
+      expect(page, isNot(contains(job.address!.line1)));
+    });
+
+    testWidgets('are taken with a swipe, which opens the job', (tester) async {
+      final app = await _ride(tester);
+      final job = app.cashJob;
+      await app.swipe();
+      expect(app.order(job.id).rider!.id, _me);
+      expect(app.path, Paths.riderJob(job.id));
+      expect(app.shows('Go to the pharmacy'), isTrue);
+    });
+
+    testWidgets('come in while the page is open, tip and slot included', (tester) async {
+      final app = await _ride(tester);
+      for (final job in [app.cashJob, app.upiJob]) {
+        app.as(_other, 'takeJob', {'id': job.id});
+      }
+      await app.settle();
+      final four = DateTime(2026, 6, 18, 16);
+      final job = app.place(
+        tip: 30,
+        slot: DeliverySlot(
+          start: four,
+          end: four.add(const Duration(hours: 2)),
+          kind: SlotKind.scheduled,
+        ),
+      );
+      app.pack(job.id);
+      await app.settle();
+      expect(find.byType(OfferCard), findsOneWidget);
+      expect(app.shows('${job.riderPay + Money.of(30)}'), isTrue);
+      expect(app.shows('with ₹30 tip'), isTrue);
+      expect(app.shows('Today, 4 pm to 6 pm'), isTrue);
+    });
+
+    testWidgets('passing hides a job at once, and can be taken back', (tester) async {
+      final app = await _ride(tester);
+      final job = app.cashJob;
+      Finder pass() => find.descendant(
+        of: find.byWidgetPredicate((w) => w is OfferCard && w.order.id == job.id),
+        matching: find.text('Pass'),
+      );
+      await tester.tap(pass());
+      await app.settle(800);
+      expect(find.byType(OfferCard), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await app.settle(6000);
+      expect(find.byType(OfferCard), findsNWidgets(2));
+      expect(app.order(job.id).declinedBy, isEmpty, reason: 'nobody was told');
+
+      await app.press(pass());
+      await app.settle(5000);
+      expect(app.order(job.id).declinedBy, [_me]);
+      expect(find.byType(OfferCard), findsOneWidget);
+    });
+
+    testWidgets('fold away when their time is up, but are not lost', (tester) async {
+      final app = await _ride(tester);
+      final job = app.cashJob;
+      await app.settle(61000);
+      expect(find.byType(OfferCard), findsNothing);
+      expect(app.order(job.id).declinedBy, isEmpty);
+      expect(app.shows('2 offers ran out'), isTrue);
+      await app.say('2 offers ran out');
+      expect(find.byType(OfferCard), findsNWidgets(2));
+      expect(app.shows('2 offers ran out'), isFalse);
+    });
+
+    testWidgets('are refused with the reason when three are on the way', (tester) async {
+      final app = await _ride(tester);
+      app
+        ..take(app.cashJob)
+        ..take(app.upiJob)
+        ..take(app.place());
+      final fourth = app.place();
+      await app.settle();
+      await app.press(find.byType(OfferCard));
+      await app.swipe();
+      expect(app.order(fourth.id).rider, isNull);
+      expect(find.text('You can carry up to 3 orders at a time.'), findsOneWidget);
+      expect(find.byType(OfferCard), findsOneWidget);
+      await app.settle(4000);
+    });
+
+    testWidgets('opened from a message can be taken on their own page', (tester) async {
+      final app = await _ride(tester);
+      final job = app.cashJob;
+      app.as(_me, 'setOnline', {'online': false});
+      await app.push(Paths.riderJob(job.id));
+      expect(app.shows('Job on offer'), isTrue);
+      await app.say('Go online to take it');
+      await app.swipe();
+      expect(app.order(job.id).rider!.id, _me);
+      expect(app.shows('Go to the pharmacy'), isTrue);
+    });
+  });
+
+  group('a delivery', () {
+    testWidgets('from the counter to the door, paid in cash', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob), earned = app.balance(LedgerKind.earning);
+      final cash = app.balance(LedgerKind.cash);
+      await app.settle();
+      expect(app.shows('Collect ${job.number}'), isTrue);
+      await app.say('Collect ${job.number}');
+      expect(app.path, Paths.riderJob(job.id));
+
+      expect(app.shows('Ready at the counter'), isTrue);
+      await app.say('I am at the counter');
+      expect(app.shows('Enter the pickup code'), isTrue);
+      await app.type(job.pickupCode == '1111' ? '2222' : '1111');
+      expect(app.order(job.id).status, OrderStatus.packed);
+      expect(find.textContaining('That code does not match.'), findsOneWidget);
+      await app.type(job.pickupCode!);
+      expect(app.order(job.id).status, OrderStatus.pickedUp);
+
+      expect(app.shows('Ride to Meenakshi'), isTrue);
+      expect(app.shows('9, Yellamma Koil Street'), isTrue);
+      expect(app.shows('Behind the temple'), isTrue);
+      await app.say('I am already there');
+      await app.swipe();
+      expect(app.order(job.id).status, OrderStatus.arrived);
+
+      expect(app.shows('Collect ₹340.80'), isTrue);
+      await app.say('₹500');
+      expect(app.shows('Give back'), isTrue);
+      expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, Money.of(159.20));
+      await app.say('I have the cash');
+      expect(app.shows('Enter the door code'), isTrue);
+      expect(app.shows('₹340.80 in cash'), isTrue);
+      await app.type(job.deliveryCode == '1111' ? '2222' : '1111');
+      expect(app.order(job.id).status, OrderStatus.arrived);
+      await app.type(job.deliveryCode!);
+      await app.settle(5000);
+
+      final done = app.order(job.id);
+      expect(done.status, OrderStatus.delivered);
+      expect((done.payMethod, done.payStatus), (PayMethod.cash, PayStatus.paid));
+      expect(app.balance(LedgerKind.cash), cash + job.bill.payable);
+      expect(app.balance(LedgerKind.earning), earned + job.riderPay);
+      expect(find.byType(ArrivalScene), findsOneWidget);
+      expect(
+        tester.widget<RollingMoney>(find.byType(RollingMoney)).value,
+        Money.of(116.46) + job.riderPay,
+        reason: 'the total of the day after the money has landed',
+      );
+      await app.say('Done');
+      expect(app.path, Paths.riderHome);
+    });
+
+    testWidgets('paid by UPI with a code for the exact amount', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.upiJob, OrderStatus.arrived), cash = app.balance(LedgerKind.cash);
+      await app.push(Paths.riderJob(job.id));
+      final uri = tester.widget<UpiQr>(find.byType(UpiQr)).uri;
+      expect(uri.queryParameters['am'], '1076.70');
+      expect(uri.queryParameters['pa'], app.all.shop.upiId);
+      expect(uri.queryParameters['tn'], contains(job.number));
+      await app.say('They paid by UPI');
+      await app.type(job.deliveryCode!);
+      await app.settle(5000);
+      final done = app.order(job.id);
+      expect((done.status, done.payMethod), (OrderStatus.delivered, PayMethod.upi));
+      expect(app.balance(LedgerKind.cash), cash);
+    });
+
+    testWidgets('the customer changes their mind about how to pay', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.arrived);
+      await app.push(Paths.riderJob(job.id));
+      await app.say('I have the cash');
+      await app.say('Change');
+      expect(app.shows('What do they give you?'), isTrue);
+      await app.press(find.text('Card'));
+      expect(app.shows('Type into the card machine'), isTrue);
+      await app.say('They paid by card');
+      await app.type(job.deliveryCode!);
+      await app.settle(5000);
+      expect(app.order(job.id).payMethod, PayMethod.card);
+      expect(app.balance(LedgerKind.cash), Money.of(628.55));
+    });
+
+    testWidgets('that is paid already goes straight to the code', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.arrived);
+      await app.push(Paths.riderJob(job.id));
+      expect(tester.widget<JobStrip>(find.byType(JobStrip)).steps, hasLength(5));
+      // The customer paid the shop while the rider stood at the door.
+      app.as(_shop, 'markPaid', {'id': job.id, 'method': 'upi'});
+      await app.settle();
+      expect(tester.widget<JobStrip>(find.byType(JobStrip)).steps, hasLength(4));
+      expect(app.shows('Enter the door code'), isTrue);
+      expect(app.shows('There is nothing to collect'), isTrue);
+      await app.type(job.deliveryCode!);
+      await app.settle(5000);
+      expect(app.order(job.id).status, OrderStatus.delivered);
+      expect(app.balance(LedgerKind.cash), Money.of(628.55));
+    });
+
+    testWidgets('a code from the chat goes in with one tap', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      app
+        ..write(_shop, job.id, 'Flat 1204 has two entrances.')
+        ..write(_shop, job.id, 'It is ready. The pickup code is ${job.pickupCode}.');
+      await app.say('I am at the counter');
+      expect(app.shows('It is ready. The pickup code is ${job.pickupCode}.'), isTrue);
+      await app.say('Use ${job.pickupCode}');
+      await app.settle(1800);
+      expect(app.order(job.id).status, OrderStatus.pickedUp);
+
+      app.as(_me, 'arrive', {'id': job.id});
+      await app.settle();
+      await app.say('I have the cash');
+      expect(find.textContaining('Use '), findsNothing, reason: 'the customer has not written');
+      app.write(job.customer.id, job.id, 'Coming to the door. My code is ${job.deliveryCode}.');
+      await app.settle();
+      await app.say('Use ${job.deliveryCode}');
+      await app.settle(6000);
+      expect(app.order(job.id).status, OrderStatus.delivered);
+    });
+
+    testWidgets('waits at the counter while the shop packs', (tester) async {
+      final app = await _ride(tester);
+      final job = app.upiJob;
+      app.as(_me, 'takeJob', {'id': job.id});
+      await app.push(Paths.riderJob(job.id));
+      expect(app.shows('Being packed, ${job.packedCount} of ${job.lines.length} done'), isTrue);
+      await app.say('I am at the counter');
+      expect(app.shows('Nearly ready'), isTrue);
+      expect(find.byType(CodeInput), findsNothing);
+      app.pack(job.id);
+      await app.settle();
+      expect(app.shows('Enter the pickup code'), isTrue);
+      expect(find.byType(CodeInput), findsOneWidget);
+      await app.settle(4000);
+    });
+
+    testWidgets('can be given back until it is collected', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      await app.say('Give this job back');
+      await app.say('Go back');
+      expect(app.order(job.id).rider!.id, _me);
+      await app.say('Give this job back');
+      await app.say('Give it back');
+      final given = app.order(job.id);
+      expect(given.rider, isNull);
+      expect(given.declinedBy, [_me]);
+      expect(app.path, Paths.riderHome);
+      await app.settle(4000);
+    });
+
+    testWidgets('when nobody opens the bag goes back, and the trip is paid', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.place(tip: 20), OrderStatus.arrived);
+      final earned = app.balance(LedgerKind.earning);
+      final links = _watchLinks();
+      await app.push(Paths.riderJob(job.id));
+      await app.say('Cannot deliver');
+      expect(find.textContaining('still paid ${job.riderPay} for the trip'), findsOneWidget);
+      await app.say('Nobody opens the door');
+      await app.say('Bring it back');
+      final back = app.order(job.id);
+      expect((back.status, back.cancelReason), (OrderStatus.returned, 'Nobody opens the door'));
+      expect(app.balance(LedgerKind.earning), earned + job.riderPay, reason: 'without the tip');
+      expect(app.shows('You are paid ${job.riderPay} for the trip'), isTrue);
+      await app.say('Directions to the pharmacy');
+      expect(links, hasLength(1));
+      await app.settle(4000);
+    });
+
+    testWidgets('that the shop cancels says so', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      app.as(_shop, 'cancelOrder', {'id': job.id, 'reason': 'Customer asked'});
+      await app.settle();
+      expect(app.shows('This order was cancelled'), isTrue);
+      await app.settle(4000);
+      await app.say('Back to Drive');
+      expect(app.path, Paths.riderHome);
+    });
+
+    testWidgets('that goes to another rider is no longer here', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      app.as(_shop, 'assignRider', {'id': job.id, 'riderId': _other});
+      await app.settle();
+      expect(app.shows('This job is no longer yours'), isTrue);
+      await app.push(Paths.riderJob('ord_nothing'));
+      expect(app.shows('This job is no longer yours'), isTrue);
+      await app.settle(4000);
+    });
+
+    testWidgets('calls, chats and directions are one tap away', (tester) async {
+      final app = await _ride(tester, prepare: _realPhones);
+      final job = app.take(app.cashJob, OrderStatus.pickedUp), links = _watchLinks();
+      await app.push(Paths.riderJob(job.id));
+      await app.button('Directions');
+      expect('${links.single}', contains('${job.address!.at.lat}'));
+      await app.say('Call');
+      expect(links.last.scheme, 'tel');
+      await app.say('Chat');
+      expect(app.path, startsWith('/chat/'));
+    });
+
+    testWidgets('leads on to the next bag', (tester) async {
+      final app = await _ride(tester);
+      final first = app.take(app.cashJob, OrderStatus.arrived);
+      final second = app.take(app.upiJob);
+      await app.push(Paths.riderJob(first.id));
+      await app.say('I have the cash');
+      await app.type(first.deliveryCode!);
+      await app.settle(5000);
+      await app.say('Next: collect ${second.number}');
+      expect(app.path, Paths.riderJob(second.id));
+      expect(app.shows('Go to the pharmacy'), isTrue);
+    });
+  });
+
+  group('the way to the door in the demo', () {
+    testWidgets('rides by itself and offers to arrive at the door', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.pickedUp);
+      await app.push(Paths.riderJob(job.id));
+      expect(app.share, RideShare.demo);
+      expect(app.shows('Demo ride'), isTrue);
+      expect(find.byType(SwipeToConfirm), findsNothing);
+      await app.settle(28000);
+      final half = app.order(job.id).kmLeft;
+      expect(half, inInclusiveRange(job.distanceKm * 0.35, job.distanceKm * 0.65));
+      await app.settle(34000);
+      expect(app.order(job.id).isNearDoor, isTrue);
+      expect(app.shows('I have arrived'), isTrue);
+      await app.swipe();
+      expect(app.order(job.id).status, OrderStatus.arrived);
+      expect(app.share, RideShare.off);
+    });
+
+    testWidgets('goes on behind other pages and rests with the app', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.pickedUp);
+      GeoPoint at() => app.order(job.id).riderAt!;
+      await app.settle(4000);
+      await app.push(Paths.notices);
+      var before = at();
+      await app.settle(6000);
+      expect(at(), isNot(before));
+
+      void life(AppLifecycleState state) => tester.binding.handleAppLifecycleStateChanged(state);
+      life(AppLifecycleState.inactive);
+      life(AppLifecycleState.hidden);
+      life(AppLifecycleState.paused);
+      before = at();
+      await tester.pump(const Duration(seconds: 10));
+      expect(at(), before);
+      life(AppLifecycleState.hidden);
+      life(AppLifecycleState.inactive);
+      life(AppLifecycleState.resumed);
+      await app.settle(6000);
+      expect(at(), isNot(before));
+    });
+  });
+
+  group('the way to the door for real', () {
+    late _Phone phone;
+    setUp(() {
+      final was = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = phone = _Phone();
+      addTearDown(() => GeolocatorPlatform.instance = was);
+    });
+
+    /// On the road with a bag, at a pharmacy that has a server.
+    Future<(TestApp, _Server, Order)> onTheRoad(WidgetTester tester) async {
+      final app = await _ride(tester);
+      final server = await app.connect();
+      final job = app.cashJob;
+      for (final (method, args) in [
+        ('takeJob', <String, Object?>{}),
+        ('pickUp', {'code': app.order(job.id).pickupCode}),
+      ]) {
+        await server.call(method, {'id': job.id, ...args});
+      }
+      await app.push(Paths.riderJob(job.id));
+      return (app, server, app.order(job.id));
+    }
+
+    testWidgets('the customer sees every position, at most every 4 seconds', (tester) async {
+      final (app, server, job) = await onTheRoad(tester);
+      expect(app.share, RideShare.on);
+      expect(app.shows('Demo ride'), isFalse);
+      expect(phone.asked, 0, reason: 'already allowed');
+      GeoPoint spot(int i) => job.address!.at.lerp(app.all.shop.at, 1 - i / 100);
+      for (var i = 1; i <= 24; i++) {
+        phone.move(spot(i));
+        await app.settle(1000);
+      }
+      expect(server.moves.length, inInclusiveRange(5, 7));
+      expect(app.order(job.id).riderAt!.kmTo(spot(24)), lessThan(0.1));
+      // A guess that may be streets away helps nobody.
+      final before = server.moves.length;
+      phone.move(app.all.shop.at, accuracy: 600);
+      await app.settle(5000);
+      expect(server.moves.length, lessThanOrEqualTo(before + 1));
+      expect(server.moves.last.kmTo(app.all.shop.at), greaterThan(0.1));
+    });
+
+    testWidgets('it stops the moment the rider is there', (tester) async {
+      final (app, server, job) = await onTheRoad(tester);
+      expect(phone.listening, isTrue);
+      phone.move(job.address!.at);
+      await app.settle();
+      expect(app.shows('I have arrived'), isTrue);
+      await app.swipe();
+      expect(app.order(job.id).status, OrderStatus.arrived);
+      expect(phone.listening, isFalse);
+      expect(app.share, RideShare.off);
+      final sent = server.moves.length;
+      await app.settle(9000);
+      expect(server.moves, hasLength(sent));
+    });
+
+    testWidgets('a position that cannot be sent is dropped', (tester) async {
+      final (app, server, job) = await onTheRoad(tester);
+      final shop = app.all.shop.at, door = job.address!.at;
+      server.offline = true;
+      for (var i = 1; i <= 4; i++) {
+        phone.move(shop.lerp(door, i / 10));
+        await app.settle(4100);
+      }
+      expect(server.moves, hasLength(4));
+      server.offline = false;
+      await app.settle(9000);
+      expect(server.moves, hasLength(4), reason: 'old news is not sent later');
+      phone.move(shop.lerp(door, 0.6));
+      await app.settle(500);
+      expect(app.order(job.id).riderAt!.kmTo(shop.lerp(door, 0.6)), lessThan(0.001));
+    });
+
+    testWidgets('it says why before the phone asks', (tester) async {
+      phone.allowed = LocationPermission.denied;
+      final (app, _, job) = await onTheRoad(tester);
+      expect(app.share, RideShare.ask);
+      expect(phone.asked, 0);
+      expect(app.shows('Let Meenakshi see you coming'), isTrue);
+      await app.say('Share my position');
+      expect(phone.asked, 1);
+      expect(phone.listening, isTrue);
+      expect(app.shows('Let Meenakshi see you coming'), isFalse);
+      expect(app.shows('Directions'), isTrue);
+      expect(app.order(job.id).status, OrderStatus.pickedUp);
+    });
+
+    testWidgets('the rider may keep it to themselves', (tester) async {
+      phone.allowed = LocationPermission.denied;
+      final (app, _, job) = await onTheRoad(tester);
+      await app.say('Not now');
+      expect(phone.asked, 0);
+      expect(app.shows('Let Meenakshi see you coming'), isFalse);
+      await app.say('I am already there');
+      await app.swipe();
+      expect(app.order(job.id).status, OrderStatus.arrived);
+    });
+
+    testWidgets('a phone that no longer asks leads to its settings', (tester) async {
+      phone
+        ..allowed = LocationPermission.denied
+        ..afterAsking = LocationPermission.deniedForever;
+      final (app, _, _) = await onTheRoad(tester);
+      await app.say('Share my position');
+      expect(app.share, RideShare.blocked);
+      await app.say('Open settings');
+      expect(phone.opened, ['app']);
+      // Back from the settings, where they allowed it.
+      phone.allowed = LocationPermission.whileInUse;
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await app.settle();
+      expect(app.share, RideShare.on);
+      expect(phone.listening, isTrue);
+    });
+
+    testWidgets('location that is turned off can be turned on', (tester) async {
+      phone.on = false;
+      final (app, _, _) = await onTheRoad(tester);
+      expect(app.shows('Location is turned off'), isTrue);
+      await app.say('Turn on location');
+      expect(phone.opened, ['location']);
+      expect(app.share, RideShare.on);
+      // Turned off again on the way, and back on.
+      phone.on = false;
+      phone.streams.last.addError(const LocationServiceDisabledException());
+      await app.settle();
+      expect(app.share, RideShare.noLocation);
+      phone.on = true;
+      await app.settle(5500);
+      expect(app.share, RideShare.on);
+    });
+
+    testWidgets('it goes on behind a maps app, but only starts in ours', (tester) async {
+      final (app, server, job) = await onTheRoad(tester);
+      void life(AppLifecycleState state) => tester.binding.handleAppLifecycleStateChanged(state);
+      life(AppLifecycleState.inactive);
+      life(AppLifecycleState.hidden);
+      life(AppLifecycleState.paused);
+      phone.move(job.address!.at);
+      await tester.pump(const Duration(seconds: 1));
+      expect(server.moves, hasLength(1));
+
+      // The shop closes this one and hands over another while the app is out of sight.
+      server.as(_shop, 'failDelivery', {'id': job.id, 'reason': 'Customer called'});
+      await tester.pump(const Duration(seconds: 1));
+      expect(phone.listening, isFalse);
+      final next = app.upiJob;
+      server.as(_shop, 'assignRider', {'id': next.id, 'riderId': _me});
+      app.pack(next.id);
+      server.as(_me, 'pickUp', {'id': next.id, 'code': app.order(next.id).pickupCode});
+      await tester.pump(const Duration(seconds: 1));
+      expect(phone.streams, hasLength(1));
+      life(AppLifecycleState.hidden);
+      life(AppLifecycleState.inactive);
+      life(AppLifecycleState.resumed);
+      await app.settle();
+      expect(phone.streams, hasLength(2));
+      await app.settle(4000);
+    });
+
+    test('the phone is told how to follow a ride', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final android = followSettings('P-1042') as AndroidSettings;
+      final notice = android.foregroundNotificationConfig!;
+      expect(android.accuracy, LocationAccuracy.bestForNavigation);
+      expect((android.distanceFilter, android.intervalDuration), (25, const Duration(seconds: 4)));
+      expect(notice.notificationTitle, 'Sharing your position for P-1042');
+      expect(notice.notificationChannelName, 'Deliveries under way');
+      expect(notice.notificationIcon.name, 'ic_notification');
+      expect(notice.notificationIcon.defType, 'drawable');
+      expect((notice.enableWakeLock, notice.setOngoing), (true, true));
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final ios = followSettings('P-1042') as AppleSettings;
+      expect(ios.activityType, ActivityType.automotiveNavigation);
+      expect(ios.allowBackgroundLocationUpdates, isTrue);
+      expect(ios.showBackgroundLocationIndicator, isTrue);
+      expect(ios.pauseLocationUpdatesAutomatically, isFalse);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  });
+
+  group('earnings', () {
+    testWidgets('show what is owed, week by week and day by day', (tester) async {
+      final app = await _ride(tester, path: Paths.riderEarnings);
+      expect(find.bySemanticsLabel(RegExp('^You get ₹557.30')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^You hand in ₹628.55')), findsOneWidget);
+      expect(app.shows('This week'), isTrue);
+      Money total() =>
+          tester.widgetList<RollingMoney>(find.byType(RollingMoney)).elementAt(2).value;
+      Money inWeek(DateTime monday) => Money.sum([
+        for (final o in app.all.all(Col.orders))
+          if (o.rider?.id == _me && o.isTrip && mondayOf(o.endedAt) == monday) o.earned,
+      ]);
+      expect(total(), inWeek(DateTime(2026, 6, 15)));
+      expect(tester.widget<BarChart>(find.byType(BarChart)).points, hasLength(7));
+
+      await app.press(round('The week before'));
+      expect(app.shows('Last week'), isTrue);
+      expect(total(), inWeek(DateTime(2026, 6, 8)));
+      await app.press(round('The week before'));
+      expect(app.shows('1 Jun to 7 Jun'), isTrue);
+      await app.press(round('The week after'));
+      await app.press(round('The week after'));
+      expect(tester.widget<RoundButton>(round('The week after')).onTap, isNull);
+
+      await app.press(row('Today'));
+      expect(find.byType(TripRow), findsNWidgets(2));
+      expect(app.shows('Kaggadasapura'), isTrue);
+    });
+
+    testWidgets('change while the page is open', (tester) async {
+      final app = await _ride(tester, path: Paths.riderEarnings);
+      app
+        ..as(_shop, 'payRider', {'riderId': _me, 'amount': 55730})
+        ..as(_shop, 'settleCash', {'riderId': _me, 'amount': 60000});
+      await app.settle();
+      expect(find.bySemanticsLabel(RegExp('^You get ₹0. Everything is paid out')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^You hand in ₹28.55')), findsOneWidget);
+      await app.press(find.textContaining('Show all'));
+      expect(app.shows('₹557.30'), isTrue);
+      expect(find.text('Handed to Ravi'), findsWidgets);
+      await app.settle(4000);
+    });
+
+    testWidgets('explain themselves before the first trip', (tester) async {
+      final app = await _ride(tester, path: Paths.riderEarnings, prepare: _firstDay);
+      expect(app.shows('No trips'), isTrue);
+      expect(round('The week before'), findsNothing);
+      expect(find.textContaining('it is written down here'), findsOneWidget);
+      await app.go(Paths.riderTrips);
+      expect(app.shows('No trips yet'), isTrue);
+      await app.say('See the offers');
+      expect(app.path, Paths.riderHome);
+      await app.go(Paths.riderAccount);
+      expect(app.shows('New'), isTrue);
+    });
+  });
+
+  group('trips', () {
+    testWidgets('are kept by day, without who they were for', (tester) async {
+      final app = await _ride(tester, path: Paths.riderTrips);
+      final trip = app.all.all(Col.orders).firstWhere((o) => o.number == 'P-1431');
+      expect(app.shows('Today'), isTrue);
+      expect(app.shows('Yesterday'), isTrue);
+      await app.say('Ejipura');
+      expect(app.shows('Trip P-1431'), isTrue);
+      expect(find.byType(StarRating), findsOneWidget);
+      final page = app.words;
+      for (final secret in [
+        trip.customer.name.split(' ').first,
+        trip.address!.line1,
+        for (final line in trip.lines) line.name,
+      ]) {
+        expect(page, isNot(contains(secret)));
+      }
+    });
+
+    testWidgets('end with how far back they go', (tester) async {
+      final app = await _ride(tester, path: Paths.riderTrips);
+      final list = find.byType(CustomScrollView).last;
+      for (var i = 0; i < 60; i++) {
+        if (find.textContaining('last 100 days').evaluate().isNotEmpty) break;
+        await tester.drag(list, const Offset(0, -700));
+        await app.settle(100);
+      }
+      expect(find.text('These are your trips of the last 100 days.'), findsOneWidget);
+    });
+
+    testWidgets('open as a page from a message', (tester) async {
+      final app = await _ride(tester);
+      final trip = app.all.all(Col.orders).firstWhere((o) => o.number == 'P-1431');
+      await app.push(Paths.riderJob(trip.id));
+      expect(app.shows('Trip P-1431'), isTrue);
+      expect(app.shows('${trip.riderPay}'), isTrue);
+    });
+  });
+
+  group('account', () {
+    testWidgets('leads everywhere', (tester) async {
+      final app = await _ride(tester, path: Paths.riderAccount);
+      expect(app.shows('4.5'), isTrue);
+      expect(app.shows('KA 03 DEMO 1'), isTrue);
+      for (final (title, path) in [
+        ('Notifications', Paths.notices),
+        ('Settings', Paths.settings),
+      ]) {
+        await app.press(row(title));
+        expect(app.path, path);
+        app.router.pop();
+        await app.settle();
+      }
+      await app.press(find.text('Scooter'));
+      expect(app.path, Paths.profile);
+      app.router.pop();
+      await app.settle();
+      await app.press(row('Papers to carry'));
+      expect(app.shows('Driving licence'), isTrue);
+    });
+
+    testWidgets('help calls the pharmacy, and writes about the job', (tester) async {
+      final app = await _ride(tester, path: Paths.riderAccount, prepare: _realPhones);
+      final job = app.take(app.cashJob), links = _watchLinks();
+      await app.settle();
+      await app.press(row('Help'));
+      await app.say('Call the pharmacy');
+      expect(links.single.scheme, 'tel');
+      await app.say('Write to the pharmacy');
+      await app.say('Send');
+      expect(app.shows('Write a few words about what happened.'), isTrue);
+      await tester.enterText(find.byType(TextField), 'The gate is locked. Nobody answers.');
+      await app.settle();
+      await app.say('Send');
+      final ticket = app.all.all(Col.threads).last;
+      expect(ticket.kind, ThreadKind.support);
+      expect((ticket.subject, ticket.topic), ('The gate is locked', 'Delivery'));
+      expect(ticket.orderId, job.id);
+      expect(app.path, Paths.chat(ticket.id));
+      app.router.pop();
+      await app.settle();
+      await app.press(row('Help'));
+      expect(app.shows('The gate is locked'), isTrue);
+    });
+
+    testWidgets('nobody signs out with a bag on the scooter', (tester) async {
+      final app = await _ride(tester, path: Paths.riderAccount);
+      final job = app.take(app.cashJob, OrderStatus.pickedUp);
+      await app.settle();
+      await app.reveal(row('You can sign out later'));
+      expect(find.text('You carry ${job.number}. Deliver it first.'), findsOneWidget);
+      expect(app.shows('Sign out'), isFalse);
+      await app.say('You can sign out later');
+      expect(app.path, Paths.riderJob(job.id));
+    });
+
+    testWidgets('a job that waits is worth a question', (tester) async {
+      final app = await _ride(tester, path: Paths.riderAccount);
+      final job = app.take(app.cashJob);
+      await app.settle();
+      await app.say('Sign out');
+      expect(find.textContaining('${job.number} is still waiting for you'), findsOneWidget);
+      await app.say('Stay');
+      expect(app.container.read(sessionProvider), isNotNull);
+      app.as(_me, 'passJob', {'id': job.id});
+      await app.settle();
+      await app.say('Sign out');
+      await app.settle(2000);
+      expect(app.container.read(sessionProvider), isNull);
+      expect(app.all.get(Col.users, _me).rider!.online, isFalse, reason: 'nobody counts on them');
+    });
+  });
+
+  group('the sums', () {
+    test('what is left of a road', () {
+      const a = GeoPoint(12.97, 77.60), b = GeoPoint(12.97, 77.62), c = GeoPoint(12.99, 77.62);
+      final whole = pathKm(const [a, b, c]);
+      expect(pathKm(roadLeft(const [a, b, c], a)), closeTo(whole, 0.001));
+      expect(pathKm(roadLeft(const [a, b, c], c)), closeTo(0, 0.001));
+      const onTheWay = GeoPoint(12.97, 77.61);
+      expect(pathKm(roadLeft(const [a, b, c], onTheWay)), closeTo(whole - a.kmTo(onTheWay), 0.01));
+      // Beside the road the way back to it counts too.
+      const beside = GeoPoint(12.971, 77.61);
+      expect(roadLeft(const [a, b, c], beside), hasLength(4));
+    });
+
+    test('what people hand over', () {
+      List<num> sums(num due) => [for (final m in likelyCash(Money.of(due))) m.major];
+      expect(sums(340.80), [350, 400, 500]);
+      expect(sums(96), [100, 500]);
+      expect(sums(500), isEmpty);
+      expect(sums(1076.70), [1080, 1100, 1500]);
+    });
+
+    test('weeks to look back on', () {
+      final thursday = DateTime(2026, 6, 18, 11);
+      expect(mondayOf(thursday), DateTime(2026, 6, 15));
+      expect(weeksBack(const [], thursday), 0);
+      expect(weeksBack([DateTime(2026, 6, 15)], thursday), 0);
+      expect(weeksBack([DateTime(2026, 6, 14), DateTime(2026, 6, 16)], thursday), 1);
+      expect(weeksBack([DateTime(2026, 5, 31)], thursday), 3);
+    });
+  });
+}
+
+/// Numbers that a phone would dial. Those of the demo belong to nobody.
+void _realPhones(Db db) {
+  db.put(Col.settings, db.shop.copyWith(phone: '080 2345 6789'));
+  for (final o in db.all(Col.orders).toList()) {
+    db.put(Col.orders, o.copyWith(address: () => o.address?.copyWith(phone: '98450 12345')));
+  }
+}
+
+/// A rider who starts today.
+void _firstDay(Db db) {
+  for (final o in db.all(Col.orders).toList()) {
+    if (o.rider?.id == _me) db.remove(Col.orders, o.id);
+  }
+  for (final e in db.all(Col.ledger).toList()) {
+    if (e.userId == _me) db.remove(Col.ledger, e.id);
+  }
+  final me = db.get(Col.users, _me);
+  db.put(
+    Col.users,
+    me.copyWith(rider: () => const RiderInfo(vehicle: VehicleType.scooter, online: true)),
+  );
+}

@@ -1,0 +1,81 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../../core/format.dart';
+import '../../../core/state/reads.dart';
+import 'figures.dart';
+import 'words.dart';
+
+/// What the orders of the last [Engine.daysOnPhones] days say about somebody, as a customer or
+/// as the rider who brought them. [orders] are newest first.
+typedef PersonFacts = ({
+  List<Order> orders,
+
+  /// Bought, or delivered.
+  int done,
+  Money spent,
+  int promises,
+  int kept,
+});
+
+/// How many of the promised times were kept, as a share. Null when there were none.
+extension PersonFactsReads on PersonFacts {
+  double? get onTime => promises == 0 ? null : kept / promises;
+}
+
+PersonFacts factsOf(AppUser person, Iterable<Order> all, DateTime now) {
+  final delivers = person.role == Role.rider;
+  final own = [
+    for (final o in all)
+      if ((delivers ? o.rider?.id : o.customer.id) == person.id) o,
+  ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  var done = 0, spent = Money.zero, promises = 0, kept = 0;
+  for (final o in own) {
+    if (delivers ? o.status == OrderStatus.delivered : o.isSale) done++;
+    spent += o.sale;
+    final tally = Tally.of(o, now);
+    promises += tally.promises;
+    kept += tally.kept;
+  }
+  return (orders: own, done: done, spent: spent, promises: promises, kept: kept);
+}
+
+/// The key is somebody's id and the time, to the minute.
+final personFactsProvider = Provider.autoDispose.family<PersonFacts?, (String, DateTime)>((
+  ref,
+  key,
+) {
+  final (id, now) = key;
+  final person = ref.row(Col.users, id);
+  return person == null ? null : factsOf(person, ref.watch(ordersProvider), now);
+});
+
+/// The latest order of each customer on this phone.
+final lastOrdersProvider = Provider<Map<String, Order>>((ref) {
+  final last = <String, Order>{};
+  for (final o in ref.watch(ordersProvider)) {
+    if (o.customer.id.isNotEmpty) last.putIfAbsent(o.customer.id, () => o);
+  }
+  return last;
+});
+
+/// What there is to know about somebody at a glance: "Last order yesterday, 4 pm".
+String glanceOf(
+  AppUser person, {
+  required DateTime now,
+  required Order? last,
+  required Iterable<Order> jobs,
+}) => switch (person.role) {
+  _ when person.status == UserStatus.pending => 'Asked ${inside(agoLabel(person.createdAt, now))}',
+  Role.customer =>
+    last == null ? 'No order lately' : 'Last order ${inside(agoLabel(last.createdAt, now))}',
+  Role.rider when jobs.isNotEmpty => 'Has ${count(jobs.length, 'order')}',
+  Role.rider => person.rider?.online ?? false ? 'Free' : 'Off duty',
+  final role => role.label,
+};
+
+/// "Since 12 Mar 2025", or how long they have been waiting.
+String sinceOf(AppUser person) => person.status == UserStatus.pending
+    ? 'Asked to join on ${fullDateLabel(person.createdAt)}'
+    : '${person.role == Role.customer ? 'Customer' : 'In the team'} since '
+          '${fullDateLabel(person.createdAt)}';

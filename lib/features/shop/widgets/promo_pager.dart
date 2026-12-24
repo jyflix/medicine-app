@@ -56,12 +56,13 @@ class _PromoPagerState extends ConsumerState<PromoPager> {
       padding: const EdgeInsets.only(top: 10),
       child: LayoutBuilder(
         builder: (context, box) {
-          final card = math.min(box.maxWidth - 2 * Gap.page, 520.0);
+          final card = box.maxWidth - 2 * pageInset(box.maxWidth);
           final pages = _pagesFor(math.min(1, (card + _gap) / box.maxWidth));
           return Column(
             children: [
               SizedBox(
-                height: PromoCard.heightFor(context, card, promos),
+                // Its picture stops growing at this width, so a wider card needs no more height.
+                height: PromoCard.heightFor(context, math.min(card, 450), promos),
                 child: PageView.builder(
                   controller: pages,
                   itemCount: promos.length,

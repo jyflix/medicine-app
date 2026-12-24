@@ -177,6 +177,68 @@ void main() {
     });
   });
 
+  group('looking something up', () {
+    late Order order;
+    setUp(() async {
+      final placed = await server.as('cust').placeOrder(server.draft());
+      await server.as('cust').cancelOrder(placed.id, 'I found one at home.');
+      order = server.db.get(Col.orders, placed.id);
+    });
+
+    Future<List<Order>> past(Phone phone) =>
+        phone.app.pastOrders(from: DateTime(2026, 6), to: DateTime(2026, 7));
+
+    test('needs no key, and is simply tried again when the reply got lost', () async {
+      final phone = await server.phoneOf('shop1');
+      server.losesReplies = 1;
+      expect((await past(phone)).map((o) => o.id), [order.id]);
+      expect(server.asked('POST /v1/call/pastOrders'), 2);
+
+      // Nothing is held on to after a failure either.
+      server.losesReplies = 2;
+      await expectLater(past(phone), throwsFault('offline'));
+      await past(phone);
+      expect(server.ranTimes('pastOrders'), 5);
+      await phone.app.setShopOpen(false);
+      expect(server.keyless, List.filled(5, 'pastOrders'));
+    });
+
+    test('does not wait for the live link', () async {
+      final phone = await server.phoneOf('shop1');
+      final gate = server.frameGate = Completer();
+      await server.as('shop1').setShopOpen(false);
+      final time = Stopwatch()..start();
+      expect(await past(phone), hasLength(1));
+      expect(time.elapsedMilliseconds, lessThan(1800));
+      expect(phone.app.db.shop.open, isTrue);
+      gate.complete();
+    });
+
+    test('may take longer than a command, and bring a lot, which comes zipped', () async {
+      final phone = await server.phoneOf(
+        'shop1',
+        timing: const RemoteTiming(reply: Duration(milliseconds: 300)),
+      );
+      for (var i = 0; i < 500; i++) {
+        server.db.put(Col.orders, Order.fromJson({...order.toJson(), 'id': 'old $i'}));
+      }
+      server.work = const Duration(milliseconds: 600);
+      final found = await past(phone);
+      expect(found.map((o) => o.id), [order.id, for (var i = 0; i < 500; i++) 'old $i']);
+      expect(jsonEncode([for (final o in found) o.toJson()]).length, greaterThan(200000));
+      expect(server.zipped, greaterThan(0));
+      await expectLater(phone.app.setShopOpen(false), throwsFault('no-answer'));
+    });
+
+    test('is refused in the words of the shop', () async {
+      final phone = await server.phoneOf('cust');
+      await expectLater(past(phone), throwsFault('denied'));
+      server.expire('cust');
+      await until(() => phone.app.session.value == null);
+      await expectLater(past(phone), throwsFault('signed-out'));
+    });
+  });
+
   test('a slow server gets a limit, and asking again gets the same answer', () async {
     final phone = await server.phoneOf(
       'cust',

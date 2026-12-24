@@ -21,7 +21,6 @@ abstract final class LiveClose {
 
   /// The token is not valid, or the session has ended.
   static const signedOut = 4401;
-  static const blocked = 4403;
 
   /// No token came in time.
   static const noToken = 4408;
@@ -129,7 +128,7 @@ final class Live {
     _lastInLine = _lastInLine
         .then((_) async {
           if (!_phones.contains(phone)) return;
-          if (!_shop.sessions.has(session)) return phone.close(_reasonFor(session));
+          if (!_shop.sessions.has(session)) return phone.close(LiveClose.signedOut);
           phone.session = session;
           final mine = _phones.where((p) => p.session?.userId == session.userId);
           if (mine.length > _perPerson) unawaited(mine.first.close(LiveClose.policy));
@@ -150,12 +149,6 @@ final class Live {
           Zone.current.handleUncaughtError(error, stack);
         });
   }
-
-  /// Why [session] is over.
-  int _reasonFor(SignedIn session) =>
-      _shop.db.find(Col.users, session.userId)?.status == UserStatus.blocked
-      ? LiveClose.blocked
-      : LiveClose.signedOut;
 
   /// Writes everything that [who] may see, as `snapshotFor` in the core picks it.
   Future<void> _writeEverything(_Letter letter, AppUser who) async {
@@ -236,8 +229,7 @@ final class Live {
       if (news.ended.contains(session.id)) {
         // Nothing that happens from now on is for them.
         _phones.remove(phone);
-        final reason = _reasonFor(session);
-        news.saved.then((_) => phone.close(reason)).ignore();
+        news.saved.then((_) => phone.close(LiveClose.signedOut)).ignore();
         continue;
       }
       final who = _shop.userOf(session);
@@ -251,7 +243,8 @@ final class Live {
 
   /// Whether what is on the phone of [who] cannot be put right by sending only what changed.
   bool _needsNewStart(AppUser who, Touch touch) => switch (touch.was) {
-    // Someone who was just approved may see much that was there all along.
+    // Somebody who was just approved may see much that was there all along, and somebody who
+    // was just blocked has to lose it.
     final AppUser was when was.id == who.id => was.isActive != who.isActive,
     _ => _isInSum(who, touch.now),
   };

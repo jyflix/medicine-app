@@ -45,49 +45,81 @@ class _BalanceCapsuleState extends State<BalanceCapsule> {
         target: _held ? 1 : 0,
         spring: Motion.bouncy,
         builder: (context, open, child) => CustomPaint(
-          painter: _HalvesPainter(a: pal.primary, b: pal.accent, open: open, seam: _seam),
+          painter: _HalvesPainter(a: pal.primary, b: pal.accent, open: open, seam: _share / 100),
           child: child,
         ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 57,
-                child: _Half(
-                  label: 'Wallet, ${widget.money}',
-                  title: 'Wallet',
-                  ink: pal.onPrimary,
-                  inset: const EdgeInsets.fromLTRB(34, 20, 14, 22),
-                  onTap: widget.onMoney,
-                  figure: RollingMoney(
-                    value: widget.money,
-                    style: numberStyle(34, color: pal.onPrimary),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final size = _figureSize(context, box.maxWidth);
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: _share,
+                    child: _Half(
+                      label: 'Wallet, ${widget.money}',
+                      title: 'Wallet',
+                      ink: pal.onPrimary,
+                      inset: _moneyInset,
+                      onTap: widget.onMoney,
+                      figure: RollingMoney(
+                        value: widget.money,
+                        style: numberStyle(size, color: pal.onPrimary),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              Expanded(
-                flex: 43,
-                child: _Half(
-                  label: count(widget.points, 'point'),
-                  title: 'Points',
-                  ink: pal.onAccent,
-                  inset: const EdgeInsets.fromLTRB(20, 20, 26, 22),
-                  onTap: widget.onPoints,
-                  figure: RollingNumber(
-                    value: widget.points,
-                    style: numberStyle(34, color: pal.onAccent),
+                  Expanded(
+                    flex: 100 - _share,
+                    child: _Half(
+                      label: count(widget.points, 'point'),
+                      title: 'Points',
+                      ink: pal.onAccent,
+                      inset: _pointsInset,
+                      onTap: widget.onPoints,
+                      figure: RollingNumber(
+                        value: widget.points,
+                        style: numberStyle(size, color: pal.onAccent),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  static const _seam = 0.57;
+  /// The largest size at which both figures fit. One that is bigger than the other would
+  /// look like it counts for more.
+  double _figureSize(BuildContext context, double width) {
+    double fit(String figure, int share, EdgeInsets inset) {
+      final text = TextPainter(
+        text: TextSpan(text: figure, style: numberStyle(_largest)),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final wide = text.width;
+      text.dispose();
+      return (width * share / 100 - inset.horizontal) / wide;
+    }
+
+    return _largest *
+        [
+          1.0,
+          fit('${widget.money}', _share, _moneyInset),
+          fit('${widget.points}', 100 - _share, _pointsInset),
+        ].reduce(math.min);
+  }
+
+  static const _largest = 34.0;
+  static const _moneyInset = EdgeInsets.fromLTRB(34, 20, 14, 22);
+  static const _pointsInset = EdgeInsets.fromLTRB(20, 20, 26, 22);
+
+  /// How much of the width belongs to the money, in percent.
+  static const _share = 57;
 }
 
 class _Half extends StatelessWidget {

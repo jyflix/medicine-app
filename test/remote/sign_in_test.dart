@@ -18,7 +18,7 @@ void main() {
     expect(phone.app.session.value, isNull);
     expect(jsonEncode(phone.app.db.toJson()), jsonEncode(Db().toJson()));
     expect(phone.app.link.value, Link.online);
-    expect((phone.files as OpenFiles).all, isEmpty);
+    expect(phone.files.all, isEmpty);
     expect(phone.secrets.all, isEmpty);
   }
 
@@ -141,7 +141,7 @@ void main() {
     test('empties the phone and ends the session on the server', () async {
       final phone = await server.phoneOf('cust');
       await until(() => phone.secrets.all.isNotEmpty);
-      expect((phone.files as OpenFiles).all, isNotEmpty);
+      expect(phone.files.all, isNotEmpty);
       final seen = <Set<Col<Entity>>>[];
       phone.app.changes.listen(seen.add);
       await phone.app.signOut();
@@ -166,7 +166,7 @@ void main() {
       final phone = await server.phoneOf('cust');
       server.expire('cust');
       await until(() => phone.app.session.value == null);
-      await until(() => phone.secrets.all.isEmpty && (phone.files as OpenFiles).all.isEmpty);
+      await until(() => phone.secrets.all.isEmpty && phone.files.all.isEmpty);
       expectEmpty(phone);
     });
 
@@ -199,60 +199,7 @@ void main() {
       await phone.app.deleteAccount(password);
       expect(server.db.find(Col.users, 'cust'), isNull);
       await until(() => phone.app.session.value == null);
-      await until(() => phone.secrets.all.isEmpty && (phone.files as OpenFiles).all.isEmpty);
-      expectEmpty(phone);
-    });
-  });
-
-  group('a blocked account', () {
-    void expectShut(Phone phone) {
-      expect(phone.me.status, UserStatus.blocked);
-      expect(phone.app.db.shop.name, 'Test Pharmacy');
-      expect(phone.app.link.value, Link.online);
-      for (final col in Col.values.toSet().difference({Col.settings, Col.users})) {
-        expect(phone.app.db.all<Entity>(col), isEmpty, reason: col.name);
-      }
-    }
-
-    test('sees why, and nothing else any more', () async {
-      final phone = await server.phoneOf('cust');
-      await phone.app.placeOrder(server.draft());
-      await server.block('cust');
-      await until(() => phone.app.db.all(Col.products).isEmpty);
-      expectShut(phone);
-      final files = phone.files as OpenFiles;
-      await until(() => !'${files.all['server/copy.json']}'.contains('Medicine 0'));
-
-      // Left alone it stays like that, so there is time to read it.
-      final tries = server.asked('GET /v1/live');
-      await pause(300);
-      expectShut(phone);
-      expect(server.asked('GET /v1/live'), tries);
-
-      // The server has ended the session, which the phone finds out on return to the app.
-      phone.app.setActive(false);
-      phone.app.setActive(true);
-      await until(() => phone.app.session.value == null);
-      await expectLater(phone.app.signIn(people['cust']!, password), throwsFault('blocked'));
-    });
-
-    test('may also hear of it from a command, and gets everything back later', () async {
-      final phone = await server.phoneOf('cust');
-      const body = '{"code":"blocked","message":"This account is blocked."}';
-      server.instead.add((status: 403, body: body, headers: const {}));
-      await expectLater(phone.app.toggleFavourite('p0'), throwsFault('blocked'));
-      expectShut(phone);
-      phone.app.setActive(false);
-      phone.app.setActive(true);
-      await until(() => phone.me.status == UserStatus.active);
-      expect(jsonEncode(phone.app.db.toJson()), jsonEncode(server.rowsFor('cust')));
-    });
-
-    test('cannot sign in', () async {
-      await server.block('cust');
-      final phone = server.phone();
-      await phone.start();
-      await expectLater(phone.app.signIn(people['cust']!, password), throwsFault('blocked'));
+      await until(() => phone.secrets.all.isEmpty && phone.files.all.isEmpty);
       expectEmpty(phone);
     });
   });

@@ -7,7 +7,8 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../orders.dart';
-import 'order_sheets.dart';
+import '../prescriptions.dart';
+import 'folding_group.dart';
 import 'wait_ring.dart';
 
 /// Everything that waits for a person at the counter, the most pressing on top. Each line is
@@ -53,11 +54,9 @@ class NeedsYou extends ConsumerWidget {
           count: rx.length,
           title: rx.length == 1 ? 'Prescription to check' : 'Prescriptions to check',
           text: '${rx.first.patientName}, ${midway(agoLabel(rx.first.createdAt, now))}',
-          onTap: () => context
-              .push<void>(
-                rx.length == 1 ? Paths.shopPrescription(rx.first.id) : Paths.shopPrescriptions,
-              )
-              .ignore(),
+          onTap: () => rx.length == 1
+              ? openPrescription(context, rx.first.id)
+              : context.push<void>(Paths.shopPrescriptions).ignore(),
         ),
       if (pack.isNotEmpty)
         _Line(
@@ -102,51 +101,11 @@ class NeedsYou extends ConsumerWidget {
                 body: 'The bell rings when something needs you.',
               ),
             )
-          : Panel(
-              key: const ValueKey('lines'),
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: _Lines(lines),
-            ),
+          : FoldingGroup(key: const ValueKey('lines'), rows: lines),
     );
   }
 
   String _waited(DateTime since) => spanLabel(now.difference(since));
-}
-
-/// Lines that fold in and out one by one, with hairlines only between those that are there.
-class _Lines extends StatefulWidget {
-  const _Lines(this.lines);
-
-  final List<_Line> lines;
-
-  @override
-  State<_Lines> createState() => _LinesState();
-}
-
-class _LinesState extends State<_Lines> {
-  static const _order = ['fresh', 'rx', 'pack', 'bags', 'cash'];
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = {for (final l in widget.lines) (l.key! as ValueKey<String>).value: l};
-    return Column(
-      children: [
-        for (final id in _order)
-          Unfold(
-            child: switch (lines[id]) {
-              null => null,
-              final line => Column(
-                key: ValueKey(id),
-                children: [
-                  if (line != widget.lines.first) const Divider(indent: 18, endIndent: 18),
-                  line,
-                ],
-              ),
-            },
-          ),
-      ],
-    );
-  }
 }
 
 class _Line extends StatelessWidget {

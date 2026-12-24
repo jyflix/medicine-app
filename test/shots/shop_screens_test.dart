@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
-import 'package:pillion/features/shop/shelf.dart';
+import 'package:pillion/features/shop/kept.dart';
 import 'package:pillion/features/shop/widgets/heart.dart';
 import 'package:pillion_core/pillion_core.dart';
 

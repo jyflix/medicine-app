@@ -11,6 +11,14 @@ extension RxWords on Prescription {
   /// "Dr. S. Mehta", however it was typed.
   String get doctor => doctorName.trim().isEmpty ? 'No doctor named' : doctorName.trim();
 
+  /// "Sent by Ananya Rao", when somebody else sent it than the patient.
+  String? get sender {
+    final from = customerName.trim();
+    return from.isEmpty || from.toLowerCase() == patientName.trim().toLowerCase()
+        ? null
+        : 'Sent by $from';
+  }
+
   String stateLabel(DateTime now) => switch (status) {
     RxStatus.pending => 'To check',
     RxStatus.approved => isOver(now) ? 'Expired' : 'Approved',

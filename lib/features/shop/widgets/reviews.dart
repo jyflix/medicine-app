@@ -23,57 +23,60 @@ class Reviews extends ConsumerWidget {
     final mine = all.where((r) => r.userId == me && me != null).firstOrNull;
     final mayWrite = ref.watch(hadDeliveredProvider(product.id));
     if (all.isEmpty && !mayWrite) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionTitle(
-          'Reviews',
-          action: all.length > _few ? 'Read all ${all.length}' : null,
-          onAction: () => showAppSheet<void>(
-            context,
-            title: count(all.length, 'review'),
-            tall: true,
-            padding: EdgeInsets.zero,
-            builder: (_) => ListView.separated(
-              padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.xl),
-              itemCount: all.length,
-              separatorBuilder: (_, _) =>
-                  const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
-              itemBuilder: (_, i) => _Review(all[i], isMine: all[i] == mine),
-            ),
-          ).ignore(),
-        ),
-        const SizedBox(height: Gap.s),
-        Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (product.ratingCount > 0)
-                StarRating(value: product.rating, size: 22, count: product.ratingCount)
-              else
-                Text('Nobody has reviewed it yet', style: context.text.bodyMedium),
-              for (final r in all.take(_few)) ...[
-                const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
-                _Review(r, isMine: r == mine),
-              ],
-              if (mayWrite) ...[
-                const SizedBox(height: Gap.l),
-                CapsuleButton(
-                  label: mine == null ? 'Write a review' : 'Change your review',
-                  icon: Icons.edit_rounded,
-                  tone: ButtonTone.soft,
-                  small: true,
-                  onPressed: () => showAppSheet<void>(
-                    context,
-                    title: mine == null ? 'How was it?' : 'Your review',
-                    builder: (_) => _Form(product, mine: mine),
-                  ).ignore(),
-                ),
-              ],
-            ],
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionTitle(
+            'Reviews',
+            action: all.length > _few ? 'See all' : null,
+            onAction: () => showAppSheet<void>(
+              context,
+              title: count(all.length, 'review'),
+              tall: true,
+              padding: EdgeInsets.zero,
+              builder: (_) => ListView.separated(
+                padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.xl),
+                itemCount: all.length,
+                separatorBuilder: (_, _) =>
+                    const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
+                itemBuilder: (_, i) => _Review(all[i], isMine: all[i] == mine),
+              ),
+            ).ignore(),
           ),
-        ),
-      ],
+          const SizedBox(height: Gap.s),
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (product.ratingCount > 0)
+                  StarRating(value: product.rating, size: 22, count: product.ratingCount)
+                else
+                  Text('Nobody has reviewed it yet', style: context.text.bodyMedium),
+                for (final r in all.take(_few)) ...[
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
+                  _Review(r, isMine: r == mine),
+                ],
+                if (mayWrite) ...[
+                  const SizedBox(height: Gap.l),
+                  CapsuleButton(
+                    label: mine == null ? 'Write a review' : 'Change your review',
+                    icon: Icons.edit_rounded,
+                    tone: ButtonTone.soft,
+                    small: true,
+                    onPressed: () => showAppSheet<void>(
+                      context,
+                      title: mine == null ? 'How was it?' : 'Your review',
+                      builder: (_) => _Form(product, mine: mine),
+                    ).ignore(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

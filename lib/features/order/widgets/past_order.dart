@@ -5,7 +5,6 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../common/order_parts.dart';
 import 'layout.dart';
 import 'order_again.dart';
 import 'order_sections.dart';
@@ -36,15 +35,16 @@ class PastOrder extends ConsumerWidget {
       ),
       children: [
         Part(arrived && order.rating == null ? HowWasIt(order) : null),
-        Part(orderEnding(context, order, storyOf(order, now: now, me: me))),
+        Part(
+          orderEnding(
+            context,
+            order,
+            story: storyOf(order, now: now, me: me),
+          ),
+        ),
         InTheBag(order),
         const SizedBox(height: Gap.l),
-        BillPanel(
-          bill: order.bill,
-          method: order.payMethod,
-          status: order.payStatus,
-          refunded: order.refunded,
-        ),
+        OrderBill(order),
         const SizedBox(height: Gap.l),
         Part(orderFacts(context, ref, order)),
         OrderActions(order),

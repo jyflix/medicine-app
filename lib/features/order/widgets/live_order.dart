@@ -7,7 +7,6 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../common/order_parts.dart';
 import 'help_sheet.dart';
 import 'layout.dart';
 import 'order_again.dart';
@@ -89,7 +88,7 @@ class _LiveOrderState extends ConsumerState<LiveOrder> with SingleTickerProvider
     final size = MediaQuery.sizeOf(context), top = MediaQuery.paddingOf(context).top;
     if (status.isFailed) return top + 60 + _lap;
     if (status == OrderStatus.arrived || status == OrderStatus.delivered) {
-      return top * 0.5 + math.min(size.width * 0.67, 320) + 8;
+      return top * 0.5 + math.min(math.min(size.width * 0.67, 320), size.height * 0.5) + 8;
     }
     return math.max(size.height * (isRoomy(context) ? 0.46 : 0.36), 220);
   }
@@ -204,7 +203,9 @@ class _Sheet extends ConsumerWidget {
     final code = status == OrderStatus.pickedUp || status == OrderStatus.arrived
         ? order.deliveryCode
         : null;
-    final ending = orderEnding(context, order, storyOf(order, now: now, me: me, rx: rx));
+    final timeline = Panel(
+      child: OrderTimeline(order: order, me: me, now: now),
+    );
     return LayoutBuilder(
       builder: (context, box) => DecoratedBox(
         decoration: BoxDecoration(
@@ -222,7 +223,11 @@ class _Sheet extends ConsumerWidget {
                 child: Container(
                   width: 40,
                   height: 5,
-                  decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.line),
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    // There is nothing above it to pull it over any more.
+                    color: status.isFailed ? pal.bg : pal.line,
+                  ),
                 ),
               ),
               const SizedBox(height: Gap.l),
@@ -234,41 +239,34 @@ class _Sheet extends ConsumerWidget {
               ),
               const SizedBox(height: Gap.l),
               Part(
-                status.isOpen ? OrderTrack(status: status, ride: rideShare(order, shop.at)) : null,
-              ),
-              Part(
                 status == OrderStatus.placed && order.needsRx && rx?.status == RxStatus.rejected
                     ? AnotherRx(order: order, rx: rx!)
                     : null,
+              ),
+              Part(
+                status.isOpen ? OrderTrack(status: status, ride: rideShare(order, shop.at)) : null,
               ),
               Part(
                 code == null
                     ? null
                     : CodeBlister(
                         code: code,
-                        caption: 'Give this code to the rider',
+                        caption: isRoomy(context) ? 'Give this code to the rider' : 'For the rider',
                         startOpen: status == OrderStatus.arrived,
                       ),
               ),
               Part(arrived ? HowWasIt(order) : null),
-              Part(status.isOpen ? AtTheDoor(order) : ending),
-              Part(
-                Panel(
-                  child: OrderTimeline(order: order, me: me, now: now),
-                ),
-              ),
+              Part(status.isOpen ? AtTheDoor(order) : orderEnding(context, order)),
+              Part(status.isOpen ? timeline : null),
               InTheBag(order),
               const SizedBox(height: Gap.l),
               Part(orderFacts(context, ref, order)),
-              BillPanel(
-                bill: order.bill,
-                method: order.payMethod,
-                status: order.payStatus,
-                refunded: order.refunded,
-              ),
+              OrderBill(order),
               const SizedBox(height: Gap.l),
               OrderActions(order),
               const SizedBox(height: Gap.l),
+              // How it went matters less once it is there.
+              Part(status.isOpen ? null : timeline),
               Part(
                 status.isOpen
                     ? null
@@ -312,20 +310,26 @@ class _Bar extends ConsumerWidget {
     final rx = ref.row(Col.prescriptions, order.prescriptionId);
     final words = ExcludeSemantics(
       child: Ticking(
-        builder: (context, now) => Text(
-          storyOf(order, now: now, me: me, rx: rx).headline,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-          style: context.text.titleMedium,
+        builder: (context, now) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            storyOf(order, now: now, me: me, rx: rx).headline,
+            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+            style: context.text.titleMedium,
+          ),
         ),
       ),
     );
+    // At the door there is nothing in the way of the picture. Help is also further down.
+    final atDoor = const {OrderStatus.arrived, OrderStatus.delivered}.contains(order.status);
     return AnimatedBuilder(
       animation: scroll,
       builder: (context, words) {
-        final at = scroll.hasClients ? scroll.offset : 0.0;
-        final t = ((at - rest + 24) / 24).clamp(0.0, 1.0);
+        final under = (scroll.hasClients ? scroll.offset : 0.0) - rest;
+        final t = (under / 24).clamp(0.0, 1.0);
+        // Once the headline itself has gone under it.
+        final news = ((under - 52) / 20).clamp(0.0, 1.0);
         return SizedBox(
           height: top + 60,
           child: Stack(
@@ -350,10 +354,18 @@ class _Bar extends ConsumerWidget {
                     RoundButton(icon: Icons.arrow_back_rounded, label: 'Back', onTap: onBack),
                     Expanded(
                       child: IgnorePointer(
-                        child: Opacity(opacity: t, child: words),
+                        child: Opacity(opacity: news, child: words),
                       ),
                     ),
-                    RoundButton(icon: Icons.help_outline_rounded, label: 'Get help', onTap: onHelp),
+                    Swap(
+                      child: atDoor
+                          ? const SizedBox.square(dimension: 44)
+                          : RoundButton(
+                              icon: Icons.help_outline_rounded,
+                              label: 'Get help',
+                              onTap: onHelp,
+                            ),
+                    ),
                   ],
                 ),
               ),

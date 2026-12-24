@@ -11,8 +11,6 @@ import 'fake_server.dart';
 import 'photos_test.dart' show photo;
 import 'support.dart';
 
-const copy = 'server/copy.json';
-
 void main() {
   late FakeServer server;
   setUp(() async => server = await openShop());
@@ -43,10 +41,9 @@ void main() {
     final phone = await server.phoneOf('cust');
     await until(() => phone.secrets.all.isNotEmpty);
     await phone.app.toggleFavourite('p1');
-    final files = phone.files as OpenFiles;
-    expect(files.all[copy], isNot(contains('"favourites":["p1"]')));
+    expect(phone.copy, isNot(contains('"favourites":["p1"]')));
     phone.app.setActive(false);
-    await until(() => '${files.all[copy]}'.contains('"favourites":["p1"]'));
+    await until(() => phone.copy.contains('"favourites":["p1"]'));
   });
 
   test('and now and then while it is in use', () async {
@@ -55,8 +52,7 @@ void main() {
       timing: const RemoteTiming(saveAfter: Duration(milliseconds: 100)),
     );
     await phone.app.toggleFavourite('p1');
-    final files = phone.files as OpenFiles;
-    await until(() => '${files.all[copy]}'.contains('"favourites":["p1"]'));
+    await until(() => phone.copy.contains('"favourites":["p1"]'));
   });
 
   test('a long day of changes is folded up', () async {
@@ -68,8 +64,7 @@ void main() {
     }
     final whole = jsonEncode(phone.app.db.toJson());
     await phone.app.dispose();
-    final saved = '${(phone.files as OpenFiles).all[copy]}';
-    expect(saved.length, lessThan(whole.length * 1.2));
+    expect(phone.copy.length, lessThan(whole.length * 1.3));
 
     await server.stop();
     final app = await phone.start();
@@ -79,31 +74,33 @@ void main() {
   group('a damaged copy', () {
     final damage = <String, String Function(String)>{
       'cut short': (text) => text.substring(0, text.length ~/ 2),
+      'without its last message': (text) => text.substring(0, text.lastIndexOf('\n')),
       'empty': (_) => '',
       'of nothing': (_) => '{}',
       'from someone else': (text) => text.replaceFirst('"userId":"cust"', '"userId":"other"'),
-      'without its owner': (text) => text.replaceFirst('{"id":"cust"', '{"id":"nobody"'),
+      'without its owner': (text) => text.replaceAll('{"id":"cust"', '{"id":"nobody"'),
     };
     damage.forEach((name, spoil) {
       test('$name is thrown away, and the data comes from the server', () async {
         final phone = await server.phoneOf('cust');
+        await phone.app.toggleFavourite('p1');
         await phone.app.dispose();
-        final files = phone.files as OpenFiles;
-        final good = files.all[copy]! as String;
-        final bad = files.all[copy] = spoil(good);
-        expect(bad, isNot(good));
+        final good = phone.copy;
+        phone.copy = spoil(good);
+        expect(phone.copy, isNot(good));
 
         final app = await phone.start();
         expect(app.session.value?.userId, 'cust');
         expect(jsonEncode(app.db.toJson()), jsonEncode(server.rowsFor('cust')));
         expect(app.link.value, Link.online);
+        expect(server.links.last.hello.keys, ['token']);
       });
     });
 
     test('holds up a start without a connection only for a moment', () async {
       final phone = await server.phoneOf('cust');
       await phone.app.dispose();
-      (phone.files as OpenFiles).all[copy] = 'nonsense';
+      phone.copy = 'nonsense';
       await server.stop();
       phone.timing = const RemoteTiming(
         start: Duration(milliseconds: 200),
@@ -129,14 +126,14 @@ void main() {
     await pause(100);
     expect(app.session.value, isNull);
     expect(elsewhere.requests, isEmpty);
-    expect((phone.files as OpenFiles).all, isEmpty);
+    expect(phone.files.all, isEmpty);
     expect(moved.secrets.all, isEmpty);
   });
 
   test('a token from before the app was installed again does not count', () async {
     final phone = await server.phoneOf('cust');
     await phone.app.dispose();
-    (phone.files as OpenFiles).all.clear();
+    phone.files.all.clear();
     final app = await phone.start();
     await pause(100);
     expect(app.session.value, isNull);

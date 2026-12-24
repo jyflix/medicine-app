@@ -16,6 +16,8 @@ class PinPlace extends StatelessWidget {
   /// Somebody tried to save without a place.
   final bool missing;
 
+  static const _keys = ['start', 'missing', 'inside', 'outside'];
+
   String get _fee => shop.deliveryFee.isPositive
       ? shop.freeDeliveryAbove.isPositive
             ? 'Delivery is ${shop.deliveryFee}, and free above ${shop.freeDeliveryAbove}.'
@@ -66,14 +68,19 @@ class PinPlace extends StatelessWidget {
               else
                 Text(title, style: context.text.titleMedium),
               const SizedBox(height: 1),
-              Unfold(
-                alignment: Alignment.topLeft,
-                child: Text(
-                  body,
-                  key: ValueKey(key),
-                  style: context.text.bodySmall!.copyWith(color: missing ? pal.bad : null),
+              // Each has its own fold, so one closes while the next opens. In a shared one
+              // the words would lie on top of each other for a moment.
+              for (final k in _keys)
+                Unfold(
+                  alignment: Alignment.topLeft,
+                  child: k != key
+                      ? null
+                      : Text(
+                          body,
+                          key: ValueKey(k),
+                          style: context.text.bodySmall!.copyWith(color: missing ? pal.bad : null),
+                        ),
                 ),
-              ),
             ],
           ),
         ),

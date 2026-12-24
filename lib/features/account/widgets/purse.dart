@@ -15,17 +15,17 @@ class Purse extends StatefulWidget {
     required this.money,
     required this.points,
     required this.showPoints,
-    required this.caption,
-    required this.note,
+    required this.moneyNote,
+    required this.pointsNote,
   });
 
   final Money money;
   final int points;
   final bool showPoints;
 
-  /// Above the figure, and one quiet line below it.
-  final String caption;
-  final String note;
+  /// One quiet line below each figure.
+  final String moneyNote;
+  final String pointsNote;
 
   @override
   State<Purse> createState() => _PurseState();
@@ -93,7 +93,6 @@ class _PurseState extends State<Purse> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -101,39 +100,54 @@ class _PurseState extends State<Purse> with SingleTickerProviderStateMixin {
           from: 0,
           target: 1,
           spring: Motion.bouncy,
-          builder: (context, risen, front) => Springy(
+          builder: (context, risen, _) => Springy(
             target: widget.showPoints ? 1 : 0,
-            builder: (context, points, front) => AnimatedBuilder(
-              animation: _fall,
-              builder: (context, front) => CustomPaint(
-                painter: PursePainter(
-                  pal: pal,
-                  sign: Money.symbol,
-                  risen: risen,
-                  mode: points.clamp(0, 1),
-                  coins: _pile(widget.money.minor ~/ 100),
-                  tablets: _pile(widget.points),
-                  before: _before,
-                  seconds: _fall.isAnimating ? _fall.value * _span.inMilliseconds / 1000 : null,
-                  dropped: _dropped,
+            builder: (context, turned, _) {
+              final mode = turned.clamp(0.0, 1.0);
+              return AnimatedBuilder(
+                animation: _fall,
+                builder: (context, front) => CustomPaint(
+                  painter: PursePainter(
+                    pal: context.pal,
+                    sign: Money.symbol,
+                    risen: risen,
+                    mode: mode,
+                    coins: _pile(widget.money.minor ~/ 100),
+                    tablets: _pile(widget.points),
+                    before: _before,
+                    seconds: _fall.isAnimating ? _fall.value * _span.inMilliseconds / 1000 : null,
+                    dropped: _dropped,
+                  ),
+                  child: front,
                 ),
-                child: front,
-              ),
-              child: front,
-            ),
-            child: front,
-          ),
-          child: _Front(
-            money: _money,
-            points: _points,
-            showPoints: widget.showPoints,
-            caption: widget.caption,
-            note: widget.note,
+                child: _fronts(mode),
+              );
+            },
           ),
         ),
       ),
     );
   }
+
+  /// The words change at the seam, together with the colour under them.
+  Widget _fronts(double mode) => Stack(
+    children: [
+      for (final (points, from, to) in [(false, 0.0, 1 - mode), (true, 1 - mode, 1.0)])
+        if (to - from > 0.005)
+          ClipRect(
+            key: ValueKey(points),
+            clipper: _Between(from, to),
+            child: _Front(
+              ink: points ? context.pal.onAccent : context.pal.onPrimary,
+              caption: points ? 'Your points' : 'In your wallet',
+              note: points ? widget.pointsNote : widget.moneyNote,
+              figure: (style) => points
+                  ? RollingNumber(value: _points, style: style)
+                  : RollingMoney(value: _money, style: style),
+            ),
+          ),
+    ],
+  );
 
   /// How many look out of the purse. Nothing at all when it is empty.
   static int _pile(int worth) => switch (worth) {
@@ -148,51 +162,52 @@ class _PurseState extends State<Purse> with SingleTickerProviderStateMixin {
   };
 }
 
-class _Front extends StatelessWidget {
-  const _Front({
-    required this.money,
-    required this.points,
-    required this.showPoints,
-    required this.caption,
-    required this.note,
-  });
+/// Shows only what lies between two shares of the width.
+class _Between extends CustomClipper<Rect> {
+  const _Between(this.from, this.to);
 
-  final Money money;
-  final int points;
-  final bool showPoints;
-  final String caption;
-  final String note;
+  final double from;
+  final double to;
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final ink = showPoints ? pal.onAccent : pal.onPrimary;
-    final figure = numberStyle(56, color: ink);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(26, Coins.headroom + 38, 26, 26),
-      child: SizedBox(
-        width: double.infinity,
-        child: Swap(
-          alignment: Alignment.topLeft,
-          child: Column(
-            key: ValueKey(showPoints),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(caption, style: context.text.titleMedium!.copyWith(color: ink)),
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: showPoints
-                    ? RollingNumber(value: points, style: figure)
-                    : RollingMoney(value: money, style: figure),
-              ),
-              const SizedBox(height: 2),
-              Text(note, style: context.text.bodyMedium!.copyWith(color: ink)),
-            ],
+  Rect getClip(Size size) => Rect.fromLTRB(size.width * from, 0, size.width * to, size.height);
+
+  @override
+  bool shouldReclip(_Between old) => from != old.from || to != old.to;
+}
+
+class _Front extends StatelessWidget {
+  const _Front({
+    required this.ink,
+    required this.caption,
+    required this.note,
+    required this.figure,
+  });
+
+  final Color ink;
+  final String caption;
+  final String note;
+  final Widget Function(TextStyle style) figure;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(26, Coins.headroom + 38, 26, 26),
+    child: SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(caption, style: context.text.titleMedium!.copyWith(color: ink)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: figure(numberStyle(56, color: ink)),
           ),
-        ),
+          const SizedBox(height: 2),
+          Text(note, style: context.text.bodyMedium!.copyWith(color: ink)),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

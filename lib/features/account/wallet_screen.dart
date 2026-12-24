@@ -61,12 +61,10 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               money: money,
               points: points,
               showPoints: showPoints,
-              caption: showPoints ? 'Your points' : 'In your wallet',
-              note: showPoints
-                  ? 'Worth ${shop.pointValue * points} when you pay'
-                  : money.isPositive
+              moneyNote: money.isPositive
                   ? 'Ready to pay for your next order'
                   : 'Refunds and rewards land here',
+              pointsNote: 'Worth ${shop.pointValue * points} when you pay',
             ),
           ),
         ),
@@ -86,14 +84,15 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           PageSliver(
             top: Gap.xl,
             child: SliverToBoxAdapter(
-              child: EmptyState(
-                key: ValueKey(_kind),
-                art: const Spot(SpotKind.wallet),
-                title: showPoints ? 'No points yet' : 'Nothing has moved yet',
-                body: showPoints
-                    ? 'They arrive with your first delivered order.'
-                    : 'Refunds and rewards will be listed here, and what you paid with them.',
-              ),
+              child: showPoints
+                  ? const _NothingYet(
+                      title: 'No points yet',
+                      body: 'They arrive with your first delivered order.',
+                    )
+                  : const _NothingYet(
+                      title: 'Nothing has moved yet',
+                      body: 'Refunds and rewards will be listed here, and what you paid with them.',
+                    ),
             ),
           )
         else ...[
@@ -114,6 +113,30 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       ],
     );
   }
+}
+
+/// Stands where the history will be. The empty purse above it is picture enough.
+class _NothingYet extends StatelessWidget {
+  const _NothingYet({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+    child: Column(
+      children: [
+        Text(title, textAlign: TextAlign.center, style: context.text.titleMedium),
+        const SizedBox(height: Gap.xs),
+        Text(
+          body,
+          textAlign: TextAlign.center,
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Everything that moved, newest first, one list for each day.

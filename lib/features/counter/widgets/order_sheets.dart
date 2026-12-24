@@ -8,10 +8,7 @@ import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../orders.dart';
 
-/// The first name of whoever an order is for, for the middle of a sentence.
-String customerOf(Order order) => order.customer.name.isEmpty
-    ? 'The customer'
-    : order.customer.name.trim().split(RegExp(r'\s+')).first;
+export '../orders.dart' show customerOf;
 
 // ── An item that is not on the shelf ────────────────────────────────────────
 

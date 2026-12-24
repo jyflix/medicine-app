@@ -23,11 +23,17 @@ void placeOrder(
   );
 }
 
+/// Tall enough for a page to show all of itself.
+const whole = Size(390, 2600);
+
+extension on TestApp {
+  Order order(bool Function(Order o) test) => all.all(Col.orders).firstWhere(test);
+}
+
 void main() {
   testWidgets('overview', (tester) async {
-    final app = await startApp(tester, role: Role.admin);
+    await startApp(tester, role: Role.admin);
     await shot(tester, 'admin_home_light');
-    app.router.go(Paths.adminHome);
   });
 
   testWidgets('overview, all of it', (tester) async {
@@ -56,5 +62,54 @@ void main() {
       2500,
       3300,
     ], columns: 8);
+  });
+
+  testWidgets('orders', (tester) async {
+    final app = await startApp(tester, role: Role.admin);
+    await app.go(Paths.adminOrders);
+    await shot(tester, 'admin_orders_light');
+  });
+
+  testWidgets('one order', (tester) async {
+    final app = await startApp(tester, role: Role.admin, size: whole);
+    for (final (name, order) in [
+      ('packed', app.order((o) => o.status == OrderStatus.packed)),
+      ('road', app.order((o) => o.status == OrderStatus.pickedUp)),
+      ('done', app.order((o) => o.status == OrderStatus.delivered && o.rating != null)),
+      ('counter', app.order((o) => o.isCounter)),
+    ]) {
+      await app.push(Paths.adminOrder(order.id));
+      await app.settle();
+      await shot(tester, 'admin_order_${name}_light');
+      app.router.pop();
+      await app.settle();
+    }
+  });
+
+  testWidgets('people', (tester) async {
+    final app = await startApp(tester, role: Role.admin);
+    await app.go(Paths.adminPeople);
+    await shot(tester, 'admin_people_light');
+  });
+
+  testWidgets('one person', (tester) async {
+    final app = await startApp(tester, role: Role.admin, size: whole);
+    for (final (name, id) in const [
+      ('customer', 'usr_ananya'),
+      ('rider', 'usr_faizan'),
+      ('pending', 'usr_mohit'),
+      ('staff', 'usr_ravi'),
+    ]) {
+      await app.push(Paths.adminPerson(id));
+      await shot(tester, 'admin_person_${name}_light');
+      app.router.pop();
+      await app.settle();
+    }
+  });
+
+  testWidgets('a new team member', (tester) async {
+    final app = await startApp(tester, role: Role.admin);
+    await app.push(Paths.newStaff);
+    await shot(tester, 'admin_new_staff_light');
   });
 }

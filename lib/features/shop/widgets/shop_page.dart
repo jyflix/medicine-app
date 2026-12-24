@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
-import 'basket_bar.dart';
+import 'shop_frame.dart';
 
 /// The frame of a shop page whose header is more than a title: a search box that rises into
 /// the bar, or a picture that shrinks as you scroll. Same margins, same bar and same room at
@@ -50,6 +50,10 @@ abstract final class ShopBar {
   /// How high a [SearchPill] is.
   static double pill(BuildContext context) =>
       30 + MediaQuery.textScalerOf(context).scale(context.text.bodyLarge!.fontSize!) * 1.42;
+
+  /// What stands beside the words in it: the magnifying glass and the space at both ends.
+  static double pillEnds(BuildContext context) =>
+      52 + MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.45).scale(24);
 
   /// What the bar looks like behind its contents. A fine line appears once something is
   /// scrolled under it, at [t] 1.

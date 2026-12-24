@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/services/invoice.dart' show gstByRate;
+import '../../core/state/reads.dart';
 
 /// What was sold and what runs out, worked out from the live records and kept away from the
 /// screens.
@@ -31,6 +33,19 @@ final class Sales {
 }
 
 bool isSale(Order order) => !order.status.isFailed;
+
+/// All orders, for figures and charts. It only changes when the sales do: a rider on the move
+/// changes an order every few seconds, and that is no reason to count everything again.
+final salesProvider = Provider<List<Order>>((ref) {
+  ref.watch(
+    ordersProvider.select(
+      (all) => Object.hashAll([
+        for (final o in all) Object.hash(o.id, isSale(o), takings(o).minor, o.payMethod),
+      ]),
+    ),
+  );
+  return ref.read(ordersProvider);
+});
 
 /// What an order brought in.
 Money takings(Order order) => order.bill.total - order.refunded;

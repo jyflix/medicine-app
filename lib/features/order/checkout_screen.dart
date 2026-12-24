@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,9 +12,11 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import '../common/pickers.dart';
 import 'widgets/basket_facts.dart';
+import 'widgets/checkout_parts.dart';
 import 'widgets/layout.dart';
 import 'widgets/placing.dart';
 import 'widgets/rx_block.dart';
+import 'widgets/sending.dart';
 import 'widgets/tip_picker.dart';
 import 'widgets/when_picker.dart';
 
@@ -26,19 +27,6 @@ class CheckoutScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
 }
-
-/// An order as it was sent, kept until the shop has answered.
-///
-/// When the answer gets lost on the way, the order may still exist. The server recognises
-/// the very same order when it comes again and answers with the first one, so another try
-/// sends [draft] as it is, however prices or the clock have moved since.
-typedef _Sent = ({
-  OrderDraft draft,
-  Cart cart,
-  CartView view,
-  Prescription? rx,
-  Set<String> before,
-});
 
 enum _Section { rx, when, pay }
 
@@ -53,10 +41,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   late final Timer _minutes;
   _Section? _open;
   bool _wholeBill = false;
-  _Sent? _sent;
-  bool _sending = false;
-  bool _answerLost = false;
-  bool _placed = false;
+
+  /// The order that is on its way to the shop. It stays once it is placed, so that this page
+  /// does not change any more while the next one takes over.
+  SentOrder? _going;
 
   @override
   void initState() {
@@ -65,7 +53,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       setState(() {});
       _keepTimePossible();
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _keepTimePossible());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The answer may have got lost on an earlier visit, while the order went through.
+      if (mounted && !_lookForOrder(ref.read(ordersProvider))) _keepTimePossible();
+    });
   }
 
   @override
@@ -77,7 +68,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// The shop may close, and a chosen window may pass. Then the next possible time is
   /// chosen, and shown.
   void _keepTimePossible() {
-    if (!mounted || _sent != null) return;
+    if (!mounted || _going != null || ref.read(sentOrderProvider) != null) return;
     final shop = ref.read(shopProvider);
     final now = ref.read(clockProvider)();
     final slot = ref.read(cartProvider).slot;
@@ -91,78 +82,85 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     setState(() => _open = _Section.when);
   }
 
-  Future<void> _order(Cart cart, CartView view, Prescription? rx) async {
+  SentOrder _make(Cart cart, CartView view, Prescription? rx) {
     final now = ref.read(clockProvider)();
-    final sent = _sent ??= (
+    final Bill(:couponCode, :pointsUsed, :total) = view.bill;
+    final soon = DeliverySlot(
+      kind: SlotKind.express,
+      start: now,
+      end: now.add(Duration(minutes: _minutesTo(view.address!))),
+    );
+    return (
       draft: OrderDraft(
         items: [for (final l in view.lines) CartItem(productId: l.product.id, qty: l.qty)],
         addressId: view.address!.id,
-        slot:
-            cart.slot ??
-            DeliverySlot(
-              kind: SlotKind.express,
-              start: now,
-              end: now.add(Duration(minutes: _minutesTo(view.address!))),
-            ),
+        slot: cart.slot ?? soon,
         payMethod: cart.payMethod,
-        couponCode: view.bill.couponCode,
-        points: view.bill.pointsUsed,
+        couponCode: couponCode,
+        points: pointsUsed,
         useWallet: cart.useWallet,
         tip: cart.tip,
         prescriptionId: rx?.id,
         note: cart.note,
-        expectedTotal: view.bill.total,
+        expectedTotal: total,
       ),
       cart: cart,
       view: view,
       rx: rx,
       before: {for (final o in ref.read(ordersProvider)) o.id},
     );
-    setState(() => _sending = true);
+  }
+
+  Future<void> _order(Cart cart, CartView view, Prescription? rx) async {
+    final order = ref.read(sentOrderProvider) ?? _make(cart, view, rx);
+    setState(() => _going = order);
     // The track closes around the order first, even when the answer is instant.
     final closed = Future<void>.delayed(Motion.base * 1.2);
+    final app = Navigator.of(context, rootNavigator: true);
     try {
-      final order = await ref.read(apiProvider).placeOrder(sent.draft);
+      final placed = await ref.read(sentOrderProvider.notifier).send(order);
       await closed;
-      if (mounted) _celebrate(order);
-    } on Object catch (error) {
+      if (mounted) {
+        _celebrate(placed);
+      } else if (app.mounted) {
+        // They went on while the shop was still answering.
+        Toast.show(
+          app.context,
+          'Order ${placed.number} is placed',
+          on: app.overlay,
+          icon: Icons.check_rounded,
+          action: 'Follow it',
+          onAction: () => app.context.push<void>(Paths.customerOrder(placed.id)).ignore(),
+        );
+      }
+    } on Object {
       if (!mounted) return;
-      final lost = error is! AppFault || error.code == 'offline' || error.code == 'no-answer';
-      setState(() {
-        _sending = false;
-        _answerLost = lost;
-        if (!lost) _sent = null;
-      });
+      setState(() => _going = null);
+      // It may have turned up by itself while we waited for the answer.
+      if (_lookForOrder(ref.read(ordersProvider))) return;
       _keepTimePossible();
       rethrow;
     }
   }
 
   void _celebrate(Order order) {
-    setState(() {
-      _placed = true;
-      _sending = false;
-      _answerLost = false;
-    });
     if (_track.currentContext?.findRenderObject() case final RenderBox track?) {
       ref
           .read(celebrationProvider.notifier)
           .play(context, order, track.localToGlobal(Offset.zero) & track.size);
     }
     context.go(Paths.orderPlaced(order.id));
-    ref.read(cartProvider.notifier).clear();
   }
 
-  /// After a lost answer the order may turn up by itself once the connection is back.
-  void _lookForOrder(List<Order> orders) {
-    final sent = _sent;
-    if (!_answerLost || _sending || sent == null) return;
-    final wanted = {for (final i in sent.draft.items) i.productId: i.qty};
-    final order = orders
-        .where((o) => !sent.before.contains(o.id))
-        .where((o) => mapEquals({for (final l in o.lines) l.productId: l.qty}, wanted))
-        .firstOrNull;
-    if (order != null) _celebrate(order);
+  /// After a lost answer the order may turn up by itself, once the connection is back.
+  bool _lookForOrder(List<Order> orders) {
+    if (_going != null) return false;
+    final order = ref.read(sentOrderProvider.notifier).foundIn(orders);
+    if (order == null) return false;
+    setState(() => _going = ref.read(sentOrderProvider));
+    ref.read(cartProvider.notifier).clear();
+    _celebrate(order);
+    return true;
   }
 
   /// Minutes until an order leaves the shop and reaches [address], as the shop plans it.
@@ -181,22 +179,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Widget build(BuildContext context) {
     ref
       ..listen(shopProvider, (_, _) => _keepTimePossible())
-      ..listen(ordersProvider, (_, orders) => _lookForOrder(orders))
-      ..listen(cartProvider, (_, _) {
-        // Somebody who changes their order after a lost answer means a new one.
-        if (_sent == null || _sending || _placed) return;
-        setState(() {
-          _sent = null;
-          _answerLost = false;
-        });
-      });
-    final liveCart = ref.watch(cartProvider);
-    final liveView = ref.watch(cartViewProvider);
-    final liveRx = ref.watch(basketRxProvider);
-    final sent = _sent;
-    final cart = sent?.cart ?? liveCart;
-    final view = sent?.view ?? liveView;
-    final rx = sent == null ? liveRx : sent.rx;
+      ..listen(ordersProvider, (_, orders) => _lookForOrder(orders));
+    final waiting = ref.watch(sentOrderProvider);
+    final sent = _going ?? waiting;
+    final Cart cart = sent?.cart ?? ref.watch(cartProvider);
+    final CartView view = sent?.view ?? ref.watch(cartViewProvider);
+    final rx = sent == null ? ref.watch(basketRxProvider) : sent.rx;
     if (view.isEmpty) return const _Nothing();
 
     final shop = ref.watch(shopProvider);
@@ -218,6 +206,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         view: view,
         rx: rx,
         frozen: sent != null,
+        answerLost: _going == null && waiting != null,
         trouble: trouble,
         tooFar: tooFar,
       ),
@@ -225,7 +214,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         Part(
           repriced.isEmpty
               ? null
-              : _Notice(
+              : HeadsUp(
                   icon: Icons.sell_outlined,
                   title: 'Prices changed',
                   text: [
@@ -236,7 +225,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         Part(
           trouble.isEmpty
               ? null
-              : _Notice(
+              : HeadsUp(
                   icon: Icons.inventory_2_outlined,
                   title: 'Your basket needs a look',
                   text: [
@@ -248,17 +237,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ),
         ),
         AbsorbPointer(
-          absorbing: _sending || _placed,
+          absorbing: _going != null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Arrive(
-                child: _Plan(
+                child: DeliveryPlan(
                   shop: shop,
                   address: address,
                   tooFar: tooFar,
                   children: [
-                    _FoldRow(
+                    FoldRow(
                       icon: Icons.schedule_rounded,
                       title: cart.slot == null ? 'As soon as possible' : slotLabel(cart.slot, now),
                       subtitle: _whenWords(cart.slot, address, shop, now),
@@ -271,13 +260,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         onChanged: (slot) => _change((c) => c.copyWith(slot: () => slot)),
                       ),
                     ),
-                    _FoldRow(
+                    FoldRow(
                       icon: view.bill.payable.isZero ? PayMethod.wallet.icon : cart.payMethod.icon,
-                      title: _payTitle(cart, view),
-                      subtitle: _payWords(cart, view),
+                      title: payTitle(cart, view),
+                      subtitle: payWords(cart, view),
                       open: _open == _Section.pay,
                       onTap: () => _toggle(_Section.pay),
-                      child: _PayChoice(cart: cart, view: view, onChanged: _change),
+                      child: PayChoice(cart: cart, view: view, onChanged: _change),
                     ),
                   ],
                 ),
@@ -326,7 +315,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               Part(
                 _wholeBill
                     ? BillPanel(bill: view.bill, live: true)
-                    : _ShortBill(view: view, onTap: () => setState(() => _wholeBill = true)),
+                    : ShortBill(view: view, onTap: () => setState(() => _wholeBill = true)),
               ),
             ],
           ),
@@ -371,35 +360,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return 'About $minutes min, around ${clockLabel(now.add(Duration(minutes: minutes)))}';
   }
 
-  static String _payTitle(Cart cart, CartView view) => view.bill.payable.isZero
-      ? 'Paid from your wallet'
-      : switch (cart.payMethod) {
-          PayMethod.cash => 'Cash at the door',
-          PayMethod.upi => 'UPI at the door',
-          PayMethod.card => 'Card at the door',
-          PayMethod.wallet => 'Wallet',
-        };
-
-  static String _payWords(Cart cart, CartView view) {
-    final Bill(:payable, :walletUsed) = view.bill;
-    if (payable.isZero) return 'Leaves you ${view.wallet - walletUsed}';
-    final door = switch (cart.payMethod) {
-      PayMethod.cash => 'Keep $payable ready',
-      PayMethod.upi => 'The rider shows a QR code for $payable',
-      PayMethod.card => 'The rider brings the card machine',
-      PayMethod.wallet => 'Your wallet is $payable short',
-    };
-    return walletUsed.isPositive && cart.payMethod != PayMethod.wallet
-        ? '$door, after $walletUsed from your wallet'
-        : door;
-  }
-
   /// The one thing to do next. When everything is right, that is to swipe.
   Widget _bottom({
     required Cart cart,
     required CartView view,
     required Prescription? rx,
     required bool frozen,
+    required bool answerLost,
     required Map<String, Trouble> trouble,
     required bool tooFar,
   }) {
@@ -426,22 +393,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Unfold(
-          child: _answerLost
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    'We did not hear back from the shop. Swipe again: '
-                    'if your order got through, it will not be placed twice.',
-                    textAlign: TextAlign.center,
-                    style: context.text.bodySmall!.copyWith(color: context.pal.ink),
+          child: answerLost
+              ? const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: HeadsUp(
+                    icon: Icons.cloud_off_rounded,
+                    title: 'We did not hear back from the shop',
+                    text: 'Swipe again. If your order got through, it will not be placed twice.',
                   ),
                 )
               : null,
         ),
         // Very large words do not fit on the track, so the amount moves above it.
         if (fix == null && !isRoomy(context))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+            decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.surface),
             child: Text('Total ${view.bill.total}', style: context.text.titleMedium),
           ),
         Swap(
@@ -455,233 +423,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               : CapsuleButton(key: ValueKey(fix.$1), label: fix.$1, onPressed: fix.$2),
         ),
       ],
-    );
-  }
-}
-
-/// The delivery at a glance: the road from the shop to the door, and below it where, when
-/// and how it is paid.
-class _Plan extends StatelessWidget {
-  const _Plan({
-    required this.shop,
-    required this.address,
-    required this.tooFar,
-    required this.children,
-  });
-
-  final ShopSettings shop;
-  final Address? address;
-  final bool tooFar;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final address = this.address;
-    return ClipRRect(
-      borderRadius: Corner.large,
-      child: Panel(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Column(
-          children: [
-            if (address != null)
-              SizedBox(
-                height: 136,
-                child: Swap(
-                  child: LiveMap(
-                    key: ValueKey(address.id),
-                    shop: shop.at,
-                    home: address.at,
-                    interactive: false,
-                  ),
-                ),
-              ),
-            if (address == null)
-              PanelRow(
-                icon: Icons.add_location_alt_outlined,
-                title: 'Where should it go?',
-                subtitle: 'Add your address to order',
-                onTap: () => context.push<void>(Paths.newAddress).ignore(),
-              )
-            else
-              AddressRow(address: address, onTap: () => pickAddress(context).ignore()),
-            Unfold(
-              child: tooFar
-                  ? Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(color: pal.warnSoft, borderRadius: Corner.small),
-                      child: Text(
-                        'This is ${distanceLabel(shop.at.kmTo(address!.at))} away. '
-                        'We deliver up to ${distanceLabel(shop.radiusKm)} from the shop.',
-                        style: context.text.labelMedium!.copyWith(color: pal.warn),
-                      ),
-                    )
-                  : null,
-            ),
-            for (final child in children) ...[const Divider(indent: 18, endIndent: 18), child],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A choice that is already made. A tap opens it, right where it is.
-class _FoldRow extends StatelessWidget {
-  const _FoldRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.open,
-    required this.onTap,
-    required this.child,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool open;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Semantics(
-        expanded: open,
-        child: PanelRow(
-          icon: icon,
-          title: title,
-          subtitle: subtitle,
-          onTap: onTap,
-          trailing: AnimatedRotation(
-            turns: open ? 0.5 : 0,
-            duration: Motion.base,
-            curve: Motion.out,
-            child: Icon(Icons.expand_more_rounded, size: 24, color: context.pal.muted),
-          ),
-        ),
-      ),
-      Unfold(child: open ? child : null),
-    ],
-  );
-}
-
-/// What it comes to, in one line. A tap shows how it adds up.
-class _ShortBill extends StatelessWidget {
-  const _ShortBill({required this.view, required this.onTap});
-
-  final CartView view;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final Bill(:total, :saved) = view.bill;
-    return Panel(
-      onTap: onTap,
-      label: 'Total $total. Show the bill',
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Total', style: context.text.titleMedium),
-              Text(
-                saved.isPositive ? 'You save $saved' : count(view.units, 'item'),
-                style: context.text.bodySmall,
-              ),
-            ],
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RollingMoney(
-                value: total,
-                style: numberStyle(22, color: context.pal.ink),
-              ),
-              const SizedBox(width: 6),
-              Icon(Icons.expand_more_rounded, size: 24, color: context.pal.muted),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PayChoice extends StatelessWidget {
-  const _PayChoice({required this.cart, required this.view, required this.onChanged});
-
-  final Cart cart;
-  final CartView view;
-  final void Function(Cart Function(Cart) edit) onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final covers = view.wallet >= view.bill.total;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-          child: ChoiceChips<PayMethod>(
-            wraps: true,
-            options: [
-              for (final m in PayMethod.values)
-                if (m != PayMethod.wallet || covers || cart.payMethod == m)
-                  Choice(m, m.label, icon: m.icon),
-            ],
-            value: cart.payMethod,
-            onChanged: (m) => onChanged((c) => c.copyWith(payMethod: m, useWallet: false)),
-          ),
-        ),
-        if (view.wallet.isPositive && !covers && cart.payMethod != PayMethod.wallet)
-          SwitchRow(
-            title: 'Use your wallet first',
-            subtitle: 'You have ${view.wallet}',
-            value: cart.useWallet,
-            onChanged: (on) => onChanged((c) => c.copyWith(useWallet: on)),
-          ),
-      ],
-    );
-  }
-}
-
-/// Something that changed and is worth knowing before ordering.
-class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.title, required this.text});
-
-  final IconData icon;
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return Panel(
-      color: pal.warnSoft,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 22, color: pal.warn),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.text.titleSmall),
-                const SizedBox(height: 2),
-                Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

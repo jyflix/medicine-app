@@ -60,6 +60,7 @@ void main() {
       await shot(tester, 'order_cart_rx_end_$look');
       fill(app, const {});
       await app.settle();
+      await scrollTo(app, -2000);
       await shot(tester, 'order_cart_empty_$look');
     });
   }
@@ -225,7 +226,7 @@ void main() {
       'order_tip',
       [0, 80, 160, 240, 320, 400, 480, 700],
       columns: 4,
-      crop: const Rect.fromLTRB(0, 480, 390, 660),
+      crop: const Rect.fromLTRB(0, 560, 390, 740),
     );
   });
 
@@ -304,5 +305,170 @@ void main() {
       crop: const Rect.fromLTRB(0, 60, 390, 560),
       columns: 5,
     );
+  });
+
+  testWidgets('the code pops out', (tester) async {
+    final app = await open(tester);
+    await app.push(Paths.customerOrder(liveOrder(app).id));
+    await app.settle(1500);
+    await tester.tap(find.bySemanticsLabel('Show code'));
+    await filmstrip(
+      tester,
+      'order_code',
+      [40, 120, 200, 280, 360, 440, 560, 700, 1000, 1400],
+      columns: 5,
+      crop: const Rect.fromLTRB(0, 350, 390, 710),
+    );
+  });
+
+  testWidgets('an order moves on', (tester) async {
+    final app = await open(tester, prepare: at(OrderStatus.accepted, packed: 2));
+    final order = app.container.read(openOrdersProvider).first;
+    await app.push(Paths.customerOrder(order.id));
+    await app.settle(1500);
+    const shop = 'usr_ravi', kiran = 'usr_kiran';
+    for (final line in order.lines) {
+      app.as(shop, 'setLinePacked', {'id': order.id, 'productId': line.productId, 'packed': true});
+    }
+    app.as(shop, 'packOrder', {'id': order.id});
+    await filmstrip(tester, 'order_moves_packed', [
+      for (var ms = 0; ms <= 700; ms += 100) ms,
+    ], columns: 8);
+    app
+      ..as(kiran, 'setOnline', {'online': true})
+      ..as(shop, 'assignRider', {'id': order.id, 'riderId': kiran});
+    await app.settle();
+    await shot(tester, 'order_waiting_for_rider');
+    app.as(kiran, 'pickUp', {'id': order.id, 'code': app.all.get(Col.orders, order.id).pickupCode});
+    await filmstrip(tester, 'order_moves_off', [
+      for (var ms = 0; ms <= 1050; ms += 150) ms,
+    ], columns: 8);
+  });
+
+  testWidgets('an order on its way, large text on a small phone', (tester) async {
+    final app = await open(tester, size: const Size(320, 640), text: 2);
+    await app.push(Paths.customerOrder(liveOrder(app).id));
+    await app.settle(1500);
+    await shot(tester, 'order_live_large');
+    for (var i = 2; i <= 4; i++) {
+      await scrollTo(app, 460);
+      await shot(tester, 'order_live_large_$i');
+    }
+  });
+
+  testWidgets('on a tablet', (tester) async {
+    final app = await open(tester, size: const Size(834, 1112));
+    await shot(tester, 'order_list_tablet');
+    await app.push(Paths.customerOrder(liveOrder(app).id));
+    await app.settle(1500);
+    await shot(tester, 'order_live_tablet');
+    fill(app, onPrescription);
+    await app.go(Paths.customerHome);
+    await app.push(Paths.cart);
+    await shot(tester, 'order_cart_tablet');
+    await app.push(Paths.checkout);
+    await shot(tester, 'order_checkout_tablet');
+  });
+
+  for (final dark in [false, true]) {
+    final look = dark ? 'dark' : 'light';
+    testWidgets('a turned down prescription, $look', (tester) async {
+      final app = await open(
+        tester,
+        dark: dark,
+        prepare: (db) {
+          at(OrderStatus.placed)(db);
+          final order = db
+              .all(Col.orders)
+              .firstWhere((o) => o.customer.id == 'usr_ananya' && o.status == OrderStatus.placed);
+          final rx = db
+              .all(Col.prescriptions)
+              .firstWhere((rx) => rx.userId == 'usr_ananya' && rx.status == RxStatus.rejected);
+          final medicine = db.get(Col.products, 'azithromycin-500');
+          db.put(
+            Col.orders,
+            order.copyWith(
+              prescriptionId: () => rx.id,
+              lines: [
+                order.lines.first.copyWith(
+                  productId: medicine.id,
+                  name: medicine.name,
+                  pack: medicine.pack,
+                  needsRx: true,
+                ),
+                ...order.lines.skip(1),
+              ],
+            ),
+          );
+        },
+      );
+      await app.push(Paths.customerOrder(app.container.read(openOrdersProvider).first.id));
+      await app.settle(1500);
+      await shot(tester, 'order_rx_no_$look');
+      await tester.tap(find.text('Choose another one'));
+      await app.settle();
+      await shot(tester, 'order_rx_pick_$look');
+    });
+
+    testWidgets('sheets of an order, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      final past = app.container
+          .read(ordersProvider)
+          .firstWhere((o) => o.status == OrderStatus.delivered && o.rating == null);
+      await app.push(Paths.customerOrder(past.id));
+      final stars = tester.getRect(find.byType(StarPicker));
+      await tester.tapAt(Offset(stars.left + stars.width * 0.7, stars.center.dy));
+      await app.settle();
+      await shot(tester, 'order_rate_$look');
+      app.router.pop();
+      await app.settle();
+      await scrollTo(app, 600);
+      await tester.tap(find.text('Review what you bought'));
+      await app.settle();
+      await shot(tester, 'order_review_$look');
+      app.router.pop();
+      await app.settle();
+      await tester.tap(find.text('Get help with this order'));
+      await app.settle();
+      await shot(tester, 'order_help_$look');
+      await tester.tap(find.text('Something is missing'));
+      await app.settle();
+      await shot(tester, 'order_help_form_$look');
+    });
+
+    testWidgets('how orders end, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      final orders = app.container.read(ordersProvider);
+      for (final (name, order) in [
+        ('cancelled', orders.where((o) => o.status == OrderStatus.cancelled).firstOrNull),
+        ('returned', orders.where((o) => o.status == OrderStatus.returned).firstOrNull),
+        ('refund', orders.where((o) => !o.status.isFailed && o.refunded.isPositive).firstOrNull),
+        ('rated', orders.where((o) => o.rating != null).firstOrNull),
+      ]) {
+        if (order == null) continue;
+        await app.push(Paths.customerOrder(order.id));
+        await shot(tester, 'order_end_${name}_$look');
+        if (name == 'rated') {
+          await scrollTo(app, 2000);
+          await shot(tester, 'order_end_${name}_2_$look');
+        }
+        app.router.pop();
+        await app.settle();
+      }
+      // Watching it happen.
+      final live = liveOrder(app);
+      await app.push(Paths.customerOrder(live.id));
+      app.as(live.rider!.id, 'failDelivery', {'id': live.id, 'reason': 'Nobody was home'});
+      await app.settle(1500);
+      await shot(tester, 'order_end_now_$look');
+    });
+  }
+
+  testWidgets('order placed, large text on a small phone', (tester) async {
+    final app = await open(tester, size: const Size(320, 640), text: 2);
+    await app.go(Paths.orderPlaced(liveOrder(app).id));
+    await shot(tester, 'order_placed_large');
+    await scrollTo(app, 460);
+    await shot(tester, 'order_placed_large_2');
   });
 }

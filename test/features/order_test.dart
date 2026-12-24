@@ -12,6 +12,7 @@ import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/order/order_placed_screen.dart';
 import 'package:pillion/features/order/widgets/basket_facts.dart';
 import 'package:pillion/features/order/widgets/order_words.dart';
+import 'package:pillion/features/order/widgets/placing.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
@@ -37,6 +38,9 @@ final class _Server implements Backend {
   /// Whether an order gets through when its answer is lost.
   bool arrives = true;
 
+  /// How long an answer takes.
+  Duration pause = Duration.zero;
+
   /// Like the real one, it knows an order that comes again and gives the first answer.
   final _answers = <String, Object?>{};
 
@@ -49,6 +53,7 @@ final class _Server implements Backend {
     asked.add(key);
     final fault = faults.isEmpty ? null : faults.removeAt(0);
     if (fault == null || arrives) _answers[key] ??= await _inner.call(method, args);
+    await Future<void>.delayed(pause);
     if (fault != null) throw fault;
     return _answers[key];
   }
@@ -131,7 +136,8 @@ extension on TestApp {
   Future<void> swipe() async {
     final track = tester.getRect(find.byType(SwipeToConfirm));
     await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
-    await settle(2000);
+    // The celebration, and the track that keeps its tick for a moment.
+    await settle(2600);
   }
 
   /// Goes over from the demo to a pharmacy with a server.
@@ -208,6 +214,130 @@ void main() {
   /// Changes a product before the app starts.
   void Function(Db db) product(String id, Product Function(Product p) change) =>
       (db) => db.put(Col.products, change(db.get(Col.products, id)));
+
+  group('every page', () {
+    /// Names, amounts and lists as long as they get in life.
+    void stretch(Db db) {
+      const long = 'Venkatanarasimharajuvaripeta Subrahmanyam';
+      for (final p in db.all(Col.products).toList()) {
+        db.put(
+          Col.products,
+          p.copyWith(
+            name: '${p.name} Prolonged Release Gastro Resistant Tablets',
+            price: Money.of(24890.5),
+            mrp: Money.of(25990),
+            maxPerOrder: 20,
+          ),
+        );
+      }
+      for (final a in db.all(Col.addresses).toList()) {
+        db.put(Col.addresses, a.copyWith(label: 'The office behind the old railway station'));
+      }
+      for (final o in db.all(Col.orders).where((o) => o.customer.id == _ananya).toList()) {
+        db.put(
+          Col.orders,
+          o.copyWith(
+            lines: [
+              for (var i = 0; i < 4; i++)
+                for (final l in o.lines)
+                  l.copyWith(name: '${l.name} Prolonged Release Gastro Resistant Tablets', qty: 20),
+            ],
+            bill: o.bill.copyWith(
+              subtotal: Money.of(128450.5),
+              tip: Money.of(1000),
+              walletUsed: Money.of(12845.5),
+            ),
+            rider: o.rider == null
+                ? null
+                : () => o.rider!.copyWith(name: long, detail: 'Electric scooter · KA 01 AB 12345'),
+            customerNote: 'Ring twice. ' * 20,
+            shopNote: 'We replaced one strip. ' * 10,
+          ),
+        );
+      }
+    }
+
+    for (final (name, size, text, dark) in const [
+      ('a small phone with large text', Size(320, 640), 2.0, true),
+      ('a phone', Size(390, 844), 1.0, false),
+      ('a phone on its side', Size(844, 390), 1.0, false),
+      ('a tablet', Size(834, 1112), 1.3, false),
+    ]) {
+      testWidgets('fits $name from top to bottom', (tester) async {
+        final app = await startApp(
+          tester,
+          role: Role.customer,
+          path: Paths.customerOrders,
+          size: size,
+          text: text,
+          dark: dark,
+          prepare: stretch,
+        );
+        Order one(bool Function(Order o) test) => app.orders.firstWhere(test);
+        final open = one((o) => o.status.isOpen);
+        final pages = [
+          Paths.customerOrders,
+          Paths.customerOrder(open.id),
+          Paths.customerOrder(one((o) => o.status == OrderStatus.delivered).id),
+          Paths.customerOrder(one((o) => o.status == OrderStatus.cancelled).id),
+          Paths.orderPlaced(open.id),
+          Paths.cart,
+          Paths.checkout,
+        ];
+        app
+          ..fill(const {'metformin-500': 20, 'vitamin-c-500': 1, 'ors-orange': 18})
+          ..edit((c) => c.copyWith(note: 'Ring twice. ' * 20, useWallet: true));
+        for (final path in pages) {
+          await app.go(Paths.customerHome);
+          await app.go(path);
+          await shot(tester, 'order_long_${name.split(' ').last}_${pages.indexOf(path)}');
+          for (var i = 0; i < 12; i++) {
+            expect(tester.takeException(), isNull, reason: '$path, $i screens down');
+            await tester.dragFrom(Offset(8, size.height - 150), Offset(0, -size.height * 0.5));
+            await app.settle(200);
+          }
+        }
+        // The rider comes and goes while it is on show.
+        await app.go(Paths.customerOrder(open.id));
+        app.as(open.rider!.id, 'arrive', {'id': open.id});
+        await app.settle();
+        app.as(open.rider!.id, 'deliver', {
+          'id': open.id,
+          'code': open.deliveryCode,
+          'paidBy': 'upi',
+        });
+        await app.settle(5000);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('can be used by touch and by ear', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await customer(tester, lessMotion: true);
+      app.fill(const {'metformin-500': 2, 'vitamin-c-500': 1});
+      final open = app.orders.firstWhere((o) => o.status.isOpen);
+      final past = app.orders.firstWhere((o) => o.status == OrderStatus.delivered);
+      for (final path in [
+        Paths.customerOrders,
+        Paths.customerOrder(open.id),
+        Paths.customerOrder(past.id),
+        Paths.orderPlaced(open.id),
+        Paths.cart,
+        Paths.checkout,
+      ]) {
+        await app.go(Paths.customerHome);
+        await app.go(path);
+        // Further down, rows that are half under the title bar would count as too low.
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: path);
+        for (var i = 0; i < 4; i++) {
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: path);
+          await tester.dragFrom(const Offset(8, 600), const Offset(0, -420));
+          await app.settle(200);
+        }
+      }
+      semantics.dispose();
+    });
+  });
 
   group('basket', () {
     testWidgets('changes how many, and says why there is no more', (tester) async {
@@ -399,7 +529,6 @@ void main() {
       expect({for (final l in order.lines) l.productId: l.qty}, _everyday);
       expect(app.path, Paths.orderPlaced(order.id));
       expect(app.cart.isEmpty, isTrue);
-      await app.settle(2600);
       expect(find.text('Order placed!'), findsOne);
       expect(find.textContaining(order.number), findsOne);
     });
@@ -427,7 +556,6 @@ void main() {
       expect(order.payMethod, PayMethod.card);
       expect(order.bill.tip, Money.of(20));
       expect(order.customerNote, 'The blue gate');
-      await app.settle(2600);
       expect(find.text('We bring it tomorrow'), findsOne);
     });
 
@@ -581,6 +709,44 @@ void main() {
       expect(app.cart.isEmpty, isTrue);
     });
 
+    testWidgets('remembers a lost order when the page is left', (tester) async {
+      final app = await customer(tester);
+      final server = await app.connect();
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      server
+        ..arrives = false
+        ..faults.add(const AppFault.offline());
+      await app.swipe();
+      app.router.pop();
+      await app.settle(4000);
+      await app.push(Paths.checkout);
+      expect(find.textContaining('did not hear back'), findsOne);
+      await app.swipe();
+      expect(server.asked, hasLength(2));
+      expect(server.asked.toSet(), hasLength(1));
+      expect(app.cart.isEmpty, isTrue);
+    });
+
+    testWidgets('empties the basket when people leave before the answer', (tester) async {
+      final app = await customer(tester);
+      final server = await app.connect();
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      server.pause = const Duration(seconds: 3);
+      final track = tester.getRect(find.byType(SwipeToConfirm));
+      await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
+      await app.settle(600);
+      app.router.pop();
+      await app.settle(4000);
+      expect(app.path, Paths.customerOrders);
+      expect(app.cart.isEmpty, isTrue);
+      final order = app.orders.first;
+      await tester.tap(find.text('Follow it'));
+      await app.settle();
+      expect(app.path, Paths.customerOrder(order.id));
+    });
+
     testWidgets('after a lost answer a change makes it a new order', (tester) async {
       final app = await customer(tester);
       final server = await app.connect();
@@ -610,7 +776,6 @@ void main() {
       app.fill(_everyday);
       await app.push(Paths.checkout);
       await app.swipe();
-      await app.settle(2600);
       final id = app.orders.first.id;
       await tester.binding.handlePopRoute();
       await app.settle();
@@ -630,7 +795,7 @@ void main() {
       await app.swipe();
       expect(find.byType(OrderPlacedScreen), findsOne);
       expect(find.text('Order placed!'), findsOne);
-      expect(find.byType(Overlay), findsWidgets);
+      expect(app.container.read(celebrationProvider), isNull);
     });
 
     testWidgets('offers to tell when the rider is close', (tester) async {

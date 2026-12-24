@@ -72,7 +72,7 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final pal = context.pal, order = widget.order;
     final size = MediaQuery.sizeOf(context);
-    final height = (size.height * 0.32).clamp(170.0, 340.0);
+    final height = (size.height * 0.4).clamp(170.0, 420.0);
     final today = ref.watch(dayProvider(dayOf(ref.watch(clockProvider)())));
     final cash = Money(ref.watch(balanceProvider(LedgerKind.cash)));
     final before = Money.max(today.earned - order.earned, Money.zero);

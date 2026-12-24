@@ -116,19 +116,19 @@ class _PersonCard extends ConsumerWidget {
               ),
               const SizedBox(width: Gap.l),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: ButtonCard.corner - Gap.s),
-                      child: Text(person.name, style: context.text.headlineSmall),
-                    ),
-                    if (line.isNotEmpty)
-                      Text(
-                        line,
-                        style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                      ),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.only(right: ButtonCard.corner),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(person.name, style: context.text.headlineSmall),
+                      if (line.isNotEmpty)
+                        Text(
+                          line,
+                          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -158,7 +158,7 @@ class _AddYourself extends StatelessWidget {
       PanelRow(
         leading: Avatar(name: me.name, tint: me.tint),
         title: 'Add yourself',
-        subtitle: 'You have allergies and a blood group too.',
+        subtitle: 'Then we check orders against your allergies too.',
         trailing: Icon(Icons.add_rounded, color: context.pal.primaryText),
         onTap: () => editPerson(
           context,

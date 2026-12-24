@@ -51,11 +51,14 @@ Iterable<String> _wordsOf(String query) => query
     .split(RegExp('[^a-z0-9.%]+'))
     .where((w) => w.isNotEmpty);
 
+/// How heavy the matching letters are.
+const kLoud = FontWeight.w800;
+
 /// [text] with the letters that match [query] in the shop's own colour.
 TextSpan emphasise(BuildContext context, String text, String query) {
   final hits = matchesIn(text, query);
   if (hits.isEmpty) return TextSpan(text: text);
-  final loud = TextStyle(color: context.pal.primaryText, fontWeight: FontWeight.w800);
+  final loud = TextStyle(color: context.pal.primaryText, fontWeight: kLoud);
   var at = 0;
   return TextSpan(
     children: [

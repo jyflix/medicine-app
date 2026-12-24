@@ -135,7 +135,7 @@ final class Api {
   }
 
   Future<Response> _addPhoto(Request request) async {
-    final me = _me(request);
+    final me = _unblocked(request);
     _limits.uploads.take(me.userId);
     final picture = _body(
       request,
@@ -146,7 +146,7 @@ final class Api {
   }
 
   Future<Response> _photo(Request request, String id) async {
-    final me = _me(request);
+    final me = _unblocked(request);
     _limits.views.take(me.id);
     final photo = _photos.open(_shop.userOf(me), id);
     // The same answer whether it does not exist or is not for them.
@@ -169,6 +169,15 @@ final class Api {
     };
     final session = scheme.toLowerCase() == 'bearer' ? _shop.sessions.find(token) : null;
     return session ?? (throw const AppFault.signedOut());
+  }
+
+  /// Like [_me], but only for people who are not blocked. For calls the engine sees to that.
+  SignedIn _unblocked(Request request) {
+    final me = _me(request);
+    if (_shop.userOf(me).status == UserStatus.blocked) {
+      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+    }
+    return me;
   }
 
   // ── Reading ───────────────────────────────────────────────────────────────

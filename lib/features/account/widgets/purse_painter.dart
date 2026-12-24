@@ -22,9 +22,13 @@ abstract final class Coins {
     (x: -36.0, out: 48.0, turn: -0.04),
   ];
 
+  /// They wait behind the switch above the purse and fall from there. The switch is at
+  /// least 48 high, and nothing may look out over the top of it.
+  static const _from = 130.0;
+  static const _ceiling = -Gap.xl - 24;
+
   static const _gap = 0.085;
-  static const _from = 210.0;
-  static const _pull = 3600.0;
+  static const _pull = 3000.0;
   static final _down = math.sqrt(2 * _from / _pull);
 
   static double startOf(int i) => i * _gap;
@@ -40,7 +44,7 @@ abstract final class Coins {
   static double height(double t) {
     if (t <= 0) return _from;
     if (t < _down) return _from - _pull * t * t / 2;
-    var left = t - _down, speed = _pull * _down * 0.3;
+    var left = t - _down, speed = _pull * _down * 0.36;
     for (var i = 0; i < 2; i++) {
       final flight = 2 * speed / _pull;
       if (left < flight) return speed * left - _pull * left * left / 2;
@@ -98,20 +102,19 @@ class PursePainter extends CustomPainter {
     const top = Coins.headroom;
     final t = seconds;
     final sag = t == null ? 0.0 : Coins.sag(t, dropped);
-    final front = Color.lerp(pal.primary, pal.accent, mode)!;
-    final back = Color.alphaBlend(
-      (pal.isDark ? pal.bg : Colors.black).withValues(alpha: pal.isDark ? 0.55 : 0.32),
-      front,
-    );
 
     // The far side of the purse, seen over the front.
-    canvas.drawRRect(
-      RRect.fromLTRBR(12, top - 18, size.width - 12, top + 60, const Radius.circular(26)),
-      Paint()..color = back,
-    );
+    _inHalves(canvas, size, (color, _) {
+      final dark = (pal.isDark ? pal.bg : Colors.black).withValues(alpha: pal.isDark ? 0.55 : 0.32);
+      canvas.drawRRect(
+        RRect.fromLTRBR(12, top - 18, size.width - 12, top + 60, const Radius.circular(26)),
+        Paint()..color = Color.alphaBlend(dark, color),
+      );
+    });
 
     canvas
       ..save()
+      ..clipRect(Rect.fromLTRB(-40, Coins._ceiling, size.width + 40, size.height))
       ..translate(size.width / 2, top + sag * 0.6);
     if (mode < 0.99) {
       _pile(canvas, coins, risen * (1 - mode), money: true, t: mode < 0.5 ? t : null);
@@ -121,9 +124,6 @@ class PursePainter extends CustomPainter {
     }
     canvas.restore();
 
-    canvas
-      ..save()
-      ..translate(0, sag);
     final pocket = Path()
       ..moveTo(0, top + 14)
       ..quadraticBezierTo(0, top, 16, top + 1)
@@ -134,18 +134,40 @@ class PursePainter extends CustomPainter {
       ..lineTo(Corner.sheet, size.height)
       ..quadraticBezierTo(0, size.height, 0, size.height - Corner.sheet)
       ..close();
-    canvas.drawPath(pocket, Paint()..color = front);
-    _stitches(canvas, size, top);
+    canvas
+      ..save()
+      ..translate(0, sag);
+    _inHalves(canvas, size, (color, ink) {
+      canvas.drawPath(pocket, Paint()..color = color);
+      _stitches(canvas, size, top, ink);
+    });
     canvas.restore();
   }
 
+  /// Turning from money to points, the second colour comes in from the right behind a seam,
+  /// the way the capsules of this app are made. A blend of the two would be mud.
+  void _inHalves(Canvas canvas, Size size, void Function(Color color, Color ink) draw) {
+    final seam = size.width * (1 - mode);
+    for (final (from, to, color, ink) in [
+      (0.0, seam, pal.primary, pal.onPrimary),
+      (seam, size.width, pal.accent, pal.onAccent),
+    ]) {
+      if (to - from < 0.5) continue;
+      canvas
+        ..save()
+        ..clipRect(Rect.fromLTRB(from, -40, to, size.height + 40), doAntiAlias: false);
+      draw(color, ink);
+      canvas.restore();
+    }
+  }
+
   /// Little capsules along the opening.
-  void _stitches(Canvas canvas, Size size, double top) {
+  void _stitches(Canvas canvas, Size size, double top, Color ink) {
     final seam = Path()
       ..moveTo(20, top + 13)
       ..quadraticBezierTo(size.width / 2, top + 31, size.width - 20, top + 13);
     final thread = Paint()
-      ..color = Color.lerp(pal.onPrimary, pal.onAccent, mode)!.withValues(alpha: 0.34)
+      ..color = ink.withValues(alpha: 0.34)
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
     for (final line in seam.computeMetrics()) {
@@ -165,34 +187,30 @@ class PursePainter extends CustomPainter {
     for (var i = count - 1; i >= 0; i--) {
       final place = Coins.places[i];
       final air = i < resting ? 0.0 : Coins.height(t! - Coins.startOf(i - resting));
+      if (air == Coins._from) continue;
       _piece(
         canvas,
         Offset(place.x, Coins.radius - place.out * up + (1 - up) * 14 - air),
         turn: place.turn + air * 0.004,
         spin: air > 20 ? air * 0.03 : 0,
         money: money,
-        opacity: _seen(air),
       );
     }
     if (t == null) return;
     // What finds no room on top goes all the way in.
     for (var i = count - resting; i < dropped; i++) {
-      final since = math.max(0.0, t - Coins.startOf(i));
+      final since = t - Coins.startOf(i);
       final air = Coins._from - Coins._pull * since * since / 2;
-      if (air < -50) continue;
+      if (since <= 0 || air < -50) continue;
       _piece(
         canvas,
         Offset(Coins.places[i % 7].x * 0.8, Coins.radius - 20 - air),
         turn: air * 0.006,
         spin: air * 0.03,
         money: money,
-        opacity: _seen(air),
       );
     }
   }
-
-  /// Coins come out of the air instead of popping up.
-  static double _seen(double air) => ((Coins._from - air) / 40).clamp(0, 1);
 
   void _piece(
     Canvas canvas,
@@ -200,35 +218,32 @@ class PursePainter extends CustomPainter {
     required double turn,
     required double spin,
     required bool money,
-    required double opacity,
   }) {
-    if (opacity == 0) return;
     const r = Coins.radius;
     final (face, ink) = money ? (pal.accent, pal.onAccent) : (pal.primary, pal.onPrimary);
     // Seen from the side a coin is a thin line. It never quite gets there.
     final width = 0.22 + 0.78 * math.cos(spin).abs();
-    Color shade(Color c, double dark) =>
-        Color.lerp(c, Colors.black, dark)!.withValues(alpha: opacity);
+    Color shade(double dark) => Color.lerp(face, Colors.black, dark)!;
     canvas
       ..save()
       ..translate(at.dx, at.dy)
       ..rotate(turn)
       ..scale(width, 1)
-      ..drawCircle(const Offset(2.4, 2), r, Paint()..color = shade(face, 0.30))
-      ..drawCircle(Offset.zero, r, Paint()..color = shade(face, 0))
+      ..drawCircle(const Offset(2.4, 2), r, Paint()..color = shade(0.30))
+      ..drawCircle(Offset.zero, r, Paint()..color = face)
       ..drawCircle(
         Offset.zero,
         r - 5,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.8
-          ..color = shade(face, 0.20),
+          ..color = shade(0.20),
       );
     if (money) {
       final letter = TextPainter(
         text: TextSpan(
           text: sign,
-          style: numberStyle(23, color: ink.withValues(alpha: opacity * 0.82)),
+          style: numberStyle(23, color: ink.withValues(alpha: 0.82)),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -241,7 +256,7 @@ class PursePainter extends CustomPainter {
         const Offset(-r + 9, 0),
         const Offset(r - 9, 0),
         Paint()
-          ..color = ink.withValues(alpha: opacity * 0.7)
+          ..color = ink.withValues(alpha: 0.7)
           ..strokeWidth = 3
           ..strokeCap = StrokeCap.round,
       );

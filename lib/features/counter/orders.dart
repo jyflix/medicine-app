@@ -95,6 +95,16 @@ String midway(String when) => when.startsWith(RegExp('Today|Tomorrow|Yesterday|A
     ? when.replaceRange(0, 1, when[0].toLowerCase())
     : when;
 
+/// The first name, for the middle of a sentence. Accounts can be deleted while their orders
+/// stay, and a sale over the counter may have no name at all.
+String firstNameOf(String name, {String unknown = 'The customer'}) {
+  final whole = name.trim();
+  return whole.isEmpty || whole == formerCustomer ? unknown : whole.split(RegExp(r'\s+')).first;
+}
+
+/// The first name of whoever [order] is for.
+String customerOf(Order order) => firstNameOf(order.customer.name);
+
 // ── What comes next ─────────────────────────────────────────────────────────
 
 /// What the prescription of an order means for packing it.

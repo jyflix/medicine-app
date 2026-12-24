@@ -37,7 +37,7 @@ void main() {
     expect(server.asked('GET /v1/photos/$id'), 1);
 
     // It is there the next time too, even without a connection.
-    await until(() => (phone.files as OpenFiles).all.containsKey('server/photos/$id'));
+    await until(() => phone.files.all.containsKey('server/photos/$id'));
     await server.stop();
     await phone.start();
     expect(await phone.app.photo(id), bytes);
@@ -69,7 +69,7 @@ void main() {
     final stranger = await server.phoneOf('other');
     expect(await shop.app.photo(id), photo());
     expect(await stranger.app.photo(id), isNull);
-    expect((stranger.files as OpenFiles).all.keys, isNot(contains('server/photos/$id')));
+    expect(stranger.files.all.keys, isNot(contains('server/photos/$id')));
   });
 
   test('a photo that cannot be reached is missing only for now', () async {
@@ -102,8 +102,8 @@ void main() {
   test('a damaged photo on the phone is fetched again', () async {
     final shop = await server.phoneOf('shop1');
     final id = await shop.app.putPhoto(photo());
-    await until(() => (shop.files as OpenFiles).all.containsKey('server/photos/$id'));
-    (shop.files as OpenFiles).all['server/photos/$id'] = Uint8List(5);
+    await until(() => shop.files.all.containsKey('server/photos/$id'));
+    shop.files.all['server/photos/$id'] = Uint8List(5);
     await shop.start();
     expect(await shop.app.photo(id), photo());
   });
@@ -128,7 +128,7 @@ void main() {
   test('only the last ones stay on the phone', () async {
     final shop = await server.phoneOf('shop1');
     final ids = [for (var i = 0; i < 12; i++) await shop.app.putPhoto(photo((6 << 20) - i))];
-    final files = (shop.files as OpenFiles).all;
+    final files = shop.files.all;
     await until(() => files.containsKey('server/photos/${ids.last}'));
     final kept = [
       for (final id in ids)
@@ -141,7 +141,7 @@ void main() {
   test('signing out takes every photo off the phone', () async {
     final phone = await server.phoneOf('cust');
     final id = await phone.app.putPhoto(photo());
-    final files = (phone.files as OpenFiles).all;
+    final files = phone.files.all;
     await until(() => files.containsKey('server/photos/$id'));
 
     // One is still on its way when they leave.

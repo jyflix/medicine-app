@@ -9,6 +9,9 @@ class CapsuleFace extends StatelessWidget {
 
   final Widget child;
 
+  /// Above and below the words, for when they need more than that.
+  static const double pad = 13;
+
   @override
   Widget build(BuildContext context) => Stack(
     alignment: Alignment.center,

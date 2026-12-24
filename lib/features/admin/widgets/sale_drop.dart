@@ -195,8 +195,10 @@ class _Fall extends FlowDelegate {
   static const landsAt = 1040 / _ms;
 
   /// Whether the amount is still in the capsule.
-  static final filled = CurveTween(curve: const Interval(landsAt, 1110 / _ms))
-      .chain(Tween(begin: 1.0, end: 0.0));
+  static final filled = Tween(
+    begin: 1.0,
+    end: 0.0,
+  ).chain(CurveTween(curve: const Interval(landsAt, 1110 / _ms)));
 
   final Animation<double> run;
   final (Offset, Offset)? Function() route;

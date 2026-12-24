@@ -101,6 +101,7 @@ class _Tidy extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Wrap(
     spacing: Gap.s,
+    runSpacing: Gap.s,
     children: [
       if (anyUnread)
         _button('Mark all read', Icons.done_all_rounded, () => ref.read(apiProvider).readNotices()),

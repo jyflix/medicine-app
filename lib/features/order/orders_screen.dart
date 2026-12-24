@@ -58,9 +58,17 @@ class OrdersScreen extends ConsumerStatefulWidget {
 class _OrdersScreenState extends ConsumerState<OrdersScreen> {
   _Show _show = _Show.all;
 
+  /// The orders that were on their way at some time while this page was here, newest first.
+  /// One that ends folds away in its place instead of vanishing.
+  final _places = <String>[];
+
   @override
   Widget build(BuildContext context) {
     final open = ref.watch(openOrdersProvider);
+    _places.insertAll(0, [
+      for (final o in open)
+        if (!_places.contains(o.id)) o.id,
+    ]);
     final past = ref.watch(_pastProvider);
     final now = ref.watch(clockProvider)();
     // Only choices that lead somewhere, and none when they would all show the same.
@@ -75,16 +83,23 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
       title: 'Orders',
       slivers: [
         PageSliver(
-          child: SliverList.separated(
-            itemCount: open.length,
-            separatorBuilder: (_, _) => const SizedBox(height: Gap.m),
-            itemBuilder: (_, i) =>
-                Arrive(key: ValueKey(open[i].id), index: i, child: _OpenOrder(open[i])),
+          child: SliverToBoxAdapter(
+            child: Column(
+              children: [
+                for (final (i, id) in _places.indexed)
+                  Part(key: ValueKey(id), gap: Gap.m, switch (open
+                      .where((o) => o.id == id)
+                      .firstOrNull) {
+                    null => null,
+                    final order => Arrive(index: i, child: _OpenOrder(order)),
+                  }),
+              ],
+            ),
           ),
         ),
         if (choices.length > 1)
           PageSliver(
-            top: open.isEmpty ? 0 : Gap.xl,
+            top: open.isEmpty ? 0 : Gap.m,
             child: SliverToBoxAdapter(
               child: ChoiceChips<_Show>(
                 options: [for (final c in choices) Choice(c, c.label)],

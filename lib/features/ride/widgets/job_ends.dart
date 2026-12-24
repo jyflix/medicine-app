@@ -126,7 +126,7 @@ class JobPast extends ConsumerWidget {
     return AppPage(
       title: 'Trip ${order.number}',
       subtitle: dayTimeLabel(order.endedAt, now),
-      children: [TripSummary(order, now: now)],
+      children: [TripSummary(order)],
     );
   }
 }

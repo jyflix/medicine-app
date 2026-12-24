@@ -9,6 +9,29 @@ import '../../../core/state/reads.dart';
 /// Whether text is small enough for things to stand side by side.
 bool isRoomy(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) < 25;
 
+/// The narrowest width at which [words] take no more lines than they do in [width]. Lines
+/// come out about equally long, instead of one word being left alone on the last.
+double evenWidth(BuildContext context, String words, TextStyle style, double width) {
+  final painter = TextPainter(
+    text: TextSpan(text: words, style: style),
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+  );
+  int linesIn(double width) {
+    painter.layout(maxWidth: width);
+    return painter.computeLineMetrics().length;
+  }
+
+  final lines = linesIn(width);
+  var low = lines == 1 ? width : width / 2, high = width;
+  while (high - low > 4) {
+    final middle = (low + high) / 2;
+    linesIn(middle) > lines ? low = middle : high = middle;
+  }
+  painter.dispose();
+  return high;
+}
+
 /// A day from `dayLabel` for the middle of a sentence: names of days keep their capital.
 String inSentence(String day) => switch (day) {
   'Today' || 'Tomorrow' || 'Yesterday' => day.toLowerCase(),

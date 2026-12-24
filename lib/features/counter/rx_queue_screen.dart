@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -31,7 +30,7 @@ class _RxQueueScreenState extends ConsumerState<RxQueueScreen> {
     super.dispose();
   }
 
-  void _open(Prescription rx) => context.push<void>(Paths.shopPrescription(rx.id)).ignore();
+  void _open(Prescription rx) => openPrescription(context, rx.id);
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +149,7 @@ class _WaitingRx extends ConsumerWidget {
         onTap: onTap,
         label: [
           'Check the prescription for ${rx.patientName}',
-          if (rx.sender case final from?) from,
+          ?rx.sender,
           'waiting for ${spanLabel(now.difference(rx.createdAt))}',
           if (order != null) '${order.number} waits for it',
         ].join(', '),

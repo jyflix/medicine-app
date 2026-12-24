@@ -250,6 +250,26 @@ final dayProvider = Provider.family<RiderDay, DateTime>(
       (day: day, earned: Money.zero, tips: Money.zero, trips: const []),
 );
 
+/// The Monday of the week [day] is in.
+DateTime mondayOf(DateTime day) => DateTime(day.year, day.month, day.day - (day.weekday - 1));
+
+/// Monday to Sunday, days off included, by the Monday it starts with.
+final weekProvider = Provider.family<List<RiderDay>, DateTime>(
+  (ref, monday) => [
+    for (var i = 0; i < 7; i++)
+      ref.watch(dayProvider(DateTime(monday.year, monday.month, monday.day + i))),
+  ],
+);
+
+/// How many weeks before the one of [now] there is something to look at.
+int weeksBack(Iterable<DateTime> days, DateTime now) {
+  if (days.isEmpty) return 0;
+  final first = days.reduce((a, b) => a.isBefore(b) ? a : b);
+  // Half a day more, as a night in between may be an hour short.
+  final gone = mondayOf(now).difference(mondayOf(first)) + const Duration(hours: 12);
+  return math.max(0, gone.inDays ~/ 7);
+}
+
 /// Money that changed hands with the pharmacy: pay that was paid out and cash that was
 /// handed in, the latest first.
 final settlementsProvider = Provider<List<LedgerEntry>>((ref) {

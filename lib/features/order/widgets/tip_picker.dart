@@ -115,7 +115,11 @@ class _TipPickerState extends State<TipPicker> with SingleTickerProviderStateMix
         decoration: ShapeDecoration(shape: const StadiumBorder(), color: color),
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(amount.isZero ? 'None' : '$amount', style: numberStyle(14, color: ink)),
+          child: AnimatedDefaultTextStyle(
+            duration: Motion.quick,
+            style: numberStyle(14, color: ink),
+            child: Text(amount.isZero ? 'None' : '$amount'),
+          ),
         ),
       ),
     );

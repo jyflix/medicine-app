@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +16,8 @@ import 'widgets/pulse.dart';
 import 'widgets/pulse_map.dart';
 import 'widgets/sale_drop.dart';
 import 'widgets/sales_panels.dart';
+import 'widgets/section.dart';
+import 'widgets/tiles.dart';
 import 'widgets/words.dart';
 
 /// The pulse of the pharmacy. Everything on it is live: when an order comes in anywhere, its
@@ -85,16 +85,13 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMin
             HoursPanel(today: today),
             NeedsPanel(now: now),
             // Right above everything it changes, so that people see it change.
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionTitle('How it is going'),
-                CapsuleTabs(
-                  options: [for (final p in Period.values) Choice(p, p.label)],
-                  value: _period,
-                  onChanged: (period) => setState(() => _period = period),
-                ),
-              ],
+            Section(
+              'How it is going',
+              child: CapsuleTabs(
+                options: [for (final p in Period.values) Choice(p, p.label)],
+                value: _period,
+                onChanged: (period) => setState(() => _period = period),
+              ),
             ),
             SalesPanel(figures: figures),
             _Tiles(figures: figures, onOrders: _orders, onCustomers: _customers),
@@ -188,27 +185,6 @@ class _Tiles extends StatelessWidget {
         onTap: () => onOrders(OrderView.cancelled),
       ),
     ];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final wide = MediaQuery.textScalerOf(context).scale(1);
-        final columns = (box.maxWidth / (150 * math.max(1, wide * 0.75))).floor().clamp(1, 3);
-        return Column(
-          spacing: Gap.m,
-          children: [
-            for (var i = 0; i < tiles.length; i += columns)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: Gap.m,
-                  children: [
-                    for (var k = i; k < i + columns; k++)
-                      Expanded(child: k < tiles.length ? tiles[k] : const SizedBox()),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    );
+    return TileGrid(tiles: tiles);
   }
 }

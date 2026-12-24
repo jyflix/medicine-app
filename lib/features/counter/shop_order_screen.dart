@@ -11,6 +11,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import 'orders.dart';
+import 'prescriptions.dart';
 import 'widgets/cautions.dart';
 import 'widgets/order_facts.dart';
 import 'widgets/order_sheets.dart';
@@ -22,16 +23,26 @@ import 'widgets/step_button.dart';
 /// One order at the counter, from the first yes until it is over. The bag at the top fills
 /// up while the items are ticked off, and the button at the bottom always does what comes
 /// next.
-class ShopOrderScreen extends ConsumerStatefulWidget {
+class ShopOrderScreen extends StatelessWidget {
   const ShopOrderScreen({super.key, required this.id});
 
   final String id;
 
   @override
-  ConsumerState<ShopOrderScreen> createState() => _ShopOrderScreenState();
+  // Going straight from one order to another must not bring the ticks along.
+  Widget build(BuildContext context) => _OrderPage(key: ValueKey(id), id: id);
 }
 
-class _ShopOrderScreenState extends ConsumerState<ShopOrderScreen> {
+class _OrderPage extends ConsumerStatefulWidget {
+  const _OrderPage({super.key, required this.id});
+
+  final String id;
+
+  @override
+  ConsumerState<_OrderPage> createState() => _OrderPageState();
+}
+
+class _OrderPageState extends ConsumerState<_OrderPage> {
   final _scroll = ScrollController();
 
   /// Marks the picture of each item, where its pack sets off.
@@ -215,7 +226,7 @@ class _ShopOrderScreenState extends ConsumerState<ShopOrderScreen> {
       }),
       _Block(
         inShop && gate != RxGate.open
-            ? RxStop(order: order, gate: gate, rx: rx, key: ValueKey(gate))
+            ? RxStop(order: order, gate: gate, rx: rx, key: ValueKey((gate, rx?.id)))
             : null,
       ),
       _Block(
@@ -316,9 +327,7 @@ class _ShopOrderScreenState extends ConsumerState<ShopOrderScreen> {
         step: NextStep.check,
         label: 'Check prescription',
         icon: Icons.description_outlined,
-        onPressed: () {
-          context.push<void>(Paths.shopPrescription(order.prescriptionId!)).ignore();
-        },
+        onPressed: () => openPrescription(context, order.prescriptionId!, fromOrder: true),
       ),
       NextStep.accept => StepButton(
         step: NextStep.accept,

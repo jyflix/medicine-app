@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/shop/glance.dart';
 import 'package:pillion/features/shop/home_screen.dart';
+import 'package:pillion/features/shop/kept.dart';
 import 'package:pillion/features/shop/match.dart';
 import 'package:pillion/features/shop/shelf.dart';
 import 'package:pillion/features/shop/widgets/basket_bar.dart';
@@ -130,7 +132,7 @@ void main() {
       await app.tap(_stepper('Metformin 500').first);
       expect(app.basket, {'metformin-500': 1});
       expect(find.byType(ProductRow), findsNWidgets(2));
-      await app.tap(find.textContaining(RegExp(r'Show \d+ more')));
+      await app.tap(find.text('Show all'));
       expect(find.byType(ProductRow).evaluate().length, greaterThan(4));
       await app.tap(find.text('Show less'));
       expect(find.byType(ProductRow), findsNWidgets(2));
@@ -138,10 +140,10 @@ void main() {
 
     testWidgets('a closed shop says so and what still works', (tester) async {
       final app = await open(tester, Paths.customerHome);
-      expect(find.textContaining('closed for the moment'), findsNothing);
+      expect(find.text('Closed for the moment'), findsNothing);
       app.as(app.person(Role.shopkeeper).id, 'setShopOpen', {'open': false});
       await app.settle();
-      expect(find.text('The pharmacy is closed for the moment'), findsOneWidget);
+      expect(find.text('Closed for the moment'), findsOneWidget);
       expect(find.text('You can still order and choose a time.'), findsOneWidget);
     });
 
@@ -376,6 +378,7 @@ void main() {
       await app.tap(find.text('Ask the pharmacist'));
       await app.tap(find.text('Send'));
       expect(app.path, Paths.search);
+      expect(find.textContaining('You already have 10 open requests'), findsOneWidget);
       expect(app.all.all(Col.threads).where((t) => t.subject == 'zzzzzz'), isEmpty);
     });
 
@@ -431,7 +434,25 @@ void main() {
       final less =
           app.all.get(Col.products, _parol).price - app.all.get(Col.products, _cheapParol).price;
       expect(find.text('Swapped. You pay $less less'), findsOneWidget);
+      // The one on this page is no longer in the basket, so nothing is in there twice.
+      expect(find.text('Paracetamol twice'), findsNothing);
       await app.tap(find.text('Undo'));
+      expect(app.basket, {_parol: 1});
+    });
+
+    testWidgets('that is sold out offers every other maker, also for more', (tester) async {
+      final app = await open(
+        tester,
+        Paths.product(_cheapParol),
+        prepare: (db) =>
+            db.put(Col.products, db.get(Col.products, _cheapParol).copyWith(batches: const [])),
+      );
+      expect(find.text('Same medicine, in stock'), findsOneWidget);
+      final more =
+          app.all.get(Col.products, _parol).price - app.all.get(Col.products, _cheapParol).price;
+      await app.see(find.textContaining('$more more'));
+      await app.see(_stepperOf(_parol));
+      await app.tap(_stepperOf(_parol));
       expect(app.basket, {_parol: 1});
     });
 
@@ -462,6 +483,16 @@ void main() {
       await app.settle();
       await app.see(find.text('Paracetamol twice'));
       expect(find.text('Paracetamol twice'), findsOneWidget);
+    });
+
+    testWidgets('warns about two makers of it only once both are in the basket', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      app.cart.setQty(app.all.get(Col.products, _cheapParol), 1);
+      await app.settle();
+      expect(app.container.read(safetyOfProvider(_parol)), isEmpty);
+      app.cart.setQty(app.all.get(Col.products, _parol), 1);
+      await app.settle();
+      expect(app.container.read(safetyOfProvider(_parol)), hasLength(1));
     });
 
     testWidgets('unfolds its leaflet', (tester) async {
@@ -549,13 +580,32 @@ void main() {
       expect(app.container.read(glanceProvider).goods, lessThan(before));
       expect(find.textContaining('You save'), findsOneWidget);
       // One code at a time.
-      await app.tap(find.text('FREERIDE'));
+      await app.tap(find.text('SAVE50'));
       await app.settle();
-      expect(code(app), 'FREERIDE');
+      expect(code(app), 'SAVE50');
       expect(find.bySemanticsLabel(RegExp('Use CARE15')), findsOneWidget);
       await app.tap(find.text('Take out'));
       expect(code(app), isNull);
-      expect(find.bySemanticsLabel(RegExp('Use FREERIDE')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Use SAVE50')), findsOneWidget);
+    });
+
+    testWidgets('a ticket that would change nothing cannot be used', (tester) async {
+      final app = await open(tester, Paths.offers);
+      final lotion = app.all.get(Col.products, 'moisturiser-lotion-200');
+      final ticket = find.ancestor(of: find.text('FREERIDE'), matching: find.byType(CouponTicket));
+      app.cart.setQty(lotion, 2);
+      await app.settle();
+      expect(find.text('Delivery is already free'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Use FREERIDE')), findsNothing);
+      await tester.tap(ticket);
+      await app.settle();
+      expect(code(app), isNull);
+      // With less in the basket the delivery has its price again.
+      app.cart.setQty(lotion, 1);
+      await app.settle();
+      expect(find.text('Delivery is already free'), findsNothing);
+      await app.tap(find.text('FREERIDE'));
+      expect(code(app), 'FREERIDE');
     });
 
     testWidgets('each ticket says what it still needs', (tester) async {
@@ -665,7 +715,7 @@ void main() {
       expect(closedWords(shop, DateTime(2026, 6, 18, 23)), 'Closed now. We open tomorrow at 8 am');
       expect(
         closedWords(shop.copyWith(open: false), DateTime(2026, 6, 18, 12)),
-        'The pharmacy is closed for the moment',
+        'Closed for the moment',
       );
     });
 

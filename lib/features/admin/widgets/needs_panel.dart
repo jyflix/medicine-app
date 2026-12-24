@@ -6,6 +6,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../account/widgets/living_list.dart';
 import 'needs.dart';
+import 'remembered.dart';
 
 /// What waits for a person, the most pressing first. Each row opens the place where it can
 /// be dealt with, and folds away once it is.

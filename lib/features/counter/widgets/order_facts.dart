@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -8,6 +7,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../orders.dart';
+import '../prescriptions.dart';
 import 'cautions.dart';
 import 'order_sheets.dart';
 import 'rx_look.dart';
@@ -137,11 +137,7 @@ class RxStop extends StatelessWidget {
     ]);
     return switch (gate) {
       RxGate.open => const SizedBox.shrink(),
-      RxGate.pending => NoticePanel(
-        icon: Icons.front_hand_rounded,
-        title: 'Check the prescription first',
-        text: '$names cannot leave the shop without it.',
-      ),
+      RxGate.pending => _RxToCheck(rx!, order: order, names: names),
       RxGate.rejected => NoticePanel(
         icon: Icons.front_hand_rounded,
         tone: Tone.bad,
@@ -166,6 +162,52 @@ class RxStop extends StatelessWidget {
   }
 }
 
+/// The paper that has to be checked before anything is packed. One that was sent after the
+/// first was turned down says so.
+class _RxToCheck extends StatelessWidget {
+  const _RxToCheck(this.rx, {required this.order, required this.names});
+
+  final Prescription rx;
+  final Order order;
+  final String names;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final again = rx.createdAt.isAfter(order.createdAt);
+    final title = again
+        ? 'New prescription from ${customerOf(order)}'
+        : 'Check the prescription first';
+    final text = again
+        ? 'Check this one and the order can go on.'
+        : '$names cannot leave the shop without it.';
+    return Panel(
+      color: pal.warnSoft,
+      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+      onTap: () => openPrescription(context, rx.id, fromOrder: true),
+      label: '$title, $text',
+      child: Row(
+        children: [
+          RxThumb(rx, width: 62),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: context.text.titleLarge),
+                const SizedBox(height: 2),
+                Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded, color: pal.warn),
+        ],
+      ),
+    );
+  }
+}
+
 /// The prescription an order was placed with.
 class RxLine extends ConsumerWidget {
   const RxLine(this.rx, {super.key});
@@ -181,7 +223,7 @@ class RxLine extends ConsumerWidget {
           leading: RxThumb(rx),
           title: rx.patientName,
           subtitle: '${rx.doctor}\n${rx.stateLabel(now)}. ${rx.story(now)}',
-          onTap: () => context.push<void>(Paths.shopPrescription(rx.id)).ignore(),
+          onTap: () => openPrescription(context, rx.id, fromOrder: true),
         ),
       ],
     );
@@ -196,32 +238,31 @@ class PaymentBlock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final due = order.payStatus == PayStatus.due && !order.status.isFailed;
+    final Order(:bill, :payMethod, :payStatus, :refunded, :status) = order;
+    final due = payStatus == PayStatus.due && !status.isFailed;
     return Column(
+      spacing: Gap.m,
       children: [
-        BillPanel(
-          bill: order.bill,
-          method: order.payMethod,
-          status: order.payStatus,
-          refunded: order.refunded,
-          live: true,
-        ),
-        Unfold(
-          child: !due
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: Gap.m),
-                  child: PanelGroup(
-                    children: [
-                      PanelRow(
-                        icon: Icons.payments_rounded,
-                        title: 'Mark as paid',
-                        subtitle: '${order.bill.payable} is still to pay',
-                        onTap: () => askHowPaid(context, ref, order),
-                      ),
-                    ],
-                  ),
-                ),
+        BillPanel(bill: bill, refunded: refunded, live: true),
+        PanelGroup(
+          children: [
+            Swap(
+              child: PanelRow(
+                key: ValueKey((payStatus, due)),
+                icon: payMethod.icon,
+                title: switch (payStatus) {
+                  _ when due => 'Mark as paid',
+                  PayStatus.due => 'Nothing was paid',
+                  PayStatus.paid => 'Paid by ${payMethod.phrase}',
+                  PayStatus.refunded => 'Money went back',
+                },
+                subtitle: due
+                    ? '${bill.payable} by ${payMethod.phrase} at the door is still to come'
+                    : null,
+                onTap: due ? () => askHowPaid(context, ref, order) : null,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -294,8 +335,7 @@ class MoreActions extends ConsumerWidget {
   }
 }
 
-/// A sale over the counter, the way it was printed: what was bought, the total and how it
-/// was paid.
+/// An order the way it was printed: what was bought, the total and how it was paid.
 class SaleReceipt extends StatelessWidget {
   const SaleReceipt(this.order, {super.key});
 
@@ -311,12 +351,62 @@ class SaleReceipt extends StatelessWidget {
           for (final line in order.lines)
             ReceiptLine('${line.qty} x ${line.name}', '${line.total}'),
           const ReceiptRule(),
-          if (bill.couponOff.isPositive) ReceiptLine('Discount', '${-bill.couponOff}'),
+          for (final (what, amount) in [
+            ('Discount', -(bill.couponOff + bill.pointsOff)),
+            ('Delivery', bill.deliveryFee + bill.expressFee),
+            ('Packing', bill.handlingFee),
+            ('Rider tip', bill.tip),
+          ])
+            if (!amount.isZero) ReceiptLine(what, '$amount'),
           ReceiptLine('Total', '${bill.total}', strong: true),
           ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
           ReceiptLine(undone ? 'Was paid by' : 'Paid by', order.payMethod.label),
         ],
       ),
+    );
+  }
+}
+
+/// An order that is so old that phones no longer carry it, told from the copy the register
+/// has: enough to answer a question about it, and to print its invoice again.
+class PastSale extends ConsumerWidget {
+  const PastSale(this.order, {super.key, required this.at});
+
+  final Order order;
+
+  /// When it was handed over.
+  final DateTime at;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shop = ref.watch(shopProvider), who = order.customer;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.l,
+      children: [
+        Text(
+          'Handed over ${fullDateLabel(at)}, ${clockLabel(at)}',
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
+        SaleReceipt(order),
+        RegisterFacts(order),
+        PanelGroup(
+          children: [
+            if (who.name.isNotEmpty || who.phone.isNotEmpty)
+              ContactRow(contact: who, what: 'Customer'),
+            PanelRow(
+              icon: Icons.print_outlined,
+              title: 'Print invoice',
+              onTap: () => attempt(context, () => InvoiceActions.print(context, order, shop)),
+            ),
+            PanelRow(
+              icon: Icons.ios_share_rounded,
+              title: 'Share invoice',
+              onTap: () => attempt(context, () => InvoiceActions.share(context, order, shop)),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

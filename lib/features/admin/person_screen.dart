@@ -1,13 +1,542 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
 
-import '../../core/widgets/page.dart';
+import '../../core/format.dart';
+import '../../core/kit.dart';
+import '../../core/state/reads.dart';
+import '../common/ledger.dart';
+import '../common/order_parts.dart';
+import 'widgets/activity.dart';
+import 'widgets/approval.dart';
+import 'widgets/credit_sheet.dart';
+import 'widgets/new_password.dart';
+import 'widgets/people_facts.dart';
+import 'widgets/pulse.dart';
+import 'widgets/role_words.dart';
+import 'widgets/section.dart';
+import 'widgets/tiles.dart';
+import 'widgets/words.dart';
 
-class PersonScreen extends ConsumerWidget {
+/// One person: who they are, what they do here, and what an admin can do for or about them.
+class PersonScreen extends ConsumerStatefulWidget {
   const PersonScreen({super.key, required this.id});
 
   final String id;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => const AppPage(title: 'Person');
+  ConsumerState<PersonScreen> createState() => _PersonScreenState();
+}
+
+class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
+  @override
+  Widget build(BuildContext context) {
+    final now = this.now, person = ref.row(Col.users, widget.id);
+    if (person == null) {
+      return AppPage(
+        children: [
+          EmptyState(
+            art: const Spot(SpotKind.team),
+            title: 'This account is gone',
+            body: 'It was deleted, or it never existed.',
+            action: 'See all people',
+            onAction: () => context.go(Paths.adminPeople),
+          ),
+        ],
+      );
+    }
+    final isMe = person.id == ref.watch(sessionProvider)?.userId;
+    final facts = ref.watch(personFactsProvider((person.id, now)))!;
+    final activity = activityOf(person, ref.rows(Col.audit));
+    return AppPage(
+      title: person.role.label,
+      actions: [
+        // Below, calling makes way for what has to be decided first.
+        if (!isMe && person.status != UserStatus.active)
+          RoundButton(
+            icon: Icons.call_outlined,
+            label: 'Call ${person.firstName}',
+            onTap: () => Launch.call(context, person.phone),
+          ),
+      ],
+      bottom: isMe ? null : _next(person),
+      children: [
+        _Header(person, isMe: isMe),
+        if (person.status != UserStatus.pending) ...[
+          if (person.role == Role.customer) _Customer(person, facts: facts, now: now),
+          if (person.role == Role.rider) _Rider(person, facts: facts, now: now),
+        ],
+        if (person.status == UserStatus.pending)
+          Panel(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Gap.m,
+              children: [
+                Icon(Icons.shield_outlined, color: context.pal.primaryText),
+                Expanded(child: Text('${accessOf(person.role)} Approve only people you know.')),
+              ],
+            ),
+          ),
+        if (!isMe) _Access(person),
+        if (activity.isNotEmpty)
+          Section(
+            'Recent activity',
+            child: ActivityPanel(entries: activity, now: now, of: person),
+          ),
+      ],
+    );
+  }
+
+  /// What to do next, always in the same place.
+  Widget _next(AppUser person) => switch (person.status) {
+    UserStatus.pending => Row(
+      spacing: Gap.m,
+      children: [
+        Expanded(
+          child: CapsuleButton(
+            label: 'Turn down',
+            tone: ButtonTone.soft,
+            onPressed: () => _turnDown(person),
+          ),
+        ),
+        Expanded(
+          child: CapsuleButton(
+            label: 'Approve',
+            onPressed: () async {
+              await approve(ref, person);
+              if (!mounted) return;
+              Toast.show(context, '${person.firstName} can start now', tone: Tone.good);
+            },
+          ),
+        ),
+      ],
+    ),
+    UserStatus.blocked => CapsuleButton(
+      label: 'Unblock ${person.firstName}',
+      icon: Icons.lock_open_rounded,
+      onPressed: () async {
+        await ref.read(apiProvider).setUserStatus(person.id, UserStatus.active);
+        if (!mounted) return;
+        Toast.show(context, '${person.firstName} can use the app again', tone: Tone.good);
+      },
+    ),
+    UserStatus.active => CapsuleButton(
+      label: 'Call ${person.firstName}',
+      icon: Icons.call_rounded,
+      onPressed: () async => Launch.call(context, person.phone),
+    ),
+  };
+
+  /// There is no way to delete somebody's account, so a no means that it stays blocked.
+  Future<void> _turnDown(AppUser person) async {
+    final sure = await askFirst(
+      context,
+      title: 'Turn ${person.firstName} down?',
+      body:
+          '${person.name} is told that the account is blocked. You can change your mind on this '
+          'page at any time.',
+      confirm: 'Turn down',
+      cancel: 'Keep waiting',
+      danger: true,
+    );
+    if (!sure || !mounted) return;
+    await attempt(
+      context,
+      () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.blocked),
+      done: '${person.firstName} was turned down',
+    );
+  }
+}
+
+/// Face, name and standing.
+class _Header extends StatelessWidget {
+  const _Header(this.person, {required this.isMe});
+
+  final AppUser person;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = context.text.bodyMedium!.copyWith(color: context.pal.muted);
+    final rider = person.rider;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Springy(
+          from: 0.7,
+          target: 1,
+          spring: Motion.bouncy,
+          builder: (context, t, child) => Transform.scale(scale: t, child: child),
+          child: Avatar(
+            name: person.name,
+            tint: person.tint,
+            size: 84,
+            online: person.isActive ? rider?.online : null,
+          ),
+        ),
+        const SizedBox(width: Gap.l),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(person.name, style: context.text.headlineSmall),
+              const SizedBox(height: 2),
+              Text(phoneLabel(person.phone), style: quiet),
+              if (person.email case final email? when email.isNotEmpty) Text(email, style: quiet),
+              Text(sinceOf(person), style: quiet),
+              const SizedBox(height: Gap.s),
+              Wrap(
+                spacing: Gap.s,
+                runSpacing: Gap.xs,
+                children: [
+                  switch (person.status) {
+                    UserStatus.active => const Tag(
+                      'Active',
+                      tone: Tone.good,
+                      icon: Icons.check_rounded,
+                    ),
+                    UserStatus.pending => const Tag(
+                      'Waiting for approval',
+                      tone: Tone.warn,
+                      icon: Icons.hourglass_top_rounded,
+                    ),
+                    UserStatus.blocked => const Tag(
+                      'Blocked',
+                      tone: Tone.bad,
+                      icon: Icons.block_rounded,
+                    ),
+                  },
+                  if (isMe) const Tag('You'),
+                  if (rider != null && person.isActive)
+                    Tag(rider.online ? 'On duty' : 'Off duty', tone: Tone.plain),
+                  if (rider != null) Tag(vehicleOf(rider), tone: Tone.plain),
+                ],
+              ),
+              if (rider != null && rider.licenceNo.isNotEmpty) ...[
+                const SizedBox(height: Gap.xs),
+                Text('Licence ${rider.licenceNo}', style: quiet),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Counts reach back as far as the phone does.
+String? _reach(AppUser person, DateTime now) =>
+    person.createdAt.isBefore(DateTime(now.year, now.month, now.day - Engine.daysOnPhones))
+    ? 'Last ${Engine.daysOnPhones} days'
+    : null;
+
+/// What a customer buys and what is in their wallet.
+class _Customer extends ConsumerStatefulWidget {
+  const _Customer(this.person, {required this.facts, required this.now});
+
+  final AppUser person;
+  final PersonFacts facts;
+  final DateTime now;
+
+  @override
+  ConsumerState<_Customer> createState() => _CustomerState();
+}
+
+class _CustomerState extends ConsumerState<_Customer> {
+  static const _few = 3, _step = 10;
+  int _orders = _few, _entries = _step;
+  LedgerKind _kind = LedgerKind.wallet;
+
+  @override
+  Widget build(BuildContext context) {
+    final person = widget.person, facts = widget.facts, now = widget.now;
+    final wallet = ref.watch(balanceOfProvider((person.id, LedgerKind.wallet)));
+    final points = ref.watch(balanceOfProvider((person.id, LedgerKind.points)));
+    final entries =
+        ref.rows(Col.ledger).where((e) => e.userId == person.id && e.kind == _kind).toList()
+          ..sort((a, b) => b.at.compareTo(a.at));
+    final reach = _reach(person, now);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.l,
+      children: [
+        TileGrid(
+          tiles: [
+            StatTile(
+              label: 'Orders',
+              icon: Icons.receipt_long_rounded,
+              figure: RollingNumber(value: facts.done, style: StatTile.figureStyle),
+              note: reach,
+            ),
+            StatTile(
+              label: 'Spent',
+              icon: Icons.payments_rounded,
+              figure: RollingMoney(value: whole(facts.spent), style: StatTile.figureStyle),
+              note: reach,
+            ),
+            StatTile(
+              label: 'Wallet',
+              icon: Icons.account_balance_wallet_rounded,
+              figure: RollingMoney(value: Money(wallet), style: StatTile.figureStyle),
+            ),
+            StatTile(
+              label: 'Points',
+              icon: Icons.stars_rounded,
+              figure: RollingNumber(value: points, style: StatTile.figureStyle),
+            ),
+          ],
+        ),
+        CapsuleButton(
+          label: 'Credit the wallet',
+          icon: Icons.add_rounded,
+          tone: ButtonTone.soft,
+          onPressed: () => showCredit(context, person),
+        ),
+        Section(
+          'Orders',
+          child: facts.orders.isEmpty
+              ? _Quiet(
+                  reach == null
+                      ? '${person.firstName} has not ordered yet.'
+                      : 'No orders in the last ${Engine.daysOnPhones} days.',
+                )
+              : Column(
+                  children: [
+                    for (final o in facts.orders.take(_orders))
+                      Padding(
+                        key: ValueKey(o.id),
+                        padding: const EdgeInsets.only(bottom: Gap.m),
+                        child: OrderTile(
+                          order: o,
+                          now: now,
+                          onTap: () => context.push<void>(Paths.adminOrder(o.id)).ignore(),
+                        ),
+                      ),
+                    if (facts.orders.length > _orders)
+                      CapsuleButton(
+                        label: _orders == _few ? 'Show more orders' : 'Show even more',
+                        tone: ButtonTone.soft,
+                        onPressed: () => setState(() => _orders += _step),
+                      ),
+                  ],
+                ),
+        ),
+        Section(
+          'Wallet and points',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CapsuleTabs<LedgerKind>(
+                options: const [
+                  Choice(LedgerKind.wallet, 'Wallet'),
+                  Choice(LedgerKind.points, 'Points'),
+                ],
+                value: _kind,
+                onChanged: (kind) => setState(() {
+                  _kind = kind;
+                  _entries = _step;
+                }),
+              ),
+              const SizedBox(height: Gap.s),
+              if (entries.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.s),
+                  child: _Quiet(
+                    _kind == LedgerKind.wallet
+                        ? 'Nothing has gone in or out of the wallet.'
+                        : 'No points earned or used.',
+                  ),
+                )
+              else
+                LedgerPanel(
+                  entries: entries.take(_entries).toList(),
+                  now: now,
+                  orderPath: Paths.adminOrder,
+                ),
+              if (entries.length > _entries) ...[
+                const SizedBox(height: Gap.m),
+                CapsuleButton(
+                  label: 'Show more',
+                  tone: ButtonTone.soft,
+                  onPressed: () => setState(() => _entries += _step),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One calm line where a list would be.
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    child: Text(words, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+  );
+}
+
+/// How a rider does, what they hold for the pharmacy and what they carry now.
+class _Rider extends ConsumerWidget {
+  const _Rider(this.person, {required this.facts, required this.now});
+
+  final AppUser person;
+  final PersonFacts facts;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cash = Money(ref.watch(balanceOfProvider((person.id, LedgerKind.cash))));
+    final owed = Money(ref.watch(balanceOfProvider((person.id, LedgerKind.earning))));
+    final reach = _reach(person, now), onTime = facts.onTime;
+    final info = person.rider, ratings = info?.ratingCount ?? 0;
+    final jobs = [...facts.orders.where((o) => o.status.isOpen)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.l,
+      children: [
+        if (jobs.isNotEmpty)
+          Section(
+            'With ${person.firstName} now',
+            child: Column(
+              spacing: Gap.m,
+              children: [
+                for (final o in jobs)
+                  OrderTile(
+                    key: ValueKey(o.id),
+                    order: o,
+                    now: now,
+                    showCustomer: true,
+                    onTap: () => context.push<void>(Paths.adminOrder(o.id)).ignore(),
+                  ),
+              ],
+            ),
+          ),
+        TileGrid(
+          least: 100,
+          tiles: [
+            StatTile(
+              label: 'Trips',
+              icon: Icons.two_wheeler_rounded,
+              figure: RollingNumber(value: facts.done, style: StatTile.figureStyle),
+              note: reach,
+            ),
+            StatTile(
+              label: 'On time',
+              icon: Icons.timer_rounded,
+              value: onTime == null ? '-' : null,
+              figure: onTime == null
+                  ? null
+                  : RollingNumber(
+                      value: (onTime * 100).round(),
+                      suffix: '%',
+                      style: StatTile.figureStyle,
+                    ),
+              note: onTime == null ? 'No trips yet' : '${facts.kept} of ${facts.promises}',
+            ),
+            StatTile(
+              label: 'Rating',
+              icon: Icons.star_rounded,
+              value: ratings == 0 ? '-' : info!.rating.toStringAsFixed(1),
+              note: ratings == 0 ? 'None yet' : count(ratings, 'rating'),
+            ),
+          ],
+        ),
+        PanelGroup(
+          children: [
+            PanelRow(
+              icon: Icons.payments_outlined,
+              title: 'Cash to hand in',
+              trailing: _amount(context, cash),
+            ),
+            PanelRow(
+              icon: Icons.savings_outlined,
+              title: 'Earned, not paid out',
+              trailing: _amount(context, owed),
+            ),
+            PanelRow(
+              icon: Icons.swap_horiz_rounded,
+              title: 'Settle with ${person.firstName}',
+              subtitle: 'On the riders page of the counter',
+              onTap: () => context.push<void>(Paths.shopRiders).ignore(),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static Widget _amount(BuildContext context, Money value) => RollingMoney(
+    value: value,
+    style: numberStyle(18, weight: FontWeight.w700, color: context.pal.ink),
+  );
+}
+
+/// Password and access.
+class _Access extends ConsumerWidget {
+  const _Access(this.person);
+
+  final AppUser person;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PanelGroup(
+    children: [
+      PanelRow(
+        icon: Icons.key_rounded,
+        title: 'Reset password',
+        subtitle: 'For when ${person.firstName} cannot sign in',
+        onTap: () => showPasswordReset(context, person),
+      ),
+      if (person.isActive)
+        PanelRow(
+          icon: Icons.block_rounded,
+          tone: Tone.bad,
+          title: 'Block ${person.firstName}',
+          onTap: () => _block(context, ref),
+        ),
+    ],
+  );
+
+  Future<void> _block(BuildContext context, WidgetRef ref) async {
+    final jobs = ref.read(openOrdersProvider).where((o) => o.rider?.id == person.id);
+    final sure = await askFirst(
+      context,
+      title: 'Block ${person.name}?',
+      body: consequencesOfBlocking(person, jobs),
+      confirm: 'Block ${person.firstName}',
+      cancel: 'Keep access',
+      danger: true,
+    );
+    if (!sure || !context.mounted) return;
+    await attempt(
+      context,
+      () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.blocked),
+      done: '${person.firstName} is blocked',
+    );
+  }
+}
+
+/// What happens when [person] is blocked right now, with [jobs] being what a rider has.
+String consequencesOfBlocking(AppUser person, Iterable<Order> jobs) {
+  final who = person.firstName;
+  final waiting = jobs.where((o) => o.status.index < OrderStatus.pickedUp.index).length;
+  final riding = jobs.length - waiting;
+  return [
+    '$who can no longer use the app until you unblock them.',
+    if (person.role == Role.customer)
+      'Orders that are open are still delivered, and the wallet keeps its money.',
+    if (waiting > 0)
+      '${count(waiting, 'order')} not collected yet ${waiting == 1 ? 'is' : 'are'} offered to '
+          'the other riders.',
+    if (riding > 0)
+      '${count(riding, 'delivery', 'deliveries')} on the way ${riding == 1 ? 'is' : 'are'} '
+          'closed: ${riding == 1 ? 'the customer gets' : 'the customers get'} the money back, the '
+          'packs count as back on the shelf, and $who is still paid for the trip.',
+  ].join('\n\n');
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -59,7 +61,6 @@ class PayStep extends StatelessWidget {
                 PayMethod.upi when shop != null => _Upi(
                   upiUri(upiId: shop.upiId, name: shop.name, amount: due, note: order.number),
                   due: due,
-                  shop: shop.name,
                 ),
                 PayMethod.card => _Card(due),
                 _ => _Cash(due),
@@ -119,9 +120,7 @@ class _CashState extends State<_Cash> {
           const SizedBox(height: Gap.l),
           Text('What do they give you?', style: context.text.titleMedium),
           const SizedBox(height: Gap.m),
-          Wrap(
-            spacing: Gap.s,
-            runSpacing: Gap.s,
+          _Fan(
             children: [
               for (final sum in likelyCash(widget.due))
                 _Note(
@@ -168,6 +167,29 @@ class _CashState extends State<_Cash> {
       ),
     );
   }
+}
+
+/// Notes side by side, all as wide as each other. Large letters give them two rows.
+class _Fan extends StatelessWidget {
+  const _Fan({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final least = MediaQuery.textScalerOf(context).scale(62) + 8;
+      final fit = ((box.maxWidth + Gap.s) / (least + Gap.s)).floor().clamp(1, children.length);
+      // Two rows of two rather than three and a lonely one.
+      final row = fit < children.length ? math.min(fit, (children.length / 2).ceil()) : fit;
+      final width = (box.maxWidth - (row - 1) * Gap.s) / row;
+      return Wrap(
+        spacing: Gap.s,
+        runSpacing: Gap.s,
+        children: [for (final child in children) SizedBox(width: width, child: child)],
+      );
+    },
+  );
 }
 
 /// What to give back, or what is missing.
@@ -241,8 +263,8 @@ class _Note extends StatelessWidget {
           ),
         ),
         child: Container(
-          constraints: const BoxConstraints(minWidth: 88, minHeight: 58),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           // The frame that runs around a banknote.
           foregroundDecoration: BoxDecoration(
             borderRadius: Corner.small,
@@ -253,9 +275,11 @@ class _Note extends StatelessWidget {
             ),
           ),
           child: Center(
-            widthFactor: 1,
             heightFactor: 1,
-            child: Text(words, style: numberStyle(20, color: ink)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(words, style: numberStyle(20, color: ink)),
+            ),
           ),
         ),
       ),
@@ -264,11 +288,10 @@ class _Note extends StatelessWidget {
 }
 
 class _Upi extends StatelessWidget {
-  const _Upi(this.uri, {required this.due, required this.shop});
+  const _Upi(this.uri, {required this.due});
 
   final Uri uri;
   final Money due;
-  final String shop;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -276,16 +299,15 @@ class _Upi extends StatelessWidget {
       width: double.infinity,
       child: Column(
         children: [
-          UpiQr(uri, size: box.maxWidth.clamp(200, 280)),
-          const SizedBox(height: Gap.l),
+          UpiQr(uri, size: box.maxWidth.clamp(200, 248)),
+          const SizedBox(height: Gap.m),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text('$due', style: numberStyle(44, color: context.pal.ink)),
           ),
           const SizedBox(height: 2),
           Text(
-            'They scan it with any UPI app and pay $shop. '
-            'Look for the success message on their phone.',
+            'Any UPI app can scan it. Wait for the success message on their phone.',
             textAlign: TextAlign.center,
             style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
           ),

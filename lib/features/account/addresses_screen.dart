@@ -71,44 +71,40 @@ class _AddressCard extends ConsumerWidget {
         color: Colors.transparent,
         onTap: more,
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Mark(icon: address.icon, chosen: address.isDefault),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 1, right: ButtonCard.corner - Gap.s),
+          Row(
+            children: [
+              _Mark(icon: address.icon, chosen: address.isDefault),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: ButtonCard.corner),
                   child: Text(address.title, style: context.text.titleLarge),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  address.oneLine,
-                  style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+              ),
+            ],
+          ),
+          const SizedBox(height: Gap.m),
+          Text(address.oneLine, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+          const SizedBox(height: Gap.m),
+          Wrap(
+            spacing: Gap.s,
+            runSpacing: Gap.s,
+            children: [
+              if (address.isDefault)
+                Tag(
+                  _chosen,
+                  icon: Icons.check_rounded,
+                  color: context.pal.accent,
+                  ink: context.pal.onAccent,
                 ),
-                const SizedBox(height: Gap.m),
-                Wrap(
-                  spacing: Gap.s,
-                  runSpacing: Gap.s,
-                  children: [
-                    if (address.isDefault)
-                      Tag(
-                        _chosen,
-                        icon: Icons.check_rounded,
-                        color: context.pal.accent,
-                        ink: context.pal.onAccent,
-                      ),
-                    if (inside)
-                      Tag(away, icon: Icons.near_me_rounded)
-                    else
-                      Tag(away, icon: Icons.wrong_location_rounded, tone: Tone.bad),
-                  ],
-                ),
-              ],
-            ),
+              if (inside)
+                Tag(away, icon: Icons.near_me_rounded)
+              else
+                Tag(away, icon: Icons.wrong_location_rounded, tone: Tone.bad),
+            ],
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/state/reads.dart';
 import 'figures.dart';
+import 'older_orders.dart';
 
 /// Which orders the list shows.
 enum OrderView {
@@ -86,7 +87,7 @@ final orderDaysProvider = Provider.autoDispose
     .family<List<OrderDay>, (OrderView, String, DateTime)>((ref, key) {
       final (view, typed, now) = key;
       return byDay(
-        ref.watch(ordersProvider).where((o) => view.shows(o, now) && matchesOrder(o, typed)),
+        ref.watch(everyOrderProvider).where((o) => view.shows(o, now) && matchesOrder(o, typed)),
         view,
       );
     });

@@ -115,7 +115,7 @@ class _Figures extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final orders = ref.watch(ordersProvider);
+    final orders = ref.watch(salesProvider);
     final (:today, :before) = todayAgainstLastWeek(orders, now);
     final hours = hourlySales(orders, dayOf(now));
     final week = dailySales(orders, daysAfter(dayOf(now), -6), 7);

@@ -397,7 +397,7 @@ final class LivePhone {
       final frame = asJson(jsonDecode(message as String));
       frames.add(frame);
       seq = frame.integer('seq');
-      if (frame['run'] case final String run) this.run = run;
+      if (frame['run'] case final String id) run = id;
       if (frame['delta'] case final delta?) db.apply(Delta.fromJson(asJson(delta)));
       if (!_opening.isCompleted) _opening.complete(frame);
       for (final (from, reached) in _waiting) {

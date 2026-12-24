@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,26 +71,29 @@ class _PlacedState extends State<_Placed> {
       backgroundColor: context.pal.bg,
       extendBody: true,
       bottomNavigationBar: PinnedBar(
-        child: AnimatedOpacity(
-          opacity: landed ? 1 : 0,
-          duration: Motion.base,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CapsuleButton(
-                label: 'Follow your order',
-                // With the list of orders behind it, so that going back leads there.
-                onPressed: () => context
-                  ..go(Paths.customerOrders)
-                  ..push<void>(Paths.customerOrder(widget.order.id)).ignore(),
-              ),
-              const SizedBox(height: Gap.s),
-              CapsuleButton(
-                label: 'Keep shopping',
-                tone: ButtonTone.soft,
-                onPressed: () => context.go(Paths.customerHome),
-              ),
-            ],
+        child: IgnorePointer(
+          ignoring: !landed,
+          child: AnimatedOpacity(
+            opacity: landed ? 1 : 0,
+            duration: Motion.base,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CapsuleButton(
+                  label: 'Follow your order',
+                  // With the list of orders behind it, so that going back leads there.
+                  onPressed: () => context
+                    ..go(Paths.customerOrders)
+                    ..push<void>(Paths.customerOrder(widget.order.id)).ignore(),
+                ),
+                const SizedBox(height: Gap.s),
+                CapsuleButton(
+                  label: 'Keep shopping',
+                  tone: ButtonTone.soft,
+                  onPressed: () => context.go(Paths.customerHome),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -128,21 +134,27 @@ class _Ride extends StatefulWidget {
 
 class _RideState extends State<_Ride> {
   late bool _off = widget.moving;
+  Timer? _sitting;
 
   @override
   void didUpdateWidget(_Ride old) {
     super.didUpdateWidget(old);
     if (widget.moving && !old.moving) {
-      // Time to sit down first.
-      Future<void>.delayed(const Duration(milliseconds: 560), () {
-        if (mounted) setState(() => _off = true);
-      });
+      _sitting = Timer(const Duration(milliseconds: 560), () => setState(() => _off = true));
     }
   }
 
   @override
+  void dispose() {
+    _sitting?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => RideScene(
-    height: 250 + MediaQuery.paddingOf(context).top,
+    // On a small screen the words need the room more.
+    height:
+        math.min(250, MediaQuery.sizeOf(context).height * 0.3) + MediaQuery.paddingOf(context).top,
     speed: _off ? 1 : 0,
     rider: widget.moving,
   );
@@ -203,7 +215,7 @@ class _News extends ConsumerWidget {
                 const _Step(icon: Icons.two_wheeler_rounded, words: 'A rider brings it to you'),
                 const _Step(
                   icon: Icons.pin_outlined,
-                  words: 'You give the rider your code at the door',
+                  words: 'Give the rider your code at the door',
                   last: true,
                 ),
               ],

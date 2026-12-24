@@ -107,9 +107,13 @@ final class Tally {
 }
 
 /// How [now] compares with [before], as a share: 0.12 is 12% more. Null when there is nothing
-/// to compare with, or no more than [little], because going from 1 to 2 is not news.
-double? changeOf(num? now, num? before, {num little = 0}) =>
-    now == null || before == null || before <= little ? null : (now - before) / before;
+/// to compare with, or no more than [little], because going from 1 to 2 is not news. Also when
+/// it is many times as much: then the two amounts say more than any percentage.
+double? changeOf(num? now, num? before, {num little = 0}) {
+  if (now == null || before == null || before <= little) return null;
+  final change = (now - before) / before;
+  return change > 3 ? null : change;
+}
 
 /// One bar of the sales chart: an hour of today, or a day.
 typedef Slice = ({DateTime start, Money app, Money counter});

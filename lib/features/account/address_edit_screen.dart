@@ -281,6 +281,7 @@ class _EditorState extends ConsumerState<_Editor> {
     return [
       ChoiceChips(
         value: _label,
+        wraps: true,
         onChanged: (label) => setState(() => _label = label),
         options: [
           for (final label in const ['Home', 'Work', ''])

@@ -19,25 +19,37 @@ const password = 'secret1';
 /// A pharmacy's server as the protocol describes it: the real rules engine behind real sockets,
 /// on this machine only, with a switch for everything that can go wrong on the way.
 final class FakeServer {
-  FakeServer({int products = 2}) {
-    _stock(products);
+  /// Starts with a small shop, or with [world] and the people in it.
+  FakeServer({int products = 2, DemoWorld? world})
+    : db = world?.db ?? Db(),
+      _vault = world?.vault ?? {} {
+    if (world == null) _stock(products);
     engine.changes.listen(_onTouched);
   }
 
-  /// The shop's clock stands still on a Monday morning.
-  static final now = DateTime(2026, 6, 15, 11);
+  static final monday = DateTime(2026, 6, 15, 11);
 
-  final db = Db();
+  /// The shop's clock stands still on a Monday morning, until a test moves it on.
+  DateTime now = monday;
+
+  final Db db;
+  final Map<String, String> _vault;
   late final engine = Engine(
     db: db,
+    vault: _vault,
     clock: () => now,
     random: Random(7),
     passwords: const Passwords(rounds: 1),
   );
 
-  /// What reached the server, such as `POST /v1/signin`, and which commands really ran.
+  /// What reached the server, such as `POST /v1/signin`, which commands really ran, and which
+  /// of them came without a key.
   final List<String> requests = [];
   final List<String> ran = [];
+  final List<String> keyless = [];
+
+  /// How each live link began: what the phone said, and what it was told.
+  final List<({Json hello, Json opening})> links = [];
   final Map<String, ({Uint8List bytes, String type, String owner})> photos = {};
 
   /// How long the server thinks, how long a reply is on its way, and how long a live message is.
@@ -57,12 +69,29 @@ final class FakeServer {
   /// Whether live links are let in.
   bool isLive = true;
 
+  /// Whether it hangs up on blocked people, as another server might, instead of telling them
+  /// what they still have.
+  bool turnsBlockedAway = false;
+
   /// Sent instead of the next answers, first one first.
   final List<({int status, String body, Map<String, String> headers})> instead = [];
+
+  /// Sent instead of what the next live links should begin with.
+  final List<Json> openings = [];
+
+  /// How many answers were sent zipped.
+  int zipped = 0;
 
   int _port = 0;
   int _seq = 0;
   int _given = 0;
+
+  /// Made up anew at every start. The same numbers may stand for other changes then.
+  String run = '';
+  int _starts = 0;
+
+  /// What each of the latest changes touched, for phones that come back.
+  final _recent = <Touched>[];
   HttpServer? _http;
   final _tokens = <String, String>{};
   final _phones = <_Phone>{};
@@ -76,9 +105,15 @@ final class FakeServer {
   /// Every open connection, live or not.
   int get connections => (_http?.connectionsInfo().total ?? 0) + _phones.length;
 
+  /// The number of the last change.
+  int get seq => _seq;
+
   /// Listens on the same port as before, if there was one.
   Future<void> start() async {
+    run = 'run-${++_starts}';
+    forgetChanges();
     final server = _http = await HttpServer.bind(InternetAddress.loopbackIPv4, _port);
+    server.autoCompress = true;
     _port = server.port;
     server.listen((r) => unawaited(_serve(r).catchError((Object _) {})));
   }
@@ -92,6 +127,17 @@ final class FakeServer {
     _answers.clear();
     await _http?.close(force: true);
     _http = null;
+  }
+
+  /// From here on it cannot tell any more what changed until now.
+  void forgetChanges() => _recent.clear();
+
+  ({Json rows, int seq}) get backup => (rows: db.toJson(), seq: _seq);
+
+  /// Goes back to [backup]. What happened since is lost, and the numbers are used again.
+  void putBack(({Json rows, int seq}) backup) {
+    db.apply(Delta.fromJson({'reset': true, 'puts': backup.rows}));
+    _seq = backup.seq;
   }
 
   int ranTimes(String method) => ran.where((m) => m == method).length;
@@ -109,11 +155,8 @@ final class FakeServer {
   /// The same, without a word to their phones.
   void forget(String userId) => _tokens.removeWhere((_, id) => id == userId);
 
-  Future<void> block(String userId) async {
-    await as('boss').setUserStatus(userId, UserStatus.blocked);
-    forget(userId);
-    _hangUp(userId, 4403);
-  }
+  Future<void> block(String userId) => as('boss').setUserStatus(userId, UserStatus.blocked);
+  Future<void> unblock(String userId) => as('boss').setUserStatus(userId, UserStatus.active);
 
   void _hangUp(String userId, int code) {
     for (final phone in _phones.where((p) => p.userId == userId)) {
@@ -163,6 +206,7 @@ final class FakeServer {
       ..statusCode = status
       ..add(bytes);
     await r.response.close();
+    if (r.response.headers.value('content-encoding') == 'gzip') zipped++;
   }
 
   Future<({int status, Json body})> _answer(HttpRequest r, String path, Uint8List body) async {
@@ -177,7 +221,7 @@ final class FakeServer {
       case '/v1/signup':
         return ok(_begin(engine.signUp(SignUp.fromJson(json()))));
       case '/v1/signout':
-        _who(r);
+        _who(r, evenBlocked: true);
         _tokens.remove(_tokenOf(r));
         return ok({});
       case '/v1/photos':
@@ -187,12 +231,14 @@ final class FakeServer {
     }
     if (!path.startsWith('/v1/call/')) throw const AppFault.notFound();
     final me = _who(r).id;
+    final method = path.split('/').last;
     final key = r.headers.value('idempotency-key');
-    final run = _run(me, path.split('/').last, json());
-    return key == null ? run() : _answers['$me $key'] ??= run();
+    if (key == null) keyless.add(method);
+    final job = _jobOf(me, method, json());
+    return key == null ? job() : _answers['$me $key'] ??= job();
   }
 
-  Future<({int status, Json body})> Function() _run(String me, String method, Json args) =>
+  Future<({int status, Json body})> Function() _jobOf(String me, String method, Json args) =>
       () async {
         if (work > Duration.zero) await Future<void>.delayed(work);
         try {
@@ -228,9 +274,12 @@ final class FakeServer {
   static String _tokenOf(HttpRequest r) =>
       (r.headers.value('authorization') ?? '').replaceFirst('Bearer ', '');
 
-  Actor _who(HttpRequest r) {
+  Actor _who(HttpRequest r, {bool evenBlocked = false}) {
     final user = db.find(Col.users, _tokens[_tokenOf(r)]);
     if (user == null) throw const AppFault.signedOut();
+    if (user.status == UserStatus.blocked && !evenBlocked) {
+      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+    }
     return (id: user.id, role: user.role);
   }
 
@@ -263,51 +312,73 @@ final class FakeServer {
     _phones.add(phone);
     phone.socket.listen((message) {
       if (phone.userId != null) return;
-      final user = db.find(Col.users, _tokens[asJson(jsonDecode(message as String))['token']]);
+      final hello = asJson(jsonDecode(message as String));
+      final user = db.find(Col.users, _tokens[hello['token']]);
       if (user == null) return unawaited(phone.socket.close(4401));
-      phone
-        ..userId = user.id
-        ..status = user.status;
-      _push(phone, _seq, _viewFor(user));
+      if (_isTurnedAway(user)) return unawaited(phone.socket.close(4403));
+      phone.userId = user.id;
+      final opening = openings.isEmpty ? _openingFor(user, hello) : openings.removeAt(0);
+      links.add((hello: hello, opening: opening));
+      _push(phone, _seq, opening);
     }, onDone: () => _phones.remove(phone));
   }
 
-  /// People who wait for approval see themselves and the shop, and nothing of anyone else.
-  Delta _viewFor(AppUser user) => user.status == UserStatus.active
-      ? engine.snapshot((id: user.id, role: user.role))
-      : Delta(
-          reset: true,
-          puts: {
-            Col.settings: [db.shop.toJson()],
-            Col.users: [user.toJson()],
-          },
-        );
+  bool _isTurnedAway(AppUser user) => turnsBlockedAway && user.status == UserStatus.blocked;
+
+  /// Only what changed since [hello] when that is known, or else everything.
+  Json _openingFor(AppUser user, Json hello) {
+    final who = (id: user.id, role: user.role);
+    final missed = hello['run'] == run ? _since(hello['seq']) : null;
+    final delta = missed == null || _isInSum(who, missed)
+        ? engine.snapshot(who)
+        : engine.delta(who, missed);
+    return {'seq': _seq, 'run': run, if (!delta.isEmpty) 'delta': delta.toJson()};
+  }
+
+  /// What the changes after number [seq] touched. Null when that is too long ago, or when it
+  /// makes no sense.
+  Touched? _since(Object? seq) {
+    final missed = seq is int ? _seq - seq : -1;
+    if (missed < 0 || missed > _recent.length) return null;
+    final all = <Col<Entity>, Set<String>>{};
+    for (final touched in _recent.skip(_recent.length - missed)) {
+      touched.forEach((col, ids) => (all[col] ??= {}).addAll(ids));
+    }
+    return all;
+  }
+
+  /// Whether [touched] has money of long ago in it. The phone of [who] has that as part of what
+  /// was carried forward, so sent on its own it would count twice.
+  bool _isInSum(Actor who, Touched touched) => (touched[Col.ledger] ?? const {})
+      .map((id) => db.find(Col.ledger, id))
+      .nonNulls
+      .where((entry) => viewOf(who, Col.ledger, entry) != null)
+      .any((entry) => !FirstLoad(who.role, engine.phonesFrom).takes(entry));
 
   void _onTouched(Touched touched) {
     _seq++;
+    _recent.add(touched);
     for (final phone in _phones) {
       final userId = phone.userId;
       if (userId == null) continue;
       final user = db.find(Col.users, userId);
       if (user == null) {
         expire(userId);
-      } else if (user.status == UserStatus.blocked) {
-        continue; // About to be cut off.
-      } else if (user.status != phone.status) {
-        // Just approved, so there is much that they could not see before.
-        phone.status = user.status;
-        _push(phone, _seq, _viewFor(user));
-      } else if (user.status == UserStatus.active) {
-        final delta = engine.delta((id: userId, role: user.role), touched);
-        if (!delta.isEmpty) _push(phone, _seq, delta);
+      } else if (_isTurnedAway(user)) {
+        _hangUp(userId, 4403);
+      } else {
+        final who = (id: userId, role: user.role);
+        final delta = _isInSum(who, touched) ? engine.snapshot(who) : engine.delta(who, touched);
+        if (!delta.isEmpty) _push(phone, _seq, {'seq': _seq, 'delta': delta.toJson()});
       }
     }
   }
 
-  void _push(_Phone phone, int seq, [Delta? delta]) {
+  /// Without a [message] of its own, [phone] is only told how far the server is.
+  void _push(_Phone phone, int seq, [Json? message]) {
     phone.seq = seq;
     // Written down now, because the data moves on while the message waits.
-    final text = jsonEncode({'seq': seq, if (delta != null) 'delta': delta.toJson()});
+    final text = jsonEncode(message ?? {'seq': seq});
     phone.outbox = phone.outbox.then((_) async {
       await frameGate?.future;
       if (frameDelay > Duration.zero) await Future<void>.delayed(frameDelay);
@@ -414,7 +485,6 @@ final class _Phone {
 
   final WebSocket socket;
   String? userId;
-  UserStatus? status;
   int seq = -1;
   Future<void> outbox = Future.value();
 }

@@ -10,9 +10,9 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'shelf.dart';
-import 'widgets/basket_bar.dart';
 import 'widgets/heart.dart';
 import 'widgets/shelf_grid.dart';
+import 'widgets/shop_frame.dart';
 
 /// Everything the person has put a heart on.
 class FavouritesScreen extends ConsumerStatefulWidget {

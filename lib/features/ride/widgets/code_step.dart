@@ -1,40 +1,75 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
 import '../rides.dart';
+import 'job_parts.dart';
 
-/// Where the rider proves a handover with the four digits the other side has. When they sent
-/// the code in the chat it floats above the strip, and one tap types it in.
-class CodeStep extends StatefulWidget {
+/// Where the rider proves a handover with the four digits the other side has, and how to reach
+/// whoever that is. When they sent the code in the chat it floats above the strip, and one tap
+/// types it in.
+class CodeStep extends ConsumerStatefulWidget {
   const CodeStep({
     super.key,
+    required this.order,
     required this.label,
     required this.hint,
-    required this.sent,
+    required this.from,
+    required this.who,
+    required this.phone,
     required this.onCode,
   });
+
+  final Order order;
 
   /// What a screen reader calls the code.
   final String label;
 
   /// What to do until a message comes, in one sentence.
   final String hint;
-  final SentCode? sent;
+
+  /// Whose messages count.
+  final Set<Role> from;
+  final String who, phone;
 
   /// Fails when the code is wrong.
   final Future<void> Function(String code) onCode;
 
   @override
-  State<CodeStep> createState() => _CodeStepState();
+  ConsumerState<CodeStep> createState() => _CodeStepState();
 }
 
-class _CodeStepState extends State<CodeStep> {
+class _CodeStepState extends ConsumerState<CodeStep> {
   final _strip = GlobalKey();
 
   /// With the code in sight nobody needs a keyboard, and it would only cover the page.
-  late final _typing = widget.sent == null;
+  late final bool _typing;
+
+  @override
+  void initState() {
+    super.initState();
+    final chat = jobChatProvider(widget.order.id);
+    _typing = sentCode(ref.read(chat), widget.from) == null;
+    ref.listenManual(chat, (_, now) => _look(now), fireImmediately: true);
+  }
+
+  /// The bubble shows the message with the code. The toast that came with it would only cover
+  /// the page, and there is nothing left to read in the chat.
+  void _look(ChatThread? chat) {
+    final sent = sentCode(chat, widget.from), me = ref.read(sessionProvider)?.userId;
+    if (chat == null || me == null || sent?.messageId != chat.messages.lastOrNull?.id) return;
+    final unread = chat.unreadFor(me);
+    if (unread == 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Toast.hide();
+      if (unread == 1) ref.read(apiProvider).readThread(chat.id).ignore();
+    });
+  }
 
   /// Types [code] one digit after the other. The strip can only be filled the way a keyboard
   /// does it, which also shakes it when the code turns out to be wrong.
@@ -68,7 +103,7 @@ class _CodeStepState extends State<CodeStep> {
 
   @override
   Widget build(BuildContext context) {
-    final sent = widget.sent;
+    final sent = sentCode(ref.watch(jobChatProvider(widget.order.id)), widget.from);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -86,6 +121,8 @@ class _CodeStepState extends State<CodeStep> {
                 ),
         ),
         CodeInput(key: _strip, label: widget.label, autofocus: _typing, onCompleted: widget.onCode),
+        const SizedBox(height: Gap.xl),
+        ReachRow(order: widget.order, who: widget.who, phone: widget.phone),
       ],
     );
   }

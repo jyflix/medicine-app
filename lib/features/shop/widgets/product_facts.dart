@@ -20,50 +20,53 @@ class RxNote extends ConsumerWidget {
     final pal = context.pal;
     final now = ref.watch(clockProvider)();
     final sent = ref.watch(onPrescriptionProvider(product.id));
-    return Panel(
-      color: pal.infoSoft,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      onTap: sent == null ? () => context.push<void>(Paths.newPrescription).ignore() : null,
-      label: 'This needs a prescription. Send a photo of it',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(
-              sent == null ? Icons.description_rounded : Icons.task_rounded,
-              color: pal.info,
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.l),
+      child: Panel(
+        color: pal.infoSoft,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        onTap: sent == null ? () => context.push<void>(Paths.newPrescription).ignore() : null,
+        label: 'This needs a prescription. Send a photo of it',
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                sent == null ? Icons.description_rounded : Icons.task_rounded,
+                color: pal.info,
+              ),
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sent == null ? 'Needs a prescription' : 'Already on your prescription',
-                  style: context.text.titleMedium,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  sent == null
-                      ? 'Add it now and send a photo before you order. '
-                            'The pharmacist checks it before anything is packed.'
-                      : 'The pharmacist found it on the one you sent on '
-                            '${dateLabel(sent.createdAt, now)}. You can use that one again.',
-                  style: context.text.bodySmall!.copyWith(color: pal.ink),
-                ),
-                if (sent == null) ...[
-                  const SizedBox(height: 6),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Send a photo now',
-                    style: context.text.labelLarge!.copyWith(color: pal.info),
+                    sent == null ? 'Needs a prescription' : 'Already on your prescription',
+                    style: context.text.titleMedium,
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    sent == null
+                        ? 'Add it now and send a photo before you order. '
+                              'The pharmacist checks it before anything is packed.'
+                        : 'The pharmacist found it on the one you sent on '
+                              '${dateLabel(sent.createdAt, now)}. You can use that one again.',
+                    style: context.text.bodySmall!.copyWith(color: pal.ink),
+                  ),
+                  if (sent == null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Send a photo now',
+                      style: context.text.labelLarge!.copyWith(color: pal.info),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -84,7 +87,7 @@ class SafetyPanel extends ConsumerWidget {
           ? null
           : Padding(
               key: ValueKey(notes.length),
-              padding: const EdgeInsets.only(top: Gap.m),
+              padding: EdgeInsets.only(top: product.needsRx ? Gap.m : Gap.l),
               child: Panel(
                 color: pal.warnSoft,
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -148,31 +151,34 @@ class _FactsState extends State<Facts> {
       ('Storage', Icons.inventory_2_rounded, [p.storage]),
     ].where((f) => f.$3.any((line) => line.trim().isNotEmpty)).toList();
     if (facts.isEmpty && p.about.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionTitle('Good to know'),
-        if (p.about.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(p.about, style: context.text.bodyMedium),
-        ],
-        const SizedBox(height: Gap.m),
-        if (facts.isNotEmpty)
-          PanelGroup(
-            children: [
-              for (final (title, icon, lines) in facts)
-                _Fact(
-                  title,
-                  icon: icon,
-                  lines: lines,
-                  open: _open.contains(title),
-                  onTap: () => setState(
-                    () => _open.contains(title) ? _open.remove(title) : _open.add(title),
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionTitle('Good to know'),
+          if (p.about.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(p.about, style: context.text.bodyMedium),
+          ],
+          const SizedBox(height: Gap.m),
+          if (facts.isNotEmpty)
+            PanelGroup(
+              children: [
+                for (final (title, icon, lines) in facts)
+                  _Fact(
+                    title,
+                    icon: icon,
+                    lines: lines,
+                    open: _open.contains(title),
+                    onTap: () => setState(
+                      () => _open.contains(title) ? _open.remove(title) : _open.add(title),
+                    ),
                   ),
-                ),
-            ],
-          ),
-      ],
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

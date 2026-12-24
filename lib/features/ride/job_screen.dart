@@ -12,10 +12,12 @@ import 'ride_tracker.dart';
 import 'rides.dart';
 import 'widgets/code_step.dart';
 import 'widgets/job_ends.dart';
-import 'widgets/job_steps.dart';
+import 'widgets/job_parts.dart';
 import 'widgets/job_strip.dart';
 import 'widgets/offer_card.dart';
 import 'widgets/pay_step.dart';
+import 'widgets/ride_step.dart';
+import 'widgets/shop_step.dart';
 
 /// One delivery from the counter to the door, one thing to do at a time.
 class JobScreen extends StatelessWidget {
@@ -141,17 +143,19 @@ class _JobState extends ConsumerState<_Job> {
               child: switch (step) {
                 JobStep.shop => ShopStep(order),
                 JobStep.code when !packed => PackingStep(order),
-                JobStep.code => _Coded(
-                  order: order,
-                  label: 'Pickup code',
-                  hint: 'Say ${order.number} at the counter. They read you four digits.',
-                  from: const {Role.shopkeeper, Role.admin},
-                  who: shop?.name ?? 'the pharmacy',
-                  phone: shop?.phone ?? '',
-                  onCode: (code) => _finish(
-                    order,
-                    () => ref.read(apiProvider).pickUp(order.id, code),
-                    _afterCode,
+                JobStep.code => JobInset(
+                  child: CodeStep(
+                    order: order,
+                    label: 'Pickup code',
+                    hint: 'Say ${order.number} at the counter. They read you four digits.',
+                    from: const {Role.shopkeeper, Role.admin},
+                    who: shop?.name ?? 'the pharmacy',
+                    phone: shop?.phone ?? '',
+                    onCode: (code) => _finish(
+                      order,
+                      () => ref.read(apiProvider).pickUp(order.id, code),
+                      _afterCode,
+                    ),
                   ),
                 ),
                 JobStep.ride => RideStep(
@@ -159,7 +163,7 @@ class _JobState extends ConsumerState<_Job> {
                   share: _skipsSharing && share.needsHelp ? RideShare.off : share,
                   arriving: arriving,
                 ),
-                JobStep.pay => _Page(
+                JobStep.pay => JobInset(
                   child: PayStep(
                     order: order,
                     shop: shop,
@@ -167,29 +171,37 @@ class _JobState extends ConsumerState<_Job> {
                     onMethod: (m) => setState(() => _method = m),
                   ),
                 ),
-                JobStep.door => _Coded(
-                  order: order,
-                  label: 'Door code',
-                  hint: 'Ask $name for the four digits and hand over the bag.',
-                  from: const {Role.customer},
-                  who: order.customer.name,
-                  phone: order.doorPhone,
-                  footer: _PaidRow(
-                    order: order,
-                    method: method,
-                    onChange: () => setState(() => _paid = false),
-                  ),
-                  onCode: (code) => _finish(
-                    order,
-                    () => ref
-                        .read(apiProvider)
-                        .deliver(
-                          order.id,
-                          code,
-                          paidBy: order.dueAtDoor.isPositive ? method : null,
+                JobStep.door => JobInset(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CodeStep(
+                        order: order,
+                        label: 'Door code',
+                        hint: 'Ask $name for the four digits and hand over the bag.',
+                        from: const {Role.customer},
+                        who: order.customer.name,
+                        phone: order.doorPhone,
+                        onCode: (code) => _finish(
+                          order,
+                          () => ref
+                              .read(apiProvider)
+                              .deliver(
+                                order.id,
+                                code,
+                                paidBy: order.dueAtDoor.isPositive ? method : null,
+                              ),
+                          _afterCode,
+                          last: true,
                         ),
-                    _afterCode,
-                    last: true,
+                      ),
+                      const SizedBox(height: Gap.l),
+                      _PaidRow(
+                        order: order,
+                        method: method,
+                        onChange: () => setState(() => _paid = false),
+                      ),
+                    ],
                   ),
                 ),
               },
@@ -227,7 +239,7 @@ class _JobState extends ConsumerState<_Job> {
           icon: Icons.storefront_rounded,
           onPressed: () => setState(() => _atCounter = true),
         ),
-        JobStep.ride => _RideDock(
+        JobStep.ride => RideDock(
           order: order,
           share: _skipsSharing ? RideShare.on : share,
           arriving: arriving,
@@ -342,59 +354,6 @@ class _Onward extends StatelessWidget {
   }
 }
 
-/// Page margins around a step.
-class _Page extends StatelessWidget {
-  const _Page({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(horizontal: pageInset(MediaQuery.sizeOf(context).width)),
-    child: child,
-  );
-}
-
-/// A step that ends with a code, and how to reach whoever has it.
-class _Coded extends ConsumerWidget {
-  const _Coded({
-    required this.order,
-    required this.label,
-    required this.hint,
-    required this.from,
-    required this.who,
-    required this.phone,
-    required this.onCode,
-    this.footer,
-  });
-
-  final Order order;
-  final String label, hint, who, phone;
-
-  /// Whose messages count.
-  final Set<Role> from;
-  final Future<void> Function(String code) onCode;
-  final Widget? footer;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => _Page(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CodeStep(
-          label: label,
-          hint: hint,
-          sent: sentCode(ref.watch(jobChatProvider(order.id)), from),
-          onCode: onCode,
-        ),
-        const SizedBox(height: Gap.xl),
-        ReachRow(order: order, who: who, phone: phone),
-        if (footer != null) ...[const SizedBox(height: Gap.l), footer!],
-      ],
-    ),
-  );
-}
-
 /// What happened about the money, and the way back when it was something else.
 class _PaidRow extends StatelessWidget {
   const _PaidRow({required this.order, required this.method, required this.onChange});
@@ -409,7 +368,8 @@ class _PaidRow extends StatelessWidget {
     child: order.dueAtDoor.isPositive
         ? PanelRow(
             icon: method.icon,
-            title: '${order.dueAtDoor} by ${method.phrase}',
+            title:
+                '${order.dueAtDoor} ${method == PayMethod.cash ? 'in cash' : 'by ${method.phrase}'}',
             subtitle: 'You collected it',
             value: 'Change',
             onTap: onChange,
@@ -419,103 +379,5 @@ class _PaidRow extends StatelessWidget {
             title: 'Paid already',
             subtitle: 'There is nothing to collect',
           ),
-  );
-}
-
-/// The one thing to press on the road. It is always in the same place: first a way for the
-/// customer to follow, then directions, and at the door the swipe.
-class _RideDock extends ConsumerWidget {
-  const _RideDock({
-    required this.order,
-    required this.share,
-    required this.arriving,
-    required this.onSkip,
-    required this.onThere,
-    required this.onArrived,
-  });
-
-  final Order order;
-  final RideShare share;
-  final bool arriving;
-  final VoidCallback onSkip, onThere;
-  final Future<void> Function() onArrived;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Swap(
-    alignment: Alignment.bottomCenter,
-    child: arriving
-        ? _Arrived(onArrived)
-        : share.needsHelp
-        ? _Pair(
-            key: ValueKey(share),
-            main: CapsuleButton(
-              label: switch (share) {
-                RideShare.noLocation => 'Turn on location',
-                RideShare.blocked => 'Open settings',
-                _ => 'Share my position',
-              },
-              icon: Icons.share_location_rounded,
-              onPressed: () => share == RideShare.blocked
-                  ? Launch.settings(context)
-                  : ref.read(rideTrackerProvider.notifier).allow(),
-              celebrate: false,
-            ),
-            other: 'Not now',
-            onOther: onSkip,
-          )
-        : _Pair(
-            key: const ValueKey('directions'),
-            main: CapsuleButton(
-              label: 'Directions',
-              icon: Icons.near_me_rounded,
-              onPressed: () => directionsTo(context, order),
-            ),
-            other: 'I am already there',
-            onOther: onThere,
-          ),
-  );
-}
-
-/// The swipe comes with a nudge, as nobody looks at the phone while parking.
-class _Arrived extends StatefulWidget {
-  const _Arrived(this.onArrived);
-
-  final Future<void> Function() onArrived;
-
-  @override
-  State<_Arrived> createState() => _ArrivedState();
-}
-
-class _ArrivedState extends State<_Arrived> {
-  @override
-  void initState() {
-    super.initState();
-    Haptics.snap();
-  }
-
-  @override
-  Widget build(BuildContext context) => SwipeToConfirm(
-    label: 'I have arrived',
-    done: 'You are there',
-    icon: Icons.door_front_door_rounded,
-    onConfirmed: widget.onArrived,
-  );
-}
-
-/// The main button and a quiet way around it.
-class _Pair extends StatelessWidget {
-  const _Pair({super.key, required this.main, required this.other, required this.onOther});
-
-  final Widget main;
-  final String other;
-  final VoidCallback onOther;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      main,
-      TextButton(onPressed: onOther, child: Text(other)),
-    ],
   );
 }

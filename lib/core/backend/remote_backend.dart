@@ -288,7 +288,7 @@ final class RemoteBackend implements Backend {
     _link.value = Link.online;
     if (wasIn) _changes.add(Col.values.toSet());
     _behind.keys.forEach(_finish);
-    stay.fault = why;
+    stay.fault ??= why;
     _finish(stay.settled);
     return _wipe();
   }
@@ -308,30 +308,42 @@ final class RemoteBackend implements Backend {
     }
   }
 
-  /// The account was blocked. The person stays, to see that and why, and the shop's data goes.
-  /// The next look at the server comes when they do something or return to the app.
+  /// The account turns out to be blocked. The person stays, and so does what [seenBy] still shows
+  /// them: that it is so, and the medicine reminders, which have to go on ringing. The rest goes.
+  ///
+  /// A refused command may be old news by now, and so may this. Only a new live link tells, so
+  /// whoever calls this opens one.
   void _shut(_Stay stay) {
     final me = db.find(Col.users, stay.session.userId);
-    final shop = db.find(Col.settings, 'shop');
-    if (me == null || shop == null) {
-      const why = 'This account is blocked. Please contact the pharmacy.';
-      unawaited(_leave(const AppFault('blocked', why)));
-      return;
-    }
+    if (me?.status == UserStatus.blocked) return;
     _hangUp();
-    if (!stay.isShut) {
-      stay.isShut = true;
-      db
-        ..clear()
-        ..put(Col.settings, shop)
-        ..put(Col.users, me.copyWith(status: UserStatus.blocked));
-      stay.copy.keepOnly(_everythingIn(db));
-      unawaited(_save());
-      _photos.clearNear();
-      unawaited(_onDisk(_photos.wipe));
-      _changes.add(Col.values.toSet());
+    if (me == null) {
+      stay.fault = const AppFault(
+        'blocked',
+        'This account is blocked. Please contact the pharmacy.',
+      );
+      return _finish(stay.settled);
     }
-    _link.value = Link.online; // The server did answer.
+    final blocked = me.copyWith(status: UserStatus.blocked);
+    db.put(Col.users, blocked);
+    final rest = Delta(
+      reset: true,
+      puts: {
+        for (final col in Col.values)
+          col: [for (final row in db.all<Entity>(col)) ?seenBy(blocked, col, row)?.toJson()],
+      },
+    );
+    db.apply(rest);
+    stay.copy.keepOnly(rest);
+    _clearOut();
+    _changes.add(Col.values.toSet());
+  }
+
+  /// What a blocked person can no longer see should not stay on the disk either.
+  void _clearOut() {
+    unawaited(_save());
+    _photos.clearNear();
+    unawaited(_onDisk(_photos.wipe));
   }
 
   @override
@@ -415,15 +427,18 @@ final class RemoteBackend implements Backend {
   }
 
   void _onFrame(_Stay stay, _Line line, _Frame frame) {
+    UserStatus? status() => db.find(Col.users, stay.session.userId)?.status;
+    final before = status();
     final moved = frame.applyTo(db);
-    stay.copy.note(frame, run: line.run, isNews: moved.isNotEmpty, now: _clock());
+    stay.copy.note(frame, run: line.run, now: _clock());
     if (moved.isNotEmpty) {
-      stay.isShut = false;
-      if (db.find(Col.users, stay.session.userId) == null) {
+      final after = status();
+      if (after == null) {
         unawaited(_leave(const AppFault.signedOut('This account is no longer there.')));
         return;
       }
       _saveSoon ??= Timer(_timing.saveAfter, _save);
+      if (after == UserStatus.blocked && before != after) _clearOut();
     }
     _link.value = Link.online;
     if (_session.value == null) {
@@ -439,18 +454,20 @@ final class RemoteBackend implements Backend {
   void _onEnd(_Stay stay, _Line line, int? code) {
     _line = null;
     if (!line.madeSense) stay.copy.place = null;
-    switch (code) {
-      case 4401:
-        unawaited(_leave(const AppFault.signedOut()));
-      case 4403:
-        _shut(stay);
-      default:
-        if (line.upFor >= _timing.steady) _downSince = null;
-        _link.value = line.isUp ? Link.connecting : Link.offline;
-        _retry = Timer(_nextPause(), _connect);
-        // Whoever is signing in should not have to watch this fail for a whole minute.
-        if (_clock().difference(_downSince!) >= _timing.reply) _finish(stay.settled);
-    }
+    if (code == 4401) return unawaited(_leave(const AppFault.signedOut()));
+    // Not every server lets blocked people stay on the line. They look again now and then.
+    final isTurnedAway = code == 4403;
+    if (isTurnedAway) _shut(stay);
+    if (line.upFor >= _timing.steady) _downSince = null;
+    _link.value = isTurnedAway
+        ? Link
+              .online // The server did answer.
+        : line.isUp
+        ? Link.connecting
+        : Link.offline;
+    _retry = Timer(_nextPause(), _connect);
+    // Whoever is signing in should not have to watch this fail for a whole minute.
+    if (_clock().difference(_downSince!) >= _timing.reply) _finish(stay.settled);
   }
 
   /// Up to twice as long as the link has been down, so the pauses grow by themselves. The
@@ -570,9 +587,8 @@ final class RemoteBackend implements Backend {
     if (!identical(stay, _stay)) return answer;
     if (answer.status == 401 && answer.isClear) {
       unawaited(_leave(answer.fault));
-    } else if (answer.status == 403 && answer.fault.code == 'blocked') {
-      _shut(stay);
     } else {
+      if (answer.status == 403 && answer.fault.code == 'blocked') _shut(stay);
       _connect(); // The server can be reached after all.
     }
     return answer;
@@ -1004,11 +1020,8 @@ final class _Stay {
   /// Done once their data is in, or once they left without it.
   final settled = Completer<void>();
 
-  /// Why they had to leave.
+  /// Why they could not come in, or had to leave.
   AppFault? fault;
-
-  /// The account is blocked, and only what the notice about that needs is left.
-  bool isShut = false;
 
   /// By name, the last command that got no clear answer.
   final Map<String, ({String body, String key, DateTime until})> unclear = {};
@@ -1050,22 +1063,22 @@ final class _Copy {
     return age.isNegative || age > _longestLife ? null : place;
   }
 
-  /// Adds a message from the server's [run]. One without news still tells how far this goes.
-  void note(_Frame frame, {required String? run, required bool isNews, required DateTime now}) {
+  /// Adds a message from the server's [run]. One without a change still tells how far this goes.
+  void note(_Frame frame, {required String? run, required DateTime now}) {
     if (frame.reset) {
       _frames.clear();
       _loadedAt = now;
     }
-    if (isNews) _frames.add(frame.text);
+    if (frame.hasChange) _frames.add(frame.text);
     place = run == null ? null : (run: run, seq: frame.seq);
     isUnsaved = true;
   }
 
-  /// Goes on with [text] alone. It is not from the server, which cannot go on from it.
-  void keepOnly(String text) {
+  /// Keeps [rest] and nothing else. It is not from the server, which cannot go on from it.
+  void keepOnly(Delta rest) {
     _frames
       ..clear()
-      ..add(text);
+      ..add(jsonEncode({'delta': rest.toJson()}));
     place = null;
     isUnsaved = true;
   }
@@ -1206,8 +1219,11 @@ final class _Line {
 /// One message on the live link, with its records already read. That is most of the work, and
 /// for a large message it happens away from the UI thread.
 final class _Frame {
-  _Frame._(this.text, this.seq, this.run, this._rows, this._touched, Delta delta)
-    : reset = delta.reset,
+  _Frame._(this.text, Json j, Delta delta, this._rows, this._touched)
+    : seq = j.integer('seq'),
+      run = j.strOrNull('run'),
+      hasChange = j['delta'] != null,
+      reset = delta.reset,
       _removes = delta.removes;
 
   factory _Frame.read(String text) {
@@ -1215,12 +1231,15 @@ final class _Frame {
     final delta = j.objOrNull('delta', Delta.fromJson) ?? const Delta();
     final rows = Db();
     final touched = rows.apply(Delta(reset: delta.reset, puts: delta.puts));
-    return _Frame._(text, j.integer('seq'), j.strOrNull('run'), rows, touched, delta);
+    return _Frame._(text, j, delta, rows, touched);
   }
 
   final String text;
   final int seq;
   final String? run;
+
+  /// Whether this says more than how far the server is.
+  final bool hasChange;
 
   /// Whether this is everything, and not only what changed.
   final bool reset;
@@ -1344,8 +1363,33 @@ const _large = 100000;
 Uint8List _inBytes(List<String> lines) =>
     utf8.encode([for (final line in lines) line.replaceAll('\n', ' ')].join('\n'));
 
-/// Turns everything and the changes after it into one message.
-String _fold(List<String> frames) => _everythingIn(_rowsOf(frames));
+/// Turns everything and the changes after it into one message. It never looks at what is in a
+/// record: something that only the next version of the app understands has to be there still
+/// when that is installed, because the server will not send it again.
+String _fold(List<String> frames) {
+  const none = <String, Object?>{};
+  final all = <String, Map<Object?, Object?>>{};
+  for (final text in frames) {
+    final delta = asJson(asJson(jsonDecode(text))['delta']);
+    asJson(delta['puts'] ?? none).forEach((col, rows) {
+      final known = all[col] ??= {};
+      for (final row in rows! as List<Object?>) {
+        known[asJson(row)['id']] = row;
+      }
+    });
+    asJson(delta['removes'] ?? none).forEach((col, ids) {
+      (ids! as List<Object?>).forEach((all[col] ??= {}).remove);
+    });
+  }
+  return jsonEncode({
+    'delta': {
+      'reset': true,
+      'puts': {
+        for (final MapEntry(key: col, value: rows) in all.entries) col: [...rows.values],
+      },
+    },
+  });
+}
 
 Db _rowsOf(List<String> frames) {
   final db = Db();
@@ -1353,15 +1397,6 @@ Db _rowsOf(List<String> frames) {
     db.apply(asJson(jsonDecode(text)).obj('delta', Delta.fromJson));
   }
   return db;
-}
-
-/// Like the first message of a link that starts from nothing. How far it goes is not in here:
-/// that is kept with the copy, whether it is folded or not.
-String _everythingIn(Db db) {
-  final puts = {
-    for (final col in Col.values) col: [for (final row in db.all<Entity>(col)) row.toJson()],
-  };
-  return jsonEncode({'delta': Delta(reset: true, puts: puts).toJson()});
 }
 
 /// What kind of photo this is, going by its first bytes. Null when it is none.

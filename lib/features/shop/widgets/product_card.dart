@@ -184,7 +184,10 @@ class _ProductRowState extends State<ProductRow> {
                             textScaler: wholeWords(
                               context,
                               p.name,
-                              style: context.text.titleMedium!,
+                              // Measured with the widest letters it may get.
+                              style: widget.query.isEmpty
+                                  ? context.text.titleMedium!
+                                  : context.text.titleMedium!.copyWith(fontWeight: kLoud),
                               room: room - aside,
                               most: 2,
                             ),

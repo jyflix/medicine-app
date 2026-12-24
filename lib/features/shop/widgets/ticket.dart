@@ -9,7 +9,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
-import '../shelf.dart';
+import '../glance.dart';
 import 'pack_flight.dart';
 
 /// A coupon as a paper ticket. "Use" tears off the stub with the code on it and throws it
@@ -101,12 +101,16 @@ class _CouponTicketState extends ConsumerState<CouponTicket> with SingleTickerPr
     final isIn = ref.watch(cartProvider.select((c) => c.couponCode == _coupon.code));
     final pal = context.pal;
     final never = widget.offer.never != null;
+    // Used now, it would only push a better code out of the basket.
+    final quiet = never || (widget.offer.idle && !isIn);
     return LayoutBuilder(
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
         // With large words the stub goes under the ticket, over the whole width.
         final below = scale > 1.35 || box.maxWidth < 270;
-        final wide = below ? box.maxWidth : 112 * scale.clamp(1.0, 1.35);
+        final wide = below
+            ? box.maxWidth
+            : math.min(112 * scale.clamp(1.0, 1.35), box.maxWidth * 0.34);
         final main = ClipPath(
           clipper: _PartClipper(below ? _Edge.bottom : _Edge.right),
           child: ColoredBox(
@@ -126,8 +130,8 @@ class _CouponTicketState extends ConsumerState<CouponTicket> with SingleTickerPr
             off: _off,
             edge: below ? _Edge.top : _Edge.left,
             isIn: isIn,
-            quiet: never,
-            onUse: never ? null : _use,
+            quiet: quiet,
+            onUse: quiet ? null : _use,
             onTakeOut: _takeOut,
           ),
         );
@@ -159,12 +163,17 @@ class _Words extends ConsumerWidget {
   final Offer offer;
   final bool isIn;
 
+  /// The icon with the space after it, so that the line under it can start where the words do.
+  static const double _icon = 23;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
     final now = ref.watch(clockProvider)();
     final (icon, words, tone) = _state(ref);
     final c = offer.coupon;
+    final style = context.text.labelMedium!.copyWith(height: 1.35);
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,20 +197,25 @@ class _Words extends ConsumerWidget {
             key: ValueKey(words),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(icon, size: 17, color: tone),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  offer.never == null && !_isFar(now) ? '$words. ${_ends(now)}' : words,
-                  style: context.text.labelMedium!.copyWith(color: tone, height: 1.35),
+              SizedBox(
+                width: _icon,
+                height: style.fontSize! * style.height! * scale,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Icon(icon, size: math.min(_icon - 6, 17 * scale), color: tone),
                 ),
+              ),
+              Expanded(
+                child: Text(words, style: style.copyWith(color: tone)),
               ),
             ],
           ),
         ),
+        if (offer.never == null && !_isFar(now))
+          Padding(
+            padding: const EdgeInsets.only(left: _icon),
+            child: Text(_ends(now), style: context.text.bodySmall),
+          ),
       ],
     );
   }
@@ -216,18 +230,22 @@ class _Words extends ConsumerWidget {
         pal.muted,
       );
     }
-    if (offer.short.isPositive) {
-      final empty = ref.watch(cartProvider.select((cart) => cart.isEmpty));
+    if (ref.watch(cartProvider.select((cart) => cart.isEmpty))) {
       return (
-        Icons.add_circle_outline_rounded,
-        empty
-            ? 'For baskets from ${c.minOrder}'
-            : 'Add ${offer.short} more${isIn ? ' and it counts' : ''}',
+        Icons.shopping_basket_outlined,
+        c.minOrder.isZero ? 'For any basket' : 'For baskets from ${c.minOrder}',
         pal.ink,
       );
     }
-    if (offer.saves.isZero) {
-      return (Icons.check_circle_outline_rounded, 'Your delivery is already free', pal.ink);
+    if (offer.short.isPositive) {
+      return (
+        Icons.add_circle_outline_rounded,
+        'Add ${offer.short} more${isIn ? ' and it counts' : ''}',
+        pal.ink,
+      );
+    }
+    if (offer.idle) {
+      return (Icons.check_circle_outline_rounded, 'Delivery is already free', pal.ink);
     }
     return (
       isIn ? Icons.check_circle_rounded : Icons.savings_rounded,
@@ -318,7 +336,8 @@ class _StubFace extends StatelessWidget {
     final ink = quiet ? pal.muted : pal.onAccent;
     return ClipPath(
       clipper: _PartClipper(edge),
-      child: ColoredBox(
+      child: AnimatedContainer(
+        duration: Motion.reduced(context) ? Duration.zero : Motion.base,
         color: quiet ? pal.sunken : pal.accent,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

@@ -10,10 +10,9 @@ import 'route_sketch.dart';
 /// A finished trip: what it paid and how it went. Who lives there is nobody's business any
 /// more, so it stops at the neighbourhood.
 class TripSummary extends StatelessWidget {
-  const TripSummary(this.order, {super.key, required this.now});
+  const TripSummary(this.order, {super.key});
 
   final Order order;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context) {

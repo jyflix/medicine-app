@@ -156,26 +156,31 @@ class StoryHeadline extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text.rich(
-                  TextSpan(
-                    text: before,
-                    children: [
-                      if (number != null)
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.baseline,
-                          baseline: TextBaseline.alphabetic,
-                          // The line it stands in already grows with the text size.
-                          child: MediaQuery.withNoTextScaling(
-                            child: RollingNumber(
-                              value: number,
-                              style: style.copyWith(color: context.pal.primaryText),
+                LayoutBuilder(
+                  builder: (context, box) => SizedBox(
+                    width: evenWidth(context, story.headline, style, box.maxWidth),
+                    child: Text.rich(
+                      TextSpan(
+                        text: before,
+                        children: [
+                          if (number != null)
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.baseline,
+                              baseline: TextBaseline.alphabetic,
+                              // The line it stands in already grows with the text size.
+                              child: MediaQuery.withNoTextScaling(
+                                child: RollingNumber(
+                                  value: number,
+                                  style: style.copyWith(color: context.pal.primaryText),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      TextSpan(text: after),
-                    ],
+                          TextSpan(text: after),
+                        ],
+                      ),
+                      style: style,
+                    ),
                   ),
-                  style: style,
                 ),
                 if (detail.isNotEmpty) ...[
                   const SizedBox(height: 4),

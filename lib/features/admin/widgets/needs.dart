@@ -4,8 +4,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
-import '../../../core/state/store.dart';
 import 'figures.dart';
+import 'remembered.dart';
 import 'words.dart';
 
 enum NeedKind { late, waiting, ticket, approval, rating }
@@ -42,13 +42,15 @@ const _aheadOfSlot = Duration(minutes: 30);
 const _ratingDays = 7;
 
 /// Everything that waits for a person, the most pressing first and the longest wait on top.
-/// [seen] are the orders whose low rating has been looked at.
+/// [seen] are the orders whose low rating has been looked at, [aside] the people whose
+/// approval can wait.
 List<Need> needsAt(
   DateTime now, {
   required Iterable<Order> orders,
   required Iterable<ChatThread> threads,
   required Iterable<AppUser> people,
   Set<String> seen = const {},
+  Set<String> aside = const {},
 }) {
   final open = [...orders.where((o) => o.status.isOpen)]
     ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -60,8 +62,9 @@ List<Need> needsAt(
           final pressing = _pressing(b) - _pressing(a);
           return pressing != 0 ? pressing : a.updatedAt.compareTo(b.updatedAt);
         });
-  final asking = people.where((u) => u.status == UserStatus.pending).toList()
-    ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  final asking =
+      people.where((u) => u.status == UserStatus.pending && !aside.contains(u.id)).toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   final since = DateTime(now.year, now.month, now.day - _ratingDays);
   final unhappy = [
     for (final o in orders)
@@ -95,7 +98,7 @@ List<Need> needsAt(
         title: t.subject,
         note:
             '${_pressing(t) > 0 ? 'Urgent. ' : ''}${t.customerName}, '
-            '${agoInside(t.updatedAt, now)}',
+            '${inside(agoLabel(t.updatedAt, now))}',
         path: Paths.chat(t.id),
       ),
     for (final u in asking)
@@ -103,7 +106,7 @@ List<Need> needsAt(
         id: u.id,
         kind: NeedKind.approval,
         title: '${u.name} wants to join',
-        note: '${u.role.label}, ${agoInside(u.createdAt, now)}',
+        note: '${u.role.label}, ${inside(agoLabel(u.createdAt, now))}',
         path: Paths.adminPerson(u.id),
       ),
     for (final (:order, :rating) in unhappy)
@@ -112,7 +115,7 @@ List<Need> needsAt(
         kind: NeedKind.rating,
         title: _verdict(order, rating),
         note: rating.comment.isEmpty
-            ? '${order.customer.name}, ${agoInside(rating.at, now)}'
+            ? '${order.customer.name}, ${inside(agoLabel(rating.at, now))}'
             : '${order.customer.name}: ${rating.comment}',
         path: Paths.adminOrder(order.id),
       ),
@@ -139,25 +142,6 @@ String _verdict(Order order, OrderRating rating) => rating.shopStars <= rating.r
     ? '${count(rating.shopStars, 'star')} for ${order.number}'
     : '${count(rating.riderStars, 'star')} for the rider of ${order.number}';
 
-/// Orders whose low rating has been opened. That is all there is to do about one, so it
-/// leaves the list for good.
-final seenRatingsProvider = NotifierProvider<SeenRatings, Set<String>>(SeenRatings.new);
-
-final class SeenRatings extends Notifier<Set<String>> {
-  static const _key = 'admin.seen-ratings';
-
-  @override
-  Set<String> build() => {...?ref.watch(storeProvider).read(_key)?.split(' ')};
-
-  void add(String orderId) {
-    if (state.contains(orderId)) return;
-    // Older ones have long left the list by themselves.
-    final all = [...state, orderId];
-    state = {...all.skip(all.length > 60 ? all.length - 60 : 0)};
-    ref.read(storeProvider).write(_key, state.join(' '));
-  }
-}
-
 /// See [needsAt]. The key is the time, to the minute.
 final needsProvider = Provider.autoDispose.family<List<Need>, DateTime>(
   (ref, now) => needsAt(
@@ -166,5 +150,6 @@ final needsProvider = Provider.autoDispose.family<List<Need>, DateTime>(
     threads: ref.watch(threadsProvider),
     people: ref.rows(Col.users),
     seen: ref.watch(seenRatingsProvider),
+    aside: ref.watch(setAsideProvider),
   ),
 );

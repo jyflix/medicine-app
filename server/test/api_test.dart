@@ -143,6 +143,51 @@ void main() {
     });
   });
 
+  test('long answers are packed for phones that can unpack them', () async {
+    final cust = await server.phone('cust'), help = await server.phone('help');
+    for (var i = 0; i < 40; i++) {
+      server.pass(const Duration(seconds: 1));
+      final order = await cust.order();
+      await cust.cancelOrder(order.id, 'Changed my mind');
+    }
+    final month = {
+      'from': server.time.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+      'to': server.time.add(const Duration(days: 1)).millisecondsSinceEpoch,
+    };
+    final open = await cust.order();
+    final chat = await cust.orderChat(open.id);
+    for (var i = 0; i < 9; i++) {
+      await cust.sendMessage(chat.id, text: 'Ring ₹$i. ' * 50);
+    }
+
+    for (final (phone, method, args) in [
+      (help, 'pastOrders', month),
+      (cust, 'orderChat', {'id': open.id}),
+    ]) {
+      final packed = await phone.tryCall(method, args);
+      expect(packed.headers.value('content-encoding'), 'gzip', reason: method);
+      final plain = await phone.send(
+        'POST',
+        '/v1/call/$method',
+        body: args,
+        headers: {'accept-encoding': 'identity'},
+      );
+      expect(plain.headers.value('content-encoding'), isNull, reason: method);
+      expect(plain.bytes.length, greaterThan(4096), reason: method);
+      expect(plain.json, packed.json, reason: method);
+    }
+
+    // For the others it is not worth it.
+    final short = await cust.tryCall('clearNotices');
+    expect(short.headers.value('content-encoding'), isNull);
+    expect(short.headers.contentLength, short.bytes.length);
+    final picture = [...jpeg, ...List.filled(20000, 7)];
+    final photo = await cust.send('GET', '/v1/photos/${await cust.addPhoto(picture)}');
+    expect(photo.headers.value('content-encoding'), isNull);
+    expect(photo.headers.contentLength, picture.length);
+    expect(photo.bytes, picture);
+  });
+
   test('knows nothing else', () async {
     for (final (method, path) in [
       ('GET', '/'),

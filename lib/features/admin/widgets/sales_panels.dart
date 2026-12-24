@@ -61,11 +61,7 @@ class ChangeTag extends StatelessWidget {
     final by = change;
     if (by == null) return const SizedBox();
     final size = by.abs(), level = size < 0.005;
-    final text = level
-        ? 'Same'
-        : size >= 9.995
-        ? '999%+'
-        : ChartFormat.percent(size);
+    final text = level ? 'Same' : ChartFormat.percent(size);
     final tag = Tag(
       text,
       key: ValueKey((text, by > 0)),

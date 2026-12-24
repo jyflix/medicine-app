@@ -9,6 +9,7 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/account/widgets/balance_capsule.dart';
+import 'package:pillion/features/account/widgets/order_sheet.dart';
 import 'package:pillion/features/account/widgets/purse.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
@@ -779,14 +780,16 @@ void main() {
       await app.pressText('Call');
       expect(opened, isEmpty);
       final shop = app.all.shop;
+      // Nobody can have these: no number in India starts like this. The app does not know
+      // that, as it only keeps 55500 for the demo.
       app.as(app.person(Role.admin).id, 'saveSettings', {
-        ...shop.copyWith(phone: '080 4123 4567', whatsapp: '98450 12345').toJson(),
+        ...shop.copyWith(phone: '55501 01234', whatsapp: '55501 05678').toJson(),
       });
       await app.settle();
       await app.pressText('Call');
       await app.pressText('WhatsApp');
-      expect(opened.first, 'tel:08041234567');
-      expect(opened.last, startsWith('https://wa.me/919845012345?text=Hello'));
+      expect(opened.first, 'tel:5550101234');
+      expect(opened.last, startsWith('https://wa.me/915550105678?text=Hello'));
     });
 
     testWidgets('says when the door is shut', (tester) async {
@@ -872,7 +875,9 @@ void main() {
       await addPhoto();
       await app.press(iconFor('Not about this order'));
       await app.pressText('Which order?');
-      await tester.tap(find.textContaining('P-1400'));
+      await tester.tap(
+        find.descendant(of: find.byType(OrderRow), matching: find.textContaining('P-1400')),
+      );
       await app.settle();
       await app.pressText('Send');
       final ticket = app.all.get(Col.threads, app.path.split('/').last);
@@ -928,6 +933,12 @@ void main() {
           await app.press(find.byKey(ValueKey(n.id)));
           expect(app.path, n.route, reason: n.title);
           expect(app.all.get(Col.notices, n.id).read, isTrue);
+          // A page leads back to the list. A tab has nothing behind it.
+          if (app.router.canPop()) {
+            app.router.pop();
+            await app.settle();
+            expect(app.path, Paths.notices, reason: n.title);
+          }
           expect(tester.takeException(), isNull);
         }
       });

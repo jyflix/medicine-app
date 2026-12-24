@@ -92,61 +92,75 @@ class _Line extends ConsumerWidget {
     final (:product, :qty) = line;
     final cart = ref.read(cartProvider.notifier);
     final trouble = ref.watch(troubleProvider.select((all) => all[product.id]));
+    final roomy = isRoomy(context);
+    final picture = Pressable(
+      onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
+      label: 'About ${product.name}',
+      child: MedicineTile(product: product, size: roomy ? 68 : 56),
+    );
+    final stepper = QuantityStepper(
+      small: true,
+      name: product.name,
+      value: qty,
+      max: cart.mostOf(product),
+      onChanged: (q) => q == 0 ? onRemove() : cart.setQty(product, q),
+      onFull: () => Toast.show(context, cart.whyNoMore(product)),
+    );
+    final price = RollingMoney(
+      value: product.price * qty,
+      style: numberStyle(18, color: context.pal.ink),
+    );
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(product.name, style: context.text.titleMedium),
+        const SizedBox(height: 1),
+        Text(
+          qty > 1 ? '${product.pack}, ${product.price} each' : product.pack,
+          style: context.text.bodySmall,
+        ),
+        Unfold(
+          child: trouble == null ? null : _TroubleNote(product, trouble, key: ValueKey(trouble)),
+        ),
+        const SizedBox(height: 6),
+        if (roomy)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 6,
+              children: [price, stepper],
+            ),
+          )
+        else
+          price,
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Pressable(
-            onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
-            label: 'About ${product.name}',
-            child: MedicineTile(product: product, size: isRoomy(context) ? 68 : 48),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
+      child: roomy
+          ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(product.name, style: context.text.titleMedium),
-                const SizedBox(height: 1),
-                Text(
-                  qty > 1 ? '${product.pack}, ${product.price} each' : product.pack,
-                  style: context.text.bodySmall,
+                picture,
+                const SizedBox(width: 14),
+                Expanded(child: words),
+              ],
+            )
+          // Very large words need the whole width.
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [picture, stepper],
                 ),
-                Unfold(
-                  child: trouble == null
-                      ? null
-                      : _TroubleNote(product, trouble, key: ValueKey(trouble)),
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 6,
-                    children: [
-                      RollingMoney(
-                        value: product.price * qty,
-                        style: numberStyle(18, color: context.pal.ink),
-                      ),
-                      QuantityStepper(
-                        small: true,
-                        name: product.name,
-                        value: qty,
-                        max: cart.mostOf(product),
-                        onChanged: (q) => q == 0 ? onRemove() : cart.setQty(product, q),
-                        onFull: () => Toast.show(context, cart.whyNoMore(product)),
-                      ),
-                    ],
-                  ),
-                ),
+                const SizedBox(height: 8),
+                words,
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

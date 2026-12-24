@@ -163,6 +163,7 @@ final class Calls {
   /// else's prescription into a chat message would be a way to open it.
   void _checkPhotos(SignedIn me, Json args) {
     final who = _shop.userOf(me);
+    if (who.status == UserStatus.blocked) return; // The engine is about to tell them so.
     final many = args['photos'];
     for (final photo in [args['photo'], if (many is List<Object?>) ...many]) {
       if (photo is! String || photo.isEmpty || photo.startsWith('sample:')) continue;

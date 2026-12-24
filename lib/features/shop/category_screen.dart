@@ -202,7 +202,7 @@ class _SortCapsule extends StatelessWidget {
     shape: const StadiumBorder(),
     child: CapsuleFace(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: CapsuleFace.pad),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 7,

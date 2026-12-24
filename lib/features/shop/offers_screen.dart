@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
+import 'glance.dart';
 import 'shelf.dart';
-import 'widgets/basket_bar.dart';
 import 'widgets/shelf_grid.dart';
+import 'widgets/shop_frame.dart';
 import 'widgets/ticket.dart';
 
 /// Coupons to tear off, and what costs less at the moment.

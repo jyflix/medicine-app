@@ -133,6 +133,34 @@ void main() {
       expect(live.db.all(Col.orders), hasLength(1));
     });
 
+    test('does not go on before that, however long it takes', () async {
+      final server = await TestServer.start(
+        fill: (books) {
+          final para = books.db.get(Col.products, 'para');
+          for (var i = 0; i < 2000; i++) {
+            books.db.put(Col.products, para.copyWith(id: 'more$i'));
+          }
+        },
+      );
+      final cust = await server.phone('cust'), boss = await server.phone('boss');
+      final newcomer = await server.applicant();
+      final live = await newcomer.live();
+      await live.opening;
+
+      for (var i = 0; i < 8; i++) {
+        await cust.live();
+      }
+      await boss.setUserStatus(newcomer.id, UserStatus.active);
+      await boss.setShopOpen(false);
+      await boss.broadcast(title: 'Hello', body: '', roles: {Role.shopkeeper});
+      await live.reach(boss.seq);
+      // If the connection had dropped after anything else, the phone would have gone on from
+      // there, and never got what it can see now.
+      expect(live.frames[1].integer('seq'), greaterThanOrEqualTo(boss.seq - 2));
+      expect(asJson(live.frames[1]['delta'])['reset'], isTrue);
+      expect(live.db.all(Col.users), hasLength(greaterThan(1)));
+    });
+
     test('includes, every minute, what is due without anybody asking', () async {
       final everyMinute = <void Function()>[];
       final server = await runZoned(
@@ -159,6 +187,102 @@ void main() {
       // The next change is that the shop hears of an order that has waited for five minutes.
       await live.reach(cust.seq + 1);
       expect(live.db.all(Col.notices), hasLength(notices + 1));
+    });
+
+    test('leaves out what was finished long ago, but not for customers', () async {
+      final cust = await server.phone('cust'), shop1 = await server.phone('shop1');
+      final ride1 = await server.phone('ride1'), help = await server.phone('help');
+      Future<Order> delivered(Phone cust, Phone shop1, Phone ride1) async {
+        final order = await cust.order(packs: 3);
+        await cust.orderChat(order.id);
+        await shop1.prepare(order);
+        await ride1.takeJob(order.id);
+        await server.deliver(order, ride1);
+        return order;
+      }
+
+      final old = await delivered(cust, shop1, ride1);
+      final waiting = await cust.order();
+      final [solved, unsolved] = [
+        for (final text in ['Thanks', 'And now?'])
+          await cust.openTicket(subject: 'A question', text: text),
+      ];
+      await help.updateTicket(solved.id, status: TicketStatus.resolved);
+      await help.creditWallet('cust', Money.of(70), 'A gift');
+
+      server.pass(const Duration(days: Engine.daysOnPhones + 1));
+      final phones = {for (final who in phoneOf.keys) who: await server.phone(who)};
+      final recent = await delivered(phones['cust']!, phones['shop1']!, phones['ride1']!);
+
+      final all = (await server.onDisk()).books.db;
+      final seen = <String, Db>{};
+      for (final MapEntry(key: who, value: phone) in phones.entries) {
+        final live = await phone.live();
+        await live.opening;
+        final right = Db()
+          ..apply(snapshotFor((id: who, role: phone.session.role), all, from: server.phonesFrom));
+        expect(sorted(live.db), sorted(right), reason: who);
+        seen[who] = live.db;
+      }
+
+      Set<String> ids(String who, Col<Entity> col) => {
+        for (final row in seen[who]!.all<Entity>(col)) row.id,
+      };
+      for (final who in ['shop1', 'boss', 'help']) {
+        expect(ids(who, Col.orders), {waiting.id, recent.id}, reason: who);
+        expect(ids(who, Col.threads), isNot(contains(solved.id)), reason: who);
+      }
+      expect(ids('ride1', Col.orders), {recent.id});
+      expect(ids('help', Col.threads), contains(unsolved.id));
+      expect(ids('cust', Col.orders), {old.id, waiting.id, recent.id});
+      expect(ids('cust', Col.threads), containsAll([solved.id, unsolved.id]));
+
+      // What is left out still counts.
+      for (final (watcher, owner, kind) in [
+        ('boss', 'ride1', LedgerKind.cash),
+        ('shop1', 'ride1', LedgerKind.earning),
+        ('ride1', 'ride1', LedgerKind.cash),
+        ('help', 'cust', LedgerKind.wallet),
+        ('cust', 'cust', LedgerKind.points),
+      ]) {
+        final balance = balanceOf(all, owner, kind);
+        expect(balance, isPositive);
+        expect(balanceOf(seen[watcher]!, owner, kind), balance, reason: '$kind for $watcher');
+      }
+      expect(ids('boss', Col.ledger), contains('led_before_ride1_cash'));
+    });
+
+    test('never counts old money twice when its entry changes', () async {
+      final helper = await server.phone('help');
+      await helper.creditWallet('cust', Money.of(70), 'For Person cust');
+      server.pass(const Duration(days: Engine.daysOnPhones + 1));
+
+      final boss = await server.phone('boss'), tablet = await server.phone('boss');
+      final shop1 = await server.phone('shop1');
+      final [live, away, counter] = [await boss.live(), await tablet.live(), await shop1.live()];
+      for (final live in [live, away, counter]) {
+        await live.opening;
+      }
+      expect(balanceOf(live.db, 'cust', LedgerKind.wallet), 7000);
+      away.drop();
+
+      // Their name is taken out of the old entry, and a new one closes the account.
+      final cust = await server.phone('cust');
+      await cust.deleteAccount(secret);
+      await boss.readNotices([]);
+      await live.reach(boss.seq);
+      final back = await tablet.live(before: away);
+      await back.opening;
+      for (final Db db in [live.db, back.db]) {
+        expect(db.find(Col.users, 'cust'), isNull);
+        expect(balanceOf(db, 'cust', LedgerKind.wallet), 0);
+        expect('${sorted(db)['ledger']}', isNot(contains('Person cust')));
+      }
+      // The counter cannot see that entry, so it need not start again.
+      await shop1.readNotices([]);
+      await counter.reach(shop1.seq);
+      expect(counter.db.find(Col.users, 'cust'), isNull);
+      expect('${counter.frames.skip(1)}', isNot(contains('reset')));
     });
 
     test('adds up to what the shared rules say, for everybody', () async {
@@ -240,28 +364,15 @@ void main() {
       await onTablet.reach(tablet.seq);
     });
 
-    test('when somebody is blocked, and refuses their calls at once', () async {
-      final rider = await server.phone('ride1');
-      final live = await rider.live();
-      await live.reach(0);
-      final boss = await server.phone('boss');
-      await boss.setUserStatus('ride1', UserStatus.blocked);
-      expect(await live.closed, LiveClose.blocked);
-      expect(live.seq, lessThan(boss.seq), reason: 'nothing more was said');
-      expect((await rider.tryCall('clearNotices')).outcome, '401 signed-out');
-
-      await boss.setUserStatus('ride1', UserStatus.active);
-      expect((await rider.tryCall('clearNotices')).outcome, '401 signed-out');
-      expect((await server.signInAs(phoneOf['ride1']!)).outcome, '200');
-    });
-
-    test('when somebody deletes their account', () async {
-      final cust = await server.phone('cust');
-      final live = await cust.live();
-      await live.reach(0);
-      await cust.deleteAccount(secret);
-      expect(await live.closed, LiveClose.signedOut);
-      expect((await cust.tryCall('clearNotices')).outcome, '401 signed-out');
+    test('when somebody deletes their account, on every device', () async {
+      final [phone, tablet] = [await server.phone('cust'), await server.phone('cust')];
+      final [onPhone, onTablet] = [await phone.live(), await tablet.live()];
+      await onTablet.reach(0);
+      await phone.deleteAccount(secret);
+      expect(await onPhone.closed, LiveClose.signedOut);
+      expect(await onTablet.closed, LiveClose.signedOut);
+      expect((await phone.tryCall('clearNotices')).outcome, '401 signed-out');
+      expect((await tablet.tryCall('clearNotices')).outcome, '401 signed-out');
     });
 
     test('when the password was changed on another device', () async {
@@ -312,6 +423,121 @@ void main() {
       final again = await cust.live();
       await again.reach(live.seq);
       expect(again.seq, live.seq);
+    });
+  });
+
+  group('somebody who is blocked', () {
+    late Phone cust, boss;
+    late LivePhone live;
+    late String photo;
+    setUp(() async {
+      cust = await server.phone('cust');
+      boss = await server.phone('boss');
+      await cust.order();
+      photo = await cust.addPhoto();
+      await cust.addPrescription(patientName: 'Asha', photos: [photo]);
+      final reminder = await cust.saveReminder(
+        Reminder(
+          id: '',
+          userId: '',
+          medicine: 'Iron syrup',
+          times: const [8 * 60],
+          startsOn: server.time,
+          createdAt: server.time,
+        ),
+      );
+      await cust.logDose(reminder.id, DateTime(2026, 6, 15, 8), DoseState.taken);
+      live = await cust.live();
+      await live.reach(cust.seq);
+    });
+
+    Future<void> block() => boss.setUserStatus('cust', UserStatus.blocked);
+
+    /// The shop's details and what is about them alone is all that is left to see.
+    Future<void> expectLittle(LivePhone live) async {
+      final Db(:all, :get) = live.db;
+      expect(get(Col.users, 'cust').status, UserStatus.blocked);
+      expect(all(Col.reminders).single.medicine, 'Iron syrup');
+      expect(all(Col.doses).single.state, DoseState.taken);
+      for (final col in [Col.orders, Col.prescriptions, Col.addresses, Col.products, Col.ledger]) {
+        expect(all<Entity>(col), isEmpty, reason: col.name);
+      }
+      final db = (await server.onDisk()).books.db;
+      final right = Db()..apply(snapshotFor((id: 'cust', role: Role.customer), db));
+      expect(sorted(live.db), sorted(right));
+    }
+
+    test('stays connected, and only keeps what is their own', () async {
+      await block();
+      await live.reach(boss.seq);
+      expect(asJson(live.frames.last['delta'])['reset'], isTrue);
+      await expectLittle(live);
+
+      await boss.setProductActive('para', false);
+      await boss.setShopOpen(false);
+      await live.reach(boss.seq);
+      expect(live.db.shop.openOn(server.time), isFalse);
+      await expectLittle(live);
+    });
+
+    test('gets no more than that when they come back', () async {
+      final tablet = await server.phone('cust');
+      final away = await tablet.live();
+      await away.opening;
+      away.drop();
+      await block();
+
+      var back = await tablet.live(before: away);
+      expect(asJson((await back.opening)['delta'])['reset'], isTrue);
+      await expectLittle(back);
+      back.drop();
+      await boss.setShopOpen(false);
+      back = await tablet.live(before: back);
+      expect(asJson((await back.opening)['delta']).keys, ['puts', 'removes']);
+      await expectLittle(back);
+      final fresh = await cust.live();
+      await fresh.opening;
+      await expectLittle(fresh);
+    });
+
+    test('is told so whatever they try, but can sign out', () async {
+      await block();
+      final asked = [
+        for (final (method, args) in [
+          ('placeOrder', cust.orderFor({'para': 1}).toJson()),
+          ('clearNotices', <String, Object?>{}),
+          ('sendMessage', {'id': 'none', 'text': 'Why?', 'photo': 'pic_none'}),
+        ])
+          await cust.tryCall(method, args),
+        await cust.send('POST', '/v1/photos', body: jpeg),
+        await cust.send('GET', '/v1/photos/$photo'),
+        await server.signInAs(phoneOf['cust']!),
+      ];
+      for (final answer in asked) {
+        expect(answer.outcome, '403 blocked');
+        expect(answer.json.str('message'), 'This account is blocked. Please contact the pharmacy.');
+      }
+
+      expect((await cust.send('POST', '/v1/signout')).status, 200);
+      expect(await live.closed, LiveClose.signedOut);
+      expect((await cust.tryCall('clearNotices')).outcome, '401 signed-out');
+    });
+
+    test('has everything back on the same connection when it is over', () async {
+      await block();
+      await live.reach(boss.seq);
+      await boss.setUserStatus('cust', UserStatus.active);
+      await live.reach(boss.seq);
+      expect(asJson(live.frames.last['delta'])['reset'], isTrue);
+      expect(live.db.all(Col.orders), hasLength(1));
+      final fresh = await cust.live();
+      await fresh.opening;
+      expect(sorted(live.db), sorted(fresh.db));
+
+      await cust.order();
+      await live.reach(cust.seq);
+      expect(live.db.all(Col.orders), hasLength(2));
+      expect((await cust.send('GET', '/v1/photos/$photo')).status, 200);
     });
   });
 

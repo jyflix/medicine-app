@@ -7,11 +7,11 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
+import 'kept.dart';
 import 'match.dart';
 import 'shelf.dart';
 import 'widgets/ask.dart';
-import 'widgets/capsule_face.dart';
-import 'widgets/glide.dart';
+import 'widgets/search_ideas.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_page.dart';
 
@@ -80,7 +80,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
       SliverFadeTransition(
         opacity: _enter,
         sliver: _query.isEmpty
-            ? SliverToBoxAdapter(child: _Ideas(onPick: _type))
+            ? SliverToBoxAdapter(child: SearchIdeas(onPick: _type))
             : SliverMainAxisGroup(slivers: _results(context)),
       ),
     ],
@@ -89,7 +89,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
   Widget _header(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     final width = MediaQuery.sizeOf(context).width;
-    final height = top + math.max(ShopBar.height, ShopBar.pill(context) + 8);
+    final height = top + math.max(ShopBar.height, ShopBar.pill(context) + 12);
+    final words = searchWords(context);
     return SliverPersistentHeader(
       pinned: true,
       delegate: ShrinkingHeader(
@@ -98,7 +99,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
         builder: (context, t, _) => DecoratedBox(
           decoration: ShopBar.fill(context.pal, t),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(ShopBar.side(width), top, pageInset(width), 0),
+            padding: EdgeInsets.fromLTRB(ShopBar.side(width), top, pageInset(width), 4),
             child: Row(
               spacing: Gap.s,
               children: [
@@ -112,8 +113,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
                     controller: _text,
                     focusNode: _focus,
                     autofocus: widget.query.isEmpty,
-                    hint: 'Search for',
-                    examples: searchExamples,
+                    hint: words.hint,
+                    examples: words.examples,
                     onSubmitted: (_) {
                       if (ref.read(foundProvider(_query)).isNotEmpty) _keep();
                     },
@@ -197,9 +198,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
   }
 }
 
-/// Take turns in the empty search box, here and on the home page.
-const searchExamples = ['paracetamol', 'cough syrup', 'vitamin C', 'bandages', 'ORS'];
-
 /// How many products there are. Says so when a slip had to be forgiven to find them.
 class _Count extends StatelessWidget {
   const _Count(this.found, {required this.close});
@@ -263,173 +261,4 @@ class _Shelf extends ConsumerWidget {
       ),
     );
   }
-}
-
-// ── Before anything is typed ────────────────────────────────────────────────
-
-/// Words people come in with. Those that would find nothing are left out.
-const _needs = [
-  ('Fever', Icons.thermostat_rounded),
-  ('Cough', Icons.air_rounded),
-  ('Cold', Icons.ac_unit_rounded),
-  ('Headache', Icons.bolt_rounded),
-  ('Acidity', Icons.local_fire_department_rounded),
-  ('First aid', Icons.medical_services_rounded),
-  ('Loose motion', Icons.water_drop_rounded),
-  ('Sore throat', Icons.mic_rounded),
-  ('Dehydration', Icons.local_drink_rounded),
-  ('Diabetes', Icons.bloodtype_rounded),
-];
-
-/// What this person searched for before, and what most people come in for.
-class _Ideas extends ConsumerWidget {
-  const _Ideas({required this.onPick});
-
-  final ValueChanged<String> onPick;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final recent = ref.watch(recentSearchesProvider);
-    final keeper = ref.read(recentSearchesProvider.notifier);
-    final side = pageInset(MediaQuery.sizeOf(context).width);
-    final needs = [
-      for (final need in _needs)
-        if (ref.watch(foundProvider(need.$1)).isNotEmpty) need,
-    ];
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: side),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Unfold(
-            child: recent.isEmpty
-                ? null
-                : Column(
-                    key: const ValueKey('recent'),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionTitle('Searched before', action: 'Clear', onAction: keeper.clear),
-                      AnimatedSize(
-                        duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-                        curve: Motion.out,
-                        alignment: Alignment.topLeft,
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: Wrap(
-                            spacing: Gap.s,
-                            children: [
-                              for (final words in recent)
-                                Glide(
-                                  key: ValueKey(words),
-                                  child: _Recent(
-                                    words,
-                                    onTap: () => onPick(words),
-                                    onRemove: () => keeper.remove(words),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: Gap.l),
-                    ],
-                  ),
-          ),
-          const SectionTitle('What is it for?'),
-          const SizedBox(height: Gap.s),
-          Wrap(
-            spacing: Gap.s,
-            children: [
-              for (final (i, (words, icon)) in needs.indexed)
-                Arrive(
-                  index: i,
-                  child: _Need(words, icon: icon, onTap: () => onPick(words)),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Need extends StatelessWidget {
-  const _Need(this.words, {required this.icon, required this.onTap});
-
-  final String words;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    label: words,
-    depth: 0.94,
-    shape: const StadiumBorder(),
-    child: CapsuleFace(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 7,
-          children: [
-            Icon(icon, size: 19, color: context.pal.primaryText),
-            Flexible(child: Text(words, style: context.text.titleSmall)),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// An earlier search: tap the words to do it again, or the cross to forget it.
-class _Recent extends StatelessWidget {
-  const _Recent(this.words, {required this.onTap, required this.onRemove});
-
-  final String words;
-  final VoidCallback onTap;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) => CapsuleFace(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Pressable(
-            onTap: onTap,
-            label: 'Search for $words again',
-            depth: 0.96,
-            shape: const StadiumBorder(),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text(
-                    words,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleSmall,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Pressable(
-          onTap: onRemove,
-          label: 'Forget $words',
-          depth: 0.86,
-          shape: const CircleBorder(),
-          child: SizedBox.square(
-            dimension: 48,
-            child: Icon(Icons.close_rounded, size: 18, color: context.pal.muted),
-          ),
-        ),
-      ],
-    ),
-  );
 }

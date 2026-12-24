@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
+import '../glance.dart';
 import '../shelf.dart';
 import 'shelf_parts.dart';
 
@@ -16,25 +17,28 @@ class Twins extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final twins = ref.watch(cheaperTwinsProvider(product.id));
+    final twins = ref.watch(twinsProvider(product.id));
     if (twins.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionTitle('Same medicine, better price'),
-        const SizedBox(height: 2),
-        Text(
-          'Same ingredient, strength and form. Only the maker is different.'
-          '${product.needsRx ? ' The pharmacist checks the change against your prescription.' : ''}',
-          style: context.text.bodySmall,
-        ),
-        for (final twin in twins)
-          Padding(
-            key: ValueKey(twin.id),
-            padding: const EdgeInsets.only(top: Gap.l),
-            child: _Twin(twin, insteadOf: product),
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.l),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionTitle('Same medicine, ${product.inStock ? 'better price' : 'in stock'}'),
+          const SizedBox(height: 2),
+          Text(
+            'Same ingredient, strength and form. Only the maker is different.'
+            '${product.needsRx ? ' The pharmacist checks the change against your prescription.' : ''}',
+            style: context.text.bodySmall,
           ),
-      ],
+          for (final twin in twins)
+            Padding(
+              key: ValueKey(twin.id),
+              padding: const EdgeInsets.only(top: Gap.l),
+              child: _Twin(twin, insteadOf: product),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -62,14 +66,19 @@ class _TwinState extends ConsumerState<_Twin> {
     ref.read(lastPacksProvider.notifier).touch(twin.id);
     _pack.currentState?.toss();
     Haptics.success();
-    final less = old.price * wanted - twin.price * got;
+    final saved = old.price * wanted - twin.price * got;
+    final pay = saved.isZero
+        ? 'The price is the same'
+        : saved.isNegative
+        ? 'You pay ${-saved} more'
+        : 'You pay $saved less';
     Toast.show(
       context,
       got < wanted
           ? 'Swapped. There are only $got of these'
           : old.needsRx
-          ? 'Swapped, $less less. The pharmacist checks it against your prescription'
-          : 'Swapped. You pay $less less',
+          ? 'Swapped. $pay. The pharmacist checks it against your prescription'
+          : 'Swapped. $pay',
       action: 'Undo',
       onAction: () => cart.change((_) => before),
     );
@@ -82,65 +91,96 @@ class _TwinState extends ConsumerState<_Twin> {
       ref.watch(holdProvider(old.id)).now,
       ref.watch(holdProvider(twin.id)).now,
     );
-    final samePack = unitsIn(twin) == unitsIn(old);
-    final less = samePack
-        ? '${old.price - twin.price} less'
-        : '${((1 - priceBeside(twin, old)) * 100).round()}% less for the same amount';
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(twin.maker, style: context.text.titleMedium),
-        if (!samePack) Text(twin.pack, style: context.text.bodySmall),
-        const SizedBox(height: 1),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: '${twin.price}',
-                style: numberStyle(16, color: pal.ink),
-              ),
-              TextSpan(
-                text: '  $less',
-                style: context.text.bodySmall!.copyWith(
-                  color: pal.good,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+    final cheaper = priceBeside(twin, old) < 1;
+    final beside = _beside(twin, old);
     final action = Swap(
       child: mine > 0 && others == 0
           ? _SwapButton(key: const ValueKey('swap'), name: twin.maker, onTap: _swap)
           : BasketStepper(key: const ValueKey('add'), product: twin, pack: _pack),
     );
-    return Row(
-      children: [
-        Expanded(
-          child: Pressable(
-            onTap: () => _pack.currentState?.open(),
-            label: '${twin.name} from ${twin.maker}, ${twin.price}, $less',
-            depth: 0.98,
-            child: Row(
-              children: [
-                PackPicture(key: _pack, product: twin, size: 64),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: large
-                      ? Padding(padding: const EdgeInsets.only(bottom: 4), child: words)
-                      : words,
+    const tile = 64.0, gap = 14.0;
+    // With large words the button gets a line of its own under them.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final aside = QuantityStepper.sizeOf(small: true).width + Gap.s;
+        final about = Pressable(
+          onTap: () => _pack.currentState?.open(),
+          label: '${twin.name} from ${twin.maker}, ${twin.price}, $beside',
+          depth: 0.98,
+          child: Row(
+            crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            children: [
+              PackPicture(key: _pack, product: twin, size: tile),
+              const SizedBox(width: gap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      twin.maker,
+                      style: context.text.titleMedium,
+                      textScaler: wholeWords(
+                        context,
+                        twin.maker,
+                        style: context.text.titleMedium!,
+                        room: box.maxWidth - tile - gap - (large ? 0 : aside),
+                        most: 2,
+                      ),
+                    ),
+                    if (unitsIn(twin) != unitsIn(old))
+                      Text(twin.pack, style: context.text.bodySmall),
+                    const SizedBox(height: 1),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${twin.price}',
+                            style: numberStyle(16, color: pal.ink),
+                          ),
+                          TextSpan(
+                            text: '  $beside',
+                            style: context.text.bodySmall!.copyWith(
+                              color: cheaper ? pal.good : pal.muted,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (large) const SizedBox(height: 54),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(width: Gap.s),
-        action,
-      ],
+        );
+        return large
+            ? Stack(
+                children: [
+                  about,
+                  Positioned(left: tile + gap, bottom: 0, child: action),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: about),
+                  const SizedBox(width: Gap.s),
+                  action,
+                ],
+              );
+      },
     );
+  }
+
+  /// "₹7.30 less", or "12% less for the same amount" when there is more or less in the pack.
+  static String _beside(Product twin, Product old) {
+    final gap = 1 - priceBeside(twin, old);
+    if (gap.abs() < 0.005) return 'same price';
+    final way = gap > 0 ? 'less' : 'more';
+    return unitsIn(twin) == unitsIn(old)
+        ? '${Money((twin.price - old.price).minor.abs())} $way'
+        : '${(gap.abs() * 100).round()}% $way for the same amount';
   }
 }
 

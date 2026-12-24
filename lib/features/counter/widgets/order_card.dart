@@ -8,6 +8,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../orders.dart';
+import '../prescriptions.dart';
 import 'every_minute.dart';
 import 'order_sheets.dart';
 import 'wait_ring.dart';
@@ -70,9 +71,7 @@ class _Foot extends ConsumerWidget {
       ),
       NextStep.check => CapsuleButton(
         label: step.label,
-        onPressed: () {
-          context.push<void>(Paths.shopPrescription(order.prescriptionId!)).ignore();
-        },
+        onPressed: () => openPrescription(context, order.prescriptionId!, fromOrder: true),
       ),
       NextStep.pack => CapsuleButton(label: step.label, expand: !roomy, onPressed: onOpen),
       NextStep.give => CapsuleButton(

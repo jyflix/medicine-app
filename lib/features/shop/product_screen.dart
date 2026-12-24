@@ -9,13 +9,13 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'shelf.dart';
 import 'widgets/ask.dart';
-import 'widgets/basket_bar.dart';
 import 'widgets/heart.dart';
 import 'widgets/picture_header.dart';
 import 'widgets/product_facts.dart';
 import 'widgets/reviews.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shelf_parts.dart';
+import 'widgets/shop_frame.dart';
 import 'widgets/tilt.dart';
 import 'widgets/twins.dart';
 
@@ -57,7 +57,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
         by: ShelfSort.popular,
       ).where((other) => other.id != p.id),
     ];
-    Widget section(Widget child, {double top = Gap.xl}) => SliverToBoxAdapter(
+    Widget section(Widget child, {double top = 0}) => SliverToBoxAdapter(
       child: Padding(padding: EdgeInsets.fromLTRB(side, top, side, 0), child: child),
     );
     return ShopFrame(
@@ -83,22 +83,14 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     ],
                   ),
                 ),
-                top: p.needsRx ? Gap.l : 0,
               ),
-              section(
-                Arrive(index: 2, child: Twins(product: p)),
-                top: Gap.l,
-              ),
-              section(
-                Arrive(index: 3, child: Facts(product: p)),
-                top: Gap.l,
-              ),
+              section(Arrive(index: 2, child: Twins(product: p))),
+              section(Arrive(index: 3, child: Facts(product: p))),
               section(
                 KeyedSubtree(
                   key: _reviews,
                   child: Reviews(product: p),
                 ),
-                top: Gap.l,
               ),
               if (alike.isNotEmpty) ...[
                 section(
@@ -151,6 +143,7 @@ class _Header extends StatelessWidget {
       picture: Tilt(
         child: PackPicture(key: pack, product: product, size: size, large: true),
       ),
+      badge: product.needsRx ? const RxBadge(height: 24) : null,
       actions: [HeartButton(product: product)],
     );
   }
@@ -307,16 +300,18 @@ class _Dock extends ConsumerWidget {
                 ),
                 Swap(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    words,
+                  child: FittedBox(
                     key: ValueKey(words),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.bodySmall!.copyWith(
-                      fontSize: _note,
-                      height: 1.3,
-                      color: tone,
-                      fontWeight: tone == pal.muted ? null : FontWeight.w700,
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      words,
+                      maxLines: 1,
+                      style: context.text.bodySmall!.copyWith(
+                        fontSize: _note,
+                        height: 1.3,
+                        color: tone,
+                        fontWeight: tone == pal.muted ? null : FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -351,8 +346,8 @@ class _Small extends ConsumerWidget {
       ),
       const SizedBox(height: Gap.s),
       Text(
-        'This is general information, not medical advice. '
-        'Your doctor or the pharmacist can tell you what is right for you.',
+        'General information, not medical advice. '
+        'Ask your doctor or the pharmacist what is right for you.',
         textAlign: TextAlign.center,
         style: context.text.bodySmall,
       ),

@@ -33,6 +33,7 @@ class _RxSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Padding(
     padding: const EdgeInsets.only(bottom: Gap.l),
     child: RxStrip(
+      inset: 20,
       options: ref.watch(usableRxProvider),
       onChosen: (rx) => Navigator.pop(context, rx),
       onAdd: () async {
@@ -62,13 +63,17 @@ class RxBlock extends ConsumerWidget {
     return Panel(
       padding: const EdgeInsets.fromLTRB(0, 18, 0, 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
               children: [
-                Expanded(child: Text('Prescription', style: context.text.titleMedium)),
+                Text('Prescription', style: context.text.titleMedium),
                 Swap(
                   child: chosen == null
                       ? const Tag('Choose one', key: ValueKey(false), tone: Tone.warn)
@@ -103,8 +108,9 @@ class RxBlock extends ConsumerWidget {
               if (added != null) use(added);
             },
           ),
-          Padding(
+          Container(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+            alignment: AlignmentDirectional.centerStart,
             child: Pressable(
               shape: const StadiumBorder(),
               onTap: () {
@@ -141,11 +147,15 @@ class RxStrip extends StatelessWidget {
     super.key,
     required this.options,
     this.chosen,
+    this.inset = 18,
     required this.onChosen,
     required this.onAdd,
   });
 
   final List<Prescription> options;
+
+  /// Where the words around it begin.
+  final double inset;
   final String? chosen;
   final ValueChanged<Prescription> onChosen;
   final VoidCallback onAdd;
@@ -158,7 +168,7 @@ class RxStrip extends StatelessWidget {
       child: ListView(
         scrollDirection: Axis.horizontal,
         // The ring around the chosen one needs a little room.
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: inset + 2, vertical: 2),
         children: [
           for (final rx in options)
             _RxCard(rx, chosen: rx.id == chosen, width: 116 * scale, onTap: () => onChosen(rx)),

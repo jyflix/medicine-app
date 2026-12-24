@@ -196,6 +196,8 @@ void main() {
         await until(() => server.asked('GET /v1/live') > tries);
         await until(() => phone.app.link.value == Link.online);
         expect(jsonEncode(phone.app.db.toJson()), before, reason: nonsense);
+        // The two no longer agree, so everything has to come again.
+        expect(server.links.last.hello.keys, ['token'], reason: nonsense);
       }
     });
 

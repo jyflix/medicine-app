@@ -9,7 +9,6 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../shelf.dart';
 
 /// The orders that are on their way, the nearest one first. Takes no room when there is none.
 class LiveOrders extends ConsumerWidget {
@@ -178,4 +177,27 @@ class _CardState extends ConsumerState<_Card> {
     ),
     _ => (title: order.status.label, minutes: null, line: order.summary),
   };
+}
+
+/// How much of the road to the door the rider has done, 0 to 1.
+double rideShare(Order order) {
+  final path = order.path, at = order.riderAt;
+  if (at == null || path.length < 2) return 0;
+  final flat = math.cos(at.lat * math.pi / 180);
+  var nearest = double.infinity, done = 0.0, road = 0.0;
+  for (var i = 1; i < path.length; i++) {
+    final a = path[i - 1], b = path[i];
+    final leg = a.kmTo(b);
+    // The place on this leg that is closest to the rider. Streets are short enough to
+    // forget that the earth is round.
+    final dx = (b.lng - a.lng) * flat, dy = b.lat - a.lat;
+    final long = dx * dx + dy * dy;
+    final t = long == 0
+        ? 0.0
+        : (((at.lng - a.lng) * flat * dx + (at.lat - a.lat) * dy) / long).clamp(0.0, 1.0);
+    final away = at.kmTo(a.lerp(b, t));
+    if (away < nearest) (nearest, done) = (away, road + leg * t);
+    road += leg;
+  }
+  return road == 0 ? 0 : done / road;
 }

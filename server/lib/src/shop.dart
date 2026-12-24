@@ -38,15 +38,6 @@ final class News {
   final Future<void> saved;
 }
 
-/// What [user] may see of [row]: the same as in `snapshotFor`, but for a single record.
-///
-/// Anybody can sign up as a shopkeeper. So until an admin approves an account, there is only
-/// what is about the person themselves and what the shop tells everybody.
-Entity? seenBy(AppUser user, Col<Entity> col, Entity row) {
-  final isOpen = user.isActive || col == Col.settings || col == Col.notices || row.id == user.id;
-  return isOpen ? viewOf((id: user.id, role: user.role), col, row) : null;
-}
-
 /// The pharmacy, and the only way to change it.
 ///
 /// A change is made in memory in one go, so two of them never mix. Then it is written to the
@@ -177,12 +168,12 @@ final class Shop {
     });
     _touched.clear();
 
-    // Whoever was blocked, removed or given another password has to sign in again, except on
-    // the device that this was done with.
+    // Whoever was removed or given another password is signed out, except on the device that
+    // the password was changed with. Whoever was blocked is not: there is little they can still
+    // see or do, but they need to hear when that is over.
     final hashes = _saved['vault']!;
     sessions.endWhere((s) {
-      final user = db.find(Col.users, s.userId);
-      if (user == null || user.status == UserStatus.blocked) return true;
+      if (db.find(Col.users, s.userId) == null) return true;
       final hash = hashes[s.userId];
       return hash != null && hash != books.vault[s.userId] && s.id != by?.id;
     });

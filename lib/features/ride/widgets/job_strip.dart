@@ -61,29 +61,28 @@ class JobStrip extends StatelessWidget {
         height: _height,
         child: LayoutBuilder(
           builder: (context, box) {
-            final gap = (box.maxWidth - _thumb) / (steps.length - 1);
+            // The first and the last stop stand on the margins of the page.
+            final gap = (box.maxWidth - _stop) / (steps.length - 1);
+            final last = steps.length - 1;
             return Springy(
               target: at.toDouble(),
               spring: Motion.bouncy,
               builder: (context, t, _) => Stack(
                 children: [
-                  _line(road, 0, box.maxWidth - _thumb),
-                  _line(done, 0, gap * t.clamp(0, steps.length - 1)),
+                  _line(road, gap * last),
+                  _line(done, gap * t.clamp(0, last)),
                   for (final (i, s) in steps.indexed)
                     Positioned(
-                      left: i * gap + (_thumb - _stop) / 2,
+                      left: i * gap,
                       top: (_height - _stop) / 2,
                       child: _Stop(icon: s.icon, passed: t > i + 0.5, onColor: onColor),
                     ),
                   Positioned(
-                    left: gap * t,
+                    left: (gap * t - (_thumb - _stop) / 2).clamp(0, box.maxWidth - _thumb),
                     top: 0,
                     width: _thumb,
                     height: _height,
-                    child: _Thumb(
-                      icon: steps[t.round().clamp(0, steps.length - 1)].icon,
-                      onColor: onColor,
-                    ),
+                    child: _Thumb(icon: steps[t.round().clamp(0, last)].icon, onColor: onColor),
                   ),
                 ],
               ),
@@ -94,10 +93,10 @@ class JobStrip extends StatelessWidget {
     );
   }
 
-  Widget _line(Color color, double from, double to) => Positioned(
-    left: _thumb / 2 + from,
+  static Widget _line(Color color, double length) => Positioned(
+    left: _stop / 2,
     top: _height / 2 - 3,
-    width: to < 0 ? 0 : to,
+    width: length,
     height: 6,
     child: DecoratedBox(
       decoration: ShapeDecoration(shape: const StadiumBorder(), color: color),
@@ -138,7 +137,8 @@ class _Stop extends StatelessWidget {
   }
 }
 
-/// One half in each colour, like every capsule in the app.
+/// One half in each colour, like every capsule in the app. On a panel in the first of them
+/// that half is white instead.
 class _Thumb extends StatelessWidget {
   const _Thumb({required this.icon, required this.onColor});
 
@@ -150,7 +150,7 @@ class _Thumb extends StatelessWidget {
     final pal = context.pal;
     return CustomPaint(
       painter: CapsulePainter(
-        a: onColor ? pal.onPrimary : pal.primary,
+        a: onColor ? Colors.white : pal.primary,
         b: pal.accent,
         aspect: JobStrip._thumb / JobStrip._height,
         gloss: false,
@@ -158,12 +158,7 @@ class _Thumb extends StatelessWidget {
       child: Center(
         child: Swap(
           duration: Motion.quick,
-          child: Icon(
-            icon,
-            key: ValueKey(icon),
-            size: 24,
-            color: onColor ? pal.primary : pal.onPrimary,
-          ),
+          child: Icon(icon, key: ValueKey(icon), size: 24, color: pal.onPrimary),
         ),
       ),
     );
