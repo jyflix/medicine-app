@@ -111,6 +111,10 @@ final class Engine {
     ..._talkCommands,
   };
 
+  /// Commands that only look things up. Running one twice does no harm, and the answer may be
+  /// too long to keep.
+  static const lookups = {'pastOrders'};
+
   /// Every command name with the roles that may use it.
   Map<String, Set<Role>> get permissions => {
     for (final e in _commands.entries) e.key: e.value.roles,
