@@ -25,8 +25,9 @@ abstract final class Toast {
     String? action,
     VoidCallback? onAction,
     Duration stay = const Duration(milliseconds: 3200),
+    OverlayState? on,
   }) {
-    final overlay = Overlay.of(context, rootOverlay: true);
+    final overlay = on ?? Overlay.of(context, rootOverlay: true);
     _entry?.remove();
     final pal = context.pal;
     late final OverlayEntry entry;

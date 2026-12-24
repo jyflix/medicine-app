@@ -8,6 +8,8 @@ import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/theme/app_theme.dart';
+import 'link_strip.dart';
+import 'live_notices.dart';
 import 'reveal.dart';
 import 'router.dart';
 
@@ -74,7 +76,9 @@ class _PillionAppState extends ConsumerState<PillionApp> {
             disableAnimations: media.disableAnimations || settings.lessMotion,
             textScaler: _larger(media.textScaler, settings.textScale),
           ),
-          child: RevealHost(child: child!),
+          child: RevealHost(
+            child: LinkStrip(child: LiveNotices(child: child!)),
+          ),
         );
       },
     );

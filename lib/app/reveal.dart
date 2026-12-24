@@ -157,81 +157,77 @@ class _DoorsPainter extends CustomPainter {
     final screen = Offset.zero & size;
     if (opening.value) {
       final away = Motion.travel.transform(t) * (size.width / 2 + 40);
-      _doors(canvas, screen, 0, away: away, lip: 36 * math.sin(math.pi * t.clamp(0, 1)));
+      paintDoors(canvas, screen, a, b, away: away, lip: 36 * math.sin(math.pi * t.clamp(0, 1)));
     } else if (from case final from?) {
       final grow = Motion.out.transform(t);
       // Grown past the edges, so the round ends have left the screen when it lands.
       final full = screen.inflate(size.longestSide * 0.04);
       final box = Rect.lerp(from, full, grow)!;
-      _doors(canvas, box, box.height / 2 * (1 - grow * grow));
+      paintDoors(canvas, box, a, b, round: box.height / 2 * (1 - grow * grow));
     } else {
       final away = (1 - Motion.travel.transform(t)) * (size.width / 2 + 40);
-      _doors(canvas, screen, 0, away: away, lip: 36 * (1 - t));
+      paintDoors(canvas, screen, a, b, away: away, lip: 36 * (1 - t));
     }
-  }
-
-  /// Two halves meeting in the middle, with the brand capsule across the seam in
-  /// swapped colours. When the halves part, the capsule parts with them.
-  void _doors(Canvas canvas, Rect box, double round, {double away = 0, double lip = 0}) {
-    final r = Radius.circular(round), l = Radius.circular(lip);
-    final mid = box.center.dx;
-    canvas
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          box.left - away,
-          box.top,
-          mid - away + 0.4,
-          box.bottom,
-          topLeft: r,
-          bottomLeft: r,
-          topRight: l,
-          bottomRight: l,
-        ),
-        Paint()..color = a,
-      )
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          mid + away,
-          box.top,
-          box.right + away,
-          box.bottom,
-          topRight: r,
-          bottomRight: r,
-          topLeft: l,
-          bottomLeft: l,
-        ),
-        Paint()..color = b,
-      );
-    final h = math.min(box.height * 0.16, 64.0);
-    final cap = Radius.circular(h / 2);
-    final long = h * 1.15;
-    canvas
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          mid - away - long,
-          box.center.dy - h / 2,
-          mid - away + 0.4,
-          box.center.dy + h / 2,
-          topLeft: cap,
-          bottomLeft: cap,
-        ),
-        Paint()..color = b,
-      )
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          mid + away,
-          box.center.dy - h / 2,
-          mid + away + long,
-          box.center.dy + h / 2,
-          topRight: cap,
-          bottomRight: cap,
-        ),
-        Paint()..color = a,
-      );
   }
 
   @override
   bool shouldRepaint(_DoorsPainter old) => true;
+}
+
+/// Half the length of the capsule that sits across the doors, in heights.
+const kDoorCapsule = 1.15;
+
+/// Height of that capsule on a screen of [height].
+double doorCapsuleHeight(double height) => math.min(height * 0.16, 64);
+
+/// Two halves meeting in the middle, with the brand capsule across the seam in swapped
+/// colours. When the halves move [away] from each other, the capsule parts with them.
+void paintDoors(
+  Canvas canvas,
+  Rect box,
+  Color a,
+  Color b, {
+  double round = 0,
+  double away = 0,
+  double lip = 0,
+}) {
+  final r = Radius.circular(round), l = Radius.circular(lip);
+  final mid = box.center.dx, y = box.center.dy;
+  final h = doorCapsuleHeight(box.height), long = h * kDoorCapsule;
+  final cap = Radius.circular(h / 2);
+  void left(double from, double top, double bottom, Radius end, Radius seam, Color color) =>
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          from - away,
+          top,
+          // A hair past the seam, so no gap shows while the doors are shut.
+          mid - away + (away == 0 ? 0.4 : 0),
+          bottom,
+          topLeft: end,
+          bottomLeft: end,
+          topRight: seam,
+          bottomRight: seam,
+        ),
+        Paint()..color = color,
+      );
+  void right(double to, double top, double bottom, Radius end, Radius seam, Color color) =>
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          mid + away,
+          top,
+          to + away,
+          bottom,
+          topRight: end,
+          bottomRight: end,
+          topLeft: seam,
+          bottomLeft: seam,
+        ),
+        Paint()..color = color,
+      );
+  left(box.left, box.top, box.bottom, r, l, a);
+  right(box.right, box.top, box.bottom, r, l, b);
+  left(mid - long, y - h / 2, y + h / 2, cap, Radius.zero, b);
+  right(mid + long, y - h / 2, y + h / 2, cap, Radius.zero, a);
 }
 
 /// Where a widget is on screen, for [RevealHostState.doors].
