@@ -165,18 +165,21 @@ OrderLine _unnamed(OrderLine l) => OrderLine(
   packed: l.packed,
 );
 
-/// [viewOf] for an account as it stands today.
+/// [viewOf] for [user] as their account stands today.
 ///
-/// Anybody can sign up as a shopkeeper, so until an admin approves an account, and once
-/// one is blocked, it gets its own profile and notices and the shop's details. An account
-/// that no longer exists gets nothing.
+/// Anybody can sign up as a shopkeeper, so until an admin approves an account, and once one is
+/// blocked, it gets its own profile and notices and the shop's details. Medicine reminders stay
+/// too, with the doses taken: nobody should miss a dose over a quarrel with the shop.
+Entity? seenBy(AppUser user, Col<Entity> col, Entity row) {
+  const always = {Col.settings, Col.notices, Col.reminders, Col.doses};
+  final isOpen = user.isActive || always.contains(col) || row.id == user.id;
+  return isOpen ? viewOf((id: user.id, role: user.role), col, row) : null;
+}
+
+/// [seenBy] for whoever [who] is in [db]. An account that no longer exists gets nothing.
 Entity? Function(Col<Entity> col, Entity row) _eyesOf(Actor who, Db db) {
   final me = db.find(Col.users, who.id);
-  if (me == null) return (_, _) => null;
-  final actor = (id: me.id, role: me.role);
-  if (me.isActive) return (col, row) => viewOf(actor, col, row);
-  return (col, row) =>
-      col == Col.settings || col == Col.notices || row.id == me.id ? viewOf(actor, col, row) : null;
+  return me == null ? (_, _) => null : (col, row) => seenBy(me, col, row);
 }
 
 /// Decides which of the records that somebody with [role] may see go on their phone when it

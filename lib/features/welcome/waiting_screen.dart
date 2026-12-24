@@ -10,6 +10,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/role_switch.dart';
+import 'widgets/sign_out.dart';
 
 /// For people who have an account but may not use the pharmacy: an admin still has to approve
 /// them, or has blocked them. The router moves them on the moment that changes.
@@ -65,7 +66,7 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
           ),
         ),
         if (status == UserStatus.blocked)
-          _Blocked(isDemo: isDemo, isCustomer: me?.role == Role.customer)
+          const _Blocked()
         else if (me != null)
           _NextSteps(me, isDemo: isDemo),
         if (shop != null) _Contacts(shop, withCall: status != UserStatus.blocked),
@@ -75,7 +76,7 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
               title: 'Sign out',
               icon: Icons.logout_rounded,
               tone: Tone.bad,
-              onTap: () => leaveRole(context, ref),
+              onTap: () => signOut(context, ref),
             ),
           ],
         ),
@@ -85,41 +86,31 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
 }
 
 /// What being blocked means, and what to do about it.
-class _Blocked extends StatelessWidget {
-  const _Blocked({required this.isDemo, required this.isCustomer});
-
-  final bool isDemo;
-  final bool isCustomer;
+class _Blocked extends ConsumerWidget {
+  const _Blocked();
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        [
-          'The pharmacy has blocked this account for now. If you think that is a mistake, call or '
-              'write to them.',
-          // A server also ends the session, so there the way back is to sign in.
-          isDemo
-              ? 'This page moves on by itself once they let you back in.'
-              : 'Once they let you back in, sign in again.',
-        ].join(' '),
+        'The pharmacy has blocked this account for now. If you think that is a mistake, call or '
+        'write to them. This page moves on by itself once they let you back in.',
         style: context.text.bodyLarge,
       ),
-      // Blocking takes the reminders off the phone, and nothing else would say so.
-      if (isCustomer) ...[
+      if (ref.rows(Col.reminders).any((r) => r.active)) ...[
         const SizedBox(height: Gap.l),
         Panel(
-          color: context.pal.warnSoft,
+          color: context.pal.soft,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.alarm_off_rounded, size: 22, color: context.pal.warn),
+              Icon(Icons.alarm_on_rounded, size: 22, color: context.pal.onSoft),
               const SizedBox(width: Gap.m),
               Expanded(
                 child: Text(
-                  'Until then your medicine reminders do not ring. Set an alarm so that you do '
-                  'not miss a dose.',
+                  'Your medicine reminders keep ringing on this phone as long as you stay '
+                  'signed in.',
                   style: context.text.bodyMedium,
                 ),
               ),

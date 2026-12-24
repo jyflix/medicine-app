@@ -15,6 +15,15 @@ const demoLogins = <Role, String>{
   Role.support: '55500 00005',
 };
 
+/// Whose account that is, also after somebody changed its phone number or password.
+const demoIds = <Role, String>{
+  Role.customer: demoCustomerId,
+  Role.shopkeeper: demoShopkeeperId,
+  Role.rider: demoRiderId,
+  Role.admin: demoAdminId,
+  Role.support: demoSupportId,
+};
+
 /// Whether [phone] belongs to somebody in the demo. Indian mobile numbers never start with a
 /// five, so nobody real is behind these, and the app does not offer to call them.
 bool isDemoPhone(String phone) => phoneKey(phone).startsWith('55500');

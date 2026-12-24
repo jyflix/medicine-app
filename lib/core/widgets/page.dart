@@ -147,6 +147,20 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
 
   double get _titleHeight => scaler.scale(style.fontSize!) * 1.2;
 
+  late final _titleStyle = style.copyWith(fontSize: scaler.scale(style.fontSize!));
+
+  /// How wide the title would like to be.
+  late final double _titleWidth = () {
+    final words = TextPainter(
+      text: TextSpan(text: title, style: _titleStyle),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final width = words.width;
+    words.dispose();
+    return width + 1;
+  }();
+
   /// Pages with a back button start their title on a second row.
   double get _extra =>
       (back == null || title.isEmpty ? 6 : _titleHeight + 10) +
@@ -174,6 +188,9 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
           side + actions.length * 52,
           t,
         )!;
+        final room = math.max(1.0, box.maxWidth - left - right);
+        // A long title gets smaller before it loses letters, but never hard to read.
+        final scale = math.min(shrink, math.max(room / _titleWidth, 18 / _titleStyle.fontSize!));
         return Stack(
           children: [
             Positioned.fill(
@@ -194,23 +211,26 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Transform.scale(
-                      scale: shrink,
-                      alignment: Alignment.topLeft,
-                      // Scaled down, the title has room for more letters than its box.
-                      child: SizedBox(
-                        height: _titleHeight,
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          minWidth: 0,
-                          maxWidth: (box.maxWidth - left - right) / shrink,
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style.copyWith(fontSize: scaler.scale(style.fontSize!)),
+                    Transform.translate(
+                      offset: Offset(0, (shrink - scale) * _titleHeight / 2),
+                      child: Transform.scale(
+                        scale: scale,
+                        alignment: Alignment.topLeft,
+                        // Scaled down, the title has room for more letters than its box.
+                        child: SizedBox(
+                          height: _titleHeight,
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            minWidth: 0,
+                            maxWidth: room / scale,
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _titleStyle,
+                              ),
                             ),
                           ),
                         ),

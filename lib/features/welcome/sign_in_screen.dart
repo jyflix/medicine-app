@@ -13,6 +13,7 @@ import '../../core/backend/local_backend.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
+import '../common/role_switch.dart';
 import 'connect_sheet.dart';
 import 'widgets/account_rules.dart';
 import 'widgets/demo_restart.dart';
@@ -64,18 +65,7 @@ class _LookAroundState extends ConsumerState<_LookAround> {
       await Future<void>.delayed(RoleDoor.melts);
     }
     if (!mounted || !capsule.mounted) return;
-    final pal = Pal.of(role, context.pal.brightness);
-    // Not enterRole: its doors have the colours the other way round, and this capsule must
-    // not seem to swap sides while it grows.
-    await attempt(
-      context,
-      () => RevealHost.of(context).doors(
-        from: globalRect(capsule),
-        a: pal.accent,
-        b: pal.primary,
-        work: () => ref.read(backendProvider).signIn(demoLogins[role]!, demoPassword),
-      ),
-    );
+    await enterRole(context, ref, role, from: globalRect(capsule), accentFirst: true);
     if (!mounted) return;
     setState(() {
       _chosen = null;
@@ -83,12 +73,10 @@ class _LookAroundState extends ConsumerState<_LookAround> {
     });
   }
 
-  /// People change things in the demo, and then a capsule no longer opens its account.
+  /// People try everything in the demo, and then a capsule may no longer open its account.
   AppFault? _whyNot(Role role) {
-    final demo = ref.read(backendProvider);
-    if (demo is! LocalBackend) return null;
     try {
-      demo.engine.signIn(demoLogins[role]!, demoPassword);
+      (ref.read(backendProvider) as LocalBackend).demoAccount(role);
       return null;
     } on AppFault catch (fault) {
       return fault;
@@ -111,10 +99,8 @@ class _LookAroundState extends ConsumerState<_LookAround> {
     await restartDemo(
       context,
       ref,
-      title: 'This account has changed',
-      body:
-          'Somebody changed the phone number or password of $who, or closed the account. Sign in '
-          'with the new details below, or start the demo again from its first day.',
+      title: 'This account was closed',
+      body: 'Start the demo again from its first day to bring $who back.',
     );
   }
 

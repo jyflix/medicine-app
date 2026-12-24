@@ -57,6 +57,13 @@ class RoleCapsule extends StatefulWidget {
   final String subtitle;
   final VoidCallback onTap;
 
+  /// Big words need the room more than the picture and the arrow do.
+  static bool _isLarge(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) > 1.35;
+  static double _artOf(BuildContext context) => _isLarge(context) ? 60 : 84;
+
+  /// Where the two halves meet, from the left.
+  static double seamOf(BuildContext context) => _artOf(context) + 12;
+
   @override
   State<RoleCapsule> createState() => _RoleCapsuleState();
 }
@@ -86,9 +93,8 @@ class _RoleCapsuleState extends State<RoleCapsule> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final pal = Pal.of(widget.role, context.pal.brightness);
     final scaler = MediaQuery.textScalerOf(context);
-    // Big words need the room more than the picture and the arrow do.
-    final large = scaler.scale(1) > 1.35;
-    final art = large ? 60.0 : 84.0;
+    final large = RoleCapsule._isLarge(context);
+    final art = RoleCapsule._artOf(context);
     return Listener(
       onPointerDown: (e) => _hold(e.position),
       onPointerMove: (e) {
@@ -106,7 +112,12 @@ class _RoleCapsuleState extends State<RoleCapsule> with SingleTickerProviderStat
           target: _held == null ? 0 : 1,
           spring: Motion.bouncy,
           builder: (context, open, child) => CustomPaint(
-            painter: _TilePainter(a: pal.primary, b: pal.accent, seam: art + 12, open: open),
+            painter: _TilePainter(
+              a: pal.primary,
+              b: pal.accent,
+              seam: RoleCapsule.seamOf(context),
+              open: open,
+            ),
             child: child,
           ),
           child: Row(

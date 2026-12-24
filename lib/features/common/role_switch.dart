@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../app/reveal.dart';
 import '../../core/art/role_emblem.dart';
+import '../../core/backend/local_backend.dart';
 import '../../core/state/reads.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/panel.dart';
@@ -11,16 +12,22 @@ import '../../core/widgets/pressable.dart';
 import '../../core/widgets/toast.dart';
 
 /// Steps into the demo account of [role]. The doors grow from [from], usually the
-/// capsule that was tapped.
-Future<void> enterRole(BuildContext context, WidgetRef ref, Role role, {Rect? from}) async {
+/// capsule that was tapped. With [accentFirst] the accent is on the left, as in a [RoleCapsule].
+Future<void> enterRole(
+  BuildContext context,
+  WidgetRef ref,
+  Role role, {
+  Rect? from,
+  bool accentFirst = false,
+}) async {
   final pal = Pal.of(role, Theme.of(context).brightness);
-  final backend = ref.read(backendProvider);
+  final demo = ref.read(backendProvider) as LocalBackend;
   try {
     await RevealHost.of(context).doors(
       from: from,
-      a: pal.primary,
-      b: pal.accent,
-      work: () => backend.signIn(demoLogins[role]!, demoPassword),
+      a: accentFirst ? pal.accent : pal.primary,
+      b: accentFirst ? pal.primary : pal.accent,
+      work: () => demo.enter(role),
     );
   } on Object catch (error) {
     if (context.mounted) showFault(context, error);

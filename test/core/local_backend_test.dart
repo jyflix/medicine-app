@@ -40,6 +40,24 @@ void main() {
     await backend.dispose();
   });
 
+  test('a demo role opens whatever was changed about its account, unless it is closed', () async {
+    final backend = await start();
+    await backend.enter(Role.customer);
+    await backend.changePassword(current: demoPassword, next: 'three blue boats');
+    await backend.updateProfile(phone: '55500 01234');
+    await backend.enter(Role.support);
+    await backend.deleteAccount(demoPassword);
+    expect((await backend.enter(Role.customer)).userId, demoIds[Role.customer]);
+
+    Matcher refuses(String code) => throwsA(isA<AppFault>().having((f) => f.code, 'code', code));
+    expect(() => backend.enter(Role.support), refuses('closed'));
+    await backend.enter(Role.admin);
+    await backend.setUserStatus(demoIds[Role.rider]!, UserStatus.blocked);
+    expect(() => backend.enter(Role.rider), refuses('blocked'));
+    expect(backend.session.value!.role, Role.admin, reason: 'a refusal leaves everything be');
+    await backend.dispose();
+  });
+
   test('keeps the session, the data and photos after a restart', () async {
     var backend = await start();
     await backend.signIn(demoLogins[Role.customer]!, demoPassword);

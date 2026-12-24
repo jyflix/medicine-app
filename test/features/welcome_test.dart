@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/app/reveal.dart';
 import 'package:pillion/core/backend/backend.dart';
 import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
@@ -180,26 +181,29 @@ void main() {
       expect(app.path, Paths.adminHome);
     });
 
-    testWidgets('says why a changed account does not open, and can start again', (tester) async {
+    testWidgets('opens an account whose password or number was changed', (tester) async {
       final app = await startApp(tester, path: Paths.signIn);
-      app.as(ananya, 'changePassword', {'current': demoPassword, 'next': 'three blue boats'});
-      await tap(app, find.text('Customer'));
-      expect(app.path, Paths.signIn);
-      expect(find.text('This account has changed'), findsOneWidget);
-      await tester.tap(find.text('Start again'));
-      await app.settle(800);
-      await outside(tester, () => find.byType(RoleDoor).evaluate().isNotEmpty);
-      await outside(tester, () {
-        try {
-          app.backend.engine.signIn(demoLogins[Role.customer]!, demoPassword);
-          return true;
-        } on AppFault {
-          return false;
-        }
-      });
-      await app.settle(2000);
+      app
+        ..as(ananya, 'changePassword', {'current': demoPassword, 'next': 'three blue boats'})
+        ..as(ananya, 'updateProfile', {'phone': '55500 01234'});
       await tap(app, find.text('Customer'), 2600);
       expect(app.path, Paths.customerHome);
+    });
+
+    testWidgets('can start again when an account was closed', (tester) async {
+      final app = await startApp(tester, path: Paths.signIn);
+      const farah = 'usr_farah';
+      app.as(farah, 'deleteAccount', {'password': demoPassword});
+      await tap(app, find.text('Support'));
+      expect(app.path, Paths.signIn);
+      expect(find.text('This account was closed'), findsOneWidget);
+      await tester.tap(find.text('Start again'));
+      await app.settle(800);
+      await outside(tester, () => app.all.find(Col.users, farah) != null);
+      final doors = tester.state<RevealHostState>(find.byType(RevealHost));
+      await outside(tester, () => !doors.busy);
+      await tap(app, find.text('Support'), 2600);
+      expect(app.path, Paths.supportHome);
     });
 
     testWidgets('says who can help when an admin blocked the account', (tester) async {
@@ -706,18 +710,20 @@ void main() {
       expect(app.path, Paths.signIn);
     });
 
-    testWidgets('a blocked customer hears that reminders have stopped', (tester) async {
+    testWidgets('a blocked customer keeps the reminders', (tester) async {
       final app = await startApp(tester, lessMotion: true);
       final shop = await app.connect(Role.customer);
       expect(app.alerts.planned, isNotEmpty);
       shop.engine.run('usr_nandini', 'setUserStatus', {'id': ananya, 'status': 'blocked'});
       await app.settle();
       expect(app.path, Paths.waiting);
-      expect(app.alerts.planned, isEmpty);
-      expect(find.textContaining('your medicine reminders do not ring'), findsOneWidget);
-      expect(find.textContaining('Once they let you back in, sign in again.'), findsOneWidget);
+      expect(app.alerts.planned, isNotEmpty);
+      expect(find.textContaining('Your medicine reminders keep ringing'), findsOneWidget);
       await tap(app, find.text('Sign out'));
+      expect(find.textContaining('will not ring on this phone'), findsOneWidget);
+      await tap(app, find.widgetWithText(CapsuleButton, 'Sign out'));
       expect(app.path, Paths.signIn);
+      expect(app.alerts.planned, isEmpty);
     });
 
     testWidgets('nobody is asked when nothing would ring', (tester) async {

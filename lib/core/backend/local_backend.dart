@@ -132,6 +132,25 @@ final class LocalBackend implements Backend {
     return session;
   }
 
+  /// The account behind the demo button of [role]. Throws when it cannot be opened any more,
+  /// because somebody trying things out closed or blocked it.
+  AppUser demoAccount(Role role) {
+    final user = engine.db.find(Col.users, demoIds[role]!);
+    if (user == null) {
+      throw const AppFault('closed', 'This demo account was closed. Start the demo again for it.');
+    }
+    if (user.status == UserStatus.blocked) {
+      throw const AppFault(
+        'blocked',
+        'An admin blocked this account. The demo admin can undo that.',
+      );
+    }
+    return user;
+  }
+
+  /// Steps into the demo account of [role], whatever its password is by now.
+  Future<Session> enter(Role role) async => _begin(demoAccount(role));
+
   @override
   Future<Session> signIn(String login, String password) async =>
       _begin(engine.signIn(login, password));

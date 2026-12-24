@@ -35,8 +35,6 @@ class RoleDoor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = Pal.of(role, context.pal.brightness);
-    // Where RoleCapsule puts its seam.
-    final seam = MediaQuery.textScalerOf(context).scale(1) > 1.35 ? 72.0 : 96.0;
     return Builder(
       builder: (context) => Stack(
         children: [
@@ -51,7 +49,12 @@ class RoleDoor extends StatelessWidget {
                     : Opacity(
                         opacity: math.min(1, t * 2),
                         child: CustomPaint(
-                          painter: _MeltPainter(t: t, seam: seam, a: pal.accent, b: pal.primary),
+                          painter: _MeltPainter(
+                            t: t,
+                            seam: RoleCapsule.seamOf(context),
+                            a: pal.accent,
+                            b: pal.primary,
+                          ),
                         ),
                       ),
               ),

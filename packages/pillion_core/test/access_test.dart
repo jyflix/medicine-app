@@ -606,6 +606,32 @@ void main() {
       expect(phone.all(Col.products), isEmpty);
       expect(phone.all(Col.users), isEmpty);
     });
+
+    test('a blocked customer keeps the reminders to take their medicines', () async {
+      final mine = await w
+          .as('cust')
+          .saveReminder(
+            Reminder(
+              id: '',
+              userId: '',
+              medicine: 'Iron syrup',
+              times: const [480],
+              startsOn: w.time,
+              createdAt: w.time,
+            ),
+          );
+      await w.as('cust').logDose(mine.id, w.time, DoseState.taken);
+      await w.orderAt(OrderStatus.delivered);
+      final phone = device('cust');
+      w.engine.changes.listen((t) => phone.apply(_wire(w.engine.delta(actor('cust'), t))));
+      await w.as('boss').setUserStatus('cust', UserStatus.blocked);
+      for (final p in [phone, device('cust')]) {
+        expect(p.all(Col.reminders).single.id, mine.id);
+        expect(p.all(Col.doses), hasLength(1), reason: 'so that a dose taken does not ring');
+        expect(p.all(Col.orders), isEmpty);
+        expect(p.all(Col.products), isEmpty);
+      }
+    });
   });
 
   test(
