@@ -11,7 +11,8 @@ import '../theme/app_theme.dart';
 import 'spot_art.dart';
 
 /// A till receipt: paper with a torn bottom edge. Fill it with [ReceiptLine]s and
-/// [ReceiptRule]s. Use it wherever a bill is shown; [ReceiptPrinter] prints one.
+/// [ReceiptRule]s. Use it wherever a bill is shown; [ReceiptPrinter] prints one. Lay it
+/// straight on the page, not on a card, so the paper stands out.
 class ReceiptPaper extends StatelessWidget {
   const ReceiptPaper({
     super.key,
@@ -76,7 +77,8 @@ class _PaperPainter extends CustomPainter {
         shadow.toPaint(),
       );
     }
-    canvas.drawPath(paper..close(), Paint()..color = pal.surface);
+    // At night the lighter of the two, or the paper would sink into the page.
+    canvas.drawPath(paper..close(), Paint()..color = pal.isDark ? pal.sunken : pal.surface);
   }
 
   @override

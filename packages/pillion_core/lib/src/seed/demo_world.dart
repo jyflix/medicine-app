@@ -5,6 +5,7 @@ import '../db.dart';
 import '../engine/engine.dart';
 import '../engine/passwords.dart';
 import '../enums.dart';
+import '../fault.dart';
 import '../geo.dart';
 import '../json.dart';
 import '../models/care.dart';
@@ -36,7 +37,15 @@ final class DemoWorld {
 
 /// Fills a shop as if it had been running until [now], a moment ago. The same [now] and
 /// [seed] always give the same shop.
-DemoWorld buildDemoWorld(DateTime now, {int seed = 7}) => _Builder(now, Random(seed)).build();
+DemoWorld buildDemoWorld(DateTime now, {int seed = 7}) => _Builder(Db(), now, Random(seed)).build();
+
+/// Carries a shop that was saved earlier on to [now]. While nobody had the demo open the
+/// neighbours kept shopping, so its figures never end in a gap, and orders that were still on
+/// their way arrived. What the person at the phone made stays as they left it.
+///
+/// Does nothing when the shop was busy within the last few hours.
+void carryOnDemo(Db db, DateTime now, {int? seed}) =>
+    _Builder(db, now, Random(seed ?? now.millisecondsSinceEpoch ~/ 60000)).carryOn();
 
 /// An order somebody placed in the past, before it becomes a record.
 final class _Plan {
@@ -80,7 +89,7 @@ final class _Plan {
 }
 
 final class _Builder {
-  _Builder(this.now, this.random);
+  _Builder(this.db, this.now, this.random);
 
   static const _days = 45;
 
@@ -90,16 +99,18 @@ final class _Builder {
     8, 6, 5, 6, 9, 13, 18, 21, 19, 13, 7, 3,
   ];
 
+  final Db db;
   final DateTime now;
   final Random random;
-  final db = Db();
 
-  late final ShopSettings shop = ShopSettings(
+  late final ShopSettings shop = db.hasShop ? db.shop : _newShop();
+
+  ShopSettings _newShop() => ShopSettings(
     id: 'shop',
     name: 'Copperpod Pharmacy',
     tagline: 'Your medicines, from just down the road',
-    phone: '90000 00000',
-    whatsapp: '90000 00000',
+    phone: '55500 00000',
+    whatsapp: '55500 00000',
     email: 'hello@example.com',
     addressLine: '214, 100 Feet Road, Indiranagar, Bengaluru 560038',
     at: demoShopAt,
@@ -136,7 +147,14 @@ final class _Builder {
   final _roads = <String, (List<GeoPoint>, double)>{};
   final _batches = <String, BatchUse>{};
   var _returned = 0;
-  var _serial = 0;
+
+  /// Numbers for the ids of records made here. Saved with the shop, so that carrying on
+  /// never uses one twice.
+  static const _ids = 'demo';
+
+  /// When the demo last caught up with the calendar, in milliseconds.
+  static const _until = 'demo-until';
+  late int _serial = db.counters[_ids] ?? 0;
 
   DemoWorld build() {
     db.put(Col.settings, shop);
@@ -170,6 +188,7 @@ final class _Builder {
     _auditTrail();
     _live();
     _notices();
+    db.counters[_ids] = _serial;
 
     // Everyone shares a password that is printed on the sign-in screen, so a slow hash
     // would only slow down the first launch.
@@ -190,6 +209,103 @@ final class _Builder {
           db.get(Col.users, id),
       ],
     );
+  }
+
+  void carryOn() {
+    const pause = Duration(hours: 6);
+    final past = db.all(Col.orders).toList();
+    final last = past.fold(
+      DateTime.fromMillisecondsSinceEpoch(db.counters[_until] ?? 0),
+      (t, o) => o.createdAt.isAfter(t) ? o.createdAt : t,
+    );
+    if (!db.hasShop || now.difference(last) < pause) return;
+    for (final o in past) {
+      final due = o.slot?.end ?? o.createdAt;
+      if (o.status.isOpen && now.difference(due) > pause) _finish(o);
+    }
+
+    // What the neighbours have done so far decides what they do next.
+    final lastOrder = <String, DateTime>{}, lastRefill = <String, DateTime>{};
+    for (final rx in db.all(Col.prescriptions)) {
+      if (rx.status != RxStatus.approved || !demoNeighbours.contains(rx.userId)) continue;
+      if (rx.usableOn(now)) _rxOf[rx.userId] = rx.id;
+    }
+    for (final o in db.all(Col.orders)) {
+      final me = o.customer.id;
+      if (o.isCounter) continue;
+      lastOrder[me] = o.createdAt;
+      if (o.prescriptionId != null) lastRefill[me] = o.createdAt;
+      if (o.status == OrderStatus.returned) _returned++;
+      if (o.status.isFailed) continue;
+      _kept.update(me, (n) => n + 1, ifAbsent: () => 1);
+      if (o.status == OrderStatus.delivered) {
+        _delivered.update(me, (n) => n + 1, ifAbsent: () => 1);
+      }
+      for (final c in db.all(Col.coupons).where((c) => c.code == o.bill.couponCode)) {
+        _couponUses.update((c.id, me), (n) => n + 1, ifAbsent: () => 1);
+      }
+      if (o.rating case final r?) (_riderStars[o.rider!.id] ??= []).add(r.riderStars);
+    }
+
+    final start = last.isBefore(_ago(_days)) ? _ago(_days) : last;
+    if (shop.open) {
+      final plans = _shopping(start, lastOrder, lastRefill, busyWith: (_, _) => false).toList();
+      for (final plan in plans..sort((a, b) => a.at.compareTo(b.at))) {
+        plan.to == null ? _counterSale(plan) : _delivery(plan);
+      }
+    }
+    _settleWithRiders(start);
+    _tally();
+    for (final r in db.all(Col.reminders).toList()) {
+      if (r.userId == demoCustomerId && _regularDoses.contains(r.id)) _takeDoses(r, start);
+    }
+    db.counters[_ids] = _serial;
+    db.counters[_until] = now.millisecondsSinceEpoch;
+  }
+
+  /// Takes an order that was still open when the app was closed through its last steps, the
+  /// way the shop would have. The engine does it on a clock set back to that day.
+  void _finish(Order left) {
+    var clock = left.events.last.at;
+    if (left.slot case final slot? when left.isScheduled && slot.start.isAfter(clock)) {
+      clock = slot.start;
+    }
+    final engine = Engine(db: db, clock: () => clock, random: random, planner: demoPlanner);
+    void run(int minutes, String userId, String method, [Json args = const {}]) {
+      clock = clock.add(Duration(minutes: minutes));
+      engine.run(userId, method, {'id': left.id, ...args});
+    }
+
+    Order now() => db.get(Col.orders, left.id);
+    try {
+      if (now().status == OrderStatus.placed) {
+        final rx = db.find(Col.prescriptions, left.prescriptionId);
+        if (rx != null && rx.status == RxStatus.pending) {
+          run(3, demoShopkeeperId, 'reviewPrescription', {'id': rx.id, 'approve': true});
+        }
+        run(2, demoShopkeeperId, 'acceptOrder');
+      }
+      if (now().status == OrderStatus.accepted) {
+        for (final l in now().lines.where((l) => !l.packed)) {
+          run(1, demoShopkeeperId, 'setLinePacked', {'productId': l.productId, 'packed': true});
+        }
+        run(1, demoShopkeeperId, 'packOrder');
+      }
+      if (now().rider == null) run(2, demoShopkeeperId, 'assignRider', {'riderId': _any(_riders)});
+      final rider = now().rider!.id;
+      if (now().status == OrderStatus.packed) {
+        run(4, rider, 'pickUp', {'code': now().pickupCode});
+      }
+      if (now().status == OrderStatus.pickedUp) run(9, rider, 'arrive');
+      run(2, rider, 'deliver', {'code': now().deliveryCode});
+    } on AppFault {
+      // Something the person changed stands in the way, such as a refused prescription.
+      final riding = now().status == OrderStatus.pickedUp || now().status == OrderStatus.arrived;
+      const reason = 'The customer asked to leave it for another day';
+      riding
+          ? run(5, now().rider!.id, 'failDelivery', {'reason': reason})
+          : run(5, demoShopkeeperId, 'cancelOrder', {'reason': reason});
+    }
   }
 
   DateTime _ago(int days, [int hour = 0, int minute = 0]) =>
@@ -359,29 +475,47 @@ final class _Builder {
         'cetirizine-10': 1,
       }, to: db.get(Col.addresses, 'adr_harish')),
     ];
+    return plans
+      ..addAll(
+        _shopping(
+          _ago(_days),
+          {},
+          {},
+          busyWith: (userId, at) => userId == 'usr_harish' && harish.difference(at).inHours < 12,
+        ),
+      )
+      ..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  /// What the neighbours and people who walk in buy from [start] on. The maps say when each
+  /// neighbour last ordered, and last ordered on prescription.
+  Iterable<_Plan> _shopping(
+    DateTime start,
+    Map<String, DateTime> lastOrder,
+    Map<String, DateTime> lastRefill, {
+    required bool Function(String userId, DateTime at) busyWith,
+  }) sync* {
     final homes = [
       for (final a in db.all(Col.addresses))
-        if (a.userId != demoCustomerId) a,
+        if (a.userId != demoCustomerId && db.get(Col.users, a.userId).isActive) a,
     ];
-    final lastOrder = <String, DateTime>{}, lastRefill = <String, DateTime>{};
-
     // The newest orders are the live ones, so history stops a little before now.
     final end = now.subtract(const Duration(minutes: 75));
-    for (var day = _days; day >= 0; day--) {
+    for (var day = _daysSince(start); day >= 0; day--) {
       final date = _ago(day);
       final weekend = date.weekday >= DateTime.saturday;
       final count = 6 + random.nextInt(4) + (_days - day) ~/ 16 + (weekend ? 3 : 0);
       for (final minute in [for (var i = 0; i < count; i++) _busyMinute()]..sort()) {
         final at = date.add(Duration(minutes: minute, seconds: random.nextInt(60)));
+        if (at.isBefore(start)) continue;
         if (at.isAfter(end)) break;
         final free = [
           for (final a in homes)
-            if (_wants(a.userId, at, lastOrder[a.userId]))
-              if (a.userId != 'usr_harish' || harish.difference(at).inHours >= 12) a,
+            if (_wants(a.userId, at, lastOrder[a.userId]) && !busyWith(a.userId, at)) a,
         ];
         if (free.isEmpty || _chance(30)) {
           // Walk-in customers bring their paper prescription, so anything goes.
-          plans.add(_Plan(at, _offTheShelf(at, onPrescription: true), pay: _any(_doorPay)));
+          yield _Plan(at, _offTheShelf(at, onPrescription: true), pay: _any(_doorPay));
           continue;
         }
         final home = _any(free);
@@ -392,11 +526,14 @@ final class _Builder {
             before == null || home.userId != 'usr_sunita' && at.difference(before).inDays > 24;
         final refill = due && _rxOf.containsKey(home.userId) && _chance(60);
         if (refill) lastRefill[home.userId] = at;
-        plans.add(_neighbourPlan(home, at, refill: refill));
+        yield _neighbourPlan(home, at, refill: refill);
       }
     }
-    return plans..sort((a, b) => a.at.compareTo(b.at));
   }
+
+  /// Midnights between [t] and now.
+  int _daysSince(DateTime t) =>
+      (_ago(0).difference(DateTime(t.year, t.month, t.day)).inHours / 24).round();
 
   /// Nobody shops before joining, or twice within half a day.
   bool _wants(String userId, DateTime at, DateTime? last) =>
@@ -674,14 +811,7 @@ final class _Builder {
     final bill = _price(p, items, slot, code).bill;
     final done = p.end == OrderStatus.delivered;
 
-    final riderId = _any(const [
-      demoRiderId,
-      demoRiderId,
-      demoRiderId,
-      'usr_faizan',
-      'usr_faizan',
-      'usr_kiran',
-    ]);
+    final riderId = _any(_riders);
     final events = _events(p, slot, km, riderId);
     final collected = events.any((e) => e.status == OrderStatus.pickedUp);
     final end = events.last.at;
@@ -787,6 +917,19 @@ final class _Builder {
     }
   }
 
+  /// The riders at work, the busiest ones more often.
+  late final List<String> _riders = [
+    for (final id in const [
+      demoRiderId,
+      demoRiderId,
+      demoRiderId,
+      'usr_faizan',
+      'usr_faizan',
+      'usr_kiran',
+    ])
+      if (db.get(Col.users, id).isActive) id,
+  ];
+
   (List<GeoPoint>, double) _roadTo(Address to) {
     final path = demoPlanner(demoShopAt, to.at);
     return (path, pathKm(path));
@@ -882,13 +1025,16 @@ final class _Builder {
 
   /// Riders hand in their cash every fourth night and are paid once a week. The latest
   /// rounds were two and three days ago, which leaves the shop something to settle today.
-  void _settleWithRiders() {
+  void _settleWithRiders([DateTime? from]) {
     void settle(String riderId, LedgerKind kind, DateTime at) {
-      final held = db
-          .all(Col.ledger)
-          .where((e) => e.userId == riderId && e.kind == kind && e.at.isBefore(at))
-          .fold(0, (t, e) => t + e.amount);
-      if (held <= 0) return;
+      if (from != null && at.isBefore(from)) return;
+      var held = 0, since = 0;
+      for (final e in db.all(Col.ledger)) {
+        if (e.userId != riderId || e.kind != kind) continue;
+        e.at.isBefore(at) ? held += e.amount : since += e.amount;
+      }
+      // Someone with nothing new since then has skipped that round.
+      if (held <= 0 || since <= 0) return;
       final rider = db.get(Col.users, riderId), amount = Money(held);
       if (kind == LedgerKind.cash) {
         _enter(riderId, kind, -held, 'Handed to Ravi', at);
@@ -1166,30 +1312,11 @@ final class _Builder {
         stockLeft: 17,
       ),
     ];
-    // The last dose of today always stays open, so there is one to tick off at any hour.
-    final lastToday = [
-      for (final r in reminders) ...r.dosesOn(now),
-    ].reduce((a, b) => a.isAfter(b) ? a : b);
-    final settled = now.subtract(const Duration(minutes: 45));
     for (final r in reminders) {
       db.put(Col.reminders, r);
-      for (var day = weeks * 7; day >= 0; day--) {
-        for (final due in r.dosesOn(_ago(day))) {
-          final luck = random.nextInt(100);
-          if (due.isAfter(settled) || due == lastToday || luck < 4) continue;
-          db.put(
-            Col.doses,
-            DoseLog(
-              id: 'dose_${r.id}_${due.millisecondsSinceEpoch}',
-              userId: demoCustomerId,
-              reminderId: r.id,
-              dueAt: due,
-              state: luck < 10 ? DoseState.skipped : DoseState.taken,
-              at: _after(due, 0, 40),
-            ),
-          );
-        }
-      }
+    }
+    for (final r in reminders) {
+      _takeDoses(r, _ago(weeks * 7));
     }
 
     void refill(String id, String title, Map<String, int> packs, int inDays, DateTime since) =>
@@ -1218,6 +1345,37 @@ final class _Builder {
       23,
       _ago(7, 20, 40),
     );
+  }
+
+  static const _regularDoses = {'rem_thyroid', 'rem_sugar', 'rem_vitamin', 'rem_pressure'};
+
+  /// Ticks off the doses of [r] since [start] the way people do: most of them, not all.
+  void _takeDoses(Reminder r, DateTime start) {
+    // The last dose of today always stays open, so there is one to tick off at any hour.
+    final lastToday = [
+      for (final r in db.all(Col.reminders))
+        if (_regularDoses.contains(r.id)) ...r.dosesOn(now),
+    ].fold(start, (a, b) => a.isAfter(b) ? a : b);
+    final settled = now.subtract(const Duration(minutes: 45));
+    for (var day = _daysSince(start); day >= 0; day--) {
+      for (final due in r.dosesOn(_ago(day))) {
+        final luck = random.nextInt(100);
+        final id = 'dose_${r.id}_${due.millisecondsSinceEpoch}';
+        if (due.isBefore(start) || due.isAfter(settled) || due == lastToday || luck < 4) continue;
+        if (db.find(Col.doses, id) != null) continue;
+        db.put(
+          Col.doses,
+          DoseLog(
+            id: id,
+            userId: demoCustomerId,
+            reminderId: r.id,
+            dueAt: due,
+            state: luck < 10 ? DoseState.skipped : DoseState.taken,
+            at: _after(due, 0, 40),
+          ),
+        );
+      }
+    }
   }
 
   void _auditTrail() {

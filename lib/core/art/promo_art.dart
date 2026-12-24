@@ -103,126 +103,129 @@ class PromoCard extends StatefulWidget {
 }
 
 class _PromoCardState extends State<PromoCard> {
-  late _Look _look = _Look.of(widget.promo);
+  late _Look _look;
 
-  /// Kept while only [PromoCard.shift] changes, so a swipe never lays out the words again.
-  Widget? _words;
-  double? _width;
+  /// Stays the same widget while only [PromoCard.shift] changes, so a swipe never lays out
+  /// the words again.
+  late Widget _words;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _words = null;
+  void initState() {
+    super.initState();
+    _read();
   }
 
   @override
   void didUpdateWidget(PromoCard old) {
     super.didUpdateWidget(old);
-    if (old.promo == widget.promo) return;
-    _look = _Look.of(widget.promo);
-    _words = null;
+    if (old.promo != widget.promo) _read();
+  }
+
+  void _read() {
+    _look = _Look(Color(widget.promo.colorA), Color(widget.promo.colorB));
+    _words = _Words(widget.promo, look: _look);
   }
 
   @override
   Widget build(BuildContext context) {
-    final promo = widget.promo;
-    final act = _act(promo.art), at = widget.shift.clamp(-1.0, 1.0);
-    final large = _Type.isLarge(MediaQuery.textScalerOf(context));
+    final promo = widget.promo, act = _act(promo.art), at = widget.shift.clamp(-1.0, 1.0);
+    final small = _Type.isLarge(MediaQuery.textScalerOf(context));
     return Padding(
       padding: const EdgeInsets.only(top: PromoCard.rise),
       child: Pressable(
         onTap: widget.onTap,
         depth: 0.98,
         label: '${promo.title}. ${promo.body} ${promo.cta}',
-        child: LayoutBuilder(
-          builder: (_, box) {
-            if (_width != box.maxWidth) _words = null;
-            _width = box.maxWidth;
-            _words ??= _write(_Type.of(context, box.maxWidth));
-            return ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box.maxWidth / 2.1),
-              child: Stack(
-                fit: StackFit.passthrough,
-                children: [
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: Ambient(
-                        // Cards waiting at the side hold still.
-                        playing: at.abs() < 0.5,
-                        rest: act.rest,
-                        builder: (context, seconds, _) => CustomPaint(
-                          painter: _PromoPainter(
-                            act: act,
-                            look: _look,
-                            seconds: seconds,
-                            shift: at,
-                            small: large,
-                          ),
-                        ),
-                      ),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: Ambient(
+                  // Cards waiting at the side hold still.
+                  playing: at.abs() < 0.5,
+                  rest: act.rest,
+                  builder: (context, seconds, _) => CustomPaint(
+                    painter: _PromoPainter(
+                      act: act,
+                      look: _look,
+                      seconds: seconds,
+                      shift: at,
+                      small: small,
                     ),
                   ),
-                  Transform.translate(offset: Offset(at * 18, 0), child: _words),
-                ],
+                ),
               ),
-            );
-          },
+            ),
+            Transform.translate(offset: Offset(at * 18, 0), child: _words),
+          ],
         ),
       ),
     );
   }
+}
 
-  Widget _write(_Type type) {
-    final promo = widget.promo;
-    final scaler = type.titleScaler(promo.title);
-    return Padding(
-      padding: _Type.pad,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: _Type.gap),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: type.evenWidth(promo.title, scaler),
-                  constraints: BoxConstraints(minHeight: type.titleHeight),
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    promo.title,
-                    maxLines: _Type.titleLines,
-                    overflow: TextOverflow.ellipsis,
-                    textScaler: scaler,
-                    style: type.title.copyWith(color: _look.ink),
+class _Words extends StatelessWidget {
+  const _Words(this.promo, {required this.look});
+
+  final Promo promo;
+  final _Look look;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final type = _Type.of(context, box.maxWidth);
+      final scaler = type.titleScaler(promo.title);
+      return Container(
+        constraints: BoxConstraints(minHeight: box.maxWidth / 2.1),
+        padding: _Type.pad,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: _Type.gap),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: type.evenWidth(promo.title, type.title, scaler, type.titleWidth),
+                    constraints: BoxConstraints(minHeight: type.titleHeight),
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      promo.title,
+                      maxLines: _Type.titleLines,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: scaler,
+                      style: type.title.copyWith(color: look.ink),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  width: type.bodyWidth,
-                  child: Text(
-                    promo.body,
-                    maxLines: type.bodyLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: type.body.copyWith(color: _look.ink),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: type.evenWidth(promo.body, type.body, type.scaler, type.bodyWidth),
+                    child: Text(
+                      promo.body,
+                      maxLines: type.bodyLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.body.copyWith(color: look.ink),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: type.bodyWidth + 14),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: _Cta(promo.cta, type: type, look: _look),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: type.bodyWidth + 14),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _Cta(promo.cta, type: type, look: look),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _Cta extends StatelessWidget {
@@ -282,7 +285,7 @@ final class _Type {
 
   /// Keeps the words below the title clear of the picture in the corner.
   double get titleHeight => large ? 68 : 0;
-  int get bodyLines => large ? 6 : 4;
+  int get bodyLines => large ? 7 : 5;
   TextScaler get ctaScaler => scaler.clamp(maxScaleFactor: 1.4);
 
   /// Headings grow until their longest word fills the line.
@@ -294,20 +297,20 @@ final class _Type {
         : TextScaler.linear(most.scale(1) * (titleWidth - 1) / longest);
   }
 
-  /// The narrowest a heading can be without taking another line, so that its lines are
-  /// about as long as each other and no word is left alone.
-  double evenWidth(String text, TextScaler scaler) {
+  /// The narrowest [text] can be without taking another line. Its lines are then about as
+  /// long as each other, and no word is left alone at the end.
+  double evenWidth(String text, TextStyle style, TextScaler scaler, double width) {
     int lines(double width) => _lay(
       text,
-      title,
+      style,
       scaler,
       null,
       (words) => (words..layout(maxWidth: width)).computeLineMetrics().length,
     );
-    final least = lines(titleWidth);
+    final least = lines(width);
     // Never narrower than the longest word, which would then be broken in two.
-    var low = _lay(text, title, scaler, null, (words) => words.minIntrinsicWidth);
-    var high = titleWidth;
+    var low = _lay(text, style, scaler, null, (words) => words.minIntrinsicWidth);
+    var high = width;
     while (least > 1 && high - low > 2) {
       final middle = (low + high) / 2;
       lines(middle) > least ? low = middle : high = middle;
@@ -363,8 +366,6 @@ final class _Look {
     }
     return _Look._(back, white ? Colors.white : _dark(a), b, _on(b));
   }
-
-  factory _Look.of(Promo promo) => _Look(Color(promo.colorA), Color(promo.colorB));
 
   const _Look._(this.a, this.ink, this.b, this.onB);
 

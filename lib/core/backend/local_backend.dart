@@ -220,9 +220,11 @@ final class _World {
     Map<String, Map<String, String>>? rows,
   }) : rows = rows ?? {};
 
-  factory _World.decode(String text) {
+  /// Reads what was saved. With [now] the demo also catches up on the days it was closed.
+  factory _World.decode(String text, {DateTime? now}) {
     final j = asJson(jsonDecode(text));
     final db = Db.fromJson(j);
+    if (now != null) carryOnDemo(db, now);
     return _World(
       db: db,
       vault: {for (final e in asJson(j['vault']).entries) e.key: e.value! as String},
@@ -259,6 +261,11 @@ final class _World {
 _World _load((String?, DateTime) input) {
   final (text, now) = input;
   if (text != null) {
+    try {
+      return _World.decode(text, now: now);
+    } on Object catch (e) {
+      debugPrint('The demo could not catch up: $e');
+    }
     try {
       return _World.decode(text);
     } on Object catch (e) {

@@ -271,6 +271,10 @@ final class _Works {
   int? _end;
   double? _goal;
 
+  /// Where the shutter was a moment ago, and how fast it will be when it lands.
+  double _before = 0;
+  double _impact = 0;
+
   /// How bright it is inside. Old tubes blink once before they stay on.
   double get glow {
     final t = light.value;
@@ -282,6 +286,7 @@ final class _Works {
   /// Catches the shutter where it is.
   double hold() {
     _goal = null;
+    _impact = 0;
     roll.stop();
     return roll.value.clamp(0, 1);
   }
@@ -301,13 +306,20 @@ final class _Works {
       return;
     }
     final from = roll.value, v = (velocity ?? roll.velocity).clamp(-4.0, 4.0);
-    roll.animateWith(
-      to < from ? _Drop(from, to, v) : SpringSimulation(_hoist, from, to, v, snapToEnd: true),
-    );
+    if (to < from) {
+      final drop = _Drop(from, to, v);
+      _impact = drop.impact;
+      roll.animateWith(drop);
+    } else {
+      roll.animateWith(SpringSimulation(_hoist, from, to, v, snapToEnd: true));
+    }
   }
 
   void _follow() {
     final p = roll.value;
+    // It hits the ground between two frames, so the first one going up again counts too.
+    final landed = p <= 0.004 || (_goal == 0 && p > _before && p < 0.1);
+    _before = p;
     if (light.isForwardOrCompleted != p > _dusk) {
       if (still) {
         light.value = p > _dusk ? 1 : 0;
@@ -315,18 +327,19 @@ final class _Works {
         p > _dusk ? light.forward() : light.reverse();
       }
     }
-    if (_end == null && (p <= 0.004 || p >= 0.996)) {
-      _end = p.round();
-      onEnd?.call();
-      if (_end != 0) return;
-      _move(board, 1, Motion.bouncy);
-      // The harder it lands, the more everything swings.
-      final thud = (roll.velocity.abs() / 4).clamp(0.3, 1.0) * 1.5;
-      if (!still) sway.animateWith(SpringSimulation(_hang, sway.value, 0, thud));
-    } else if (_end != null && (p - _end!).abs() > 0.1) {
-      if (_end == 0) _move(board, 0, Motion.snappy);
+    if (_end case final end? when (p - end).abs() > 0.1) {
+      if (end == 0) _move(board, 0, Motion.snappy);
       _end = null;
     }
+    if (_end != null || !(landed || p >= 0.996)) return;
+    _end = landed ? 0 : 1;
+    onEnd?.call();
+    if (!landed) return;
+    _move(board, 1, Motion.bouncy);
+    if (still) return;
+    // The harder it lands, the more everything swings.
+    final thud = (_impact / 4).clamp(0.3, 1.0) * 1.5;
+    sway.animateWith(SpringSimulation(_hang, sway.value, 0, thud, snapToEnd: true));
   }
 
   void _move(AnimationController part, double to, SpringDescription spring) => still
@@ -349,7 +362,8 @@ class _Drop extends Simulation {
     final h = from - floor, v = math.min(velocity, 1.0);
     final land = (v + math.sqrt(v * v + 2 * _weight * h)) / _weight;
     _hops.add((start: 0, h: h, v: v, end: land));
-    for (var up = (_weight * land - v) * _bounce; up > 0.2; up *= _bounce) {
+    impact = _weight * land - v;
+    for (var up = impact * _bounce; up > 0.2; up *= _bounce) {
       final start = _hops.last.end;
       _hops.add((start: start, h: 0, v: up, end: start + 2 * up / _weight));
     }
@@ -360,6 +374,9 @@ class _Drop extends Simulation {
   static const _bounce = 0.27;
 
   final double floor;
+
+  /// How fast it hits the floor, in shutter heights per second.
+  late final double impact;
   final _hops = <({double start, double h, double v, double end})>[];
 
   @override

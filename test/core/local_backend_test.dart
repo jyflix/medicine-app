@@ -8,10 +8,13 @@ import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 24, 11);
+  late DateTime now;
   late Directory folder;
 
-  setUp(() => folder = Directory.systemTemp.createTempSync('pillion_test'));
+  setUp(() {
+    now = DateTime(2026, 12, 24, 11);
+    folder = Directory.systemTemp.createTempSync('pillion_test');
+  });
   tearDown(() => folder.deleteSync(recursive: true));
 
   Future<LocalBackend> start() async {
@@ -50,6 +53,31 @@ void main() {
     expect(backend.db.find(Col.users, backend.session.value!.userId)!.name, 'Asha Restarted');
     expect(jsonEncode(backend.engine.db.toJson()), before);
     expect(await backend.photo(photo), [1, 2, 3]);
+    await backend.dispose();
+  });
+
+  test('catches up on the days nobody opened it', () async {
+    var backend = await start();
+    await backend.signIn(demoLogins[Role.shopkeeper]!, demoPassword);
+    await backend.updateProfile(name: 'Asha Away');
+    final before = backend.engine.db.all(Col.orders).length;
+    await backend.dispose();
+
+    now = now.add(const Duration(days: 5));
+    backend = await start();
+    expect(backend.db.find(Col.users, backend.session.value!.userId)!.name, 'Asha Away');
+    final orders = backend.db.all(Col.orders);
+    expect(orders.length, greaterThan(before));
+    for (var day = 1; day < 5; day++) {
+      final date = DateTime(2026, 12, 29 - day);
+      expect(orders.where((o) => dayOf(o.createdAt) == date), isNotEmpty, reason: '$date');
+    }
+    final all = jsonEncode(backend.engine.db.toJson());
+    await backend.dispose();
+
+    // What it added is kept, and nothing is added twice.
+    backend = await start();
+    expect(jsonEncode(backend.engine.db.toJson()), all);
     await backend.dispose();
   });
 

@@ -581,10 +581,12 @@ void main() {
       final users = db.all(Col.users).toList();
       for (final u in users) {
         expect(engine().signIn(u.phone, demoPassword).id, u.id);
-        expect(u.phone, matches(r'^90000 000\d\d$'), reason: 'obviously not a real number');
+        expect(u.phone, matches(r'^\d{5} \d{5}$'));
+        expect(isDemoPhone(u.phone), isTrue, reason: 'nobody real may be behind ${u.phone}');
         expect(u.email ?? '', anyOf(isEmpty, endsWith('@example.com')));
       }
       expect({for (final u in users) u.phone}, hasLength(users.length));
+      expect(isDemoPhone(db.shop.phone) && isDemoPhone(db.shop.whatsapp), isTrue);
 
       List<Role> accounts(UserStatus status) => [
         for (final a in world.accounts)
@@ -709,12 +711,10 @@ void main() {
       for (final id in [demoRiderId, ...demoOtherRiders.take(2)]) {
         expect(count((o) => o.rider?.id == id), greaterThan(30));
         expect(db.get(Col.users, id).rider!.rating, inInclusiveRange(4, 5));
-        // Settled every few days, so nobody carries weeks of cash around.
-        expect(balanceOf(db, id, LedgerKind.cash), lessThan(400000));
-        expect(balanceOf(db, id, LedgerKind.earning), lessThan(400000));
+        // Settled every few days: something is due today, but not weeks of it.
+        expect(balanceOf(db, id, LedgerKind.cash), inExclusiveRange(0, 500000));
+        expect(balanceOf(db, id, LedgerKind.earning), inExclusiveRange(0, 500000));
       }
-      expect(balanceOf(db, demoRiderId, LedgerKind.cash), greaterThan(0));
-      expect(balanceOf(db, demoRiderId, LedgerKind.earning), greaterThan(0));
     });
 
     test('has reviews that sound like different people', () {
@@ -808,13 +808,120 @@ void main() {
       time = time.add(const Duration(seconds: 1));
       pilot.step();
     }
-    _books.forEach((what, check) {
-      if (check == _counts) return; // The catalogue has moved on with the clock.
-      expect(check(db, time).toList(), isEmpty, reason: what);
-    });
+    _books.forEach((what, check) => expect(check(db, time).toList(), isEmpty, reason: what));
     final fresh = titles((e) => !known.contains(e.id));
     expect(fresh, isNotEmpty);
     expect(before, containsAll(fresh), reason: 'the history is worded like new entries');
+  });
+
+  group('a demo nobody opened', () {
+    const breaks = {
+      'overnight': Duration(hours: 11),
+      'for three days': Duration(days: 3, hours: 5),
+      'for a month': Duration(days: 31),
+      'for half a year': Duration(days: 180),
+    };
+    breaks.forEach((length, away) {
+      late Db db;
+      late DateTime now;
+
+      setUp(() {
+        db = Db.fromJson(jsonDecode(jsonEncode(buildDemoWorld(_evening).db.toJson())) as Json);
+        now = _evening.add(away);
+        carryOnDemo(db, now, seed: 3);
+      });
+
+      _books.forEach((what, check) {
+        test('$length: $what', () => expect(check(db, now).toList(), isEmpty));
+      });
+
+      test('$length: has no gap and nothing left hanging', () {
+        final before = {for (final o in buildDemoWorld(_evening).db.all(Col.orders)) o.id: o};
+        final orders = db.all(Col.orders).toList();
+        expect(orders.map((o) => o.id).toSet(), containsAll(before.keys));
+        for (final o in orders) {
+          expect(o.createdAt.isBefore(now), isTrue);
+          expect(o.updatedAt.isAfter(now), isFalse, reason: o.number);
+          if (o.status.isOpen) fail('${o.number} is still open');
+        }
+        // Every day of the last month and a half that lies in the break has sales.
+        for (var day = 1; day < 45 && day < away.inDays; day++) {
+          final date = DateTime(now.year, now.month, now.day - day);
+          final sales = orders.where((o) => dayOf(o.createdAt) == date);
+          expect(sales.length, greaterThan(3), reason: '$date');
+        }
+        final numbers = [for (final o in orders) int.parse(o.number.substring(2))];
+        expect(numbers.toSet(), hasLength(numbers.length));
+        expect(db.all(Col.doses).where((d) => d.dueAt.isAfter(_evening)), isNotEmpty);
+      });
+    });
+
+    test('catches up once, however often it is opened', () {
+      final db = buildDemoWorld(_evening).db;
+      final night = DateTime(2026, 12, 28, 6);
+      carryOnDemo(db, night);
+      final text = jsonEncode(db.toJson());
+      carryOnDemo(db, night.add(const Duration(minutes: 5)));
+      expect(jsonEncode(db.toJson()), text);
+    });
+
+    test('is left alone when it was busy a moment ago', () {
+      final db = buildDemoWorld(_evening).db;
+      final text = jsonEncode(db.toJson());
+      carryOnDemo(db, _evening.add(const Duration(hours: 2)));
+      expect(jsonEncode(db.toJson()), text);
+      // A clock that was set back is no reason to do anything either.
+      carryOnDemo(db, _evening.subtract(const Duration(days: 9)));
+      expect(jsonEncode(db.toJson()), text);
+    });
+
+    test('keeps what the person made', () {
+      final db = buildDemoWorld(_evening).db;
+      var clock = _evening;
+      final engine = Engine(db: db, clock: () => clock, planner: demoPlanner, testMoney: true);
+      Object? run(String userId, String method, Json args) => engine.run(userId, method, args);
+      final home = db.all(Col.addresses).firstWhere((a) => a.userId == demoCustomerId);
+      final placed = asJson(
+        run(
+          demoCustomerId,
+          'placeOrder',
+          OrderDraft(
+            items: const [CartItem(productId: 'ors-orange', qty: 2)],
+            addressId: home.id,
+            slot: DeliverySlot(
+              kind: SlotKind.express,
+              start: clock,
+              end: clock.add(const Duration(minutes: 30)),
+            ),
+            payMethod: PayMethod.cash,
+          ).toJson(),
+        ),
+      ).str('id');
+      run(demoAdminId, 'setUserStatus', {'id': 'usr_faizan', 'status': 'blocked'});
+      final settings = db.shop.copyWith(deliveryFee: Money.of(40));
+      run(demoAdminId, 'saveSettings', settings.toJson());
+      run(demoShopkeeperId, 'setShopOpen', {'open': false});
+      final products = {for (final p in db.all(Col.products)) p.id: p.price};
+      final counted = db.all(Col.orders).length;
+
+      clock = _evening.add(const Duration(days: 4));
+      carryOnDemo(db, clock);
+      expect(db.get(Col.orders, placed).status, OrderStatus.delivered);
+      expect(db.shop.deliveryFee, Money.of(40));
+      expect(db.shop.open, isFalse);
+      expect(db.get(Col.users, 'usr_faizan').status, UserStatus.blocked);
+      expect({for (final p in db.all(Col.products)) p.id: p.price}, products);
+      // A shop that was left closed sold nothing.
+      expect(db.all(Col.orders).length, counted);
+
+      run(demoShopkeeperId, 'setShopOpen', {'open': true});
+      clock = clock.add(const Duration(days: 4));
+      carryOnDemo(db, clock);
+      final later = db.all(Col.orders).skip(counted);
+      expect(later, isNotEmpty);
+      expect(later.any((o) => o.rider?.id == 'usr_faizan'), isFalse);
+      expect(later.where((o) => !o.isCounter && o.bill.deliveryFee == Money.of(25)), isEmpty);
+    });
   });
 
   test('survives being saved and loaded', () {
@@ -822,9 +929,7 @@ void main() {
     final text = jsonEncode(world.db.toJson());
     final again = Db.fromJson(asJson(jsonDecode(text)));
     expect(jsonEncode(again.toJson()), text);
-    _books.forEach((what, check) {
-      expect(check(again, _evening).toList(), isEmpty, reason: what);
-    });
+    _books.forEach((what, check) => expect(check(again, _evening).toList(), isEmpty, reason: what));
   });
 
   test('is the same shop every time', () {

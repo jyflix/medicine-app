@@ -24,6 +24,6 @@ export 'src/pricing.dart';
 export 'src/rules.dart';
 export 'src/safety.dart';
 export 'src/search.dart';
-export 'src/seed/demo_people.dart' show demoLogins, demoPassword, demoPlanner;
-export 'src/seed/demo_world.dart' show DemoWorld, buildDemoWorld;
+export 'src/seed/demo_people.dart' show demoLogins, demoPassword, demoPlanner, isDemoPhone;
+export 'src/seed/demo_world.dart' show DemoWorld, buildDemoWorld, carryOnDemo;
 export 'src/session.dart';

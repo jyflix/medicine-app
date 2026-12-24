@@ -54,7 +54,7 @@ class Spot extends StatelessWidget {
 const _scenes = <SpotKind, (Scene, double)>{
   SpotKind.basket: (_basket, 0.62),
   SpotKind.orders: (_orders, 0),
-  SpotKind.search: (_search, 1.17),
+  SpotKind.search: (_search, 0),
   SpotKind.offline: (_offline, 0),
   SpotKind.allDone: (_allDone, 0.9),
   SpotKind.waiting: (_waiting, 2.04),
@@ -381,7 +381,8 @@ void _orders(Canvas canvas, Inks ink, double s) {
 }
 
 // ---------------------------------------------------------------------------------------
-// search: a lens wanders along a shelf. Things are only bright and big inside it.
+// search: a lens goes along a shelf and stops at each thing. Only what is inside it is
+// bright and big.
 
 final _jar = Solid.round(-8, -15, 8, 0, 4, depth: 2.4);
 final _carton = Solid.round(-8.5, -18, 8.5, 0, 2.4, depth: 2.4);
@@ -406,20 +407,30 @@ void paintGood(Canvas canvas, Inks ink, int kind) => switch (kind % 3) {
       ..capsule(0, -7, 9, -0.6, ink.b, ink.paper),
 };
 
+const _shelved = [25.0, 47.0, 69.0];
+
 void _shelf(Canvas canvas, Inks ink) {
-  canvas.pill(9, 76, 91, 79.4, ink.mid);
-  for (final (i, x) in const [21.0, 41.0, 60.0, 80.0].indexed) {
-    canvas.place(x, 76, size: 1.12);
+  canvas.pill(9, 71, 85, 74.4, ink.mid);
+  for (final (i, x) in _shelved.indexed) {
+    canvas.place(x, 71);
     paintGood(canvas, ink, i + 1);
     canvas.restore();
   }
 }
 
 void _search(Canvas canvas, Inks ink, double s) {
-  const lens = 18.5;
-  final x = 50 - 24 * math.cos(s * 0.9), y = 58 + 3 * math.sin(s * 1.8);
+  const lens = 21.0, every = 1.5, stops = [1, 2, 1, 0];
+  final n = (s / every).floor(), move = part(s / every % 1, 0.58, 1, Motion.travel);
+  final x = lerpDouble(_shelved[stops[n % 4]], _shelved[stops[(n + 1) % 4]], move)!;
+  final y = 61.5 - math.sin(move * math.pi) * 5 + math.sin(s * 2.4) * 0.6;
   final faint = Color.lerp(ink.soft, ink.mid, 0.8)!;
-  final ring = Rect.fromCircle(center: Offset(x, y), radius: lens);
+  final glass = RRect.fromLTRBR(
+    x - lens,
+    y - lens,
+    x + lens,
+    y + lens,
+    const Radius.circular(lens),
+  );
   _backdrop(canvas, ink);
   _shelf(canvas, (
     a: faint,
@@ -433,17 +444,23 @@ void _search(Canvas canvas, Inks ink, double s) {
   ));
   canvas
     ..save()
-    ..clipPath(Path()..addOval(ring))
+    ..clipRRect(glass)
     ..drawPaint(Paint()..color = ink.warm)
     ..translate(x, y)
-    ..scale(1.45)
-    ..translate(-x, -y - 4);
+    ..scale(1.4)
+    ..translate(-x, -y);
   _shelf(canvas, ink);
   canvas
     ..restore()
-    ..line(x + 15.8, y + 15.8, x + 26, y + 26, ink.b, 8.5)
-    ..stroke(Path()..addOval(ring), ink.a, 5.5)
-    ..stroke(Path()..addArc(ring.deflate(6.5), 3.5, 0.75), const Color(0xB3FFFFFF), 2.4);
+    ..line(x + 18, y + 18, x + 26, y + 26, ink.b, 8.5)
+    ..drawRRect(
+      glass,
+      Paint()
+        ..color = ink.a
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.5,
+    )
+    ..stroke(Path()..addArc(glass.outerRect.deflate(5.2), 3.4, 0.62), const Color(0xB3FFFFFF), 2.4);
 }
 
 // ---------------------------------------------------------------------------------------

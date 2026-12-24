@@ -23,9 +23,10 @@ List<Category> demoCategories() => const [
 
 /// What the pharmacy sells.
 ///
-/// Medicines go by their generic names and every maker is invented. Prices, GST and
-/// prescription status follow India in late 2026. The advice is general: it sends people to
-/// the label, a pharmacist or a doctor, and never gives a personal dose.
+/// Medicines go by their generic names and every maker is invented. GST and prescription
+/// status follow India in late 2026, and no printed price is above the government's ceiling of
+/// April 2026. The advice is general: it sends people to the label, a pharmacist or a doctor,
+/// and never gives a personal dose.
 ///
 /// Dates count from [now]. Whenever the demo starts, four batches are close to their expiry
 /// date, one has just passed it, four products run low and two are sold out. Ratings start
@@ -142,7 +143,7 @@ List<Promo> demoPromos() => [
   const Promo(
     id: 'prm_vitamins',
     title: 'Vitamins for every day',
-    body: 'Vitamin C, D3, zinc and a daily multivitamin, all on one shelf.',
+    body: 'Vitamin C, B complex, calcium and a daily multivitamin, all on one shelf.',
     cta: 'Browse vitamins',
     target: 'category:vitamins',
     art: 'vitamins',
@@ -156,7 +157,7 @@ List<Promo> demoPromos() => [
     body: 'An automatic monitor with big numbers that are easy to read.',
     cta: 'See the monitor',
     target: 'product:bp-monitor',
-    art: 'heart',
+    art: 'device',
     colorA: 0xFF8A2C73,
     colorB: 0xFFFFB3D3,
     sort: 4,
@@ -222,6 +223,8 @@ final class _Shelf {
     bool needsRx = false,
     required List<StockBatch> batches,
     int lowAt = 10,
+
+    /// About one course for anything that does harm in large amounts.
     int maxPerOrder = 10,
 
     /// Medicines and medical devices are taxed at 5 percent since September 2025.
@@ -321,7 +324,7 @@ List<Product> _painAndFever(_Shelf shelf) {
       shelf.batch('KVP8804', months: 22, qty: 160),
     ],
     lowAt: 40,
-    maxPerOrder: 5,
+    maxPerOrder: 2,
     about:
         'Paracetamol brings down a fever and eases mild to moderate pain. '
         'It is gentle on the stomach when taken as the label says.',
@@ -335,7 +338,7 @@ List<Product> _painAndFever(_Shelf shelf) {
       'If you take too much, get medical help at once, even if you feel well.',
       'Many cold and flu medicines also contain paracetamol. Do not take them together.',
       'Ask a doctor first if you have liver or kidney disease, or drink alcohol often.',
-      'See a doctor if a fever lasts more than 3 days.',
+      'Not for children under 12. See a doctor if a fever lasts more than 3 days.',
     ],
     look: _cobalt,
     barcode: '8900412569091',
@@ -398,11 +401,11 @@ List<Product> _painAndFever(_Shelf shelf) {
           'short a time as possible, as your doctor advises.',
       sideEffects: ['Heartburn', 'Stomach pain', 'Nausea', 'Dizziness'],
       warnings: [
-        'Do not take it if you have had a stomach ulcer or bleeding in the gut.',
+        'Do not take it if you have had a stomach ulcer or bleed, or a reaction to aspirin.',
+        'Do not take it with aspirin, a blood thinner or another anti-inflammatory painkiller.',
         'Ask your doctor first if you have kidney, heart or liver disease, or asthma.',
-        'Do not take it in late pregnancy. Earlier in pregnancy, ask your doctor first.',
+        'Avoid it in pregnancy unless your doctor says so, above all after 20 weeks.',
         'Never use it for a fever that could be dengue. It can make bleeding more likely.',
-        'Do not take it with aspirin or another anti-inflammatory painkiller.',
       ],
       look: _magenta,
       barcode: '8900412498612',
@@ -424,7 +427,7 @@ List<Product> _painAndFever(_Shelf shelf) {
         shelf.batch('VHC5073', months: 17, qty: 36),
       ],
       lowAt: 12,
-      maxPerOrder: 4,
+      maxPerOrder: 2,
       about:
           'A fruit-flavoured paracetamol syrup for children. It brings down fever and eases pain.',
       uses: ['Fever in children', 'Pain after a vaccine', 'Toothache', 'Headache'],
@@ -433,6 +436,7 @@ List<Product> _painAndFever(_Shelf shelf) {
           "depends on your child's weight, so ask your doctor or pharmacist.",
       sideEffects: ['Nausea', 'Skin rash (rare)'],
       warnings: [
+        'This syrup comes in more than one strength. Check the label before you measure.',
         'Too much can badly damage the liver. Do not give more than you were told.',
         'Do not give it with any other medicine that contains paracetamol.',
         'Take a baby under 3 months with a fever to a doctor straight away.',
@@ -472,7 +476,8 @@ List<Product> _painAndFever(_Shelf shelf) {
       warnings: [
         'For unbroken skin only. Keep it away from the eyes, mouth and open wounds.',
         'Do not use it if aspirin or ibuprofen has ever given you asthma or a rash.',
-        'Do not use it in late pregnancy. Earlier in pregnancy, ask a doctor first.',
+        'Not for children under 14. In pregnancy, use it only if a doctor says so.',
+        'Ask a pharmacist before you also take a painkiller such as ibuprofen.',
         'See a doctor if the pain has not eased after a week.',
       ],
       look: _tangerine,
@@ -503,7 +508,8 @@ List<Product> _painAndFever(_Shelf shelf) {
         'For unbroken skin only. Keep it away from the eyes, nose and mouth.',
         'The can is flammable. Never spray it near a flame, a stove or a cigarette.',
         'Do not wrap the area tightly or put a hot pack over it.',
-        'Ask a doctor first for a child, in pregnancy, or if you are allergic to aspirin.',
+        'Do not use it if you are allergic to aspirin. Ask first if you take a blood thinner.',
+        'Not for children under 12. Ask a doctor first if you are pregnant or breastfeeding.',
       ],
       storage: _can,
       look: _teal,
@@ -595,7 +601,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
       shelf.batch('KVP7678', months: 23, qty: 45),
     ],
     lowAt: 12,
-    maxPerOrder: 3,
+    maxPerOrder: 2,
     about:
         'A fine mist that shrinks swollen blood vessels in the nose and clears it within minutes.',
     uses: ['Blocked nose', 'Common cold', 'Sinus congestion'],
@@ -608,6 +614,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
       'This strength is for adults and children over 12.',
       'Ask a doctor first if you have high blood pressure, heart disease or glaucoma.',
       'Ask a doctor first if you are pregnant or breastfeeding.',
+      'If you take medicine for depression or another decongestant, ask a doctor first.',
     ],
     look: _aqua,
     barcode: '8900412367680',
@@ -626,11 +633,11 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     price: 47.6,
     batches: [shelf.batch('KVP1800', months: 19, qty: 80)],
     lowAt: 20,
-    maxPerOrder: 4,
+    maxPerOrder: 2,
     about:
         'Three medicines for a cold in one tablet. Paracetamol eases fever and aches, '
-        'phenylephrine clears a stuffy nose and chlorpheniramine calms sneezing.',
-    uses: ['Blocked or runny nose', 'Sneezing', 'Fever with a cold', 'Body ache'],
+        'chlorpheniramine calms sneezing, and phenylephrine may help a stuffy nose a little.',
+    uses: ['Runny nose', 'Sneezing', 'Fever with a cold', 'Body ache'],
     howToUse:
         'Take after food with water, as the label says. Stop when the cold settles, and see a '
         'doctor if it lasts more than a week.',
@@ -640,7 +647,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
       'It can make you sleepy. Do not drive or drink alcohol after taking it.',
       'Ask a doctor first if you have high blood pressure, heart or liver disease.',
       'Ask a doctor first if you have glaucoma or trouble passing urine, or are pregnant.',
-      'Not for children under 12.',
+      'Not for children under 12. If you take medicine for depression, ask a doctor first.',
     ],
     look: _slate,
     barcode: '8900412741169',
@@ -823,7 +830,7 @@ List<Product> _stomach(_Shelf shelf) {
           'the amount on the label.',
       sideEffects: ['Constipation', 'Loose stools'],
       warnings: [
-        'Leave at least 2 hours between this and other medicines. It can block them.',
+        'Leave 2 hours between this and other medicines, or 4 hours for a thyroid tablet.',
         'Ask a doctor first if you have kidney disease.',
         'See a doctor if you need it for more than 2 weeks, or have black stools.',
         'Chest pain with sweating or breathlessness may be your heart. Get emergency help.',
@@ -892,14 +899,14 @@ List<Product> _stomach(_Shelf shelf) {
       lowAt: 8,
       maxPerOrder: 5,
       about:
-          'Friendly bacteria and yeast that help the gut settle after an upset or an antibiotic.',
-      uses: ['Loose stools with antibiotics', 'Bloating', 'Gut balance'],
+          'Friendly bacteria and yeast that may help the gut settle after an upset or an antibiotic.',
+      uses: ['Loose stools with antibiotics', 'Bloating'],
       howToUse:
           'Take with water, as the label says. If you are on an antibiotic, leave at least 2 hours '
           'between the two.',
       sideEffects: ['Mild gas', 'Bloating'],
       warnings: [
-        'Do not take it with a very weak immune system or a central line. Ask your doctor.',
+        'Do not take it if your immune system is very weak, or you have a central line.',
         'See a doctor if diarrhoea lasts more than 2 days, or there is blood or fever.',
         'It does not replace ORS or a prescribed medicine.',
       ],
@@ -917,8 +924,8 @@ List<Product> _stomach(_Shelf shelf) {
       form: DosageForm.sachet,
       strength: '100 g',
       pack: 'Pack of 100 g',
-      mrp: 165,
-      price: 140.25,
+      mrp: 99,
+      price: 84.15,
       batches: [shelf.batch('VHC4551', months: 21, qty: 26)],
       lowAt: 8,
       maxPerOrder: 4,
@@ -964,7 +971,7 @@ List<Product> _diabetesAndThyroid(_Shelf shelf) {
     about:
         'Metformin helps the body use insulin and lowers the sugar your liver releases. '
         'It is often the first medicine for type 2 diabetes.',
-    uses: ['Type 2 diabetes', 'High blood sugar', 'Insulin resistance'],
+    uses: ['Type 2 diabetes', 'High blood sugar'],
     howToUse:
         'Take with or just after food, which is easier on the stomach, at the times your doctor '
         'set. Keep up your diet, exercise and sugar checks.',
@@ -1215,6 +1222,7 @@ List<Product> _heart(_Shelf shelf) {
       'It can raise potassium. Ask before using salt substitutes or potassium.',
       'Tell your doctor about kidney or liver disease, or if you often take painkillers.',
     ],
+    storage: 'Store below 30°C. Keep the tablets in the strip until you take them.',
     look: _plum,
     barcode: '8900638102713',
     sold: 1190,
@@ -1314,10 +1322,10 @@ List<Product> _heart(_Shelf shelf) {
       salt: 'Aspirin',
       maker: _suryanil,
       form: DosageForm.tablet,
-      strength: '75 mg',
+      strength: '75 mg, gastro-resistant',
       pack: 'Strip of 14 tablets',
-      mrp: 5.3,
-      price: 4.8,
+      mrp: 5.2,
+      price: 4.7,
       needsRx: true,
       batches: [shelf.batch('SRM5729', months: 12, qty: 150)],
       lowAt: 30,
@@ -1328,7 +1336,7 @@ List<Product> _heart(_Shelf shelf) {
       uses: ['Preventing another heart attack', 'Preventing another stroke', 'After a heart stent'],
       howToUse:
           'Swallow whole with water after food, as your doctor prescribed. Do not crush or chew '
-          'the tablet.',
+          'it, because the coating helps protect the stomach.',
       sideEffects: ['Heartburn', 'Easy bruising', 'Nosebleeds', 'Nausea'],
       warnings: [
         'Do not stop it without asking your doctor, above all after a stent. A clot can form.',
@@ -1394,6 +1402,8 @@ List<Product> _allergyAndAsthma(_Shelf shelf) {
     pack: 'Strip of 10 tablets',
     mrp: 19.8,
     price: 17.8,
+    // Many counters hand it over without asking, but it is a Schedule H medicine.
+    needsRx: true,
     batches: [
       shelf.batch('VHC2642', months: 14, qty: 110),
       shelf.batch('VHC2545', months: 25, qty: 120),
@@ -1403,13 +1413,14 @@ List<Product> _allergyAndAsthma(_Shelf shelf) {
     about: 'Cetirizine blocks histamine, the substance behind sneezing, itching and watery eyes.',
     uses: ['Sneezing and runny nose', 'Itchy or watery eyes', 'Hives', 'Itchy skin'],
     howToUse:
-        'Swallow with water, with or without food, as the label says. Many people take it in the '
-        'evening because it can make them sleepy.',
+        'Swallow with water, with or without food, as your doctor prescribed. Many people take it '
+        'in the evening because it can make them sleepy.',
     sideEffects: ['Drowsiness', 'Dry mouth', 'Tiredness', 'Headache'],
     warnings: [
       'It can make you sleepy. Do not drive until you know how it affects you.',
       'Do not drink alcohol while you are taking it.',
-      'Ask a doctor first if you have kidney disease or epilepsy, or are pregnant.',
+      'Tell your doctor if you have kidney disease or epilepsy, or are pregnant.',
+      'If you itch badly in the days after stopping months of daily use, call your doctor.',
       'Get emergency help for a swollen face or throat, or trouble breathing.',
     ],
     look: _jade,
@@ -1447,7 +1458,7 @@ List<Product> _allergyAndAsthma(_Shelf shelf) {
       about:
           'An allergy tablet with two medicines. Montelukast calms swelling in the airways and '
           'levocetirizine eases sneezing and itching.',
-      uses: ['Dust and pollen allergy', 'Sneezing and runny nose', 'Allergy with mild asthma'],
+      uses: ['Hay fever (allergic rhinitis)', 'Dust and pollen allergy', 'Sneezing and runny nose'],
       howToUse: 'Take in the evening, with or without food, as your doctor prescribed.',
       sideEffects: ['Drowsiness', 'Headache', 'Dry mouth', 'Stomach pain'],
       warnings: [
@@ -1470,8 +1481,8 @@ List<Product> _allergyAndAsthma(_Shelf shelf) {
       form: DosageForm.inhaler,
       strength: '100 mcg/puff',
       pack: 'Inhaler of 200 puffs',
-      mrp: 168.5,
-      price: 151.6,
+      mrp: 104,
+      price: 93.6,
       needsRx: true,
       batches: [
         shelf.batch('BLS5742', months: 13, qty: 24),
@@ -1610,6 +1621,7 @@ List<Product> _antibiotics(_Shelf shelf) {
       'Call your doctor about severe or bloody diarrhoea, yellow skin or dark urine.',
       'Do not save or share leftover tablets. That helps bacteria become resistant.',
     ],
+    storage: 'Store below 25°C in a dry place. Keep the tablets in the strip until you take them.',
     look: _leaf,
     barcode: '8900638398574',
     sold: 440,
@@ -1712,6 +1724,7 @@ List<Product> _antibiotics(_Shelf shelf) {
         'Get emergency help for hives, a swollen face or trouble breathing.',
         'Call your doctor about severe or bloody diarrhoea.',
         'Tell your doctor if you have kidney disease.',
+        'Do not save or share leftover tablets. That helps bacteria become resistant.',
       ],
       look: _indigo,
       barcode: '8900851315631',
@@ -1791,8 +1804,8 @@ List<Product> _skinAndEyes(_Shelf shelf) => [
     form: DosageForm.care,
     strength: '100 ml',
     pack: 'Bottle of 100 ml',
-    mrp: 115,
-    price: 97.75,
+    mrp: 102,
+    price: 86.7,
     batches: [shelf.batch('MWC9867', months: 18, qty: 8)],
     lowAt: 8,
     maxPerOrder: 4,
@@ -1858,7 +1871,7 @@ List<Product> _skinAndEyes(_Shelf shelf) => [
     ],
     maxPerOrder: 4,
     about: 'Artificial tears that moisten and soothe dry, tired eyes.',
-    uses: ['Dry eyes', 'Eye strain from screens', 'Irritation from dust or wind'],
+    uses: ['Dry eyes', 'Dryness from long screen use', 'Irritation from dust or wind'],
     howToUse:
         'Wash your hands, tilt your head back and let a drop fall inside the lower eyelid, as the '
         'label says. Take out contact lenses first.',
@@ -1869,6 +1882,7 @@ List<Product> _skinAndEyes(_Shelf shelf) => [
       'Do not drive until your sight is clear.',
       'See a doctor for eye pain, discharge, lasting redness or a change in vision.',
     ],
+    storage: 'Store below 25°C, away from light. Keep the cap tightly closed.',
     look: _sky,
     barcode: '8900638786814',
     sold: 420,
@@ -1952,7 +1966,7 @@ List<Product> _vitamins(_Shelf shelf) {
         shelf.batch('VHC6321', months: 21, qty: 60),
       ],
       lowAt: 15,
-      maxPerOrder: 4,
+      maxPerOrder: 2,
       about:
           'High-strength vitamin D3 for people who are low in it. '
           'Vitamin D helps the body take in calcium and keep bones strong.',
@@ -1964,6 +1978,7 @@ List<Product> _vitamins(_Shelf shelf) {
       warnings: [
         'Never take it every day. Too much raises calcium and can harm the kidneys.',
         'Ask a doctor first if you have kidney disease, kidney stones or high calcium.',
+        'Not for children, or in pregnancy, unless a doctor has prescribed it.',
         'Check your other supplements for vitamin D before you add this one.',
         'Thirst, vomiting or confusion can mean too much calcium. See a doctor at once.',
       ],
@@ -1989,7 +2004,7 @@ List<Product> _vitamins(_Shelf shelf) {
       lowAt: 35,
       maxPerOrder: 8,
       about:
-          'An orange chewable tablet with vitamin C, which keeps skin, gums and immunity healthy.',
+          'An orange chewable tablet with vitamin C, which the body needs for healthy gums and skin.',
       uses: ['Low vitamin C', 'Healthy gums and skin', 'Everyday supplement'],
       howToUse:
           'Chew well after food, as the label says. Rinse your mouth with water afterwards, '
@@ -2045,8 +2060,8 @@ List<Product> _vitamins(_Shelf shelf) {
       form: DosageForm.tablet,
       strength: '20 mg',
       pack: 'Strip of 10 dispersible tablets',
-      mrp: 38,
-      price: 32.3,
+      mrp: 36,
+      price: 30.6,
       batches: [
         shelf.batch('BLS8472', months: 15, qty: 60),
         shelf.batch('BLS8282', months: 22, qty: 50),
@@ -2102,7 +2117,7 @@ List<Product> _vitamins(_Shelf shelf) {
       maxPerOrder: 6,
       about:
           'B vitamins help the body turn food into energy. '
-          'They also keep the mouth, skin and nerves healthy.',
+          'They also help keep the mouth, skin and nerves healthy.',
       uses: ['Mouth ulcers', 'Low B vitamins', 'Weakness after illness'],
       howToUse: 'Swallow with water after a meal, as the label says.',
       sideEffects: ['Bright yellow urine, which is harmless', 'Mild nausea'],
@@ -2288,7 +2303,7 @@ List<Product> _firstAid(_Shelf shelf) => [
         'injuries at home or on the road.',
     uses: ['Cuts and grazes', 'Sprains', 'Travel and the car'],
     howToUse:
-        'Keep it where everyone can reach it quickly. Check it every few months and replace '
+        'Keep it where any adult can reach it quickly. Check it every few months and replace '
         'anything used or out of date.',
     warnings: [
       'It does not replace medical care. For a serious injury, get emergency help.',
@@ -2401,7 +2416,7 @@ List<Product> _babyAndMother(_Shelf shelf) => [
     mrp: 34,
     price: 30.6,
     batches: [shelf.batch('VHC6506', months: 12, qty: 32)],
-    maxPerOrder: 3,
+    maxPerOrder: 2,
     about: 'Paracetamol for babies, measured in small drops. It brings down fever and eases pain.',
     uses: ['Fever in babies', 'Pain after a vaccine', 'Teething pain'],
     howToUse:
@@ -2461,7 +2476,7 @@ List<Product> _babyAndMother(_Shelf shelf) => [
     price: 89.2,
     batches: [shelf.batch('BLS5774', months: 15, qty: 48)],
     lowAt: 12,
-    maxPerOrder: 8,
+    maxPerOrder: 4,
     about:
         'Iron and folic acid, which the body uses to make red blood cells. Both matter more in '
         'pregnancy.',
@@ -2474,6 +2489,7 @@ List<Product> _babyAndMother(_Shelf shelf) => [
       'Keep it away from children. An iron overdose can kill a small child.',
       'If you are pregnant, take the amount your doctor or health worker advises.',
       'Leave at least 2 hours between this and calcium, antacids or an antibiotic.',
+      'Leave at least 4 hours between this and a thyroid tablet.',
       'Do not take it if you have too much iron, or need regular blood transfusions.',
     ],
     look: _maroon,
@@ -2634,7 +2650,7 @@ List<Product> _devices(_Shelf shelf) => [
         'Warm your hands, sit still and clip it onto a finger without nail polish. Wait until the '
         'number settles.',
     warnings: [
-      'If it stays below 94%, call a doctor at once.',
+      'If it stays below 94%, call a doctor at once, unless your doctor set a lower level.',
       'If you are short of breath, get help whatever the number says.',
       'Cold hands, movement, nail polish and darker skin can all affect the reading.',
     ],

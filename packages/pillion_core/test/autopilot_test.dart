@@ -210,9 +210,9 @@ void main() {
       s.until('delivered', () => s.order(id).status == OrderStatus.delivered, within: 37);
     });
 
-    for (final (address, km) in [('adr_home', 3.0), ('adr_work', 5.5), ('adr_amma', 5.0)]) {
+    for (final (i, address) in const ['adr_home', 'adr_work', 'adr_amma'].indexed) {
       test('the rider follows the road to $address and looks where he goes', () {
-        final s = Stage(Role.customer, seed: km.round())..play(1);
+        final s = Stage(Role.customer, seed: i + 1)..play(1);
         final id = s.place({'ors-orange': 2}, address: address);
         s.until('on the way', () => s.order(id).status == OrderStatus.pickedUp);
         final road = s.order(id).path;
@@ -333,25 +333,6 @@ void main() {
       s.run(demoCustomerId, 'cancelOrder', {'id': id, 'reason': 'Ordered by mistake'});
       s.play(120);
       expect(s.order(id).status, OrderStatus.cancelled);
-    });
-
-    test('new shopkeepers and riders are let in, the applicants wait for the admin', () {
-      final s = Stage(Role.rider)..play(1);
-      final session = s.engine.signUp(
-        const SignUp(
-          name: 'Test Rider',
-          phone: '98765 43210',
-          password: 'secret12',
-          role: Role.rider,
-        ),
-      );
-      UserStatus status(String id) => s.db.get(Col.users, id).status;
-      expect(status(session.id), UserStatus.pending);
-      final wait = s.until('approved', () => status(session.id) == UserStatus.active);
-      expect(wait, inInclusiveRange(10, 17));
-      for (final id in demoApplicants) {
-        expect(status(id), UserStatus.pending);
-      }
     });
   });
 
@@ -819,6 +800,27 @@ void main() {
       s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
     });
 
+    test('new shopkeepers and riders are let in, the applicants wait for the admin', () {
+      final s = Stage(Role.rider)..play(1);
+      final id = s.engine
+          .signUp(
+            const SignUp(
+              name: 'Test Rider',
+              phone: '98765 43210',
+              password: 'secret12',
+              role: Role.rider,
+            ),
+          )
+          .id;
+      UserStatus status(String id) => s.db.get(Col.users, id).status;
+      expect(status(id), UserStatus.pending);
+      final wait = s.until('approved', () => status(id) == UserStatus.active);
+      expect(wait, inInclusiveRange(10, 17));
+      for (final id in demoApplicants) {
+        expect(status(id), UserStatus.pending);
+      }
+    });
+
     test('people who cannot help are simply left out', () {
       final s = Stage(Role.customer)..play(1);
       final id = s.place({'ors-orange': 1});
@@ -842,15 +844,9 @@ void main() {
     test('a closed shop gets no orders', () {
       final s = Stage(Role.admin);
       s.run(demoShopkeeperId, 'setShopOpen', {'open': false});
-      final last = s.db.counters['order'];
       s.play(400);
-      expect(
-        s.db.counters['order'],
-        last! +
-            s.db.all(Col.orders).where((o) {
-              return o.isCounter && o.createdAt.isAfter(s.start);
-            }).length,
-      );
+      final since = s.db.all(Col.orders).where((o) => o.createdAt.isAfter(s.start));
+      expect(since.where((o) => !o.isCounter), isEmpty);
     });
 
     test('an empty database is no problem', () {
@@ -910,8 +906,7 @@ void main() {
         final watch = Stopwatch()..start();
         s.play(200);
         final each = watch.elapsedMicroseconds / 200;
-        printOnFailure('${role.name}: ${each.round()} microseconds a second');
-        expect(each, lessThan(4000));
+        expect(each, lessThan(4000), reason: 'microseconds a second as the ${role.name}');
       }
     });
 

@@ -496,20 +496,23 @@ void main() {
 
   testWidgets('receipt printing', (tester) async {
     usePhone(tester, size: const Size(340, 420), scale: 1.1);
-    await tester.pumpWidget(
-      host(
-        const Padding(
-          padding: EdgeInsets.all(20),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ReceiptPrinter(child: Bill()),
+    for (final mode in Brightness.values) {
+      await tester.pumpWidget(
+        host(
+          mode: mode,
+          const Padding(
+            padding: EdgeInsets.all(20),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ReceiptPrinter(child: Bill()),
+            ),
           ),
         ),
-      ),
-    );
-    await filmstrip(tester, 'shopart_printing', const [
-      ...[20, 60, 100, 180, 260, 340, 420, 520, 640, 760],
-      ...[880, 960, 1040, 1120, 1240, 1360, 1500, 1700],
-    ], columns: 6);
+      );
+      await filmstrip(tester, 'shopart_printing_${mode.name}', const [
+        ...[20, 60, 100, 180, 260, 340, 420, 520, 640, 760],
+        ...[880, 960, 1040, 1120, 1240, 1360, 1500, 1700],
+      ], columns: 6);
+    }
   });
 }

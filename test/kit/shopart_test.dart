@@ -45,7 +45,20 @@ List<String> feel(WidgetTester tester) {
   return felt;
 }
 
-const _tick = 'selectionClick', _snap = 'mediumImpact', _error = 'errorNotification';
+const _tap = 'lightImpact',
+    _tick = 'selectionClick',
+    _snap = 'mediumImpact',
+    _error = 'errorNotification';
+
+/// What is inside the boundary with the key 'art', dot by dot.
+Future<List<int>> pixels(WidgetTester tester) async {
+  final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('art')));
+  final data = await tester.runAsync(() async {
+    final image = await box.toImage();
+    return image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  });
+  return data!.buffer.asUint8List();
+}
 
 double contrast(Color a, Color b) {
   final (p, q) = (a.computeLuminance(), b.computeLuminance());
@@ -143,11 +156,35 @@ void main() {
       }
     });
 
-    testWidgets('jumps straight there with reduced motion', (tester) async {
-      await tester.pumpWidget(host(still: true, const ShopFront(open: 0, name: 'Asha Medicals')));
-      await tester.pumpWidget(host(still: true, const ShopFront(open: 1, name: 'Asha Medicals')));
-      await tester.pump();
-      expect(tester.hasRunningAnimations, isFalse);
+    testWidgets('ends up the same however it got there', (tester) async {
+      Widget shop(double open, {Key? key, bool still = false}) => host(
+        still: still,
+        Center(
+          child: RepaintBoundary(
+            key: const ValueKey('art'),
+            child: ShopFront(key: key, open: open, name: 'Asha Medicals'),
+          ),
+        ),
+      );
+      for (final (from, to) in [(0.0, 1.0), (1.0, 0.0)]) {
+        await tester.pumpWidget(shop(to, key: UniqueKey()));
+        final wanted = await pixels(tester);
+
+        await tester.pumpWidget(shop(from));
+        await tester.pumpWidget(shop(to));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(await pixels(tester), isNot(wanted));
+        await tester.pumpAndSettle();
+        expect(await pixels(tester), wanted, reason: 'rolled to $to');
+
+        await tester.pumpWidget(shop(from, key: UniqueKey(), still: true));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(shop(from, still: true));
+        await tester.pumpWidget(shop(to, still: true));
+        await tester.pump();
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(await pixels(tester), wanted, reason: 'jumped to $to');
+      }
     });
   });
 
@@ -163,12 +200,19 @@ void main() {
       await tester.tapAt(tester.getCenter(shutter()) + const Offset(0, 80));
       await tester.pumpAndSettle();
       expect(shop(tester).asked, [true]);
-      expect(felt.last, _snap);
+      expect(felt, [_tap, _snap]);
 
+      felt.clear();
       await tester.tapAt(
         tester.getTopLeft(shutter()) + Offset(tester.getSize(shutter()).width / 2, 96),
       );
+      // One thud, when it first hits the ground and not at the bounces after it.
+      for (var i = 0; i < 32; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(felt, [_tap, _snap]);
       await tester.pumpAndSettle();
+      expect(felt, [_tap, _snap]);
       expect(shop(tester).asked, [true, false]);
     });
 
@@ -451,7 +495,7 @@ void main() {
             still: true,
             Center(
               child: RepaintBoundary(
-                key: const ValueKey('card'),
+                key: const ValueKey('art'),
                 child: SizedBox(
                   width: 350,
                   child: PromoCard(promo: promo, onTap: () {}),
@@ -460,19 +504,11 @@ void main() {
             ),
           ),
         );
-        final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('card')));
-        final pixels = (await tester.runAsync(() async {
-          final image = await box.toImage();
-          return (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-        }))!;
+        final box = tester.renderObject<RenderBox>(find.byKey(const ValueKey('art')));
+        final dots = await pixels(tester);
         Color at(Offset spot) {
           final i = (spot.dy.round() * box.size.width.round() + spot.dx.round()) * 4;
-          return Color.fromARGB(
-            255,
-            pixels.getUint8(i),
-            pixels.getUint8(i + 1),
-            pixels.getUint8(i + 2),
-          );
+          return Color.fromARGB(255, dots[i], dots[i + 1], dots[i + 2]);
         }
 
         for (final word in ['Title', 'Body', 'Go']) {
@@ -583,17 +619,34 @@ void main() {
     testWidgets('is simply there with reduced motion', (tester) async {
       final felt = feel(tester);
       var done = 0;
-      await tester.pumpWidget(
-        host(
-          still: true,
-          ReceiptPrinter(delay: const Duration(seconds: 1), onDone: () => done++, child: bill),
+      Widget printer({required bool still}) => host(
+        still: still,
+        Center(
+          child: RepaintBoundary(
+            key: const ValueKey('art'),
+            child: ReceiptPrinter(
+              key: ValueKey(still),
+              delay: const Duration(milliseconds: 100),
+              onDone: () => done++,
+              child: bill,
+            ),
+          ),
         ),
       );
+      await tester.pumpWidget(printer(still: true));
       await tester.pump();
       expect(done, 1);
       expect(felt, isEmpty);
       expect(tester.hasRunningAnimations, isFalse);
-      await tester.tap(find.text('Total paid'));
+      final finished = await pixels(tester);
+
+      // The printed one ends up looking the same.
+      await tester.pumpWidget(printer(still: false));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(await pixels(tester), isNot(finished));
+      await tester.pumpAndSettle();
+      expect(done, 2);
+      expect(await pixels(tester), finished);
     });
 
     testWidgets('can be torn off halfway', (tester) async {
