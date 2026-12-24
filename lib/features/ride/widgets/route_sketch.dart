@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import 'figure_row.dart';
 
 /// A trip in one line: from the pharmacy, along a winding road, to the part of town where the
 /// order goes. A scooter rides it once when the sketch appears.
@@ -20,8 +21,7 @@ class RouteSketch extends StatelessWidget {
     final pal = context.pal;
     final still = Motion.reduced(context);
     final name = context.text.titleSmall!;
-    // The picture of a shop says it too, so with large letters the word can go.
-    final roomy = MediaQuery.textScalerOf(context).scale(10) < 14;
+    final far = Text(distanceLabel(km), style: numberStyle(18, color: pal.ink));
     return Semantics(
       label: '${distanceLabel(km)}, from the pharmacy to $area',
       excludeSemantics: true,
@@ -63,27 +63,41 @@ class RouteSketch extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Gap.xs),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              if (roomy)
+          if (context.hasRoom)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
                 Expanded(
                   child: Text('Pharmacy', style: name.copyWith(color: pal.muted)),
                 ),
-              Text(distanceLabel(km), style: numberStyle(18, color: pal.ink)),
-              const SizedBox(width: Gap.m),
-              Expanded(
-                child: Text(
-                  area,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: name,
+                far,
+                const SizedBox(width: Gap.m),
+                Expanded(
+                  child: Text(
+                    area,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: name,
+                  ),
                 ),
+              ],
+            )
+          else
+            // The picture of a shop is enough. The name of the area may need a line of its own.
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Gap.m,
+                children: [
+                  far,
+                  Text(area, style: name),
+                ],
               ),
-            ],
-          ),
+            ),
         ],
       ),
     );

@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import 'figure_row.dart';
 import 'job_parts.dart';
 import 'offer_card.dart';
 
@@ -35,28 +36,26 @@ class ShopStep extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(shop.name, style: context.text.headlineMedium),
-                    const SizedBox(height: 2),
-                    Text(shop.addressLine, style: context.text.bodyLarge),
-                    const SizedBox(height: Gap.m),
-                    if (order.isScheduled)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Gap.s),
-                        child: JobFact(
-                          Icons.schedule_rounded,
-                          'Deliver ${_middle(slotLabel(order.slot, ref.watch(clockProvider)()))}',
-                          strong: true,
-                        ),
+              PlacePanel(
+                order: order,
+                who: shop.name,
+                phone: shop.phone,
+                children: [
+                  Headline(shop.name, style: context.text.headlineMedium!),
+                  const SizedBox(height: 2),
+                  Text(shop.addressLine, style: context.text.bodyLarge),
+                  const SizedBox(height: Gap.m),
+                  if (order.isScheduled)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Gap.s),
+                      child: JobFact(
+                        Icons.schedule_rounded,
+                        'Deliver ${_middle(slotLabel(order.slot, ref.watch(clockProvider)()))}',
+                        strong: true,
                       ),
-                    _BagState(order),
-                    const SizedBox(height: Gap.l),
-                    ReachRow(order: order, who: shop.name, phone: shop.phone),
-                  ],
-                ),
+                    ),
+                  _BagState(order),
+                ],
               ),
               const SizedBox(height: Gap.xl),
               _Bag(order),

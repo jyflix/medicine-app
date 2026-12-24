@@ -67,7 +67,7 @@ class _Help extends ConsumerWidget {
               PanelRow(
                 icon: Icons.call_rounded,
                 title: 'Call the pharmacy',
-                subtitle: '${shop.name}, ${phoneLabel(shop.phone)}',
+                subtitle: phoneLabel(shop.phone),
                 onTap: () => Launch.call(context, shop.phone).ignore(),
               ),
             PanelRow(
@@ -186,6 +186,7 @@ class _LetterState extends ConsumerState<_Letter> {
             AppField(
               label: 'What happened?',
               controller: _words,
+              autofocus: true,
               maxLines: 6,
               maxLength: 1000,
               capitalization: TextCapitalization.sentences,

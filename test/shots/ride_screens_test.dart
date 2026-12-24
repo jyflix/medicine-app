@@ -57,30 +57,31 @@ void main() {
       role: Role.rider,
       path: Paths.riderHome,
       size: const Size(320, 640),
-      scale: 2,
+      text: 2,
     );
     await app.settle(1500);
     await shot(tester, 'ride_home_offers_huge');
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -330));
+    await app.settle();
+    await shot(tester, 'ride_home_offer_huge');
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
     await _deliver(app, 'huge');
     await app.go(Paths.riderEarnings);
     await app.settle(1500);
     await _pages(app, 'huge');
   });
 
-  testWidgets('on a tablet', (tester) async {
-    final app = await startApp(
-      tester,
-      role: Role.rider,
-      path: Paths.riderHome,
-      size: const Size(834, 1112),
-    );
-    await app.settle(1500);
-    await shot(tester, 'ride_home_offers_tablet');
-    await _deliver(app, 'tablet');
-    await app.go(Paths.riderEarnings);
-    await app.settle(1500);
-    await _pages(app, 'tablet');
-  });
+  for (final (look, size) in const [('small', Size(320, 640)), ('tablet', Size(834, 1112))]) {
+    testWidgets('on a $look device', (tester) async {
+      final app = await startApp(tester, role: Role.rider, path: Paths.riderHome, size: size);
+      await app.settle(1500);
+      await shot(tester, 'ride_home_offers_$look');
+      await _deliver(app, look);
+      await app.go(Paths.riderEarnings);
+      await app.settle(1500);
+      await _pages(app, look);
+    });
+  }
 
   testWidgets('going online', (tester) async {
     final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
@@ -97,7 +98,8 @@ void main() {
 
   testWidgets('taking an offer, and letting one go', (tester) async {
     final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
-    await tester.tap(find.text('Pass').last);
+    await app.settle(1500);
+    await tester.tap(find.text('Pass').first);
     await filmstrip(tester, 'ride_offer_pass', const [0, 80, 160, 260, 400, 700]);
     await app.settle(6000);
     await tester.drag(find.byType(SwipeToConfirm).first, const Offset(400, 0));
@@ -210,7 +212,10 @@ Future<void> _deliver(TestApp app, String look) async {
   await shot(tester, 'ride_job_3ride_$look');
   await app.settle(47000);
   await shot(tester, 'ride_job_4near_$look');
-  await tester.drag(find.byType(SwipeToConfirm), const Offset(400, 0));
+  await tester.drag(
+    find.byType(SwipeToConfirm),
+    Offset(tester.getSize(find.byType(SwipeToConfirm)).width, 0),
+  );
   await app.settle(3000);
   await shot(tester, 'ride_job_5cash_$look');
   Future<void> press(Finder what) async {

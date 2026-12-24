@@ -20,7 +20,7 @@ class TripsScreen extends ConsumerWidget {
     if (days.isEmpty) return const _NoTrips();
     return AppPage(
       title: 'Trips',
-      subtitle: workLabel(ref.watch(tripsProvider)),
+      subtitle: workLabel(ref.watch(tripsProvider), tips: false),
       slivers: [
         PageSliver(
           child: SliverList.builder(
@@ -48,21 +48,23 @@ class _Day extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 18, Gap.s),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Semantics(
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: Gap.m,
+              children: [
+                Semantics(
                   header: true,
                   child: Text(workdayLabel(work.day, now), style: context.text.titleLarge),
                 ),
-              ),
-              RollingMoney(
-                value: work.earned,
-                style: numberStyle(18, color: context.pal.ink),
-              ),
-            ],
+                RollingMoney(
+                  value: work.earned,
+                  style: numberStyle(18, color: context.pal.ink),
+                ),
+              ],
+            ),
           ),
         ),
         PanelGroup(

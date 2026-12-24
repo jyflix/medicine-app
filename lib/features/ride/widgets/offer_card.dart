@@ -146,10 +146,11 @@ class JobFact extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final color = ink ?? (strong ? pal.primaryText : pal.ink);
+    final letters = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 20, color: ink ?? pal.primaryText),
+        Icon(icon, size: letters.scale(20), color: ink ?? pal.primaryText),
         const SizedBox(width: 6),
         Flexible(
           child: Text(words, style: context.text.titleMedium!.copyWith(color: color)),

@@ -126,7 +126,7 @@ class JobPast extends ConsumerWidget {
     return AppPage(
       title: 'Trip ${order.number}',
       subtitle: dayTimeLabel(order.endedAt, now),
-      children: [TripSummary(order)],
+      children: [Panel(child: TripSummary(order))],
     );
   }
 }
@@ -152,9 +152,10 @@ class JobGone extends StatelessWidget {
 
 /// A job that is still up for grabs, opened from a message.
 class JobOffer extends ConsumerWidget {
-  const JobOffer(this.order, {super.key});
+  const JobOffer(this.order, {super.key, required this.onTake});
 
   final Order order;
+  final Future<void> Function() onTake;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -164,11 +165,7 @@ class JobOffer extends ConsumerWidget {
       title: 'Job on offer',
       subtitle: '${distanceLabel(order.distanceKm)} to ${order.areaName}',
       bottom: online
-          ? SwipeToConfirm(
-              label: 'Take it',
-              done: 'It is yours',
-              onConfirmed: () => ref.read(apiProvider).takeJob(order.id),
-            )
+          ? SwipeToConfirm(label: 'Take it', done: 'It is yours', onConfirmed: onTake)
           : CapsuleButton(
               label: 'Go online to take it',
               icon: Icons.power_settings_new_rounded,

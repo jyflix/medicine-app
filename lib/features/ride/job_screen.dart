@@ -66,19 +66,19 @@ class _JobState extends ConsumerState<_Job> {
     Duration rest, {
     bool last = false,
   }) async {
-    setState(() => _held = order);
+    setState(() {
+      _held = order;
+      // Even without an answer it may have worked, which the page finds out a moment later.
+      _celebrates = last;
+    });
     try {
       await work();
     } on Object {
       if (mounted) setState(() => _held = null);
       rethrow;
     }
-    _onward = Timer(rest, () {
-      setState(() {
-        _held = null;
-        _celebrates = last;
-      });
-    });
+    // Whoever went back in the meantime does not need the next step.
+    if (mounted) _onward = Timer(rest, () => setState(() => _held = null));
   }
 
   static const _afterCode = Duration(milliseconds: 750);
@@ -99,17 +99,25 @@ class _JobState extends ConsumerState<_Job> {
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider), order = _held ?? ref.row(Col.orders, widget.id);
     if (me == null) return const AppPage(title: 'Delivery');
-    if (order == null) return const JobGone();
-    if (order.rider?.id != me.id) {
-      return order.isOpenJob ? JobOffer(order) : const JobGone();
-    }
-    return switch (order.status) {
-      OrderStatus.delivered when _celebrates => JobFinished(order),
-      OrderStatus.returned => JobReturned(order),
-      OrderStatus.delivered || OrderStatus.cancelled => JobPast(order),
+    final page = switch (order) {
+      null => const JobGone(),
+      _ when order.rider?.id != me.id => order.isOpenJob ? _offer(order) : const JobGone(),
+      Order(status: OrderStatus.delivered) when _celebrates => JobFinished(order),
+      Order(status: OrderStatus.returned) => JobReturned(order),
+      Order(status: OrderStatus.delivered || OrderStatus.cancelled) => JobPast(order),
       _ => _guide(order),
     };
+    // Whatever happens to the job, the page turns softly.
+    return AnimatedSwitcher(
+      duration: Motion.base,
+      child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
+    );
   }
+
+  Widget _offer(Order order) => JobOffer(
+    order,
+    onTake: () => _finish(order, () => ref.read(apiProvider).takeJob(order.id), _afterSwipe),
+  );
 
   Widget _guide(Order order) {
     final shop = ref.row(Col.settings, 'shop');
@@ -164,11 +172,19 @@ class _JobState extends ConsumerState<_Job> {
                   arriving: arriving,
                 ),
                 JobStep.pay => JobInset(
-                  child: PayStep(
-                    order: order,
-                    shop: shop,
-                    method: method,
-                    onMethod: (m) => setState(() => _method = m),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Gap.l,
+                    children: [
+                      PayStep(
+                        order: order,
+                        shop: shop,
+                        method: method,
+                        onMethod: (m) => setState(() => _method = m),
+                      ),
+                      // Before there is money there has to be somebody who opens the door.
+                      Reach(order: order, who: order.customer.name, phone: order.doorPhone),
+                    ],
                   ),
                 ),
                 JobStep.door => JobInset(
@@ -211,25 +227,9 @@ class _JobState extends ConsumerState<_Job> {
         PageSliver(
           top: Gap.xl,
           child: SliverToBoxAdapter(
-            child: Center(
-              child: order.isCollected
-                  ? CapsuleButton(
-                      label: 'Cannot deliver',
-                      icon: Icons.undo_rounded,
-                      tone: ButtonTone.soft,
-                      small: true,
-                      expand: false,
-                      onPressed: () => _giveUp(order).ignore(),
-                    )
-                  : CapsuleButton(
-                      label: 'Give this job back',
-                      icon: Icons.undo_rounded,
-                      tone: ButtonTone.soft,
-                      small: true,
-                      expand: false,
-                      onPressed: () => _handBack(order).ignore(),
-                    ),
-            ),
+            child: order.isCollected
+                ? _WayOut('Cannot deliver', () => _giveUp(order).ignore())
+                : _WayOut('Give this job back', () => _handBack(order).ignore()),
           ),
         ),
       ],
@@ -352,6 +352,29 @@ class _Onward extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How to get rid of a job. Quiet, but no smaller than a glove can hit.
+class _WayOut extends StatelessWidget {
+  const _WayOut(this.label, this.onTap);
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: CapsuleButton(
+        label: label,
+        icon: Icons.undo_rounded,
+        tone: ButtonTone.soft,
+        small: true,
+        expand: false,
+        onPressed: onTap,
+      ),
+    ),
+  );
 }
 
 /// What happened about the money, and the way back when it was something else.

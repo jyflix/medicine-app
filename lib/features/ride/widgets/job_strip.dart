@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -64,6 +66,8 @@ class JobStrip extends StatelessWidget {
             // The first and the last stop stand on the margins of the page.
             final gap = (box.maxWidth - _stop) / (steps.length - 1);
             final last = steps.length - 1;
+            // Room to the next stop, on small phones too.
+            final thumb = math.min(_thumb, gap - 4);
             return Springy(
               target: at.toDouble(),
               spring: Motion.bouncy,
@@ -78,11 +82,15 @@ class JobStrip extends StatelessWidget {
                       child: _Stop(icon: s.icon, passed: t > i + 0.5, onColor: onColor),
                     ),
                   Positioned(
-                    left: (gap * t - (_thumb - _stop) / 2).clamp(0, box.maxWidth - _thumb),
+                    left: (gap * t - (thumb - _stop) / 2).clamp(0, box.maxWidth - thumb),
                     top: 0,
-                    width: _thumb,
+                    width: thumb,
                     height: _height,
-                    child: _Thumb(icon: steps[t.round().clamp(0, last)].icon, onColor: onColor),
+                    child: _Thumb(
+                      width: thumb,
+                      icon: steps[t.round().clamp(0, last)].icon,
+                      onColor: onColor,
+                    ),
                   ),
                 ],
               ),
@@ -140,8 +148,9 @@ class _Stop extends StatelessWidget {
 /// One half in each colour, like every capsule in the app. On a panel in the first of them
 /// that half is white instead.
 class _Thumb extends StatelessWidget {
-  const _Thumb({required this.icon, required this.onColor});
+  const _Thumb({required this.width, required this.icon, required this.onColor});
 
+  final double width;
   final IconData icon;
   final bool onColor;
 
@@ -152,7 +161,7 @@ class _Thumb extends StatelessWidget {
       painter: CapsulePainter(
         a: onColor ? Colors.white : pal.primary,
         b: pal.accent,
-        aspect: JobStrip._thumb / JobStrip._height,
+        aspect: width / JobStrip._height,
         gloss: false,
       ),
       child: Center(

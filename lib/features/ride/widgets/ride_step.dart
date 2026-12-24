@@ -4,8 +4,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/order_parts.dart';
 import '../ride_tracker.dart';
 import '../rides.dart';
+import 'figure_row.dart';
 import 'glance.dart';
 import 'job_parts.dart';
 import 'offer_card.dart';
@@ -29,6 +31,12 @@ class RideStep extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Before the map, as the answer is the one thing to do until there is one.
+        JobInset(
+          child: Unfold(
+            child: share.needsHelp ? _ShareAsk(share, name: order.customerFirstName) : null,
+          ),
+        ),
         Stack(
           alignment: Alignment.bottomCenter,
           children: [
@@ -54,40 +62,28 @@ class RideStep extends ConsumerWidget {
         ),
         JobInset(
           top: Gap.l,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: PlacePanel(
+            order: order,
+            who: person,
+            phone: order.doorPhone,
             children: [
-              Unfold(
-                child: share.needsHelp ? _ShareAsk(share, name: order.customerFirstName) : null,
-              ),
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(to.line1, style: context.text.headlineLarge),
-                    if (to.line2.isNotEmpty)
-                      Text(to.line2, style: context.text.titleLarge!.copyWith(height: 1.35)),
-                    const SizedBox(height: Gap.m),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: Gap.s,
-                      children: [
-                        if (to.landmark.isNotEmpty) JobFact(Icons.flag_rounded, to.landmark),
-                        if (order.customerNote.isNotEmpty)
-                          JobFact(Icons.format_quote_rounded, order.customerNote, strong: true),
-                        JobFact(Icons.person_rounded, person),
-                        JobFact(
-                          order.dueAtDoor.isZero
-                              ? Icons.check_circle_rounded
-                              : Icons.payments_rounded,
-                          order.moneyAtDoor,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: Gap.l),
-                    ReachRow(order: order, who: person, phone: order.doorPhone),
-                  ],
-                ),
+              Headline(to.line1, style: context.text.headlineLarge!),
+              if (to.line2.isNotEmpty)
+                Headline(to.line2, style: context.text.titleLarge!.copyWith(height: 1.35)),
+              const SizedBox(height: Gap.m),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Gap.s,
+                children: [
+                  if (to.landmark.isNotEmpty) JobFact(Icons.flag_rounded, to.landmark),
+                  if (order.customerNote.isNotEmpty)
+                    JobFact(Icons.format_quote_rounded, order.customerNote, strong: true),
+                  JobFact(Icons.person_rounded, person),
+                  JobFact(
+                    order.dueAtDoor.isZero ? Icons.check_circle_rounded : order.payMethod.icon,
+                    order.moneyAtDoor,
+                  ),
+                ],
               ),
             ],
           ),
@@ -233,7 +229,7 @@ class _ArrivedState extends State<_Arrived> {
 
   @override
   Widget build(BuildContext context) => SwipeToConfirm(
-    label: 'I have arrived',
+    label: context.hasRoom ? 'I have arrived' : 'Arrived',
     done: 'You are there',
     icon: Icons.door_front_door_rounded,
     onConfirmed: widget.onArrived,
@@ -253,7 +249,10 @@ class _Pair extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       main,
-      TextButton(onPressed: onOther, child: Text(other)),
+      TextButton(
+        onPressed: onOther,
+        child: Text(other, textAlign: TextAlign.center),
+      ),
     ],
   );
 }

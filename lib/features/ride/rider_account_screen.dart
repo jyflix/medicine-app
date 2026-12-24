@@ -9,6 +9,7 @@ import '../../core/state/reads.dart';
 import '../account/widgets/tickets.dart';
 import '../common/role_switch.dart';
 import 'rides.dart';
+import 'widgets/figure_row.dart';
 import 'widgets/rider_help.dart';
 import 'widgets/vehicle_card.dart';
 
@@ -40,10 +41,10 @@ class RiderAccountScreen extends ConsumerWidget {
                   title: 'Papers to carry',
                   onTap: () => _papers(context, info),
                 ),
-              PanelRow(
+              _NewsRow(
                 icon: Icons.notifications_rounded,
                 title: 'Notifications',
-                trailing: news == 0 ? null : _Unread(news),
+                unread: news,
                 onTap: () => context.push<void>(Paths.notices).ignore(),
               ),
               PanelRow(
@@ -51,10 +52,10 @@ class RiderAccountScreen extends ConsumerWidget {
                 title: 'Settings',
                 onTap: () => context.push<void>(Paths.settings).ignore(),
               ),
-              PanelRow(
+              _NewsRow(
                 icon: Icons.support_agent_rounded,
                 title: 'Help',
-                trailing: answers == 0 ? null : _Unread(answers),
+                unread: answers,
                 onTap: () => openRiderHelp(context).ignore(),
               ),
             ],
@@ -104,34 +105,45 @@ class _Person extends StatelessWidget {
   final AppUser me;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: () => context.push<void>(Paths.profile).ignore(),
-    label: '${me.name}, ${phoneLabel(me.phone)}, your details',
-    depth: 0.98,
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: Gap.xs),
-      child: Row(
-        children: [
-          Avatar(name: me.name, tint: me.tint, size: 68, online: me.rider?.online),
-          const SizedBox(width: Gap.l),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(me.name, style: context.text.headlineSmall),
-                const SizedBox(height: 1),
-                Text(
-                  phoneLabel(me.phone),
-                  style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: context.pal.muted),
-        ],
+  Widget build(BuildContext context) {
+    final face = Avatar(name: me.name, tint: me.tint, size: 68, online: me.rider?.online);
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(me.name, style: context.text.headlineSmall),
+        const SizedBox(height: 1),
+        Text(
+          phoneLabel(me.phone),
+          style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
+        ),
+      ],
+    );
+    return Pressable(
+      onTap: () => context.push<void>(Paths.profile).ignore(),
+      label: '${me.name}, ${phoneLabel(me.phone)}, your details',
+      depth: 0.98,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: Gap.xs),
+        child: context.hasRoom
+            ? Row(
+                children: [
+                  face,
+                  const SizedBox(width: Gap.l),
+                  Expanded(child: words),
+                  Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Gap.s,
+                children: [
+                  Align(alignment: Alignment.centerLeft, child: face),
+                  words,
+                ],
+              ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Rating extends StatelessWidget {
@@ -142,46 +154,67 @@ class _Rating extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, none = info.ratingCount == 0;
+    final figure = Text(
+      none ? 'New' : info.rating.toStringAsFixed(1),
+      style: numberStyle(48, color: pal.ink),
+    );
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!none) StarRating(value: info.rating, size: 24),
+        Text(
+          none
+              ? 'Customers can rate you after each delivery.'
+              : 'From ${count(info.ratingCount, 'customer')}',
+          style: context.text.bodyLarge!.copyWith(color: pal.muted),
+        ),
+      ],
+    );
     return Panel(
-      child: Row(
-        children: [
-          Text(
-            none ? 'New' : info.rating.toStringAsFixed(1),
-            style: numberStyle(48, color: pal.ink),
-          ),
-          const SizedBox(width: Gap.l),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: context.hasRoom
+          ? Row(
               children: [
-                if (!none) StarRating(value: info.rating, size: 24),
-                Text(
-                  none
-                      ? 'Customers can rate you after each delivery.'
-                      : 'From ${count(info.ratingCount, 'customer')}',
-                  style: context.text.bodyLarge!.copyWith(color: pal.muted),
-                ),
+                figure,
+                const SizedBox(width: Gap.l),
+                Expanded(child: words),
               ],
-            ),
-          ),
-        ],
-      ),
+            )
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [figure, words]),
     );
   }
 }
 
-/// How many are waiting, in the second colour of the capsule.
-class _Unread extends StatelessWidget {
-  const _Unread(this.howMany);
+/// A page that may have something new, counted in the second colour of the capsule.
+class _NewsRow extends StatelessWidget {
+  const _NewsRow({
+    required this.icon,
+    required this.title,
+    required this.unread,
+    required this.onTap,
+  });
 
-  final int howMany;
+  final IconData icon;
+  final String title;
+  final int unread;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: '$howMany new',
-    excludeSemantics: true,
-    child: Tag('$howMany', color: context.pal.accent, ink: context.pal.onAccent),
-  );
+  Widget build(BuildContext context) {
+    final pal = context.pal, none = unread == 0;
+    return PanelRow(
+      icon: icon,
+      title: title,
+      subtitle: none || context.hasRoom ? null : '$unread new',
+      trailing: none || !context.hasRoom
+          ? null
+          : Semantics(
+              label: '$unread new',
+              excludeSemantics: true,
+              child: Tag('$unread', color: pal.accent, ink: pal.onAccent),
+            ),
+      onTap: onTap,
+    );
+  }
 }
 
 /// The way out, closed for as long as somebody's medicines are on the scooter.

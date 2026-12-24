@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -178,7 +179,7 @@ class _Fan extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final least = MediaQuery.textScalerOf(context).scale(62) + 8;
+      final least = MediaQuery.textScalerOf(context).scale(52) + 8;
       final fit = ((box.maxWidth + Gap.s) / (least + Gap.s)).floor().clamp(1, children.length);
       // Two rows of two rather than three and a lonely one.
       final row = fit < children.length ? math.min(fit, (children.length / 2).ceil()) : fit;
@@ -193,14 +194,40 @@ class _Fan extends StatelessWidget {
 }
 
 /// What to give back, or what is missing.
-class _Back extends StatelessWidget {
+class _Back extends StatefulWidget {
   const _Back(this.change);
 
   final Money change;
 
   @override
+  State<_Back> createState() => _BackState();
+}
+
+class _BackState extends State<_Back> {
+  @override
+  void initState() {
+    super.initState();
+    _show().ignore();
+  }
+
+  /// On a small phone the answer unfolds behind the button, so the page moves up for it. It
+  /// stays where it is when there is nothing to move for.
+  Future<void> _show() async {
+    await Future<void>.delayed(Motion.base);
+    if (!mounted) return;
+    final box = context.findRenderObject()!, page = Scrollable.of(context).position;
+    final button = MediaQuery.paddingOf(context).bottom;
+    final needed = RenderAbstractViewport.of(box).getOffsetToReveal(box, 1).offset + button;
+    final to = math.min(needed + Gap.l, page.maxScrollExtent);
+    if (to <= page.pixels) return;
+    Motion.reduced(context)
+        ? page.jumpTo(to)
+        : await page.animateTo(to, duration: Motion.base, curve: Motion.out);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
+    final pal = context.pal, change = widget.change;
     final short = change.isNegative;
     return Semantics(
       liveRegion: true,

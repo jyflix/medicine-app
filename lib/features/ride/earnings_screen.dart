@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'rides.dart';
+import 'widgets/figure_row.dart';
 import 'widgets/purse_halves.dart';
 import 'widgets/trip_row.dart';
 
@@ -66,15 +67,15 @@ class _WeeksState extends ConsumerState<_Weeks> {
                 children: [
                   Expanded(child: Text(_name(ago, monday, now), style: context.text.titleLarge)),
                   if (most > 0) ...[
-                    RoundButton(
-                      icon: Icons.chevron_left_rounded,
-                      label: 'The week before',
-                      onTap: ago == most ? null : () => setState(() => _ago = ago + 1),
+                    _Turn(
+                      Icons.chevron_left_rounded,
+                      'The week before',
+                      ago == most ? null : () => setState(() => _ago = ago + 1),
                     ),
-                    RoundButton(
-                      icon: Icons.chevron_right_rounded,
-                      label: 'The week after',
-                      onTap: ago == 0 ? null : () => setState(() => _ago = ago - 1),
+                    _Turn(
+                      Icons.chevron_right_rounded,
+                      'The week after',
+                      ago == 0 ? null : () => setState(() => _ago = ago - 1),
                     ),
                   ],
                 ],
@@ -97,7 +98,7 @@ class _WeeksState extends ConsumerState<_Weeks> {
                 format: ChartFormat.money,
                 highlight: week.indexWhere((d) => d.day == today),
                 series: week.any((d) => d.tips.isPositive) ? ('Trips', 'Tips') : null,
-                empty: ago == 0 ? 'Your first trip of the week starts it' : 'You did not ride',
+                empty: ago == 0 ? 'The trips of this week show up here' : 'You did not ride',
                 points: [
                   for (final d in week)
                     ChartPoint(
@@ -121,7 +122,7 @@ class _WeeksState extends ConsumerState<_Weeks> {
                     children: [
                       for (final d in week.reversed)
                         if (d.trips.isNotEmpty)
-                          PanelRow(
+                          FigureRow(
                             title: workdayLabel(d.day, now),
                             subtitle: workLabel(d.trips),
                             value: '${d.earned}',
@@ -149,6 +150,22 @@ class _WeeksState extends ConsumerState<_Weeks> {
     padding: EdgeInsets.zero,
     builder: (_) => _DaySheet(day),
   ).ignore();
+}
+
+/// On to another week. It fades where there is none.
+class _Turn extends StatelessWidget {
+  const _Turn(this.icon, this.label, this.onTap);
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    duration: Motion.quick,
+    opacity: onTap == null ? 0.3 : 1,
+    child: RoundButton(icon: icon, label: label, onTap: onTap),
+  );
 }
 
 /// The trips of one day and what they came to.
@@ -241,13 +258,11 @@ class _SettlementsState extends ConsumerState<_Settlements> {
 
   static Widget _row(BuildContext context, LedgerEntry e, DateTime now) {
     final pal = context.pal, pay = e.kind == LedgerKind.earning;
-    return PanelRow(
+    return FigureRow(
       key: ValueKey(e.id),
-      leading: IconWell(
-        pay ? Icons.south_west_rounded : Icons.north_east_rounded,
-        color: pay ? pal.goodSoft : pal.sunken,
-        ink: pay ? pal.good : pal.muted,
-      ),
+      icon: pay ? Icons.south_west_rounded : Icons.north_east_rounded,
+      color: pay ? pal.goodSoft : pal.sunken,
+      ink: pay ? pal.good : pal.muted,
       title: pay ? 'Paid to you' : e.title,
       subtitle: '${pay ? '' : 'Cash, '}${dayTimeLabel(e.at, now)}',
       value: '${e.amount < 0 ? Money(-e.amount) : Money(e.amount)}',

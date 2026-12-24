@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../rides.dart';
+import 'figure_row.dart';
 import 'offer_card.dart';
 import 'trip_summary.dart';
 
@@ -13,13 +14,16 @@ String workdayLabel(DateTime day, DateTime now) {
   return name == date ? '${weekdayShort(day.weekday)} $date' : name;
 }
 
+/// A distance that does not lose its unit to the next line.
+String _far(double km) => distanceLabel(km).replaceAll(' ', '\u00A0');
+
 /// "3 trips, 12 km, ₹20 tips": a day or a week in one line.
-String workLabel(Iterable<Order> trips) {
-  final tips = Money.sum(trips.map((o) => o.tipEarned));
+String workLabel(Iterable<Order> trips, {bool tips = true}) {
+  final extra = Money.sum(trips.map((o) => o.tipEarned));
   return [
     count(trips.length, 'trip'),
-    distanceLabel(trips.fold(0, (km, o) => km + o.distanceKm)),
-    if (tips.isPositive) '$tips tips',
+    _far(trips.fold(0, (km, o) => km + o.distanceKm)),
+    if (tips && extra.isPositive) '$extra tips',
   ].join(', ');
 }
 
@@ -33,28 +37,36 @@ class TripRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, back = order.status == OrderStatus.returned;
-    final stars = order.rating?.riderStars;
-    return PanelRow(
-      leading: IconWell(
-        back ? Icons.undo_rounded : Icons.home_rounded,
-        color: back ? pal.warnSoft : null,
-        ink: back ? pal.warn : null,
-      ),
+    final stars = order.rating?.riderStars, room = context.hasRoom;
+    final row = PanelRow(
+      leading: context.hasRoomForIcons
+          ? IconWell(
+              back ? Icons.undo_rounded : Icons.home_rounded,
+              color: back ? pal.warnSoft : null,
+              ink: back ? pal.warn : null,
+            )
+          : null,
       title: order.areaName,
       subtitle: [
+        if (!room) '${order.earned}',
         clockLabel(order.endedAt),
-        distanceLabel(order.distanceKm),
+        _far(order.distanceKm),
         if (back) 'brought back',
+        if (!room && stars != null) count(stars, 'star'),
       ].join(', '),
       onTap: onTap,
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text('${order.earned}', style: numberStyle(17, color: pal.ink)),
-          if (stars != null) Stars(stars),
-        ],
-      ),
+      trailing: !room
+          ? const SizedBox()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('${order.earned}', style: numberStyle(17, color: pal.ink)),
+                if (stars != null) Stars(stars),
+              ],
+            ),
     );
+    // Some parts of town have names that would break apart with the largest letters.
+    return MediaQuery.withClampedTextScaling(maxScaleFactor: 1.75, child: row);
   }
 }
 

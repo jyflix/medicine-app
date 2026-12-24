@@ -7,6 +7,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../rides.dart';
+import 'figure_row.dart';
 import 'job_strip.dart';
 import 'offer_card.dart';
 
@@ -39,10 +40,9 @@ class JobCard extends ConsumerWidget {
                     key: ValueKey(step),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      Headline(
                         what,
                         maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
                         style: context.text.headlineLarge!.copyWith(color: pal.onPrimary),
                       ),
                       const SizedBox(height: 2),
@@ -51,8 +51,15 @@ class JobCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: Gap.m),
-              IconWell(Icons.arrow_forward_rounded, size: 64, color: pal.accent, ink: pal.onAccent),
+              if (context.hasRoom) ...[
+                const SizedBox(width: Gap.m),
+                IconWell(
+                  Icons.arrow_forward_rounded,
+                  size: 64,
+                  color: pal.accent,
+                  ink: pal.onAccent,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: Gap.l),

@@ -32,6 +32,9 @@ final class _Server implements Backend {
   final moves = <GeoPoint>[];
   bool offline = false;
 
+  /// Does what it is told, but the answer gets lost on the way back.
+  bool mute = false;
+
   /// How long an answer takes.
   Duration pause = Duration.zero;
 
@@ -44,7 +47,9 @@ final class _Server implements Backend {
     if (method == 'moveRider') moves.add(args.obj('at', GeoPoint.fromJson));
     if (pause > Duration.zero) await Future<void>.delayed(pause);
     if (offline) throw const AppFault.offline();
-    return _inner.call(method, args);
+    final answer = await _inner.call(method, args);
+    if (mute) throw const AppFault('no-answer', 'The pharmacy did not answer.');
+    return answer;
   }
 
   @override
@@ -139,6 +144,12 @@ final class _Phone extends GeolocatorPlatform {
 Finder round(String label) =>
     find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
 
+/// The same for the ones beside an address.
+Finder beside(String label) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is Tooltip && w.message == label, description: label),
+  matching: find.byType(IconWell),
+);
+
 Finder row(String title) =>
     find.byWidgetPredicate((w) => w is PanelRow && w.title == title, description: title);
 
@@ -186,9 +197,6 @@ extension on TestApp {
     await tester.tap(what.first);
     await settle();
   }
-
-  /// Presses a button by its label, where the page has the same words elsewhere.
-  Future<void> button(String label) => press(find.widgetWithText(CapsuleButton, label));
 
   Future<void> say(String words) => press(find.text(words));
 
@@ -266,7 +274,18 @@ Future<TestApp> _ride(
   WidgetTester tester, {
   String path = Paths.riderHome,
   void Function(Db db)? prepare,
-}) => startApp(tester, role: Role.rider, path: path, prepare: prepare);
+  Size size = const Size(390, 844),
+  double text = 1,
+  bool dark = false,
+}) => startApp(
+  tester,
+  role: Role.rider,
+  path: path,
+  prepare: prepare,
+  size: size,
+  text: text,
+  dark: dark,
+);
 
 /// Every link that was opened outside the app.
 List<Uri> _watchLinks() {
@@ -280,6 +299,9 @@ List<Uri> _watchLinks() {
 }
 
 void main() {
+  // Whether something fits on the screen depends on the letters.
+  setUpAll(loadFonts);
+
   group('going online', () {
     testWidgets('wakes the street and brings in the offers', (tester) async {
       final app = await _ride(tester);
@@ -589,6 +611,47 @@ void main() {
       expect(app.order(job.id).status, OrderStatus.delivered);
     });
 
+    testWidgets('ends well even when the answer gets lost', (tester) async {
+      final app = await _ride(tester);
+      final server = await app.connect(), job = app.cashJob;
+      for (final (method, args) in [
+        ('takeJob', <String, Object?>{}),
+        ('pickUp', {'code': app.order(job.id).pickupCode}),
+        ('arrive', <String, Object?>{}),
+      ]) {
+        await server.call(method, {'id': job.id, ...args});
+      }
+      await app.push(Paths.riderJob(job.id));
+      await app.say('I have the cash');
+      server.offline = true;
+      await app.type(job.deliveryCode!);
+      expect(app.order(job.id).status, OrderStatus.arrived);
+      expect(find.textContaining('No connection.'), findsOneWidget);
+      server
+        ..offline = false
+        ..mute = true;
+      await app.settle(4000);
+      await app.type(job.deliveryCode!);
+      await app.settle(5000);
+      expect(app.order(job.id).status, OrderStatus.delivered);
+      expect(app.shows('Earned today'), isTrue);
+    });
+
+    testWidgets('may be left while the pharmacy still answers', (tester) async {
+      final app = await _ride(tester);
+      final server = await app.connect(), job = app.cashJob;
+      await server.call('takeJob', {'id': job.id});
+      await app.push(Paths.riderJob(job.id));
+      await app.say('I am at the counter');
+      server.pause = const Duration(seconds: 3);
+      await app.type(app.order(job.id).pickupCode!);
+      expect(app.order(job.id).status, OrderStatus.packed);
+      app.router.pop();
+      await app.settle(5000);
+      expect(app.order(job.id).status, OrderStatus.pickedUp);
+      expect(app.shows('Ride to Meenakshi'), isTrue, reason: 'the card on the first page knows');
+    });
+
     testWidgets('waits at the counter while the shop packs', (tester) async {
       final app = await _ride(tester);
       final job = app.upiJob;
@@ -668,12 +731,74 @@ void main() {
       final app = await _ride(tester, prepare: _realPhones);
       final job = app.take(app.cashJob, OrderStatus.pickedUp), links = _watchLinks();
       await app.push(Paths.riderJob(job.id));
-      await app.button('Directions');
+      // On the road nobody wants to look for them, so all three are there without scrolling.
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Directions').hitTestable());
+      await app.settle();
       expect('${links.single}', contains('${job.address!.at.lat}'));
-      await app.say('Call');
+      await tester.tap(beside('Call Meenakshi Iyer').hitTestable());
+      await app.settle();
       expect(links.last.scheme, 'tel');
-      await app.say('Chat');
+      await tester.tap(beside('Chat about ${job.number}').hitTestable());
+      await app.settle();
       expect(app.path, startsWith('/chat/'));
+
+      // And when nobody opens the door.
+      app.router.pop();
+      app.as(_me, 'arrive', {'id': job.id});
+      await app.settle();
+      await app.say('Call');
+      expect(links.where((l) => l.scheme == 'tel'), hasLength(2));
+    });
+
+    testWidgets('works out the change for any amount', (tester) async {
+      final app = await _ride(tester, size: const Size(320, 640));
+      final job = app.take(app.cashJob, OrderStatus.arrived);
+      await app.push(Paths.riderJob(job.id));
+      Money change() => tester.widget<RollingMoney>(find.byType(RollingMoney)).value;
+      await app.say('₹400');
+      expect(change(), Money.of(59.20));
+      // On a phone this small it would unfold behind the button.
+      final button = tester.getRect(find.widgetWithText(CapsuleButton, 'I have the cash'));
+      expect(tester.getRect(find.byType(RollingMoney)).bottom, lessThan(button.top));
+
+      await app.say('Other');
+      expect(find.byType(RollingMoney), findsNothing);
+      await tester.enterText(find.byType(TextField), '300');
+      await app.settle();
+      expect(app.shows('Still missing'), isTrue);
+      expect(change(), Money.of(40.80));
+      await tester.enterText(find.byType(TextField), '345');
+      await app.settle();
+      expect(app.shows('Give back'), isTrue);
+      expect(change(), Money.of(4.20));
+    });
+
+    testWidgets('fits a small phone with very large letters', (tester) async {
+      final app = await _ride(tester, size: const Size(320, 640), text: 2);
+      final job = app.take(app.cashJob);
+      app.write(_shop, job.id, 'It is ready. The pickup code is ${job.pickupCode}.');
+      await app.push(Paths.riderJob(job.id));
+      // One below the other, and the count of new messages still has room.
+      await app.reveal(find.widgetWithText(CapsuleButton, 'Chat'));
+      expect(app.shows('1'), isTrue);
+      expect(
+        tester.getRect(find.widgetWithText(CapsuleButton, 'Call')).bottom,
+        lessThan(tester.getRect(find.widgetWithText(CapsuleButton, 'Chat')).top),
+      );
+      await tester.tap(find.widgetWithText(CapsuleButton, 'I am at the counter'));
+      await app.settle();
+      await app.say('Use ${job.pickupCode}');
+      await app.settle(1800);
+      app.write(job.customer.id, job.id, 'Please ring twice.');
+      await app.settle(4000);
+      await app.say('I am already there');
+      await app.swipe();
+      await app.say('I have the cash');
+      await app.type(job.deliveryCode!);
+      await app.settle(6000);
+      expect(app.order(job.id).status, OrderStatus.delivered);
+      await app.say('Done');
+      expect(app.path, Paths.riderHome);
     });
 
     testWidgets('leads on to the next bag', (tester) async {
@@ -920,6 +1045,69 @@ void main() {
       expect(ios.pauseLocationUpdatesAutomatically, isFalse);
       debugDefaultTargetPlatformOverride = null;
     });
+  });
+
+  group('for gloves and sunlight', () {
+    for (final dark in [false, true]) {
+      testWidgets('everything is large, named and easy to read, ${dark ? 'dark' : 'light'}', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final app = await _ride(tester, prepare: _realPhones, dark: dark);
+        Future<void> check(String where) async {
+          for (final guideline in [
+            androidTapTargetGuideline,
+            labeledTapTargetGuideline,
+            textContrastGuideline,
+          ]) {
+            await expectLater(tester, meetsGuideline(guideline), reason: where);
+          }
+        }
+
+        await check('offers');
+        for (final path in [Paths.riderEarnings, Paths.riderTrips, Paths.riderAccount]) {
+          await app.go(path);
+          await app.settle();
+          await check(path);
+        }
+        final job = app.take(app.cashJob);
+        await app.go(Paths.riderHome);
+        await app.settle(5000);
+        await check('the job on the first page');
+        await app.push(Paths.riderJob(job.id));
+        await check('to the pharmacy');
+        app.write(_shop, job.id, 'The pickup code is ${job.pickupCode}.');
+        await app.settle(5000);
+        await app.say('I am at the counter');
+        await check('the pickup code');
+        await app.say('Use ${job.pickupCode}');
+        await app.settle(1800);
+        await check('on the road');
+        await app.settle(62000);
+        expect(app.shows('I have arrived'), isTrue);
+        await check('nearly there');
+        await app.swipe();
+        await check('cash');
+        await app.say('₹400');
+        await check('the change');
+        await app.press(find.text('UPI'));
+        await check('UPI');
+        await app.say('Cannot deliver');
+        await check('reasons');
+        await tester.tapAt(const Offset(195, 40));
+        await app.settle();
+        await app.say('They paid by UPI');
+        await check('the door code');
+        await app.type(job.deliveryCode!);
+        await app.settle(6000);
+        await check('done');
+        await app.say('Done');
+        app.as(_me, 'setOnline', {'online': false});
+        await app.settle(4000);
+        await check('offline');
+        semantics.dispose();
+      });
+    }
   });
 
   group('earnings', () {

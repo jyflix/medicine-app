@@ -10,6 +10,7 @@ import '../../core/state/store.dart';
 import '../account/widgets/living_list.dart';
 import 'ride_tracker.dart';
 import 'rides.dart';
+import 'widgets/figure_row.dart';
 import 'widgets/job_card.dart';
 import 'widgets/offer_card.dart';
 import 'widgets/rider_street.dart';
@@ -135,7 +136,7 @@ class _Switch extends ConsumerWidget {
       label: 'Online',
       onChanged: (on) => _turn(context, ref, on),
     );
-    final roomy = MediaQuery.textScalerOf(context).scale(10) < 14;
+    final roomy = context.hasRoom;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: pal.surface,
@@ -320,9 +321,12 @@ class _Today extends ConsumerWidget {
         children: [
           Text('Earned today', style: context.text.titleMedium!.copyWith(color: pal.muted)),
           const SizedBox(height: 2),
-          RollingMoney(
-            value: today.earned,
-            style: numberStyle(44, color: pal.ink),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RollingMoney(
+              value: today.earned,
+              style: numberStyle(44, color: pal.ink),
+            ),
           ),
           const SizedBox(height: Gap.m),
           Wrap(

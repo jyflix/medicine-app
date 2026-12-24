@@ -9,6 +9,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../rides.dart';
+import 'figure_row.dart';
 import 'offer_card.dart';
 
 /// The moment after the door code was right. The door opens, the bag hops over, and what the
@@ -72,10 +73,14 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final pal = context.pal, order = widget.order;
     final size = MediaQuery.sizeOf(context);
-    final height = (size.height * 0.4).clamp(170.0, 420.0);
+    // Large letters need the room, and the total matters more than the picture.
+    final height = (size.height * (context.hasRoom ? 0.4 : 0.24)).clamp(150.0, 420.0);
     final today = ref.watch(dayProvider(dayOf(ref.watch(clockProvider)())));
-    final cash = Money(ref.watch(balanceProvider(LedgerKind.cash)));
-    final before = Money.max(today.earned - order.earned, Money.zero);
+    // Nothing counts this trip before its money has landed.
+    final earned = _landed ? today.earned : Money.max(today.earned - order.earned, Money.zero);
+    final trips = today.trips.length - (_landed || today.trips.isEmpty ? 0 : 1);
+    final took = order.payMethod == PayMethod.cash ? order.bill.payable : Money.zero;
+    final cash = Money(ref.watch(balanceProvider(LedgerKind.cash))) - (_landed ? Money.zero : took);
     return Stack(
       key: _all,
       children: [
@@ -110,7 +115,7 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
                           child: child,
                         ),
                         child: RollingMoney(
-                          value: _landed ? today.earned : before,
+                          value: earned,
                           style: numberStyle(56, color: pal.ink),
                         ),
                       ),
@@ -120,7 +125,7 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
                       spacing: Gap.xl,
                       runSpacing: Gap.xs,
                       children: [
-                        JobFact(Icons.two_wheeler_rounded, count(today.trips.length, 'trip')),
+                        JobFact(Icons.two_wheeler_rounded, count(trips, 'trip')),
                         if (order.tipEarned.isPositive)
                           JobFact(Icons.favorite_rounded, '${order.tipEarned} tip'),
                         JobFact(Icons.payments_rounded, '$cash cash in hand'),

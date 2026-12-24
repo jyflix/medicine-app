@@ -38,32 +38,24 @@ class TripSummary extends StatelessWidget {
         const SizedBox(height: Gap.l),
         RouteSketch(km: order.distanceKm, area: order.areaName),
         const SizedBox(height: Gap.l),
-        Wrap(
-          spacing: Gap.l,
-          runSpacing: Gap.s,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Gap.s,
           children: [
             JobFact(Icons.shopping_bag_rounded, count(order.units, 'item')),
             if (collected != null)
-              JobFact(Icons.timer_rounded, spanLabel(ended.difference(collected))),
+              JobFact(Icons.storefront_rounded, 'Collected at ${clockLabel(collected)}'),
+            JobFact(
+              back ? Icons.undo_rounded : Icons.check_circle_rounded,
+              [
+                '${back ? 'Brought back' : 'Delivered'} at ${clockLabel(ended)}',
+                if (collected != null) '${spanLabel(ended.difference(collected))} later',
+              ].join(', '),
+            ),
+            if (order.cancelReason.isNotEmpty)
+              JobFact(Icons.format_quote_rounded, order.cancelReason),
             if (!back && order.payMethod == PayMethod.cash && order.bill.payable.isPositive)
               JobFact(Icons.payments_rounded, '${order.bill.payable} in cash'),
-          ],
-        ),
-        const SizedBox(height: Gap.l),
-        PanelGroup(
-          children: [
-            if (collected != null)
-              PanelRow(
-                icon: Icons.storefront_rounded,
-                title: 'Collected',
-                value: clockLabel(collected),
-              ),
-            PanelRow(
-              icon: back ? Icons.undo_rounded : Icons.check_rounded,
-              title: back ? 'Brought back' : 'Delivered',
-              subtitle: order.cancelReason.isEmpty ? null : order.cancelReason,
-              value: clockLabel(ended),
-            ),
           ],
         ),
         if (!back) ...[
@@ -74,11 +66,13 @@ class TripSummary extends StatelessWidget {
               style: context.text.bodyMedium!.copyWith(color: pal.muted),
             )
           else
-            Row(
+            Wrap(
+              spacing: Gap.m,
+              runSpacing: Gap.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 StarRating(value: stars.toDouble(), size: 28),
-                const SizedBox(width: Gap.m),
-                Expanded(child: Text('From the customer', style: context.text.bodyMedium)),
+                Text('From the customer', style: context.text.bodyMedium),
               ],
             ),
         ],

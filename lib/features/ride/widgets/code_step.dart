@@ -122,7 +122,7 @@ class _CodeStepState extends ConsumerState<CodeStep> {
         ),
         CodeInput(key: _strip, label: widget.label, autofocus: _typing, onCompleted: widget.onCode),
         const SizedBox(height: Gap.xl),
-        ReachRow(order: widget.order, who: widget.who, phone: widget.phone),
+        Reach(order: widget.order, who: widget.who, phone: widget.phone),
       ],
     );
   }

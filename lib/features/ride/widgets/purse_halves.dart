@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
+import 'figure_row.dart';
 
 /// The money between a rider and the pharmacy as the two halves of a capsule: what the
 /// pharmacy owes them, and the cash in their pocket that belongs to it. The halves click
@@ -14,16 +15,13 @@ class PurseHalves extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    // Large letters need the full width, so one half goes on top of the other.
-    final beside = MediaQuery.textScalerOf(context).scale(10) < 14;
+    final beside = context.hasRoom;
     const round = Radius.circular(44), lip = Radius.circular(8);
     final halves = [
       _Half(
         title: 'You get',
         amount: owed,
-        words: owed.isZero
-            ? 'Everything is paid out'
-            : 'Pay and tips the pharmacy has not paid out yet',
+        words: owed.isZero ? 'Everything is paid out' : 'Pay and tips, not paid out yet',
         color: pal.primary,
         ink: pal.onPrimary,
         shape: beside
@@ -34,9 +32,7 @@ class PurseHalves extends StatelessWidget {
       _Half(
         title: 'You hand in',
         amount: cash,
-        words: cash.isZero
-            ? 'No cash of the pharmacy on you'
-            : 'Cash from customers, it belongs to the pharmacy',
+        words: cash.isZero ? 'No cash of the pharmacy on you' : 'Cash that belongs to the pharmacy',
         color: pal.accent,
         ink: pal.onAccent,
         shape: beside
@@ -108,7 +104,7 @@ class _Half extends StatelessWidget {
               ),
             ),
             const SizedBox(height: Gap.xs),
-            Text(words, style: context.text.bodySmall!.copyWith(color: ink)),
+            Text(words, style: context.text.bodyMedium!.copyWith(color: ink)),
           ],
         ),
       ),
