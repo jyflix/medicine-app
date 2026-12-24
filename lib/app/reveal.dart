@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -21,9 +22,12 @@ class RevealHost extends StatefulWidget {
   State<RevealHost> createState() => RevealHostState();
 }
 
-class RevealHostState extends State<RevealHost> with SingleTickerProviderStateMixin {
+class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
   final _screen = GlobalKey();
   late final _run = AnimationController(vsync: this);
+
+  /// The capsule breathes while [doors] waits for something slow.
+  late final _wait = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
   CustomPainter? _cover;
 
   /// Something is already covering the screen.
@@ -32,6 +36,7 @@ class RevealHostState extends State<RevealHost> with SingleTickerProviderStateMi
   @override
   void dispose() {
     _run.dispose();
+    _wait.dispose();
     super.dispose();
   }
 
@@ -68,11 +73,17 @@ class RevealHostState extends State<RevealHost> with SingleTickerProviderStateMi
     _run
       ..value = 0
       ..duration = Duration(milliseconds: from == null ? 420 : 560);
-    setState(() => _cover = _DoorsPainter(run: _run, opening: opening, from: from, a: a, b: b));
+    setState(
+      () =>
+          _cover = _DoorsPainter(run: _run, wait: _wait, opening: opening, from: from, a: a, b: b),
+    );
+    final slow = Timer(const Duration(milliseconds: 1000), _wait.repeat);
     try {
       await _run.forward();
       Haptics.snap();
       await work();
+      slow.cancel();
+      if (_wait.isAnimating) await _wait.forward();
       // One beat with the doors shut, so the new screen is ready behind them.
       await Future<void>.delayed(const Duration(milliseconds: 260));
       if (!mounted) return;
@@ -82,10 +93,17 @@ class RevealHostState extends State<RevealHost> with SingleTickerProviderStateMi
         ..duration = const Duration(milliseconds: 620);
       await _run.forward();
     } on Object {
-      if (mounted) await _run.reverse();
+      if (mounted) {
+        _wait.value = 0;
+        await _run.reverse();
+      }
       rethrow;
     } finally {
-      if (mounted) setState(() => _cover = null);
+      slow.cancel();
+      if (mounted) {
+        _wait.value = 0;
+        setState(() => _cover = null);
+      }
     }
   }
 
@@ -140,16 +158,19 @@ class _PeelPainter extends CustomPainter {
 class _DoorsPainter extends CustomPainter {
   _DoorsPainter({
     required this.run,
+    required this.wait,
     required this.opening,
     required this.from,
     required this.a,
     required this.b,
-  }) : super(repaint: run);
+  }) : super(repaint: Listenable.merge([run, wait]));
 
-  final Animation<double> run;
+  final Animation<double> run, wait;
   final ValueNotifier<bool> opening;
   final Rect? from;
   final Color a, b;
+
+  double get _breath => 14 * math.pow(math.sin(math.pi * wait.value), 2).toDouble();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -163,10 +184,10 @@ class _DoorsPainter extends CustomPainter {
       // Grown past the edges, so the round ends have left the screen when it lands.
       final full = screen.inflate(size.longestSide * 0.04);
       final box = Rect.lerp(from, full, grow)!;
-      paintDoors(canvas, box, a, b, round: box.height / 2 * (1 - grow * grow));
+      paintDoors(canvas, box, a, b, round: box.height / 2 * (1 - grow * grow), gap: _breath);
     } else {
       final away = (1 - Motion.travel.transform(t)) * (size.width / 2 + 40);
-      paintDoors(canvas, screen, a, b, away: away, lip: 36 * (1 - t));
+      paintDoors(canvas, screen, a, b, away: away, lip: 36 * (1 - t), gap: _breath);
     }
   }
 
@@ -182,6 +203,7 @@ double doorCapsuleHeight(double height) => math.min(height * 0.16, 64);
 
 /// Two halves meeting in the middle, with the brand capsule across the seam in swapped
 /// colours. When the halves move [away] from each other, the capsule parts with them.
+/// [gap] opens the capsule alone.
 void paintDoors(
   Canvas canvas,
   Rect box,
@@ -190,44 +212,63 @@ void paintDoors(
   double round = 0,
   double away = 0,
   double lip = 0,
+  double gap = 0,
 }) {
-  final r = Radius.circular(round), l = Radius.circular(lip);
   final mid = box.center.dx, y = box.center.dy;
-  final h = doorCapsuleHeight(box.height), long = h * kDoorCapsule;
-  final cap = Radius.circular(h / 2);
-  void left(double from, double top, double bottom, Radius end, Radius seam, Color color) =>
-      canvas.drawRRect(
-        RRect.fromLTRBAndCorners(
-          from - away,
-          top,
-          // A hair past the seam, so no gap shows while the doors are shut.
-          mid - away + (away == 0 ? 0.4 : 0),
-          bottom,
-          topLeft: end,
-          bottomLeft: end,
-          topRight: seam,
-          bottomRight: seam,
-        ),
-        Paint()..color = color,
-      );
-  void right(double to, double top, double bottom, Radius end, Radius seam, Color color) =>
-      canvas.drawRRect(
-        RRect.fromLTRBAndCorners(
-          mid + away,
-          top,
-          to + away,
-          bottom,
-          topRight: end,
-          bottomRight: end,
-          topLeft: seam,
-          bottomLeft: seam,
-        ),
-        Paint()..color = color,
-      );
-  left(box.left, box.top, box.bottom, r, l, a);
-  right(box.right, box.top, box.bottom, r, l, b);
-  left(mid - long, y - h / 2, y + h / 2, cap, Radius.zero, b);
-  right(mid + long, y - h / 2, y + h / 2, cap, Radius.zero, a);
+
+  // One half: [reach] is how far it goes from the seam, [apart] how far it has moved.
+  void half(
+    double side, {
+    required double reach,
+    required double top,
+    required double bottom,
+    required double end,
+    required double seam,
+    required double apart,
+    required Color color,
+  }) {
+    // A hair past the seam, so no gap shows while the halves are shut.
+    final inner = mid + side * (apart == 0 ? -0.4 : apart);
+    final outer = mid + side * (reach + apart);
+    final left = side < 0;
+    canvas.drawRRect(
+      RRect.fromLTRBAndCorners(
+        math.min(inner, outer),
+        top,
+        math.max(inner, outer),
+        bottom,
+        topLeft: Radius.circular(left ? end : seam),
+        bottomLeft: Radius.circular(left ? end : seam),
+        topRight: Radius.circular(left ? seam : end),
+        bottomRight: Radius.circular(left ? seam : end),
+      ),
+      Paint()..color = color,
+    );
+  }
+
+  final h = doorCapsuleHeight(box.height);
+  for (final (side, door, mark) in [(-1.0, a, b), (1.0, b, a)]) {
+    half(
+      side,
+      reach: box.width / 2,
+      top: box.top,
+      bottom: box.bottom,
+      end: round,
+      seam: lip,
+      apart: away,
+      color: door,
+    );
+    half(
+      side,
+      reach: h * kDoorCapsule,
+      top: y - h / 2,
+      bottom: y + h / 2,
+      end: h / 2,
+      seam: 0,
+      apart: away + gap,
+      color: mark,
+    );
+  }
 }
 
 /// Where a widget is on screen, for [RevealHostState.doors].

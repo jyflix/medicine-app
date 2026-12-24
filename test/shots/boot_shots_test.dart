@@ -79,6 +79,31 @@ void main() {
     expect(host.currentState!.busy, isFalse);
   });
 
+  testWidgets('the capsule breathes while a slow server answers', (tester) async {
+    usePhone(tester);
+    final host = GlobalKey<RevealHostState>();
+    final answer = Completer<void>();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: MediaQueryData.fromView(tester.view),
+          child: RevealHost(key: host, child: page(Role.customer, 'Sign in')),
+        ),
+      ),
+    );
+    final pal = Pal.of(Role.support, Brightness.light);
+    final done = host.currentState!.doors(a: pal.primary, b: pal.accent, work: () => answer.future);
+    await tester.pump();
+    await filmstrip(tester, 'boot_wait', [900, 1200, 1400, 1650, 1900, 2250]);
+    answer.complete();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await done;
+    expect(host.currentState!.busy, isFalse);
+  });
+
   testWidgets('a refused sign-in closes the doors again', (tester) async {
     usePhone(tester);
     final host = GlobalKey<RevealHostState>();
