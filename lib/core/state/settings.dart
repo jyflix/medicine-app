@@ -1,0 +1,105 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import 'store.dart';
+
+/// Choices that belong to this phone rather than to an account.
+@immutable
+final class AppSettings {
+  const AppSettings({
+    this.theme = ThemeMode.system,
+    this.textScale = 1,
+    this.lessMotion = false,
+    this.haptics = true,
+    this.welcomed = false,
+    this.lively = true,
+    this.streetMap = true,
+    this.server = '',
+  });
+
+  factory AppSettings.fromJson(Json j) => AppSettings(
+    theme: j.pick('theme', ThemeMode.values, or: ThemeMode.system),
+    textScale: j.number('textScale', or: 1),
+    lessMotion: j.flag('lessMotion', or: false),
+    haptics: j.flag('haptics', or: true),
+    welcomed: j.flag('welcomed', or: false),
+    lively: j.flag('lively', or: true),
+    streetMap: j.flag('streetMap', or: true),
+    server: j.str('server', or: ''),
+  );
+
+  final ThemeMode theme;
+
+  /// Multiplies the phone's own text size.
+  final double textScale;
+  final bool lessMotion;
+  final bool haptics;
+
+  /// The welcome tour has been seen.
+  final bool welcomed;
+
+  /// Demo mode: play the other people in the shop.
+  final bool lively;
+
+  /// Load street map tiles. When off, a drawn map is used and nothing is downloaded.
+  final bool streetMap;
+
+  /// Address of the pharmacy's server. Empty means demo mode.
+  final String server;
+
+  Json toJson() => {
+    'theme': theme.name,
+    'textScale': textScale,
+    'lessMotion': lessMotion,
+    'haptics': haptics,
+    'welcomed': welcomed,
+    'lively': lively,
+    'streetMap': streetMap,
+    'server': server,
+  };
+
+  AppSettings copyWith({
+    ThemeMode? theme,
+    double? textScale,
+    bool? lessMotion,
+    bool? haptics,
+    bool? welcomed,
+    bool? lively,
+    bool? streetMap,
+    String? server,
+  }) => AppSettings(
+    theme: theme ?? this.theme,
+    textScale: textScale ?? this.textScale,
+    lessMotion: lessMotion ?? this.lessMotion,
+    haptics: haptics ?? this.haptics,
+    welcomed: welcomed ?? this.welcomed,
+    lively: lively ?? this.lively,
+    streetMap: streetMap ?? this.streetMap,
+    server: server ?? this.server,
+  );
+}
+
+final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
+
+final class SettingsNotifier extends Notifier<AppSettings> {
+  static const _key = 'settings';
+
+  @override
+  AppSettings build() {
+    final saved = ref.watch(storeProvider).read(_key);
+    if (saved == null) return const AppSettings();
+    try {
+      return AppSettings.fromJson(asJson(jsonDecode(saved)));
+    } on FormatException {
+      return const AppSettings();
+    }
+  }
+
+  void change(AppSettings Function(AppSettings now) edit) {
+    state = edit(state);
+    ref.read(storeProvider).write(_key, jsonEncode(state.toJson()));
+  }
+}

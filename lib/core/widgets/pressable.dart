@@ -1,0 +1,113 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../services/haptics.dart';
+import '../theme/app_theme.dart';
+import 'motion.dart';
+
+/// Makes anything tappable: it gives under the finger and springs back.
+///
+/// Wrap cards, tiles and custom buttons in this instead of an InkWell.
+class Pressable extends StatefulWidget {
+  const Pressable({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.onLongPress,
+    this.depth = 0.965,
+    this.label,
+    this.hint,
+    this.selected,
+    this.haptic = true,
+    this.shape = const RoundedRectangleBorder(borderRadius: Corner.large),
+  });
+
+  /// Null disables it.
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final Widget child;
+
+  /// How far it shrinks when held. Large cards want a value closer to 1.
+  final double depth;
+
+  /// Read aloud instead of the child's own text.
+  final String? label;
+  final String? hint;
+  final bool? selected;
+  final bool haptic;
+
+  /// Outline drawn when reached with a keyboard.
+  final ShapeBorder shape;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+  bool _focused = false;
+
+  void _set(bool down) {
+    if (_down != down && mounted) setState(() => _down = down);
+  }
+
+  void _tap() {
+    if (widget.haptic) Haptics.tap();
+    widget.onTap!();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.onTap != null;
+    Widget child = Springy(
+      target: _down ? widget.depth : 1,
+      builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+      child: widget.child,
+    );
+    if (_focused) {
+      child = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: switch (widget.shape) {
+            final OutlinedBorder s => s.copyWith(
+              side: BorderSide(color: context.pal.primaryText, width: 2.5),
+            ),
+            final s => s,
+          },
+        ),
+        child: child,
+      );
+    }
+    return Semantics(
+      button: true,
+      enabled: on,
+      selected: widget.selected,
+      label: widget.label,
+      hint: widget.hint,
+      excludeSemantics: widget.label != null,
+      onTap: on ? _tap : null,
+      child: FocusableActionDetector(
+        enabled: on,
+        mouseCursor: on ? SystemMouseCursors.click : MouseCursor.defer,
+        onShowFocusHighlight: (f) => setState(() => _focused = f),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _tap();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapDown: on ? (_) => _set(true) : null,
+          onTapUp: on ? (_) => _set(false) : null,
+          onTapCancel: on ? () => _set(false) : null,
+          onTap: on ? _tap : null,
+          onLongPress: widget.onLongPress,
+          child: child,
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,41 @@
+import 'package:flutter/foundation.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+/// Whether the app can reach its data right now. Demo mode is always [online].
+enum Link { online, connecting, offline }
+
+/// Where the app's data lives: this phone in demo mode, or the pharmacy's server.
+///
+/// Screens never see the difference. They read [db], which holds only what the
+/// signed-in person may see, and send commands through `PillionApi`.
+abstract interface class Backend implements Rpc {
+  bool get isDemo;
+
+  /// The signed-in person's copy of the data.
+  Db get db;
+
+  /// Which collections just changed in [db].
+  Stream<Set<Col<Entity>>> get changes;
+
+  /// Null when signed out. Also becomes null when the account is removed or expires.
+  ValueListenable<Session?> get session;
+  ValueListenable<Link> get link;
+
+  /// Loads saved data and picks up the last session. Call once before anything else.
+  Future<void> open();
+
+  Future<Session> signIn(String login, String password);
+  Future<Session> signUp(SignUp form);
+  Future<void> signOut();
+
+  /// Stores a photo and returns the id to put in a record.
+  Future<String> putPhoto(Uint8List bytes);
+
+  /// Null when the photo is gone or cannot be reached.
+  Future<Uint8List?> photo(String id);
+
+  /// The app moved to the foreground or background.
+  void setActive(bool active);
+
+  Future<void> dispose();
+}

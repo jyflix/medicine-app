@@ -1,0 +1,178 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../backend/backend.dart';
+
+export 'package:pillion_core/pillion_core.dart' show PillionApi;
+
+/// The clock. Tests replace it to stand still.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// The backend the app starts with. Set in `main` and in tests, already open.
+final firstBackendProvider = Provider<Backend>(
+  (ref) => throw UnimplementedError('firstBackendProvider'),
+);
+
+final backendProvider = NotifierProvider<BackendHost, Backend>(BackendHost.new);
+
+final class BackendHost extends Notifier<Backend> {
+  @override
+  Backend build() => ref.watch(firstBackendProvider);
+
+  /// Moves to another backend, for example from demo mode to a server.
+  Future<void> use(Backend next) async {
+    await next.open();
+    final old = state;
+    state = next;
+    await old.dispose();
+  }
+}
+
+/// Send commands through this: `ref.read(apiProvider).placeOrder(draft)`.
+final apiProvider = Provider<Rpc>((ref) => ref.watch(backendProvider));
+
+/// Turns a [ValueListenable] on the backend into provider state.
+abstract base class _Mirror<T> extends Notifier<T> {
+  ValueListenable<T> source(Backend backend);
+
+  @override
+  T build() {
+    final from = source(ref.watch(backendProvider));
+    void copy() => state = from.value;
+    from.addListener(copy);
+    ref.onDispose(() => from.removeListener(copy));
+    return from.value;
+  }
+}
+
+final sessionProvider = NotifierProvider<SessionMirror, Session?>(SessionMirror.new);
+
+final class SessionMirror extends _Mirror<Session?> {
+  @override
+  ValueListenable<Session?> source(Backend backend) => backend.session;
+}
+
+final linkProvider = NotifierProvider<LinkMirror, Link>(LinkMirror.new);
+
+final class LinkMirror extends _Mirror<Link> {
+  @override
+  ValueListenable<Link> source(Backend backend) => backend.link;
+}
+
+/// Counts changes to one collection, so readers rebuild only for what they use.
+final tickProvider = NotifierProvider.family<CollectionTick, int, Col<Entity>>(CollectionTick.new);
+
+final class CollectionTick extends Notifier<int> {
+  CollectionTick(this.col);
+
+  final Col<Entity> col;
+  static int _count = 0;
+
+  @override
+  int build() {
+    final feed = ref.watch(backendProvider).changes.listen((cols) {
+      if (cols.contains(col)) state = ++_count;
+    });
+    ref.onDispose(feed.cancel);
+    return ++_count;
+  }
+}
+
+final rowProvider = Provider.family<Entity?, (Col<Entity>, String)>((ref, key) {
+  ref.watch(tickProvider(key.$1));
+  return ref.watch(backendProvider).db.find<Entity>(key.$1, key.$2);
+});
+
+/// Live reads for widgets.
+extension WidgetReads on WidgetRef {
+  /// Every visible record of a kind. Rebuilds when any of them changes.
+  List<T> rows<T extends Entity>(Col<T> col) {
+    watch(tickProvider(col));
+    return watch(backendProvider).db.all(col).toList();
+  }
+
+  /// One record. Rebuilds only when that record changes. Null when it is gone.
+  T? row<T extends Entity>(Col<T> col, String? id) =>
+      id == null ? null : watch(rowProvider((col, id))) as T?;
+}
+
+/// Live reads for providers.
+extension ProviderReads on Ref {
+  List<T> rows<T extends Entity>(Col<T> col) {
+    watch(tickProvider(col));
+    return watch(backendProvider).db.all(col).toList();
+  }
+
+  T? row<T extends Entity>(Col<T> col, String? id) =>
+      id == null ? null : watch(rowProvider((col, id))) as T?;
+}
+
+// ── Facts most screens need ─────────────────────────────────────────────────
+
+final roleProvider = Provider<Role?>((ref) => ref.watch(sessionProvider.select((s) => s?.role)));
+
+/// The signed-in person's own record.
+final meProvider = Provider<AppUser?>(
+  (ref) => ref.row(Col.users, ref.watch(sessionProvider.select((s) => s?.userId))),
+);
+
+/// Only read this below the sign-in screens, where the shop's settings are always loaded.
+final shopProvider = Provider<ShopSettings>((ref) => ref.row(Col.settings, 'shop')!);
+
+/// Everything the signed-in person may see, newest first.
+final ordersProvider = Provider<List<Order>>(
+  (ref) => ref.rows(Col.orders)..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+);
+
+final openOrdersProvider = Provider<List<Order>>(
+  (ref) => [...ref.watch(ordersProvider).where((o) => o.status.isOpen)],
+);
+
+/// Products on sale, by name.
+final productsProvider = Provider<List<Product>>(
+  (ref) =>
+      ref.rows(Col.products).where((p) => p.active).toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+);
+
+final categoriesProvider = Provider<List<Category>>(
+  (ref) => ref.rows(Col.categories)..sort((a, b) => a.sort.compareTo(b.sort)),
+);
+
+final addressesProvider = Provider<List<Address>>(
+  (ref) => ref.rows(Col.addresses)
+    ..sort(
+      (a, b) => a.isDefault == b.isDefault ? a.label.compareTo(b.label) : (a.isDefault ? -1 : 1),
+    ),
+);
+
+final prescriptionsProvider = Provider<List<Prescription>>(
+  (ref) => ref.rows(Col.prescriptions)..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+);
+
+final noticesProvider = Provider<List<Notice>>(
+  (ref) => ref.rows(Col.notices)..sort((a, b) => b.at.compareTo(a.at)),
+);
+
+final unreadNoticesProvider = Provider<int>(
+  (ref) => ref.watch(noticesProvider).where((n) => !n.read).length,
+);
+
+/// Conversations, most recent first.
+final threadsProvider = Provider<List<ChatThread>>(
+  (ref) => ref.rows(Col.threads)..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
+);
+
+/// The signed-in person's balance: minor units, or a count for points.
+final balanceProvider = Provider.family<int, LedgerKind>((ref, kind) {
+  ref.watch(tickProvider(Col.ledger));
+  final me = ref.watch(sessionProvider)?.userId;
+  return me == null ? 0 : balanceOf(ref.watch(backendProvider).db, me, kind);
+});
+
+/// Any person's balance, for staff.
+final balanceOfProvider = Provider.family<int, (String, LedgerKind)>((ref, key) {
+  ref.watch(tickProvider(Col.ledger));
+  return balanceOf(ref.watch(backendProvider).db, key.$1, key.$2);
+});

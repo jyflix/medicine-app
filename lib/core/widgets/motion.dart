@@ -1,0 +1,290 @@
+import 'dart:math' as math;
+
+import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/app_theme.dart';
+
+/// Follows [target] with a spring. When the target changes mid-flight it keeps its speed,
+/// so quick taps feel connected instead of restarting.
+class Springy extends StatefulWidget {
+  const Springy({
+    super.key,
+    required this.target,
+    required this.builder,
+    this.from,
+    this.spring,
+    this.child,
+  });
+
+  final double target;
+
+  /// Where to start the first time. Leave out to start at rest on [target].
+  final double? from;
+
+  /// Defaults to [Motion.snappy].
+  final SpringDescription? spring;
+  final Widget Function(BuildContext context, double value, Widget? child) builder;
+  final Widget? child;
+
+  @override
+  State<Springy> createState() => _SpringyState();
+}
+
+class _SpringyState extends State<Springy> with SingleTickerProviderStateMixin {
+  late final _value = AnimationController.unbounded(
+    vsync: this,
+    value: widget.from ?? widget.target,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (widget.from != null) _go();
+  }
+
+  @override
+  void didUpdateWidget(Springy old) {
+    super.didUpdateWidget(old);
+    if (old.target != widget.target) _go();
+  }
+
+  void _go() {
+    if (Motion.reduced(context)) {
+      _value.value = widget.target;
+      return;
+    }
+    _value.animateWith(
+      SpringSimulation(
+        widget.spring ?? Motion.snappy,
+        _value.value,
+        widget.target,
+        _value.velocity,
+        snapToEnd: true,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _value.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _value,
+    builder: (context, child) => widget.builder(context, _value.value, child),
+    child: widget.child,
+  );
+}
+
+/// Fades and rises into place the first time it is built. Give neighbours rising [index]
+/// values and they arrive one after another.
+class Arrive extends StatefulWidget {
+  const Arrive({super.key, this.index = 0, this.from = const Offset(0, 22), required this.child});
+
+  final int index;
+  final Offset from;
+  final Widget child;
+
+  @override
+  State<Arrive> createState() => _ArriveState();
+}
+
+class _ArriveState extends State<Arrive> with SingleTickerProviderStateMixin {
+  // Later neighbours stop waiting longer, so a long list never feels slow.
+  late final _delay = Motion.stagger * math.min(widget.index, 8);
+  late final _run = AnimationController(vsync: this, duration: _delay + Motion.slow);
+  late final _t = CurvedAnimation(
+    parent: _run,
+    curve: Interval(_delay.inMilliseconds / _run.duration!.inMilliseconds, 1, curve: Motion.out),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_run.isAnimating || _run.isCompleted) return;
+    Motion.reduced(context) ? _run.value = 1 : _run.forward();
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    _run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _t,
+    builder: (context, child) => Opacity(
+      opacity: _t.value.clamp(0, 1),
+      child: Transform.translate(offset: widget.from * (1 - _t.value), child: child),
+    ),
+    child: widget.child,
+  );
+}
+
+/// Swaps one child for another: the old one lifts away as the new one rises in.
+/// Give each child a different key.
+class Swap extends StatelessWidget {
+  const Swap({
+    super.key,
+    required this.child,
+    this.duration = Motion.base,
+    this.alignment = Alignment.center,
+  });
+
+  final Widget child;
+  final Duration duration;
+  final AlignmentGeometry alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = Motion.reduced(context);
+    return AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Motion.out,
+      switchOutCurve: Motion.exit,
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: alignment, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: still
+            ? child
+            : AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) {
+                  final leaving = animation.status == AnimationStatus.reverse;
+                  final away = (1 - animation.value) * (leaving ? -0.35 : 0.35);
+                  return FractionalTranslation(translation: Offset(0, away), child: child);
+                },
+                child: child,
+              ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Grows and shrinks to make room for [child], fading it in and out. Null means closed.
+class Unfold extends StatelessWidget {
+  const Unfold({super.key, required this.child, this.alignment = Alignment.topCenter});
+
+  final Widget? child;
+  final AlignmentGeometry alignment;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+    curve: Motion.out,
+    alignment: alignment,
+    child: AnimatedSwitcher(
+      duration: Motion.quick,
+      layoutBuilder: (current, previous) => current ?? const SizedBox(width: double.infinity),
+      child: child ?? const SizedBox(width: double.infinity, key: ValueKey('closed')),
+    ),
+  );
+}
+
+/// Shakes its child sideways each time [play] is called, like someone shaking their head.
+class Shaker extends StatefulWidget {
+  const Shaker({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<Shaker> createState() => ShakerState();
+}
+
+class ShakerState extends State<Shaker> with SingleTickerProviderStateMixin {
+  late final _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+
+  void play() {
+    if (!Motion.reduced(context)) _run.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _run,
+    builder: (context, child) {
+      final t = _run.value;
+      final dx = math.sin(t * math.pi * 5) * 9 * (1 - t);
+      return Transform.translate(offset: Offset(_run.isAnimating ? dx : 0, 0), child: child);
+    },
+    child: widget.child,
+  );
+}
+
+/// Seconds since it appeared, for scenes that never stop, such as the road under the
+/// scooter. Holds still at [rest] when less movement is asked for.
+class Ambient extends StatefulWidget {
+  const Ambient({super.key, required this.builder, this.playing = true, this.rest = 0, this.child});
+
+  final Widget Function(BuildContext context, double seconds, Widget? child) builder;
+  final bool playing;
+
+  /// The moment to show when standing still.
+  final double rest;
+  final Widget? child;
+
+  @override
+  State<Ambient> createState() => _AmbientState();
+}
+
+class _AmbientState extends State<Ambient> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onTick);
+  late final _seconds = ValueNotifier<double>(widget.rest);
+  double _before = 0;
+
+  void _onTick(Duration elapsed) =>
+      _seconds.value = _before + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+
+  void _sync() {
+    final play = widget.playing && !Motion.reduced(context);
+    if (play == _ticker.isActive) return;
+    if (play) {
+      _before = _seconds.value;
+      _ticker.start();
+    } else {
+      _ticker.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(Ambient old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _seconds.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _seconds,
+    builder: widget.builder,
+    child: widget.child,
+  );
+}
