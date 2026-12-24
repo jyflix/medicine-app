@@ -95,7 +95,6 @@ extension Accounts on Engine {
       phone: _phoneFrom(phone),
       email: _emailFrom(email),
       status: status,
-      tint: _random.nextInt(8),
       referralCode: role == Role.customer ? _newReferralCode(name) : '',
       referredBy: referredBy,
       rider: rider,

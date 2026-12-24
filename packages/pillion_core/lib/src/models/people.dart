@@ -130,6 +130,12 @@ final class RiderInfo {
   );
 }
 
+/// Which of the eight avatar colours somebody has, 0 to 7. It comes from their id, so it is the
+/// same on every phone and on every screen, also where the rest of their account is not known.
+int tintOf(String id) =>
+    // Not [String.hashCode], which can differ from one phone to the next.
+    id.codeUnits.fold(0, (hash, unit) => (hash * 31 + unit) % 1000003) % 8;
+
 final class AppUser implements Entity {
   const AppUser({
     required this.id,
@@ -138,7 +144,6 @@ final class AppUser implements Entity {
     required this.phone,
     this.email,
     this.status = UserStatus.active,
-    this.tint = 0,
     this.favourites = const [],
     this.patients = const [],
     this.rider,
@@ -154,7 +159,6 @@ final class AppUser implements Entity {
     phone: j.str('phone'),
     email: j.strOrNull('email'),
     status: j.pick('status', UserStatus.values, or: UserStatus.active),
-    tint: j.integer('tint', or: 0),
     favourites: j.strings('favourites'),
     patients: j.list('patients', Patient.fromJson),
     rider: j.objOrNull('rider', RiderInfo.fromJson),
@@ -170,9 +174,6 @@ final class AppUser implements Entity {
   final String phone;
   final String? email;
   final UserStatus status;
-
-  /// Index into the avatar colour set.
-  final int tint;
   final List<String> favourites;
   final List<Patient> patients;
   final RiderInfo? rider;
@@ -182,6 +183,9 @@ final class AppUser implements Entity {
   final String? referredBy;
   final DateTime createdAt;
 
+  /// Their avatar colour. See [tintOf].
+  int get tint => tintOf(id);
+
   @override
   Json toJson() => {
     'id': id,
@@ -190,7 +194,6 @@ final class AppUser implements Entity {
     'phone': phone,
     if (email != null) 'email': email,
     'status': status.name,
-    'tint': tint,
     'favourites': favourites,
     'patients': [for (final e in patients) e.toJson()],
     if (rider != null) 'rider': rider!.toJson(),
@@ -207,7 +210,6 @@ final class AppUser implements Entity {
     String? phone,
     String? Function()? email,
     UserStatus? status,
-    int? tint,
     List<String>? favourites,
     List<Patient>? patients,
     RiderInfo? Function()? rider,
@@ -221,7 +223,6 @@ final class AppUser implements Entity {
     phone: phone ?? this.phone,
     email: email == null ? this.email : email(),
     status: status ?? this.status,
-    tint: tint ?? this.tint,
     favourites: favourites ?? this.favourites,
     patients: patients ?? this.patients,
     rider: rider == null ? this.rider : rider(),

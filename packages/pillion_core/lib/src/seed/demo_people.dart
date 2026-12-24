@@ -458,18 +458,16 @@ List<Address> demoAddresses() => [
 /// their deliveries.
 List<AppUser> demoPeople(DateTime now) {
   DateTime ago(int days) => DateTime(now.year, now.month, now.day - days, 10, 20);
-  AppUser staff(String id, Role role, String name, String phone, int tint, {int days = 90}) =>
-      AppUser(
-        id: id,
-        role: role,
-        name: name,
-        phone: phone,
-        email: '${name.split(' ').first.toLowerCase()}@example.com',
-        tint: tint,
-        createdAt: ago(days),
-      );
-  AppUser rider(String id, String name, String phone, int tint, RiderInfo info, {int days = 80}) =>
-      staff(id, Role.rider, name, phone, tint, days: days).copyWith(rider: () => info);
+  AppUser staff(String id, Role role, String name, String phone, {int days = 90}) => AppUser(
+    id: id,
+    role: role,
+    name: name,
+    phone: phone,
+    email: '${name.split(' ').first.toLowerCase()}@example.com',
+    createdAt: ago(days),
+  );
+  AppUser rider(String id, String name, String phone, RiderInfo info, {int days = 80}) =>
+      staff(id, Role.rider, name, phone, days: days).copyWith(rider: () => info);
 
   return [
     AppUser(
@@ -515,12 +513,11 @@ List<AppUser> demoPeople(DateTime now) {
       referralCode: 'ANAN214',
       createdAt: ago(45),
     ),
-    staff(demoShopkeeperId, Role.shopkeeper, 'Ravi Shenoy', demoLogins[Role.shopkeeper]!, 1),
+    staff(demoShopkeeperId, Role.shopkeeper, 'Ravi Shenoy', demoLogins[Role.shopkeeper]!),
     rider(
       demoRiderId,
       'Santhosh Naik',
       demoLogins[Role.rider]!,
-      2,
       const RiderInfo(
         vehicle: VehicleType.scooter,
         plate: 'KA 03 DEMO 1',
@@ -529,13 +526,12 @@ List<AppUser> demoPeople(DateTime now) {
         at: GeoPoint(12.97212, 77.64127),
       ),
     ),
-    staff(demoAdminId, Role.admin, 'Nandini Bhat', demoLogins[Role.admin]!, 3, days: 91),
-    staff(demoSupportId, Role.support, 'Farah Sheikh', demoLogins[Role.support]!, 4),
+    staff(demoAdminId, Role.admin, 'Nandini Bhat', demoLogins[Role.admin]!, days: 91),
+    staff(demoSupportId, Role.support, 'Farah Sheikh', demoLogins[Role.support]!),
     rider(
       demoOtherRiders[0],
       'Faizan Ahmed',
       '55500 00006',
-      5,
       const RiderInfo(
         vehicle: VehicleType.motorbike,
         plate: 'KA 53 DEMO 2',
@@ -547,7 +543,6 @@ List<AppUser> demoPeople(DateTime now) {
       demoOtherRiders[1],
       'Kiran Gowda',
       '55500 00007',
-      6,
       const RiderInfo(
         vehicle: VehicleType.scooter,
         plate: 'KA 01 DEMO 3',
@@ -559,7 +554,6 @@ List<AppUser> demoPeople(DateTime now) {
       demoOtherRiders[2],
       'Mohit Verma',
       '55500 00008',
-      7,
       const RiderInfo(vehicle: VehicleType.bicycle),
       days: 1,
     ).copyWith(status: UserStatus.pending),
@@ -568,7 +562,6 @@ List<AppUser> demoPeople(DateTime now) {
       Role.shopkeeper,
       'Divya Kulkarni',
       '55500 00009',
-      0,
       days: 2,
     ).copyWith(status: UserStatus.pending),
     for (final (i, d) in _doors.where((d) => d.userId != demoCustomerId).indexed)
@@ -577,7 +570,6 @@ List<AppUser> demoPeople(DateTime now) {
         role: Role.customer,
         name: d.recipient,
         phone: d.phone,
-        tint: i % 8,
         patients: [?_family[d.userId]],
         referralCode: '${d.recipient.toUpperCase().substring(0, 4)}${310 + i * 47}',
         referredBy: d.userId == 'usr_rohan' ? demoCustomerId : null,

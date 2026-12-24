@@ -1264,6 +1264,28 @@ void main() {
     });
   });
 
+  test('an avatar has one colour on every phone', () async {
+    // Written out, because everybody would change colour if these did.
+    expect(
+      [
+        for (final id in ['usr_ananya', 'usr_ravi', 'usr_santhosh', 'cust', '']) tintOf(id),
+      ],
+      [3, 0, 7, 2, 0],
+    );
+    final w = World();
+    final people = [for (var i = 0; i < 400; i++) join(w, phone: '${9845000000 + i}')];
+    expect([for (final p in people) p.tint], [for (final p in people) tintOf(p.id)]);
+    for (var colour = 0; colour < 8; colour++) {
+      final share = people.where((p) => p.tint == colour).length;
+      expect(share, inInclusiveRange(25, 75), reason: 'about 50 of 400 each');
+    }
+    // Records from before the colour came from the id still open.
+    for (final old in <Object?>[5, 'blue', null]) {
+      final read = AppUser.fromJson({...people.first.toJson(), 'tint': old});
+      expect(read.toJson(), people.first.toJson());
+    }
+  });
+
   test('forms and sessions survive the trip to a server', () {
     const form = SignUp(
       name: 'Ravi',
