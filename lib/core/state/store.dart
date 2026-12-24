@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,7 +11,16 @@ abstract interface class Store {
 final class PrefsStore implements Store {
   const PrefsStore(this._prefs);
 
-  static Future<PrefsStore> open() async => PrefsStore(await SharedPreferences.getInstance());
+  /// Falls back to memory where nothing may be saved, such as a browser that blocks storage.
+  /// Choices then last until the app closes.
+  static Future<Store> open() async {
+    try {
+      return PrefsStore(await SharedPreferences.getInstance());
+    } on Object catch (e) {
+      debugPrint('Settings cannot be saved here: $e');
+      return MemoryStore();
+    }
+  }
 
   final SharedPreferences _prefs;
 

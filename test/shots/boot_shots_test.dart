@@ -33,6 +33,26 @@ void main() {
     expect(find.text('Good morning'), findsOneWidget);
   });
 
+  testWidgets('a start that fails offers another try', (tester) async {
+    usePhone(tester);
+    var tries = 0;
+    await tester.pumpWidget(
+      Boot(
+        start: () async => tries++ == 0 ? throw StateError('disk') : page(Role.customer, 'Hello'),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.takeException(), isStateError);
+    await shot(tester, 'boot_failed');
+    await tester.tap(find.text('Try again'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Hello'), findsOneWidget);
+  });
+
   testWidgets('stepping into a role', (tester) async {
     usePhone(tester);
     final role = ValueNotifier(Role.customer);

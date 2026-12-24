@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart' show Role;
 
 import '../core/services/haptics.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/capsule.dart';
+import '../core/widgets/empty.dart';
 import 'reveal.dart';
 
 /// The first thing on screen: the brand capsule on green, exactly where the system
@@ -50,7 +52,15 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     final patience = Future<void>.delayed(const Duration(milliseconds: 700), () {
       if (mounted && _app == null && !still) _wait.repeat();
     });
-    final app = await widget.start();
+    Widget app;
+    try {
+      app = await widget.start();
+    } on Object catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack, library: 'start-up'),
+      );
+      app = _NotStarted(error: error, onRetry: _again);
+    }
     if (!mounted) return;
     if (still) {
       setState(() {
@@ -70,6 +80,17 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     if (!mounted) return;
     await _open.forward();
     if (mounted) setState(() => _done = true);
+  }
+
+  void _again() {
+    setState(() {
+      _app = null;
+      _done = false;
+    });
+    for (final c in [_wait, _shut, _open]) {
+      c.value = 0;
+    }
+    _begin();
   }
 
   @override
@@ -95,6 +116,25 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
           ),
         ),
     ],
+  );
+}
+
+/// Shown when the data could not be opened at all, so nobody is left with a splash screen
+/// that never ends.
+class _NotStarted extends StatelessWidget {
+  const _NotStarted({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildTheme(Role.customer, Brightness.light),
+    darkTheme: buildTheme(Role.customer, Brightness.dark),
+    home: Scaffold(
+      body: ErrorState(error: error, onRetry: onRetry),
+    ),
   );
 }
 
