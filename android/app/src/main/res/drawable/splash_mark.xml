@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The capsule from lib/app/boot.dart at the same size, so the hand-over is invisible. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:pivotX="144"
+        android:pivotY="144"
+        android:rotation="-45">
+        <path
+            android:fillColor="@color/brand_butter"
+            android:pathData="M144,113.78 H104.71 A30.22,30.22 0 0 0 104.71,174.22 H144 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M144,113.78 H183.29 A30.22,30.22 0 0 1 183.29,174.22 H144 Z" />
+    </group>
+</vector>

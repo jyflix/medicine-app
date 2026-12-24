@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_green">#087F5B</color>
+    <color name="brand_butter">#FFD45E</color>
+    <!-- Behind the app, the same as its page background. -->
+    <color name="window">#F2F6F3</color>
+</resources>
