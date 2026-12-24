@@ -1,0 +1,234 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../support/app_harness.dart';
+
+/// Opens every page of every role and expects no errors: no overflow, no missing record, no
+/// broken layout. Each role is one test, so `--plain-name rider` checks just that one.
+void main() {
+  const gone = 'no-such-id';
+
+  /// One order in each state that the signed-in person can see, newest first.
+  List<String> orders(TestApp app) {
+    final seen = <(OrderStatus, OrderChannel)>{};
+    final all = app.backend.db.all(Col.orders).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return [
+      for (final o in all)
+        if (seen.add((o.status, o.channel))) o.id,
+    ];
+  }
+
+  List<String> pages(TestApp app, Role role) {
+    final db = app.backend.db;
+    final me = app.me.id;
+    String first<T extends Entity>(Col<T> col, [bool Function(T)? test]) =>
+        db.all(col).firstWhere(test ?? (_) => true).id;
+    Iterable<String> rx(bool Function(Prescription) test) {
+      final seen = <RxStatus>{};
+      return [
+        for (final p in db.all(Col.prescriptions))
+          if (test(p) && seen.add(p.status)) p.id,
+      ];
+    }
+
+    final threads = [
+      for (final t in db.all(Col.threads))
+        if (t.members.contains(me)) t.id,
+    ];
+    final everyone = [
+      Paths.notices,
+      Paths.profile,
+      Paths.password,
+      Paths.settings,
+      Paths.about,
+      for (final id in [...threads.take(2), gone]) Paths.chat(id),
+    ];
+    final shop = [
+      for (final id in [...rx((_) => true), gone]) Paths.shopPrescription(id),
+      for (final id in [first(Col.products), gone]) ...[
+        Paths.shopProduct(id),
+        Paths.editProduct(id),
+      ],
+      Paths.newProduct,
+      Paths.shopPrescriptions,
+      Paths.shopCategories,
+      Paths.shopRiders,
+      Paths.shopReports,
+    ];
+    return switch (role) {
+      Role.customer => [
+        Paths.customerHome,
+        Paths.customerOrders,
+        Paths.customerCare,
+        Paths.customerAccount,
+        Paths.search,
+        '${Paths.search}?q=paracetmol',
+        '${Paths.search}?q=zzzzzz',
+        Paths.favourites,
+        Paths.offers,
+        Paths.cart,
+        Paths.checkout,
+        for (final id in [first(Col.categories), gone]) Paths.category(id),
+        for (final id in [first(Col.products), gone]) Paths.product(id),
+        for (final id in [...orders(app), gone]) Paths.customerOrder(id),
+        for (final id in [orders(app).first, gone]) Paths.orderPlaced(id),
+        Paths.customerPrescriptions,
+        Paths.newPrescription,
+        for (final id in [...rx((p) => p.userId == me), gone]) Paths.customerPrescription(id),
+        Paths.reminders,
+        Paths.newReminder,
+        for (final id in [first(Col.reminders, (r) => r.userId == me), gone]) Paths.reminder(id),
+        Paths.newRefill,
+        for (final id in [first(Col.refills, (r) => r.userId == me), gone]) Paths.refill(id),
+        Paths.customerWallet,
+        Paths.addresses,
+        Paths.newAddress,
+        for (final id in [first(Col.addresses, (a) => a.userId == me), gone]) Paths.address(id),
+        Paths.family,
+        Paths.invite,
+        Paths.help,
+        ...everyone,
+      ],
+      Role.shopkeeper => [
+        Paths.shopHome,
+        Paths.shopOrders,
+        Paths.shopCounter,
+        Paths.shopStock,
+        Paths.shopMore,
+        for (final id in [...orders(app), gone]) Paths.shopOrder(id),
+        ...shop,
+        ...everyone,
+      ],
+      Role.rider => [
+        Paths.riderHome,
+        Paths.riderTrips,
+        Paths.riderEarnings,
+        Paths.riderAccount,
+        for (final id in [...orders(app), gone]) Paths.riderJob(id),
+        ...everyone,
+      ],
+      Role.admin => [
+        Paths.adminHome,
+        Paths.adminOrders,
+        Paths.adminPeople,
+        Paths.adminMore,
+        for (final id in [...orders(app), gone]) Paths.adminOrder(id),
+        for (final r in Role.values) Paths.adminPerson(app.person(r).id),
+        for (final u in db.all(Col.users).where((u) => !u.isActive)) Paths.adminPerson(u.id),
+        Paths.adminPerson(gone),
+        Paths.newStaff,
+        Paths.adminCoupons,
+        Paths.newCoupon,
+        for (final id in [first(Col.coupons), gone]) Paths.coupon(id),
+        Paths.adminPromos,
+        Paths.adminSettings,
+        Paths.adminBroadcast,
+        Paths.adminReviews,
+        Paths.adminAudit,
+        // Admins use the shop's own screens too.
+        Paths.shopOrder(orders(app).first),
+        ...shop,
+        ...everyone,
+      ],
+      Role.support => [
+        Paths.supportHome,
+        Paths.supportOrders,
+        Paths.supportPeople,
+        Paths.supportAccount,
+        for (final t in db.all(Col.threads).where((t) => t.kind == ThreadKind.support))
+          Paths.supportTicket(t.id),
+        Paths.supportTicket(gone),
+        for (final id in [...orders(app), gone]) Paths.supportOrder(id),
+        for (final id in [app.person(Role.customer).id, gone]) Paths.supportPerson(id),
+        ...everyone,
+      ],
+    };
+  }
+
+  /// Visits [paths] and returns what went wrong, one line for each page.
+  Future<List<String>> visit(WidgetTester tester, TestApp app, Iterable<String> paths) async {
+    final faults = <String>[];
+    var here = '';
+    final before = FlutterError.onError;
+    FlutterError.onError = (details) =>
+        faults.add('$here: ${details.exceptionAsString().split('\n').take(2).join(' ')}');
+    try {
+      for (final path in paths) {
+        here = path;
+        app.router.go(path);
+        await app.settle(500);
+        if (app.path != path) faults.add('$path: ended up at ${app.path}');
+      }
+    } finally {
+      FlutterError.onError = before;
+    }
+    return faults.toSet().toList();
+  }
+
+  const looks = [
+    (name: 'phone', size: phone, dark: false, text: 1.0, still: false),
+    (
+      name: 'small phone, large text, dark',
+      size: Size(320, 640),
+      dark: true,
+      text: 2.0,
+      still: true,
+    ),
+    (name: 'tablet', size: Size(834, 1112), dark: false, text: 1.0, still: true),
+  ];
+
+  for (final look in looks) {
+    for (final role in Role.values) {
+      testWidgets('${role.name}: every page on a ${look.name}', (tester) async {
+        final app = await startApp(
+          tester,
+          role: role,
+          size: look.size,
+          dark: look.dark,
+          text: look.text,
+          lessMotion: look.still,
+        );
+        final faults = await visit(tester, app, pages(app, role));
+        expect(faults, isEmpty, reason: faults.join('\n'));
+      });
+    }
+
+    testWidgets('signed out: every page on a ${look.name}', (tester) async {
+      final app = await startApp(
+        tester,
+        size: look.size,
+        dark: look.dark,
+        text: look.text,
+        lessMotion: look.still,
+        welcomed: false,
+      );
+      final faults = await visit(tester, app, [Paths.welcome, Paths.signIn, Paths.signUp]);
+      expect(faults, isEmpty, reason: faults.join('\n'));
+    });
+  }
+
+  for (final role in Role.values) {
+    testWidgets('${role.name}: everything can be tapped and is named', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await startApp(tester, role: role, lessMotion: true);
+      final faults = <String>[];
+      for (final path in pages(app, role)) {
+        app.router.go(path);
+        await app.settle(400);
+        for (final (what, guideline) in [
+          ('too small to tap', androidTapTargetGuideline),
+          ('has no name', labeledTapTargetGuideline),
+        ]) {
+          final result = await guideline.evaluate(tester);
+          if (!result.passed) {
+            faults.add('$path: something $what: ${result.reason?.split('\n').first}');
+          }
+        }
+      }
+      semantics.dispose();
+      expect(faults, isEmpty, reason: faults.join('\n'));
+    });
+  }
+}
