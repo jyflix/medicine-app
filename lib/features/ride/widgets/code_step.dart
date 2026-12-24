@@ -44,7 +44,7 @@ class CodeStep extends ConsumerStatefulWidget {
 }
 
 class _CodeStepState extends ConsumerState<CodeStep> {
-  final _strip = GlobalKey();
+  final _strip = GlobalKey<CodeInputState>();
 
   /// With the code in sight nobody needs a keyboard, and it would only cover the page.
   late final bool _typing;
@@ -71,36 +71,6 @@ class _CodeStepState extends ConsumerState<CodeStep> {
     });
   }
 
-  /// Types [code] one digit after the other. The strip can only be filled the way a keyboard
-  /// does it, which also shakes it when the code turns out to be wrong.
-  Future<void> _type(String code) async {
-    for (var i = 1; i <= code.length; i++) {
-      if (!mounted) return;
-      _field?.userUpdateTextEditingValue(
-        TextEditingValue(
-          text: code.substring(0, i),
-          selection: TextSelection.collapsed(offset: i),
-        ),
-        SelectionChangedCause.keyboard,
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 90));
-    }
-  }
-
-  EditableTextState? get _field {
-    EditableTextState? found;
-    void look(Element element) {
-      if (element case StatefulElement(:final EditableTextState state)) {
-        found = state;
-      } else if (found == null) {
-        element.visitChildElements(look);
-      }
-    }
-
-    _strip.currentContext?.visitChildElements(look);
-    return found;
-  }
-
   @override
   Widget build(BuildContext context) {
     final sent = sentCode(ref.watch(jobChatProvider(widget.order.id)), widget.from);
@@ -117,7 +87,10 @@ class _CodeStepState extends ConsumerState<CodeStep> {
               : Padding(
                   key: ValueKey(sent.messageId),
                   padding: const EdgeInsets.only(bottom: Gap.l),
-                  child: CodeBubble(sent, onTap: () => unawaited(_type(sent.code))),
+                  child: CodeBubble(
+                    sent,
+                    onTap: () => _strip.currentState?.type(sent.code).ignore(),
+                  ),
                 ),
         ),
         CodeInput(key: _strip, label: widget.label, autofocus: _typing, onCompleted: widget.onCode),

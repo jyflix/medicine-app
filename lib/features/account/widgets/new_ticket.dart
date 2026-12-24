@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import 'leave_guard.dart';
+import '../../common/leave_guard.dart';
 import 'order_sheet.dart';
 
 /// Lets the customer write to the pharmacy, then opens the conversation that starts.

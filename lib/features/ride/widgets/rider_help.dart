@@ -6,8 +6,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../account/widgets/leave_guard.dart';
-import '../../account/widgets/tickets.dart';
+import '../../common/leave_guard.dart';
+import '../../common/tickets.dart';
 import '../rides.dart';
 
 /// Ambulance, police and fire brigade in India.

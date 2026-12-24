@@ -18,6 +18,10 @@ const String kBodyFont = 'Atkinson';
 extension ThemeReads on BuildContext {
   Pal get pal => Theme.of(this).extension<Pal>()!;
   TextTheme get text => Theme.of(this).textTheme;
+
+  /// Whether letters are small enough for things to stand side by side. Very large ones need
+  /// the whole width, so small pictures are left out and what stood beside goes below.
+  bool get roomy => MediaQuery.textScalerOf(this).scale(16) < 25;
 }
 
 /// Big numbers: prices, counts, codes, minutes.

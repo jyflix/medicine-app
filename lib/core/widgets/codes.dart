@@ -20,6 +20,8 @@ import 'toast.dart';
 /// ```dart
 /// CodeInput(autofocus: true, onCompleted: (code) => api.pickUp(order.id, code))
 /// ```
+///
+/// With a `GlobalKey<CodeInputState>` the strip can also [CodeInputState.type] a code itself.
 class CodeInput extends StatefulWidget {
   const CodeInput({
     super.key,
@@ -46,12 +48,12 @@ class CodeInput extends StatefulWidget {
   final String label;
 
   @override
-  State<CodeInput> createState() => _CodeInputState();
+  State<CodeInput> createState() => CodeInputState();
 }
 
 enum _Answer { none, waiting, right, wrong }
 
-class _CodeInputState extends State<CodeInput> with SingleTickerProviderStateMixin {
+class CodeInputState extends State<CodeInput> with SingleTickerProviderStateMixin {
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _shaker = GlobalKey<ShakerState>();
@@ -83,9 +85,11 @@ class _CodeInputState extends State<CodeInput> with SingleTickerProviderStateMix
   }
 
   @override
-  void didUpdateWidget(CodeInput old) {
-    super.didUpdateWidget(old);
-    if (widget.wrong && (!old.wrong || _sent) && _answer == _Answer.none) unawaited(_refuse());
+  void didUpdateWidget(CodeInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.wrong && (!oldWidget.wrong || _sent) && _answer == _Answer.none) {
+      unawaited(_refuse());
+    }
   }
 
   @override
@@ -96,6 +100,18 @@ class _CodeInputState extends State<CodeInput> with SingleTickerProviderStateMix
     _focus.dispose();
     super.dispose();
   }
+
+  /// Types [code] one digit after the other, for a code that already stands on the page.
+  Future<void> type(String code) async {
+    for (var i = 1; i <= code.length; i++) {
+      if (!mounted || !widget.enabled || _isClosed) return;
+      _text.text = code.substring(0, i);
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+    }
+  }
+
+  /// Nothing can be typed while the code is being checked or once it was right.
+  bool get _isClosed => _answer == _Answer.waiting || _answer == _Answer.right;
 
   void _onFocus() => setState(() {});
 
@@ -228,12 +244,7 @@ class _CodeInputState extends State<CodeInput> with SingleTickerProviderStateMix
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(widget.length),
-                    TextInputFormatter.withFunction(
-                      (old, now) => switch (_answer) {
-                        _Answer.waiting || _Answer.right => old,
-                        _ => now,
-                      },
-                    ),
+                    TextInputFormatter.withFunction((old, now) => _isClosed ? old : now),
                   ],
                   decoration: const InputDecoration(
                     filled: false,
@@ -358,6 +369,11 @@ class _CodeBlisterState extends State<CodeBlister> {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final sealed = _open.isEmpty;
+    final caption = Text(
+      widget.caption,
+      style: context.text.bodyMedium!.copyWith(color: pal.ink, fontWeight: FontWeight.w600),
+    );
+    final show = ExcludeSemantics(child: _ShowPill(shown: sealed));
     return RepaintBoundary(
       child: Stack(
         children: [
@@ -373,21 +389,15 @@ class _CodeBlisterState extends State<CodeBlister> {
                   spills: true,
                 ),
             ],
-            caption: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.caption,
-                    style: context.text.bodyMedium!.copyWith(
-                      color: pal.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: Gap.m),
-                ExcludeSemantics(child: _ShowPill(shown: sealed)),
-              ],
-            ),
+            caption: context.roomy
+                ? Row(
+                    children: [
+                      Expanded(child: caption),
+                      const SizedBox(width: Gap.m),
+                      show,
+                    ],
+                  )
+                : Column(spacing: Gap.m, children: [caption, show]),
           ),
           Positioned.fill(
             child: IgnorePointer(

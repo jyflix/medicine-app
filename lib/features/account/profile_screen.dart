@@ -5,9 +5,9 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/leave_guard.dart';
 import '../welcome/widgets/account_rules.dart';
 import '../welcome/widgets/vehicle_fields.dart';
-import 'widgets/leave_guard.dart';
 
 /// Your name and how to reach you, and for riders what they ride.
 class ProfileScreen extends ConsumerWidget {

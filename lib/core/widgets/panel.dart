@@ -16,6 +16,7 @@ class Panel extends StatelessWidget {
     this.color,
     this.onTap,
     this.label,
+    this.nested = false,
     this.radius = Corner.l,
   });
 
@@ -26,6 +27,9 @@ class Panel extends StatelessWidget {
 
   /// Read aloud instead of the contents, when tappable.
   final String? label;
+
+  /// Whether there are buttons inside a tappable one. See [Pressable.nested].
+  final bool nested;
   final double radius;
 
   @override
@@ -44,6 +48,7 @@ class Panel extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       label: label,
+      nested: nested,
       depth: 0.98,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
       child: body,
@@ -98,7 +103,7 @@ class PanelRow extends StatelessWidget {
   /// Replaces the arrow shown when the row is tappable.
   final Widget? trailing;
 
-  /// Short text on the right, such as an amount.
+  /// Short text on the right, such as an amount. Below the title when text is very large.
   final String? value;
   final VoidCallback? onTap;
 
@@ -116,7 +121,13 @@ class PanelRow extends StatelessWidget {
         : enabled
         ? (pal.ink, pal.soft, pal.onSoft)
         : (pal.muted, pal.line, pal.muted);
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
+    final roomy = context.roomy;
+    final figure = value == null
+        ? null
+        : Text(
+            value!,
+            style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
+          );
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: ConstrainedBox(
@@ -135,6 +146,7 @@ class PanelRow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(title, style: context.text.titleMedium!.copyWith(color: ink)),
+                  if (!roomy) ?figure,
                   if (subtitle != null) ...[
                     const SizedBox(height: 1),
                     Text(subtitle!, style: context.text.bodySmall),
@@ -142,13 +154,7 @@ class PanelRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (value != null) ...[
-              const SizedBox(width: 12),
-              Text(
-                value!,
-                style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
-              ),
-            ],
+            if (roomy && figure != null) ...[const SizedBox(width: 12), figure],
             if (trailing != null) ...[
               const SizedBox(width: 12),
               trailing!,
@@ -205,7 +211,7 @@ class SectionTitle extends StatelessWidget {
             shape: const StadiumBorder(),
             onTap: onAction,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 15),
               child: Text(
                 action!,
                 style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
@@ -253,7 +259,7 @@ class Tag extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
+                maxLines: context.roomy ? 1 : 2,
                 overflow: TextOverflow.ellipsis,
                 style: context.text.labelSmall!.copyWith(color: ink ?? front),
               ),

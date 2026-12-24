@@ -332,7 +332,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               const SizedBox(height: Gap.l),
               Part(
                 _wholeBill
-                    ? AmountTable(child: BillPanel(bill: view.bill, live: true))
+                    ? BillPanel(bill: view.bill, live: true)
                     : ShortBill(view: view, onTap: () => setState(() => _wholeBill = true)),
               ),
             ],
@@ -430,7 +430,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       key: const ValueKey('swipe'),
                       label: fits
                           ? whole
-                          : isRoomy(context)
+                          : context.roomy
                           ? 'Swipe to order'
                           : 'Order',
                       done: 'Order placed',

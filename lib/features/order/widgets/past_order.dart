@@ -23,7 +23,7 @@ class PastOrder extends ConsumerWidget {
     final now = ref.watch(clockProvider)();
     final ended = order.timeOf(order.status) ?? order.updatedAt;
     // The line under the title is one line, however large its words are.
-    final when = isRoomy(context) ? dayTimeLabel(ended, now) : dayLabel(ended, now);
+    final when = context.roomy ? dayTimeLabel(ended, now) : dayLabel(ended, now);
     final arrived = order.status == OrderStatus.delivered;
     return AppPage(
       title: 'Order ${order.number}',

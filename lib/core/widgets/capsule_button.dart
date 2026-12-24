@@ -52,12 +52,15 @@ class CapsuleButton extends StatefulWidget {
   final FutureOr<void> Function()? onPressed;
   final IconData? icon;
 
-  /// Fills the second half of the capsule, usually a price.
+  /// Fills the second half of the capsule, usually a price. Goes below the label when text is
+  /// very large.
   final String? trailing;
   final ButtonTone tone;
 
   /// Take the full width. Otherwise it hugs its label.
   final bool expand;
+
+  /// For places with little room. Looks 44 high and is as easy to hit as anything else.
   final bool small;
 
   /// Show the check when async work finishes.
@@ -162,6 +165,21 @@ class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateM
           };
     final style = widget.small ? context.text.labelMedium! : context.text.labelLarge!;
     final height = widget.small ? 44.0 : 56.0;
+    final beside = widget.trailing != null && context.roomy;
+    final amount = widget.trailing == null
+        ? null
+        : Text(
+            widget.trailing!,
+            textAlign: TextAlign.center,
+            style: style.copyWith(
+              color: !beside
+                  ? ink
+                  : on
+                  ? pal.onAccent
+                  : pal.muted,
+              fontWeight: FontWeight.w700,
+            ),
+          );
     final label = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -182,24 +200,15 @@ class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateM
       ],
     );
     final side = EdgeInsets.symmetric(horizontal: widget.small ? 16 : 24, vertical: 8);
-    final trailing = widget.trailing == null
-        ? null
-        : CustomPaint(
+    final secondHalf = beside
+        ? CustomPaint(
             painter: _SecondHalf(on ? pal.accent : pal.line),
             child: Padding(
               padding: EdgeInsets.fromLTRB(widget.small ? 12 : 16, 8, widget.small ? 16 : 22, 8),
-              child: Center(
-                widthFactor: 1,
-                child: Text(
-                  widget.trailing!,
-                  style: style.copyWith(
-                    color: on ? pal.onAccent : pal.muted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              child: Center(widthFactor: 1, child: amount),
             ),
-          );
+          )
+        : null;
 
     return Shaker(
       key: _shaker,
@@ -208,44 +217,53 @@ class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateM
         depth: 0.97,
         label: [widget.label, ?widget.trailing].join(', '),
         onTap: on && !_busy ? _press : null,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: height,
-            minWidth: widget.expand ? double.infinity : height * 1.4,
-          ),
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_morph, _tumble, _check]),
-            builder: (context, child) {
-              final m = _morph.value;
-              final show = (1 - m * 2.2 - _check.value * 2).clamp(0.0, 1.0);
-              return CustomPaint(
-                painter: _BodyPainter(
-                  morph: m,
-                  pose: CapsuleLoader.pose(_tumble.value),
-                  turns: _tumble.isAnimating ? _tumble.value : 0,
-                  body: body,
-                  a: widget.tone == ButtonTone.primary ? pal.primary : ink,
-                  b: pal.accent,
-                ),
-                foregroundPainter: _CenterCheck(t: _check.value, color: ink),
-                child: Opacity(opacity: show, child: child),
-              );
-            },
-            child: IntrinsicHeight(
-              child: Row(
-                mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Flexible(
-                    fit: widget.expand ? FlexFit.tight : FlexFit.loose,
-                    child: Padding(
-                      padding: side,
-                      child: Center(widthFactor: 1, child: label),
-                    ),
+        child: Padding(
+          // Fingers can miss a small one by this much.
+          padding: EdgeInsets.symmetric(vertical: widget.small ? 2 : 0),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: height,
+              minWidth: widget.expand ? double.infinity : height * 1.4,
+            ),
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_morph, _tumble, _check]),
+              builder: (context, child) {
+                final m = _morph.value;
+                final show = (1 - m * 2.2 - _check.value * 2).clamp(0.0, 1.0);
+                return CustomPaint(
+                  painter: _BodyPainter(
+                    morph: m,
+                    pose: CapsuleLoader.pose(_tumble.value),
+                    turns: _tumble.isAnimating ? _tumble.value : 0,
+                    body: body,
+                    a: widget.tone == ButtonTone.primary ? pal.primary : ink,
+                    b: pal.accent,
                   ),
-                  ?trailing,
-                ],
+                  foregroundPainter: _CenterCheck(t: _check.value, color: ink),
+                  child: Opacity(opacity: show, child: child),
+                );
+              },
+              child: IntrinsicHeight(
+                child: Row(
+                  mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                      fit: widget.expand ? FlexFit.tight : FlexFit.loose,
+                      child: Padding(
+                        padding: side,
+                        child: Center(
+                          widthFactor: 1,
+                          child: beside || amount == null
+                              ? label
+                              : Column(mainAxisSize: MainAxisSize.min, children: [label, amount]),
+                        ),
+                      ),
+                    ),
+                    ?secondHalf,
+                  ],
+                ),
               ),
             ),
           ),

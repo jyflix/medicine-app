@@ -17,6 +17,7 @@ class Pressable extends StatefulWidget {
     this.label,
     this.hint,
     this.selected,
+    this.nested = false,
     this.haptic = true,
     this.shape = const RoundedRectangleBorder(borderRadius: Corner.large),
   });
@@ -33,6 +34,10 @@ class Pressable extends StatefulWidget {
   final String? label;
   final String? hint;
   final bool? selected;
+
+  /// Whether there are more buttons inside. Those are then read after [label] and can be
+  /// pressed on their own. Wrap what [label] already says in an [ExcludeSemantics].
+  final bool nested;
   final bool haptic;
 
   /// Outline drawn when reached with a keyboard.
@@ -78,12 +83,14 @@ class _PressableState extends State<Pressable> {
       );
     }
     return Semantics(
+      container: widget.nested,
+      explicitChildNodes: widget.nested,
       button: true,
       enabled: on,
       selected: widget.selected,
       label: widget.label,
       hint: widget.hint,
-      excludeSemantics: widget.label != null,
+      excludeSemantics: widget.label != null && !widget.nested,
       onTap: on ? _tap : null,
       child: FocusableActionDetector(
         enabled: on,

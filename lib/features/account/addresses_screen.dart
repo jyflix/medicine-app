@@ -9,9 +9,9 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
+import '../common/living_list.dart';
 import 'widgets/address_words.dart';
 import 'widgets/button_card.dart';
-import 'widgets/living_list.dart';
 
 /// The places the customer has orders brought to.
 class AddressesScreen extends ConsumerWidget {

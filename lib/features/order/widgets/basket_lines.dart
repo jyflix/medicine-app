@@ -7,7 +7,6 @@ import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import 'basket_facts.dart';
-import 'layout.dart';
 import 'swipe_away.dart';
 
 /// What is in the basket, on one card. Lines close up when they leave and open again where
@@ -92,7 +91,7 @@ class _Line extends ConsumerWidget {
     final (:product, :qty) = line;
     final cart = ref.read(cartProvider.notifier);
     final trouble = ref.watch(troubleProvider.select((all) => all[product.id]));
-    final roomy = isRoomy(context);
+    final roomy = context.roomy;
     final stepper = QuantityStepper(
       small: true,
       name: product.name,

@@ -10,10 +10,10 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
+import '../common/sign_out.dart';
 import '../welcome/connect_sheet.dart';
 import '../welcome/widgets/demo_restart.dart';
 import '../welcome/widgets/look_picker.dart';
-import '../welcome/widgets/sign_out.dart';
 import '../welcome/widgets/text_size_panel.dart';
 
 /// How the app looks, feels and talks on this phone, and the ways out of the account.

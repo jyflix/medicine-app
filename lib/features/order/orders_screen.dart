@@ -173,7 +173,7 @@ class _PastOrder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void open() => context.push<void>(Paths.customerOrder(order.id)).ignore();
-    if (isRoomy(context)) {
+    if (context.roomy) {
       return Stack(
         children: [
           OrderTile(order: order, now: now, onTap: open),

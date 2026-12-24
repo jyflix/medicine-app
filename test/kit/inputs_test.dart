@@ -589,6 +589,29 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('types a code that stands on the page by itself', (tester) async {
+      final strip = GlobalKey<CodeInputState>(), seen = <String>[];
+      Future<void> send(String code) async {
+        seen.add(code);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (code != '4821') throw const AppFault('wrong-code', 'Not this one.');
+      }
+
+      await tester.pumpWidget(host(CodeInput(key: strip, onCompleted: send)));
+      strip.currentState!.type('1234').ignore();
+      await play(tester, 200);
+      expect(find.text('1'), findsOne);
+      expect(find.text('4'), findsNothing, reason: 'One digit after the other.');
+      await play(tester, 1800);
+      expect(find.text('1'), findsNothing, reason: 'Wrong clears it, as it does by hand.');
+      strip.currentState!.type('4821').ignore();
+      await play(tester, 1800);
+      strip.currentState!.type('9999').ignore();
+      await play(tester, 1800);
+      expect(seen, ['1234', '4821'], reason: 'Right is right.');
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
     testWidgets('can be typed over while a wrong one is still closing', (tester) async {
       final seen = <String>[];
       await tester.pumpWidget(

@@ -834,6 +834,15 @@ void main() {
       expect(app.share, RideShare.off);
     });
 
+    testWidgets('goes on where the app was opened somewhere else', (tester) async {
+      final app = await _ride(tester, path: Paths.riderEarnings);
+      final job = app.take(app.cashJob, OrderStatus.pickedUp);
+      final before = app.order(job.id).riderAt;
+      await app.settle(6000);
+      expect(app.path, Paths.riderEarnings);
+      expect(app.order(job.id).riderAt, isNot(before));
+    });
+
     testWidgets('goes on behind other pages and rests with the app', (tester) async {
       final app = await _ride(tester);
       final job = app.take(app.cashJob, OrderStatus.pickedUp);

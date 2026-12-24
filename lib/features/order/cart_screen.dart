@@ -87,7 +87,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   index: 3,
                   child: Column(
                     children: [
-                      AmountTable(child: BillPanel(bill: view.bill, live: true)),
+                      BillPanel(bill: view.bill, live: true),
                       if (view.quote.pointsEarned > 0)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
@@ -131,7 +131,7 @@ class _NextStep extends ConsumerWidget {
       child: CapsuleButton(
         key: ValueKey(key),
         label: label,
-        trailing: key == 'go' && isRoomy(context) ? '${view.bill.total}' : null,
+        trailing: key == 'go' ? '${view.bill.total}' : null,
         onPressed: act,
       ),
     );
@@ -180,7 +180,7 @@ class _BuyAgain extends ConsumerWidget {
       onFull: () => Toast.show(context, cart.whyNoMore(product)),
     );
     final about = '${product.pack}\n${product.price}';
-    if (isRoomy(context)) {
+    if (context.roomy) {
       return PanelRow(
         leading: MedicineTile(product: product, size: 56),
         title: product.name,

@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'layout.dart';
 
 /// A tip for the rider. The little scooter hops onto the amount that is chosen.
 class TipPicker extends StatefulWidget {
@@ -120,7 +119,7 @@ class _TipPickerState extends State<TipPicker> with SingleTickerProviderStateMix
             duration: Motion.quick,
             style: numberStyle(14, color: ink),
             child: Text(
-              amount.isZero && isRoomy(context) ? 'None' : '$amount',
+              amount.isZero && context.roomy ? 'None' : '$amount',
               // As large as the longest of them can be, so that all are the same.
               textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.35),
             ),

@@ -11,7 +11,15 @@ void main() {
   setUpAll(loadFonts);
 
   /// The title of a page on a small phone, once at the top and once in the bar.
-  Future<void> show(WidgetTester tester, String title, {double text = 1}) async {
+  Future<void> show(
+    WidgetTester tester,
+    String title, {
+    double text = 1,
+    String? subtitle,
+    double tall = 2000,
+    ScrollController? controller,
+    VoidCallback? onBack,
+  }) async {
     tester.view
       ..physicalSize = const Size(320, 640)
       ..devicePixelRatio = 1;
@@ -21,7 +29,13 @@ void main() {
         theme: buildTheme(Role.customer, Brightness.light),
         home: MediaQuery(
           data: MediaQueryData(size: const Size(320, 640), textScaler: TextScaler.linear(text)),
-          child: AppPage(title: title, children: const [SizedBox(height: 2000)]),
+          child: AppPage(
+            title: title,
+            subtitle: subtitle,
+            controller: controller,
+            onBack: onBack,
+            children: [SizedBox(height: tall)],
+          ),
         ),
       ),
     );
@@ -48,6 +62,51 @@ void main() {
     await tester.pumpAndSettle();
     await show(tester, 'Orders');
     expect(tester.getRect(find.text('Orders')).height, tall, reason: 'short ones stay as they are');
+  });
+
+  testWidgets('a title let go halfway goes on to the nearer end', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final page = find.byType(CustomScrollView);
+    for (final (tall, why) in [(2000.0, 'long'), (560.0, 'only just too long')]) {
+      await show(tester, 'Basket', controller: scroll, tall: tall, onBack: () {});
+      final back = tester.getRect(find.byType(RoundButton));
+      final open = tester.getRect(find.text('Basket'));
+      expect(scroll.position.maxScrollExtent, greaterThan(40), reason: why);
+
+      await tester.drag(page, const Offset(0, -12));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, 0, reason: why);
+      expect(tester.getRect(find.text('Basket')), open);
+
+      await tester.drag(page, const Offset(0, -32));
+      await tester.pumpAndSettle();
+      final tucked = tester.getRect(find.text('Basket'));
+      expect(tucked.overlaps(back), isFalse, reason: why);
+      expect(tucked.center.dy, closeTo(back.center.dy, 4), reason: why);
+      await tester.drag(page, const Offset(0, 400));
+      await tester.pumpAndSettle();
+    }
+
+    // Whoever scrolls from code gets exactly what they asked for.
+    scroll.animateTo(20, duration: Motion.quick, curve: Motion.out).ignore();
+    await tester.pumpAndSettle();
+    expect(scroll.offset, 20);
+  });
+
+  testWidgets('a long subtitle takes a second line', (tester) async {
+    const words = 'We send you a message as soon as the pharmacist has checked it';
+    final content = find.byWidgetPredicate((w) => w is SizedBox && w.height == 2000);
+    double below(String subtitle) =>
+        tester.getRect(content).top - tester.getRect(find.text(subtitle)).bottom;
+    for (final text in [1.0, 1.5]) {
+      await show(tester, 'Thank you', subtitle: 'Received', text: text);
+      final line = tester.getRect(find.text('Received')).height, rest = below('Received');
+      await show(tester, 'Thank you', subtitle: words, text: text);
+      expect(tester.getRect(find.text(words)).height, closeTo(line * 2, 1), reason: 'at $text');
+      expect(isCut(tester, words), text > 1, reason: 'at $text');
+      expect(below(words), closeTo(rest, 1), reason: 'at $text');
+    }
   });
 
   testWidgets('a title that is far too long ends in dots, not in tiny letters', (tester) async {

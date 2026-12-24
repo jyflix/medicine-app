@@ -7,9 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 
-/// Whether text is small enough for things to stand side by side.
-bool isRoomy(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) < 25;
-
 TextPainter _painter(String words, TextStyle style, TextScaler scaler) => TextPainter(
   text: TextSpan(text: words, style: style),
   textDirection: TextDirection.ltr,
@@ -57,18 +54,6 @@ double evenWidth(BuildContext context, String words, TextStyle style, double wid
   }
   painter.dispose();
   return high;
-}
-
-/// For a table with amounts on the right, such as the bill. Its rows cannot wrap, so very
-/// large words grow a little less in it and long amounts keep their place.
-class AmountTable extends StatelessWidget {
-  const AmountTable({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) =>
-      MediaQuery.withClampedTextScaling(maxScaleFactor: 1.4, child: child);
 }
 
 /// A block of a page that opens when there is something to show and closes when there is

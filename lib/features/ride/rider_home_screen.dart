@@ -7,7 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/store.dart';
-import '../account/widgets/living_list.dart';
+import '../common/living_list.dart';
 import 'ride_tracker.dart';
 import 'rides.dart';
 import 'widgets/figure_row.dart';

@@ -202,12 +202,14 @@ class _SwipeToConfirmState extends State<SwipeToConfirm> with TickerProviderStat
           child: Opacity(
             opacity: (1 - at * 1.9).clamp(0, 1),
             child: Center(
-              child: Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
-                style: context.text.labelLarge!.copyWith(color: on ? pal.onSoft : pal.muted),
+              // A long label gets smaller instead of losing its end.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  widget.label,
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
+                  style: context.text.labelLarge!.copyWith(color: on ? pal.onSoft : pal.muted),
+                ),
               ),
             ),
           ),

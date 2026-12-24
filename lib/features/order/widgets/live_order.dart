@@ -98,7 +98,7 @@ class _LiveOrderState extends ConsumerState<LiveOrder> with SingleTickerProvider
     if (status == OrderStatus.arrived || status == OrderStatus.delivered) {
       return top * 0.5 + math.min(math.min(size.width * 0.67, 320), size.height * 0.5) + 8;
     }
-    return math.max(size.height * (isRoomy(context) ? 0.46 : 0.36), 220);
+    return math.max(size.height * (context.roomy ? 0.46 : 0.36), 220);
   }
 
   void _back() =>
@@ -259,7 +259,7 @@ class _Sheet extends ConsumerWidget {
                     ? null
                     : CodeBlister(
                         code: code,
-                        caption: isRoomy(context) ? 'Give this code to the rider' : 'For the rider',
+                        caption: context.roomy ? 'Give this code to the rider' : 'For the rider',
                         startOpen: status == OrderStatus.arrived,
                       ),
               ),

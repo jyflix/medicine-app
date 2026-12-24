@@ -8,8 +8,8 @@ import '../../app/backends.dart';
 import '../../app/reveal.dart';
 import '../../core/kit.dart';
 import '../../core/state/settings.dart';
+import '../common/sign_out.dart';
 import 'widgets/opening_shop.dart';
-import 'widgets/sign_out.dart';
 
 /// Where to go: a pharmacy that answered, or null for the demo.
 typedef _Move = ({Pharmacy? to});

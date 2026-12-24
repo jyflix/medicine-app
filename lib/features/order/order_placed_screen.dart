@@ -9,7 +9,6 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'widgets/layout.dart';
 import 'widgets/placing.dart';
 
 /// The moment after the swipe: it worked, this is when it comes, and this is what happens
@@ -166,7 +165,7 @@ class _RideState extends State<_Ride> {
   Widget build(BuildContext context) => RideScene(
     // On a small screen and with very large words those need the room more.
     height:
-        math.min(250, MediaQuery.sizeOf(context).height * (isRoomy(context) ? 0.3 : 0.2)) +
+        math.min(250, MediaQuery.sizeOf(context).height * (context.roomy ? 0.3 : 0.2)) +
         MediaQuery.paddingOf(context).top,
     speed: _off ? 1 : 0,
     rider: widget.moving,

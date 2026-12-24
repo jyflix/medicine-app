@@ -7,7 +7,6 @@ import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import 'basket_facts.dart';
 import 'coupon_sheet.dart';
-import 'layout.dart';
 
 /// Ways to pay less: a coupon and points.
 class SavingsBlock extends ConsumerWidget {
@@ -77,7 +76,7 @@ class _CouponRow extends ConsumerWidget {
         subtitle: 'With ${best.coupon.code}',
         onTap: open,
         // Beside very large words there is no room for it. Then the sheet has it.
-        trailing: isRoomy(context)
+        trailing: context.roomy
             ? CapsuleButton(
                 label: 'Apply',
                 tone: ButtonTone.soft,

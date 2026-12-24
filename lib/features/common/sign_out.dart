@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../../core/kit.dart';
-import '../../../core/state/reads.dart';
-import '../../common/role_switch.dart';
+import '../../core/kit.dart';
+import '../../core/state/reads.dart';
+import 'role_switch.dart';
 
 /// What signing out means for somebody who relies on this phone to ring for their medicines,
 /// or null when nobody does. In the demo nobody does.

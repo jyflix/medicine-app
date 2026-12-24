@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -31,7 +33,7 @@ class AppPage extends StatelessWidget {
 
   final String title;
 
-  /// One quiet line under the title. Fades away on scroll.
+  /// One quiet line under the title, or two if it has to be. Fades away on scroll.
   final String? subtitle;
 
   /// Up to two [RoundButton]s on the right.
@@ -63,43 +65,71 @@ class AppPage extends StatelessWidget {
       backgroundColor: pal.bg,
       extendBody: true,
       bottomNavigationBar: bottom == null ? null : PinnedBar(child: bottom!),
-      body: Builder(
-        builder: (context) => CustomScrollView(
-          controller: controller,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: _TitleBar(
-                title: title,
-                subtitle: subtitle,
-                actions: actions,
-                back: canPop ? onBack ?? () => Navigator.maybePop(context) : null,
-                top: MediaQuery.paddingOf(context).top,
-                scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
-                pal: pal,
-                style: context.text.headlineLarge!,
-                small: context.text.bodyMedium!,
-              ),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final bar = _TitleBar(
+            title: title,
+            subtitle: subtitle,
+            actions: actions,
+            back: canPop ? onBack ?? () => Navigator.maybePop(context) : null,
+            top: MediaQuery.paddingOf(context).top,
+            width: box.maxWidth,
+            scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+            pal: pal,
+            style: context.text.headlineLarge!,
+            small: context.text.bodyMedium!,
+          );
+          final below = MediaQuery.paddingOf(context).bottom + Gap.xl;
+          return NotificationListener<UserScrollNotification>(
+            onNotification: (note) => _settle(note, bar.fold),
+            child: CustomScrollView(
+              controller: controller,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverPersistentHeader(pinned: true, delegate: bar),
+                if (hero != null) SliverToBoxAdapter(child: hero),
+                ...slivers ??
+                    [
+                      PageSliver(
+                        child: SliverList.separated(
+                          itemCount: children.length,
+                          separatorBuilder: (_, _) => SizedBox(height: gap),
+                          itemBuilder: (_, i) => children[i],
+                        ),
+                      ),
+                    ],
+                SliverLayoutBuilder(
+                  builder: (context, box) {
+                    final over = box.precedingScrollExtent + below - box.viewportMainAxisExtent;
+                    // A page that is only just too long gets room to tuck its title away.
+                    final more = over > 0 ? math.max(0.0, bar.fold - over) : 0.0;
+                    return SliverToBoxAdapter(child: SizedBox(height: below + more));
+                  },
+                ),
+              ],
             ),
-            if (hero != null) SliverToBoxAdapter(child: hero),
-            ...slivers ??
-                [
-                  PageSliver(
-                    child: SliverList.separated(
-                      itemCount: children.length,
-                      separatorBuilder: (_, _) => SizedBox(height: gap),
-                      itemBuilder: (_, i) => children[i],
-                    ),
-                  ),
-                ],
-            SliverToBoxAdapter(
-              child: SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.xl),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
+  }
+
+  /// A title that was let go halfway into the bar goes on to the nearer end by itself.
+  static bool _settle(UserScrollNotification note, double fold) {
+    final context = note.context;
+    final at = note.metrics.pixels;
+    if (note.depth > 0 || note.direction != ScrollDirection.idle || context == null) return false;
+    if (at <= 0 || at >= fold) return false;
+    final position = Scrollable.of(context).position;
+    final to = at < fold / 2 ? 0.0 : fold;
+    // Until this has been told to everybody, the page is still busy stopping.
+    scheduleMicrotask(() {
+      if (!context.mounted) return;
+      Motion.reduced(context)
+          ? position.jumpTo(to)
+          : position.animateTo(to, duration: Motion.quick, curve: Motion.out).ignore();
+    });
+    return false;
   }
 }
 
@@ -127,6 +157,7 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
     required this.actions,
     required this.back,
     required this.top,
+    required this.width,
     required this.scaler,
     required this.pal,
     required this.style,
@@ -138,6 +169,7 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
   final List<Widget> actions;
   final VoidCallback? back;
   final double top;
+  final double width;
   final TextScaler scaler;
   final Pal pal;
   final TextStyle style;
@@ -149,31 +181,47 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
 
   late final _titleStyle = style.copyWith(fontSize: scaler.scale(style.fontSize!));
 
-  /// How wide the title would like to be.
-  late final double _titleWidth = () {
-    final words = TextPainter(
-      text: TextSpan(text: title, style: _titleStyle),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-    final width = words.width;
-    words.dispose();
-    return width + 1;
-  }();
+  late final _subtitleStyle = small.copyWith(
+    color: pal.muted,
+    fontSize: scaler.scale(small.fontSize!),
+  );
 
-  /// Pages with a back button start their title on a second row.
-  double get _extra =>
+  /// How wide the title would like to be.
+  late final double _titleWidth = _measure(title, _titleStyle, 1, double.infinity).width + 1;
+
+  /// Room at the right of an open title, which stands beside the actions without a back button.
+  double get _openRight => pageInset(width) + (back == null ? actions.length * 52 : 0);
+
+  late final Size _subtitleSize = subtitle == null
+      ? Size.zero
+      : _measure(subtitle!, _subtitleStyle, 2, width - pageInset(width) - _openRight);
+
+  static Size _measure(String text, TextStyle style, int lines, double width) {
+    final words = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: lines,
+      ellipsis: '…',
+    )..layout(maxWidth: math.max(1, width));
+    final size = words.size;
+    words.dispose();
+    return size;
+  }
+
+  /// How far the page scrolls until the title is all in the bar. With a back button the open
+  /// title has a second row.
+  double get fold =>
       (back == null || title.isEmpty ? 6 : _titleHeight + 10) +
-      (subtitle == null ? 0 : scaler.scale(small.fontSize!) * 1.42 + 4);
+      (subtitle == null ? 0 : _subtitleSize.height + 4);
 
   @override
   double get minExtent => top + _bar;
   @override
-  double get maxExtent => minExtent + _extra;
+  double get maxExtent => minExtent + fold;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final t = (shrinkOffset / _extra).clamp(0.0, 1.0);
+    final t = (shrinkOffset / fold).clamp(0.0, 1.0);
     final secondRow = back != null;
     // The title shrinks by scaling, not by changing font size, so it moves smoothly.
     final shrink = lerpDouble(1, 0.7, t)!;
@@ -183,11 +231,7 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
       builder: (context, box) {
         final side = pageInset(box.maxWidth);
         final left = lerpDouble(side, secondRow ? math.max(side, 68) : side, t)!;
-        final right = lerpDouble(
-          secondRow ? side : side + actions.length * 52,
-          side + actions.length * 52,
-          t,
-        )!;
+        final right = lerpDouble(_openRight, side + actions.length * 52, t)!;
         final room = math.max(1.0, box.maxWidth - left - right);
         // A long title gets smaller before it loses letters, but never hard to read.
         final scale = math.min(shrink, math.max(room / _titleWidth, 18 / _titleStyle.fontSize!));
@@ -239,13 +283,19 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
                     if (subtitle != null)
                       Opacity(
                         opacity: (1 - t * 2.4).clamp(0, 1),
-                        child: Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: small.copyWith(
-                            color: pal.muted,
-                            fontSize: scaler.scale(small.fontSize!),
+                        // Keeps its lines while the title moves aside.
+                        child: SizedBox(
+                          height: _subtitleSize.height,
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            minWidth: 0,
+                            maxWidth: math.max(1, width - side - _openRight),
+                            child: Text(
+                              subtitle!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: _subtitleStyle,
+                            ),
                           ),
                         ),
                       ),
@@ -321,7 +371,11 @@ class RoundButton extends StatelessWidget {
                 ),
                 child: SizedBox.square(
                   dimension: 44,
-                  child: Icon(icon, size: 22, color: ink ?? pal.ink),
+                  child: Icon(
+                    icon,
+                    size: 22,
+                    color: onTap == null ? pal.muted.withValues(alpha: 0.5) : ink ?? pal.ink,
+                  ),
                 ),
               ),
               if (badge > 0)

@@ -41,62 +41,67 @@ class OrderTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
+    final roomy = context.roomy;
+    final name = !showCustomer
+        ? order.summary
+        : order.customer.name.isEmpty
+        ? 'Walk-in customer'
+        : order.customer.name;
     final what = '${count(order.units, 'item')}, ${order.number}';
+    final aloud = '$name, ${order.status.label}, $what, ${order.bill.total}';
+    final total = Text(
+      '${order.bill.total}',
+      style: numberStyle(16, weight: FontWeight.w700, color: context.pal.ink),
+    );
+    final facts = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (roomy) ...[_Contents(order.lines), const SizedBox(width: 14)],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.titleMedium,
+                    ),
+                  ),
+                  if (roomy) ...[const SizedBox(width: 10), total],
+                ],
+              ),
+              const SizedBox(height: 2),
+              if (!roomy) total,
+              Text(
+                '$what, ${midSentence(agoLabel(order.createdAt, now))}',
+                style: context.text.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              StatusTag(order.status),
+            ],
+          ),
+        ),
+      ],
+    );
     return Panel(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
-      label:
-          '${showCustomer ? order.customer.name : order.summary}, ${order.status.label}, '
-          '$what, ${order.bill.total}',
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Contents(order.lines),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            showCustomer && order.customer.name.isNotEmpty
-                                ? order.customer.name
-                                : showCustomer
-                                ? 'Walk-in customer'
-                                : order.summary,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.text.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          '${order.bill.total}',
-                          style: numberStyle(16, weight: FontWeight.w700, color: pal.ink),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$what, ${midSentence(agoLabel(order.createdAt, now))}',
-                      style: context.text.bodySmall,
-                    ),
-                    const SizedBox(height: 10),
-                    StatusTag(order.status),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (footer != null) ...[const SizedBox(height: 14), footer!],
-        ],
-      ),
+      label: aloud,
+      nested: footer != null,
+      child: footer == null
+          ? facts
+          : Column(
+              children: [
+                ExcludeSemantics(excluding: onTap != null, child: facts),
+                const SizedBox(height: 14),
+                footer!,
+              ],
+            ),
     );
   }
 }
@@ -146,7 +151,7 @@ class OrderLinesPanel extends StatelessWidget {
     children: [
       for (final line in lines)
         PanelRow(
-          leading: MedicineArt.line(line, size: 48),
+          leading: context.roomy ? MedicineArt.line(line, size: 48) : null,
           title: line.name,
           subtitle: '${line.qty} x ${line.pack}${line.needsRx ? '\nPrescription item' : ''}',
           value: trailing == null ? '${line.total}' : null,
@@ -201,21 +206,18 @@ class BillPanel extends StatelessWidget {
           if (refunded.isPositive) _row(context, 'Refunded', -refunded, ink: pal.good),
           if (method != null || bill.saved.isPositive) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                if (method != null && status != null)
-                  Tag(
-                    status == PayStatus.paid ? 'Paid by ${method!.phrase}' : _due(method!, status!),
-                    tone: status == PayStatus.due ? Tone.warn : Tone.good,
-                  ),
-                const Spacer(),
-                if (bill.saved.isPositive)
-                  Text(
-                    'Saved ${bill.saved}',
-                    style: context.text.labelMedium!.copyWith(color: pal.good),
-                  ),
-              ],
-            ),
+            _Ends([
+              if (method != null && status != null)
+                Tag(
+                  status == PayStatus.paid ? 'Paid by ${method!.phrase}' : _due(method!, status!),
+                  tone: status == PayStatus.due ? Tone.warn : Tone.good,
+                ),
+              if (bill.saved.isPositive)
+                Text(
+                  'Saved ${bill.saved}',
+                  style: context.text.labelMedium!.copyWith(color: pal.good),
+                ),
+            ]),
           ],
         ],
       ),
@@ -244,20 +246,37 @@ class BillPanel extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: words)),
-          const SizedBox(width: 12),
-          if (free && amount.isZero)
-            Text('Free', style: figures)
-          else if (live)
-            RollingMoney(value: amount, style: figures)
-          else
-            Text('$amount', style: figures),
-        ],
-      ),
+      child: _Ends([
+        Text(label, style: words),
+        if (free && amount.isZero)
+          Text('Free', style: figures)
+        else if (live)
+          RollingMoney(value: amount, style: figures)
+        else
+          Text('$amount', style: figures),
+      ]),
     );
   }
+}
+
+/// Two things at the two ends of a line. When they do not fit beside each other, the second
+/// goes below the first.
+class _Ends extends StatelessWidget {
+  const _Ends(this.children);
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 4,
+      children: children,
+    ),
+  );
 }
 
 extension PayMethodWords on PayMethod {
@@ -292,14 +311,11 @@ class ContactRow extends StatelessWidget {
   final int chatBadge;
 
   @override
-  Widget build(BuildContext context) => PanelRow(
-    leading: Avatar(name: contact.name, tint: tintOf(contact.id)),
-    title: contact.name,
-    subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
-    onTap: onTap,
-    trailing: Row(
+  Widget build(BuildContext context) {
+    final roomy = context.roomy;
+    final reach = Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: 4,
+      spacing: roomy ? 4 : 12,
       children: [
         if (onChat != null)
           RoundButton(
@@ -315,8 +331,23 @@ class ContactRow extends StatelessWidget {
             onTap: () => Launch.call(context, contact.phone),
           ),
       ],
-    ),
-  );
+    );
+    final person = PanelRow(
+      leading: roomy ? Avatar(name: contact.name, tint: tintOf(contact.id)) : null,
+      title: contact.name,
+      subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
+      onTap: onTap,
+      trailing: roomy ? reach : null,
+    );
+    if (roomy || reach.children.isEmpty) return person;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        person,
+        Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 12), child: reach),
+      ],
+    );
+  }
 }
 
 /// An address with a way to get there.

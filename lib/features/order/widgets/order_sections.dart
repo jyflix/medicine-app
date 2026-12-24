@@ -7,7 +7,6 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import 'help_sheet.dart';
-import 'layout.dart';
 import 'order_words.dart';
 import 'rate_sheet.dart';
 import 'review_sheet.dart';
@@ -105,7 +104,7 @@ class AtTheDoor extends ConsumerWidget {
         // The plate is what to look for at the door, so it gets a line to itself.
         : rider.detail.replaceAll(' · ', '\n');
     final (icon, title, subtitle) = _pay;
-    final roomy = isRoomy(context);
+    final roomy = context.roomy;
     void chat() => openOrderChat(context, ref, order.id).ignore();
     return PanelGroup(
       children: [
@@ -149,30 +148,17 @@ class InTheBag extends StatelessWidget {
   final Order order;
 
   @override
-  Widget build(BuildContext context) {
-    void open(OrderLine line) => context.push<void>(Paths.product(line.productId)).ignore();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionTitle(order.status.isFailed ? 'What you ordered' : 'In the bag'),
-        const SizedBox(height: Gap.m),
-        if (isRoomy(context))
-          OrderLinesPanel(lines: order.lines, onTap: open)
-        else
-          // Between a picture and a price there is no room for very large names.
-          PanelGroup(
-            children: [
-              for (final line in order.lines)
-                PanelRow(
-                  title: line.name,
-                  subtitle: '${line.qty} x ${line.pack}\n${line.total}',
-                  onTap: () => open(line),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionTitle(order.status.isFailed ? 'What you ordered' : 'In the bag'),
+      const SizedBox(height: Gap.m),
+      OrderLinesPanel(
+        lines: order.lines,
+        onTap: (line) => context.push<void>(Paths.product(line.productId)).ignore(),
+      ),
+    ],
+  );
 }
 
 /// Where it goes, what was said about it, and the prescription behind it. Null when there is
@@ -210,26 +196,13 @@ class OrderBill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Order(:bill, :payMethod, :payStatus, :refunded, :status) = order;
-    // While it is on its way the row beside the rider says how it is paid, and very large
-    // words need a row of their own for it.
-    final onBill = !status.isOpen && isRoomy(context);
-    final paid = payStatus == PayStatus.paid && !status.isOpen;
-    return Column(
-      children: [
-        AmountTable(
-          child: BillPanel(
-            bill: bill,
-            method: onBill ? payMethod : null,
-            status: onBill ? payStatus : null,
-            refunded: refunded,
-          ),
-        ),
-        if (paid && !onBill) ...[
-          const SizedBox(height: Gap.l),
-          PanelGroup(children: [PanelRow(title: 'Paid by ${payMethod.phrase}')]),
-        ],
-      ],
+    // While it is on its way the row beside the rider says how it is paid.
+    final over = !order.status.isOpen;
+    return BillPanel(
+      bill: order.bill,
+      method: over ? order.payMethod : null,
+      status: over ? order.payStatus : null,
+      refunded: order.refunded,
     );
   }
 }

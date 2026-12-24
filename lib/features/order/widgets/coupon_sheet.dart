@@ -6,7 +6,6 @@ import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import 'basket_facts.dart';
-import 'layout.dart';
 
 /// Shows every coupon with what it would do for this basket, and takes a typed code.
 Future<void> showCoupons(BuildContext context) =>
@@ -59,7 +58,7 @@ class _CouponsState extends ConsumerState<_Coupons> {
       children: [
         AppField(
           controller: _code,
-          hint: isRoomy(context) ? 'Type a code' : 'Code',
+          hint: context.roomy ? 'Type a code' : 'Code',
           icon: Icons.local_offer_outlined,
           capitalization: TextCapitalization.characters,
           textInputAction: TextInputAction.done,

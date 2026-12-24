@@ -9,9 +9,9 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/account/widgets/balance_capsule.dart';
-import 'package:pillion/features/account/widgets/living_list.dart';
 import 'package:pillion/features/account/widgets/order_sheet.dart';
 import 'package:pillion/features/account/widgets/purse.dart';
+import 'package:pillion/features/common/living_list.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 

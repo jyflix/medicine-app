@@ -8,10 +8,11 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import '../common/role_switch.dart';
+import '../common/sign_out.dart';
+import '../common/tickets.dart';
 import 'wallet_screen.dart';
 import 'widgets/balance_capsule.dart';
 import 'widgets/order_sheet.dart';
-import 'widgets/tickets.dart';
 
 /// Everything about the customer that is not an order or a medicine.
 class AccountScreen extends ConsumerWidget {
@@ -213,25 +214,8 @@ class _SignOut extends ConsumerWidget {
         icon: Icons.logout_rounded,
         title: 'Sign out',
         tone: Tone.bad,
-        onTap: () => _leave(context, ref).ignore(),
+        onTap: () => signOut(context, ref).ignore(),
       ),
     ],
   );
-
-  /// Only worth a question when somebody relies on this phone to ring.
-  Future<void> _leave(BuildContext context, WidgetRef ref) async {
-    final backend = ref.read(backendProvider);
-    final rings = !backend.isDemo && backend.db.all(Col.reminders).any((r) => r.active);
-    if (rings) {
-      final sure = await askFirst(
-        context,
-        title: 'Sign out?',
-        body: 'Your medicine reminders will not ring on this phone until you sign in again.',
-        confirm: 'Sign out',
-        cancel: 'Stay',
-      );
-      if (!sure || !context.mounted) return;
-    }
-    await leaveRole(context, ref);
-  }
 }

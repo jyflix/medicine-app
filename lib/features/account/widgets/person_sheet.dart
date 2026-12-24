@@ -8,8 +8,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/leave_guard.dart';
 import 'label_picker.dart';
-import 'leave_guard.dart';
 import 'person_words.dart';
 
 /// Adds someone the customer looks after, or changes what is written down about them.

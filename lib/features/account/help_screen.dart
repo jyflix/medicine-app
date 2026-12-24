@@ -6,10 +6,10 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/tickets.dart';
 import 'widgets/button_row.dart';
 import 'widgets/new_ticket.dart';
 import 'widgets/questions.dart';
-import 'widgets/tickets.dart';
 
 /// Ways to reach the pharmacy, what has been asked before, and answers to common questions.
 class HelpScreen extends ConsumerWidget {

@@ -10,6 +10,7 @@ import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/theme/app_theme.dart';
+import '../features/ride/ride_tracker.dart';
 import 'link_strip.dart';
 import 'live_notices.dart';
 import 'reveal.dart';
@@ -55,6 +56,8 @@ class _PillionAppState extends ConsumerState<PillionApp> {
       ..listen(settingsProvider.select((s) => s.lively), (_, lively) {
         if (ref.read(backendProvider) case final LocalBackend b) b.lively = lively;
       });
+    // Customers follow the rider whatever page the rider is looking at.
+    if (role == Role.rider) ref.listen(rideTrackerProvider, (_, _) {});
     // Prices everywhere follow the shop's currency.
     Money.symbol = ref.watch(currencyProvider);
     return MaterialApp.router(

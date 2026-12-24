@@ -10,7 +10,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/role_switch.dart';
-import 'widgets/sign_out.dart';
+import '../common/sign_out.dart';
 
 /// For people who have an account but may not use the pharmacy: an admin still has to approve
 /// them, or has blocked them. The router moves them on the moment that changes.
