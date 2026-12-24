@@ -496,7 +496,8 @@ final class Crowd {
 
   Future<void> _talk() async {
     if (chance(30)) {
-      final o = _someOrder();
+      // Mostly while it matters: a chat has to follow the rider when the job changes hands.
+      final o = _someOrder(chance(75) ? (o) => o.status.isOpen : null);
       if (o == null) return;
       final who = pick([o.customer.id, o.rider?.id ?? '', pick(_db.all(Col.users)).id]);
       await _as(who).orderChat(o.id);
@@ -545,7 +546,14 @@ final class Crowd {
       () => me().addTestMoney(Money.of(1 + random.nextInt(900))),
       () => me().addPrescription(patientName: 'Asha', photos: ['photo-1']),
       () async {
-        final rx = pickOrNull(_db.all(Col.prescriptions));
+        // Mostly one that no order was dispensed on, because only those can go.
+        final kept = {
+          for (final o in _db.all(Col.orders))
+            if (!o.status.isFailed) o.prescriptionId,
+        };
+        final rx = pickOrNull(
+          _db.all(Col.prescriptions).where((r) => chance(10) || !kept.contains(r.id)),
+        );
         if (chance(30)) await owner(rx?.userId).deletePrescription(rx?.id ?? '');
       },
       _moveIn,
@@ -621,6 +629,7 @@ final class Crowd {
       rxChecked: chance(60),
     ),
     () async => _counter.cancelOrder(_someOrder((o) => o.status.isOpen)?.id ?? '', 'We ran out'),
+    () async => _counter.cancelOrder(_someOrder((o) => o.isCounter)?.id ?? '', 'Rung up wrongly'),
     () async => _counter.markPaid(
       _someOrder((o) => o.status.isOpen)?.id ?? '',
       pick([PayMethod.cash, PayMethod.upi]),
@@ -723,6 +732,15 @@ final class Crowd {
         if (chance(40)) await boss().deleteCoupon(c?.id ?? '');
       },
       () => boss().savePromo(Promo(id: '', title: 'Sale', body: 'This week', active: chance(70))),
+      // Switching something off has to take it off every phone.
+      () async {
+        final c = pickOrNull(_db.all(Col.coupons).where((c) => c.code.startsWith('TMP')));
+        if (c != null) await boss().saveCoupon(c.copyWith(active: !c.active));
+      },
+      () async {
+        final p = pickOrNull(_db.all(Col.promos));
+        if (p != null) await boss().savePromo(p.copyWith(active: !p.active));
+      },
       () async => boss().deletePromo(pickOrNull(_db.all(Col.promos))?.id ?? ''),
       () async => boss().setReviewHidden(pickOrNull(_db.all(Col.reviews))?.id ?? '', chance(50)),
       () => boss().broadcast(title: 'Hello', body: 'News', roles: {pick(Role.values)}),

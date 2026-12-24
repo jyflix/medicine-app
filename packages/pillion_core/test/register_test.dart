@@ -1,0 +1,92 @@
+import 'package:pillion_core/pillion_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+/// The prescription register that a pharmacy has to keep.
+void main() {
+  late World w;
+  setUp(() => w = World());
+
+  List<RxSale> register([DateTime? from, DateTime? to]) =>
+      rxRegister(w.db, from: from ?? w.time, to: to ?? w.time);
+
+  test('lists prescription medicines that left the shop, and nothing else', () async {
+    final rx = await w
+        .as('cust')
+        .addPrescription(patientName: 'Asha', doctorName: 'Dr. Rao', photos: ['photo-1']);
+    await w.as('shop1').reviewPrescription(rx.id, approve: true, doctorName: 'Dr. S. Rao');
+    final o = await w.orderAt(OrderStatus.accepted, of: w.draft({'amox': 2, 'para': 1}, rx: rx.id));
+    expect(register(), isEmpty, reason: 'It is still in the shop');
+    await w.advance(o.id, OrderStatus.delivered);
+
+    final sale = register().single;
+    expect((sale.order.id, sale.line.productId, sale.line.qty), (o.id, 'amox', 2));
+    expect((sale.patient, sale.doctor, sale.checkedBy), ('Asha', 'Dr. S. Rao', 'Person shop1'));
+  });
+
+  test('has sales over the counter with the doctor who was written down', () async {
+    final sale = await w
+        .as('shop1')
+        .counterSale(
+          items: const [
+            CartItem(productId: 'amox', qty: 1),
+            CartItem(productId: 'para', qty: 1),
+          ],
+          method: PayMethod.cash,
+          customerName: 'Ravi',
+          rxChecked: true,
+          doctorName: ' Dr. Mehta ',
+        );
+    expect(w.order(sale.id).doctorName, 'Dr. Mehta');
+    expect(Order.fromJson(sale.toJson()).doctorName, 'Dr. Mehta');
+    final row = register().single;
+    expect((row.patient, row.doctor, row.checkedBy), ('Ravi', 'Dr. Mehta', 'Person shop1'));
+
+    await w.as('shop1').cancelOrder(sale.id, 'Rung up wrongly');
+    expect(register(), isEmpty, reason: 'It went back on the shelf');
+  });
+
+  test('covers whole days, newest first', () async {
+    Future<void> sell() => w
+        .as('shop1')
+        .counterSale(
+          items: const [CartItem(productId: 'amox', qty: 1)],
+          method: PayMethod.cash,
+          rxChecked: true,
+        );
+    for (final at in [
+      DateTime(2026, 6, 14, 23, 59),
+      DateTime(2026, 6, 15),
+      DateTime(2026, 6, 16, 23, 59),
+      DateTime(2026, 6, 17),
+    ]) {
+      w.time = at;
+      await sell();
+    }
+    final days = register(DateTime(2026, 6, 15, 18), DateTime(2026, 6, 16, 9));
+    expect(days.map((s) => s.at), [DateTime(2026, 6, 16, 23, 59), DateTime(2026, 6, 15)]);
+  });
+
+  test('becomes a table an inspector can read', () async {
+    final rx = await w.prescription();
+    await w.orderAt(OrderStatus.delivered, of: w.draft({'amox': 2}, rx: rx));
+    final [headings, row] = rxRegisterTable(register());
+    expect(row, hasLength(headings.length));
+    final cells = {for (final (i, name) in headings.indexed) '$name': row[i]};
+    expect(cells, {
+      'Date': '2026-06-15 11:00',
+      'Bill': 'P-1001',
+      'Patient': 'Asha',
+      'Phone': '9000000001',
+      'Address': '12 Lake View, Indiranagar, Bengaluru, 560038',
+      'Doctor': '',
+      'Medicine': 'amox',
+      'Pack': 'Strip of 10 tablets',
+      'Quantity': 2,
+      'Batch': 'B1',
+      'Expiry': '2027-06-30',
+      'Checked by': 'Person shop1',
+    });
+  });
+}

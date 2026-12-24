@@ -169,33 +169,43 @@ extension PillionApi on Rpc {
       call('assignRider', {'id': orderId, 'riderId': riderId});
   Future<void> markPaid(String orderId, PayMethod method) =>
       call('markPaid', {'id': orderId, 'method': method.name});
+
+  /// Writes to the customer on the order itself, and tells them.
   Future<void> setShopNote(String orderId, String note) =>
       call('setShopNote', {'id': orderId, 'note': note});
 
-  /// Bills a walk-in customer. [rxChecked] confirms the paper prescription was seen.
+  /// Bills a walk-in customer. [rxChecked] confirms the paper prescription was seen, and
+  /// [doctorName] is who wrote it, for the prescription register. [cancelOrder] takes a
+  /// sale back for a day.
   Future<Order> counterSale({
     required List<CartItem> items,
     required PayMethod method,
     String customerName = '',
     String customerPhone = '',
     bool rxChecked = false,
+    String doctorName = '',
   }) => _one('counterSale', {
     'items': [for (final i in items) i.toJson()],
     'method': method.name,
     'customerName': customerName,
     'customerPhone': customerPhone,
     'rxChecked': rxChecked,
+    'doctorName': doctorName,
   }, Order.fromJson);
+
+  /// Leave [doctorName] out when it is already right.
   Future<void> reviewPrescription(
     String id, {
     required bool approve,
     String note = '',
+    String? doctorName,
     List<CartItem> suggested = const [],
     int validDays = 90,
   }) => call('reviewPrescription', {
     'id': id,
     'approve': approve,
     'note': note,
+    'doctorName': ?doctorName,
     'suggested': [for (final i in suggested) i.toJson()],
     'validDays': validDays,
   });
@@ -236,6 +246,8 @@ extension PillionApi on Rpc {
   /// [code] is on the customer's screen. [paidBy] is how they paid at the door, if anything was due.
   Future<void> deliver(String orderId, String code, {PayMethod? paidBy}) =>
       call('deliver', {'id': orderId, 'code': code, 'paidBy': ?paidBy?.name});
+
+  /// Brings an order back to the shop. The shop can do this too, when a rider is out of reach.
   Future<void> failDelivery(String orderId, String reason) =>
       call('failDelivery', {'id': orderId, 'reason': reason});
   Future<void> updateVehicle(VehicleType vehicle, {String plate = '', String licenceNo = ''}) =>

@@ -98,30 +98,26 @@ void main() {
       final day = DateTime(2026, 6, 15);
       for (final bad in [
         reminder(medicine: ' '),
-        reminder(medicine: 'x' * 81),
-        reminder(dose: 'x' * 41),
-        reminder().copyWith(note: 'x' * 301),
         reminder(times: []),
         reminder(times: [-1]),
         reminder(times: [1440]),
         reminder(times: [for (var i = 0; i < 9; i++) i * 60]),
-        reminder(weekdays: [0]),
-        reminder(weekdays: [8]),
+        reminder(weekdays: [0, 1]),
+        reminder(weekdays: [1, 8]),
         reminder(to: day.subtract(const Duration(days: 1))),
         reminder(from: DateTime(2027, 6, 17)),
         // Monday to Wednesday, but only on Sundays.
         reminder(to: DateTime(2026, 6, 17), weekdays: [7]),
-        reminder(left: -1),
-        reminder(left: 10001),
-        reminder(refillAt: -1),
-        reminder(refillAt: 1001),
         reminder(patientId: 'made-up'),
       ]) {
         await w.refuses('bad-input', () => me.saveReminder(bad));
       }
       await me.saveReminder(reminder(to: day));
       await me.saveReminder(reminder(to: DateTime(2026, 6, 17), weekdays: [3]));
-      await me.saveReminder(reminder(from: DateTime(2027, 6, 15)));
+      await me.saveReminder(reminder(from: DateTime(2027, 6, 16)));
+      await me.saveReminder(
+        reminder(times: [for (var i = 0; i < 8; i++) i * 60], weekdays: [1, 7]),
+      );
     });
 
     test('can be paused and is kept to fifty', () async {
@@ -220,6 +216,13 @@ void main() {
         (DosageForm.tablet, '10 mg', 1),
         (DosageForm.tablet, 'Half a tablet', 1),
         (DosageForm.tablet, '1/2 tablet', 1),
+        (DosageForm.tablet, '½ tablet', 1),
+        (DosageForm.tablet, '0.5 tablet', 1),
+        // Better to refill a little early than to run out without a warning.
+        (DosageForm.tablet, '1½ tablets', 2),
+        (DosageForm.tablet, '1 1/2 tablets', 2),
+        (DosageForm.tablet, '2.5 tablets', 3),
+        (DosageForm.tablet, '0 tablets', 1),
         (DosageForm.tablet, '', 1),
         (DosageForm.capsule, '2 Capsules', 2),
         (DosageForm.sachet, '2 sachets', 2),
@@ -374,8 +377,16 @@ void main() {
       final r = await me.saveReminder(reminder(left: 6));
       await take(r, 15);
       await me.saveReminder(saved(r.id).copyWith(stockLeft: () => 6));
-      await take(r, 17);
+      await take(r, 16);
       expect(notices(), hasLength(2));
+    });
+
+    test('is said to everyone who takes the same medicine', () async {
+      final r = await me.saveReminder(reminder(left: 6));
+      await take(r, 15);
+      final theirs = await w.as('other').saveReminder(reminder(left: 6));
+      await w.as('other').logDose(theirs.id, DateTime(2026, 6, 15, 8), DoseState.taken);
+      expect([for (final n in notices()) n.userId], ['cust', 'other']);
     });
 
     test('says so when the last ones are gone', () async {
@@ -421,15 +432,12 @@ void main() {
       await w.refuses('bad-input', () => save(plan(items: {})));
       await w.refuses('bad-input', () => save(plan(items: {'para': 0})));
       await w.refuses('bad-input', () => save(plan(items: {'para': -2})));
-      await w.refuses('bad-input', () => save(plan(every: 6)));
-      await w.refuses('bad-input', () => save(plan(every: 181)));
-      await w.refuses('bad-input', () => save(plan(title: 'x' * 61)));
-      await w.refuses('bad-input', () => save(plan(next: DateTime(2027, 7))));
-      await w.refuses('bad-input', () => save(plan(next: DateTime(2020))));
+      await w.refuses('bad-input', () => save(plan(next: DateTime(2027, 6, 17))));
+      await w.refuses('bad-input', () => save(plan(next: DateTime(2025, 6, 13))));
       await w.refuses('not-found', () => save(plan(items: {'made-up': 1})));
       await w.refuses('too-many', () => save(plan(items: {'para': 11})));
-      await save(plan(every: 7));
-      await save(plan(every: 180));
+      await save(plan(next: DateTime(2027, 6, 16), items: {'para': 10}));
+      await save(plan(next: DateTime(2025, 6, 14)));
     });
 
     test('can still be paused after one of its products is gone', () async {

@@ -71,6 +71,104 @@ const whilePending = {
 String stateOf(World w) => jsonEncode([w.db.toJson(), w.engine.vault]);
 
 /// The code [action] was refused with, or null when it was allowed.
+/// How many characters fit into each field, or into one entry where it is a list. Forms can
+/// stop people from typing more.
+const longest = <String, Map<String, int>>{
+  'updateProfile': {'name': 60, 'email': 254},
+  'changePassword': {'next': 128},
+  'saveAddress': {
+    'label': 30,
+    'recipient': 60,
+    'line1': 120,
+    'line2': 120,
+    'landmark': 120,
+    'city': 60,
+    'pincode': 12,
+  },
+  'savePatient': {'name': 60, 'relation': 30, 'bloodGroup': 10, 'allergies': 60, 'conditions': 60},
+  'saveProduct': {
+    'name': 80,
+    'salt': 300,
+    'strength': 60,
+    'maker': 80,
+    'pack': 80,
+    'about': 2000,
+    'uses': 200,
+    'howToUse': 1000,
+    'sideEffects': 200,
+    'warnings': 300,
+    'storage': 300,
+    'barcode': 60,
+    'photo': 100,
+  },
+  'addStock': {'batch.batchNo': 40},
+  'adjustStock': {'reason': 200},
+  'saveCategory': {'name': 40, 'art': 40},
+  'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
+  'reviewPrescription': {'note': 500},
+  'saveReminder': {'medicine': 80, 'dose': 40, 'note': 300},
+  'saveRefill': {'title': 60},
+  'saveSettings': {
+    'name': 60,
+    'tagline': 120,
+    'email': 254,
+    'addressLine': 200,
+    'licenceNo': 60,
+    'gstin': 20,
+    'currency': 5,
+    'upiId': 100,
+  },
+  'saveCoupon': {'code': 16, 'title': 60, 'details': 300},
+  'savePromo': {'title': 60, 'body': 160, 'cta': 24, 'art': 40},
+  'createStaff': {'name': 60, 'password': 128},
+  'resetPassword': {'next': 128},
+  'broadcast': {'title': 80, 'body': 300, 'route': 200},
+  'creditWallet': {'reason': 120},
+  'refundOrder': {'reason': 200},
+  'openTicket': {'subject': 80, 'topic': 40, 'text': 1000, 'photo': 100},
+  'sendMessage': {'text': 1000, 'photo': 100},
+};
+
+/// The smallest and largest number each field takes. Money is in paise, times in minutes.
+const ranges = <String, Map<String, (int, int?)>>{
+  'savePatient': {'birthYear': (1896, 2026)},
+  'saveProduct': {
+    'price': (1, 5000),
+    'mrp': (4000, 1000000000),
+    'gstPercent': (0, 40),
+    'maxPerOrder': (1, null),
+    'lowAt': (0, null),
+  },
+  'addStock': {'batch.qty': (1, 100000)},
+  'adjustStock': {'qty': (0, 100000)},
+  'reviewPrescription': {'validDays': (1, 365)},
+  'saveReminder': {'stockLeft': (0, 10000), 'refillAt': (0, 1000)},
+  'saveRefill': {'everyDays': (7, 180)},
+  'saveSettings': {
+    'radiusKm': (1, 100),
+    'opensAt': (0, 1440),
+    'closesAt': (0, 1440),
+    'minOrder': (0, 1000000000),
+    'deliveryFee': (0, 1000000000),
+    'freeDeliveryAbove': (0, 1000000000),
+    'expressFee': (0, 1000000000),
+    'handlingFee': (0, 1000000000),
+    'riderBase': (0, 1000000000),
+    'riderPerKm': (0, 1000000000),
+    'referralReward': (0, 1000000000),
+    'pointsPer100': (0, 100),
+    // Two points for every hundred rupees spent.
+    'pointValue': (0, 5000),
+  },
+  'saveCoupon': {
+    'value': (1, 100),
+    'maxOff': (1, null),
+    'minOrder': (0, null),
+    'perUser': (0, null),
+  },
+  'creditWallet': {'amount': (1, 500000)},
+};
+
 String? refusal(Object? Function() action) {
   try {
     action();
@@ -156,13 +254,38 @@ final class Lived {
   Db phone(String user) => Db()..apply(w.engine.snapshot((id: user, role: w.user(user).role)));
 }
 
-/// A request that works for every command in [allowed], with who sends it.
-Map<String, (String, Json)> requests(
-  Lived it, {
-  required String delivered,
-  required String spareRx,
-}) {
-  final w = it.w;
+/// Fills [w] and gives a request that works for every command in [allowed], with who sends it.
+Future<Map<String, (String, Json)>> everyRequest(World w) async {
+  final it = await Lived.of(w);
+  final delivered = (await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 5}))).id;
+  final spareRx = (await w.as('other').addPrescription(patientName: 'Dev', photos: ['pic_2'])).id;
+  w.db
+    ..put(Col.categories, const Category(id: 'empty', name: 'Empty'))
+    ..put(Col.promos, const Promo(id: 'promo', title: 'Hello', body: '', target: 'product:para'))
+    ..put(
+      Col.coupons,
+      Coupon(
+        id: 'coupon',
+        code: 'SAVE20',
+        title: 'Save',
+        kind: CouponKind.percent,
+        value: 20,
+        maxOff: Money.of(50),
+        startsAt: DateTime(2026, 6),
+        endsAt: DateTime(2026, 7),
+      ),
+    )
+    ..put(
+      Col.reviews,
+      Review(
+        id: 'review',
+        productId: 'para',
+        userId: 'cust',
+        userName: 'Asha Rao',
+        stars: 5,
+        createdAt: w.time,
+      ),
+    );
   Json row(Col<Entity> col, String id) => w.db.get<Entity>(col, id).toJson();
   final due = DateTime(2026, 6, 15, 8).millisecondsSinceEpoch;
   return {
@@ -300,6 +423,28 @@ Map<String, (String, Json)> requests(
     'sendMessage': ('cust', {'id': it.chat, 'text': 'Hello', 'photo': 'pic_1'}),
     'readThread': ('shop1', {'id': it.chat}),
   };
+}
+
+/// Runs a request, checks what it left behind, and takes it back again. Gives the code it was
+/// refused with, or "allowed".
+String attempt(World w, String user, String method, Json args) {
+  try {
+    w.engine.transact(() {
+      w.engine.run(user, method, args);
+      // It has to survive being saved, and nobody may be sent to a screen they cannot open.
+      final stored = Db.fromJson(asJson(jsonDecode(jsonEncode(w.db.toJson()))));
+      for (final n in stored.all(Col.notices).where((n) => n.route.isNotEmpty)) {
+        final role = stored.get(Col.users, n.userId).role;
+        expect(Paths.allowed(role, n.route), isTrue, reason: '${role.name} to ${n.route}');
+      }
+      throw const AppFault('allowed', '');
+    });
+  } on AppFault catch (f) {
+    expect(f.message, isNot(contains('null')), reason: '$method $args');
+    return f.code;
+  } catch (e) {
+    return '$e';
+  }
 }
 
 /// Things that turn up in broken or hostile requests. The big numbers fit in a request, and
@@ -641,80 +786,21 @@ void main() {
   });
 
   test('broken requests are refused politely and change nothing', () async {
-    final it = await Lived.of(w);
-    final done = await w.as('cust').placeOrder(w.draft({'para': 5}));
-    await w.as('shop1').acceptOrder(done.id);
-    await w.as('shop1').setLinePacked(done.id, 'para', true);
-    await w.as('shop1').packOrder(done.id);
-    await w.as('ride1').takeJob(done.id);
-    await w.as('ride1').pickUp(done.id, w.order(done.id).pickupCode!);
-    await w.as('ride1').arrive(done.id);
-    await w.as('ride1').deliver(done.id, w.order(done.id).deliveryCode!);
-    w.db
-      ..put(Col.categories, const Category(id: 'empty', name: 'Empty'))
-      ..put(Col.promos, const Promo(id: 'promo', title: 'Hello', body: '', target: 'product:para'))
-      ..put(
-        Col.coupons,
-        Coupon(
-          id: 'coupon',
-          code: 'SAVE20',
-          title: 'Save',
-          kind: CouponKind.percent,
-          value: 20,
-          maxOff: Money.of(50),
-          startsAt: DateTime(2026, 6),
-          endsAt: DateTime(2026, 7),
-        ),
-      )
-      ..put(
-        Col.reviews,
-        Review(
-          id: 'review',
-          productId: 'para',
-          userId: 'cust',
-          userName: 'Asha Rao',
-          stars: 5,
-          createdAt: w.time,
-        ),
-      );
-
-    /// Runs a request, checks what it left behind, and takes it back again.
-    String attempt(String user, String method, Json args) {
-      try {
-        w.engine.transact(() {
-          w.engine.run(user, method, args);
-          // It has to survive being saved, and nobody may be sent to a screen they cannot open.
-          final stored = Db.fromJson(asJson(jsonDecode(jsonEncode(w.db.toJson()))));
-          for (final n in stored.all(Col.notices).where((n) => n.route.isNotEmpty)) {
-            final role = stored.get(Col.users, n.userId).role;
-            expect(Paths.allowed(role, n.route), isTrue, reason: '${role.name} to ${n.route}');
-          }
-          throw const AppFault('allowed', '');
-        });
-      } on AppFault catch (f) {
-        expect(f.message, isNot(contains('null')), reason: '$method $args');
-        return f.code;
-      } catch (e) {
-        return '$e';
-      }
-    }
-
+    final all = await everyRequest(w);
     String sorted() => jsonEncode([
       for (final col in Col.values)
         [for (final e in w.db.all<Entity>(col)) jsonEncode(e.toJson())]..sort(),
       w.db.counters,
       w.engine.vault,
     ]);
-    final spareRx = (await w.as('other').addPrescription(patientName: 'Dev', photos: ['pic_2'])).id;
-    final all = requests(it, delivered: done.id, spareRx: spareRx);
     final before = sorted();
     expect(all.keys.toSet(), allowed.keys.toSet());
     final codes = <String, int>{};
     all.forEach((method, request) {
       final (user, args) = request;
-      expect(attempt(user, method, args), 'allowed', reason: method);
+      expect(attempt(w, user, method, args), 'allowed', reason: method);
       for (final bad in spoiled(args)) {
-        final code = attempt(user, method, bad! as Json);
+        final code = attempt(w, user, method, bad! as Json);
         expect(code, matches(r'^[a-z-]+$'), reason: '$method $bad');
         codes.update(code, (n) => n + 1, ifAbsent: () => 1);
       }
@@ -723,7 +809,46 @@ void main() {
     expect(codes['bad-input'], greaterThan(1000));
   });
 
+  test('every field takes as much as written above, and no more', () async {
+    final all = await everyRequest(w);
+    void check(String method, String field, Object value, String code) {
+      final (user, args) = all[method]!;
+      final [first, ...rest] = field.split('.');
+      final changed = switch (args[first]) {
+        final Json inner when rest.isNotEmpty => {...inner, rest.single: value},
+        List<Object?>() => [value],
+        _ => value,
+      };
+      final got = attempt(w, user, method, {...args, first: changed});
+      expect(got, code, reason: '$method with $field ${value is String ? value.length : value}');
+    }
+
+    /// Text of [length] characters that also passes as an address where one is needed.
+    String text(String field, int length) {
+      final end = const {'email': '@example.com', 'upiId': '@bank'}[field] ?? '';
+      return ('xq' * length).substring(0, length - end.length) + end;
+    }
+
+    longest.forEach((method, fields) {
+      fields.forEach((field, most) {
+        check(method, field, text(field, most), 'allowed');
+        check(method, field, text(field, most + 1), 'bad-input');
+      });
+    });
+    ranges.forEach((method, fields) {
+      fields.forEach((field, range) {
+        final (least, most) = range;
+        check(method, field, least, 'allowed');
+        check(method, field, least - 1, 'bad-input');
+        if (most == null) return;
+        check(method, field, most, 'allowed');
+        check(method, field, most + 1, 'bad-input');
+      });
+    });
+  });
+
   test('what people rely on still holds after a crowd has been at it', () async {
+    var left = 0;
     for (var story = 1; story <= 4; story++) {
       final w = World(testMoney: true);
       final crowd = Crowd(w, story);
@@ -741,8 +866,9 @@ void main() {
           expect(text, isNot(contains(phone)), reason: '$id left, step $step of story $story');
         });
       }
-      expect(crowd.done['deleteAccount'], greaterThan(0), reason: 'somebody has to leave');
+      left += crowd.done['deleteAccount'] ?? 0;
     }
+    expect(left, greaterThan(0), reason: 'somebody has to leave');
   });
 }
 

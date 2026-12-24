@@ -230,7 +230,7 @@ void main() {
     });
 
     test('refuses details nobody could use', () async {
-      for (final name in ['', ' ', 'A', '12345', '...', 'Asha 😀', 'Asha <3 ₹', 'x' * 61]) {
+      for (final name in ['', ' ', 'A', '12345', '...', 'Asha 😀', 'Asha <3 ₹']) {
         await w.refuses('bad-input', () async => join(w, name: name));
       }
       for (final phone in [
@@ -241,8 +241,12 @@ void main() {
         '98450 12345 or 98450 67890',
         '98450 12345 ext',
         '1234567890123456',
+        '9 8 4 5 0 - 1 2 3 4 5 - 67',
       ]) {
         await w.refuses('bad-input', () async => join(w, phone: phone));
+      }
+      for (final phone in ['2345 6789', '+123456789012345', '+1 (234) 567 - 890 - 1234']) {
+        expect(join(w, phone: phone).phone, phone);
       }
       for (final email in [
         'asha',
@@ -254,9 +258,16 @@ void main() {
       ]) {
         await w.refuses('bad-input', () async => join(w, email: email));
       }
-      await w.refuses('bad-input', () async => join(w, email: '${'a' * 250}@example.com'));
-      await w.refuses('bad-input', () async => join(w, role: Role.rider, plate: 'K' * 21));
-      await w.refuses('bad-input', () async => join(w, role: Role.rider, licence: 'L' * 31));
+      AppUser ride(int plate, int licence) => join(
+        w,
+        role: Role.rider,
+        phone: '98450 11111',
+        plate: 'K' * plate,
+        licence: 'L' * licence,
+      );
+      await w.refuses('bad-input', () async => ride(21, 30));
+      await w.refuses('bad-input', () async => ride(20, 31));
+      expect(ride(20, 30).rider!.plate, 'K' * 20);
     });
 
     test('refuses passwords that are short, endless or easy to guess', () async {
@@ -264,7 +275,7 @@ void main() {
         '',
         '12345',
         'mango',
-        'a' * 129,
+        'mango' * 26,
         '123456',
         '000000',
         'password',
@@ -274,7 +285,13 @@ void main() {
       ]) {
         await w.refuses('bad-input', () async => join(w, password: password));
       }
-      expect(join(w, password: 'a mango' * 18).name, 'Asha Rao');
+      // Six characters will do, and so will somebody else's number or one with a word to it.
+      final fine = ['mango1', 'a mango' * 18, '97531 86420', 'call 98450 12345'];
+      for (final (i, password) in fine.indexed) {
+        final phone = i == 3 ? '98450 12345' : '98450 1111$i';
+        final me = join(w, phone: phone, password: password);
+        expect(w.engine.signIn(phone, password).id, me.id);
+      }
     });
 
     test('welcomes names in every script', () {
@@ -499,9 +516,6 @@ void main() {
         place(phone: ''),
         place(phone: '12345'),
         place(phone: 'ask the guard'),
-        place(line1: 'x' * 121),
-        place(label: 'x' * 31),
-        place(recipient: 'x' * 61),
       ]) {
         await w.refuses('bad-input', () => w.as('cust').saveAddress(bad));
       }
@@ -578,21 +592,30 @@ void main() {
           );
       expect([for (final p in w.user('cust').patients) p.name], ['Baby', 'Grandma', 'Appa']);
       expect(w.user('cust').patients[1].allergies, ['Penicillin'], reason: 'no blanks or repeats');
+      await w.as('cust').savePatient(person(id: ids[0], name: 'Kavya'));
+      expect([for (final p in w.user('cust').patients) p.name], ['Kavya', 'Grandma', 'Appa']);
+      expect([for (final p in w.user('cust').patients) p.id], ids, reason: 'nobody was replaced');
       await w.as('cust').deletePatient(ids[0]);
       expect([for (final p in w.user('cust').patients) p.id], ids.skip(1));
     });
 
     test('are checked and limited to ten', () async {
       await w.refuses('bad-input', () => w.as('cust').savePatient(person(name: ' ')));
-      await w.refuses('bad-input', () => w.as('cust').savePatient(person(born: 2027)));
-      await w.refuses('bad-input', () => w.as('cust').savePatient(person(born: 1700)));
-      await w.refuses('bad-input', () => w.as('cust').savePatient(person(allergies: ['x' * 61])));
+      final long = [for (var i = 0; i < 21; i++) 'Pollen $i'];
+      await w.refuses('too-many', () => w.as('cust').savePatient(person(allergies: long)));
+      await w.as('cust').savePatient(person(allergies: long.sublist(1)));
+      await w.as('cust').deletePatient(w.user('cust').patients.single.id);
       for (var i = 0; i < 10; i++) {
         await w.as('cust').savePatient(person(name: 'Child $i', born: 2026));
       }
       await w.refuses('too-many', () => w.as('cust').savePatient(person()));
-      await w.as('cust').savePatient(person(id: w.user('cust').patients.last.id, name: 'Renamed'));
-      expect(w.user('cust').patients.last.name, 'Renamed');
+      for (final p in [w.user('cust').patients.first, w.user('cust').patients.last]) {
+        await w.as('cust').savePatient(person(id: p.id, name: 'Renamed'));
+      }
+      expect(
+        [for (final p in w.user('cust').patients) p.name],
+        ['Renamed', for (var i = 1; i < 9; i++) 'Child $i', 'Renamed'],
+      );
     });
 
     test('belong to one person', () async {
@@ -681,11 +704,8 @@ void main() {
       final o = await w.orderAt(OrderStatus.delivered);
       await w.refuses('busy', () => leave('ride1'));
       await w.as('shop1').settleCash('ride1', o.bill.total);
-      await expectLater(
-        leave('ride1'),
-        throwsA(isA<AppFault>().having((f) => f.message, 'message', contains('${o.riderPay}'))),
-        reason: 'they would never get their pay',
-      );
+      final fault = await w.refuses('busy', () => leave('ride1'));
+      expect(fault.message, contains('${o.riderPay}'), reason: 'they would never get their pay');
       await w.as('shop1').payRider('ride1', o.riderPay);
       await leave('ride1');
       expect(w.db.find(Col.users, 'ride1'), isNull);
@@ -765,6 +785,7 @@ void main() {
       final bill = w.order(order.id);
       await w.as(me).rateOrder(order.id, shopStars: 5, riderStars: 4, comment: 'Love, Asha Rao');
       await w.as(me).reviewProduct('para', stars: 5, text: 'Asha says it works. asha rao');
+      await w.as(me).reviewProduct('amox', stars: 4, text: 'Works');
       final failed = await w.as(me).placeOrder(w.draft({'para': 1}, address: home.id));
       await w.as('shop1').cancelOrder(failed.id, 'Asha Rao asked us to');
       final ticket = await w
@@ -873,8 +894,13 @@ void main() {
       );
       expect((kept.rating!.shopStars, kept.rating!.riderStars), (5, 4));
       expect(kept.rider!.id, 'ride1');
-      expect(w.db.all(Col.reviews).single.stars, 5);
-      expect(w.db.all(Col.reviews).single.userName, 'Former customer');
+      expect(
+        [for (final r in w.db.all(Col.reviews)) (r.userName, r.stars, r.text)],
+        [
+          ('Former customer', 5, 'Former customer says it works. Former customer'),
+          ('Former customer', 4, 'Works'),
+        ],
+      );
 
       // The books are closed and still show why.
       expect(w.wallet(me), Money.zero);
@@ -930,17 +956,22 @@ void main() {
       final ticket = await w
           .as('other')
           .openTicket(subject: 'The bill', text: 'Is the total right?');
-      await w.as('help').sendMessage(ticket.id, text: 'Call us on 90000 00000, the shop line');
+      await w.as('boss').saveSettings(w.db.shop.copyWith(email: 'care@example.com'));
+      await w
+          .as('help')
+          .sendMessage(ticket.id, text: 'Call 90000 00000 or write to care@example.com');
       await w.as('other').sendMessage(ticket.id, text: 'para, to be sure');
       final before = jsonEncode([
         for (final col in [Col.audit, Col.threads, Col.ledger, Col.notices])
           for (final e in w.db.all<Entity>(col)) e.toJson(),
       ]);
 
-      // Names that are also words, and the shop's own number.
+      // Names that are also words, and the owner, who signed up with the shop's own details.
       final names = ['para', 'the', 'to', 'is', 'Late order', 'Counted', 'Person other to'];
       for (final (i, name) in names.indexed) {
-        final me = join(w, name: 'Someone', phone: i == 0 ? '9000000000' : '98450000${10 + i}');
+        final me = i == 0
+            ? join(w, name: 'Someone', phone: '9000000000', email: 'care@example.com')
+            : join(w, name: 'Someone', phone: '98450000${10 + i}');
         await w.as(me.id).updateProfile(name: name);
         await leave(me.id, 'mango tree');
       }
@@ -951,6 +982,141 @@ void main() {
       ]);
       expect(after, before);
       expect(w.db.shop.phone, '9000000000');
+    });
+
+    test('hides whom their orders went to, on records about those orders only', () async {
+      // Typed in a hurry, as most people do.
+      final me = join(w, name: 'asha rao', phone: '09845012345').id;
+      await w.as(me).savePatient(const Patient(id: '', name: 'Meenakshi', relation: 'Mother'));
+      final work = await w
+          .as(me)
+          .saveAddress(place(label: 'Work', recipient: 'Kiran Das', phone: '98111 22333'));
+      final o = await w.as(me).placeOrder(w.draft({'para': 1}, address: work.id));
+      await w.advance(o.id, OrderStatus.delivered);
+      final about = await w
+          .as('ride1')
+          .openTicket(
+            orderId: o.id,
+            subject: 'Kiran was out',
+            text: 'Nobody answered on +91 98111 22333. Asha came down and paid for Meenakshi.',
+          );
+      final unrelated = await w
+          .as('ride2')
+          .openTicket(subject: 'My number', text: 'It is 98111 22333 now. Kiran Das set it up.');
+      await leave(me, 'mango tree');
+      final left = w.db.get(Col.threads, about.id);
+      expect(left.subject, 'Former customer was out');
+      expect(
+        left.last!.text,
+        'Nobody answered on Former customer. Former customer came down and paid for '
+        'Former customer.',
+      );
+      expect(found([...w.db.all(Col.notices)], ['Kiran', 'Asha']), isEmpty);
+      expect(
+        w.db.get(Col.threads, unrelated.id).last!.text,
+        'It is 98111 22333 now. Kiran Das set it up.',
+        reason: 'that number may be the one of somebody else with an account',
+      );
+    });
+
+    test('takes their number and email out of whatever others wrote', () async {
+      final me = join(w, email: 'asha@example.com').id;
+      final theirs = await w
+          .as('other')
+          .saveAddress(place(recipient: 'Other', phone: '9000000002', line1: '9 Hill Road'));
+      Future<Order> order() => w
+          .as('other')
+          .placeOrder(
+            OrderDraft(
+              items: const [CartItem(productId: 'para', qty: 1)],
+              addressId: theirs.id,
+              slot: w.express,
+              payMethod: PayMethod.cash,
+              note: 'Not in? Ring my neighbour: 0091 98450-12345',
+            ),
+          );
+      final done = await order();
+      await w.as('shop1').setShopNote(done.id, 'Or write to Asha@Example.com');
+      await w.advance(done.id, OrderStatus.delivered);
+      await w.as('other').rateOrder(done.id, shopStars: 5, riderStars: 5, comment: '9845012345');
+      await w.as('other').reviewProduct('para', stars: 5, text: 'Ask on (98450) 12345.');
+      await w.as('help').creditWallet('other', Money.of(5), '919845012345 asked for it');
+      await w.as('help').creditWallet('other', Money.of(5), 'Ref 1984501234599 is not a phone');
+      final onTheWay = await order();
+      await w.as('shop1').acceptOrder(onTheWay.id);
+      final still = w.order(onTheWay.id).toJson();
+
+      await leave(me, 'mango tree');
+      final kept = w.order(done.id);
+      expect(kept.customerNote, 'Not in? Ring my neighbour: Former customer');
+      expect(kept.shopNote, 'Or write to Former customer');
+      expect(kept.rating!.comment, 'Former customer');
+      expect(w.db.all(Col.reviews).single.text, 'Ask on Former customer.');
+      expect(w.db.all(Col.reviews).single.userName, 'Person other', reason: 'it is still theirs');
+      expect(
+        [for (final e in w.db.all(Col.ledger).where((e) => e.kind == LedgerKind.wallet)) e.title],
+        ['Former customer asked for it', 'Ref 1984501234599 is not a phone'],
+      );
+      expect(
+        w.order(onTheWay.id).toJson(),
+        still,
+        reason: 'the rider needs that number until the delivery is over',
+      );
+    });
+
+    test('leaves the orders of other people as they were', () async {
+      final me = join(w).id;
+      final counter = await w
+          .as('shop1')
+          .counterSale(
+            items: const [CartItem(productId: 'para', qty: 1)],
+            method: PayMethod.cash,
+            customerName: 'Asha',
+          );
+      // Her mother gives the same number for her own deliveries.
+      final home = await w.as('other').saveAddress(place(recipient: 'Lata Rao'));
+      final o = await w.as('other').placeOrder(w.draft({'para': 1}, address: home.id));
+      await w.advance(o.id, OrderStatus.delivered);
+      String kept() => jsonEncode([
+        w.order(counter.id),
+        w.order(o.id),
+        [
+          for (final a in w.db.all(Col.addresses))
+            if (a.userId == 'other') a,
+        ],
+      ]);
+      final before = kept();
+      final changes = <Touched>[];
+      w.engine.changes.listen(changes.add);
+      await leave(me, 'mango tree');
+      expect(kept(), before);
+      expect(changes.single.keys.toSet(), {Col.users, Col.audit}, reason: 'no news for others');
+    });
+
+    test('only touches the trail of their own bills', () async {
+      final me = join(w).id;
+      final home = await w.as(me).saveAddress(place());
+      final o = await w.as(me).placeOrder(w.draft({'para': 1}, address: home.id));
+      w.db.counters['order'] = 10009;
+      final longer = await w.as('cust').placeOrder(w.draft({'para': 1}));
+      expect(longer.number, startsWith(o.number), reason: 'P-1001 is not P-10010');
+      for (final (id, reason) in [(o.id, 'Asha agreed'), (longer.id, 'Asha Shah agreed')]) {
+        await w.advance(id, OrderStatus.delivered);
+        await w.as('help').refundOrder(id, Money.of(1), reason);
+      }
+      await w.as('help').refundOrder(longer.id, Money.of(1), 'Asha from the shop agreed');
+      await leave(me, 'mango tree');
+      expect(
+        [
+          for (final a in w.db.all(Col.audit))
+            if (a.action == 'Refunded an order') a.details,
+        ],
+        [
+          '₹1 on P-1001. Former customer agreed',
+          '₹1 on P-10010. Asha Shah agreed',
+          '₹1 on P-10010. Asha from the shop agreed',
+        ],
+      );
     });
 
     test('takes a rider out of what customers see', () async {

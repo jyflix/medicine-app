@@ -107,9 +107,40 @@ void main() {
       );
     });
 
-    test('cannot be delivered, cancelled or changed afterwards', () async {
-      final sale = await w.as('boss').counterSale(items: twoPara, method: PayMethod.cash);
+    test('can be undone for a day, when it was rung up wrongly', () async {
+      final sale = await shop.counterSale(items: twoPara, method: PayMethod.cash);
+      expect((w.product('para').stockOn(w.time), w.product('para').sold), (18, 2));
+      await w.refuses('bad-input', () => shop.cancelOrder(sale.id, ' '));
+      await w.refuses('denied', () => w.as('ride1').cancelOrder(sale.id, 'Oops'));
+      await w.refuses('not-found', () => cust.cancelOrder(sale.id, 'Oops'));
+
+      w.time = w.time.add(const Duration(hours: 24));
+      await shop.cancelOrder(sale.id, 'Rang up two instead of one');
+      final o = w.order(sale.id);
+      expect((o.status, o.payStatus), (OrderStatus.cancelled, PayStatus.refunded));
+      expect((o.refunded, o.cancelReason), (o.bill.total, 'Rang up two instead of one'));
+      expect(o.events.last.byUserId, 'shop1');
+      expect((w.product('para').stockOn(w.time), w.product('para').sold), (20, 0));
+      expect(w.db.all(Col.ledger), isEmpty, reason: 'It was paid and given back in cash');
+
+      // The owner hears of money leaving the till, and it is in the log.
+      final heard = w.db.all(Col.notices).where((n) => n.userId == 'boss').single;
+      expect(heard.title, 'Person undid ${o.number}');
+      expect(heard.body, '₹80 went back over the counter. Rang up two instead of one');
+      expect(w.db.all(Col.audit).last.action, 'Undid a counter sale');
+
+      final again = await w.refuses('wrong-step', () => shop.cancelOrder(sale.id, 'Oops'));
+      expect(again.message, '${o.number} was already undone.');
+    });
+
+    test('stays when it is older than a day', () async {
+      final sale = await shop.counterSale(items: twoPara, method: PayMethod.cash);
+      w.time = w.time.add(const Duration(hours: 24, minutes: 1));
       await w.refuses('wrong-step', () => shop.cancelOrder(sale.id, 'Oops'));
+    });
+
+    test('cannot be delivered or changed afterwards', () async {
+      final sale = await w.as('boss').counterSale(items: twoPara, method: PayMethod.cash);
       await w.refuses('wrong-step', () => shop.acceptOrder(sale.id));
       await w.refuses('wrong-step', () => shop.assignRider(sale.id, 'ride1'));
       await w.refuses('wrong-step', () => shop.failDelivery(sale.id, 'Oops'));

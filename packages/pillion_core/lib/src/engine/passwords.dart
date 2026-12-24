@@ -20,15 +20,29 @@ final class Passwords {
   static const _triedFirst = {
     '1234567890',
     '123123',
-    '123321',
+    '1q2w3e4r',
+    '1qaz2wsx',
     'abc123',
+    'abcd1234',
+    'admin123',
+    'admin@123',
+    'asdfgh',
+    'india123',
+    'india@123',
     'iloveyou',
+    'p@ssw0rd',
+    'pass@123',
     'passw0rd',
     'password',
     'password1',
+    'password123',
+    'password@123',
     'qwerty',
     'qwerty123',
+    'qwertyuiop',
     'welcome',
+    'welcome1',
+    'welcome@123',
   };
 
   String hash(String password, [Random? random]) {
@@ -62,13 +76,13 @@ final class Passwords {
     return diff == 0;
   }
 
-  /// One key held down, a run such as 123456 or fedcba, or one that everybody tries first.
+  /// Made of neighbours, such as 111111, 123456, fedcba or 112233, or one that everybody
+  /// tries first.
   static bool isEasyToGuess(String password) {
     final typed = password.toLowerCase();
     final units = typed.codeUnits;
-    final steps = {for (var i = 1; i < units.length; i++) units[i] - units[i - 1]};
-    final isRun = steps.length < 2 && steps.every((s) => s.abs() < 2);
-    return isRun || _triedFirst.contains(typed);
+    final steps = [for (var i = 1; i < units.length; i++) units[i] - units[i - 1]];
+    return steps.every((s) => s.abs() < 2) || _triedFirst.contains(typed);
   }
 
   /// One 32-byte block is all SHA-256 needs here.

@@ -78,46 +78,27 @@ void main() {
     });
 
     test('is refused when something about it cannot be right', () async {
-      final long = 'x' * 3000;
       for (final bad in [
         form(name: ' '),
-        form(name: long),
-        form(price: 0),
-        form(price: -5),
         form(price: 30.01),
         // A barcode scanned into the wrong field.
         form(mrp: 8901234567890),
         form(category: 'gone'),
         form(category: ''),
         form().copyWith(pack: ' '),
-        form().copyWith(maxPerOrder: 0),
-        form().copyWith(lowAt: -1),
-        form().copyWith(gstPercent: -1),
-        form().copyWith(gstPercent: 41),
-        form().copyWith(salt: long),
-        form().copyWith(strength: long),
-        form().copyWith(maker: long),
-        form().copyWith(about: long),
-        form().copyWith(howToUse: long),
-        form().copyWith(storage: long),
-        form().copyWith(uses: [long]),
-        form().copyWith(sideEffects: [long]),
-        form().copyWith(warnings: [long]),
-        form().copyWith(photo: () => 'data:image/png;base64,$long'),
+        form().copyWith(photo: () => 'data:image/png;base64,${'A' * 5000}'),
         form(batches: [batch('B1', 0)]),
         form(batches: [batch(' ', 5)]),
       ]) {
         await w.refuses('bad-input', () => shop.saveProduct(bad));
       }
-      await w.refuses(
-        'too-many',
-        () => shop.saveProduct(form().copyWith(uses: [for (var i = 0; i < 21; i++) 'Use $i'])),
-      );
+      final uses = [for (var i = 0; i < 21; i++) 'Use $i'];
+      await w.refuses('too-many', () => shop.saveProduct(form().copyWith(uses: uses)));
       await w.refuses(
         'expired',
         () => shop.saveProduct(form(batches: [batch('B1', 5, DateTime(2026, 6, 14))])),
       );
-      await shop.saveProduct(form(price: 30));
+      await shop.saveProduct(form(price: 30).copyWith(uses: uses.sublist(1)));
     });
 
     test('is refused when parts are missing', () async {
@@ -223,10 +204,6 @@ void main() {
     test('is refused when the label cannot be right', () async {
       Future<void> add(StockBatch b) => shop.addStock('para', b);
       await w.refuses('bad-input', () => add(batch('', 5)));
-      await w.refuses('bad-input', () => add(batch('x' * 41, 5)));
-      await w.refuses('bad-input', () => add(batch('B2', 0)));
-      await w.refuses('bad-input', () => add(batch('B2', -5)));
-      await w.refuses('bad-input', () => add(batch('B2', 100001)));
       await w.refuses('expired', () => add(batch('B2', 5, DateTime(2026, 6, 14, 23, 59))));
       await w.refuses('bad-input', () => add(batch('B2', 5, DateTime(2062, 6, 30))));
       // One batch has one expiry date. Mixing them would hide the sooner one.
@@ -235,6 +212,9 @@ void main() {
       // Today is the last day it can be sold.
       await add(batch('B2', 5, DateTime(2026, 6, 15)));
       expect(w.product('para').stockOn(w.time), 25);
+      await w.refuses('bad-input', () => add(batch('B3', 5, DateTime(2042))));
+      await add(batch('B3', 5, DateTime(2041, 12, 31)));
+      await shop.adjustStock('para', 'B3', 0, 'Sent back');
       expect(w.product('para').stockOn(DateTime(2026, 6, 16)), 20);
     });
 
@@ -253,9 +233,6 @@ void main() {
       Future<void> fix(String no, int qty, [String why = 'Count']) =>
           shop.adjustStock('para', no, qty, why);
       await w.refuses('bad-input', () => fix('B1', 5, ' '));
-      await w.refuses('bad-input', () => fix('B1', 5, 'x' * 201));
-      await w.refuses('bad-input', () => fix('B1', -1));
-      await w.refuses('bad-input', () => fix('B1', 100001));
       await w.refuses('not-found', () => fix('B9', 5));
       await w.refuses('not-found', () => shop.adjustStock('made-up', 'B1', 5, 'Count'));
     });
@@ -278,7 +255,12 @@ void main() {
       expect(w.db.get(Col.categories, added.id).name, 'Skin');
 
       await shop.saveProduct(w.product('para').copyWith(categoryId: added.id));
-      await w.refuses('in-use', () => shop.deleteCategory(added.id));
+      final one = await w.refuses('in-use', () => shop.deleteCategory(added.id));
+      expect(one.message, 'Move its 1 product first.');
+      await shop.saveProduct(w.product('amox').copyWith(categoryId: added.id));
+      final two = await w.refuses('in-use', () => shop.deleteCategory(added.id));
+      expect(two.message, 'Move its 2 products first.');
+      await shop.saveProduct(w.product('amox').copyWith(categoryId: 'cat'));
       await shop.saveProduct(w.product('para').copyWith(categoryId: 'cat'));
       await shop.deleteCategory(added.id);
       expect(w.db.all(Col.categories).single.id, 'cat');
@@ -288,11 +270,6 @@ void main() {
       Future<void> save(String name, {String id = ''}) =>
           shop.saveCategory(Category(id: id, name: name));
       await w.refuses('bad-input', () => save(' '));
-      await w.refuses('bad-input', () => save('x' * 41));
-      await w.refuses(
-        'bad-input',
-        () => shop.saveCategory(Category(id: '', name: 'Skin', art: 'x' * 41)),
-      );
       await w.refuses('taken', () => save(' EVERYDAY'));
       await w.refuses('not-found', () => save('Skin', id: 'made-up'));
       await w.refuses('not-found', () => shop.deleteCategory('made-up'));
@@ -303,6 +280,19 @@ void main() {
       await shop.setProductActive('para', false);
       await shop.setProductActive('amox', false);
       await w.refuses('in-use', () => shop.deleteCategory('cat'));
+    });
+
+    test('take the banners that lead to them down when they go', () async {
+      await shop.saveCategory(const Category(id: '', name: 'Monsoon'));
+      final gone = w.db.all(Col.categories).last.id;
+      for (final target in ['category:$gone', 'category:cat', '']) {
+        await w.as('boss').savePromo(Promo(id: '', title: 'To $target', body: '', target: target));
+      }
+      await shop.deleteCategory(gone);
+      expect([for (final p in w.db.all(Col.promos)) p.active], [false, true, true]);
+      expect(audit(), ['Took down a banner: To category:$gone. What it led to is gone']);
+      final old = w.db.all(Col.promos).first;
+      await w.refuses('bad-input', () => w.as('boss').savePromo(old.copyWith(active: true)));
     });
   });
 
@@ -347,7 +337,7 @@ void main() {
       await w.refuses('bad-input', () => send([for (var i = 0; i < 6; i++) 'pic_$i']));
       await w.refuses('bad-input', () => send(['data:image/png;base64,${'A' * 5000}']));
       await w.refuses('bad-input', () => send(['pic_1'], name: ' '));
-      await w.refuses('bad-input', () => send(['pic_1'], note: 'x' * 501));
+      await send([for (var i = 0; i < 5; i++) 'pic_$i']);
     });
 
     test('cannot flood the shop', () async {
@@ -454,6 +444,21 @@ void main() {
       await w.refuses('not-found', () => shop.reviewPrescription('made-up', approve: true));
     });
 
+    test('need checking once, not once by every shopkeeper', () async {
+      w.addUser('shop2', Role.shopkeeper, '9000000008');
+      Iterable<String> toCheck(String user) => [
+        for (final n in w.notices(user))
+          if (!n.read) n.route,
+      ];
+      final sent = await add();
+      final other = await add(user: 'other');
+      await shop.reviewPrescription(sent.id, approve: false, note: 'Too dark');
+      expect(toCheck('shop1'), [Paths.shopPrescription(other.id)]);
+      expect(toCheck('shop2'), [Paths.shopPrescription(other.id)]);
+      await w.as('shop2').reviewPrescription(sent.id, approve: true);
+      expect(toCheck('cust'), hasLength(2), reason: 'the answers are still news to the customer');
+    });
+
     test('are checked by a shopkeeper, not by an admin', () async {
       final sent = await add();
       await w.refuses('denied', () => w.as('boss').reviewPrescription(sent.id, approve: true));
@@ -495,10 +500,8 @@ void main() {
 
       final done = await order();
       await w.advance(done.id, OrderStatus.delivered);
-      await expectLater(
-        w.as('cust').deletePrescription(sent.id),
-        throwsA(isA<AppFault>().having((f) => f.message, 'message', contains(done.number))),
-      );
+      final fault = await w.refuses('in-use', () => w.as('cust').deletePrescription(sent.id));
+      expect(fault.message, contains(done.number));
       expect(rx(sent.id).id, sent.id);
 
       final unused = await add();

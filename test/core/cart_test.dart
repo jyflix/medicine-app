@@ -38,14 +38,13 @@ void main() {
   Product product(String id) => backend.db.get(Col.products, id);
 
   /// A product with at least [stock] on the shelf that anyone may buy.
-  Product pick({int stock = 4, bool rx = false, Set<String> not = const {}}) => backend.db
+  Product pick({int stock = 4, bool rx = false, Product? not}) => backend.db
       .all(Col.products)
-      .firstWhere(
-        (p) => p.active && p.needsRx == rx && p.stockOn(now) >= stock && !not.contains(p.id),
-      );
+      .where((p) => p.active && p.needsRx == rx && p.stockOn(now) >= stock)
+      .firstWhere((p) => not == null || !p.isSameMedicine(not));
 
   test('adds up like the engine does', () async {
-    final a = pick(), b = pick(not: {a.id});
+    final a = pick(), b = pick(not: a);
     cart()
       ..add(a, 2)
       ..add(b);
@@ -79,6 +78,25 @@ void main() {
     expect(cart().add(p), most);
     expect(cart().setQty(p, 0), 0);
     expect(box.read(cartProvider).isEmpty, isTrue);
+  });
+
+  test('says why no more fits, also for the same medicine from another maker', () {
+    final twins = [
+      for (final p in backend.db.all(Col.products))
+        if (p.salt == 'Paracetamol' && p.form == DosageForm.tablet) p,
+    ];
+    final [one, two, ...] = twins;
+    expect(cart().setQty(one, 99), one.maxPerOrder);
+    expect(cart().whyNoMore(one), 'You can order up to ${one.maxPerOrder} of ${one.name}.');
+    expect(cart().add(two), 0);
+    expect(
+      cart().whyNoMore(two),
+      'You can order up to ${one.maxPerOrder} of ${one.name}, whoever makes it.',
+    );
+
+    cart().setQty(one, one.maxPerOrder - 1);
+    expect(cart().add(two), 1, reason: 'Together they fit');
+    expect(cart().setQty(one, 99), one.maxPerOrder - 1);
   });
 
   test('survives a restart, per account', () async {

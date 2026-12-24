@@ -504,6 +504,47 @@ void main() {
       expect(heard['ride2']!.puts[Col.orders], hasLength(1), reason: 'It is on offer again');
     });
 
+    test('takes away what the shop switches off, and brings it back', () async {
+      w.addCoupon('SAVE', CouponKind.flat, value: 1000);
+      final boss = w.as('boss');
+      await boss.savePromo(const Promo(id: '', title: 'Sale', body: 'This week'));
+      final o = await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 1}));
+      await w.as('cust').reviewProduct('para', stars: 4, text: 'Works');
+      expect(o.status, OrderStatus.delivered);
+      final coupon = w.coupon('SAVE');
+      final promo = w.db.all(Col.promos).single;
+      final review = w.db.all(Col.reviews).single;
+
+      for (final (col, id, show) in <(Col<Entity>, String, Future<void> Function(bool))>[
+        (Col.products, 'para', (on) => w.as('shop1').setProductActive('para', on)),
+        (Col.coupons, coupon.id, (on) => boss.saveCoupon(coupon.copyWith(active: on))),
+        (Col.promos, promo.id, (on) => boss.savePromo(promo.copyWith(active: on))),
+        (Col.reviews, review.id, (on) => boss.setReviewHidden(review.id, !on)),
+      ]) {
+        var heard = await news(() => show(false));
+        for (final who in ['other', 'ride1', 'help']) {
+          expect(heard[who]!.removes[col], [id], reason: '${col.name} for $who');
+        }
+        expect(heard['boss']!.puts[col], hasLength(1), reason: col.name);
+        heard = await news(() => show(true));
+        expect(heard['other']!.puts[col], hasLength(1), reason: col.name);
+      }
+    });
+
+    test('takes the chat away from a rider who no longer has the job', () async {
+      final o = await w.orderAt(OrderStatus.packed);
+      final chat = await w.as('ride1').orderChat(o.id);
+      var heard = await news(() => w.as('ride1').passJob(o.id));
+      expect(heard['ride1']!.removes[Col.threads], [chat.id]);
+      expect(heard['cust']!.puts[Col.threads], hasLength(1));
+
+      heard = await news(() => w.as('ride2').takeJob(o.id));
+      expect(heard['ride2']!.puts[Col.threads], hasLength(1));
+      await w.advance(o.id, OrderStatus.arrived, rider: 'ride2');
+      heard = await news(() => w.advance(o.id, OrderStatus.delivered));
+      expect(heard['ride2']!.removes[Col.threads], [chat.id]);
+    });
+
     test('does not mention what is none of their business', () async {
       final heard = await news(() => w.as('cust').placeOrder(w.draft({'para': 1})));
       // Stock is public, the order is not.

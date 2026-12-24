@@ -51,8 +51,8 @@ extension StaffWork on Engine {
     if (s.pointsPer100 > Money.of(100).minor ~/ max(1, s.pointValue.minor)) {
       Engine._refuse('bad-input', 'Points would be worth more than what customers spend.');
     }
-    final whatsapp = Engine._text(args, 'whatsapp', or: '', max: 25);
-    final email = Engine._text(args, 'email', or: '', max: 254).toLowerCase();
+    final whatsapp = Engine._text(args, 'whatsapp', or: '');
+    final email = Engine._text(args, 'email', or: '').toLowerCase();
     if (email.isNotEmpty && !Accounts._isEmail(email)) {
       Engine._refuse('bad-input', 'Please enter a valid email address.');
     }
@@ -107,6 +107,11 @@ extension StaffWork on Engine {
     if (db.all(Col.coupons).any((o) => o.id != c.id && o.code == code)) {
       Engine._refuse('taken', 'There is already a coupon called $code.');
     }
+    // Orders remember the code, so under a new one everybody could use it all over again.
+    final renamed = old != null && old.code != code;
+    if (renamed && old.used > 0) {
+      Engine._refuse('in-use', '${old.code} has been used, so its code has to stay.');
+    }
     if (c.kind == CouponKind.percent && (c.value < 1 || c.value > 100)) {
       Engine._refuse('bad-input', 'Percent off must be between 1 and 100.');
     }
@@ -136,6 +141,7 @@ extension StaffWork on Engine {
       ),
     );
     _log(me, old == null ? 'Created a coupon' : 'Changed a coupon', code);
+    if (renamed) _takeDownBanners(me, 'coupon:${old.code}');
     return null;
   }
 
@@ -143,6 +149,7 @@ extension StaffWork on Engine {
     final c = db.get(Col.coupons, args.str('id'));
     _remove(Col.coupons, c.id);
     _log(me, 'Deleted a coupon', c.code);
+    _takeDownBanners(me, 'coupon:${c.code}');
     return null;
   }
 
@@ -182,6 +189,16 @@ extension StaffWork on Engine {
     };
   }
 
+  /// Hides the banners that lead to [target], which is gone for good.
+  void _takeDownBanners(AppUser me, String target) {
+    final gone = target.toLowerCase();
+    for (final p in db.all(Col.promos).toList()) {
+      if (!p.active || p.target.toLowerCase() != gone) continue;
+      _put(Col.promos, p.copyWith(active: false));
+      _log(me, 'Took down a banner', '${p.title}. What it led to is gone');
+    }
+  }
+
   Object? _deletePromo(AppUser me, Json args) {
     _remove(Col.promos, db.get(Col.promos, args.str('id')).id);
     return null;
@@ -203,6 +220,7 @@ extension StaffWork on Engine {
       ),
     );
     if (offline) _releaseJobs(next, me);
+    _markRead(user.id, (_) => true);
     if (approved) {
       _notify(user.id, NoticeKind.account, 'You are approved', body: 'Welcome to the team.');
     }
@@ -227,7 +245,7 @@ extension StaffWork on Engine {
         _failDelivery(by, {'id': o.id, 'reason': reason});
         continue;
       }
-      final next = _edit(o.copyWith(rider: () => null, riderAt: () => null, riderHeading: 0));
+      final next = _edit(o.copyWith(rider: () => null));
       _refreshChat(next);
       _offerToRiders(next);
       _notifyRole(
@@ -337,18 +355,8 @@ extension StaffWork on Engine {
     if (o.status != OrderStatus.delivered) {
       Engine._refuse('wrong-step', 'Only delivered orders can be refunded here.');
     }
-    final title = 'Refund for ${o.number}';
-    final back = db
-        .all(Col.ledger)
-        .where((e) => e.orderId == o.id && e.kind == LedgerKind.wallet && e.amount > 0);
-    int sum(Iterable<LedgerEntry> entries) => entries.fold(0, (t, e) => t + e.amount);
-    // The bill already went down for items that were taken off before delivery, so only
-    // refunds count against it, not the money that came back for those items.
-    final refunds = Money(
-      sum(back.where((e) => e.title == title)) + max(0, o.refunded.minor - sum(back)),
-    );
     final amount = args.money('amount');
-    final most = o.bill.total - refunds;
+    final most = o.bill.total - o.refunded;
     if (!most.isPositive) Engine._refuse('bad-input', '${o.number} is already refunded in full.');
     if (!amount.isPositive || amount > most) {
       Engine._refuse('bad-input', 'You can refund up to $most on this order.');
@@ -360,13 +368,15 @@ extension StaffWork on Engine {
         payStatus: amount == most ? PayStatus.refunded : o.payStatus,
       ),
     );
+    final title = 'Refund for ${o.number}';
     _enter(o.customer.id, LedgerKind.wallet, amount.minor, title, orderId: o.id);
     if (amount == most) {
       // Nothing was bought in the end, so points used come back and points earned go,
       // unless they are already spent.
-      final moved = sum(
-        db.all(Col.ledger).where((e) => e.orderId == o.id && e.kind == LedgerKind.points),
-      );
+      final moved = db
+          .all(Col.ledger)
+          .where((e) => e.orderId == o.id && e.kind == LedgerKind.points)
+          .fold(0, (t, e) => t + e.amount);
       final left = _balance(o.customer.id, LedgerKind.points);
       _enter(o.customer.id, LedgerKind.points, max(-moved, -left), title, orderId: o.id);
     }
@@ -396,6 +406,7 @@ extension StaffWork on Engine {
         updatedAt: now,
       ),
     );
+    if (take || status == TicketStatus.resolved) _markRead(t.id, (user) => user != t.customerId);
     if (status == TicketStatus.resolved && t.status != TicketStatus.resolved) {
       _notify(
         t.customerId,

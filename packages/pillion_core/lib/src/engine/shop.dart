@@ -201,6 +201,7 @@ extension ShopWork on Engine {
       Engine._refuse('in-use', 'Move its $used ${used == 1 ? 'product' : 'products'} first.');
     }
     _remove(Col.categories, id);
+    _takeDownBanners(me, 'category:$id');
     return null;
   }
 
@@ -283,12 +284,14 @@ extension ShopWork on Engine {
       rx.copyWith(
         status: approve ? RxStatus.approved : RxStatus.rejected,
         reviewNote: note,
+        doctorName: Engine._text(args, 'doctorName', or: rx.doctorName, max: 60),
         reviewedBy: () => me.name,
         reviewedAt: () => now,
         validUntil: () => approve ? DateTime(now.year, now.month, now.day + days) : null,
         suggested: suggested,
       ),
     );
+    _markRead(rx.id, (user) => user != rx.userId);
     _notify(
       rx.userId,
       NoticeKind.prescription,

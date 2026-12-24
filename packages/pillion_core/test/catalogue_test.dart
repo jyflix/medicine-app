@@ -177,6 +177,69 @@ void main() {
       }
     });
 
+    test('cost no more than the government allows', () {
+      // The ceiling in paise for one tablet, ml, gram or puff, and how many are in a pack. From
+      // the price order S.O. 1575(E) of 25 March 2026. GST comes on top.
+      const ceilings = {
+        'paracetamol-650': (205, 15),
+        'ibuprofen-400': (123, 15),
+        'paracetamol-syrup-60': (68, 60),
+        'nasal-spray-10': (524, 10),
+        'ors-orange': (102, 21),
+        'ondansetron-4': (526, 10),
+        'isabgol-husk-100': (97, 100),
+        'metformin-500': (207, 15),
+        'glimepiride-1': (378, 15),
+        'insulin-30-70': (1740, 10),
+        'levothyroxine-50': (106, 15),
+        'amlodipine-5': (256, 15),
+        'telmisartan-40': (692, 15),
+        'atorvastatin-10': (509, 15),
+        'aspirin-75': (36, 14),
+        'metoprolol-25': (435, 15),
+        'cetirizine-10': (192, 10),
+        'salbutamol-inhaler': (50, 200),
+        'budesonide-inhaler': (208, 200),
+        'amoxicillin-500': (754, 10),
+        'azithromycin-500': (2414, 5),
+        'amoxicillin-clavulanate-625': (1874, 10),
+        'cefixime-200': (1001, 10),
+        'clotrimazole-cream-15': (307, 15),
+        'calamine-lotion-100': (98, 100),
+        'eye-drops-10': (1259, 10),
+        'vitamin-d3-60k': (3152, 4),
+        'vitamin-c-500': (158, 15),
+        'zinc-20': (349, 10),
+      };
+      ceilings.forEach((id, ceiling) {
+        final (paise, units) = ceiling;
+        final sold = products.where((p) => p.id == id || p.id.startsWith('$id-'));
+        expect(sold, isNotEmpty, reason: id);
+        for (final p in sold) {
+          final most = paise * units * (100 + p.gstPercent);
+          expect(p.mrp.minor * 100, lessThanOrEqualTo(most), reason: p.id);
+        }
+      });
+    });
+
+    test('never add up to a dangerous amount in one order', () {
+      // Paracetamol in mg per pack. An adult may take 4 g a day at most, so this is 5 days.
+      const inOnePack = {
+        'paracetamol-650': 15 * 650,
+        'paracetamol-syrup-60': 60 * 50,
+        'paracetamol-drops-15': 15 * 100,
+        'cold-relief-tablets-10': 10 * 500,
+      };
+      final sold = products.where((p) => ingredientsOf(p).contains('paracetamol'));
+      expect(sold.length, greaterThanOrEqualTo(inOnePack.length));
+      for (final p in sold) {
+        final mg = inOnePack.entries.singleWhere((e) => p.id.startsWith(e.key)).value;
+        expect(mg * p.maxPerOrder, lessThanOrEqualTo(5 * 4000), reason: p.id);
+      }
+      // The usual course is one capsule a week for 8 weeks, and a strip has 4.
+      expect(byId('vitamin-d3-60k').maxPerOrder * 4, lessThanOrEqualTo(8));
+    });
+
     test('carry unique barcodes that scan', () {
       final codes = [for (final p in products) p.barcode!];
       expect(codes.toSet(), hasLength(products.length));
@@ -352,6 +415,7 @@ void main() {
           'Atorvastatin',
           'Aspirin',
           'Metoprolol succinate',
+          'Cetirizine',
           'Montelukast and levocetirizine',
           'Salbutamol',
           'Budesonide',
@@ -381,17 +445,30 @@ void main() {
 
     test('come with the warnings a pharmacist would insist on', () {
       const wanted = {
-        'paracetamol-650': ['your liver', 'also contain paracetamol', 'alcohol'],
-        'paracetamol-syrup-60': ['liver', 'contains paracetamol', 'baby under 3 months'],
+        'paracetamol-650': ['your liver', 'also contain paracetamol', 'alcohol', 'under 12'],
+        'paracetamol-syrup-60': [
+          'more than one strength',
+          'liver',
+          'contains paracetamol',
+          'baby under 3 months',
+        ],
         'paracetamol-drops-15': ['stronger than the syrup', 'liver'],
-        'cold-relief-tablets-10': ['contains paracetamol', 'sleepy', 'children under 12'],
-        'ibuprofen-400': ['ulcer', 'kidney', 'late pregnancy', 'dengue', 'aspirin'],
-        'diclofenac-gel-30': ['aspirin or ibuprofen', 'late pregnancy'],
+        'cold-relief-tablets-10': [
+          'contains paracetamol',
+          'sleepy',
+          'children under 12',
+          'depression',
+        ],
+        'ibuprofen-400': ['ulcer', 'kidney', '20 weeks', 'dengue', 'aspirin', 'blood thinner'],
+        'diclofenac-gel-30': ['aspirin or ibuprofen', 'under 14', 'pregnancy'],
+        'pain-relief-spray-55': ['flammable', 'allergic to aspirin', 'blood thinner', 'under 12'],
         'aspirin-75': ['do not stop', 'dengue', 'children under 16', 'bleeding'],
         'cough-syrup-100': ['under 1 year', 'diabetes'],
         'ambroxol-syrup-100': ['under 2', 'rash'],
-        'nasal-spray-10': ['5 days in a row'],
-        'cetirizine-10': ['sleepy', 'drive', 'alcohol'],
+        'nasal-spray-10': ['5 days in a row', 'over 12', 'depression or another decongestant'],
+        'antacid-gel-170': ['kidney', 'thyroid tablet'],
+        'probiotic-capsules-10': ['immune system', 'central line'],
+        'cetirizine-10': ['sleepy', 'drive', 'alcohol', 'itch badly'],
         'montelukast-levocetirizine': ['mood', 'harming yourself', 'asthma attack'],
         'salbutamol-inhaler': ['emergency help', 'preventer'],
         'budesonide-inhaler': ['sudden attack', 'do not stop'],
@@ -406,12 +483,17 @@ void main() {
         'amoxicillin-500': ['allergic to penicillin', 'leftover'],
         'amoxicillin-clavulanate-625': ['allergic to penicillin', 'jaundice'],
         'azithromycin-500': ['heart rhythm', 'colds or flu'],
-        'cefixime-200': ['penicillin'],
-        'vitamin-d3-60k': ['never take it every day', 'kidney'],
-        'iron-folic-acid': ['away from children', 'overdose'],
+        'cefixime-200': ['penicillin', 'leftover'],
+        'eye-drops-10': ['1 month after opening'],
+        'vitamin-d3-60k': ['never take it every day', 'kidney', 'not for children', 'pregnancy'],
+        'calcium-d3-500': ['thyroid tablet', 'kidney'],
+        'multivitamin-30': ['away from children', 'thyroid tablet'],
+        'iron-folic-acid': ['away from children', 'overdose', 'thyroid tablet'],
         'ors-orange': ['exactly the amount of water', 'blood in the stool'],
         'zinc-20': ['ors'],
         'antiseptic-liquid-100': ['without water', 'swallow'],
+        // People with long-term lung disease often live with less oxygen than others.
+        'pulse-oximeter': ['94%', 'unless your doctor set a lower level'],
       };
       wanted.forEach((id, phrases) {
         final said = byId(id).warnings.join(' ').toLowerCase();
@@ -422,6 +504,45 @@ void main() {
       for (final p in products.where((p) => p.categoryId == 'antibiotics')) {
         expect(p.howToUse.toLowerCase(), contains('finish the'), reason: p.id);
       }
+    });
+
+    test('promise no more than their labels and the evidence do', () {
+      const tooMuch = {
+        'metformin-500': 'insulin resistance',
+        'montelukast-levocetirizine': 'allergy with mild asthma',
+        'probiotic-capsules-10': 'gut balance',
+        'vitamin-c-500': 'immunity',
+        'eye-drops-10': 'eye strain',
+        // Phenylephrine does very little for a blocked nose when it is swallowed.
+        'cold-relief-tablets-10': 'blocked',
+      };
+      tooMuch.forEach((id, claim) {
+        final p = byId(id);
+        expect([p.about, ...p.uses].join(' ').toLowerCase(), isNot(contains(claim)), reason: id);
+      });
+    });
+
+    test('are stored as their own labels ask', () {
+      const wanted = {
+        'insulin-30-70': ['2 to 8°C', 'never freeze'],
+        'levothyroxine-50': ['below 25°C', 'in the strip'],
+        'telmisartan-40': ['in the strip'],
+        'amoxicillin-clavulanate-625': ['below 25°C', 'dry', 'in the strip'],
+        'probiotic-capsules-10': ['below 25°C', 'dry'],
+        'eye-drops-10': ['below 25°C'],
+        'paracetamol-syrup-60': ['Do not freeze'],
+        'paracetamol-drops-15': ['Do not freeze'],
+        'salbutamol-inhaler': ['Do not pierce or burn'],
+        'budesonide-inhaler': ['Do not pierce or burn'],
+        'pain-relief-spray-55': ['Do not pierce or burn'],
+      };
+      wanted.forEach((id, phrases) {
+        for (final p in products.where((p) => p.id == id || p.id.startsWith('$id-'))) {
+          for (final phrase in phrases) {
+            expect(p.storage, contains(phrase), reason: p.id);
+          }
+        }
+      });
     });
 
     test('leave the dose to the label, the pharmacist or the doctor', () {
@@ -585,6 +706,9 @@ void main() {
           fail('Unknown target ${p.target}');
       }
     }
+    // One is taken once a week and the other is for children with diarrhoea.
+    final daily = promos.singleWhere((p) => p.art == 'vitamins').body;
+    expect(daily, isNot(matches(RegExp('D3|zinc', caseSensitive: false))));
   });
 
   test('every record survives being saved and read back', () {

@@ -113,7 +113,6 @@ extension Accounts on Engine {
       return db.all(Col.users).where((u) => u.email?.toLowerCase() == typed).firstOrNull;
     }
     final key = phoneKey(typed);
-    if (key.length < 6) return null;
     return db.all(Col.users).where((u) => phoneKey(u.phone) == key).firstOrNull;
   }
 
@@ -202,7 +201,7 @@ extension Accounts on Engine {
     ];
     if (labels.length > 20) Engine._refuse('too-many', 'Please keep the list to 20 entries.');
     if (labels.any((l) => l.length > max)) {
-      Engine._refuse('bad-input', 'Please keep each entry under $max characters.');
+      Engine._refuse('bad-input', 'Please keep each entry to $max characters or fewer.');
     }
     return labels;
   }
@@ -443,6 +442,9 @@ final class _Eraser {
   /// Ids of other people's records that are about this person, and numbers of their bills.
   final _shared = <String>{}, _bills = <String>{};
 
+  /// Whom their orders went to and on which number, which need not be themselves.
+  final _recipients = <String>{}, _recipientPhones = <String>{};
+
   Db get _db => _engine.db;
   late final bool _isCustomer = _me.role == Role.customer;
   late final String _alias = _isCustomer ? formerCustomer : 'Former team member';
@@ -453,24 +455,23 @@ final class _Eraser {
     for (final a in _db.all(Col.audit))
       if (a.actorId == _me.id) a.actorName,
   };
-  late final Set<String> _firstNames = {
-    for (final n in _names) n.trim().split(RegExp(r'\s+')).first,
+  late final Set<String> _firstNames = {for (final n in _names) _firstOf(n)};
+
+  /// Everyone a record about them may mention.
+  late final Set<String> _household = {
+    ..._names,
+    ..._recipients,
+    for (final p in _me.patients) p.name,
   };
-
-  /// Their number as [phoneKey] writes it. Empty for an owner who signed up with the shop's
-  /// own number, which has to stay.
-  late final String _number = () {
-    final shop = _db.find(Col.settings, 'shop');
-    final key = phoneKey(_me.phone);
-    return {shop?.phone, shop?.whatsapp}.nonNulls.map(phoneKey).contains(key) ? '' : key;
-  }();
-
+  late final Set<String> _numbers = _private([_me.phone]);
   late final RegExp _contact = () {
     final isShops = _me.email == _db.find(Col.settings, 'shop')?.email;
-    return _anyOf([if (!isShops) ?_me.email], number: _number);
+    return _anyOf([if (!isShops) ?_me.email], numbers: _numbers);
   }();
-  late final RegExp _fullName = _anyOf(_names);
-  late final RegExp _firstName = _anyOf(_firstNames, alone: true);
+  late final RegExp _fullName = _anyOf(_household, numbers: _private(_recipientPhones));
+  late final RegExp _firstName = _anyOf({
+    for (final n in _household) ...[_firstOf(n), _capital(_firstOf(n))],
+  }, alone: true);
 
   /// What the person who invited them was told.
   late final RegExp _invited = () {
@@ -484,11 +485,26 @@ final class _Eraser {
     _chats();
     _notices();
     _ledger();
-    if (_isCustomer) _audit();
+    _audit();
   }
 
   /// Contact details only mean this person, so they go wherever somebody typed them.
   String _hideContact(String text) => text.replaceAll(_contact, _alias);
+
+  static String _firstOf(String name) => name.trim().split(RegExp(r'\s+')).first;
+
+  /// Somebody who signed up as "asha rao" is Asha to everyone else.
+  static String _capital(String name) =>
+      name.isEmpty ? '' : '${name[0].toUpperCase()}${name.substring(1).toLowerCase()}';
+
+  /// [phones] as [phoneKey] writes them. The shop's own number has to stay, also when its owner
+  /// signed up with it.
+  Set<String> _private(Iterable<String> phones) {
+    final shop = _db.find(Col.settings, 'shop');
+    return {for (final p in phones) phoneKey(p)}..removeAll([
+      for (final p in [shop?.phone, shop?.whatsapp, '']) phoneKey(p ?? ''),
+    ]);
+  }
 
   /// Names go only from text known to be about them: a customer called "Paracetamol" must
   /// not be able to spoil other people's records by leaving.
@@ -497,28 +513,47 @@ final class _Eraser {
 
   void _orders() {
     for (final o in _db.all(Col.orders).toList()) {
-      final atCounter = o.isCounter && _number.isNotEmpty && phoneKey(o.customer.phone) == _number;
+      final atCounter = o.isCounter && _numbers.contains(phoneKey(o.customer.phone));
       if (o.customer.id == _me.id || atCounter) {
         _gone.add(o.id);
         _bills.add(o.number);
+        _recipients.add(o.customer.name);
+        _recipientPhones.add(o.customer.phone);
         _engine._put(Col.orders, _billOnly(o));
       } else if (o.rider?.id == _me.id) {
         _shared.add(o.id);
         _engine._put(
           Col.orders,
-          o.copyWith(
+          (_reworded(o, _hide) ?? o).copyWith(
             rider: () => Contact(id: _me.id, name: _alias, phone: ''),
-            events: [for (final e in o.events) e.copyWith(note: _hide(e.note))],
-            customerNote: _hide(o.customerNote),
-            shopNote: _hide(o.shopNote),
-            cancelReason: _hide(o.cancelReason),
-            rating: () => o.rating?.copyWith(comment: _hide(o.rating!.comment)),
           ),
         );
-      } else if (o.declinedBy.contains(_me.id)) {
-        _shared.add(o.id);
+      } else {
+        if (o.declinedBy.contains(_me.id)) _shared.add(o.id);
+        // A rider on the way may still need the number somebody left in the note.
+        final next = o.status.isOpen ? null : _reworded(o, _hideContact);
+        if (next != null) _engine._put(Col.orders, next);
       }
     }
+  }
+
+  /// [o] with [change] made to everything people wrote on it, or null if that changes nothing.
+  static Order? _reworded(Order o, String Function(String) change) {
+    var changed = false;
+    String edit(String text) {
+      final next = change(text);
+      changed |= next != text;
+      return next;
+    }
+
+    final next = o.copyWith(
+      events: [for (final e in o.events) e.copyWith(note: edit(e.note))],
+      customerNote: edit(o.customerNote),
+      shopNote: edit(o.shopNote),
+      cancelReason: edit(o.cancelReason),
+      rating: () => o.rating?.copyWith(comment: edit(o.rating!.comment)),
+    );
+    return changed ? next : null;
   }
 
   /// Bills must be kept, so a past order stays with everything personal taken out.
@@ -536,19 +571,19 @@ final class _Eraser {
   );
 
   void _reviews() {
-    for (final r in _db.all(Col.reviews).where((r) => r.userId == _me.id).toList()) {
-      _engine._put(Col.reviews, r.copyWith(userName: _alias, text: _hide(r.text)));
+    for (final r in _db.all(Col.reviews).toList()) {
+      final isTheirs = r.userId == _me.id;
+      final text = isTheirs ? _hide(r.text) : _hideContact(r.text);
+      if (!isTheirs && text == r.text) continue;
+      _engine._put(Col.reviews, r.copyWith(userName: isTheirs ? _alias : null, text: text));
     }
   }
 
   void _chats() {
     for (final t in _db.all(Col.threads).toList()) {
       final isAgent = t.agentId == _me.id;
-      final tookPart =
-          isAgent ||
-          t.members.contains(_me.id) ||
-          t.readAt.containsKey(_me.id) ||
-          t.messages.any((m) => m.senderId == _me.id);
+      final people = {...t.members, ...t.readAt.keys, for (final m in t.messages) m.senderId};
+      final tookPart = isAgent || people.contains(_me.id);
       final isAbout = tookPart || _gone.contains(t.orderId) || _shared.contains(t.orderId);
       if (isAbout) _shared.add(t.id);
       final change = isAbout ? _hide : _hideContact;
@@ -607,30 +642,39 @@ final class _Eraser {
       '(?:^| to )(?:${_names.map(RegExp.escape).join('|')})(?:[.,]|\$)',
       unicode: true,
     );
+    final billed = _anyOf(_bills);
     for (final a in _db.all(Col.audit).toList()) {
-      if (a.actorId == _me.id) {
+      if (_isCustomer && a.actorId == _me.id) {
         _engine._remove(Col.audit, a.id);
         continue;
       }
       final isAbout =
-          onAccounts.contains(a.action) && named.hasMatch(a.details) ||
-          _bills.any(a.details.contains);
+          _isCustomer &&
+          (onAccounts.contains(a.action) && named.hasMatch(a.details) ||
+              billed.hasMatch(a.details));
       final details = isAbout ? _hide(a.details) : _hideContact(a.details);
       if (details != a.details) _engine._put(Col.audit, a.copyWith(details: details));
     }
   }
 
-  /// Finds any of [words] as a whole word, and [number] however it is spaced. [alone] is for
-  /// first names: it minds capitals and skips "Ravi Sharma" when looking for "Ravi".
-  static RegExp _anyOf(Iterable<String> words, {String number = '', bool alone = false}) {
+  /// Finds any of [words] as a whole word, and any of [numbers] however it is spaced. [alone] is
+  /// for first names: it minds capitals and skips "Ravi Sharma" when looking for "Ravi".
+  static RegExp _anyOf(
+    Iterable<String> words, {
+    Iterable<String> numbers = const [],
+    bool alone = false,
+  }) {
     const letter = r'[\p{L}\p{M}\p{N}]';
-    final longestFirst = words.map(RegExp.escape).toList()
+    final longestFirst = words.where((w) => w.isNotEmpty).map(RegExp.escape).toList()
       ..sort((a, b) => b.length.compareTo(a.length));
     return RegExp(
       [
         if (longestFirst.isNotEmpty)
           '(?<!$letter)(?:${longestFirst.join('|')})(?!$letter)${alone ? r'(?! \p{Lu})' : ''}',
-        if (number.isNotEmpty) '[+(\\d]*${number.split('').join(r'[\s().-]*')}',
+        for (final n in numbers)
+          // A key of ten digits has lost its country code or leading zero.
+          '(?<![\\d+])${n.length < 10 ? '' : r'(?:\+?\d{1,4}[\s().-]*)?'}'
+              '[+(]*${n.split('').join(r'[\s().-]*')}(?!\\d)',
         // Matches nothing, for when there is nothing to look for.
         '(?!)',
       ].join('|'),

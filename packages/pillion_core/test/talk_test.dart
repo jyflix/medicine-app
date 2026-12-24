@@ -245,13 +245,8 @@ void main() {
     });
 
     test('needs a subject and a first message', () async {
-      Future<void> send(String subject, String text, {String topic = ''}) =>
-          cust.openTicket(subject: subject, text: text, topic: topic);
-      await w.refuses('bad-input', () => send(' ', 'Hello'));
-      await w.refuses('bad-input', () => send('x' * 81, 'Hello'));
-      await w.refuses('bad-input', () => send('Hello', ' '));
-      await w.refuses('bad-input', () => send('Hello', 'x' * 1001));
-      await w.refuses('bad-input', () => send('Hello', 'Hello', topic: 'x' * 41));
+      await w.refuses('bad-input', () => cust.openTicket(subject: ' ', text: 'Hello'));
+      await w.refuses('bad-input', () => cust.openTicket(subject: 'Hello', text: ' '));
     });
 
     test('is limited to ten unsolved ones each', () async {
@@ -343,14 +338,12 @@ void main() {
       await w.refuses('bad-input', () => cust.sendMessage(t.id));
       await w.refuses('bad-input', () => cust.sendMessage(t.id, text: ' \n '));
       await w.refuses('bad-input', () => cust.sendMessage(t.id, photo: ' '));
-      await w.refuses('bad-input', () => cust.sendMessage(t.id, text: 'x' * 1001));
       await w.refuses(
         'bad-input',
         () => cust.sendMessage(t.id, text: 'See', photo: 'data:image/png;base64,${'A' * 5000}'),
       );
       await w.refuses('bad-input', () => cust.call('sendMessage', {'id': t.id, 'text': 5}));
       await w.refuses('not-found', () => cust.sendMessage('made-up', text: 'Hello'));
-      await cust.sendMessage(t.id, text: ' ${'x' * 1000} ');
       await cust.sendMessage(t.id, photo: 'pic_1');
       expect(thread(t.id).last!.photo, 'pic_1');
     });
@@ -382,7 +375,7 @@ void main() {
       await later(() => cust.sendMessage(t.id, text: 'Two'));
       expect((unread('cust'), unread('help')), (0, 2));
       final waiting = w.db.all(Col.notices).where((n) => n.userId == 'help' && !n.read);
-      expect(waiting, hasLength(2));
+      expect(waiting, hasLength(1));
       await later(() => help.readThread(t.id));
       expect(unread('help'), 0);
       expect(waiting, isEmpty, reason: 'opening the chat clears its notifications');
@@ -396,6 +389,48 @@ void main() {
       await later(() => help.sendMessage(t.id, text: 'Four'));
       expect((unread('cust'), unread('help')), (1, 0));
       expect(unread('boss'), greaterThan(1), reason: 'an admin has not looked yet');
+    });
+
+    test('takes the place of the last one among the notifications', () async {
+      List<(String, String)> list(String user) => [
+        for (final n in w.db.all(Col.notices))
+          if (n.userId == user) (n.title, n.body),
+      ];
+      final second = await cust.openTicket(subject: 'Another', text: 'Hello');
+      await w.as('help').creditWallet('cust', Money.of(5), 'Sorry');
+      w.db.all(Col.notices).toList().forEach((n) {
+        if (n.userId == 'help') w.db.remove(Col.notices, n.id);
+      });
+      for (final text in ['One', 'Two', 'Three']) {
+        await cust.sendMessage(t.id, text: text);
+        await help.sendMessage(t.id, text: 'Re: $text');
+        await help.readThread(t.id);
+      }
+      await cust.sendMessage(second.id, text: 'And this?');
+      await cust.sendMessage(t.id, text: 'Four');
+      expect(list('help'), [('Person cust', 'And this?'), ('Person cust', 'Four')]);
+      expect(list('cust'), [
+        ('₹5 added to your wallet', 'Sorry'),
+        ('Person help', 'Re: Three'),
+      ], reason: 'the talk did not bury the rest');
+    });
+
+    test('is off the list of the whole team once one of them has answered', () async {
+      w.addUser('shop2', Role.shopkeeper, '9845000001');
+      final chat = await cust.orderChat((await order(takenBy: 'ride1')).id);
+      Iterable<String> waiting(String user) => [
+        for (final n in w.db.all(Col.notices))
+          if (n.userId == user && !n.read && n.route.endsWith(chat.id)) n.body,
+      ];
+      await cust.sendMessage(chat.id, text: 'Is it ready?');
+      await rider.sendMessage(chat.id, text: 'I am at the counter');
+      expect(waiting('shop1'), ['I am at the counter']);
+      expect(waiting('shop2'), ['I am at the counter']);
+      await shop.sendMessage(chat.id, text: 'Two minutes');
+      expect([...waiting('shop1'), ...waiting('shop2')], isEmpty);
+      expect(waiting('cust'), ['Two minutes'], reason: 'the customer has not read that yet');
+      await cust.sendMessage(chat.id, text: 'Thanks');
+      expect(waiting('shop2'), ['Thanks'], reason: 'a new message is for all of them again');
     });
 
     test('reading one chat leaves the notifications of others alone', () async {

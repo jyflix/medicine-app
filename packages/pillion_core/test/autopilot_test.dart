@@ -615,8 +615,11 @@ void main() {
     Map<String, ChatMessage> askEverywhere(String text, {int seed = 1}) {
       final s = Stage(Role.customer, seed: seed)..play(1);
       // A long list, so that the shop is still packing when the answer comes.
-      final list = s.db.all(Col.products).where((p) => !p.needsRx && p.stockOn(s.time) > 2);
-      final packing = s.place({for (final p in list.take(16)) p.id: 1});
+      final list = {
+        for (final p in s.db.all(Col.products))
+          if (!p.needsRx && p.stockOn(s.time) > 2) p.name: p.id,
+      };
+      final packing = s.place({for (final id in list.values.take(16)) id: 1});
       s.until('accepted', () => s.order(packing).status == OrderStatus.accepted);
       final riding = s.liveOrderOf(demoCustomerId).id;
       expect(s.order(riding).status, OrderStatus.pickedUp);

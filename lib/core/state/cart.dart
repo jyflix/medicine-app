@@ -120,9 +120,9 @@ final class CartNotifier extends Notifier<Cart> {
   int qtyOf(String productId) => state.items[productId] ?? 0;
 
   /// Sets how many units are in the basket, within stock and the per-order limit.
-  /// Returns what was actually set, so the screen can explain a limit.
+  /// Returns what was actually set. When that is less, [whyNoMore] has the words for it.
   int setQty(Product product, int qty) {
-    final allowed = qty.clamp(0, max(0, product.buyLimit)).toInt();
+    final allowed = qty.clamp(0, max(0, min(product.stock, product.roomBeside(_items)))).toInt();
     final items = {...state.items};
     allowed == 0 ? items.remove(product.id) : items[product.id] = allowed;
     change((c) => c.copyWith(items: items));
@@ -130,6 +130,21 @@ final class CartNotifier extends Notifier<Cart> {
   }
 
   int add(Product product, [int qty = 1]) => setQty(product, qtyOf(product.id) + qty);
+
+  /// What to tell somebody who wants more of [product] than fits in the basket.
+  String whyNoMore(Product product) => product.stock <= 0
+      ? '${product.name} is out of stock.'
+      : product.stock < product.roomBeside(_items)
+      ? 'Only ${product.stock} of ${product.name} left.'
+      : product.limitBeside(_items);
+
+  List<CartLine> get _items {
+    final db = ref.read(backendProvider).db;
+    return [
+      for (final MapEntry(key: id, value: qty) in state.items.entries)
+        if (db.find(Col.products, id) case final p?) (product: p, qty: qty),
+    ];
+  }
 
   void remove(String productId) =>
       change((c) => c.copyWith(items: {...c.items}..remove(productId)));

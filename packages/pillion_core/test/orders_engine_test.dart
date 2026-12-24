@@ -15,6 +15,8 @@ void main() {
   group('a command that fails half-way', () {
     test('undoes everything before it, down to the order of the rows', () async {
       final o = await w.orderAt(OrderStatus.accepted);
+      final home = w.db.get(Col.addresses, 'home');
+      await w.as('cust').saveAddress(home.copyWith(id: '', label: 'Work'));
       final run = w.engine.run;
       final before = w.everything;
       var news = 0;
@@ -24,12 +26,8 @@ void main() {
           () => w.engine.transact(() {
             run('cust', 'placeOrder', w.draft({'para': 3}).toJson());
             run('shop1', 'cancelOrder', {'id': o.id, 'reason': 'Out of stock'});
-            // Removes the first row, so putting it back at the end would change the order.
-            run('cust', 'saveAddress', {
-              ...w.db.get(Col.addresses, 'home').toJson(),
-              'id': '',
-              'label': 'Work',
-            });
+            run('cust', 'saveAddress', {...home.toJson(), 'id': '', 'label': 'Gym'});
+            // The first row. Putting it back at the end would change the order.
             run('cust', 'deleteAddress', {'id': 'home'});
             run('cust', 'changePassword', {'current': 'secret1', 'next': 'secret2x'});
             throw stop;
@@ -75,6 +73,16 @@ void main() {
       expect(news.single, {
         Col.users: {'ride1', 'ride2'},
       });
+    });
+
+    test('does not come when nothing changed', () async {
+      final o = await w.orderAt(OrderStatus.packed);
+      final before = w.everything;
+      final heard = <Touched>[];
+      w.engine.changes.listen(heard.add);
+      await w.as('ride1').takeJob(o.id);
+      expect(w.everything, before, reason: 'It was already theirs');
+      expect(heard, isEmpty);
     });
 
     test('is about passwords too, or they would not be saved', () async {

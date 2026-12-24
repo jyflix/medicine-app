@@ -101,7 +101,12 @@ final class _Books {
       expect(to.status, to.isCounter ? OrderStatus.delivered : OrderStatus.placed, reason: why);
       expect(to.events, hasLength(1), reason: why);
     } else if (from.status != to.status) {
-      expect(nextStatuses[from.status], contains(to.status), reason: why);
+      if (to.isCounter) {
+        expect((from.status, to.status), (OrderStatus.delivered, OrderStatus.cancelled));
+        expect((to.refunded, to.payStatus), (to.bill.total, PayStatus.refunded), reason: why);
+      } else {
+        expect(nextStatuses[from.status], contains(to.status), reason: why);
+      }
       expect(to.events, hasLength(from.events.length + 1), reason: why);
       expect(to.events.last.status, to.status, reason: why);
       if (to.status == OrderStatus.packed && to.needsRx) {

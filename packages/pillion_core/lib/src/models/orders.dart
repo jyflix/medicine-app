@@ -369,6 +369,7 @@ final class Order implements Entity {
     this.status = OrderStatus.placed,
     this.events = const [],
     this.prescriptionId,
+    this.doctorName = '',
     this.rider,
     this.pickupCode,
     this.deliveryCode,
@@ -402,6 +403,7 @@ final class Order implements Entity {
     status: j.pick('status', OrderStatus.values, or: OrderStatus.placed),
     events: j.list('events', OrderEvent.fromJson),
     prescriptionId: j.strOrNull('prescriptionId'),
+    doctorName: j.str('doctorName', or: ''),
     rider: j.objOrNull('rider', Contact.fromJson),
     pickupCode: j.strOrNull('pickupCode'),
     deliveryCode: j.strOrNull('deliveryCode'),
@@ -439,6 +441,10 @@ final class Order implements Entity {
   final OrderStatus status;
   final List<OrderEvent> events;
   final String? prescriptionId;
+
+  /// Who wrote the paper prescription shown at the counter. For orders from the app it is on
+  /// the prescription.
+  final String doctorName;
   final Contact? rider;
 
   /// Shown to the shopkeeper; the rider asks for it when collecting. Null when you may not see it.
@@ -449,6 +455,8 @@ final class Order implements Entity {
 
   /// Riders who passed on this job.
   final List<String> declinedBy;
+
+  /// Where the rider is, from collecting the order until handing it over.
   final GeoPoint? riderAt;
   final double riderHeading;
 
@@ -459,8 +467,13 @@ final class Order implements Entity {
   /// What the rider earns for this job, before tip.
   final Money riderPay;
   final String customerNote;
+
+  /// What the shop wrote to the customer.
   final String shopNote;
   final String cancelReason;
+
+  /// Money given back out of the bill as it stands now. Taking an item off lowers the bill
+  /// itself, so that is not in here.
   final Money refunded;
   final OrderRating? rating;
   final DateTime? eta;
@@ -482,6 +495,7 @@ final class Order implements Entity {
     'status': status.name,
     'events': [for (final e in events) e.toJson()],
     if (prescriptionId != null) 'prescriptionId': prescriptionId,
+    if (doctorName.isNotEmpty) 'doctorName': doctorName,
     if (rider != null) 'rider': rider!.toJson(),
     if (pickupCode != null) 'pickupCode': pickupCode,
     if (deliveryCode != null) 'deliveryCode': deliveryCode,
@@ -516,6 +530,7 @@ final class Order implements Entity {
     OrderStatus? status,
     List<OrderEvent>? events,
     String? Function()? prescriptionId,
+    String? doctorName,
     Contact? Function()? rider,
     String? Function()? pickupCode,
     String? Function()? deliveryCode,
@@ -547,6 +562,7 @@ final class Order implements Entity {
     status: status ?? this.status,
     events: events ?? this.events,
     prescriptionId: prescriptionId == null ? this.prescriptionId : prescriptionId(),
+    doctorName: doctorName ?? this.doctorName,
     rider: rider == null ? this.rider : rider(),
     pickupCode: pickupCode == null ? this.pickupCode : pickupCode(),
     deliveryCode: deliveryCode == null ? this.deliveryCode : deliveryCode(),

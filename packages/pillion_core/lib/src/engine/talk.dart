@@ -127,13 +127,14 @@ extension Talk on Engine {
   }
 
   /// Support staff open conversations in their ticket desk; everyone else in the chat.
-  void _notifyChat(AppUser to, ChatThread t, String title, String body) => _notify(
-    to.id,
-    NoticeKind.chat,
-    title,
-    body: body,
-    route: to.role == Role.support ? Paths.supportTicket(t.id) : Paths.chat(t.id),
-  );
+  void _notifyChat(AppUser to, ChatThread t, String title, String body) {
+    final route = to.role == Role.support ? Paths.supportTicket(t.id) : Paths.chat(t.id);
+    // One entry per conversation, or a long talk would bury all their other news.
+    for (final n in db.all(Col.notices).toList()) {
+      if (n.userId == to.id && n.route == route) _remove(Col.notices, n.id);
+    }
+    _notify(to.id, NoticeKind.chat, title, body: body, route: route);
+  }
 
   Object? _sendMessage(AppUser me, Json args) {
     final t = _thread(me, args);
@@ -160,6 +161,8 @@ extension Talk on Engine {
         updatedAt: now,
       ),
     );
+    // An answer takes the message off the list of every colleague who could have given it.
+    if (!t.members.contains(me.id)) _markRead(t.id, (user) => !t.members.contains(user));
     final to = {
       for (final id in t.members) ?db.find(Col.users, id),
       if (isTicket ? !helping : me.role != Role.shopkeeper) ..._answering(next),
@@ -184,11 +187,16 @@ extension Talk on Engine {
       _put(Col.threads, t.copyWith(readAt: {...t.readAt, me.id: now.millisecondsSinceEpoch}));
     }
     // Opening the chat also clears its notifications.
-    for (final n in db.all(Col.notices).toList()) {
-      if (n.userId == me.id && !n.read && n.route.endsWith(t.id)) {
-        _put(Col.notices, n.copyWith(read: true));
-      }
-    }
+    _markRead(t.id, (user) => user == me.id);
     return null;
+  }
+
+  /// Marks the notices that lead to the record [id] as read for the people [whose] picks. Work
+  /// that somebody did must not stay on the list of all their colleagues.
+  void _markRead(String id, bool Function(String userId) whose) {
+    for (final n in db.all(Col.notices).toList()) {
+      if (n.read || !n.route.endsWith('/$id') || !whose(n.userId)) continue;
+      _put(Col.notices, n.copyWith(read: true));
+    }
   }
 }

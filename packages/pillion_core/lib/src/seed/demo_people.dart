@@ -55,7 +55,7 @@ const samplePrescriptions = <String, ({String doctor, Map<String, int> packs})>{
 /// Things people buy together without a prescription, in packs.
 const demoBaskets = <Map<String, int>>[
   {'paracetamol-650': 2, 'ors-orange': 4},
-  {'cetirizine-10': 2, 'nasal-spray-10': 1, 'vitamin-c-500': 1},
+  {'throat-lozenges-8': 2, 'nasal-spray-10': 1, 'vitamin-c-500': 1},
   {'cough-syrup-100': 1, 'paracetamol-650': 1},
   {'baby-wipes-72': 2, 'moisturiser-lotion-200': 1},
   {'antacid-gel-170': 1, 'ors-orange': 2},
@@ -63,7 +63,7 @@ const demoBaskets = <Map<String, int>>[
   {'multivitamin-30': 1, 'vitamin-c-500': 2},
   {'digital-thermometer': 1, 'paracetamol-650': 1, 'ors-orange': 6},
   {'glucometer-strips-50': 1},
-  {'eye-drops-10': 1, 'cetirizine-10': 1},
+  {'eye-drops-10': 1, 'saline-nasal-drops-10': 1},
   {'zinc-20': 1, 'ors-orange': 5},
   {'clotrimazole-cream-15': 1, 'antiseptic-liquid-100': 1},
   {'moisturiser-lotion-200': 2},

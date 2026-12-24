@@ -183,8 +183,9 @@ final class DemoAutopilot {
     final bags = [
       for (final o in open)
         if (o.status == OrderStatus.accepted && !_isOnHold(o) && !_isTooEarly(o, 60))
-          // With the person riding, bags are only packed once they have taken the job.
-          if (_role != Role.rider || o.rider != null) o,
+          // With the person riding, bags are only packed once they have taken the job. An
+          // order for a later slot is only offered to them once it is packed.
+          if (_role != Role.rider || o.rider != null || o.isScheduled) o,
     ];
     // One bag at a time, the person's own before anything left over from another day.
     final own = _role == Role.customer

@@ -223,32 +223,28 @@ final class Engine {
   static String _text(Json args, String key, {String? or, int max = 500, String? need}) {
     final value = args.str(key, or: or).trim();
     if (need != null && value.isEmpty) _refuse('bad-input', need);
-    if (value.length > max) _refuse('bad-input', 'Please keep it under $max characters.');
+    if (value.length > max) _refuse('bad-input', 'Please keep it to $max characters or fewer.');
     return value;
   }
 
   Iterable<AppUser> _activeUsers(Role role) =>
       db.all(Col.users).where((u) => u.role == role && u.isActive).toList();
 
+  /// Sends a notice. One with a name for [once] is not sent again while the first is there.
   void _notify(
     String userId,
     NoticeKind kind,
     String title, {
     String body = '',
     String route = '',
+    String? once,
   }) {
     if (userId.isEmpty || db.find(Col.users, userId) == null) return;
+    final id = once == null ? _newId('ntc') : 'ntc_${once}_$userId';
+    if (once != null && db.find(Col.notices, id) != null) return;
     _put(
       Col.notices,
-      Notice(
-        id: _newId('ntc'),
-        userId: userId,
-        kind: kind,
-        title: title,
-        body: body,
-        route: route,
-        at: now,
-      ),
+      Notice(id: id, userId: userId, kind: kind, title: title, body: body, route: route, at: now),
     );
   }
 
@@ -259,9 +255,13 @@ final class Engine {
     String body = '',
     String route = '',
     String except = '',
+    String? once,
   }) {
-    for (final u in _activeUsers(role)) {
-      if (u.id != except) _notify(u.id, kind, title, body: body, route: route);
+    final team = _activeUsers(role);
+    // In a small shop the owner stands at the counter too.
+    final alone = role == Role.shopkeeper && team.isEmpty;
+    for (final u in alone ? _activeUsers(Role.admin) : team) {
+      if (u.id != except) _notify(u.id, kind, title, body: body, route: route, once: once);
     }
   }
 
@@ -298,8 +298,12 @@ final class Engine {
     );
   }
 
-  /// Housekeeping that depends on the date. Call it at start-up and now and then.
-  void tick() => transact(_remindRefills);
+  /// Housekeeping that depends on the time: refills that fall due, and orders that are
+  /// stuck. Call it at start-up and every minute. It costs nothing when nothing is due.
+  void tick() => transact(() {
+    _remindRefills();
+    _remindShop();
+  });
 
   Delta snapshot(Actor who) => snapshotFor(who, db);
   Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched);

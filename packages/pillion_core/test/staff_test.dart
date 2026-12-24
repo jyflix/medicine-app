@@ -73,7 +73,6 @@ void main() {
       final s = w.db.shop;
       for (final bad in [
         s.copyWith(name: ' '),
-        s.copyWith(name: 'x' * 61),
         s.copyWith(phone: ''),
         s.copyWith(phone: 'call us'),
         s.copyWith(phone: '12345'),
@@ -81,27 +80,10 @@ void main() {
         s.copyWith(email: 'nobody'),
         s.copyWith(addressLine: ' '),
         s.copyWith(currency: ' '),
-        s.copyWith(currency: 'Rupees'),
         s.copyWith(upiId: '9876543210'),
         s.copyWith(upiId: 'name@ bank'),
-        s.copyWith(radiusKm: 0),
         s.copyWith(radiusKm: 0.5),
-        s.copyWith(radiusKm: 101),
-        s.copyWith(radiusKm: -5),
-        s.copyWith(opensAt: -1),
-        s.copyWith(closesAt: 1441),
         s.copyWith(opensAt: 600, closesAt: 600),
-        s.copyWith(minOrder: Money.of(-1)),
-        s.copyWith(deliveryFee: Money.of(-1)),
-        s.copyWith(freeDeliveryAbove: Money.of(-1)),
-        s.copyWith(expressFee: Money.of(-1)),
-        s.copyWith(handlingFee: Money.of(-1)),
-        s.copyWith(riderBase: Money.of(-1)),
-        s.copyWith(riderPerKm: Money.of(-1)),
-        s.copyWith(pointValue: Money.of(-1)),
-        s.copyWith(referralReward: Money.of(-1)),
-        s.copyWith(pointsPer100: -1),
-        s.copyWith(deliveryFee: Money.of(8901234567890)),
         // Worth more than the purchase that earned them.
         s.copyWith(pointsPer100: 101, pointValue: Money.of(1)),
         s.copyWith(pointsPer100: 1 << 62, pointValue: const Money(4)),
@@ -152,25 +134,50 @@ void main() {
       ]);
     });
 
+    test('keep their code once somebody has used it', () async {
+      await boss.saveCoupon(coupon(code: 'WELCOM').copyWith(perUser: 1));
+      final made = w.db.all(Col.coupons).single;
+      await boss.saveCoupon(made.copyWith(code: 'WELCOME'));
+      final o = await cust.placeOrder(w.draft({'para': 1}, coupon: 'WELCOME'));
+      final used = w.db.all(Col.coupons).single;
+      final fault = await w.refuses(
+        'in-use',
+        () => boss.saveCoupon(used.copyWith(code: 'WELCOME2')),
+      );
+      expect(fault.message, 'WELCOME has been used, so its code has to stay.');
+      await boss.saveCoupon(used.copyWith(title: 'Hello'));
+      await cust.cancelOrder(o.id, 'Changed my mind');
+      expect(w.db.all(Col.coupons).single.used, 0, reason: 'the order still finds its coupon');
+    });
+
+    test('take their banners down when they go', () async {
+      Promo advert(String code) =>
+          Promo(id: '', title: 'Use $code', body: '', target: 'coupon:$code');
+      Iterable<String> showing() => [
+        for (final p in w.db.all(Col.promos))
+          if (p.active) p.target,
+      ];
+      for (final code in ['RAIN', 'SUN', 'WIND']) {
+        await boss.saveCoupon(coupon(code: code));
+        await boss.savePromo(advert(code.toLowerCase()));
+      }
+      final [rain, sun, _] = w.db.all(Col.coupons).toList();
+      await boss.deleteCoupon(rain.id);
+      expect(showing(), ['coupon:sun', 'coupon:wind']);
+      await boss.saveCoupon(sun.copyWith(code: 'SUNNY'));
+      expect(showing(), ['coupon:wind']);
+      expect(audit().last, 'Took down a banner: Use sun. What it led to is gone');
+    });
+
     test('are refused when they make no sense', () async {
       final c = coupon();
       for (final bad in [
         coupon(code: 'AB'),
         coupon(code: 'WITH SPACE'),
         coupon(code: 'HALF-OFF'),
-        coupon(code: 'A' * 17),
-        coupon(value: 0),
-        coupon(value: 101),
-        coupon(value: -5),
         coupon(kind: CouponKind.flat, value: 0),
         coupon(kind: CouponKind.flat, value: -500),
         c.copyWith(title: ' '),
-        c.copyWith(title: 'x' * 61),
-        c.copyWith(details: 'x' * 301),
-        c.copyWith(maxOff: () => Money.zero),
-        c.copyWith(maxOff: () => Money.of(-10)),
-        c.copyWith(minOrder: Money.of(-1)),
-        c.copyWith(perUser: -1),
         c.copyWith(endsAt: c.startsAt),
         c.copyWith(endsAt: DateTime(2026, 5)),
       ]) {
@@ -181,6 +188,7 @@ void main() {
       await w.refuses('not-found', () => boss.saveCoupon(coupon(id: 'made-up', code: 'OTHER')));
       await w.refuses('not-found', () => boss.deleteCoupon('made-up'));
       await boss.saveCoupon(coupon(code: 'FREE', kind: CouponKind.freeDelivery, value: 0));
+      await boss.saveCoupon(coupon(code: 'PAISA', kind: CouponKind.flat, value: 1));
     });
   });
 
@@ -229,8 +237,6 @@ void main() {
       await boss.savePromo(made.copyWith(active: false));
       expect(w.db.all(Col.promos).single.active, isFalse);
       await w.refuses('bad-input', () => boss.savePromo(made.copyWith(title: '')));
-      await w.refuses('bad-input', () => boss.savePromo(made.copyWith(body: 'x' * 161)));
-      await w.refuses('bad-input', () => boss.savePromo(made.copyWith(art: 'x' * 41)));
       await w.refuses('not-found', () => boss.savePromo(made.copyWith(id: 'made-up')));
       await w.refuses('not-found', () => boss.deletePromo('made-up'));
       await boss.deletePromo(made.id);
@@ -246,6 +252,21 @@ void main() {
       await w.as('new').setOnline(true);
       expect(noticesOf('new').single.title, 'You are approved');
       expect(audit(), ['Approved an account: Person new, delivery partner']);
+    });
+
+    test('takes someone off the list of every admin once one has decided', () async {
+      w.addUser('boss2', Role.admin, '9000000008');
+      final waiting = [
+        for (final phone in ['98450 11111', '98450 22222'])
+          w.engine.signUp(
+            SignUp(name: 'Ravi', phone: phone, password: 'mango tree', role: Role.rider),
+          ),
+      ];
+      await boss.setUserStatus(waiting.first.id, UserStatus.blocked);
+      for (final admin in ['boss', 'boss2']) {
+        final left = noticesOf(admin).where((n) => !n.read);
+        expect([for (final n in left) n.route], [Paths.adminPerson(waiting.last.id)]);
+      }
     });
 
     test('blocks and unblocks, once each', () async {
@@ -473,8 +494,6 @@ void main() {
       await w.refuses('bad-input', () => send(['customer', 'everyone']));
       await w.refuses('bad-input', () => send(['customer', 7]));
       await w.refuses('bad-input', () => send(['customer'], title: ' '));
-      await w.refuses('bad-input', () => send(['customer'], title: 'x' * 81));
-      await w.refuses('bad-input', () => send(['customer'], body: 'x' * 301));
     });
   });
 
@@ -494,11 +513,8 @@ void main() {
     test('has a limit, needs a reason and is for customers', () async {
       Future<void> give(num amount, {String to = 'cust', String why = 'Sorry'}) =>
           help.creditWallet(to, Money.of(amount), why);
-      await w.refuses('bad-input', () => give(0));
-      await w.refuses('bad-input', () => give(-5));
       await w.refuses('bad-input', () => give(5000.01));
       await w.refuses('bad-input', () => give(5, why: ' '));
-      await w.refuses('bad-input', () => give(5, why: 'x' * 121));
       await w.refuses('bad-input', () => give(5, to: 'ride1'));
       await w.refuses('bad-input', () => give(5, to: 'help'));
       await w.refuses('not-found', () => give(5, to: 'made-up'));
@@ -536,10 +552,11 @@ void main() {
       expect((w.order(o.id).refunded, w.order(o.id).payStatus), (total, PayStatus.refunded));
       expect(w.wallet('cust'), total);
       expect(paid(w.order(o.id)), Money.zero);
-      await expectLater(
-        boss.refundOrder(o.id, const Money(1), 'More'),
-        throwsA(isA<AppFault>().having((f) => f.message, 'message', contains('in full'))),
+      final fault = await w.refuses(
+        'bad-input',
+        () => boss.refundOrder(o.id, const Money(1), 'More'),
       );
+      expect(fault.message, contains('in full'));
     });
 
     test('takes back the points that were earned and returns those used', () async {
@@ -646,11 +663,28 @@ void main() {
       );
       await boss.updateTicket(ticket.id, assignToMe: true);
       expect(seen().agentId, 'boss');
+      expect(noticesOf('cust'), isEmpty);
       await help.updateTicket(ticket.id, status: TicketStatus.resolved);
+      expect(noticesOf('cust'), hasLength(1));
       await help.updateTicket(ticket.id, status: TicketStatus.resolved);
       expect((seen().status, seen().agentId), (TicketStatus.resolved, 'boss'));
       final told = noticesOf('cust').single;
       expect((told.title, told.route), ('We marked "Late order" as solved', Paths.chat(ticket.id)));
+    });
+
+    test('leave the list of the others once somebody has them', () async {
+      w.addUser('help2', Role.support, '9000000008');
+      final other = await cust.openTicket(subject: 'Hours', text: 'When do you open?');
+      List<int> waiting() => [
+        for (final user in ['help', 'help2', 'cust']) noticesOf(user).where((n) => !n.read).length,
+      ];
+      expect(waiting(), [2, 1, 0], reason: 'the second one joined later');
+      await help.updateTicket(other.id, priority: TicketPriority.high);
+      expect(waiting(), [2, 1, 0], reason: 'that is not an answer yet');
+      await help.updateTicket(ticket.id, assignToMe: true);
+      expect(waiting(), [1, 1, 0]);
+      await help.updateTicket(other.id, status: TicketStatus.resolved);
+      expect(waiting(), [0, 0, 1], reason: 'for the customer it is news');
     });
 
     test('are not order chats', () async {

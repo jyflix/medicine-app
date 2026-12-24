@@ -472,7 +472,7 @@ final class _Builder {
       ..._ananyasOrders(),
       _Plan(harish, const {
         'zinc-20': 1,
-        'cetirizine-10': 1,
+        'throat-lozenges-8': 1,
       }, to: db.get(Col.addresses, 'adr_harish')),
     ];
     return plans
@@ -663,7 +663,7 @@ final class _Builder {
       ),
       _Plan(
         _ago(26, 21, 9),
-        const {'cough-syrup-100': 1, 'cetirizine-10': 1, 'vitamin-c-500': 1},
+        const {'cough-syrup-100': 1, 'throat-lozenges-8': 1, 'vitamin-c-500': 1},
         to: home,
         pay: PayMethod.card,
         stars: 5,

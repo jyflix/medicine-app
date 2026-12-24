@@ -168,6 +168,40 @@ void main() {
       await cust.placeOrder(w.draft({'para': 10}));
     });
 
+    test('counts the limit for the medicine, whoever makes it', () async {
+      w.addProduct('para2', price: 35, mrp: 40, stock: 20);
+      w.db.put(
+        Col.products,
+        w.product('para2').copyWith(salt: 'PARA', name: 'Other para', maxPerOrder: 6),
+      );
+      final fault = await refused('too-many', w.draft({'para': 4, 'para2': 3}));
+      expect(
+        fault.message,
+        'para and Other para are the same medicine. You can order up to 6 of them together.',
+      );
+      w.db.put(Col.products, w.product('para2').copyWith(name: 'para'));
+      expect(
+        (await refused('too-many', w.draft({'para': 4, 'para2': 3}))).message,
+        'You can order up to 6 of para, whoever makes it.',
+      );
+      await w.as('cust').placeOrder(w.draft({'para': 4, 'para2': 2}));
+
+      // The pharmacist decides at the counter.
+      await w
+          .as('shop1')
+          .counterSale(
+            items: const [
+              CartItem(productId: 'para', qty: 5),
+              CartItem(productId: 'para2', qty: 5),
+            ],
+            method: PayMethod.cash,
+          );
+
+      // Another strength is another medicine.
+      w.db.put(Col.products, w.product('para2').copyWith(strength: '650 mg'));
+      await w.as('cust').placeOrder(w.draft({'para': 8, 'para2': 6}));
+    });
+
     test('when it is empty or a quantity makes no sense', () async {
       await refused('empty', w.draft({}));
       for (final qty in [0, -1, -9000000000000000000]) {
@@ -193,11 +227,13 @@ void main() {
     });
 
     test('with a note as long as a letter', () async {
-      final long = OrderDraft.fromJson({
+      OrderDraft note(int length) => OrderDraft.fromJson({
         ...w.draft({'para': 1}).toJson(),
-        'note': 'x' * 301,
+        'note': 'x' * length,
       });
-      await refused('bad-input', long);
+      final fault = await refused('bad-input', note(301));
+      expect(fault.message, 'Please keep it to 300 characters or fewer.');
+      expect((await cust.placeOrder(note(300))).customerNote, hasLength(300));
     });
 
     test('from anyone who is not an active customer', () async {

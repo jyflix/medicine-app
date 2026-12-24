@@ -21,6 +21,7 @@ export 'src/models/talk.dart';
 export 'src/money.dart';
 export 'src/paths.dart';
 export 'src/pricing.dart';
+export 'src/register.dart';
 export 'src/rules.dart';
 export 'src/safety.dart';
 export 'src/search.dart';

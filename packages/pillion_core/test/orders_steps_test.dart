@@ -296,6 +296,21 @@ void main() {
     await w.refuses('gone', () => ride1.takeJob(o.id));
   });
 
+  test('a note from the shop reaches the customer once', () async {
+    final o = await at(OrderStatus.accepted);
+    final before = w.notices('cust').length;
+    const note = 'Keep the drops in the fridge.';
+    await shop.setShopNote(o.id, ' $note ');
+    expect(w.order(o.id).shopNote, note);
+    final told = w.notices('cust').last;
+    expect((told.title, told.body), ('A note about ${o.number}', note));
+    expect(told.route, Paths.customerOrder(o.id));
+    await shop.setShopNote(o.id, note);
+    await shop.setShopNote(o.id, '');
+    expect(w.order(o.id).shopNote, '');
+    expect(w.notices('cust'), hasLength(before + 1), reason: 'Taking it back is no news');
+  });
+
   test('the customer hears how far it is and what to do', () async {
     final o = await at(OrderStatus.delivered);
     final told = [
@@ -535,15 +550,13 @@ void main() {
     });
 
     test('can hand a job back until they collect it', () async {
-      await ride1.moveRider(const GeoPoint(12.97, 77.63), heading: 90);
       final o = await at(OrderStatus.packed);
-      expect((o.riderAt?.lat, o.riderHeading), (12.97, 90));
       int offers(String id) =>
           w.notices(id).where((n) => n.title.startsWith('New delivery')).length;
       final before = (offers('ride1'), offers('ride2'));
       await ride1.passJob(o.id);
       final free = w.order(o.id);
-      expect((free.rider, free.riderAt, free.riderHeading), (null, null, 0));
+      expect((free.rider, free.riderAt), (null, null));
       expect(free.declinedBy, ['ride1']);
       expect(offers('ride2'), before.$2 + 1, reason: 'The others hear about it again');
       expect(offers('ride1'), before.$1, reason: 'Nobody asks them twice');
@@ -617,14 +630,17 @@ void main() {
     });
 
     test('are followed on the map only between the shop and the door', () async {
+      await ride1.moveRider(const GeoPoint(12.99, 77.6));
       final waiting = await at(OrderStatus.packed);
+      expect(waiting.riderAt, isNull, reason: 'The customer has no business knowing yet');
       final riding = await w.orderAt(OrderStatus.pickedUp, of: w.draft({'para': 1}));
+      expect(riding.riderAt, w.db.shop.at);
       const here = GeoPoint(12.975, 77.642);
       await ride1.moveRider(here, heading: -90);
       expect(w.user('ride1').rider!.at, here);
       expect(w.user('ride1').rider!.heading, 270);
       expect(w.order(riding.id).riderAt, here);
-      expect(w.order(waiting.id).riderAt, isNot(here));
+      expect(w.order(waiting.id).riderAt, isNull);
       final off = await w.refuses(
         'bad-input',
         () => ride1.call('moveRider', {

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'enums.dart';
 import 'geo.dart';
 import 'models/care.dart';
@@ -7,6 +9,7 @@ import 'models/people.dart';
 import 'models/shop.dart';
 import 'models/talk.dart';
 import 'money.dart';
+import 'pricing.dart';
 
 /// Small derived facts about the models, kept beside the data so the app and the
 /// server always agree on them.
@@ -34,12 +37,37 @@ extension ProductRules on Product {
   /// Most units one order may take right now.
   int get buyLimit => stock < maxPerOrder ? stock : maxPerOrder;
 
-  bool isSubstituteFor(Product other) =>
-      id != other.id &&
-      active &&
+  /// The same medicine in the same strength and form, perhaps from another maker.
+  bool isSameMedicine(Product other) =>
       salt.toLowerCase() == other.salt.toLowerCase() &&
       form == other.form &&
       strength.toLowerCase() == other.strength.toLowerCase();
+
+  bool isSubstituteFor(Product other) => id != other.id && active && isSameMedicine(other);
+
+  /// How many of this fit in one order next to [items]. The limit counts for the medicine,
+  /// whoever makes it, or two brands of the same tablet would get around it.
+  int roomBeside(Iterable<PricedItem> items) {
+    final twins = _twins(items);
+    final most = twins.fold(maxPerOrder, (m, i) => min(m, i.product.maxPerOrder));
+    return max(0, most - twins.fold(0, (t, i) => t + i.qty));
+  }
+
+  /// The limit in words, for when no more of this fits next to [items].
+  String limitBeside(Iterable<PricedItem> items) {
+    final twins = _twins(items);
+    if (twins.isEmpty) return 'You can order up to $maxPerOrder of $name.';
+    final most = twins.fold(maxPerOrder, (m, i) => min(m, i.product.maxPerOrder));
+    final other = twins.first.product.name;
+    return name == other
+        ? 'You can order up to $most of $name, whoever makes it.'
+        : '$name and $other are the same medicine. You can order up to $most of them together.';
+  }
+
+  List<PricedItem> _twins(Iterable<PricedItem> items) => [
+    for (final i in items)
+      if (i.product.id != id && i.product.isSameMedicine(this)) i,
+  ];
 }
 
 extension CouponRules on Coupon {
@@ -142,7 +170,10 @@ extension OrderRules on Order {
     return null;
   }
 
-  bool canMoveTo(OrderStatus next) => nextStatuses[status]!.contains(next);
+  /// A sale over the counter is over at once, but it can be taken back.
+  bool canMoveTo(OrderStatus next) =>
+      nextStatuses[status]!.contains(next) ||
+      (isCounter && status == OrderStatus.delivered && next == OrderStatus.cancelled);
 
   /// "Paracetamol 650, ORS sachet and 2 more".
   String get summary {

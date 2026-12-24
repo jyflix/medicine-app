@@ -121,6 +121,9 @@ void main() {
         '2:${good[1]}:not base64!',
         '2:%%%:%%%',
         '2:abc:abc',
+        '2:${good[1]}:${base64Encode([...base64Decode(good[2]), 0])}',
+        '2:${good[1]}:${base64Encode(base64Decode(good[2]).sublist(1))}',
+        '2:${good[1]}:',
         '99999999999999999999999:${good[1]}:${good[2]}',
       ]) {
         expect(passwords.matches('secret1', stored), isFalse, reason: '"$stored"');
@@ -158,10 +161,24 @@ void main() {
       'qwerty',
       'iloveyou',
       'abc123',
+      '112233',
+      '121212',
+      '123321',
+      'aabbcc',
+      'Admin@123',
+      'pass@123',
     ]) {
       expect(Passwords.isEasyToGuess(weak), isTrue, reason: weak);
     }
-    for (final fine in ['secret1', 'demo123', '135790', 'mango tree', '112233x', 'पासवर्ड']) {
+    for (final fine in [
+      'secret1',
+      'demo123',
+      '135790',
+      'mango tree',
+      '112233x',
+      'acegik',
+      'पासवर्ड',
+    ]) {
       expect(Passwords.isEasyToGuess(fine), isFalse, reason: fine);
     }
   });

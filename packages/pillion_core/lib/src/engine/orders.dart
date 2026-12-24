@@ -31,6 +31,9 @@ extension Orders on Engine {
   /// Jobs a rider may carry at once.
   static const maxJobs = 3;
 
+  /// How long a sale over the counter can be taken back.
+  static const undoSaleFor = Duration(hours: 24);
+
   /// Catches a slipped finger, such as 5000 for 50.
   static const maxTip = Money(100000);
 
@@ -164,7 +167,7 @@ extension Orders on Engine {
       final qty = min(i.qty, 1000000);
       counts.update(i.productId, (q) => q + qty, ifAbsent: () => qty);
     }
-    return [
+    final items = [
       for (final MapEntry(key: id, value: qty) in counts.entries)
         () {
           final p = db.find(Col.products, id);
@@ -182,12 +185,18 @@ extension Orders on Engine {
                   : 'Only $have of ${p.name} left.',
             );
           }
-          if (!counter && qty > p.maxPerOrder) {
-            Engine._refuse('too-many', 'You can order up to ${p.maxPerOrder} of ${p.name}.');
-          }
           return (product: p, qty: qty);
         }(),
     ];
+    // At the counter the pharmacist decides.
+    if (!counter) {
+      for (final i in items) {
+        if (i.qty > i.product.roomBeside(items)) {
+          Engine._refuse('too-many', i.product.limitBeside(items));
+        }
+      }
+    }
+    return items;
   }
 
   void _checkSlot(ShopSettings shop, DeliverySlot slot) {
@@ -484,8 +493,21 @@ extension Orders on Engine {
     return null;
   }
 
+  /// A note to the customer, such as what was swapped or how to store something.
   Object? _setShopNote(AppUser me, Json args) {
-    _edit(_order(args).copyWith(shopNote: Engine._text(args, 'note', max: 300)));
+    final o = _order(args);
+    final note = Engine._text(args, 'note', max: 300);
+    if (note == o.shopNote) return null;
+    _edit(o.copyWith(shopNote: note));
+    if (note.isNotEmpty) {
+      _notify(
+        o.customer.id,
+        NoticeKind.order,
+        'A note about ${o.number}',
+        body: note,
+        route: Paths.customerOrder(o.id),
+      );
+    }
     return null;
   }
 
@@ -534,6 +556,7 @@ extension Orders on Engine {
       }
     }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
+    if (o.isCounter) return _undoSale(me, o, reason);
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
     final back = _undo(next.copyWith(cancelReason: reason));
     if (byCustomer) {
@@ -655,12 +678,12 @@ extension Orders on Engine {
     ].where((s) => s.isNotEmpty).join(' · '),
   );
 
+  /// Their position is not on the order until they collect it. When they say yes to a job
+  /// they may still be at home.
   void _giveJob(Order o, AppUser rider) {
     final next = _edit(
       o.copyWith(
         rider: () => _riderContact(rider),
-        riderAt: () => rider.rider?.at,
-        riderHeading: rider.rider?.heading ?? 0,
         declinedBy: [...o.declinedBy.where((id) => id != rider.id)],
       ),
     );
@@ -704,8 +727,6 @@ extension Orders on Engine {
     final next = _edit(
       o.copyWith(
         rider: () => null,
-        riderAt: () => null,
-        riderHeading: 0,
         declinedBy: [...o.declinedBy.where((id) => id != me.id), me.id],
       ),
     );
@@ -1067,6 +1088,7 @@ extension Orders on Engine {
           name: name.isEmpty ? 'Walk-in customer' : name,
           phone: Engine._text(args, 'customerPhone', or: '', max: 20),
         ),
+        doctorName: Engine._text(args, 'doctorName', or: '', max: 60),
         lines: [for (final i in items) _takeFromShelf(i, day: now, packed: true)],
         bill: quote(shop: plain, items: items, now: now, slot: SlotKind.scheduled).bill,
         payMethod: method,
@@ -1079,5 +1101,74 @@ extension Orders on Engine {
     );
     _finishSale(sale);
     return _asSeenBy(me, sale);
+  }
+
+  /// Takes back a sale that was rung up wrongly. The money went back over the counter.
+  Object? _undoSale(AppUser me, Order o, String reason) {
+    if (o.status == OrderStatus.cancelled) {
+      Engine._refuse('wrong-step', '${o.number} was already undone.');
+    }
+    if (now.difference(o.createdAt) > undoSaleFor) {
+      Engine._refuse('wrong-step', '${o.number} is over a day old, so it can no longer be undone.');
+    }
+    final undone = _move(o, OrderStatus.cancelled, me, note: reason);
+    for (final l in o.lines) {
+      _returnToShelf(l);
+      final p = db.find(Col.products, l.productId);
+      if (p != null) _put(Col.products, p.copyWith(sold: max(0, p.sold - l.qty)));
+    }
+    _edit(
+      undone.copyWith(cancelReason: reason, refunded: o.bill.total, payStatus: PayStatus.refunded),
+    );
+    // Money left the till, so the owner hears of it.
+    _notifyRole(
+      Role.admin,
+      NoticeKind.order,
+      '${me.firstName} undid ${o.number}',
+      body: '${o.bill.total} went back over the counter. $reason',
+      route: Paths.adminOrder(o.id),
+      except: me.id,
+    );
+    _log(me, 'Undid a counter sale', '${o.number}, ${o.bill.total}. $reason');
+    return null;
+  }
+
+  // ── Reminders ─────────────────────────────────────────────────────────────
+
+  /// Speaks up about orders that are stuck, once for each step, while the shop is open.
+  void _remindShop() {
+    if (!db.shop.openOn(now)) return;
+    bool leavesWithin(Order o, int minutes) =>
+        !o.isScheduled || !now.isBefore(o.slot!.start.subtract(Duration(minutes: minutes)));
+
+    for (final o in db.all(Col.orders).where((o) => o.status.isOpen).toList()) {
+      final waited = now.difference(o.timeOf(o.status) ?? o.createdAt).inMinutes;
+      final words = switch (o.status) {
+        OrderStatus.placed when waited >= 5 => ('${o.number} is waiting for your yes', o.summary),
+        OrderStatus.accepted when o.isScheduled && leavesWithin(o, 60) => (
+          'Time to pack ${o.number}',
+          'Riders are offered it once it is packed.',
+        ),
+        OrderStatus.packed when o.rider == null && waited >= 10 && leavesWithin(o, 30) => (
+          'Nobody has taken ${o.number} yet',
+          'Choose a rider for it yourself.',
+        ),
+        OrderStatus.pickedUp when waited >= 90 => (
+          '${o.number} has been on the road for a long time',
+          'Call ${o.rider?.name ?? 'the rider'} to ask how it is going.',
+        ),
+        _ => null,
+      };
+      if (words case (final title, final body)) {
+        _notifyRole(
+          Role.shopkeeper,
+          NoticeKind.order,
+          title,
+          body: body,
+          route: Paths.shopOrder(o.id),
+          once: '${o.id}_${o.status.name}',
+        );
+      }
+    }
   }
 }

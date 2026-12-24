@@ -31,7 +31,7 @@ final class LocalBackend implements Backend {
   late Engine engine;
   DemoAutopilot? _pilot;
   StreamSubscription<Touched>? _feed;
-  Timer? _hourly;
+  Timer? _ticks;
 
   /// The JSON of every row, so saving only re-encodes what changed.
   Map<String, Map<String, String>> _rows = {};
@@ -66,7 +66,7 @@ final class LocalBackend implements Backend {
     final files = _files;
     if (files != null) {
       _adopt(await compute(_load, (await files.readText(_file), _clock())));
-      _hourly = Timer.periodic(const Duration(hours: 1), (_) => engine.tick());
+      _ticks = Timer.periodic(const Duration(minutes: 1), (_) => engine.tick());
       _saveSoon ??= Timer(const Duration(seconds: 1), _save);
     }
     engine.tick();
@@ -202,7 +202,7 @@ final class LocalBackend implements Backend {
   @override
   Future<void> dispose() async {
     _pilot?.stop();
-    _hourly?.cancel();
+    _ticks?.cancel();
     if (_saveSoon != null) await _save();
     await _saving;
     await _feed?.cancel();
