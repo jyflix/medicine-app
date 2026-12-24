@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../app/backends.dart';
 import '../../app/reveal.dart';
+import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -130,7 +131,7 @@ class SettingsScreen extends ConsumerWidget {
         PanelGroup(
           children: [
             PanelRow(
-              title: 'About Pillion',
+              title: 'About $appName',
               subtitle: 'Where your things are kept, and licences',
               icon: Icons.info_rounded,
               onTap: () => context.push(Paths.about),

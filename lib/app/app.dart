@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../core/backend/local_backend.dart';
+import '../core/brand.dart';
 import '../core/format.dart';
 import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
@@ -57,7 +58,7 @@ class _PillionAppState extends ConsumerState<PillionApp> {
     // Prices everywhere follow the shop's currency.
     Money.symbol = ref.watch(currencyProvider);
     return MaterialApp.router(
-      title: 'Pillion',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(role, Brightness.light),
       darkTheme: buildTheme(role, Brightness.dark),

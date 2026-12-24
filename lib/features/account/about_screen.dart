@@ -5,10 +5,10 @@ import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/brand.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
-import '../../core/version.dart';
 
 /// What this app is, what it is not, and where it keeps things.
 class AboutScreen extends ConsumerWidget {
@@ -31,7 +31,7 @@ class AboutScreen extends ConsumerWidget {
         ),
         Column(
           children: [
-            Text('Pillion', style: context.text.headlineMedium),
+            Text(appName, style: context.text.headlineMedium),
             const SizedBox(height: 2),
             Text(
               'Version $appVersion',
@@ -91,7 +91,7 @@ class AboutScreen extends ConsumerWidget {
               title: 'Open-source licences',
               onTap: () => showLicensePage(
                 context: context,
-                applicationName: 'Pillion',
+                applicationName: appName,
                 applicationVersion: appVersion,
                 applicationIcon: const Padding(
                   padding: EdgeInsets.all(Gap.l),
@@ -178,7 +178,7 @@ class _PullApartState extends State<_PullApart> with SingleTickerProviderStateMi
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'The Pillion capsule',
+    label: 'The $appName capsule',
     button: true,
     onTap: _pop,
     child: RawGestureDetector(
