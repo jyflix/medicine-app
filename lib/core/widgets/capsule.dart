@@ -65,7 +65,9 @@ class CapsulePainter extends CustomPainter {
         );
       }
     }
-    _half(canvas, Rect.fromLTRB(-half - gap, -r, -gap, r), a, left: true, r: r);
+    // Closed, one half reaches a little under the other, or the page shines through the seam.
+    final tuck = opacity < 1 ? 0.0 : math.max(0.0, 0.8 - gap);
+    _half(canvas, Rect.fromLTRB(-half - gap, -r, tuck - gap, r), a, left: true, r: r);
     _half(canvas, Rect.fromLTRB(gap, -r, half + gap, r), b, left: false, r: r);
     canvas.restore();
   }

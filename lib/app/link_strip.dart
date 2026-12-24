@@ -5,6 +5,7 @@ import '../core/backend/backend.dart';
 import '../core/state/reads.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/capsule.dart';
+import '../core/widgets/motion.dart';
 
 /// A slim strip above the app while a server cannot be reached. What was last synced
 /// stays on screen underneath, so nobody loses their place.
@@ -24,11 +25,9 @@ class LinkStrip extends ConsumerWidget {
       color: pal.ink,
       child: Column(
         children: [
-          AnimatedSize(
-            duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-            curve: Motion.out,
+          Unfold(
             child: !show
-                ? const SizedBox(width: double.infinity)
+                ? null
                 : Semantics(
                     liveRegion: true,
                     child: Padding(

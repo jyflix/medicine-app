@@ -19,7 +19,11 @@ export 'chart_base.dart' show ChartFormat, DayDoses;
 abstract class HeatGrid extends StatefulWidget {
   const HeatGrid._({super.key, required this.label});
 
-  /// Seven days by hours.
+  /// Seven days by hours. Touch or drag to read an hour.
+  ///
+  /// [values] has one list per day with one number per hour. The first number belongs to
+  /// [firstHour], 0 to 23, and the first list to [firstDay], Monday unless you say
+  /// otherwise. [empty] is what it says when every number is zero.
   ///
   /// ```dart
   /// HeatGrid.week(label: 'Orders by hour', values: ordersByDayAndHour, firstHour: 8)
@@ -36,6 +40,9 @@ abstract class HeatGrid extends StatefulWidget {
 
   /// A calendar of one month. Picking a day calls [onPick]; without it the calendar is
   /// only for looking at.
+  ///
+  /// [month] is any day of the month to show. [days] come in any order, and a day left out
+  /// had nothing due. Days after [today], the real date unless you give one, stay quiet.
   ///
   /// ```dart
   /// HeatGrid.month(
@@ -661,7 +668,8 @@ class _MonthGridState extends State<_MonthGrid> with TickerProviderStateMixin {
             size: lerpDouble(from.size, to.size, local)!,
             done: lerpDouble(from.done, to.done, local)!,
             fill: Color.lerp(from.fill, to.fill, local)!,
-            ink: Color.lerp(from.ink, to.ink, local)!,
+            // Switches as the circle passes under it. A fade would lose the number halfway.
+            ink: local < 0.5 ? from.ink : to.ink,
           );
         }(),
     ];
@@ -751,13 +759,14 @@ class _MonthGridState extends State<_MonthGrid> with TickerProviderStateMixin {
                                             Haptics.tick();
                                             widget.onPick!(_date(i));
                                           },
-                                    child: AnimatedBuilder(
-                                      animation: _shift,
-                                      builder: (context, _) => EvenLabel(
+                                    child: _Number(
+                                      moves: _shift,
+                                      ink: () => _ink(i, pal),
+                                      builder: (ink) => EvenLabel(
                                         '${i + 1}',
                                         width: widest,
                                         style: number.copyWith(
-                                          color: _ink(i, pal),
+                                          color: ink,
                                           fontWeight: _date(i) == today ? FontWeight.w700 : null,
                                         ),
                                       ),
@@ -801,12 +810,52 @@ class _MonthGridState extends State<_MonthGrid> with TickerProviderStateMixin {
     );
   }
 
-  /// The last days of a perfect week sit on the accent half.
-  Color _ink(int i, Pal pal) {
-    final now = _current(), column = (_lead + i) % 7;
-    final whole = _MonthPainter.whole(now, _lead, (_lead + i) ~/ 7);
-    return column < _MonthPainter.split ? now[i].ink : Color.lerp(now[i].ink, pal.onAccent, whole)!;
+  Color _ink(int i, Pal pal) => _MonthPainter.ink(_current(), _lead, i, pal);
+}
+
+/// A day's number in the colour of its day. Rebuilds only when that colour changes.
+class _Number extends StatefulWidget {
+  const _Number({required this.moves, required this.ink, required this.builder});
+
+  final Listenable moves;
+  final Color Function() ink;
+  final Widget Function(Color ink) builder;
+
+  @override
+  State<_Number> createState() => _NumberState();
+}
+
+class _NumberState extends State<_Number> {
+  late Color _ink = widget.ink();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.moves.addListener(_look);
   }
+
+  @override
+  void didUpdateWidget(_Number old) {
+    super.didUpdateWidget(old);
+    _ink = widget.ink();
+    if (old.moves == widget.moves) return;
+    old.moves.removeListener(_look);
+    widget.moves.addListener(_look);
+  }
+
+  @override
+  void dispose() {
+    widget.moves.removeListener(_look);
+    super.dispose();
+  }
+
+  void _look() {
+    final ink = widget.ink();
+    if (ink != _ink) setState(() => _ink = ink);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_ink);
 }
 
 class _DayButton extends StatelessWidget {
@@ -870,6 +919,15 @@ class _MonthPainter extends CustomPainter {
 
   /// The first column on the accent half of a perfect week.
   static const split = 4;
+
+  /// The colour for words on day [i]. The last days of a perfect week change as the accent
+  /// half reaches them.
+  static Color ink(List<_Day> days, int lead, int i, Pal pal) {
+    final column = (lead + i) % 7 + 0.5;
+    return column > lerpDouble(7, split, whole(days, lead, (lead + i) ~/ 7))!
+        ? pal.onAccent
+        : days[i].ink;
+  }
 
   /// How far week [row] has come in closing into one two-colour capsule, 0 to 1.
   static double whole(List<_Day> days, int lead, int row) {
@@ -945,10 +1003,7 @@ class _MonthPainter extends CustomPainter {
       canvas.restore();
     }
     if (today case final i? when i < now.length) {
-      final ink = (lead + i) % 7 < split
-          ? now[i].ink
-          : Color.lerp(now[i].ink, pal.onAccent, whole(now, lead, (lead + i) ~/ 7))!;
-      canvas.drawCircle(at(i).translate(0, full - 6), 2, Paint()..color = ink);
+      canvas.drawCircle(at(i).translate(0, full - 6), 2, Paint()..color = ink(now, lead, i, pal));
     }
     if (held.value > 0.01) {
       final spot = Offset((ring.at.dx + 0.5) * step.width, (ring.at.dy + 0.5) * step.height);

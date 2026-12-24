@@ -207,6 +207,8 @@ final class AxisScale {
       whole = whole && v == v.truncateToDouble();
     }
     if (low == high) return flat;
+    // Zero needs a line of its own when there is something on both sides of it.
+    if (low < 0 && high > 0) lines = math.max(2, lines);
     final rough = math.pow(10, (math.log((high - low) / lines) / math.ln10).floor()).toDouble();
     AxisScale? best;
     var cost = double.infinity;
@@ -221,7 +223,7 @@ final class AxisScale {
       if (count > lines) continue;
       // A single step leaves nothing to read between, so it has to earn its place.
       final span = count * step * (count == 1 && high - low > 1 ? 1.3 : 1);
-      if (span < cost - 1e-9) {
+      if (span < cost * (1 - 1e-9)) {
         cost = span;
         best = AxisScale(from * step, to * step, step);
       }
@@ -308,6 +310,7 @@ final class SmoothCurve {
 
 // ── Axes ────────────────────────────────────────────────────────────────────
 
+/// A word on an axis: which point or gridline it names, and where its top left corner goes.
 typedef AxisLabel = ({int index, String text, Offset at});
 
 /// How big text will be when drawn, on one line unless [width] makes it wrap.
@@ -910,6 +913,7 @@ Path bentCapsule(
 /// One line of a callout or a legend: a mark in the series' own shape and colour.
 typedef SeriesKey = ({String name, Color color, SeriesMark mark});
 
+/// The shape a series is drawn in, so its colour never has to speak alone.
 enum SeriesMark { bar, line, dots }
 
 /// The dark capsule that names a point and says its value. Shrinks rather than wraps, so
@@ -1155,6 +1159,7 @@ class ChartLegend extends StatelessWidget {
   );
 }
 
+/// The little mark beside the name of a series, in legends and callouts.
 class SeriesSwatch extends StatelessWidget {
   const SeriesSwatch({super.key, required this.mark, required this.color});
 

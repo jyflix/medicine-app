@@ -228,9 +228,10 @@ class _SparklineState extends State<Sparkline> with SingleTickerProviderStateMix
   @override
   void didUpdateWidget(Sparkline old) {
     super.didUpdateWidget(old);
-    if (listEquals(old.values, widget.values)) return;
+    final next = _fit(widget.values);
+    if (listEquals(next, _to)) return;
     _from = _current();
-    _to = _fit(widget.values);
+    _to = next;
     _play();
   }
 

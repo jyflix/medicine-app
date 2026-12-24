@@ -39,7 +39,8 @@ class LineChart extends StatefulWidget {
   final String label;
   final List<ChartPoint> points;
 
-  /// The same steps one period earlier. May be shorter than [points].
+  /// The same steps one period earlier. May be shorter than [points], and null while it
+  /// is still loading.
   final List<num>? before;
 
   /// Names for the two lines: `('This week', 'Last week')`. Needed with [before].
@@ -70,7 +71,11 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
   bool _started = false;
 
   List<ChartPoint> get _points => widget.points;
-  List<num> get _before => [...?widget.before?.map(ChartPoint.real)];
+  List<num> get _before => _earlierOf(widget);
+
+  static List<num> _earlierOf(LineChart chart) => [
+    ...?chart.before?.take(chart.points.length).map(ChartPoint.real),
+  ];
 
   @override
   void didChangeDependencies() {
@@ -84,7 +89,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
   void didUpdateWidget(LineChart old) {
     super.didUpdateWidget(old);
     if (picked.value case final at? when at >= _points.length) pick(null);
-    if (listEquals(old.points, _points) && listEquals(old.before, widget.before)) return;
+    if (listEquals(old.points, _points) && listEquals(_earlierOf(old), _before)) return;
     _from = _to == null ? null : _current();
     _play();
   }
@@ -116,7 +121,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
       low: axis.scale.low,
       high: axis.scale.high,
       now: SmoothCurve([for (final p in _points) p.value.toDouble()]),
-      before: SmoothCurve([for (final v in _before.take(_points.length)) v.toDouble()]),
+      before: SmoothCurve([for (final v in _before) v.toDouble()]),
       steps: last,
     );
   }
@@ -146,7 +151,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
     final scaler = MediaQuery.textScalerOf(context);
     final style = context.text.labelSmall!.copyWith(fontWeight: FontWeight.w500);
     final nothing = _points.every((p) => p.value == 0) && _before.every((v) => v == 0);
-    final names = widget.series;
+    final names = widget.before == null ? null : widget.series;
     final double lane = nothing ? 0 : Callout.height(context, rows: names == null ? 0 : 1) + 6;
     final moves = Listenable.merge([_shift, shown, at]);
     final marks = names == null
@@ -228,7 +233,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
       count: _points.length,
       label: nothing ? '${widget.label}: ${widget.empty}' : _summary(),
       describe: _describe,
-      indexAt: (spot) => _axis.indexAt(spot),
+      indexAt: (spot) => nothing ? null : _axis.indexAt(spot),
       child: chart,
     );
   }

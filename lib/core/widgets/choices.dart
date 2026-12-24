@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,10 +22,10 @@ final class Choice<T> {
   final String label;
   final IconData? icon;
 
-  /// A live count, such as orders waiting. Pops when it changes.
+  /// A live count, such as orders waiting. Pops when it changes. Zero hides it.
   final int? badge;
 
-  String get _spoken => badge == null ? label : '$label, $badge';
+  String get _spoken => (badge ?? 0) == 0 ? label : '$label, $badge';
 }
 
 /// Switches between 2 to 4 views of the same thing. The marker is a capsule: its front
@@ -130,7 +131,9 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
             final room = box.hasBoundedWidth ? box.maxWidth - _inset * 2 : wanted;
             // A little smaller is better than having to scroll.
             final shrink = (room / wanted).clamp(0.86, 1.0);
-            _edges = _share([for (final w in words) w * shrink], room);
+            final edges = _share([for (final w in words) w * shrink], room);
+            // The same list as before means nothing has to move.
+            if (!listEquals(edges, _edges)) _edges = edges;
             final fit = (room, MediaQuery.textScalerOf(context));
             if (fit != _fit) {
               _fit = fit;
@@ -141,7 +144,8 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
               scrollDirection: Axis.horizontal,
               physics: _edges.last > room + 1 ? null : const NeverScrollableScrollPhysics(),
               child: TweenAnimationBuilder(
-                // Neighbours make way when a count gets longer.
+                // Neighbours make way when a count gets longer, but not when the phone turns.
+                key: ValueKey(fit),
                 tween: _EdgesTween(end: _edges),
                 duration: Motion.reduced(context) ? Duration.zero : Motion.base,
                 curve: Motion.out,
@@ -382,7 +386,7 @@ class _Words extends StatelessWidget {
     return [
       if (option.icon != null) scaler.scale(style.fontSize! * 1.25) + _gap,
       measure(option.label, style),
-      if (option.badge case final badge?)
+      if (option.badge case final badge? when badge > 0)
         _gap + _Count.widthFor(measure(_Count.write(badge), _Count.style), scaler),
     ].fold(0, (sum, part) => sum + part.ceilToDouble());
   }
@@ -395,8 +399,10 @@ class _Words extends StatelessWidget {
         Icon(option.icon, size: style.fontSize! * 1.25, color: ink, applyTextScaling: true),
         const SizedBox(width: _gap),
       ],
-      Text(option.label, maxLines: 1, style: style.copyWith(color: ink)),
-      if (option.badge case final badge?) ...[const SizedBox(width: _gap), _Count(badge, ink: ink)],
+      Flexible(
+        child: Text(option.label, style: style.copyWith(color: ink)),
+      ),
+      if (option.badge case final badge?) _Count(badge, ink: ink),
     ],
   );
 }
@@ -430,6 +436,7 @@ class _CountState extends State<_Count> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.count == 0) return const SizedBox.shrink();
     final scaler = MediaQuery.textScalerOf(context);
     return Springy(
       key: ValueKey(widget.count),
@@ -438,6 +445,7 @@ class _CountState extends State<_Count> {
       spring: Motion.bouncy,
       builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
       child: Container(
+        margin: const EdgeInsets.only(left: _Words._gap),
         height: scaler.scale(18),
         constraints: BoxConstraints(minWidth: scaler.scale(18)),
         padding: EdgeInsets.symmetric(horizontal: scaler.scale(5.5)),
@@ -603,7 +611,11 @@ class _ChipState extends State<_Chip> {
     final (fill, onFill) = on ? (pal.primary, pal.onPrimary) : (pal.line, pal.muted);
     Widget face(Color color, Color ink, {Color? line}) => DecoratedBox(
       decoration: ShapeDecoration(
-        shape: StadiumBorder(side: line == null ? BorderSide.none : BorderSide(color: line)),
+        // A capsule for one line, and a small card when long words need more.
+        shape: RoundedRectangleBorder(
+          borderRadius: Corner.large,
+          side: line == null ? BorderSide.none : BorderSide(color: line),
+        ),
         color: color,
       ),
       child: Padding(
@@ -623,7 +635,7 @@ class _ChipState extends State<_Chip> {
         selected: widget.chosen,
         haptic: false,
         depth: 0.94,
-        shape: const StadiumBorder(),
+        shape: const RoundedRectangleBorder(borderRadius: Corner.large),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: _margin),
           child: ConstrainedBox(
@@ -732,15 +744,14 @@ class _CapsuleSwitchState extends State<CapsuleSwitch> with TickerProviderStateM
     super.dispose();
   }
 
-  Future<void> _send(bool on) async {
-    final to = on ? 1.0 : 0.0;
-    if (_ends.target != to || _pull != to) await _ends.go(to, still: Motion.reduced(context));
-    _pull = to;
-  }
+  Future<void> _send(bool on) => _ends.go(on ? 1 : 0, still: Motion.reduced(context));
+
+  /// Away from where it is heading now, which may be ahead of [CapsuleSwitch.value].
+  void _flip() => unawaited(_turn(_ends.target == 0));
 
   Future<void> _turn(bool on) async {
     final ask = ++_asked;
-    _touched = true;
+    _touched = on;
     final arrived = _send(on);
     if (on != widget.value) {
       try {
@@ -757,9 +768,15 @@ class _CapsuleSwitchState extends State<CapsuleSwitch> with TickerProviderStateM
   /// You feel the halves meet, not only the tap that sent them.
   void _click() {
     final joined = _ends.left.value > 0.96;
-    if (joined && !_joined && _touched) Haptics.snap();
+    if (joined && !_joined && _touched) {
+      _touched = false;
+      Haptics.snap();
+    }
     _joined = joined;
   }
+
+  void _hold(DragStartDetails drag) =>
+      _pull = ((_ends.left.value + _ends.right.value) / 2).clamp(0.0, 1.0);
 
   void _drag(DragUpdateDetails drag) {
     _pull = (_pull + drag.delta.dx / (_width / 2)).clamp(0.0, 1.0);
@@ -781,10 +798,11 @@ class _CapsuleSwitchState extends State<CapsuleSwitch> with TickerProviderStateM
         toggled: widget.value,
         child: GestureDetector(
           excludeFromSemantics: true,
+          onHorizontalDragStart: on ? _hold : null,
           onHorizontalDragUpdate: on ? _drag : null,
           onHorizontalDragEnd: on ? _drop : null,
           child: Pressable(
-            onTap: on ? () => _turn(_ends.target == 0) : null,
+            onTap: on ? _flip : null,
             label: widget.label,
             depth: 0.94,
             shape: const StadiumBorder(),
@@ -831,18 +849,21 @@ class _SwitchPainter extends CustomPainter {
     final track = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(h / 2));
     canvas
       ..save()
-      ..clipRRect(track)
-      ..drawColor(off, BlendMode.srcOver)
-      // The rim throws a little shade into the empty track.
-      ..drawPath(_outside(track, Offset(0, h * 0.08)), Paint()..color = _shade.color);
+      ..clipRRect(track);
+    if (joined < 1) {
+      canvas
+        ..drawColor(off, BlendMode.srcOver)
+        // The rim throws a little shade into the empty track.
+        ..drawPath(_outside(track, Offset(0, h * 0.08)), _shade);
+    }
 
-    // Resting in the track there is room around the thumb. Joined, it is as tall as the
-    // other half.
-    final inset = h * 0.095 * (1 - joined);
+    // Resting in the track there is room around the thumb. Joined, it fills the track, and
+    // a little more so that no edge shines through.
+    final inset = lerpDouble(h * 0.095, -1, joined)!;
     final body = Rect.fromLTRB(
-      lerpDouble(inset, w / 2, l)!,
+      lerpDouble(h * 0.095, w / 2, l)!,
       inset,
-      math.min(lerpDouble(w / 2 + inset, w, r)!, w + 1),
+      lerpDouble(w / 2 + h * 0.095, w + 1, r)!,
       h - inset,
     );
     if (l > 0) {
@@ -867,7 +888,7 @@ class _SwitchPainter extends CustomPainter {
     canvas
       ..clipRRect(thumb)
       ..drawColor(Color.lerp(rest, b, colour)!, BlendMode.srcOver)
-      ..drawPath(_outside(thumb, Offset(0, -h * 0.12)), _shade);
+      ..drawPath(_outside(thumb, Offset(0, -h * 0.12 - joined)), _shade);
     _gloss(canvas, body.left + h * 0.4 - h * 0.26 * l, body.right - h * 0.14 - h * 0.26 * r, h, 1);
     canvas.restore();
   }
@@ -944,7 +965,8 @@ class _SwitchRowState extends State<SwitchRow> {
         subtitle: widget.subtitle,
         icon: widget.icon,
         leading: widget.leading,
-        onTap: widget.onChanged == null ? null : () => _switch.currentState!._turn(!widget.value),
+        enabled: widget.onChanged != null,
+        onTap: widget.onChanged == null ? null : () => _switch.currentState!._flip(),
         // Read and reached as one line, but the switch itself can still be dragged.
         trailing: ExcludeFocus(
           child: ExcludeSemantics(
@@ -989,7 +1011,7 @@ class StarRating extends StatelessWidget {
         children: [
           CustomPaint(
             size: Size(size * 5 + size * 0.14 * 4, size),
-            painter: _StarsPainter(value: value, on: _starColour(pal), off: pal.line),
+            painter: _StarsPainter(value: value, on: _litStar(pal), off: _unlitStar(pal)),
           ),
           if (count != null) ...[
             const SizedBox(width: 6),
@@ -1010,11 +1032,13 @@ class StarRating extends StatelessWidget {
 }
 
 /// The accent, deep enough to stand out on white.
-Color _starColour(Pal pal) {
+Color _litStar(Pal pal) {
   if (pal.isDark) return pal.accent;
   final accent = HSLColor.fromColor(pal.accent);
   return accent.withLightness(accent.lightness - 0.11).toColor();
 }
+
+Color _unlitStar(Pal pal) => Color.lerp(pal.line, pal.muted, 0.18)!;
 
 /// A plump star in a box of 100 by 100, a little lower than its circle so it looks centred.
 final _star = const StarBorder(
@@ -1055,7 +1079,13 @@ class _StarsPainter extends CustomPainter {
 /// Asks for a rating. Tap a star and all of them up to your finger pop in one after
 /// another, or run a finger across them.
 class StarPicker extends StatefulWidget {
-  const StarPicker({super.key, required this.value, required this.onChanged, this.size = 44});
+  const StarPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.size = 44,
+    this.label = 'Rating',
+  });
 
   /// 0 when nothing is chosen yet, up to 5.
   final int value;
@@ -1063,6 +1093,9 @@ class StarPicker extends StatefulWidget {
 
   /// Of one star. The room around it makes it easy to hit.
   final double size;
+
+  /// Read aloud. Say what is rated when there is more than one: "Rating for the rider".
+  final String label;
 
   @override
   State<StarPicker> createState() => _StarPickerState();
@@ -1080,7 +1113,12 @@ class _StarPickerState extends State<StarPicker> {
     super.didUpdateWidget(old);
     if (widget.value == old.value) return;
     _next?.cancel();
-    Motion.reduced(context) ? _lit = widget.value : _step();
+    if (Motion.reduced(context)) {
+      _lit = widget.value;
+      Haptics.tick();
+    } else {
+      _step();
+    }
   }
 
   @override
@@ -1118,40 +1156,44 @@ class _StarPickerState extends State<StarPicker> {
       container: true,
       slider: true,
       excludeSemantics: true,
-      label: 'Rating',
+      label: widget.label,
       value: _say(value),
       increasedValue: _say(math.min(value + 1, 5)),
       decreasedValue: _say(math.max(value - 1, 1)),
       onIncrease: value < 5 ? () => _pick(value + 1) : null,
       onDecrease: value > 1 ? () => _pick(value - 1) : null,
-      child: GestureDetector(
-        onHorizontalDragStart: (drag) => _pickAt(drag.localPosition),
-        onHorizontalDragUpdate: (drag) => _pickAt(drag.localPosition),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 1; i <= 5; i++)
-              Pressable(
-                onTap: () => _pick(i),
-                haptic: false,
-                depth: 0.86,
-                shape: const CircleBorder(),
-                child: SizedBox(
-                  width: _slot,
-                  height: _slot,
-                  child: Center(
-                    child: Springy(
-                      target: i <= _lit ? 1 : 0,
-                      spring: i <= _lit ? Motion.bouncy : Motion.snappy,
-                      builder: (context, t, _) => CustomPaint(
-                        size: Size.square(widget.size),
-                        painter: _BigStarPainter(t: t, on: _starColour(pal), off: pal.line),
+      // Five easy targets need 260 points. On a narrow card they all get a bit smaller.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: GestureDetector(
+          onHorizontalDragStart: (drag) => _pickAt(drag.localPosition),
+          onHorizontalDragUpdate: (drag) => _pickAt(drag.localPosition),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 1; i <= 5; i++)
+                Pressable(
+                  onTap: () => _pick(i),
+                  haptic: false,
+                  depth: 0.86,
+                  shape: const CircleBorder(),
+                  child: SizedBox(
+                    width: _slot,
+                    height: _slot,
+                    child: Center(
+                      child: Springy(
+                        target: i <= _lit ? 1 : 0,
+                        spring: i <= _lit ? Motion.bouncy : Motion.snappy,
+                        builder: (context, t, _) => CustomPaint(
+                          size: Size.square(widget.size),
+                          painter: _BigStarPainter(t: t, on: _litStar(pal), off: _unlitStar(pal)),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -29,10 +29,10 @@ final class RingSlice {
 
   @override
   bool operator ==(Object other) =>
-      other is RingSlice && other.label == label && other.value == value && other.color == color;
+      other is RingSlice && other.label == label && other._size == _size && other.color == color;
 
   @override
-  int get hashCode => Object.hash(label, value, color);
+  int get hashCode => Object.hash(label, _size, color);
 }
 
 /// Splits a whole into its parts: how people pay, which kinds of medicine sell.
@@ -40,7 +40,8 @@ final class RingSlice {
 /// Each part is a capsule bent round the ring, and the list beside it says the same in
 /// words and numbers. Touching either one lifts the part and puts its share in the
 /// middle. Best with two to five parts; past six the smallest become "Other". Keep the
-/// order of [slices] steady, so a part keeps its colour when the numbers change.
+/// order of [slices] steady, so a part keeps its colour when the numbers change. It takes
+/// the height it needs, so it cannot sit inside an [IntrinsicHeight].
 ///
 /// ```dart
 /// RingChart(
@@ -86,10 +87,14 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
   /// Runs once as the ring unrolls, and again each time the numbers change.
   late final _shift = AnimationController(vsync: this, duration: Motion.slow);
   late List<RingSlice> _slices = _fold(widget.slices);
+
+  /// Every slice on screen by place, with the ones on their way out at the end.
+  late List<RingSlice> _drawn = _slices;
   late List<double> _to = _shares(_slices);
   List<double> _from = const [];
   bool _started = false;
 
+  static const _other = 'Other';
   static const _thick = 24.0;
 
   /// Room around the ring for a part to lift into.
@@ -99,7 +104,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
     if (all.length <= 6) return all;
     final big = ([...all]..sort((a, b) => b._size.compareTo(a._size))).take(5).toSet();
     final rest = all.where((s) => !big.contains(s)).fold<num>(0, (sum, s) => sum + s._size);
-    return [...all.where(big.contains), RingSlice('Other', rest)];
+    return [...all.where(big.contains), RingSlice(_other, rest)];
   }
 
   static List<double> _shares(List<RingSlice> slices) {
@@ -121,6 +126,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
     if (listEquals(old.slices, widget.slices)) return;
     _from = _current();
     _slices = _fold(widget.slices);
+    _drawn = [..._slices, ..._drawn.skip(_slices.length)];
     _to = _shares(_slices);
     if (picked.value case final at? when at >= _slices.length) pick(null);
     _play();
@@ -176,9 +182,13 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
     return null;
   }
 
-  Color _color(int i, Pal pal) =>
-      _slices[i].color ??
-      (_slices[i].label == 'Other' ? pal.parts.last : pal.parts[i % pal.parts.length]);
+  /// "Other" is always the quiet one, wherever it stands, and takes no colour from the rest.
+  Color _color(int i, Pal pal) {
+    final own = _drawn[i].color, parts = pal.parts;
+    if (own != null) return own;
+    if (_drawn[i].label == _other) return parts.last;
+    return parts[(i - _drawn.take(i).where((s) => s.label == _other).length) % parts.length];
+  }
 
   String _describe(int i) => [
     _slices[i].label,
@@ -215,7 +225,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
                 lift: _lift - 1,
                 shown: shown,
                 near: near,
-                colors: [for (var i = 0; i < _slices.length; i++) _color(i, pal)],
+                colors: [for (var i = 0; i < _drawn.length; i++) _color(i, pal)],
                 pal: pal,
                 moves: Listenable.merge([_shift, shown, at]),
               ),
@@ -235,6 +245,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
                         child: Text(
                           widget.empty,
                           textAlign: TextAlign.center,
+                          textWidthBasis: TextWidthBasis.longestLine,
                           style: context.text.bodySmall,
                         ),
                       ),
@@ -522,8 +533,6 @@ class _RingPainter extends CustomPainter {
       if (arc.sweep <= 0) continue;
       final here = near(i);
       final up = touched * here;
-      // Slices that left with the old numbers shrink away in the colour of the last one.
-      final color = colors[math.min(i, colors.length - 1)];
       canvas.drawPath(
         bentCapsule(
           middle + Offset.fromDirection(arc.start + arc.sweep / 2, now.length < 2 ? 0 : lift * up),
@@ -534,7 +543,7 @@ class _RingPainter extends CustomPainter {
         ),
         Paint()
           ..color = Color.lerp(
-            color,
+            colors[i],
             pal.surface,
             (touched.clamp(0.0, 1.0) * (1 - here) * 0.5).clamp(0.0, 1.0),
           )!,

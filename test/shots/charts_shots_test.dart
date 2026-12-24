@@ -423,7 +423,7 @@ void main() {
       ('tiles', tiles, 860.0),
       ('rings', rings, 1160.0),
       ('grids', grids, 860.0),
-      ('doses', doses, 760.0),
+      ('doses', doses, 810.0),
       ('odd', odd, 2300.0),
     ]) {
       for (final (role, mode) in [
@@ -538,7 +538,7 @@ void main() {
   }
 
   testWidgets('wide', (tester) async {
-    usePhone(tester, size: const Size(760, 1560), scale: 1.25);
+    usePhone(tester, size: const Size(760, 960), scale: 1.25);
     await tester.pumpWidget(
       host(gallery([bars(), rings(), grids()].map((g) => (g as Column).children[0]).toList())),
     );

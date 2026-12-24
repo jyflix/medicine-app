@@ -43,7 +43,7 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
   final _reached = ValueNotifier(-1);
 
   /// The steps that were there from the start. Others make an entrance.
-  late final Set<OrderStatus> _known;
+  late Set<OrderStatus> _known;
   late List<_Step> _steps;
   int _current = -1;
 
@@ -73,6 +73,11 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
   @override
   void didUpdateWidget(OrderTimeline old) {
     super.didUpdateWidget(old);
+    if (old.order.id != widget.order.id) {
+      // Another story, so it is told from the start.
+      _current = -1;
+      _flow.go(-1, still: true);
+    }
     _read();
   }
 
@@ -84,11 +89,8 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedSize(
-    duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-    curve: Motion.out,
-    alignment: Alignment.topCenter,
-    child: Column(
+  Widget build(BuildContext context) {
+    final rows = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, step) in _steps.indexed)
@@ -106,8 +108,17 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
             ),
           ),
       ],
-    ),
-  );
+    );
+    // A size change without any duration ends in the middle of layout, which is an error.
+    return Motion.reduced(context)
+        ? rows
+        : AnimatedSize(
+            duration: Motion.base,
+            curve: Motion.out,
+            alignment: Alignment.topCenter,
+            child: rows,
+          );
+  }
 }
 
 enum _Stage { done, now, ahead, failed }
@@ -404,20 +415,20 @@ class _Words extends StatelessWidget {
       ),
     );
 
+    final below = who.isEmpty && (day.isEmpty || large)
+        ? null
+        : large
+        ? SizedBox(
+            width: double.infinity,
+            child: Text(who, style: small),
+          )
+        : sides(Text(who, style: small), Text(day, style: small));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (large) ...[what, if (when.isNotEmpty) clock] else sides(what, clock),
-        Unfold(
-          child: who.isEmpty && (day.isEmpty || large)
-              ? null
-              : large
-              ? SizedBox(
-                  width: double.infinity,
-                  child: Text(who, style: small),
-                )
-              : sides(Text(who, style: small), Text(day, style: small)),
-        ),
+        if (Motion.reduced(context)) ?below else Unfold(child: below),
         if (note.isNotEmpty) _Aside(note, color: pal.sunken, ink: pal.ink),
         if (refund.isNotEmpty)
           _Aside(
@@ -826,7 +837,7 @@ class _OrderTrackState extends State<OrderTrack> with TickerProviderStateMixin {
 
     return Semantics(
       label: _riding
-          ? '${status.label}, ${(widget.ride.clamp(0, 1) * 100).round()} percent of the way'
+          ? '${status.label}, ${(widget.ride.clamp(0, 1) * 100).round()} percent there'
           : status.label,
       excludeSemantics: true,
       child: RepaintBoundary(

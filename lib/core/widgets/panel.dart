@@ -83,10 +83,13 @@ class PanelRow extends StatelessWidget {
     this.value,
     this.onTap,
     this.tone = Tone.plain,
+    this.enabled = true,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Left out when text is very large, so that long words have room.
   final IconData? icon;
 
   /// Replaces [icon] with any small widget, such as an avatar.
@@ -102,19 +105,26 @@ class PanelRow extends StatelessWidget {
   /// [Tone.bad] for rows such as "Sign out".
   final Tone tone;
 
+  /// Whether it can be used now. A row that cannot is quieter, but still easy to read.
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     final (ink, well, iconInk) = tone == Tone.bad
         ? (pal.bad, pal.badSoft, pal.bad)
-        : (pal.ink, pal.soft, pal.onSoft);
+        : enabled
+        ? (pal.ink, pal.soft, pal.onSoft)
+        : (pal.muted, pal.line, pal.muted);
+    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
-            if (leading ?? (icon == null ? null : IconWell(icon!, color: well, ink: iconInk))
+            if (leading ??
+                    (icon == null || !roomy ? null : IconWell(icon!, color: well, ink: iconInk))
                 case final lead?) ...[
               lead,
               const SizedBox(width: 14),
@@ -150,7 +160,7 @@ class PanelRow extends StatelessWidget {
         ),
       ),
     );
-    if (onTap == null) return row;
+    if (onTap == null || !enabled) return row;
     return Pressable(onTap: onTap, depth: 0.985, child: row);
   }
 }

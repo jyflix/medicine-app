@@ -193,6 +193,7 @@ class _AppFieldState extends FormFieldState<String> {
       listenable: _focus,
       builder: (context, _) {
         final field = _editable(active: _focus.hasFocus);
+        final note = _note();
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,7 +202,7 @@ class _AppFieldState extends FormFieldState<String> {
               key: _shaker,
               child: Semantics(hint: errorText, child: field),
             ),
-            Unfold(child: _note()),
+            Unfold(child: note),
           ],
         );
       },
@@ -233,7 +234,9 @@ class _AppFieldState extends FormFieldState<String> {
     final (top, bottom) = label == null ? (17.0, 17.0) : (9.0, 8.0);
     InputBorder? edge(InputBorder? border) =>
         label != null && border is OutlineInputBorder ? _Well.of(border) : border;
-    final lead = widget.leading ?? (widget.icon == null ? null : Icon(widget.icon, size: 22));
+    final lead =
+        widget.leading ??
+        (widget.icon == null ? null : Icon(widget.icon, size: _beside(context).scale(22)));
 
     return Stack(
       children: [
@@ -393,6 +396,10 @@ bool checkForm(GlobalKey<FormState> form) {
   }
   return false;
 }
+
+/// For what stands beside the words. It grows with large text, but never crowds it out.
+TextScaler _beside(BuildContext context) =>
+    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.45);
 
 /// Keeps a field and what was typed in it when it scrolls out of sight in a long form.
 class _Kept extends StatefulWidget {
@@ -578,7 +585,7 @@ class _PasswordFieldState extends State<PasswordField> {
               target: _shown ? 1 : 0,
               spring: Motion.bouncy,
               builder: (context, open, _) => CustomPaint(
-                size: const Size(23, 23),
+                size: Size.square(_beside(context).scale(23)),
                 painter: _EyePainter(
                   open: open,
                   color: Color.lerp(pal.muted, pal.primaryText, open.clamp(0, 1))!,
@@ -824,7 +831,7 @@ class _MoneyFieldState extends State<MoneyField> {
     helper: widget.helper,
     leading: Text(
       Money.symbol,
-      textScaler: TextScaler.noScaling,
+      textScaler: _beside(context),
       style: numberStyle(19, weight: FontWeight.w600),
     ),
     style: numberStyle(17, weight: FontWeight.w600),
@@ -1101,7 +1108,7 @@ class _PillShell extends StatelessWidget {
             scale: 1 + 0.12 * ring,
             child: Icon(
               Icons.search_rounded,
-              size: 24,
+              size: _beside(context).scale(24),
               color: Color.lerp(pal.muted, pal.primaryText, on),
             ),
           ),
@@ -1167,7 +1174,8 @@ class SmoothHint extends StatefulWidget {
     this.stay = const Duration(milliseconds: 3200),
   });
 
-  /// Stays in front of every example.
+  /// Stays in front of every example. Two or three words at most. Large text leaves no
+  /// room for both, so then the examples stand alone.
   final String lead;
   final List<String> examples;
   final TextStyle? style;
@@ -1212,8 +1220,12 @@ class _SmoothHintState extends State<SmoothHint> {
   String get _example =>
       widget.examples.isEmpty ? '' : widget.examples[_at % widget.examples.length];
 
+  String get _lead => widget.examples.isNotEmpty && MediaQuery.textScalerOf(context).scale(10) > 14
+      ? ''
+      : widget.lead;
+
   /// What it says right now.
-  String get words => [widget.lead, _example].where((w) => w.isNotEmpty).join(' ');
+  String get words => [_lead, _example].where((w) => w.isNotEmpty).join(' ');
 
   @override
   Widget build(BuildContext context) {
@@ -1222,7 +1234,7 @@ class _SmoothHintState extends State<SmoothHint> {
     if (widget.examples.isEmpty) return line(widget.lead);
     return Row(
       children: [
-        if (widget.lead.isNotEmpty) line('${widget.lead} '),
+        if (_lead.isNotEmpty) line('$_lead '),
         Flexible(
           child: ClipRect(
             // The old words and the new ones move up together, like lines on a drum.

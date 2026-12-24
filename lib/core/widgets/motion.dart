@@ -180,14 +180,40 @@ class Unfold extends StatelessWidget {
   final AlignmentGeometry alignment;
 
   @override
-  Widget build(BuildContext context) => AnimatedSize(
-    duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-    curve: Motion.out,
-    alignment: alignment,
-    child: AnimatedSwitcher(
+  Widget build(BuildContext context) {
+    final fading = AnimatedSwitcher(
       duration: Motion.quick,
-      layoutBuilder: (current, previous) => current ?? const SizedBox(width: double.infinity),
+      // Changing its mind halfway leaves the same child in here twice, so the newest wins.
+      layoutBuilder: (current, previous) => Stack(
+        children: [
+          ...{
+            for (final p in previous) p.key: _part(p, leaving: true),
+            if (current != null) current.key: _part(current),
+          }.values,
+        ],
+      ),
       child: child ?? const SizedBox(width: double.infinity, key: ValueKey('closed')),
+    );
+    // With no time to take, AnimatedSize would change its layout while laying itself out.
+    if (Motion.reduced(context)) return fading;
+    return AnimatedSize(
+      duration: Motion.base,
+      curve: Motion.out,
+      alignment: alignment,
+      child: fading,
+    );
+  }
+
+  /// What leaves fades where it was, without holding the space open. Both have the same
+  /// widgets around them, so nothing starts again when it turns from one into the other.
+  static Widget _part(Widget child, {bool leaving = false}) => Positioned(
+    key: child.key,
+    top: leaving ? 0 : null,
+    left: leaving ? 0 : null,
+    right: leaving ? 0 : null,
+    child: IgnorePointer(
+      ignoring: leaving,
+      child: ExcludeSemantics(excluding: leaving, child: child),
     ),
   );
 }

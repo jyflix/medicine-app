@@ -277,7 +277,7 @@ class ScooterPainter extends CustomPainter {
       ..rotate(_tilt)
       ..translate(0, 30);
     if (light) _beam(canvas);
-    if (pose.stand > 0.02) _stand(canvas);
+    if (pose.stand > 0) _stand(canvas);
     canvas
       ..drawPath(_body, fill..color = look.a)
       ..drawPath(_bodyUnder, _shade)
@@ -402,11 +402,11 @@ class ScooterPainter extends CustomPainter {
   void _stand(Canvas canvas) {
     final t = pose.stand.clamp(0.0, 1.0);
     // It slides in a little as it swings up, so that it ends hidden behind the body.
-    final foot = 6 + 15.5 * t;
+    final foot = 5 + 16.5 * t;
     final leg = _line(look.dark, 4.6);
     canvas
       ..save()
-      ..translate(-20, -21)
+      ..translate(-20, -25 + 4 * t)
       ..rotate((1 - t) * 1.5 + 0.18)
       ..drawLine(Offset.zero, Offset(0, foot), leg)
       ..drawLine(Offset(-3 * t, foot + 0.5 * t), Offset(4 * t, foot - 0.5 * t), leg)
@@ -754,7 +754,7 @@ class _MarkPainter extends CustomPainter {
       ..drawCircle(const Offset(21.8, 20.6), 3.3, wheel)
       ..drawPath(
         Path()
-          ..moveTo(10, 19.4)
+          ..moveTo(11.2, 19.4)
           ..lineTo(15.4, 19.4)
           ..cubicTo(18, 19.4, 19.6, 17.8, 19.2, 15.2)
           ..lineTo(18, 8.4)
@@ -780,15 +780,15 @@ class _MarkPainter extends CustomPainter {
         fill..color = a,
       )
       // The front half reaches under the back one, so that no page shows between them.
-      ..drawRRect(
-        RRect.fromLTRBAndCorners(
-          6.6,
-          5.4,
-          13,
-          11.4,
-          topRight: const Radius.circular(3),
-          bottomRight: const Radius.circular(3),
-        ),
+      ..drawPath(
+        Path()
+          ..moveTo(7.4, 5.4)
+          ..lineTo(10, 5.4)
+          ..arcToPoint(const Offset(10, 11.4), radius: const Radius.circular(3))
+          ..lineTo(7.4, 11.4)
+          ..lineTo(6.6, 10.6)
+          ..lineTo(6.6, 6.2)
+          ..close(),
         fill,
       )
       ..drawRRect(

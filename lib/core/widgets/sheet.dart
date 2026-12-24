@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
 import 'capsule_button.dart';
+import 'empty.dart' show wholeWords;
 import 'fields.dart';
 import 'motion.dart';
 import 'page.dart';
@@ -206,8 +207,10 @@ class _SheetRoute<T> extends PopupRoute<T> {
   Future<void> leave(double speed) async {
     _speed = speed;
     await navigator!.maybePop();
+    if (!isActive) return;
     // Something inside wants to stay, for example to ask about words not saved yet.
-    if (isActive) settle(0);
+    _speed = 0;
+    settle(0);
   }
 
   @override
@@ -281,7 +284,7 @@ class _SheetState extends State<_Sheet> {
   /// The finger is moving the sheet rather than the list in it.
   bool pulled = false;
 
-  double get _height => _box.currentContext!.size!.height;
+  double get _height => (_box.currentContext!.findRenderObject()! as RenderBox).size.height;
 
   /// Moves the sheet with the finger, [dy] pixels down.
   void pull(double dy, {bool fromList = false}) {
@@ -354,7 +357,13 @@ class _SheetState extends State<_Sheet> {
       mainAxisSize: route.tall ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(title: route.title, closable: route.closable, past: _past),
+        _Header(
+          title: route.title,
+          closable: route.closable,
+          past: _past,
+          // With the keyboard up on a small phone, huge words would leave no room to type.
+          most: ((room - keyboard) / 280).clamp(1, 1.6),
+        ),
         Flexible(
           fit: route.tall ? FlexFit.tight : FlexFit.loose,
           child: NotificationListener<ScrollMetricsNotification>(
@@ -439,11 +448,19 @@ class _SheetState extends State<_Sheet> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.closable, required this.past});
+  const _Header({
+    required this.title,
+    required this.closable,
+    required this.past,
+    required this.most,
+  });
 
   final String? title;
   final bool closable;
   final ValueNotifier<bool> past;
+
+  /// How far the title follows the reader's text size.
+  final double most;
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +511,22 @@ class _Header extends StatelessWidget {
                       heightFactor: 1,
                       child: Semantics(
                         header: true,
-                        child: Text(title, style: context.text.headlineMedium),
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final style = context.text.headlineMedium!;
+                            return Text(
+                              title,
+                              style: style,
+                              textScaler: wholeWords(
+                                context,
+                                title,
+                                style: style,
+                                room: box.maxWidth,
+                                most: most,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),
@@ -803,19 +835,18 @@ class _Answer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    // A capsule on one line, and still a calm shape when large words need more.
+    const shape = RoundedRectangleBorder(borderRadius: Corner.large);
     return Pressable(
       onTap: onTap,
       selected: chosen,
       depth: 0.94,
-      shape: const StadiumBorder(),
+      shape: shape,
       child: AnimatedContainer(
         duration: Motion.quick,
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        decoration: ShapeDecoration(
-          shape: const StadiumBorder(),
-          color: chosen ? pal.primary : pal.soft,
-        ),
+        decoration: ShapeDecoration(shape: shape, color: chosen ? pal.primary : pal.soft),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,

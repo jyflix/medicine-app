@@ -45,18 +45,21 @@ class _CartTargetState extends State<CartTarget> with SingleTickerProviderStateM
     return best;
   }
 
+  RenderBox? get _box => switch (context.findRenderObject()) {
+    final RenderBox box when box.hasSize && box.attached => box,
+    _ => null,
+  };
+
   /// Middle of the basket. Null while its screen is not the one on show.
   Offset? get centre {
-    if (!mounted || !_onShow) return null;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || !box.attached) return null;
-    return box.localToGlobal(box.size.center(Offset.zero));
+    final box = mounted && _onShow ? _box : null;
+    return box?.localToGlobal(box.size.center(Offset.zero));
   }
 
   void gulp() {
-    if (Motion.reduced(context)) return;
+    final size = _box?.size;
+    if (size == null || Motion.reduced(context)) return;
     // A wide bar swells by as many pixels as a round button, or it would leave the screen.
-    final size = context.size!;
     _wider = math.min(0.22, 11 / size.width);
     _flatter = math.min(0.16, 9 / size.height);
     _swell.animateWith(

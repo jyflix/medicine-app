@@ -46,10 +46,11 @@ class BarChart extends StatefulWidget {
   /// Writes values on the axis. Leave out to use the short form of [format].
   final String Function(num)? axisFormat;
 
-  /// The bar to point out while nobody is touching the chart, usually today.
+  /// The bar to point out while nobody is touching the chart, usually today. An index
+  /// outside [points], such as the -1 of a failed search, points out nothing.
   final int? highlight;
 
-  /// Names for the two halves when points have a second value: `('App', 'Counter')`.
+  /// Names for the two halves, `('App', 'Counter')`. Needed when points have a second value.
   final (String, String)? series;
 
   /// Height with standard text. Larger text adds what its labels need.
@@ -71,6 +72,10 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
   bool _started = false;
 
   List<ChartPoint> get _points => widget.points;
+  int? get _home => switch (widget.highlight) {
+    final i? when i >= 0 && i < _points.length => i,
+    _ => null,
+  };
 
   @override
   void didChangeDependencies() {
@@ -108,7 +113,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
 
   void _lay(ChartAxis axis) {
     _axis = axis;
-    _to = _Bars.on(axis, _points, widget.highlight);
+    _to = _Bars.on(axis, _points, _home, paired: widget.series != null);
     _now = null;
   }
 
@@ -159,6 +164,10 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
 
   @override
   Widget build(BuildContext context) {
+    assert(
+      widget.series != null || _points.every((p) => p.second == 0),
+      'Name both halves of the bars with series.',
+    );
     final pal = context.pal;
     final scaler = MediaQuery.textScalerOf(context);
     final style = context.text.labelSmall!.copyWith(fontWeight: FontWeight.w500);
@@ -215,7 +224,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
               ),
               if (marks.isNotEmpty) ChartLegend(items: marks, hide: shown),
               if (nothing) ChartMessage(widget.empty),
-              if (widget.highlight case final home? when home < _points.length && !nothing)
+              if (_home case final home? when !nothing)
                 if (_tag(home, tag, scaler) case final words?)
                   FloatAbove(
                     spot: () => _top(home.toDouble()).translate(0, 4),
@@ -266,10 +275,10 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
     return Scrubber(
       chart: this,
       count: _points.length,
-      start: widget.highlight,
+      start: _home,
       label: nothing ? '${widget.label}: ${widget.empty}' : _summary(),
       describe: _describe,
-      indexAt: (spot) => _axis.indexAt(spot),
+      indexAt: (spot) => nothing ? null : _axis.indexAt(spot),
       child: chart,
     );
   }
@@ -292,7 +301,12 @@ typedef _Bar = ({
 final class _Bars {
   const _Bars(this.plot, this.low, this.high, this.bars, {required this.paired});
 
-  factory _Bars.on(ChartAxis axis, List<ChartPoint> points, int? highlight) {
+  factory _Bars.on(
+    ChartAxis axis,
+    List<ChartPoint> points,
+    int? highlight, {
+    required bool paired,
+  }) {
     final width = math.max(1.5, math.min(26, axis.slot * 0.6)).toDouble();
     return _Bars(axis.plot, axis.scale.low, axis.scale.high, [
       for (final (i, p) in points.indexed)
@@ -305,7 +319,7 @@ final class _Bars {
           quiet: highlight == null || i == highlight ? 0.0 : 1.0,
           strand: false,
         ),
-    ], paired: points.any((p) => p.second != 0));
+    ], paired: paired);
   }
 
   /// Part of the way from one set to the next, each bar a little after its neighbour.
@@ -326,8 +340,8 @@ final class _Bars {
       [
         for (var i = 0; i < many; i++)
           () {
-            final a = _share(old, i, many, next.first.width);
-            final b = _share(next, i, many, old.first.width);
+            final a = _share(old, i, many);
+            final b = _share(next, i, many);
             final pace = a.strand || b.strand ? hurry : 1.4;
             final late = 0.4 * (i * groups ~/ many) / groups;
             return _mix(a, b, Motion.out.transform((t * pace - late).clamp(0, 1)));
@@ -351,7 +365,7 @@ final class _Bars {
       (x: b.x, width: b.width, value: 0, second: 0, focus: b.focus, quiet: b.quiet, strand: false),
   ];
 
-  static _Bar _share(List<_Bar> bars, int i, int many, double thin) {
+  static _Bar _share(List<_Bar> bars, int i, int many) {
     if (bars.length == many) return bars[i];
     final owner = i * bars.length ~/ many;
     final b = bars[owner];
@@ -360,7 +374,8 @@ final class _Bars {
         ? b
         : (
             x: b.x,
-            width: math.min(thin, b.width),
+            // Nothing at all, or it would show through the gap between two halves.
+            width: 0,
             // A little shorter, to stay behind the rounded end.
             value: b.value * 0.95,
             second: b.second * 0.95,

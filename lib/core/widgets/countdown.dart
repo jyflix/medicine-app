@@ -160,7 +160,7 @@ enum _Mood { calm, soon, now }
 class _CountdownRingState extends State<CountdownRing> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker((_) => _look());
   late final _seconds = ValueNotifier(_measure());
-  Timer? _slow;
+  Timer? _slow, _end;
   late _Mood _mood = _moodNow;
   bool _told = false;
 
@@ -195,13 +195,16 @@ class _CountdownRingState extends State<CountdownRing> with SingleTickerProvider
   void _stop() {
     _ticker.stop();
     _slow?.cancel();
-    _slow = null;
+    _end?.cancel();
   }
 
   void _start() {
     _stop();
     _look();
     if (_seconds.value <= 0) return;
+    // The ring sleeps while another page covers it, but the time is up all the same.
+    final left = widget.endsAt.difference(widget.clock());
+    _end = Timer(left + const Duration(milliseconds: 1), _look);
     if (Motion.reduced(context)) {
       _slow = Timer.periodic(const Duration(seconds: 1), (_) => _look());
     } else {
@@ -226,6 +229,7 @@ class _CountdownRingState extends State<CountdownRing> with SingleTickerProvider
   @override
   void dispose() {
     _slow?.cancel();
+    _end?.cancel();
     _ticker.dispose();
     _seconds.dispose();
     super.dispose();

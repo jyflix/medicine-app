@@ -849,11 +849,10 @@ class _ZoomState extends State<_Zoom> with SingleTickerProviderStateMixin {
       ),
     );
     return MediaQuery(
-      // Inside a photo nothing else wants the finger, so it follows at once.
-      data: _in
-          ? MediaQuery.of(context)
-                .copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 4))
-          : MediaQuery.of(context),
+      // Inside a photo it follows the finger at once. While the whole photo shows, one finger
+      // turns the page or closes, however fast it starts, and only two fingers zoom.
+      data: MediaQuery.of(context)
+          .copyWith(gestureSettings: DeviceGestureSettings(touchSlop: _in ? 4 : double.maxFinite)),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,

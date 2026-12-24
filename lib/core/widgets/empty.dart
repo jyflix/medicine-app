@@ -155,7 +155,7 @@ class _Scene extends StatelessWidget {
               index: 1,
               child: Semantics(
                 header: true,
-                child: _Centred(title, style: context.text.headlineMedium!),
+                child: _Centred(title, style: context.text.headlineMedium!, most: 1.6),
               ),
             ),
             if (body case final body?) ...[
@@ -182,22 +182,26 @@ class _Scene extends StatelessWidget {
 /// Centred text whose lines come out about equally long, instead of leaving one word alone
 /// on the last one.
 class _Centred extends StatelessWidget {
-  const _Centred(this.words, {required this.style});
+  const _Centred(this.words, {required this.style, this.most = double.infinity});
 
   final String words;
   final TextStyle style;
 
+  /// See [wholeWords].
+  final double most;
+
   @override
   Widget build(BuildContext context) {
     final room = math.min(340.0, MediaQuery.sizeOf(context).width - 2 * Gap.xxl);
+    final scaler = wholeWords(context, words, style: style, room: room, most: most);
     final painter = TextPainter(
       text: TextSpan(text: words, style: style),
       textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
+      textScaler: scaler,
     )..layout(maxWidth: room);
     // The narrowest width that needs no extra line.
     final lines = painter.computeLineMetrics().length;
-    var (low, high) = (room / 2, room);
+    var (low, high) = (math.max(room / 2, painter.minIntrinsicWidth), room);
     while (lines > 1 && high - low > 2) {
       final middle = (low + high) / 2;
       painter.layout(maxWidth: middle);
@@ -206,9 +210,34 @@ class _Centred extends StatelessWidget {
     painter.dispose();
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: high.ceilToDouble()),
-      child: Text(words, textAlign: TextAlign.center, style: style),
+      child: Text(words, textAlign: TextAlign.center, style: style, textScaler: scaler),
     );
   }
+}
+
+/// The reader's text size for a heading, held back to [most] and to what keeps its longest
+/// word in one piece on a line of [room] pixels.
+///
+/// On a small phone set to large text, "Prescriptions" is wider than the screen, and a word
+/// broken in two is harder to read than slightly smaller letters.
+TextScaler wholeWords(
+  BuildContext context,
+  String words, {
+  required TextStyle style,
+  required double room,
+  double most = 1.6,
+}) {
+  final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: most);
+  final painter = TextPainter(
+    text: TextSpan(text: words, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: scaler,
+  )..layout();
+  final longest = painter.minIntrinsicWidth;
+  painter.dispose();
+  if (longest <= room) return scaler;
+  final size = style.fontSize!;
+  return TextScaler.linear(scaler.scale(size) / size * room / longest);
 }
 
 /// The capsule opens as it appears and then floats, its grains wandering from one half to

@@ -123,10 +123,14 @@ ThemeData buildTheme(Role role, Brightness brightness) {
     splashFactory: InkSparkle.splashFactory,
     visualDensity: VisualDensity.standard,
     materialTapTargetSize: MaterialTapTargetSize.padded,
-    pageTransitionsTheme: const PageTransitionsTheme(
+    pageTransitionsTheme: PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        // Pages move while they arrive, so a frozen picture of them would jump at the end.
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(
+          allowSnapshotting: false,
+          fallbackColor: pal.bg,
+        ),
+        TargetPlatform.iOS: const CupertinoPageTransitionsBuilder(),
       },
     ),
     appBarTheme: AppBarThemeData(

@@ -352,19 +352,12 @@ final class Street {
         Rect.fromLTRB(view.left, _kerb, view.right, _kerb + 3.4),
         fill..color = colors.kerb,
       );
-    void marks(double every, double length, double top, double height, Color color) {
-      fill.color = color;
-      final radius = Radius.circular(height / 2);
-      for (
-        var x = ((view.left + travel) / every).floor() * every - travel;
-        x < view.right;
-        x += every
-      ) {
-        canvas.drawRRect(RRect.fromLTRBR(x, top, x + length, top + height, radius), fill);
-      }
+    const every = 74.0;
+    final first = ((view.left + travel) / every).floor() * every - travel;
+    fill.color = colors.dash;
+    for (var x = first; x < view.right; x += every) {
+      canvas.drawRRect(_pill(x, 11, x + 34, 14.6), fill);
     }
-
-    marks(74, 34, 11, 3.6, colors.dash);
   }
 
   static RRect _top(double l, double t, double r, double b, double radius) =>
@@ -1024,7 +1017,7 @@ class _RideSceneState extends State<RideScene> {
 }
 
 class _RidePainter extends CustomPainter {
-  _RidePainter({
+  const _RidePainter({
     required this.street,
     required this.look,
     required this.pose,

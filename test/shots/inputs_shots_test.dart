@@ -139,6 +139,20 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('stepper full', (tester) async {
+    usePhone(tester, size: const Size(340, 72), scale: 2.5);
+    await tester.pumpWidget(
+      both((context) => QuantityStepper(value: 5, max: 5, onChanged: (_) {})),
+    );
+    await tester.pump();
+    final plus = tester.getCenter(find.byType(QuantityStepper).first) + const Offset(44, 0);
+    await tester.tapAt(plus);
+    await tester.pump();
+    await filmstrip(tester, 'inputs_stepper_full', [
+      0, 32, 64, 96, 128, 160, 208, 256, 320, //
+    ], columns: 3);
+  });
+
   testWidgets('stepper states', (tester) async {
     for (final (name, text) in [('states', 1.0), ('states_large', 2.0)]) {
       usePhone(tester, size: const Size(640, 408), scale: 2, text: text);
@@ -567,6 +581,11 @@ void main() {
     await filmstrip(tester, 'inputs_tabs_count', [
       0, 48, 96, 144, 200, 500, //
     ], columns: 2);
+    final press = await tester.startGesture(tester.getCenter(find.text('Done').first));
+    await tester.pump(const Duration(milliseconds: 100));
+    await filmstrip(tester, 'inputs_tabs_press', [0, 200], columns: 2);
+    await press.up();
+    await tester.pumpAndSettle();
   });
 
   const filters = [
@@ -738,6 +757,37 @@ void main() {
     ], columns: 4);
   });
 
+  testWidgets('switch under a finger', (tester) async {
+    const places = 5;
+    usePhone(tester, size: const Size(900, 72), scale: 1.5);
+    await tester.pumpWidget(
+      both(
+        (context) => Row(
+          spacing: 8,
+          children: [
+            for (var i = 0; i < places; i++)
+              CapsuleSwitch(value: false, onChanged: (_) {}, label: 'Online', height: 40),
+          ],
+        ),
+      ),
+    );
+    final switches = find.byType(CapsuleSwitch);
+    final fingers = <TestGesture>[];
+    for (var i = 0; i < places * 2; i++) {
+      final finger = await tester.startGesture(tester.getCenter(switches.at(i)));
+      // The first part only tells a drag from a tap.
+      await finger.moveBy(const Offset(19, 0));
+      await finger.moveBy(Offset(8.0 * (i % places), 0));
+      fingers.add(finger);
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await shot(tester, 'inputs_switch_drag');
+    for (final finger in fingers) {
+      await finger.up();
+    }
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('stars', (tester) async {
     for (final (name, size, text) in [
       ('stars', const Size(780, 330), 1.0),
@@ -779,5 +829,63 @@ void main() {
     await filmstrip(tester, 'inputs_stars_pop', [
       0, 32, 64, 96, 128, 160, 208, 256, 320, 400, 500, 800, //
     ], columns: 3);
+  });
+
+  testWidgets('small phone', (tester) async {
+    for (final (name, height, text) in [('small', 1010.0, 1.0), ('small_large', 1720.0, 2.0)]) {
+      usePhone(tester, size: Size(640, height), scale: 1.5, text: text);
+      await tester.pumpWidget(
+        both(
+          (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 14,
+            children: [
+              CodeInput(length: 6, onCompleted: (_) {}),
+              const CodeBlister(code: '4821', caption: 'Show this at the counter'),
+              CapsuleTabs(options: stages, value: 1, onChanged: (_) {}),
+              ChoiceChips(options: filters, value: 1, onChanged: (_) {}),
+              const AppField(
+                label: 'Flat, house number, building',
+                helper: 'So the rider finds you without a call.',
+                icon: Icons.home_rounded,
+                initialValue: '12B, Lake View',
+              ),
+              const MoneyField(value: Money(1284505000)),
+              SearchPill(hint: 'Search for', examples: const ['Dolo 650'], onTap: () {}),
+              Panel(
+                child: Column(
+                  spacing: 12,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: RollingMoney(value: const Money(64550), style: numberStyle(22)),
+                        ),
+                        QuantityStepper(value: 2, onChanged: (_) {}),
+                      ],
+                    ),
+                    StarPicker(value: 5, onChanged: (_) {}),
+                    ChoiceChips(
+                      options: const [
+                        Choice(0, 'I ordered it by mistake or no longer need it'),
+                        Choice(1, 'Something else'),
+                      ],
+                      value: 0,
+                      wraps: true,
+                      onChanged: (_) {},
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          role: Role.support,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await shot(tester, 'inputs_$name');
+    }
   });
 }

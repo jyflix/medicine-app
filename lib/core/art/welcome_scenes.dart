@@ -274,12 +274,10 @@ final class _Stage {
 
   /// The inside of the bag, drawn before what falls in.
   void bagBack(Canvas canvas, double fold) {
-    if (fold > 0.5) return;
-    final top = -_shut - (_open - _shut + 5) * math.cos(math.pi * fold);
-    canvas.drawRRect(
-      _box(-22, math.min(top, -_shut), 22, -_shut + 8, 2),
-      Paint()..color = ink.paperBack,
-    );
+    if (fold >= 0.5) return;
+    // Goes down until it is just behind the edge of the front.
+    final top = 1 - _shut - (_open - _shut + 6) * math.cos(math.pi * fold);
+    canvas.drawRRect(_box(-21.6, top, 21.6, 8 - _shut, 2), Paint()..color = ink.paperBack);
   }
 
   /// The front of the bag. [fold] turns the top over and [seal] sticks it down.
@@ -301,7 +299,7 @@ final class _Stage {
     canvas.restore();
     if (lift < 0) {
       canvas
-        ..drawPath(_flap(1.6 - lift), _shade)
+        ..drawPath(_flap(math.min(1.6, -lift) - lift), _shade)
         ..drawPath(_flap(-lift), fill..color = ink.flap);
     }
     if (seal > 0) {
@@ -321,7 +319,10 @@ final class _Stage {
     canvas.save();
     squish(canvas, squash);
     bagBack(canvas, fold);
+    canvas.restore();
     content?.call(canvas);
+    canvas.save();
+    squish(canvas, squash);
     bagFront(canvas, fold, _ease(fold, 0.5, 1));
     canvas.restore();
   }
@@ -373,7 +374,7 @@ final class _Stage {
       ..quadraticBezierTo(-20.4, 0, -20.6, -4)
       ..lineTo(-_wide, -_shut)
       ..lineTo(-_wide, -_shut - up);
-    if (up > 0) _teeth(path, -_shut - up, 2.2);
+    if (up > 0) _teeth(path, -_shut - up, math.min(2.2, up));
     return path
       ..lineTo(_wide, -_shut)
       ..lineTo(20.6, -4)
@@ -394,7 +395,7 @@ final class _Stage {
     final path = Path()
       ..moveTo(-_wide, -_shut)
       ..lineTo(-_wide, -_shut + down);
-    _teeth(path, -_shut + down, 2.2);
+    _teeth(path, -_shut + down, math.min(2.2, down));
     return path
       ..lineTo(_wide, -_shut)
       ..close();
@@ -506,11 +507,13 @@ final class _Stage {
       ..save()
       ..clipRRect(hole);
     if (open > 0) {
+      // Grows bright with the gap, or a thin line of it would flash up all round the door.
+      final gap = math.min(1.0, open * 12);
       canvas
-        ..drawRect(hole.outerRect, fill..color = ink.lit)
+        ..drawRect(hole.outerRect, fill..color = ink.lit.withValues(alpha: gap))
         ..drawRect(
           const Rect.fromLTRB(-_leaf, -46, _leaf, -30),
-          fill..color = Color.lerp(ink.lit, ink.b, 0.6)!,
+          fill..color = Color.lerp(ink.lit, ink.b, 0.6)!.withValues(alpha: gap),
         )
         // A picture on the wall and a lamp in the hall.
         ..drawRRect(_box(-24, -128, -6, -104, 3), fill..color = ink.pale)
@@ -531,8 +534,10 @@ final class _Stage {
       )
       ..translate(0, 90);
     const w = _leaf * 2;
+    // A touch larger than the hole, so that no light shows around it while it is shut.
+    final leaf = _arch(-w - 0.6, _doorTop - 0.6, 0.6, -29.4, _leaf + 0.6);
     canvas
-      ..drawRRect(_arch(-w, _doorTop, 0, -30, _leaf), fill..color = ink.a)
+      ..drawRRect(leaf, fill..color = ink.a)
       ..drawRRect(_arch(-w + 9, _doorTop + 9, -9, -122, _leaf - 9), fill..color = ink.lit)
       ..drawRect(
         const Rect.fromLTRB(-_leaf - 1.5, _doorTop, -_leaf + 1.5, -122),
@@ -542,10 +547,7 @@ final class _Stage {
       ..drawRRect(_box(-w + 9, -84, -9, -38, 6), _shade)
       ..drawCircle(const Offset(-w + 10, -98), 4, fill..color = ink.b);
     if (open > 0) {
-      canvas.drawRect(
-        const Rect.fromLTRB(-w, _doorTop, 0, -30),
-        Paint()..color = Colors.black.withValues(alpha: 0.16 * open),
-      );
+      canvas.drawRRect(leaf, Paint()..color = Colors.black.withValues(alpha: 0.16 * open));
     }
     canvas.restore();
     // Light falls out over the step.
@@ -747,6 +749,9 @@ class _WelcomePainter extends CustomPainter {
   /// Where the scooter waits outside the shop.
   static const _parked = 212.0;
 
+  /// How far the bag presses itself down before it hops off the counter.
+  static const _crouch = 0.9;
+
   /// How fast the town goes by on its own. Only around page 1, when neither the shop nor the
   /// house is in sight, because they would slide against the road.
   static double cruise(double page) => _ease(page, 0.94, 1) * (1 - _ease(page, 1, 1.08));
@@ -837,18 +842,20 @@ class _WelcomePainter extends CustomPainter {
         turn: (0, painter.turned),
         height: 54,
         t: _ramp(p, _hopOn.$1, _hopOn.$2),
+        squash: _crouch * (1 - _ease(p, _hopOn.$1, _hopOn.$1 + 0.03)),
       );
     } else if (p >= _hopOff.$1) {
       final step = Offset(door - 42, -26);
       final t = _ramp(p, _reward.$1, _reward.$2);
       final from = step.translate(0, -22), to = Offset(door - 176, -234);
       // It rises straight out of the bag first and only then drifts over.
-      final rise = Curves.easeInOutSine.transform(t);
+      final rise = _ease(t, 0, 1);
       final at = Offset(
         lerpDouble(from.dx, to.dx, _ease(rise, 0.14, 1))!,
         lerpDouble(from.dy, to.dy, rise)! - 36 * math.sin(math.pi * rise),
       );
-      final inBag = at.dy > step.dy - 58;
+      // Until its lower end is over the rim it has to stay behind the front of the bag.
+      final inBag = at.dy > step.dy - 74;
       stage.hop(
         canvas,
         from: seat,
@@ -911,7 +918,7 @@ class _WelcomePainter extends CustomPainter {
       ..save()
       ..translate(0, _Stage.counter);
     // It crouches before it hops.
-    stage.squish(canvas, knock + _ease(p, 0.335, _hopOn.$1) * 0.9);
+    stage.squish(canvas, knock + _crouch * _ease(p, 0.335, _hopOn.$1));
     stage.bagFront(canvas, fold, seal);
     canvas.restore();
     if (puff > 0) _sparks(canvas, const Offset(0, _Stage.counter - 58), puff);
@@ -921,18 +928,19 @@ class _WelcomePainter extends CustomPainter {
   static double _puff(double x, double at, double length) =>
       x < at || x > at + length ? 0 : 1 - (x - at) / length;
 
-  /// Three short strokes that fly up out of the bag. [left] is what remains of them.
+  /// Three short strokes that fly up out of the bag while [left] goes from 1 to 0. They start
+  /// and end as nothing, because a finger can stop at either.
   void _sparks(Canvas canvas, Offset at, double left) {
-    final far = 1 - left * left;
+    final far = 1 - left * left, size = math.sin(math.pi * left);
     for (final (i, angle) in const [-2.35, -1.57, -0.79].indexed) {
       final way = Offset.fromDirection(angle);
       final from = at + Offset(way.dx * 13, 0) + way * (4 + 12 * far);
       canvas.drawLine(
         from,
-        from + way * 5 * left,
+        from + way * 5 * size,
         Paint()
           ..color = i == 1 ? stage.ink.b : stage.ink.a
-          ..strokeWidth = 3 * math.min(1, left * 2)
+          ..strokeWidth = 3 * math.min(1, size * 1.6)
           ..strokeCap = StrokeCap.round,
       );
     }
@@ -948,7 +956,7 @@ class _WelcomePainter extends CustomPainter {
     final from = Offset(drop.x, _Stage.shelf - foot);
     const to = Offset(0, _Stage.counter - 26);
     // A small jump off the shelf, and from there on it falls.
-    final x = lerpDouble(from.dx, to.dx, Curves.easeInOutSine.transform(_ramp(f, 0, 0.72)))!;
+    final x = lerpDouble(from.dx, to.dx, _ease(f, 0, 0.72))!;
     final y = lerpDouble(from.dy, to.dy, f * f)! - math.sin(math.pi * _ramp(f, 0, 0.56)) * 13;
     final turn = drop.pack == _Pack.capsule ? math.pi / 2 : (drop.x < 0 ? 0.42 : -0.42);
     canvas
@@ -957,7 +965,9 @@ class _WelcomePainter extends CustomPainter {
       ..rotate(turn * _ease(f, 0.05, 0.72))
       ..translate(0, foot)
       ..scale(drop.size)
-      ..translate(0, -foot);
+      ..translate(0, -foot)
+      // Once it is below the rim it has to fit in behind the front.
+      ..scale(1 - 0.2 * _ease(f, 0.84, 1));
     stage.paintPack(canvas, drop.pack);
     canvas.restore();
   }
@@ -974,12 +984,20 @@ class _WelcomePainter extends CustomPainter {
       ..translate(at.dx, at.dy + math.sin(time * 1.3) * 3 * t)
       ..scale(lerpDouble(0.7, 1, _ease(t, 0.2, 0.8))!)
       ..drawCircle(Offset.zero, 46 * _ease(t, 0.26, 0.54), fill..color = disc);
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.round;
     const gap = 0.36, sweep = math.pi / 2 - gap;
     final ring = Rect.fromCircle(center: Offset.zero, radius: 35);
+    // Thin at first, or its round ends would show up as a dot out of nowhere.
+    void line(double start, double part, Color color) => canvas.drawArc(
+      ring,
+      start,
+      sweep * part,
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9 * math.min(1, part * 7)
+        ..strokeCap = StrokeCap.round,
+    );
     final groove = Color.lerp(ink.a, disc, 0.82)!;
     // The last dose of the day is taken again every few seconds, just after the bell rang.
     final last = _ease(beat, 0.9, 1.5) * (1 - _ease(beat, 4.5, 4.9));
@@ -988,10 +1006,8 @@ class _WelcomePainter extends CustomPainter {
       if (shown == 0) continue;
       final start = -math.pi / 2 + gap / 2 + i * math.pi / 2;
       final taken = i == 3 ? last * _ramp(t, 0.9, 1) : _ramp(t, 0.62 + i * 0.11, 0.76 + i * 0.11);
-      canvas.drawArc(ring, start, sweep * shown, false, arc..color = groove);
-      if (taken > 0) {
-        canvas.drawArc(ring, start, sweep * taken, false, arc..color = i == 3 ? ink.b : ink.a);
-      }
+      line(start, shown, groove);
+      if (taken > 0) line(start, taken, i == 3 ? ink.b : ink.a);
     }
     canvas
       ..save()

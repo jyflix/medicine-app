@@ -920,7 +920,16 @@ void main() {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 60, 20, 0),
-              child: Text('Prescriptions', style: context.text.headlineMedium),
+              child: Text(
+                'Prescriptions',
+                style: context.text.headlineLarge,
+                textScaler: wholeWords(
+                  context,
+                  'Prescriptions',
+                  style: context.text.headlineLarge!,
+                  room: 280,
+                ),
+              ),
             ),
           ),
           SliverFillRemaining(hasScrollBody: false, child: child),
