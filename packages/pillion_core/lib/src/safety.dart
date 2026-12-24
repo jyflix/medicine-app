@@ -27,28 +27,32 @@ final class SafetyNote {
 List<SafetyNote> safetyNotes(Iterable<Product> items, {Iterable<Patient> patients = const []}) {
   final notes = <SafetyNote>[];
 
-  final byIngredient = <String, List<Product>>{};
+  final byIngredient = <String, List<(Product, String)>>{};
   for (final p in items.where((p) => _swallowed.contains(p.form))) {
-    for (final ingredient in ingredientsOf(p)) {
-      (byIngredient[ingredient] ??= []).add(p);
+    for (final name in ingredientsOf(p)) {
+      (byIngredient[_halfOf[name] ?? name] ??= []).add((p, name));
     }
   }
   // Two products that share several ingredients get one note, not several.
-  final shared = <String, (List<Product>, List<String>)>{};
-  byIngredient.forEach((ingredient, products) {
-    if (products.length < 2) return;
-    final key = products.map((p) => p.id).join('|');
-    (shared[key] ??= (products, [])).$2.add(ingredient);
-  });
-  for (final (products, ingredients) in shared.values) {
-    final what = _join(ingredients);
+  final shared = <String, (List<Product>, Set<String>)>{};
+  for (final uses in byIngredient.values) {
+    if (uses.length < 2) continue;
+    final products = [for (final (p, _) in uses) p];
+    (shared[products.map((p) => p.id).join('|')] ??= (
+      products,
+      {},
+    )).$2.addAll([for (final (_, name) in uses) name]);
+  }
+  for (final (products, names) in shared.values) {
+    final what = _join([...names]);
+    final alike = names.any((n) => names.contains(_halfOf[n]));
     notes.add(
       SafetyNote(
         kind: SafetyKind.sameIngredient,
-        title: '${_capital(what)} twice',
+        title: alike ? 'Nearly the same medicine' : '${_capital(what)} twice',
         text:
             '${_join([for (final p in products) p.name])} '
-            '${products.length == 2 ? 'both' : 'all'} contain $what. '
+            '${alike ? 'contain $what, which work in the same way.' : '${products.length == 2 ? 'both' : 'all'} contain $what.'} '
             'Ask the pharmacist before taking them together.',
         productIds: [for (final p in products) p.id],
       ),
@@ -78,26 +82,58 @@ List<SafetyNote> safetyNotes(Iterable<Product> items, {Iterable<Patient> patient
   return notes;
 }
 
-/// The active ingredients of a medicine, in lower case and without strengths. Empty for
-/// devices and everyday care.
-List<String> ingredientsOf(Product p) => p.form == DosageForm.device || p.form == DosageForm.care
+/// What is in a product, without strengths and salts. Empty for devices.
+List<String> ingredientsOf(Product p) => p.form == DosageForm.device
     ? const []
     : [
         for (final part in p.salt.toLowerCase().split(_separator))
-          if (part.replaceAll(_strength, '').trim() case final name when name.length > 2) name,
+          if (part.replaceAll(_strength, '').trim().replaceFirst(_salts, '') case final name
+              when name.length > 2)
+            _knownAs[name] ?? name,
       ];
 
-/// Forms that end up in the bloodstream, where a double dose matters.
+/// Forms that end up in the bloodstream, where a double dose matters. Drops are here for
+/// the ones babies swallow.
 const _swallowed = {
   DosageForm.tablet,
   DosageForm.capsule,
   DosageForm.syrup,
+  DosageForm.drops,
   DosageForm.sachet,
   DosageForm.injection,
 };
 
 final _separator = RegExp(r'\s*(?:\+|,|/|&|\band\b|\bwith\b)\s*');
 final _strength = RegExp(r'\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|iu|%)?(?:\b|$)|\(.*?\)');
+
+/// What an ingredient is bound to. It does not change what the medicine is.
+final _salts = RegExp(
+  r'\s+(?:hydrochloride|hcl|succinate|tartrate|sodium|potassium|calcium|maleate|besylate|'
+  r'besilate|diethylamine|mesylate|phosphate|sulphate|sulfate|trihydrate|dihydrate)$',
+);
+
+/// Other names for the same thing, and the one most people know.
+const _knownAs = {
+  'cholecalciferol': 'vitamin D3',
+  'vitamin d3': 'vitamin D3',
+  'ascorbic acid': 'vitamin C',
+  'vitamin c': 'vitamin C',
+  'acetaminophen': 'paracetamol',
+  'acetylsalicylic acid': 'aspirin',
+  'albuterol': 'salbutamol',
+  'thyroxine': 'levothyroxine',
+};
+
+/// Medicines that are the active half of another one, sold on their own.
+const _halfOf = {
+  'levocetirizine': 'cetirizine',
+  'esomeprazole': 'omeprazole',
+  'dexrabeprazole': 'rabeprazole',
+  'levofloxacin': 'ofloxacin',
+  'levosalbutamol': 'salbutamol',
+  'escitalopram': 'citalopram',
+  'dexibuprofen': 'ibuprofen',
+};
 
 /// Families people name when they talk about an allergy, and the ingredients in them.
 const _families = {
@@ -128,11 +164,12 @@ const _nsaids = [
 bool _triggers(String allergy, String ingredient) {
   final said = allergy.toLowerCase().trim();
   if (said.length < 3) return false;
-  if (ingredient.contains(said) || said.contains(ingredient)) return true;
+  final name = ingredient.toLowerCase();
+  if (name.contains(said) || said.contains(name)) return true;
   return _families.entries.any(
     (family) =>
         (said.contains(family.key) || family.value.any(said.contains)) &&
-        family.value.any(ingredient.contains),
+        family.value.any(name.contains),
   );
 }
 

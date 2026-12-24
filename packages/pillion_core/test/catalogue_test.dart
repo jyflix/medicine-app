@@ -70,6 +70,21 @@ final moments = [
   DateTime(2028, 2, 29, 12),
 ];
 
+/// Where a colour sits on the colour wheel, in degrees.
+double hue(int color) {
+  final [r, g, b] = [
+    for (final shift in const [16, 8, 0]) color >> shift & 0xFF,
+  ];
+  final top = max(r, max(g, b));
+  final spread = top - min(r, min(g, b));
+  final sixth = switch (top) {
+    _ when top == r => (g - b) / spread % 6,
+    _ when top == g => (b - r) / spread + 2,
+    _ => (r - g) / spread + 4,
+  };
+  return sixth * 60;
+}
+
 /// WCAG contrast between two opaque colours.
 double contrast(int a, int b) {
   double light(int color) {
@@ -97,7 +112,9 @@ void main() {
     for (final p in products)
       if (test(p)) p.id,
   };
-  bool isMedicine(Product p) => p.form != DosageForm.care && p.form != DosageForm.device;
+  // Cosmetics such as sunscreen come in tubes too, but are taxed at 18 percent.
+  bool isMedicine(Product p) =>
+      p.form != DosageForm.care && p.form != DosageForm.device && p.gstPercent < 18;
 
   group('range', () {
     test('ids are unique, readable and include the ones used elsewhere', () {
@@ -193,6 +210,17 @@ void main() {
         expect(contrast(p.colorA, p.colorB), greaterThan(2), reason: p.id);
       }
     });
+
+    test('do not look alike where they could be mixed up', () {
+      final seen = <(DosageForm, String, int, int), String>{};
+      for (final p in products) {
+        // There are too many tablets for that, so they only have to differ on one shelf.
+        final shelf = p.form == DosageForm.tablet ? p.categoryId : '';
+        final twin = seen[(p.form, shelf, p.colorA, p.colorB)];
+        expect(twin, isNull, reason: '${p.id} looks like $twin');
+        seen[(p.form, shelf, p.colorA, p.colorB)] = p.id;
+      }
+    });
   });
 
   group('categories', () {
@@ -204,6 +232,14 @@ void main() {
         expect(categoryArt, contains(c.art), reason: c.id);
         expect(c.tint >> 24, 0xFF, reason: c.id);
         expect(contrast(c.tint, 0xFFFFFFFF), inInclusiveRange(1.08, 1.4), reason: c.id);
+      }
+    });
+
+    test('are told apart by hue', () {
+      final hues = [for (final c in categories) hue(c.tint)]..sort();
+      for (final (i, h) in hues.indexed) {
+        final next = i + 1 < hues.length ? hues[i + 1] : hues.first + 360;
+        expect(next - h, greaterThan(14), reason: '$h and ${next % 360}');
       }
     });
   });
@@ -405,7 +441,7 @@ void main() {
       for (final p in products.where(isMedicine)) {
         expect(ingredientsOf(p), isNotEmpty, reason: p.id);
         for (final ingredient in ingredientsOf(p)) {
-          expect(ingredient, matches(RegExp(r'^[a-z][a-z ]+$')), reason: p.id);
+          expect(ingredient, matches(RegExp(r'^[a-z][a-zA-Z0-9 ]+$')), reason: p.id);
         }
       }
       List<Set<String>> notes(List<String> ids, [List<Patient> patients = const []]) => [

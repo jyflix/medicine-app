@@ -4,19 +4,21 @@ import '../money.dart';
 import '../paths.dart';
 
 /// The shelves of a neighbourhood pharmacy, most visited first.
+///
+/// The app paints each shelf's picture in the hue of its tint, so the hues are spread out.
 List<Category> demoCategories() => const [
-  Category(id: 'pain-fever', name: 'Pain & fever', art: 'tablet', tint: 0xFFFFDDD2, sort: 1),
-  Category(id: 'cold-cough', name: 'Cold & cough', art: 'syrup', tint: 0xFFC9EAFE, sort: 2),
+  Category(id: 'pain-fever', name: 'Pain & fever', art: 'tablet', tint: 0xFFFFDCD4, sort: 1),
+  Category(id: 'cold-cough', name: 'Cold & cough', art: 'syrup', tint: 0xFFC6EEFE, sort: 2),
   Category(id: 'stomach', name: 'Stomach', art: 'stomach', tint: 0xFFFFEDBD, sort: 3),
-  Category(id: 'diabetes', name: 'Diabetes & thyroid', art: 'drops', tint: 0xFFDFE3FF, sort: 4),
-  Category(id: 'heart', name: 'Heart & blood pressure', art: 'heart', tint: 0xFFFFDAE0, sort: 5),
-  Category(id: 'allergy', name: 'Allergy & asthma', art: 'inhaler', tint: 0xFFC2F1EF, sort: 6),
-  Category(id: 'antibiotics', name: 'Antibiotics', art: 'capsule', tint: 0xFFFFE0C6, sort: 7),
-  Category(id: 'skin', name: 'Skin & eyes', art: 'cream', tint: 0xFFFDDAEE, sort: 8),
-  Category(id: 'vitamins', name: 'Vitamins', art: 'leaf', tint: 0xFFE0F1C4, sort: 9),
-  Category(id: 'first-aid', name: 'First aid', art: 'firstaid', tint: 0xFFCBF2DA, sort: 10),
-  Category(id: 'baby-mother', name: 'Baby & mother', art: 'baby', tint: 0xFFEFDDFD, sort: 11),
-  Category(id: 'devices', name: 'Devices', art: 'device', tint: 0xFFD8E6F3, sort: 12),
+  Category(id: 'diabetes', name: 'Diabetes & thyroid', art: 'drops', tint: 0xFFE0E4FF, sort: 4),
+  Category(id: 'heart', name: 'Heart & blood pressure', art: 'heart', tint: 0xFFFFDBE1, sort: 5),
+  Category(id: 'allergy', name: 'Allergy & asthma', art: 'inhaler', tint: 0xFFC6F1EC, sort: 6),
+  Category(id: 'antibiotics', name: 'Antibiotics', art: 'capsule', tint: 0xFFEDE3FF, sort: 7),
+  Category(id: 'skin', name: 'Skin & eyes', art: 'cream', tint: 0xFFFDDBEE, sort: 8),
+  Category(id: 'vitamins', name: 'Vitamins', art: 'leaf', tint: 0xFFE1F1C5, sort: 9),
+  Category(id: 'first-aid', name: 'First aid', art: 'firstaid', tint: 0xFFCBF1D9, sort: 10),
+  Category(id: 'baby-mother', name: 'Baby & mother', art: 'baby', tint: 0xFFF6E0FD, sort: 11),
+  Category(id: 'devices', name: 'Devices', art: 'device', tint: 0xFFD8E5F6, sort: 12),
 ];
 
 /// What the pharmacy sells.
@@ -174,6 +176,9 @@ const _ostrelle = 'Ostrelle Devices';
 /// They follow habits people already know from the pharmacy counter: blue for a reliever
 /// inhaler and brown for a preventer, brown for 30/70 insulin, pink for antacid and calamine,
 /// red and yellow for an antibiotic capsule, blue paper around cotton wool.
+///
+/// Look-alike packs cause mix-ups. Tablets share looks only across shelves, and nothing else
+/// of the same form shares one at all.
 typedef _Look = (int, int);
 
 const _Look _leaf = (0xFF0B8A5B, 0xFFFFD45E);
@@ -434,7 +439,7 @@ List<Product> _painAndFever(_Shelf shelf) {
         'See a doctor if a fever lasts more than 3 days.',
       ],
       storage: 'Store below 30°C, away from light. Do not freeze.',
-      look: _rose,
+      look: _violet,
       barcode: '8900764801016',
       sold: 380,
       daysOnSale: 80,
@@ -637,7 +642,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
       'Ask a doctor first if you have glaucoma or trouble passing urine, or are pregnant.',
       'Not for children under 12.',
     ],
-    look: _coral,
+    look: _slate,
     barcode: '8900412741169',
     sold: 610,
     daysOnSale: 81,
@@ -681,7 +686,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     maker: _vellaroy,
     form: DosageForm.cream,
     strength: '25 g',
-    pack: 'Jar of 25 g',
+    pack: 'Tube of 25 g',
     mrp: 95,
     price: 80.75,
     batches: [shelf.batch('VHC5437', months: 26, qty: 42)],
@@ -1772,7 +1777,7 @@ List<Product> _skinAndEyes(_Shelf shelf) => [
       'Stop using it if your skin turns red or itchy.',
     ],
     storage: 'Store below 30°C, away from direct sunlight.',
-    look: _teal,
+    look: _jade,
     barcode: '8900946373942',
     sold: 470,
     featured: true,
@@ -1811,7 +1816,7 @@ List<Product> _skinAndEyes(_Shelf shelf) => [
     name: 'Sunscreen SPF 50',
     salt: 'Zinc oxide and UV filters',
     maker: _merrowyn,
-    form: DosageForm.care,
+    form: DosageForm.cream,
     strength: 'SPF 50 PA+++',
     pack: 'Tube of 50 g',
     mrp: 425,
@@ -2352,7 +2357,7 @@ List<Product> _babyAndMother(_Shelf shelf) => [
       'Keep the plastic pack away from babies. It can suffocate them.',
     ],
     storage: 'Store in a dry place.',
-    look: _jade,
+    look: _cobalt,
     barcode: '8900946201542',
     sold: 245,
     daysOnSale: 77,
@@ -2439,7 +2444,7 @@ List<Product> _babyAndMother(_Shelf shelf) => [
       'See a doctor if your baby breathes fast, feeds poorly or has a fever.',
       'Once open, use it within the time on the label.',
     ],
-    look: _sky,
+    look: _teal,
     barcode: '8900764326175',
     sold: 370,
     daysOnSale: 78,
@@ -2600,7 +2605,7 @@ List<Product> _devices(_Shelf shelf) => [
       'Do not change your medicine because of one reading. Talk to your doctor.',
     ],
     storage: 'Store at 4 to 30°C, away from damp. Keep the strips in their closed container.',
-    look: _navy,
+    look: _tangerine,
     barcode: '8900375902461',
     sold: 92,
     daysOnSale: 83,

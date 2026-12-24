@@ -37,7 +37,7 @@ final class OrderLine {
     required this.price,
     required this.mrp,
     this.needsRx = false,
-    this.gstPercent = 12,
+    this.gstPercent = 5,
     this.packed = false,
     this.batches = const [],
   });
@@ -53,7 +53,7 @@ final class OrderLine {
     price: j.money('price'),
     mrp: j.money('mrp'),
     needsRx: j.flag('needsRx', or: false),
-    gstPercent: j.integer('gstPercent', or: 12),
+    gstPercent: j.integer('gstPercent', or: 5),
     packed: j.flag('packed', or: false),
     batches: j.list('batches', BatchUse.fromJson),
   );

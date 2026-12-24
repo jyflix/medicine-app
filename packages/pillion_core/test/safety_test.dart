@@ -33,6 +33,16 @@ void main() {
     expect(ingredientsOf(item('T', 'Digital thermometer', DosageForm.device)), isEmpty);
   });
 
+  test('uses the name people know, and leaves out what an ingredient is bound to', () {
+    expect(ingredientsOf(item('D3', 'Cholecalciferol (vitamin D3) 60000 IU')), ['vitamin D3']);
+    expect(ingredientsOf(item('Zinc', 'Zinc sulphate 20 mg')), ['zinc']);
+    expect(ingredientsOf(item('Eno', 'Sodium bicarbonate')), ['sodium bicarbonate']);
+    expect(
+      safetyNotes([item('A', 'Metoprolol succinate'), item('B', 'Metoprolol tartrate')]),
+      hasLength(1),
+    );
+  });
+
   test('the same ingredient in two medicines', () {
     final notes = safetyNotes([paracetamol, coldRelief, cetirizine]);
     expect(notes, hasLength(1));
@@ -51,11 +61,23 @@ void main() {
     expect(notes.single.title, 'Paracetamol and phenylephrine twice');
   });
 
-  test('creams and drops do not count as a second dose', () {
+  test('two forms of one medicine', () {
+    final note = safetyNotes([cetirizine, item('Monty LC', 'Montelukast + Levocetirizine')]).single;
+    expect(note.title, 'Nearly the same medicine');
+    expect(
+      note.text,
+      'Cetirizine 10 and Monty LC contain cetirizine and levocetirizine, which work in the same '
+      'way. Ask the pharmacist before taking them together.',
+    );
+  });
+
+  test('a cream is not a second dose, but baby drops are', () {
     expect(
       safetyNotes([item('Gel', 'Diclofenac', DosageForm.cream), item('Tab', 'Diclofenac')]),
       isEmpty,
     );
+    final drops = item('Baby drops', 'Paracetamol', DosageForm.drops);
+    expect(safetyNotes([drops, paracetamol]).single.title, 'Paracetamol twice');
   });
 
   test('allergies match by family, not only by name', () {
@@ -80,6 +102,14 @@ void main() {
       ).single.text,
       'Asha is allergic to aspirin. Check Ibuprofen 400 with the pharmacist first.',
     );
+  });
+
+  test('an antiseptic can cause an allergy too', () {
+    final liquid = item('Antiseptic', 'Chlorhexidine and cetrimide', DosageForm.care);
+    final family = [
+      person('Ravi', 'Self', ['Chlorhexidine']),
+    ];
+    expect(safetyNotes([liquid], patients: family).single.productIds, ['Antiseptic']);
   });
 
   test('stays quiet when there is nothing certain to say', () {
