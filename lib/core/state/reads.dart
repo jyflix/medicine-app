@@ -120,6 +120,8 @@ final meProvider = Provider<AppUser?>(
 /// Only read this below the sign-in screens, where the shop's settings are always loaded.
 final shopProvider = Provider<ShopSettings>((ref) => ref.row(Col.settings, 'shop')!);
 
+final currencyProvider = Provider<String>((ref) => ref.row(Col.settings, 'shop')?.currency ?? '₹');
+
 /// Everything the signed-in person may see, newest first.
 final ordersProvider = Provider<List<Order>>(
   (ref) => ref.rows(Col.orders)..sort((a, b) => b.createdAt.compareTo(a.createdAt)),

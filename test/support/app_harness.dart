@@ -1,0 +1,122 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/app/app.dart';
+import 'package:pillion/app/router.dart';
+import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/core/state/settings.dart';
+import 'package:pillion/core/state/store.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import 'shots.dart';
+
+export 'shots.dart';
+
+/// The whole app running against the demo pharmacy, for tests and screenshots.
+///
+/// ```dart
+/// final app = await startApp(tester, role: Role.customer, path: Paths.cart);
+/// await tester.tap(find.text('Checkout'));
+/// ```
+final class TestApp {
+  TestApp(this.tester, this.backend, this.container);
+
+  final WidgetTester tester;
+  final LocalBackend backend;
+  final ProviderContainer container;
+
+  GoRouter get router => container.read(routerProvider);
+  String get path => router.routerDelegate.currentConfiguration.uri.toString();
+
+  /// Everything in the shop, including what the signed-in person cannot see.
+  Db get all => backend.engine.db;
+
+  /// The signed-in person.
+  AppUser get me => container.read(meProvider)!;
+
+  /// Runs a command as someone else, for example the shop accepting an order.
+  Object? as(String userId, String method, [Json args = const {}]) =>
+      backend.engine.run(userId, method, args);
+
+  /// The demo account for [role].
+  AppUser person(Role role) =>
+      all.all(Col.users).firstWhere((u) => phoneKey(u.phone) == phoneKey(demoLogins[role]!));
+
+  Future<void> go(String path) async {
+    router.go(path);
+    await settle();
+  }
+
+  Future<void> push(String path) async {
+    router.push<void>(path).ignore();
+    await settle();
+  }
+
+  /// Lets entrances finish. Scenes that loop never "settle", so this waits a fixed time.
+  Future<void> settle([int ms = 1200]) async {
+    for (var t = 0; t < ms; t += 50) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+}
+
+/// Starts the app. Leave out [role] to start signed out.
+///
+/// The demo data is the same every time for the same [now]. The demo helpers are off;
+/// play other people's parts with [TestApp.as].
+Future<TestApp> startApp(
+  WidgetTester tester, {
+  Role? role,
+  String? path,
+  bool dark = false,
+  double text = 1,
+  bool lessMotion = false,
+  bool welcomed = true,
+  Size size = phone,
+  double scale = 1,
+  DateTime? now,
+  void Function(Db db)? prepare,
+}) async {
+  await loadFonts();
+  usePhone(tester, size: size, scale: scale, text: text);
+  final started = now ?? DateTime.now();
+  // Moves with the test's pretend time, so countdowns and pauses behave.
+  final watch = tester.binding.clock.stopwatch()..start();
+  DateTime clock() => started.add(watch.elapsed);
+  final world = buildDemoWorld(started);
+  prepare?.call(world.db);
+  final backend = LocalBackend.inMemory(world.db, world.vault, clock: clock);
+  if (role != null) await backend.signIn(demoLogins[role]!, demoPassword);
+  final container = ProviderContainer(
+    overrides: [
+      storeProvider.overrideWithValue(MemoryStore()),
+      firstBackendProvider.overrideWithValue(backend),
+      clockProvider.overrideWithValue(clock),
+    ],
+  );
+  container
+      .read(settingsProvider.notifier)
+      .change(
+        (s) => s.copyWith(
+          theme: dark ? ThemeMode.dark : ThemeMode.light,
+          lessMotion: lessMotion,
+          welcomed: welcomed,
+          lively: false,
+          streetMap: false,
+        ),
+      );
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await backend.dispose();
+  });
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: const PillionApp()),
+  );
+  final app = TestApp(tester, backend, container);
+  if (path != null) app.router.go(path);
+  await app.settle();
+  return app;
+}

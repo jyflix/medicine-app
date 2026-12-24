@@ -1,0 +1,86 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show DefaultCupertinoLocalizations;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../core/backend/local_backend.dart';
+import '../core/services/haptics.dart';
+import '../core/state/reads.dart';
+import '../core/state/settings.dart';
+import '../core/theme/app_theme.dart';
+import 'reveal.dart';
+import 'router.dart';
+
+class PillionApp extends ConsumerStatefulWidget {
+  const PillionApp({super.key});
+
+  @override
+  ConsumerState<PillionApp> createState() => _PillionAppState();
+}
+
+class _PillionAppState extends ConsumerState<PillionApp> {
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(backendProvider) case final LocalBackend b) {
+      b.lively = ref.read(settingsProvider).lively;
+    }
+    _life = AppLifecycleListener(
+      onShow: () => ref.read(backendProvider).setActive(true),
+      onHide: () => ref.read(backendProvider).setActive(false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final role = ref.watch(roleProvider) ?? Role.customer;
+    Haptics.enabled = settings.haptics;
+    ref
+      ..listen(backendProvider, (_, backend) {
+        if (backend is LocalBackend) backend.lively = settings.lively;
+      })
+      ..listen(settingsProvider.select((s) => s.lively), (_, lively) {
+        if (ref.read(backendProvider) case final LocalBackend b) b.lively = lively;
+      });
+    // Prices everywhere follow the shop's currency.
+    Money.symbol = ref.watch(currencyProvider);
+    return MaterialApp.router(
+      title: 'Pillion',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(role, Brightness.light),
+      darkTheme: buildTheme(role, Brightness.dark),
+      themeMode: settings.theme,
+      // RevealHost animates theme changes itself.
+      themeAnimationDuration: Duration.zero,
+      routerConfig: ref.watch(routerProvider),
+      localizationsDelegates: const [
+        ...GlobalMaterialLocalizations.delegates,
+        DefaultCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('en', 'IN'), Locale('en')],
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations: media.disableAnimations || settings.lessMotion,
+            textScaler: _larger(media.textScaler, settings.textScale),
+          ),
+          child: RevealHost(child: child!),
+        );
+      },
+    );
+  }
+
+  /// The phone's own text size, times the choice made in the app.
+  static TextScaler _larger(TextScaler system, double factor) =>
+      factor == 1 ? system : TextScaler.linear((system.scale(16) / 16 * factor).clamp(0.8, 2.4));
+}
