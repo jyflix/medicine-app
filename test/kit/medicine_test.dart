@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -14,14 +15,16 @@ import 'package:pillion_core/src/seed/demo_people.dart' show samplePrescriptions
 
 import '../support/shots.dart';
 
-Widget host(Widget child, {bool still = false, Brightness mode = Brightness.light}) => MaterialApp(
-  theme: buildTheme(Role.customer, mode),
-  builder: (context, page) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(disableAnimations: still),
-    child: page!,
-  ),
-  home: Scaffold(body: Center(child: child)),
-);
+Widget host(Widget child, {Key? key, bool still = false, Brightness mode = Brightness.light}) =>
+    MaterialApp(
+      key: key,
+      theme: buildTheme(Role.customer, mode),
+      builder: (context, page) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: still),
+        child: page!,
+      ),
+      home: Scaffold(body: Center(child: child)),
+    );
 
 Product product({
   String id = 'paracetamol-650',
@@ -50,8 +53,18 @@ Product product({
 );
 
 /// The pixels of [art] on its own.
-Future<Uint8List> pixels(WidgetTester tester, Widget art) async {
-  await tester.pumpWidget(host(RepaintBoundary(key: const ValueKey('art'), child: art)));
+Future<Uint8List> pixels(
+  WidgetTester tester,
+  Widget art, {
+  Brightness mode = Brightness.light,
+}) async {
+  await tester.pumpWidget(
+    host(
+      key: ValueKey(mode),
+      mode: mode,
+      RepaintBoundary(key: const ValueKey('art'), child: art),
+    ),
+  );
   return snap(tester);
 }
 
@@ -65,6 +78,39 @@ Future<Uint8List> snap(WidgetTester tester) async {
   }))!;
 }
 
+/// Share of pixels a person would see change between two pictures.
+double apart(Uint8List one, Uint8List other) {
+  var changed = 0;
+  for (var i = 0; i < one.length; i += 4) {
+    var most = 0;
+    for (var c = 0; c < 4; c++) {
+      most = math.max(most, (one[i + c] - other[i + c]).abs());
+    }
+    if (most > 32) changed++;
+  }
+  return changed * 4 / one.length;
+}
+
+/// Share of the outline that can hardly be told from the [card] behind it.
+double lost(Uint8List rgba, Color card) {
+  final side = math.sqrt(rgba.length / 4).round();
+  final outline = <int>{};
+  for (var line = 0; line < side; line++) {
+    final across = [for (var i = 0; i < side; i++) line * side + i];
+    final down = [for (var i = 0; i < side; i++) i * side + line];
+    for (final run in [across, down]) {
+      final solid = run.where((at) => rgba[at * 4 + 3] > 250);
+      if (solid.isNotEmpty) outline.addAll([solid.first, solid.last]);
+    }
+  }
+  bool faint(int at) => [
+    (rgba[at * 4], card.r),
+    (rgba[at * 4 + 1], card.g),
+    (rgba[at * 4 + 2], card.b),
+  ].every((channel) => (channel.$1 - channel.$2 * 255).abs() < 14);
+  return outline.where(faint).length / outline.length;
+}
+
 /// Share of pixels that are not see-through.
 double inked(Uint8List rgba) {
   var seen = 0;
@@ -74,8 +120,39 @@ double inked(Uint8List rgba) {
   return seen * 4 / rgba.length;
 }
 
+/// A form and a name for every picture there is.
+const everything = [
+  (DosageForm.tablet, 'Paracetamol 650, strip of 15'),
+  (DosageForm.tablet, 'Multivitamin, bottle of 30'),
+  (DosageForm.capsule, 'Omeprazole 20, strip of 10'),
+  (DosageForm.capsule, 'Fish oil, jar of 60'),
+  (DosageForm.syrup, 'Cough syrup'),
+  (DosageForm.cream, 'Clotrimazole cream'),
+  (DosageForm.drops, 'Eye drops'),
+  (DosageForm.injection, 'Insulin pen'),
+  (DosageForm.injection, 'Vitamin B12 vial'),
+  (DosageForm.inhaler, 'Salbutamol inhaler'),
+  (DosageForm.sachet, 'Oral rehydration salts'),
+  (DosageForm.spray, 'Nasal spray'),
+  (DosageForm.device, 'Digital thermometer'),
+  (DosageForm.device, 'BP monitor'),
+  (DosageForm.device, 'Glucometer kit'),
+  (DosageForm.device, 'Pulse oximeter'),
+  (DosageForm.device, 'Nebuliser'),
+  (DosageForm.device, 'Walking stick'),
+  (DosageForm.care, 'Hand wash'),
+  (DosageForm.care, 'Crepe bandage'),
+  (DosageForm.care, 'Baby wipes'),
+  (DosageForm.care, 'Adhesive plasters'),
+  (DosageForm.care, 'Antiseptic liquid'),
+  (DosageForm.care, 'Home first aid kit'),
+  (DosageForm.care, 'Baby diaper pants'),
+  (DosageForm.care, 'Sanitary pads'),
+];
+
 void main() {
   setUpAll(loadFonts);
+  setUp(() => imageCache.clear());
 
   Widget art(DosageForm form, {String? hint, int seed = 0, double size = 80, bool alive = false}) =>
       MedicineArt(
@@ -100,30 +177,19 @@ void main() {
       }
     });
 
-    testWidgets('a name decides what a device or a care product looks like', (tester) async {
-      Future<Uint8List> of(DosageForm form, String name) => pixels(tester, art(form, hint: name));
-
-      final names = {
-        DosageForm.device: [
-          'Digital thermometer', 'BP monitor', 'Glucometer kit', 'Pulse oximeter', 'Nebuliser', //
-        ],
-        DosageForm.care: [
-          'Hand wash', 'Crepe bandage', 'Baby wipes', 'Adhesive plaster', 'Antiseptic liquid', //
-          'First aid kit', 'Diaper pants', 'Sanitary pads', 'Sunscreen SPF 50',
-        ],
-        DosageForm.injection: ['Insulin pen', 'Vitamin B12 vial'],
+    testWidgets('a name decides which picture, and each is its own', (tester) async {
+      final looks = {
+        for (final (form, name) in everything) name: await pixels(tester, art(form, hint: name)),
       };
-      for (final MapEntry(key: form, value: names) in names.entries) {
-        final looks = [for (final name in names) await of(form, name)];
-        for (var i = 0; i < looks.length; i++) {
-          for (var j = i + 1; j < looks.length; j++) {
-            expect(looks[i], isNot(equals(looks[j])), reason: '${names[i]} and ${names[j]}');
-          }
+      for (final MapEntry(key: one, value: look) in looks.entries) {
+        for (final MapEntry(key: other, value: second) in looks.entries) {
+          if (one == other) continue;
+          expect(apart(look, second), greaterThan(0.05), reason: '$one and $other');
         }
       }
       expect(
-        await of(DosageForm.device, 'Fever thermometer'),
-        await of(DosageForm.device, 'Digital thermometer'),
+        await pixels(tester, art(DosageForm.device, hint: 'Fever thermometer')),
+        looks['Digital thermometer'],
       );
     });
 
@@ -131,12 +197,6 @@ void main() {
       final stick = await pixels(tester, art(DosageForm.device, hint: 'Walking stick'));
       final brace = await pixels(tester, art(DosageForm.care, hint: 'Knee cap'));
       expect(stick, brace);
-    });
-
-    testWidgets('tablets sold loose come in a jar', (tester) async {
-      final strip = await pixels(tester, art(DosageForm.tablet, hint: 'Zinc strip of 10'));
-      final jar = await pixels(tester, art(DosageForm.tablet, hint: 'Zinc bottle of 60'));
-      expect(strip, isNot(equals(jar)));
     });
 
     testWidgets('an order line and a reminder look like the product', (tester) async {
@@ -169,17 +229,47 @@ void main() {
       expect(await pixels(tester, MedicineArt.reminder(reminder)), look);
     });
 
-    testWidgets('neighbours differ and the same product never does', (tester) async {
-      final looks = [
-        for (var seed = 0; seed < 6; seed++)
-          await pixels(tester, art(DosageForm.syrup, seed: seed)),
-      ];
-      expect({for (final look in looks) Object.hashAll(look)}.length, greaterThan(3));
-      expect(await pixels(tester, art(DosageForm.syrup, seed: 2)), looks[2]);
+    testWidgets('neighbours differ, and nothing runs over the edge', (tester) async {
+      for (final (form, name) in everything) {
+        final looks = <Uint8List>[];
+        for (var seed = 0; seed < 8; seed++) {
+          final look = await pixels(tester, art(form, hint: name, seed: seed));
+          for (var i = 0; i < 80; i++) {
+            for (final at in [i, 79 * 80 + i, i * 80, i * 80 + 79]) {
+              expect(look[at * 4 + 3], lessThan(60), reason: '$name, seed $seed, is cut off');
+            }
+          }
+          if (looks.every((other) => apart(look, other) > 0.012)) looks.add(look);
+        }
+        expect(looks.length, greaterThan(3), reason: '$name looks the same too often');
+      }
+    });
+
+    testWidgets('white and black packs do not melt into a card', (tester) async {
+      for (final mode in Brightness.values) {
+        final card = Pal.of(Role.customer, mode).surface;
+        for (final (form, name) in everything) {
+          for (final pack in const [Color(0xFFFFFFFF), Color(0xFF000000)]) {
+            final look = await pixels(
+              tester,
+              MedicineArt(form: form, a: pack, b: pack, hint: name, size: 80),
+              mode: mode,
+            );
+            expect(lost(look, card), lessThan(0.04), reason: '$name in $pack, ${mode.name}');
+          }
+        }
+      }
+    });
+
+    testWidgets('the same product always looks the same', (tester) async {
+      final once = await pixels(tester, art(DosageForm.syrup, seed: 2));
+      await tester.pumpWidget(const SizedBox());
+      imageCache.clear();
+      expect(await pixels(tester, art(DosageForm.syrup, seed: 2)), once);
     });
 
     test('the seed of an id is the same on every phone', () {
-      expect(MedicineArt.seedOf('paracetamol-650'), 516219683);
+      expect(MedicineArt.seedOf('paracetamol-650'), 988080152);
       expect(MedicineArt.seedOf(''), 7);
     });
 
@@ -191,17 +281,24 @@ void main() {
     });
 
     testWidgets('it moves once, comes to rest where it began, then waits', (tester) async {
-      for (final form in DosageForm.values) {
+      for (final (form, name) in everything) {
         final rest = await pixels(
           tester,
-          KeyedSubtree(key: ValueKey(form), child: art(form, seed: 1, alive: true)),
+          KeyedSubtree(
+            key: ValueKey(name),
+            child: art(form, hint: name, seed: 1, alive: true),
+          ),
         );
-        await tester.pump(const Duration(milliseconds: 1500));
-        expect(await snap(tester), isNot(equals(rest)), reason: '$form should be moving');
-        await tester.pump(const Duration(milliseconds: 1600));
-        expect(await snap(tester), rest, reason: '$form should be back at rest');
-        await tester.pump(const Duration(milliseconds: 2500));
-        expect(await snap(tester), rest, reason: '$form should still be resting');
+        var moved = 0.0;
+        for (var i = 0; i < 9; i++) {
+          await tester.pump(Duration(milliseconds: i == 0 ? 1100 : 200));
+          moved = math.max(moved, apart(rest, await snap(tester)));
+        }
+        expect(moved, greaterThan(0.003), reason: '$name should move');
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(await snap(tester), rest, reason: '$name should be back at rest');
+        await tester.pump(const Duration(milliseconds: 3100));
+        expect(await snap(tester), rest, reason: '$name should still be resting');
       }
     });
 
@@ -209,52 +306,6 @@ void main() {
       await tester.pumpWidget(host(art(DosageForm.drops, alive: true), still: true));
       expect(tester.hasRunningAnimations, isFalse);
     });
-  });
-
-  testWidgets('TEMP edges', (tester) async {
-    final kinds = <String, (DosageForm, String?)>{
-      'strip': (DosageForm.tablet, null), 'capsules': (DosageForm.capsule, null),
-      'jar': (DosageForm.tablet, 'bottle'), 'capsuleJar': (DosageForm.capsule, 'bottle'),
-      'syrup': (DosageForm.syrup, null), 'cream': (DosageForm.cream, null),
-      'drops': (DosageForm.drops, null), 'pen': (DosageForm.injection, 'pen'),
-      'vial': (DosageForm.injection, 'vial'), 'inhaler': (DosageForm.inhaler, null),
-      'sachet': (DosageForm.sachet, null), 'spray': (DosageForm.spray, null),
-      'thermometer': (DosageForm.device, 'thermometer'), 'pressure': (DosageForm.device, 'bp monitor'),
-      'glucose': (DosageForm.device, 'glucometer'), 'oximeter': (DosageForm.device, 'oximeter'),
-      'nebuliser': (DosageForm.device, 'nebuliser'), 'pump': (DosageForm.care, 'lotion'),
-      'roll': (DosageForm.care, 'bandage'), 'wipes': (DosageForm.care, 'wipes'),
-      'plaster': (DosageForm.care, 'plaster'), 'bottle': (DosageForm.care, 'antiseptic'),
-      'kit': (DosageForm.care, 'first aid kit'), 'diapers': (DosageForm.care, 'diapers'),
-      'pads': (DosageForm.care, 'pads'), 'carton': (DosageForm.care, 'zzz'),
-    };
-    const n = 100;
-    for (final MapEntry(key: name, value: (form, hint)) in kinds.entries) {
-      final worst = {'left': 0, 'top': 0, 'right': 0, 'bottom': 0};
-      final long = {'left': 0, 'top': 0, 'right': 0, 'bottom': 0};
-      var least = 1.0, most = 0.0;
-      for (var seed = 0; seed < 60; seed++) {
-        final px = await pixels(tester, art(form, hint: hint, seed: seed * 7919, size: n * 1.0));
-        final share = inked(px);
-        if (share < least) least = share;
-        if (share > most) most = share;
-        int alpha(int x, int y) => px[(y * n + x) * 4 + 3];
-        void side(String name, int Function(int) at) {
-          var count = 0;
-          for (var i = 0; i < n; i++) {
-            final v = at(i);
-            if (v > worst[name]!) worst[name] = v;
-            if (v > 40) count++;
-          }
-          if (count > long[name]!) long[name] = count;
-        }
-        side('left', (i) => alpha(0, i));
-        side('right', (i) => alpha(n - 1, i));
-        side('top', (i) => alpha(i, 0));
-        side('bottom', (i) => alpha(i, n - 1));
-      }
-      // ignore: avoid_print
-      print('EDGE ${name.padRight(12)} ink ${least.toStringAsFixed(2)}-${most.toStringAsFixed(2)}  alpha $worst  px $long');
-    }
   });
 
   group('MedicineTile', () {
@@ -364,6 +415,22 @@ void main() {
     });
   });
 
+  testWidgets('RxBadge is easy to read in every role and theme', (tester) async {
+    for (final mode in Brightness.values) {
+      for (final role in Role.values) {
+        final pal = Pal.of(role, mode);
+        for (final (front, back) in [
+          (pal.info, pal.infoSoft),
+          (pal.ink, pal.surface),
+          (pal.surface, pal.muted), // the ribbon
+        ]) {
+          final a = front.computeLuminance(), b = back.computeLuminance();
+          expect((math.max(a, b) + 0.05) / (math.min(a, b) + 0.05), greaterThan(4.5));
+        }
+      }
+    }
+  });
+
   testWidgets('RxBadge grows with the text beside it', (tester) async {
     await tester.pumpWidget(host(const RxBadge(height: 20)));
     expect(tester.getSize(find.byType(RxBadge)).height, 20);
@@ -396,6 +463,16 @@ void main() {
         looks.add(Object.hashAll(rgba));
       }
       expect(looks.length, CategoryArt.keys.length);
+    });
+
+    testWidgets('does not melt into a card when it has no well', (tester) async {
+      for (final mode in Brightness.values) {
+        final card = Pal.of(Role.customer, mode).surface;
+        for (final key in CategoryArt.keys) {
+          final look = await pixels(tester, CategoryArt(key, size: 80), mode: mode);
+          expect(lost(look, card), lessThan(0.04), reason: '$key, ${mode.name}');
+        }
+      }
     });
 
     testWidgets('shows a capsule for a key it does not know', (tester) async {

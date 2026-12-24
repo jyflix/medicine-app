@@ -37,7 +37,11 @@ class DrawnMap extends StatefulWidget {
 class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin {
   late Town _town;
 
-  /// Fades the town in while the first blocks are still being laid.
+  /// The town from before the routes changed. It stays until the new one has been laid out
+  /// and has faded in over it.
+  Town? _old;
+
+  /// Fades the town in, the first one while its blocks are still being laid.
   late final _shown = AnimationController(vsync: this, duration: Motion.base);
 
   /// Once the map rests the whole town is flattened into one picture, so a rider can glide
@@ -46,6 +50,7 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
   late final AppLifecycleListener _life;
   Timer? _rest;
   Object? _drawn;
+  bool _started = false;
 
   /// The frame that left some of the town for later, if the last one did.
   Duration? _unfinished;
@@ -53,7 +58,7 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    _build();
+    _town = _build();
     // Android may throw pictures away while the app is in the background.
     _life = AppLifecycleListener(onResume: _flat.clear);
   }
@@ -61,7 +66,9 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_shown.isAnimating || _shown.isCompleted) return;
+    // Also called whenever the camera moves.
+    if (_started) return;
+    _started = true;
     Motion.reduced(context) ? _shown.value = 1 : _shown.forward().ignore();
   }
 
@@ -73,10 +80,29 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
         listEquals(old.places, widget.places) &&
         old.routes.length == widget.routes.length &&
         old.routes.indexed.every((r) => listEquals(r.$2, widget.routes[r.$1]));
-    if (!same) _build();
+    if (same) return;
+    if (old.area != widget.area) {
+      _old = null;
+    } else if (_unfinished == null) {
+      _old = _town;
+      _shown.value = 0;
+    }
+    _town = _build(like: _town);
   }
 
-  void _build() => _town = Town(area: widget.area, routes: widget.routes, places: widget.places);
+  Town _build({Town? like}) =>
+      Town(area: widget.area, routes: widget.routes, places: widget.places, like: like);
+
+  /// Brings in the new town over the old one.
+  void _takeOver() {
+    void done() => setState(() => _old = null);
+    if (Motion.reduced(context)) {
+      _shown.value = 1;
+      done();
+    } else {
+      _shown.forward(from: 0).then<void>((_) => mounted ? done() : null).ignore();
+    }
+  }
 
   @override
   void dispose() {
@@ -96,17 +122,18 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
     final late = _unfinished != null && now - _unfinished! > const Duration(milliseconds: 100);
     final ready = _town.prepare(camera.size, origin, camera.zoom, all: late);
     _unfinished = ready ? null : now;
-    if (!ready) {
+    final old = _old?..prepare(camera.size, origin, camera.zoom);
+    if (!ready || (old != null && _shown.isDismissed)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
+        if (mounted) ready ? _takeOver() : setState(() {});
       });
     }
-    final drawn = (_town, camera, pal);
+    final drawn = (_town, old, camera, pal);
     if (!ready || drawn != _drawn) {
       _drawn = drawn;
       _flat.allowSnapshotting = false;
       _rest?.cancel();
-      _rest = Timer(Motion.base, () => _flat.allowSnapshotting = true);
+      if (old == null) _rest = Timer(Motion.base, () => _flat.allowSnapshotting = true);
     }
     return RepaintBoundary(
       child: SnapshotWidget(
@@ -115,7 +142,7 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
         autoresize: true,
         child: CustomPaint(
           size: Size.infinite,
-          painter: _TownPainter(_town, origin, camera.zoom, MapTones.of(pal), ready, _shown),
+          painter: _TownPainter(_town, old, origin, camera.zoom, MapTones.of(pal), ready, _shown),
         ),
       ),
     );
@@ -123,10 +150,18 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
 }
 
 class _TownPainter extends CustomPainter {
-  const _TownPainter(this.town, this.origin, this.zoom, this.tones, this.ready, this.shown)
-    : super(repaint: shown);
+  const _TownPainter(
+    this.town,
+    this.old,
+    this.origin,
+    this.zoom,
+    this.tones,
+    this.ready,
+    this.shown,
+  ) : super(repaint: shown);
 
   final Town town;
+  final Town? old;
   final Offset origin;
   final double zoom;
   final MapTones tones;
@@ -135,10 +170,19 @@ class _TownPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final screen = Offset.zero & size, seen = Motion.out.transform(shown.value);
+    if (old case final old?) {
+      old.paint(canvas, size, origin, zoom, tones);
+      if (seen == 0) return;
+      canvas.saveLayer(screen, Paint()..color = Colors.black.withValues(alpha: seen));
+      town.paint(canvas, size, origin, zoom, tones);
+      canvas.restore();
+      return;
+    }
     town.paint(canvas, size, origin, zoom, tones);
-    if (shown.isCompleted) return;
-    final veil = 1 - Motion.out.transform(shown.value);
-    canvas.drawRect(Offset.zero & size, Paint()..color = tones.land.withValues(alpha: veil));
+    if (seen < 1) {
+      canvas.drawRect(screen, Paint()..color = tones.land.withValues(alpha: 1 - seen));
+    }
   }
 
   @override
@@ -146,6 +190,7 @@ class _TownPainter extends CustomPainter {
       !ready ||
       !old.ready ||
       town != old.town ||
+      this.old != old.old ||
       origin != old.origin ||
       zoom != old.zoom ||
       tones != old.tones;
@@ -263,11 +308,15 @@ final class MapTrack {
 /// onto the real routes, each mesh of the net is cut into blocks along those routes, and
 /// each block into lots with houses. All of it follows from the place on the map, so the
 /// same corner looks the same every time.
+///
+/// Pass the town that was there before as [like] when the routes change. Then only the
+/// streets around them do.
 final class Town {
   Town({
     required this.area,
     Iterable<List<GeoPoint>> routes = const [],
     Iterable<GeoPoint> places = const [],
+    Town? like,
   }) : plane = MapPlane(area),
        _seed = _mix((area.lat * 400).round(), (area.lng * 400).round()) {
     _routes = [
@@ -276,11 +325,13 @@ final class Town {
         if (route.length > 1) MapTrack(_simplify([for (final p in route) plane.at(p)], 4)),
     ];
     _places = [Offset.zero, for (final p in places) plane.at(p)];
-    _lean = _findLean();
+    // Without a route the net lies any old way, which is not worth keeping.
+    final before = like != null && like.area == area && like._routes.isNotEmpty ? like : null;
+    _lean = before?._lean ?? _findLean();
     final random = math.Random(_seed);
     _shift = Offset(random.nextDouble(), random.nextDouble());
     _avenues = (random.nextInt(4), random.nextInt(4));
-    _river = _findRiver();
+    _river = _findRiver(before?._river);
   }
 
   /// Distance between main roads, in metres.
@@ -289,6 +340,9 @@ final class Town {
   /// Blocks, and later houses, fade in between these zooms. They are laid out a little ahead.
   static const _blocksFrom = 13.1, _blocksTo = 13.7, _homesFrom = 14.9, _homesTo = 15.3;
   static const _ahead = 0.15;
+
+  /// How much to lay out per frame. A block of houses is 5, the blocks of a mesh are 10.
+  static const _pace = 130;
 
   /// The best height near [zoom] for a camera that is free to choose. Half way between two
   /// levels of detail the town looks hazy, so this stops just short of it.
@@ -328,10 +382,12 @@ final class Town {
   }
 
   /// The first of a fixed list of rivers that keeps clear of every door and is crossed by
-  /// the routes rather than swum along.
-  _River? _findRiver() {
-    for (var k = 0; k < 16; k++) {
-      final river = _River(math.Random(_mix(_seed, 700 + k)), 480.0 + k * 70);
+  /// the routes rather than swum along. The one from [before] stays if it can.
+  _River? _findRiver(_River? before) {
+    for (final river in [
+      ?before,
+      for (var k = 0; k < 16; k++) _River(math.Random(_mix(_seed, 700 + k)), 480.0 + k * 70),
+    ]) {
       final wet = _places.any((p) => river.distance(p) < _River.halfWidth + 80);
       if (wet) continue;
       final fine = _routes.every((route) {
@@ -393,65 +449,78 @@ final class Town {
         : _Detail.homes;
     var sheet = _sheet;
     final covered =
-        sheet != null && sheet.detail.index >= detail.index && _within(view, sheet.window);
-    if (covered && sheet.done && sheet.window.width < view.width * 3.2) return true;
-    final window = covered && !sheet.done
-        ? sheet.window
-        : view.inflate(view.longestSide * 0.14 + 60);
+        sheet != null &&
+        sheet.detail.index >= detail.index &&
+        _within(view, sheet.window) &&
+        sheet.window.width < view.width * 3.2;
+    if (!covered) sheet = _open(view.inflate(view.longestSide * 0.14 + 60), detail);
+    final budget = all ? 1 << 40 : _pace;
+    var effort = budget;
+    while (effort > 0 && sheet.todo.isNotEmpty) {
+      final (spot, goal) = sheet.todo.last;
+      final mesh = _meshes[spot] ??= _Mesh(this, spot.$1, spot.$2);
+      effort--;
+      if (mesh.reach.overlaps(sheet.window)) {
+        while (effort > 0 && mesh.detail.index < goal.index) {
+          effort -= mesh.grow();
+        }
+        if (mesh.detail.index < goal.index) break;
+        sheet.take(mesh);
+      }
+      sheet.todo.removeLast();
+    }
+    if (!covered || effort < budget) sheet.seal();
+    return sheet.todo.isEmpty;
+  }
+
+  /// Moves on to a new part of town. The old sheet grows while people pan. Once most of it
+  /// is out of sight, a fresh one takes over.
+  _Sheet _open(Rect window, _Detail detail) {
     final spots = _meshesIn(window);
-    // The sheet grows as people pan. Once most of it is out of sight it starts afresh.
-    if (sheet == null || sheet.taken.length > spots.length * 2) sheet = _Sheet();
+    var sheet = _sheet;
+    if (sheet == null || sheet.taken.length > spots.length * 2) sheet = _sheet = _Sheet();
     sheet
       ..window = window
       ..detail = detail
-      ..done = true;
-    var effort = all ? 1 << 40 : 90;
-    for (final spot in spots) {
-      if ((sheet.taken[spot]?.index ?? -1) >= detail.index) continue;
-      if (effort <= 0 && !_meshes.containsKey(spot)) {
-        sheet.done = false;
-        continue;
-      }
-      final mesh = _meshes[spot] ??= () {
-        effort--;
-        return _Mesh(this, spot.$1, spot.$2);
-      }();
-      if (!mesh.reach.overlaps(window)) continue;
-      while (effort > 0 && mesh.detail.index < detail.index) {
-        effort -= mesh.grow();
-      }
-      sheet.take(mesh, detail);
-      if (mesh.detail.index < detail.index) sheet.done = false;
-    }
-    sheet
       ..river = _river?.within(window)
-      ..seal();
-    _sheet = sheet;
+      ..todo.clear();
     if (_meshes.length > 900) {
       final keep = spots.toSet();
       _meshes.removeWhere((spot, _) => !keep.contains(spot));
     }
-    return sheet.done;
+    // Whatever was laid out before goes straight on.
+    for (final spot in spots) {
+      if (_meshes[spot] case final mesh? when mesh.reach.overlaps(window)) sheet.take(mesh);
+    }
+    // Then all the roads, then all the blocks, then the houses.
+    for (final goal in _Detail.values.take(detail.index + 1).toList().reversed) {
+      for (final spot in spots) {
+        if ((sheet.taken[spot]?.index ?? -1) < goal.index) sheet.todo.add((spot, goal));
+      }
+    }
+    return sheet;
   }
 
-  /// The meshes that may touch [window], nearest to its middle first.
+  /// The meshes that may touch [window], furthest from its middle first.
   List<(int, int)> _meshesIn(Rect window) {
+    final across = _turned(const Offset(_span, 0), _lean);
+    final down = _turned(const Offset(0, _span), _lean);
     final net = [
       for (final p in [window.topLeft, window.topRight, window.bottomLeft, window.bottomRight])
         _turned(p, -_lean) / _span - _shift,
     ];
     final (left, right) = _span1(net.map((p) => p.dx));
     final (top, bottom) = _span1(net.map((p) => p.dy));
-    final near = window.inflate(_span * 0.95);
-    final found = <((int, int), double)>[];
+    final near = window.inflate(_span * 0.95), center = window.center;
+    final found = <(double, int, int)>[];
     for (var j = (top - 0.4).floor(); j <= (bottom + 0.4).floor(); j++) {
       for (var i = (left - 0.4).floor(); i <= (right + 0.4).floor(); i++) {
-        final middle = _turned(Offset(i + 0.5 + _shift.dx, j + 0.5 + _shift.dy) * _span, _lean);
-        if (near.contains(middle)) found.add(((i, j), (middle - window.center).distanceSquared));
+        final middle = across * (i + 0.5 + _shift.dx) + down * (j + 0.5 + _shift.dy);
+        if (near.contains(middle)) found.add(((middle - center).distanceSquared, i, j));
       }
     }
-    found.sort((a, b) => a.$2.compareTo(b.$2));
-    return [for (final (spot, _) in found) spot];
+    found.sort((a, b) => b.$1.compareTo(a.$1));
+    return [for (final (_, i, j) in found) (i, j)];
   }
 
   // Painting -----------------------------------------------------------------------------
@@ -508,6 +577,8 @@ final class Town {
     fill(sheet.lakes, tones.water);
     line(sheet.lanes, tones.street, 4.2, homes);
     line(sheet.streets, tones.street, 7.4, blocks);
+    // From far away these are what keeps the main roads from ending nowhere.
+    line(sheet.byways, tones.street, 7.4, seen(11.6, 12.9));
     if (sheet.river case final river?) {
       fill(river.banks, tones.park);
       fill(river.water, tones.water);
@@ -530,11 +601,13 @@ final class Town {
     }
     fill(sheet.islands, tones.park, homes);
     if (homes > 0) {
+      // Roofs first and walls after, or half faded houses look like smudges.
+      final walls = seen(_homesTo - 0.15, _homesTo + 0.25);
       canvas
         ..save()
         ..translate(1.3, 3.2);
-      fill(sheet.houses, tones.wall, homes);
-      fill(sheet.housesAlt, tones.wall, homes);
+      fill(sheet.houses, tones.wall, walls);
+      fill(sheet.housesAlt, tones.wall, walls);
       canvas.restore();
       fill(sheet.houses, tones.roof, homes);
       fill(sheet.housesAlt, tones.roofAlt, homes);
@@ -569,14 +642,17 @@ enum _Detail { roads, blocks, homes }
 
 /// Everything in view, merged into a handful of shapes so a frame costs a handful of draws.
 final class _Sheet {
+  /// The part of town it covers, and how finely.
   Rect window = Rect.zero;
   _Detail detail = _Detail.roads;
-  bool done = false;
 
   /// The meshes on this sheet, and how much of each.
   final taken = <(int, int), _Detail>{};
 
-  final avenues = Path(), mains = Path(), streets = Path(), lanes = Path();
+  /// What is still to be laid out, the most urgent last.
+  final todo = <((int, int), _Detail)>[];
+
+  final avenues = Path(), mains = Path(), byways = Path(), streets = Path(), lanes = Path();
   final blocks = Path(), blocksAlt = Path(), plazas = Path();
   final houses = Path(), housesAlt = Path();
   final parks = Path(), gardens = Path(), lawns = Path(), beds = Path(), walks = Path();
@@ -585,15 +661,15 @@ final class _Sheet {
   final _trees = <double>[], _ripples = <double>[];
   Float32List trees = Float32List(0), ripples = Float32List(0);
 
-  /// Adds what [mesh] has to offer and is not here yet, up to [most].
-  void take(_Mesh mesh, _Detail most) {
+  /// Adds what [mesh] has to offer that is wanted and not here yet.
+  void take(_Mesh mesh) {
     final spot = (mesh.i, mesh.j), had = taken[spot];
     if (had == null) {
       avenues.addPath(mesh.avenues, Offset.zero);
       mains.addPath(mesh.mains, Offset.zero);
       circles.addPath(mesh.circles, Offset.zero);
       islands.addPath(mesh.islands, Offset.zero);
-      streets.addPath(mesh.streets, Offset.zero);
+      byways.addPath(mesh.byways, Offset.zero);
       if (mesh.park case final park?) {
         parks.addPath(park.ground, Offset.zero);
         lakes.addPath(park.lake, Offset.zero);
@@ -607,7 +683,7 @@ final class _Sheet {
     }
     bool gains(_Detail detail) =>
         mesh.detail.index >= detail.index &&
-        most.index >= detail.index &&
+        this.detail.index >= detail.index &&
         taken[spot]!.index < detail.index;
     if (gains(_Detail.blocks)) {
       if (mesh.quarter case final quarter?) {
@@ -676,7 +752,7 @@ final class _Mesh {
       final roads = switch (way) {
         _Way.avenue => avenues,
         _Way.main => mains,
-        _ => streets,
+        _ => byways,
       };
       _line(roads, from.at, to.at);
     }
@@ -704,7 +780,7 @@ final class _Mesh {
   late final _Way top, left;
   late final _Plot plot;
   late final List<(Offset, Offset)> legs;
-  final avenues = Path(), mains = Path(), streets = Path();
+  final avenues = Path(), mains = Path(), byways = Path();
   final circles = Path(), islands = Path();
 
   /// Everything this mesh may draw on.

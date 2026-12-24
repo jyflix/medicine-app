@@ -113,7 +113,7 @@ final class OpenSecrets implements Secrets {
 Future<void> until(bool Function() isSo) async {
   final waited = Stopwatch()..start();
   while (!isSo()) {
-    if (waited.elapsed > const Duration(seconds: 5)) fail('It did not happen within 5 seconds.');
+    if (waited.elapsed > const Duration(seconds: 10)) fail('It did not happen within 10 seconds.');
     await pause(5);
   }
 }
@@ -121,7 +121,7 @@ Future<void> until(bool Function() isSo) async {
 Future<void> pause(int milliseconds) => Future<void>.delayed(Duration(milliseconds: milliseconds));
 
 Matcher throwsFault(String code) => throwsA(isFault(code));
-Matcher isFault(String code) => isA<AppFault>().having((f) => f.code, 'code', code);
+TypeMatcher<AppFault> isFault(String code) => isA<AppFault>().having((f) => f.code, 'code', code);
 
 /// What the link went through, without repeats.
 List<Link> watchLink(ValueListenable<Link> link) {

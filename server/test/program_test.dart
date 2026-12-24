@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:pillion_core/pillion_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+/// The program as it runs at a shop, in its own process.
+final class _Program extends AnyServer {
+  _Program._(this._process) {
+    addTearDown(() => _process.kill(ProcessSignal.sigkill));
+    for (final stream in [_process.stdout, _process.stderr]) {
+      stream.transform(utf8.decoder).listen((text) {
+        said += text;
+        final port = RegExp(r'open at http://[\d.]+:(\d+)\.\n').firstMatch(said)?[1];
+        if (port != null && !_port.isCompleted) _port.complete(int.parse(port));
+      });
+    }
+  }
+
+  static late final String path;
+
+  /// Starts it. When it is supposed to work, [ready] has to be waited for next.
+  static Future<_Program> start(
+    Directory data, {
+    Map<String, String> settings = const {},
+    List<String> arguments = const [],
+  }) async => _Program._(
+    await Process.start(
+      path,
+      arguments,
+      environment: {'DATA_DIR': data.path, 'HOST': '127.0.0.1', 'PORT': '0', ...settings},
+      includeParentEnvironment: false,
+    ),
+  );
+
+  final Process _process;
+  final _port = Completer<int>();
+
+  /// All that it wrote.
+  String said = '';
+
+  @override
+  late final int port;
+  @override
+  DateTime get time => DateTime.now();
+
+  Future<void> ready() async => port = await _port.future.timeout(
+    const Duration(seconds: 20),
+    onTimeout: () => fail('It did not open: $said'),
+  );
+
+  /// The exit code, once it has ended.
+  Future<int> get ended => _process.exitCode.timeout(const Duration(seconds: 20));
+
+  Future<int> stop([ProcessSignal signal = ProcessSignal.sigterm]) {
+    _process.kill(signal);
+    return ended;
+  }
+}
+
+void main() {
+  late Directory folder;
+  setUpAll(() async {
+    final build = Directory.systemTemp.createTempSync('pillion_build_');
+    addTearDown(() => build.deleteSync(recursive: true));
+    _Program.path = '${build.path}/pillion-server';
+    final result = await Process.run('dart', [
+      ...['compile', 'exe', 'bin/server.dart', '-o', _Program.path],
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  });
+  setUp(() => folder = Directory.systemTemp.createTempSync('pillion_program_'));
+  tearDown(() => folder.deleteSync(recursive: true));
+
+  const phone = '9876543210', password = 'blue kite';
+  const settings = {'PILLION_ADMIN_PHONE': phone, 'PILLION_ADMIN_PASSWORD': password};
+
+  Future<_Program> open([Map<String, String> settings = settings]) async {
+    final program = await _Program.start(folder, settings: settings);
+    await program.ready();
+    return program;
+  }
+
+  Map<String, List<int>> files() => {
+    for (final file in folder.listSync(recursive: true).whereType<File>())
+      if (!file.path.endsWith('lock')) file.path: file.readAsBytesSync(),
+  };
+
+  test('opens, closes when it is told to, and opens again', () async {
+    final first = await open({'PILLION_ADMIN_PHONE': phone});
+    final made = RegExp(r'\s{4}(\S{14})\n').firstMatch(first.said)![1]!;
+    await first.signIn(phone, made);
+    expect(await first.stop(), 0);
+    expect(first.said, endsWith('The shop is closed.\n'));
+
+    final second = await open({});
+    expect(second.said, startsWith('The shop is open at '));
+    await second.signIn(phone, made);
+    expect(await second.stop(ProcessSignal.sigint), 0);
+  });
+
+  test('lets nobody else on the machine read its files', () async {
+    final program = await open();
+    final boss = await program.signIn(phone, password);
+    await boss.addPhoto();
+    expect(folder.listSync(), hasLength(4));
+    for (final entry in folder.listSync(recursive: true)) {
+      final isFolder = entry is Directory;
+      expect(entry.statSync().modeString(), isFolder ? 'rwx------' : 'rw-------', reason: '$entry');
+    }
+  }, testOn: '!windows');
+
+  test('has everything that was confirmed after it is killed in the middle of it', () async {
+    final random = Random();
+    final confirmed = <String>{};
+    for (var round = 0; round < 4; round++) {
+      final program = await open();
+      final phones = await Future.wait([
+        for (var i = 0; i < 4; i++) program.signIn(phone, password),
+      ]);
+      final live = await phones.first.live();
+      await live.reach(0);
+      final names = {for (final c in live.db.all(Col.categories)) c.name};
+      expect(names, containsAll(confirmed), reason: 'round $round');
+
+      var isKilled = false;
+      Future<void> work(Phone phone) async {
+        for (var i = 0; !isKilled && i < 100; i++) {
+          final name = 'Shelf ${phone.token.substring(0, 5)} $i';
+          try {
+            await phone.saveCategory(Category(id: '', name: name));
+            confirmed.add(name);
+          } on IOException {
+            return; // The connection broke, so nothing was confirmed.
+          }
+        }
+      }
+
+      final working = Future.wait(phones.map(work));
+      await Future<void>.delayed(Duration(milliseconds: 20 + random.nextInt(60)));
+      await program.stop(ProcessSignal.sigkill);
+      isKilled = true;
+      await working;
+    }
+    expect(confirmed.length, greaterThan(20));
+  });
+
+  test('says why when it cannot start, and changes nothing', () async {
+    Future<String> refusal({Map<String, String> settings = settings}) async {
+      final before = files();
+      final program = await _Program.start(folder, settings: settings);
+      expect(await program.ended, 1);
+      expect(files(), before);
+      return program.said;
+    }
+
+    expect(await refusal(settings: {}), startsWith('There is no shop yet.'));
+
+    final running = await open();
+    expect(await refusal(), 'Another server is already using ${folder.path}.\n');
+    final taken = await refusal(settings: {...settings, 'PORT': '${running.port}'});
+    expect(taken, startsWith('Cannot listen for phones: '));
+    expect(await running.stop(), 0);
+
+    final snapshot = folder.listSync().whereType<File>().firstWhere((f) => f.path.contains('snap'));
+    final bytes = snapshot.readAsBytesSync();
+    snapshot.writeAsBytesSync([...bytes]..[bytes.length ~/ 2] ^= 1);
+    expect(
+      await refusal(),
+      matches(
+        RegExp(
+          r'^snapshot-1\.jsonl is damaged in line \d+\. Nothing was changed\. '
+          r'See "When the server refuses to start" in README\.md for what to do\.\n$',
+        ),
+      ),
+    );
+    snapshot.writeAsBytesSync(bytes);
+    await (await open()).signIn(phone, password);
+  });
+
+  test('warns that the demo is not for real use', () async {
+    final program = await _Program.start(folder, arguments: ['--demo']);
+    await program.ready();
+    expect(program.said, contains('THIS IS THE DEMO PHARMACY'));
+    await program.signIn(demoLogins[Role.customer]!, demoPassword);
+  });
+}

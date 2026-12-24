@@ -132,7 +132,7 @@ void _hegde(_Snapshot photo, String doctor) {
         ..rule(16, 176, 66, teal, 3)
         ..rule(180, 246, 66, sun, 3)
         ..field('Patient', 16, 42, 138, 90, pen, 'Lurnumru Rmun')
-        ..field('Age', 146, 162, 184, 90, pen, '52')
+        ..field('Age', 146, 162, 184, 90, pen, '68')
         ..field('Date', 192, 210, 248, 90, pen, '1u/v/2n')
         ..rx(const Offset(18, 106), 0.82, teal);
       for (final (i, (name, dose)) in const [
@@ -163,37 +163,42 @@ void _paul(_Snapshot photo, String doctor) {
   const blue = Color(0xFF2857B8), pale = Color(0xFFE4ECFB), pen = Color(0xFF1F2A44);
   photo
     ..desk(const Color(0xFF3E6F73), weave: true)
-    ..paper(const Rect.fromLTWH(17, 17, 266, 368), angle: 0.026, fold: 190, foldAcross: 133, () {
-      photo
-        ..box(const Rect.fromLTWH(0, 66, 58, 302), pale)
-        ..box(const Rect.fromLTWH(0, 0, 266, 66), blue)
-        ..mark(Lit.disc(const Offset(33, 33), 15), Lit.paper)
-        ..mark(Lit.plus(const Offset(33, 33), 9, 6), blue)
-        ..type(doctor, const Offset(60, 15), 17.5, Lit.paper)
-        ..bars(const Offset(60, 41), const [104, 76], Lit.paper, alpha: 0.6)
-        ..field('Patient', 68, 93, 168, 88, pen, 'Kurmnunr Vrum')
-        ..field('Date', 176, 194, 252, 88, pen, '2n/1u/2v');
-      for (final (y, widths) in const [
-        (84.0, [34.0, 26.0, 30.0]), (118.0, [30.0, 36.0]), //
-        (146.0, [36.0, 24.0, 32.0, 28.0]), (188.0, [28.0, 34.0]),
-      ]) {
-        photo.bars(Offset(12, y), widths, blue, alpha: 0.3);
-      }
-      for (var y = 142.0; y < 280; y += 22) {
-        photo.rule(68, 252, y, blue, 0.6, 0.28);
-      }
-      photo
-        ..rx(const Offset(68, 100), 0.7, blue)
-        ..write('Tab Azithromycin 500', const Offset(78, 161), 8.2, pen, seed: 11, slant: 0.1)
-        ..write('1 - 0 - 0  × 5 days', const Offset(100, 183), 7, pen, seed: 12, slant: 0.1)
-        ..write('Tab Cetirizine 10', const Offset(78, 206), 8.2, pen, seed: 13, slant: 0.1)
-        ..write('0 - 0 - 1  × 10 days', const Offset(100, 227), 7, pen, seed: 14, slant: 0.1)
-        ..write('Review in 5 days', const Offset(78, 262), 6.6, pen, seed: 15, slant: 0.1)
-        ..sign(_paulSign, const Offset(166, 318), 0.9, pen)
-        ..stamp(const Offset(132, 316), 35, const Color(0xFFC03A56), 0.2)
-        ..rule(164, 252, 336, Lit.night, 0.7, 0.35)
-        ..type('Signature', const Offset(164, 339), 6.4, Lit.night, alpha: 0.6);
-    });
+    ..paper(
+      const Rect.fromLTWH(17, 17, 266, 368),
+      angle: 0.026,
+      fold: 190,
+      foldAcross: 133,
+      bleed: const [(Rect.fromLTRB(-9, 60, 58, 380), pale), (Rect.fromLTRB(-9, -9, 280, 66), blue)],
+      () {
+        photo
+          ..mark(Lit.disc(const Offset(33, 33), 15), Lit.paper)
+          ..mark(Lit.plus(const Offset(33, 33), 9, 6), blue)
+          ..type(doctor, const Offset(60, 15), 17.5, Lit.paper)
+          ..bars(const Offset(60, 41), const [104, 76], Lit.paper, alpha: 0.6)
+          ..field('Patient', 68, 93, 168, 88, pen, 'Kurnnrum Rmun')
+          ..field('Date', 176, 194, 252, 88, pen, '2n/1u/2v');
+        for (final (y, widths) in const [
+          (84.0, [34.0, 26.0, 30.0]), (118.0, [30.0, 36.0]), //
+          (146.0, [36.0, 24.0, 32.0, 28.0]), (188.0, [28.0, 34.0]),
+        ]) {
+          photo.bars(Offset(12, y), widths, blue, alpha: 0.3);
+        }
+        for (var y = 142.0; y < 280; y += 22) {
+          photo.rule(68, 252, y, blue, 0.6, 0.28);
+        }
+        photo
+          ..rx(const Offset(68, 100), 0.7, blue)
+          ..write('Tab Azithromycin 500', const Offset(78, 161), 8.2, pen, seed: 11, slant: 0.1)
+          ..write('1 - 0 - 0  × 5 days', const Offset(100, 183), 7, pen, seed: 12, slant: 0.1)
+          ..write('Tab Cetirizine 10', const Offset(78, 206), 8.2, pen, seed: 13, slant: 0.1)
+          ..write('0 - 0 - 1  × 10 days', const Offset(100, 227), 7, pen, seed: 14, slant: 0.1)
+          ..write('Review in 5 days', const Offset(78, 262), 6.6, pen, seed: 15, slant: 0.1)
+          ..sign(_paulSign, const Offset(166, 318), 0.9, pen)
+          ..stamp(const Offset(132, 316), 35, const Color(0xFFC03A56), 0.2)
+          ..rule(164, 252, 336, Lit.night, 0.7, 0.35)
+          ..type('Signature', const Offset(164, 339), 6.4, Lit.night, alpha: 0.6);
+      },
+    );
 }
 
 /// A small sheet torn from a pad, photographed too close.
@@ -214,7 +219,7 @@ void _srinivas(_Snapshot photo, String doctor) {
           ..rule(18, 218, 88, plum, 1.6)
           ..rule(18, 218, 91.6, plum, 0.6)
           ..field('Patient', 18, 44, 160, 112, pen, 'Vnrumun Rumr')
-          ..field('Age', 170, 186, 218, 112, pen, '11')
+          ..field('Age', 170, 186, 218, 112, pen, '7')
           ..rx(const Offset(20, 128), 1, plum)
           ..write('Salbutamol', const Offset(64, 160), 11, pen, seed: 21, slant: 0.36, nib: 0.13)
           ..write('inhaler', const Offset(92, 189), 11, pen, seed: 22, slant: 0.36, nib: 0.13)
@@ -280,11 +285,14 @@ final class _Snapshot {
   }
 
   /// Lays a sheet on the desk and calls [draw] with the origin at its top left corner.
+  /// Blocks of colour that run off the sheet belong in [bleed], or the paper would show as a
+  /// thin rim around them.
   void paper(
     Rect box,
     VoidCallback draw, {
     required double angle,
     Color color = const Color(0xFFFDFDFB),
+    List<(Rect, Color)> bleed = const [],
     double? fold,
     double? foldAcross,
     bool torn = false,
@@ -300,9 +308,9 @@ final class _Snapshot {
       ..drawPath(
         shape.shift(const Offset(3.4, 5)),
         Paint()..color = Colors.black.withValues(alpha: 0.2),
-      )
-      ..drawPath(shape, Paint()..color = color)
-      ..clipPath(shape);
+      );
+    Lit(canvas).banded(shape, color, bleed);
+    canvas.clipPath(shape);
     draw();
     // A folded sheet does not lie flat, so each part catches the light a little differently.
     final shade = Paint()..color = Colors.black.withValues(alpha: 0.03);
@@ -322,8 +330,6 @@ final class _Snapshot {
   }
 
   void mark(Path shape, Color color) => canvas.drawPath(shape, Paint()..color = color);
-
-  void box(Rect box, Color color) => canvas.drawRect(box, Paint()..color = color);
 
   void rule(double from, double to, double y, Color color, double thick, [double alpha = 1]) =>
       canvas.drawRRect(
@@ -557,6 +563,9 @@ abstract final class _Hand {
     '3': '9.5 1,14 4.6,15.8 7.2,12.6 3.8,8.6 7.8,6 6,.8 2.4,0 .4,2.4',
     '4': '10 5.6,16 .6,5.6 9,6.2;6.6,10 5.8,0',
     '5': '10 8,16 2.6,15.4 1.8,9 5.4,9.6 8,5.4 5.4,.6 2,0 .2,2',
+    '6': '10 7.4,15.8 3.8,12 1.6,6 2.4,1 5.2,0 7.8,3 7,7.2 4.4,7.8 2,4.6',
+    '7': '9.5 .8,14.4 4.6,15.2 8.8,15.4;8.8,15.4 5.8,8.4 3.8,0',
+    '8': '10 7.8,13 5,15.8 2.4,13.4 4.6,9 7.6,5 6.2,.8 3.2,.4 1.6,3.6 4.2,8 7.4,11 7.6,13.6',
     '-': '8 1.6,7 7,7.4',
     '/': '7 .6,-2 5.6,17',
     '×': '9 1,9.6 7.6,1.4;7.4,9.8 1,1',

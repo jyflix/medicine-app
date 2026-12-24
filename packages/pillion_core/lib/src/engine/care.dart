@@ -193,15 +193,18 @@ extension CareWork on Engine {
       if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
       counts.update(i.productId, (q) => q + i.qty, ifAbsent: () => i.qty);
     }
+    final items = [
+      for (final MapEntry(key: id, value: qty) in counts.entries)
+        if (db.find(Col.products, id) case final p?) (product: p, qty: qty),
+    ];
     for (final MapEntry(key: id, value: qty) in counts.entries) {
       if (already.any((i) => i.productId == id && i.qty >= qty)) continue;
       final p = db.find(Col.products, id);
       if (p == null || !p.active) {
         throw AppFault.notFound('${p?.name ?? 'One of the items'} is no longer sold here.');
       }
-      if (qty > p.maxPerOrder) {
-        Engine._refuse('too-many', 'One order can have up to ${p.maxPerOrder} of ${p.name}.');
-      }
+      // The same limit as at the checkout, or this could be saved but never ordered.
+      if (qty > p.roomBeside(items)) Engine._refuse('too-many', p.limitBeside(items));
     }
     return [for (final e in counts.entries) CartItem(productId: e.key, qty: e.value)];
   }

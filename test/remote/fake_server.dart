@@ -8,11 +8,11 @@ import 'package:pillion_core/pillion_core.dart';
 
 /// Everyone in the test shop, with the phone number they sign in with.
 const people = {
-  'cust': '9000000001',
-  'other': '9000000002',
-  'shop1': '9000000003',
-  'ride1': '9000000004',
-  'boss': '9000000006',
+  'cust': '5550000001',
+  'other': '5550000002',
+  'shop1': '5550000003',
+  'ride1': '5550000004',
+  'boss': '5550000006',
 };
 const password = 'secret1';
 
@@ -44,6 +44,9 @@ final class FakeServer {
   Duration work = Duration.zero;
   Duration replyDelay = Duration.zero;
   Duration frameDelay = Duration.zero;
+
+  /// How often it asks each phone whether it is still there.
+  Duration beat = const Duration(seconds: 20);
 
   /// Live messages wait here while this is set.
   Completer<void>? frameGate;
@@ -108,11 +111,13 @@ final class FakeServer {
 
   Future<void> block(String userId) async {
     await as('boss').setUserStatus(userId, UserStatus.blocked);
+    forget(userId);
     _hangUp(userId, 4403);
   }
 
   void _hangUp(String userId, int code) {
-    for (final phone in _phones.where((p) => p.userId == userId).toList()) {
+    for (final phone in _phones.where((p) => p.userId == userId)) {
+      phone.userId = null; // Nothing that happens from now on is for them.
       unawaited(phone.outbox.then((_) => phone.socket.close(code)));
     }
   }
@@ -254,15 +259,14 @@ final class FakeServer {
 
   Future<void> _live(HttpRequest r) async {
     final phone = _Phone(await WebSocketTransformer.upgrade(r));
+    phone.socket.pingInterval = beat;
     _phones.add(phone);
     phone.socket.listen((message) {
       if (phone.userId != null) return;
       final user = db.find(Col.users, _tokens[asJson(jsonDecode(message as String))['token']]);
       if (user == null) return unawaited(phone.socket.close(4401));
-      if (user.status == UserStatus.blocked) return unawaited(phone.socket.close(4403));
       phone
         ..userId = user.id
-        ..role = user.role
         ..status = user.status;
       _push(phone, _seq, _viewFor(user));
     }, onDone: () => _phones.remove(phone));
@@ -282,15 +286,19 @@ final class FakeServer {
   void _onTouched(Touched touched) {
     _seq++;
     for (final phone in _phones) {
-      final userId = phone.userId, role = phone.role;
-      if (userId == null || role == null) continue;
-      final status = db.find(Col.users, userId)?.status;
-      if (status != null && status != phone.status) {
-        // They may see far more or far less from now on.
-        phone.status = status;
-        _push(phone, _seq, _viewFor(db.get(Col.users, userId)));
-      } else if (status != UserStatus.pending) {
-        final delta = engine.delta((id: userId, role: role), touched);
+      final userId = phone.userId;
+      if (userId == null) continue;
+      final user = db.find(Col.users, userId);
+      if (user == null) {
+        expire(userId);
+      } else if (user.status == UserStatus.blocked) {
+        continue; // About to be cut off.
+      } else if (user.status != phone.status) {
+        // Just approved, so there is much that they could not see before.
+        phone.status = user.status;
+        _push(phone, _seq, _viewFor(user));
+      } else if (user.status == UserStatus.active) {
+        final delta = engine.delta((id: userId, role: user.role), touched);
         if (!delta.isEmpty) _push(phone, _seq, delta);
       }
     }
@@ -303,7 +311,11 @@ final class FakeServer {
     phone.outbox = phone.outbox.then((_) async {
       await frameGate?.future;
       if (frameDelay > Duration.zero) await Future<void>.delayed(frameDelay);
-      phone.socket.add(text);
+      try {
+        phone.socket.add(text);
+      } on StateError {
+        // The phone hung up in the meantime.
+      }
     });
   }
 
@@ -316,7 +328,7 @@ final class FakeServer {
         ShopSettings(
           id: 'shop',
           name: 'Test Pharmacy',
-          phone: '9000000000',
+          phone: '5550000000',
           addressLine: '1 Main Road',
           at: const GeoPoint(12.97, 77.64),
           opensAt: 0,
@@ -336,7 +348,7 @@ final class FakeServer {
           userId: 'cust',
           label: 'Home',
           recipient: 'Cust',
-          phone: '9000000001',
+          phone: '5550000001',
           line1: '12 Lake View',
           line2: 'Indiranagar',
           city: 'Bengaluru',
@@ -402,7 +414,6 @@ final class _Phone {
 
   final WebSocket socket;
   String? userId;
-  Role? role;
   UserStatus? status;
   int seq = -1;
   Future<void> outbox = Future.value();
@@ -419,8 +430,8 @@ final class _Inside implements Rpc {
       jsonDecode(jsonEncode(server.engine.run(userId, method, args)));
 }
 
-/// The stretch of network between a phone and the server. It can break, and it can go dark,
-/// which is worse: nothing arrives any more and nobody is told.
+/// The stretch of network between a phone and the server. It can break, it can be slow, and it
+/// can go dark, which is worse: nothing arrives any more and nobody is told.
 final class FakeNetwork {
   FakeNetwork._(this._entry, this._server) {
     _entry.listen(_join);
@@ -441,6 +452,9 @@ final class FakeNetwork {
   /// New connections break at once.
   bool isDown = false;
 
+  /// What comes from the server trickles in, 200 bytes every 10 milliseconds.
+  bool isSlow = false;
+
   Uri get address => Uri.parse('http://127.0.0.1:${_entry.port}');
   int get connections => _open.length;
 
@@ -460,6 +474,9 @@ final class FakeNetwork {
       server.destroy();
     }
 
+    // Writing to a side that has just gone is no news either.
+    phone.done.ignore();
+    server.done.ignore();
     phone.listen(
       (data) {
         if (ascii.decode(data, allowInvalid: true).startsWith('GET /v1/live')) _open[phone] = true;
@@ -468,7 +485,22 @@ final class FakeNetwork {
       onError: (_) {},
       onDone: end,
     );
-    server.listen((data) => isDark ? null : phone.add(data), onError: (_) {}, onDone: end);
+    late final StreamSubscription<Uint8List> coming;
+    Future<void> trickle(Uint8List data) async {
+      for (var i = 0; i < data.length; i += 200) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        phone.add(Uint8List.sublistView(data, i, min(i + 200, data.length)));
+      }
+    }
+
+    coming = server.listen(
+      (data) {
+        if (isDark) return;
+        isSlow ? coming.pause(trickle(data)) : phone.add(data);
+      },
+      onError: (_) {},
+      onDone: end,
+    );
   }
 
   /// Breaks the open connections, and leaves live links alone when [live] is false.

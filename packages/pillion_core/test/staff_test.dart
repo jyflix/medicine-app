@@ -486,6 +486,17 @@ void main() {
       expect(audit(), ['Sent a message to customer, delivery partner, admin: Closed on Friday']);
     });
 
+    test('to an empty role is not passed on to anyone else', () async {
+      w.addUser('boss2', Role.admin, '9000000008');
+      await boss.setUserStatus('shop1', UserStatus.blocked);
+      Future<void> send(Set<Role> roles) =>
+          boss.broadcast(title: 'Hello', body: 'Team only', roles: roles);
+      final fault = await w.refuses('bad-input', () => send({Role.shopkeeper}));
+      expect(fault.message, 'Nobody would get this. Choose someone else.');
+      await send({Role.shopkeeper, Role.support});
+      expect(w.db.all(Col.notices).map((n) => n.userId), ['help']);
+    });
+
     test('needs a title and somebody to read it', () async {
       Future<Object?> send(Object? roles, {String title = 'Hello', String body = ''}) =>
           boss.call('broadcast', {'title': title, 'body': body, 'roles': roles});

@@ -120,17 +120,14 @@ Future<void> _wait(WidgetTester tester, int ms) async {
   }
 }
 
-Widget _picker({
-  required double radiusKm,
-  double cover = 260,
-  ValueChanged<GeoPoint>? onChanged,
-}) => PlacePicker(
-  start: _home.last,
-  shop: _shop,
-  radiusKm: radiusKm,
-  padding: EdgeInsets.only(top: 47, bottom: cover),
-  onChanged: onChanged ?? (_) {},
-);
+Widget _picker({required double radiusKm, double cover = 260, ValueChanged<GeoPoint>? onChanged}) =>
+    PlacePicker(
+      start: _home.last,
+      shop: _shop,
+      radiusKm: radiusKm,
+      padding: EdgeInsets.only(top: 47, bottom: cover),
+      onChanged: onChanged ?? (_) {},
+    );
 
 void main() {
   setUpAll(loadFonts);
@@ -139,7 +136,12 @@ void main() {
     testWidgets('intro ${mode.name}', (tester) async {
       usePhone(tester);
       final rider = pointAlong(_home, 0.25).at;
-      await tester.pumpWidget(_app(_Tracking(path: _home, rider: rider), mode: mode));
+      await tester.pumpWidget(
+        _app(
+          _Tracking(path: _home, rider: rider),
+          mode: mode,
+        ),
+      );
       await filmstrip(
         tester,
         'map_intro_${mode.name}',
@@ -152,7 +154,12 @@ void main() {
     testWidgets('tracking ${mode.name}', (tester) async {
       usePhone(tester, scale: 2);
       final rider = pointAlong(_home, 0.3).at;
-      await tester.pumpWidget(_app(_Tracking(path: _home, rider: rider), mode: mode));
+      await tester.pumpWidget(
+        _app(
+          _Tracking(path: _home, rider: rider),
+          mode: mode,
+        ),
+      );
       await _wait(tester, 3000);
       await shot(tester, 'map_tracking_${mode.name}');
     });
@@ -185,17 +192,148 @@ void main() {
       ];
       await tester.pumpWidget(
         _app(
-          LiveMap(
-            shop: _shop,
-            padding: const EdgeInsets.only(top: 47, bottom: 40),
-            others: people,
-          ),
+          LiveMap(shop: _shop, padding: const EdgeInsets.only(top: 47, bottom: 40), others: people),
           role: Role.admin,
           mode: mode,
         ),
       );
       await _wait(tester, 1800);
       await shot(tester, 'map_overview_${mode.name}');
+    });
+
+    testWidgets('sent out ${mode.name}', (tester) async {
+      usePhone(tester);
+      final pal = Pal.of(Role.admin, mode);
+      Widget overview({required bool sent}) => _app(
+        LiveMap(
+          shop: _shop,
+          padding: const EdgeInsets.only(top: 47, bottom: 40),
+          others: [
+            MapPerson(
+              id: 'b',
+              name: 'Farida',
+              at: pointAlong(_domlur, 0.4).at,
+              path: _domlur,
+              color: pal.info,
+            ),
+            MapPerson(
+              id: 'a',
+              name: 'Ravi',
+              at: _shop,
+              path: sent ? _home : const [],
+              busy: sent,
+              color: pal.good,
+            ),
+          ],
+        ),
+        role: Role.admin,
+        mode: mode,
+      );
+      const crop = Rect.fromLTWH(0, 200, 390, 440);
+      await tester.pumpWidget(overview(sent: false));
+      await filmstrip(
+        tester,
+        'map_overview_intro_${mode.name}',
+        [0, 200, 400, 700, 1200],
+        columns: 5,
+        crop: crop,
+      );
+      await _wait(tester, 1000);
+      await tester.pumpWidget(overview(sent: true));
+      await filmstrip(
+        tester,
+        'map_sent_${mode.name}',
+        [0, 100, 200, 300, 400, 500, 650, 800, 1000, 1400],
+        columns: 5,
+        crop: crop,
+      );
+    });
+
+    testWidgets('waiting at the shop ${mode.name}', (tester) async {
+      usePhone(tester);
+      final pal = Pal.of(Role.admin, mode);
+      // The last one comes back from the south while the others stand around.
+      Widget overview(double back) => _app(
+        LiveMap(
+          shop: _shop,
+          padding: const EdgeInsets.only(top: 47, bottom: 40),
+          others: [
+            const MapPerson(
+              id: 'a',
+              name: 'Santhosh',
+              at: GeoPoint(12.97212, 77.64127),
+              busy: false,
+            ),
+            const MapPerson(id: 'b', name: 'Faizan', at: _shop, busy: false),
+            MapPerson(
+              id: 'c',
+              name: 'Kiran',
+              at: pointAlong(_home, 0.55).at,
+              path: _home,
+              color: pal.good,
+            ),
+            MapPerson(
+              id: 'd',
+              name: 'Meena',
+              at: pointAlong(_domlur, back).at,
+              path: _domlur,
+              busy: false,
+            ),
+          ],
+        ),
+        role: Role.admin,
+        mode: mode,
+      );
+      await tester.pumpWidget(overview(0.4));
+      await _wait(tester, 1800);
+      for (final back in [0.3, 0.2, 0.1]) {
+        await tester.pumpWidget(overview(back));
+        await _wait(tester, 1000);
+      }
+      await tester.pumpWidget(overview(0));
+      await filmstrip(
+        tester,
+        'map_queue_${mode.name}',
+        [0, 250, 500, 750, 1000, 1400],
+        columns: 6,
+        crop: const Rect.fromLTWH(0, 200, 390, 400),
+      );
+    });
+
+    testWidgets('across town ${mode.name}', (tester) async {
+      usePhone(tester, scale: 2);
+      final pal = Pal.of(Role.admin, mode);
+      final colors = [pal.good, pal.info, pal.warn, pal.primary, pal.bad];
+      const spots = [
+        GeoPoint(12.9921, 77.6262),
+        GeoPoint(12.9630, 77.6631),
+        GeoPoint(12.9485, 77.6318),
+        GeoPoint(12.9801, 77.6550),
+        GeoPoint(12.9652, 77.6195),
+      ];
+      await tester.pumpWidget(
+        _app(
+          LiveMap(
+            shop: _shop,
+            padding: const EdgeInsets.only(top: 47, bottom: 40),
+            others: [
+              for (final (k, name) in ['Ravi', 'Farida', 'Joseph', 'Meena', 'Arun'].indexed)
+                MapPerson(
+                  id: name,
+                  name: name,
+                  at: spots[k],
+                  color: colors[k],
+                  busy: k != 2,
+                  heading: k * 70,
+                ),
+            ],
+          ),
+          role: Role.admin,
+          mode: mode,
+        ),
+      );
+      await _wait(tester, 1800);
+      await shot(tester, 'map_across_${mode.name}');
     });
 
     testWidgets('picker ${mode.name}', (tester) async {
@@ -236,7 +374,10 @@ void main() {
     for (final role in Role.values) {
       usePhone(tester);
       await tester.pumpWidget(
-        _app(_Tracking(path: _home, rider: pointAlong(_home, 0.45).at), role: role),
+        _app(
+          _Tracking(path: _home, rider: pointAlong(_home, 0.45).at),
+          role: role,
+        ),
       );
       await _wait(tester, 2600);
       await shot(tester, 'map_role_${role.name}');
@@ -258,12 +399,14 @@ void main() {
     await _wait(tester, 2400);
     for (var second = 0; second < 4; second++) {
       share.value += 0.045;
-      await filmstrip(
-        tester,
-        'map_glide_$second',
-        [0, 200, 400, 600, 800, 984],
-        crop: const Rect.fromLTWH(0, 100, 390, 340),
-      );
+      await filmstrip(tester, 'map_glide_$second', [
+        0,
+        200,
+        400,
+        600,
+        800,
+        984,
+      ], crop: const Rect.fromLTWH(0, 100, 390, 340));
     }
   });
 
@@ -283,7 +426,7 @@ void main() {
     await filmstrip(
       tester,
       'map_arrival',
-      [0, 120, 240, 360, 480, 600, 760, 920, 1100, 1300],
+      [0, 300, 600, 900, 1200, 1300, 1400, 1550, 1750, 2000],
       columns: 5,
       crop: const Rect.fromLTWH(75, 130, 240, 260),
     );

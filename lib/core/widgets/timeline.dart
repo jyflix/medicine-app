@@ -518,6 +518,7 @@ class _Rail extends StatelessWidget {
       // The bead is a disc already, so these two go without theirs.
       OrderStatus.delivered => check(ink),
       OrderStatus.cancelled => Icon(Icons.close_rounded, size: 18, color: ink),
+      OrderStatus.pickedUp => ScooterMark(size: 21, a: ink, b: ink, ink: ink),
       final status => Icon(status.icon, size: 16, color: ink),
     };
 

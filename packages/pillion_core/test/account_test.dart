@@ -786,7 +786,7 @@ void main() {
       await w.as(me).rateOrder(order.id, shopStars: 5, riderStars: 4, comment: 'Love, Asha Rao');
       await w.as(me).reviewProduct('para', stars: 5, text: 'Asha says it works. asha rao');
       await w.as(me).reviewProduct('amox', stars: 4, text: 'Works');
-      final failed = await w.as(me).placeOrder(w.draft({'para': 1}, address: home.id));
+      final failed = await w.as(me).placeOrder(w.draft({'amox': 1}, address: home.id, rx: rx.id));
       await w.as('shop1').cancelOrder(failed.id, 'Asha Rao asked us to');
       final ticket = await w
           .as(me)
@@ -812,10 +812,12 @@ void main() {
       await w
           .as('shop1')
           .counterSale(
-            items: const [CartItem(productId: 'para', qty: 1)],
+            items: const [CartItem(productId: 'amox', qty: 1)],
             method: PayMethod.cash,
             customerName: 'Asha',
             customerPhone: '+91 98450-12345',
+            rxChecked: true,
+            doctorName: 'Dr. Iyer, for Asha Rao (98450 12345)',
           );
       // She marries, so an older name is about too.
       await w.as(me).updateProfile(name: 'Asha Kulkarni');
@@ -852,7 +854,6 @@ void main() {
           '12.9812',
           '77.6489',
           'Baby',
-          'Mehta',
           'pic_asha',
           'Iron syrup',
           'blue gate',
@@ -894,6 +895,16 @@ void main() {
       );
       expect((kept.rating!.shopStars, kept.rating!.riderStars), (5, 4));
       expect(kept.rider!.id, 'ride1');
+      expect(w.order(failed.id).doctorName, isEmpty, reason: 'nothing was handed over');
+      final register = rxRegister(w.db, from: w.time, to: w.time);
+      expect(
+        {for (final s in register) (s.line.productId, s.line.qty, s.patient, s.doctor)},
+        {
+          ('amox', 1, 'Former customer', 'Dr. Mehta'),
+          ('amox', 1, 'Former customer', 'Dr. Iyer, for Former customer (Former customer)'),
+        },
+        reason: 'the pharmacy has to be able to show whose prescription it was',
+      );
       expect(
         [for (final r in w.db.all(Col.reviews)) (r.userName, r.stars, r.text)],
         [
@@ -1062,6 +1073,34 @@ void main() {
         still,
         reason: 'the rider needs that number until the delivery is over',
       );
+    });
+
+    test('finds their number however it was written, and no other number', () async {
+      final me = join(w).id;
+      final short = join(w, phone: '2090 9090').id;
+      const written = {
+        '98450 12345': 'Former customer',
+        '(98450) 12345': 'Former customer',
+        '(98450 12345)': '(Former customer)',
+        '+91 (98450) 12345': 'Former customer',
+        '(+91) 98450.12345': 'Former customer',
+        '+919845012345': 'Former customer',
+        '09845012345': 'Former customer',
+        'P-1001 98450 12345': 'P-1001 Former customer',
+        '98450123456': '98450123456',
+        '1984501234599': '1984501234599',
+        '2090-9090': '2090-9090',
+      };
+      final t = await w
+          .as('ride1')
+          .openTicket(subject: 'Which is it?', text: written.keys.join(', '));
+      await leave(me, 'mango tree');
+      String left() => w.db.get(Col.threads, t.id).last!.text;
+      expect(left().split(', '), written.values);
+      final note = await w.as('ride2').openTicket(subject: 'And this?', text: 'Call 2090 9090');
+      await leave(short, 'mango tree');
+      expect(left(), endsWith('1984501234599, Former customer'));
+      expect(w.db.get(Col.threads, note.id).last!.text, 'Call Former customer');
     });
 
     test('leaves the orders of other people as they were', () async {

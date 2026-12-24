@@ -38,9 +38,14 @@ final class News {
   final Future<void> saved;
 }
 
-/// How the rules see [user]. While someone waits for approval they are treated as a customer,
-/// whatever they signed up as. Otherwise anybody could read every order by asking for a job.
-Actor actorOf(AppUser user) => (id: user.id, role: user.isActive ? user.role : Role.customer);
+/// What [user] may see of [row]: the same as in `snapshotFor`, but for a single record.
+///
+/// Anybody can sign up as a shopkeeper. So until an admin approves an account, there is only
+/// what is about the person themselves and what the shop tells everybody.
+Entity? seenBy(AppUser user, Col<Entity> col, Entity row) {
+  final isOpen = user.isActive || col == Col.settings || col == Col.notices || row.id == user.id;
+  return isOpen ? viewOf((id: user.id, role: user.role), col, row) : null;
+}
 
 /// The pharmacy, and the only way to change it.
 ///

@@ -123,7 +123,7 @@ abstract final class Launch {
       debugPrint('Could not open the settings: $e');
     }
     if (!opened && context.mounted) {
-      _sorry(context, 'Open your phone\'s settings and look for this app there.');
+      _sorry(context, 'Open your phone’s settings and look for this app there.');
     }
     return opened;
   }

@@ -311,15 +311,17 @@ extension StaffWork on Engine {
     if (roles.isEmpty || roles.length < names.length) {
       Engine._refuse('bad-input', 'Choose who should get it.');
     }
-    for (final role in roles) {
-      _notifyRole(
-        role,
-        role == Role.customer ? NoticeKind.offer : NoticeKind.system,
+    // Not [_notifyRole], which has the owner stand in when there are no shopkeepers.
+    final to = roles.expand(_activeUsers).where((u) => u.id != me.id).toList();
+    if (to.isEmpty) Engine._refuse('bad-input', 'Nobody would get this. Choose someone else.');
+    for (final u in to) {
+      _notify(
+        u.id,
+        u.role == Role.customer ? NoticeKind.offer : NoticeKind.system,
         title,
         body: body,
         // A link to one role's screens would be a dead end for the others.
-        route: Paths.allowed(role, route) ? route : '',
-        except: me.id,
+        route: Paths.allowed(u.role, route) ? route : '',
       );
     }
     _log(me, 'Sent a message to ${roles.map((r) => r.label.toLowerCase()).join(', ')}', title);

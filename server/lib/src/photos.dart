@@ -61,10 +61,13 @@ final class Photos {
     return RegExp('^RIFF.{4}WEBP', dotAll: true).hasMatch(text) ? 'image/webp' : null;
   }
 
-  /// The photo [id] if [who] may see it, otherwise null.
-  ({File file, String type})? open(Actor who, String id) => canSee(who, id)
-      ? (file: File('${_folder.path}/$id'), type: _shop.books.photos[id]!.type)
-      : null;
+  /// The photo [id] if it is there and [who] may see it, otherwise null.
+  ({File file, String type})? open(AppUser who, String id) {
+    if (!canSee(who, id)) return null;
+    final file = File('${_folder.path}/$id');
+    // Missing when somebody restored a backup without its photos.
+    return file.existsSync() ? (file: file, type: _shop.books.photos[id]!.type) : null;
+  }
 
   static const _placesWithPhotos = <Col<Entity>>[Col.products, Col.prescriptions, Col.threads];
 
@@ -77,14 +80,14 @@ final class Photos {
 
   /// Whether [who] may see the photo [id]. A photo is for whoever may see a record that shows
   /// it. While it is not used anywhere yet, it is for whoever sent it.
-  bool canSee(Actor who, String id) {
+  bool canSee(AppUser who, String id) {
     final photo = _shop.books.photos[id];
     if (photo == null) return false;
     var isUsed = false;
     for (final col in _placesWithPhotos) {
       for (final row in _shop.db.all(col).where((r) => _photosIn(r).contains(id))) {
         // Old orders show products that are no longer for sale.
-        if (row is Product || viewOf(who, col, row) != null) return true;
+        if (row is Product || seenBy(who, col, row) != null) return true;
         isUsed = true;
       }
     }

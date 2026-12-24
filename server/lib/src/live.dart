@@ -22,6 +22,9 @@ abstract final class LiveClose {
 
   /// No token came in time.
   static const noToken = 4408;
+
+  /// The server made a mistake.
+  static const failed = 1011;
 }
 
 /// Tells the phones that are connected about every change they may see.
@@ -62,6 +65,7 @@ final class Live {
       return; // Either it was answered already, or the phone is gone.
     }
     late final _Phone phone;
+    var isKnown = false;
     final deadline = Timer(_tokenWithin, () => phone.close(LiveClose.noToken));
     phone = _Phone(
       socket,
@@ -71,7 +75,8 @@ final class Live {
       onMessage: (message) {
         deadline.cancel();
         // After the token there is nothing for a phone to say here.
-        phone.session == null ? _welcome(phone, message) : phone.close(LiveClose.policy);
+        isKnown ? phone.close(LiveClose.policy) : _welcome(phone, message);
+        isKnown = true;
       },
       onLeave: () {
         deadline.cancel();
@@ -83,17 +88,7 @@ final class Live {
 
   void _welcome(_Phone phone, Object? message) {
     final session = _sessionFor(message);
-    if (session == null) {
-      phone.close(LiveClose.signedOut);
-      return;
-    }
-    final others = _phones.where((p) => p.session?.userId == session.userId).toList();
-    if (others.length >= _perPerson) others.first.close(LiveClose.policy);
-    phone.session = session;
-    // From here on every change is sent as well. This must not be sent before all that is in
-    // it has been saved.
-    final everything = _everythingFor(session.userId);
-    _shop.settled.then((_) => phone.send(everything)).ignore();
+    session == null ? phone.close(LiveClose.signedOut) : _sendEverything(phone, session);
   }
 
   SignedIn? _sessionFor(Object? message) {
@@ -105,59 +100,104 @@ final class Live {
     }
   }
 
-  String _everythingFor(String userId) {
-    final who = actorOf(_shop.db.get(Col.users, userId));
-    return jsonEncode({'seq': _shop.seq, 'delta': _shop.engine.snapshot(who).toJson()});
+  /// When the last phone in line has been sent everything.
+  Future<void> _lastInLine = Future.value();
+
+  /// Sends [phone] all that its owner may see, and from then on every change.
+  ///
+  /// For staff that can be years of orders. So phones wait in line for this, and nobody else
+  /// has to wait for them.
+  void _sendEverything(_Phone phone, SignedIn session) {
+    _lastInLine = _lastInLine
+        .then((_) async {
+          if (!_phones.contains(phone)) return;
+          if (!_shop.sessions.has(session)) return phone.close(_reasonFor(session));
+          phone.session = session;
+          final mine = _phones.where((p) => p.session?.userId == session.userId);
+          if (mine.length > _perPerson) unawaited(mine.first.close(LiveClose.policy));
+
+          final saved = _shop.settled;
+          final everything = _everythingFor(_shop.userOf(session));
+          // Changes that are made from here on are told after this.
+          phone.tell(saved.then((_) => everything));
+          await everything;
+        })
+        .catchError((Object error, StackTrace stack) {
+          phone.close(LiveClose.failed);
+          Zone.current.handleUncaughtError(error, stack);
+        });
+  }
+
+  /// Why [session] is over.
+  int _reasonFor(SignedIn session) =>
+      _shop.db.find(Col.users, session.userId)?.status == UserStatus.blocked
+      ? LiveClose.blocked
+      : LiveClose.signedOut;
+
+  /// The first message for [who]: a delta that starts from nothing, in JSON.
+  Future<String> _everythingFor(AppUser who) async {
+    final text = StringBuffer('{"seq":${_shop.seq},"delta":{"reset":true,"puts":{');
+    // Rows are replaced and never changed, so these stay as they are now, however long it takes.
+    final tables = [for (final col in Col.values) (col, _shop.db.all<Entity>(col).toList())];
+    final busy = Stopwatch()..start();
+    var before = '';
+    for (final (col, rows) in tables) {
+      final views = <String>[];
+      for (final row in rows) {
+        if (seenBy(who, col, row) case final view?) views.add(jsonEncode(view));
+        if (busy.elapsedMilliseconds < 10) continue;
+        await Future<void>.delayed(Duration.zero);
+        busy.reset();
+      }
+      if (views.isEmpty) continue;
+      text
+        ..write('$before"${col.name}":[')
+        ..writeAll(views, ',')
+        ..write(']');
+      before = ',';
+    }
+    text.write('},"removes":{}}}');
+    return text.toString();
   }
 
   /// Works out right away what each phone will be told, and tells them once it is saved.
   void _spread(News news) {
     final frames = <String, String?>{};
-    final told = <(_Phone, String)>[];
-    final leaving = <(_Phone, int)>[];
-    for (final phone in _phones) {
+    for (final phone in _phones.toList()) {
       final session = phone.session;
       if (session == null) continue;
       if (news.ended.contains(session.id)) {
-        final user = _shop.db.find(Col.users, session.userId);
-        final isBlocked = user?.status == UserStatus.blocked;
-        leaving.add((phone, isBlocked ? LiveClose.blocked : LiveClose.signedOut));
-      } else {
-        final id = session.userId;
-        final frame = frames.putIfAbsent(id, () => _frameFor(id, news));
-        if (frame != null) told.add((phone, frame));
+        // Nothing that happens from now on is for them.
+        _phones.remove(phone);
+        final reason = _reasonFor(session);
+        news.saved.then((_) => phone.close(reason)).ignore();
+        continue;
+      }
+      final who = _shop.userOf(session);
+      if (frames.putIfAbsent(who.id, () => _frameFor(who, news)) case final frame?) {
+        phone.tell(news.saved.then((_) => frame));
+      }
+      // Someone who was just approved may see much that was there all along.
+      final before = news.touches.where((t) => t.id == who.id).map((t) => t.was);
+      if (before.any((was) => was is AppUser && was.isActive != who.isActive)) {
+        _sendEverything(phone, session);
       }
     }
-    // Nothing that happens from now on is for them.
-    for (final (phone, _) in leaving) {
-      phone.session = null;
-    }
-    news.saved.then((_) {
-      for (final (phone, frame) in told) {
-        phone.send(frame);
-      }
-      for (final (phone, code) in leaving) {
-        phone.close(code);
-      }
-    }).ignore();
   }
 
-  /// What [news] means for [userId]. Null when it is nothing.
-  String? _frameFor(String userId, News news) {
-    final who = actorOf(_shop.db.get(Col.users, userId));
+  /// What [news] means for [who]. Null when it is nothing.
+  static String? _frameFor(AppUser who, News news) {
     final puts = <Col<Entity>, List<Json>>{};
     final removes = <Col<Entity>, List<String>>{};
     for (final (:col, :id, :was, :now) in news.touches) {
-      // Someone who was just approved may see much that was there all along.
-      if (id == userId && was is AppUser && actorOf(was) != who) return _everythingFor(userId);
-      if ((now == null ? null : viewOf(who, col, now)) case final seen?) {
+      if ((now == null ? null : seenBy(who, col, now)) case final seen?) {
         (puts[col] ??= []).add(seen.toJson());
-      } else if (was != null && viewOf(who, col, was) != null) {
+      } else if (was != null && seenBy(who, col, was) != null) {
         (removes[col] ??= []).add(id);
       }
     }
     final delta = Delta(puts: puts, removes: removes);
-    if (delta.isEmpty && news.by?.userId != userId) return null;
+    if (delta.isEmpty && news.by?.userId != who.id) return null;
     return jsonEncode({'seq': news.seq, if (!delta.isEmpty) 'delta': delta.toJson()});
   }
 
@@ -212,8 +252,20 @@ final class _Phone {
   int _silentBeats = 0;
   final _left = Completer<void>();
 
-  void send(String frame) {
-    if (_frames.isClosed) return;
+  /// What this phone was told last.
+  Future<void> _last = Future.value();
+
+  bool get isGone => _frames.isClosed;
+
+  /// Sends [frame] when it is ready and everything before it was sent.
+  void tell(Future<String> frame) {
+    // If this one cannot be saved, nothing after it is sent either.
+    frame.ignore();
+    _last = _last.then((_) async => _send(await frame))..ignore();
+  }
+
+  void _send(String frame) {
+    if (isGone) return;
     // It gets everything afresh when it connects again, so there is no point in piling up more.
     if (_waiting > 0 && _waiting + frame.length > mostWaiting) return _hangUp();
     _waiting += frame.length;
@@ -251,7 +303,7 @@ final class _Phone {
   }
 
   void _leave() {
-    if (_frames.isClosed) return;
+    if (isGone) return;
     _heart.cancel();
     _socket.pingInterval = null;
     _frames.close();

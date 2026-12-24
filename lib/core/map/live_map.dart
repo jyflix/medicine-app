@@ -122,10 +122,14 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
   late MapPlane _plane;
   MapTrack? _track;
   _Glide? _rider;
+
+  /// The last rider, kept while the scooter shrinks away.
+  _Glide? _gone;
   final _people = <String, _Glide>{};
   final _roads = <String, MapTrack>{};
   Size _size = Size.zero;
   bool _started = false;
+  Duration? _ticked;
 
   /// The view the map opens on. Kept, because new options make the whole map start over.
   ({LatLng center, double zoom})? _opening;
@@ -145,7 +149,15 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    Motion.reduced(context) ? _intro.value = 1 : _intro.forward().ignore();
+    _ticker.start();
+    if (Motion.reduced(context)) {
+      _intro.value = 1;
+      return;
+    }
+    _intro.forward().ignore();
+    for (final glide in _people.values) {
+      glide.reveal();
+    }
   }
 
   @override
@@ -161,8 +173,12 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
     final still = Motion.reduced(context);
     switch ((widget.rider, _rider)) {
-      case (null, _):
+      case (null, final rider?):
+        _gone?.dispose();
+        _gone = rider;
         _rider = null;
+      case (null, null):
+        break;
       case (final at?, null):
         _rider = _meet(at, widget.heading, _track);
       case (final at?, final rider?):
@@ -170,12 +186,17 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
           rider.report(now, _plane.at(at), heading: widget.heading, track: _track, still: still);
         }
     }
-    _layPeople(old.others);
+    final sent = _layPeople(old.others);
     for (final person in widget.others) {
       final glide = _people[person.id];
       if (glide == null) continue;
       final before = old.others.where((p) => p.id == person.id).firstOrNull;
-      if (before?.at == person.at && before?.heading == person.heading) continue;
+      if (sent.contains(person.id)) {
+        glide.join(_roads[person.id]);
+        if (!still) glide.reveal();
+      } else if (before?.at == person.at && before?.heading == person.heading) {
+        continue;
+      }
       glide.report(
         now,
         _plane.at(person.at),
@@ -184,7 +205,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
         still: still,
       );
     }
-    _meetPeople();
+    _meetPeople(reveal: !still);
     if (!_ticker.isActive) _ticker.start();
     if (old.padding != widget.padding) {
       _follow(force: true, duration: Motion.slow, curve: Motion.out);
@@ -202,8 +223,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     _street.dispose();
     _loose.dispose();
     _arrived.dispose();
-    _rider?.dispose();
-    for (final glide in _people.values) {
+    for (final glide in [?_rider, ?_gone, ..._people.values]) {
       glide.dispose();
     }
     super.dispose();
@@ -217,21 +237,25 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     _track = track != null && track.length > 1 ? track : null;
   }
 
-  void _layPeople([List<MapPerson> before = const []]) {
+  /// Takes up the roads of the others, and returns who has a different one than [before].
+  Set<String> _layPeople([List<MapPerson> before = const []]) {
+    final sent = <String>{};
     for (final person in widget.others) {
       final old = before.where((p) => p.id == person.id).firstOrNull;
       if (old != null && listEquals(old.path, person.path)) continue;
+      sent.add(person.id);
       final track = person.path.length < 2
           ? null
           : MapTrack([for (final p in person.path) _plane.at(p)]);
       track == null ? _roads.remove(person.id) : _roads[person.id] = track;
     }
+    return sent;
   }
 
   _Glide _meet(GeoPoint at, double? heading, MapTrack? track) =>
       _Glide(_plane.at(at), heading: heading, track: track);
 
-  void _meetPeople() {
+  void _meetPeople({bool reveal = false}) {
     final ids = {for (final p in widget.others) p.id};
     _roads.removeWhere((id, _) => !ids.contains(id));
     _people.removeWhere((id, glide) {
@@ -240,7 +264,9 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
       return gone;
     });
     for (final p in widget.others) {
-      _people[p.id] ??= _meet(p.at, p.heading, _roads[p.id]);
+      if (_people.containsKey(p.id)) continue;
+      final glide = _people[p.id] = _meet(p.at, p.heading, _roads[p.id]);
+      if (reveal) glide.reveal();
     }
   }
 
@@ -256,9 +282,18 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     for (final glide in [?_rider, ..._people.values]) {
       if (glide.step(now)) moving = true;
     }
-    if (moving) return;
-    _ticker.stop();
-    _arrived.value = _atDoor;
+    if (_rider?.resting ?? true) _arrived.value = _atDoor;
+    if (_opening != null) {
+      final queues = _queues(_plane.scaleAt(_map.camera.zoom));
+      final gap = (now - (_ticked ?? now)).inMicroseconds / 1e6;
+      final still = _intro.value < 1 || Motion.reduced(context);
+      for (final glide in _people.values) {
+        final to = queues[glide] ?? Offset.zero;
+        if (glide.shuffle(to, still ? 1 : 1 - math.exp(-gap * 9))) moving = true;
+      }
+    }
+    _ticked = moving ? now : null;
+    if (!moving) _ticker.stop();
   }
 
   bool get _atDoor => switch ((widget.rider, widget.home)) {
@@ -266,53 +301,113 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     _ => false,
   };
 
+  /// How much larger than usual the text is.
+  double get _textSize => MediaQuery.textScalerOf(context).scale(11) / 11;
+
+  /// How far to step aside, in pixels, for everyone who waits where somebody else does too,
+  /// which is usually the shop. They line up in short rows, so each can be seen and tapped.
+  /// People on a job stay exactly where they are.
+  Map<_Glide, Offset> _queues(double scale) {
+    final queues = <({List<_Glide> people, double width})>[];
+    for (final person in widget.others) {
+      final glide = _people[person.id];
+      if (person.busy || glide == null) continue;
+      final width = _PersonPin.artOf(person.name, _textSize).width + 4;
+      final k = queues.indexWhere(
+        (q) => ((q.people.first.target - glide.target) * scale).distance < 40,
+      );
+      if (k < 0) {
+        queues.add((people: [glide], width: width));
+      } else {
+        queues[k] = (people: [...queues[k].people, glide], width: math.max(queues[k].width, width));
+      }
+    }
+    return {
+      for (final (:people, :width) in queues)
+        if (people.length > 1)
+          for (final (k, glide) in people.indexed)
+            glide: () {
+              final row = k ~/ 3, inRow = math.min(3, people.length - row * 3);
+              final place = Offset(
+                (k % 3 - (inRow - 1) / 2) * width,
+                row * 52 + row * 22 * _textSize,
+              );
+              return place + (people.first.target - glide.target) * scale;
+            }(),
+    };
+  }
+
   // Camera -------------------------------------------------------------------------------
 
-  /// Everything that should be on screen right now, in metres.
-  Iterable<Offset> _subjects() sync* {
-    final rider = _rider, track = _track;
+  /// How far the artwork reaches out around its spot, in pixels.
+  static const _pinArt = Rect.fromLTRB(-22, -58, 22, 8);
+  static const _riderArt = Rect.fromLTRB(-30, -30, 30, 30);
+  static const _roadArt = Rect.fromLTRB(-10, -10, 10, 10);
+
+  /// Space to leave around it all. The small print is at the bottom.
+  static const _margin = EdgeInsets.fromLTRB(16, 18, 16, 38);
+
+  /// Everything that should be on screen right now: the ground it covers in metres, and how
+  /// far the artwork reaches beyond that in pixels.
+  Iterable<({Rect ground, Rect art})> _subjects(double scale) sync* {
+    Rect spot(Offset p) => p & Size.zero;
+    final rider = _rider, track = _track, home = widget.home;
+    if (rider != null) yield (ground: spot(rider.target), art: _riderArt);
+    if (home != null) yield (ground: spot(_plane.at(home)), art: _pinArt);
     final opening = _intro.value < 1;
-    if (widget.follow && !opening && rider != null && widget.home != null && track != null) {
-      yield rider.target;
+    if (widget.follow && !opening && rider != null && home != null && track != null) {
       if (rider.onRoad) {
-        final first = track.nearest(rider.target).along;
-        for (var along = first; along < track.length; along += 40) {
-          yield track.at(along);
-        }
+        final left = track.stretch(track.nearest(rider.target).along, track.length);
+        yield (ground: left.getBounds(), art: _roadArt);
       }
-      yield track.points.last;
       return;
     }
-    yield Offset.zero;
-    if (rider != null) yield rider.target;
-    if (track != null) yield* track.points;
-    for (final MapEntry(:key, value: glide) in _people.entries) {
-      yield glide.target;
-      if (_roads[key] case final road?) yield road.points.last;
+    yield (ground: spot(Offset.zero), art: _pinArt);
+    if (track != null) yield (ground: track.bounds, art: _roadArt);
+    final queues = _queues(scale);
+    for (final person in widget.others) {
+      final glide = _people[person.id];
+      if (glide == null) continue;
+      final art = _PersonPin.artOf(person.name, _textSize);
+      yield (ground: spot(glide.target), art: art.shift(queues[glide] ?? Offset.zero));
+      if (_roads[person.id] case final road?) yield (ground: spot(road.points.last), art: _roadArt);
     }
   }
 
+  /// All of that together at one height, in pixels from the shop.
+  Rect _extent(double scale) => [
+    for (final (:ground, :art) in _subjects(scale))
+      Rect.fromLTRB(
+        ground.left * scale + art.left,
+        ground.top * scale + art.top,
+        ground.right * scale + art.right,
+        ground.bottom * scale + art.bottom,
+      ),
+  ].reduce((a, b) => a.expandToInclude(b));
+
+  /// The part of the map that is not covered, but never too small to frame anything in.
+  Rect _openIn(Size size) {
+    final open = widget.padding.deflateRect(Offset.zero & size);
+    return Rect.fromCenter(
+      center: open.center,
+      width: math.max(open.width, 200),
+      height: math.max(open.height, 160),
+    );
+  }
+
+  /// The closest view that has everything in it.
   ({LatLng center, double zoom}) _frame(Size size) {
-    var box = Rect.fromCenter(center: _subjects().first, width: 0, height: 0);
-    for (final p in _subjects()) {
-      box = Rect.fromLTRB(
-        math.min(box.left, p.dx),
-        math.min(box.top, p.dy),
-        math.max(box.right, p.dx),
-        math.max(box.bottom, p.dy),
-      );
+    final open = _margin.deflateRect(_openIn(size));
+    var zoom = 16.4, all = _extent(_plane.scaleAt(zoom));
+    while (zoom > MapStyle.minZoom && (all.width > open.width || all.height > open.height)) {
+      all = _extent(_plane.scaleAt(zoom -= 0.05));
     }
-    // Room for the pins, which stand above their spot.
-    final open = _room.deflateRect(widget.padding.deflateRect(Offset.zero & size));
-    final wide = math.max(open.width, 48.0), tall = math.max(open.height, 48.0);
-    final scale = math.min(wide / math.max(box.width, 1), tall / math.max(box.height, 1));
-    final zoom = Town.settle(_plane.zoomFor(scale).clamp(MapStyle.minZoom, 16.4));
-    final middle = box.center - (open.center - size.center(Offset.zero)) / _plane.scaleAt(zoom);
-    final center = _plane.from(middle);
+    zoom = Town.settle(math.max(zoom, MapStyle.minZoom));
+    final scale = _plane.scaleAt(zoom);
+    final middle = _extent(scale).center - (open.center - size.center(Offset.zero));
+    final center = _plane.from(middle / scale);
     return (center: LatLng(center.lat, center.lng), zoom: zoom);
   }
-
-  static const _room = EdgeInsets.fromLTRB(46, 76, 46, 44);
 
   /// Moves the camera only when it has to: when something is about to leave the screen, or
   /// when there is a clearly better view. Constant drifting makes people seasick.
@@ -320,6 +415,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     bool force = false,
     Duration duration = Motion.scene,
     Curve curve = Motion.travel,
+    bool jump = false,
   }) {
     if (_loose.value || _size.isEmpty) return;
     final frame = _frame(_size);
@@ -327,22 +423,22 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
       final (:center, :zoom) = _mover.aim;
       final scale = _plane.scaleAt(zoom);
       final middle = _plane.at(GeoPoint(center.latitude, center.longitude));
-      final safe = widget.padding.deflateRect(Offset.zero & _size).deflate(26);
-      final leaving = _subjects().any(
-        (p) => !safe.contains((p - middle) * scale + _size.center(Offset.zero)),
-      );
-      if (!leaving && (frame.zoom - zoom).abs() < 0.5) return;
+      final all = _extent(scale).shift(_size.center(Offset.zero) - middle * scale);
+      final inView = _openIn(_size).expandToInclude(all) == _openIn(_size);
+      if (inView && (frame.zoom - zoom).abs() < 0.5) return;
     }
     _mover.go(
       frame.center,
       frame.zoom,
       duration: duration,
       curve: curve,
-      jump: Motion.reduced(context),
+      jump: jump || Motion.reduced(context),
     );
   }
 
   void _onMoved(MapCamera camera, bool byHand) {
+    // Who stands in whose way depends on the height.
+    if (widget.others.length > 1 && !_ticker.isActive) _ticker.start();
     if (!byHand) return;
     _mover.stop();
     _loose.value = true;
@@ -378,97 +474,113 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     final map = LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
-        if (_size != size && !_size.isEmpty) {
+        if (_size != size && _opening != null) {
+          // A map that had no room at first was not framed yet, so there is nothing to ease from.
+          final jump = _size.isEmpty;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _follow(force: true, duration: Motion.base, curve: Motion.out);
+            if (mounted) {
+              _follow(force: true, duration: Motion.base, curve: Motion.out, jump: jump);
+            }
           });
         }
         _size = size;
         final start = _opening ??= _frame(size);
         return Stack(
           children: [
-            IgnorePointer(
-              ignoring: !widget.interactive,
-              child: FlutterMap(
-                mapController: _map,
-                options: MapOptions(
-                  initialCenter: start.center,
-                  initialZoom: start.zoom,
-                  minZoom: MapStyle.minZoom,
-                  maxZoom: MapStyle.maxZoom,
-                  backgroundColor: tones.land,
-                  backgroundGridOptions: null,
-                  onPositionChanged: _onMoved,
-                  interactionOptions: MapStyle.touch,
-                ),
-                children: [
-                  MapGround(
-                    area: widget.shop,
-                    street: _street,
-                    routes: [
-                      if (_track != null)
-                        widget.path.length > 1 ? widget.path : [widget.shop, ?widget.home],
-                      for (final person in widget.others)
-                        if (person.path.length > 1) person.path,
-                    ],
-                    places: [?widget.home],
-                  ),
-                  _Trail(
-                    plane: _plane,
-                    track: _track,
-                    drawn: _intro,
-                    rider: _rider,
-                    others: [
-                      for (final person in widget.others)
-                        if (_roads[person.id] case final road?)
-                          (
-                            road: road,
-                            glide: _people[person.id]!,
-                            color: person.color ?? pal.primary,
-                          ),
-                    ],
-                  ),
-                  MapSpots(
-                    plane: _plane,
-                    moves: Listenable.merge(_people.values),
-                    spots: [
-                      for (final person in widget.others)
-                        (at: () => _people[person.id]!.at, foot: _PersonPin.box / 2),
-                      (at: () => Offset.zero, foot: MapPin.foot),
-                      if (widget.home case final home?)
-                        (at: () => _plane.at(home), foot: MapPin.foot),
-                    ],
+            // The words belong to the map alone, so the button and the small print stay apart.
+            Semantics(
+              container: true,
+              label: _label,
+              child: ExcludeFocus(
+                excluding: !widget.interactive,
+                child: IgnorePointer(
+                  ignoring: !widget.interactive,
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: start.center,
+                      initialZoom: start.zoom,
+                      minZoom: MapStyle.minZoom,
+                      maxZoom: MapStyle.maxZoom,
+                      backgroundColor: tones.land,
+                      backgroundGridOptions: null,
+                      onPositionChanged: _onMoved,
+                      interactionOptions: MapStyle.touch,
+                    ),
                     children: [
-                      for (final person in widget.others)
-                        _PersonPin(
-                          key: ValueKey(person.id),
-                          person: person,
-                          glide: _people[person.id]!,
-                        ),
-                      _Pin(
-                        key: const ValueKey('shop'),
-                        icon: Icons.local_pharmacy_rounded,
-                        head: pal.primary,
-                        ink: pal.onPrimary,
-                        tip: pal.accent,
-                        clock: _intro,
-                        from: 0.02,
+                      MapGround(
+                        area: widget.shop,
+                        street: _street,
+                        routes: [
+                          if (_track != null)
+                            widget.path.length > 1 ? widget.path : [widget.shop, ?widget.home],
+                          for (final person in widget.others)
+                            if (person.path.length > 1) person.path,
+                        ],
+                        places: [?widget.home],
                       ),
-                      if (widget.home != null)
-                        _Pin(
-                          key: const ValueKey('home'),
-                          icon: Icons.home_rounded,
-                          head: pal.accent,
-                          ink: pal.onAccent,
-                          tip: pal.primary,
-                          clock: _intro,
-                          from: _track == null ? 0.1 : 0.6,
-                          cheer: _arrived,
-                        ),
+                      _Trail(
+                        plane: _plane,
+                        track: _track,
+                        drawn: _intro,
+                        rider: _rider,
+                        others: [
+                          for (final person in widget.others)
+                            if (_roads[person.id] case final road?)
+                              (
+                                road: road,
+                                glide: _people[person.id]!,
+                                color: person.color ?? pal.primary,
+                              ),
+                        ],
+                      ),
+                      MapSpots(
+                        plane: _plane,
+                        moves: Listenable.merge(_people.values),
+                        spots: [
+                          (at: () => Offset.zero, hold: MapPin.tipOf),
+                          if (widget.home case final home?)
+                            (at: () => _plane.at(home), hold: MapPin.tipOf),
+                          for (final person in widget.others)
+                            (
+                              at: () => _people[person.id]!.at,
+                              hold: (size) => _PersonPin.middleOf(size) - _people[person.id]!.aside,
+                            ),
+                        ],
+                        children: [
+                          _Pin(
+                            key: const ValueKey('shop'),
+                            icon: Icons.local_pharmacy_rounded,
+                            head: pal.primary,
+                            ink: pal.onPrimary,
+                            tip: pal.accent,
+                            clock: _intro,
+                            from: 0.02,
+                          ),
+                          if (widget.home != null)
+                            _Pin(
+                              key: const ValueKey('home'),
+                              icon: Icons.home_rounded,
+                              head: pal.accent,
+                              ink: pal.onAccent,
+                              tip: pal.primary,
+                              clock: _intro,
+                              from: _track == null ? 0.1 : 0.6,
+                              cheer: _arrived,
+                            ),
+                          for (final person in widget.others)
+                            _PersonPin(
+                              key: ValueKey(person.id),
+                              person: person,
+                              glide: _people[person.id]!,
+                            ),
+                        ],
+                      ),
+                      if (_rider ?? _gone case final glide?)
+                        _Rider(plane: _plane, glide: glide, shown: _rider != null),
                     ],
                   ),
-                  if (_rider case final rider?) _Rider(plane: _plane, glide: rider),
-                ],
+                ),
               ),
             ),
             MapFooter(
@@ -490,12 +602,11 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
         );
       },
     );
-    final whole = Semantics(container: true, label: _label, child: map);
     return widget.height == null
-        ? whole
+        ? map
         : ClipRRect(
             borderRadius: Corner.large,
-            child: SizedBox(height: widget.height, child: whole),
+            child: SizedBox(height: widget.height, child: map),
           );
   }
 }
@@ -576,9 +687,9 @@ final class MapMover {
 
 /// Carries someone smoothly from one position report to the next.
 ///
-/// Reports come about once a second. Each one is spread over the time since the last, so
-/// the scooter arrives just as the next is due, and it leaves at the speed it came in with.
-/// Near the route it follows the bends of the road instead of cutting the corner.
+/// Reports come about once a second. Each one is spread over the usual time between two of
+/// them, so the scooter arrives just as the next is due, and it leaves at the speed it came
+/// in with. Near the route it follows the bends of the road instead of cutting the corner.
 final class _Glide extends ChangeNotifier {
   _Glide(this.at, {required double? heading, required MapTrack? track}) {
     _reported = heading;
@@ -604,6 +715,12 @@ final class _Glide extends ChangeNotifier {
   double along = 0;
   bool onRoad = false;
 
+  /// How much of the road ahead shows, 0 to 1. The others' roads draw themselves this way.
+  double drawn = 1;
+
+  /// Pixels to one side of where they really are, to leave room for others waiting there.
+  Offset aside = Offset.zero;
+
   /// Where they are going to be when this report has played out.
   late Offset target = at;
 
@@ -611,11 +728,16 @@ final class _Glide extends ChangeNotifier {
   double get aim => _toAlong;
 
   double? _reported;
+  Duration? _drawnFrom;
   MapTrack? _road;
   late Offset _from = at;
   double _fromAlong = 0, _toAlong = 0;
   Duration? _begun, _stepped;
   Duration _time = const Duration(seconds: 1);
+
+  /// Milliseconds between two reports, as a rule. Phones often hold one back and then send
+  /// two at once, and the scooter should not race off when they do.
+  double _usual = 1000;
 
   /// Starting speed, as a share of the average speed needed.
   double _push = 0;
@@ -630,6 +752,22 @@ final class _Glide extends ChangeNotifier {
     _from = target = at;
   }
 
+  /// Draws the road ahead from scratch.
+  void reveal() {
+    drawn = 0;
+    _drawnFrom = null;
+  }
+
+  /// Moves a [share] of the way towards standing [to] pixels aside. Returns whether there is
+  /// more to go.
+  bool shuffle(Offset to, double share) {
+    if (aside == to) return false;
+    final left = to - aside;
+    aside = left.distance * (1 - share) < 0.3 ? to : aside + left * share;
+    notifyListeners();
+    return aside != to;
+  }
+
   void report(
     Duration now,
     Offset to, {
@@ -637,9 +775,13 @@ final class _Glide extends ChangeNotifier {
     MapTrack? track,
     required bool still,
   }) {
-    final since = _begun == null ? const Duration(milliseconds: 1000) : now - _begun!;
+    if (_begun case final begun?) {
+      final since = (now - begun).inMilliseconds.clamp(350, 4000);
+      _usual += (since - _usual) * (since > _usual ? 0.5 : 0.3);
+    }
     _begun = now;
-    _time = Duration(milliseconds: (since.inMilliseconds * 1.1).round().clamp(350, 4000));
+    resting = false;
+    _time = Duration(milliseconds: (_usual * 1.1).round());
     _reported = heading;
     final near = track?.nearest(to);
     final wasOnRoad = onRoad;
@@ -660,12 +802,12 @@ final class _Glide extends ChangeNotifier {
         ? near!.at
         : to;
     if (still) {
-      at = target;
-      along = _toAlong;
+      _from = at = target;
+      _fromAlong = along = _toAlong;
       this.heading = _aim();
       _speed = 0;
-      _from = at;
-      _fromAlong = along;
+      _begun = null;
+      resting = true;
       notifyListeners();
       return;
     }
@@ -686,10 +828,21 @@ final class _Glide extends ChangeNotifier {
     return way.distance < 4 ? heading : way.direction + math.pi / 2;
   }
 
-  /// Moves on to [now]. Returns whether there is still some way to go.
+  /// Whether they have got to where they were last seen.
+  bool resting = true;
+
+  /// Moves on to [now]. Returns whether there is still something to do.
   bool step(Duration now) {
+    final drawing = drawn < 1;
+    if (drawing) {
+      final since = now - (_drawnFrom ??= now);
+      drawn = math.min(since.inMicroseconds / Motion.scene.inMicroseconds, 1);
+    }
     final begun = _begun;
-    if (begun == null) return false;
+    if (begun == null) {
+      if (drawing) notifyListeners();
+      return drawing;
+    }
     final t = ((now - begun).inMicroseconds / _time.inMicroseconds).clamp(0.0, 1.0);
     final (done, pace) = _ease(t);
     if (_distance > 0.05) {
@@ -704,9 +857,10 @@ final class _Glide extends ChangeNotifier {
     final off = _turn(heading, _aim());
     heading += off * (1 - math.exp(-gap * 9));
     notifyListeners();
-    final moving = t < 1 || off.abs() > 0.01;
+    resting = t == 1;
+    final moving = !resting || off.abs() > 0.01;
     if (!moving) _stepped = null;
-    return moving;
+    return moving || drawing;
   }
 
   /// How far along the stretch at [t], and how fast. Leaves at the old speed and eases off
@@ -1024,12 +1178,15 @@ class _TrailPainter extends CustomPainter {
     );
     // Only the way that is left, ending in a dot at the door.
     for (final (road: track, :glide, :color) in others) {
-      final left = track.stretch(glide.along, track.length), tint = Color.lerp(road, color, 0.45)!;
+      if (glide.drawn == 0) continue;
+      final show = Motion.travel.transform(glide.drawn);
+      final left = track.stretch(glide.along, glide.along + (track.length - glide.along) * show);
+      final dot = Motion.out.transform((glide.drawn * 4 - 3).clamp(0, 1)) / scale;
       line(left, road, 9);
-      line(left, tint, 5);
+      line(left, Color.lerp(road, color, 0.45)!, 5);
       canvas
-        ..drawCircle(track.points.last, 9 / scale, Paint()..color = road)
-        ..drawCircle(track.points.last, 6 / scale, Paint()..color = color);
+        ..drawCircle(track.points.last, 9 * dot, Paint()..color = road)
+        ..drawCircle(track.points.last, 6 * dot, Paint()..color = color);
     }
     final track = this.track;
     if (track == null) {
@@ -1097,10 +1254,11 @@ class _TrailPainter extends CustomPainter {
 
 /// The scooter itself, above every pin.
 class _Rider extends StatelessWidget {
-  const _Rider({required this.plane, required this.glide});
+  const _Rider({required this.plane, required this.glide, required this.shown});
 
   final MapPlane plane;
   final _Glide glide;
+  final bool shown;
 
   @override
   Widget build(BuildContext context) {
@@ -1108,15 +1266,15 @@ class _Rider extends StatelessWidget {
     return RepaintBoundary(
       child: Springy(
         from: 0,
-        target: 1,
-        spring: Motion.bouncy,
+        target: shown ? 1 : 0,
+        spring: shown ? Motion.bouncy : Motion.snappy,
         builder: (context, size, _) => CustomPaint(
           size: Size.infinite,
           painter: _RiderPainter(
             glide: glide,
             origin: plane.originIn(camera),
             scale: plane.scaleAt(camera.zoom),
-            size: 50 * size,
+            size: 50 * math.max(0, size),
             art: ScooterPainter(pal: context.pal),
           ),
         ),
@@ -1147,8 +1305,8 @@ class _RiderPainter extends CustomPainter {
   bool shouldRepaint(_RiderPainter old) => true;
 }
 
-/// A place on the ground, and how far above its lower edge a widget touches it.
-typedef MapSpot = ({Offset Function() at, double foot});
+/// A place on the ground, and the point of a widget of a given size that belongs there.
+typedef MapSpot = ({Offset Function() at, Offset Function(Size size) hold});
 
 /// Stands widgets on spots of ground, inside a `FlutterMap`. When a spot moves only the
 /// painting is redone, so a dozen riders can be on the move at once.
@@ -1189,20 +1347,13 @@ class _SpotsDelegate extends FlowDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
-      const BoxConstraints(maxWidth: 160);
+      const BoxConstraints(maxWidth: _PersonPin._widest);
 
   @override
   void paintChildren(FlowPaintingContext context) {
     for (final (i, spot) in spots.indexed) {
-      final p = origin + spot.at() * scale, size = context.getChildSize(i)!;
-      context.paintChild(
-        i,
-        transform: Matrix4.translationValues(
-          p.dx - size.width / 2,
-          p.dy - size.height + spot.foot,
-          0,
-        ),
-      );
+      final p = origin + spot.at() * scale - spot.hold(context.getChildSize(i)!);
+      context.paintChild(i, transform: Matrix4.translationValues(p.dx, p.dy, 0));
     }
   }
 
@@ -1278,12 +1429,24 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
   );
 }
 
-/// One of the others: a small scooter with a name tag that can be tapped.
+/// One of the others: a small scooter that can be tapped. The name is below it, because the
+/// shop's pin stands above the place where most of them wait.
 class _PersonPin extends StatelessWidget {
   const _PersonPin({super.key, required this.person, required this.glide});
 
-  /// Side of the square the scooter is drawn in.
-  static const box = 46.0;
+  /// Side of the square the scooter is drawn in. Easy to hit, however short the name.
+  static const box = 48.0;
+
+  /// Where on this the person is.
+  static Offset middleOf(Size size) => Offset(size.width / 2, box / 2);
+
+  /// About how much room this takes around the person, going by the length of the [name].
+  static Rect artOf(String name, double textSize) {
+    final wide = (18 + name.length * 6.8 * textSize).clamp(box, _widest) / 2;
+    return Rect.fromLTRB(-wide, -box / 2, wide, box / 2 + 6 + 14 * textSize);
+  }
+
+  static const _widest = 132.0;
 
   final MapPerson person;
   final _Glide glide;
@@ -1304,6 +1467,7 @@ class _PersonPin extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            CustomPaint(size: const Size.square(box), painter: _PersonPainter(glide, art)),
             DecoratedBox(
               decoration: ShapeDecoration(
                 shape: const StadiumBorder(),
@@ -1319,7 +1483,6 @@ class _PersonPin extends StatelessWidget {
                 ),
               ),
             ),
-            CustomPaint(size: const Size.square(box), painter: _PersonPainter(glide, art)),
           ],
         ),
       ),

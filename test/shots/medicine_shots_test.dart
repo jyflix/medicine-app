@@ -123,6 +123,7 @@ void main() {
                           hint: name,
                           seed: MedicineArt.seedOf('$name$n'),
                           size: 120,
+                          onWell: true,
                         ),
                       ),
                     ),
@@ -206,6 +207,60 @@ void main() {
           ),
         );
       }
+    }
+  });
+
+  testWidgets('without a well', (tester) async {
+    usePhone(tester, size: const Size(720, 420), scale: 2);
+    for (final mode in Brightness.values) {
+      await board(
+        tester,
+        'bare_${mode.name}',
+        mode: mode,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final (i, (form, name, a, b)) in forms.indexed)
+                  MedicineArt(form: form, a: Color(a), b: Color(b), hint: name, seed: i, size: 48),
+                for (final (a, b) in const [(0xFFFFFFFF, 0xFFFFFFFF), (0xFF14204A, 0xFF000000)])
+                  for (final i in const [0, 2, 4, 9])
+                    MedicineArt(form: forms[i].$1, a: Color(a), b: Color(b), hint: forms[i].$2),
+              ],
+            ),
+            Wrap(
+              spacing: 10,
+              children: [
+                for (final i in const [0, 3, 4, 10, 12, 14, 15, 16])
+                  Builder(
+                    builder: (context) => Container(
+                      width: 56,
+                      height: 56,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: context.pal.sunken, shape: BoxShape.circle),
+                      child: MedicineArt(
+                        form: forms[i].$1,
+                        a: Color(forms[i].$3),
+                        b: Color(forms[i].$4),
+                        hint: forms[i].$2,
+                        size: 40,
+                        onWell: true,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            Row(
+              spacing: 10,
+              children: [for (final art in CategoryArt.keys) CategoryArt(art, size: 32)],
+            ),
+          ],
+        ),
+      );
     }
   });
 

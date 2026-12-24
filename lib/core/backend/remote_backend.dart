@@ -252,7 +252,7 @@ final class RemoteBackend implements Backend {
     throw stay.fault ??
         const AppFault(
           'offline',
-          'The connection dropped before everything was loaded. Please try again.',
+          'The shop answered, but not everything came through. Try again, or try another network.',
         );
   }
 
@@ -334,7 +334,7 @@ final class RemoteBackend implements Backend {
 
   @override
   void setActive(bool active) {
-    if (active == _active) return;
+    if (_closed || active == _active) return;
     _active = active;
     _sleep?.cancel();
     if (!active) {
@@ -412,8 +412,8 @@ final class RemoteBackend implements Backend {
   }
 
   void _onFrame(_Stay stay, _Frame frame) {
-    if (frame.touched.isNotEmpty) {
-      frame.applyTo(db);
+    final moved = frame.applyTo(db);
+    if (moved.isNotEmpty) {
       stay
         ..isShut = false
         ..note(frame.text, whole: frame.reset);
@@ -426,8 +426,8 @@ final class RemoteBackend implements Backend {
     _link.value = Link.online;
     if (_session.value == null) {
       _letIn(stay);
-    } else if (frame.touched.isNotEmpty) {
-      _changes.add(frame.touched);
+    } else if (moved.isNotEmpty) {
+      _changes.add(moved);
     }
     _behind.forEach((waiting, seq) {
       if (seq <= frame.seq) _finish(waiting);
@@ -445,6 +445,8 @@ final class RemoteBackend implements Backend {
         if (line.upFor >= _timing.steady) _downSince = null;
         _link.value = line.isUp ? Link.connecting : Link.offline;
         _retry = Timer(_nextPause(), _connect);
+        // Whoever is signing in should not have to watch this fail for a whole minute.
+        if (_clock().difference(_downSince!) >= _timing.reply) _finish(stay.settled);
     }
   }
 
@@ -510,7 +512,7 @@ final class RemoteBackend implements Backend {
       hold();
       rethrow;
     }
-    answer.isClear ? stay.unclear.remove(method) : hold();
+    answer.isFinal ? stay.unclear.remove(method) : hold();
     final (result, seq) = answer.read((j) => (j['result'], j.integer('seq')));
     if (identical(stay, _stay)) await _catchUp(seq);
     return result;
@@ -659,7 +661,7 @@ final class RemoteBackend implements Backend {
       limit: _timing.photo,
     );
     final id = answer.read((j) => j.str('id'));
-    if (_photoId.hasMatch(id)) _keepPhoto(stay, id, bytes);
+    if (identical(stay, _stay) && _photoId.hasMatch(id)) _keepPhoto(id, bytes);
     return id;
   }
 
@@ -679,8 +681,10 @@ final class RemoteBackend implements Backend {
         return saved;
       }
       final answer = await _inLane(() => _ask(stay, 'GET', '/v1/photos/$id', limit: _timing.photo));
+      // Not after they left, or it would still be here for the next person.
+      if (!identical(stay, _stay)) return null;
       if (answer.status != 200 || _photoType(answer.body) == null) return null;
-      _keepPhoto(stay, id, answer.body);
+      _keepPhoto(id, answer.body);
       return answer.body;
     } on AppFault {
       return null;
@@ -698,9 +702,7 @@ final class RemoteBackend implements Backend {
     return done;
   }
 
-  void _keepPhoto(_Stay stay, String id, Uint8List bytes) {
-    // Not after they left, or it would still be here for the next person.
-    if (!identical(stay, _stay)) return;
+  void _keepPhoto(String id, Uint8List bytes) {
     _photos.keepNear(id, bytes);
     unawaited(_onDisk(() => _photos.keepFar(id, bytes)));
   }
@@ -928,6 +930,10 @@ final class _Answer {
     final j => j != null && status == 200,
   };
 
+  /// Whether it is certain what became of a command. Being told to slow down is not about the
+  /// command at all, so an earlier try may still have worked.
+  bool get isFinal => isClear && status < 500 && status != 429;
+
   /// The server is stopped, and whatever stands in front of it says so.
   bool get isUnavailable => !isClear && status >= 502 && status <= 504;
 
@@ -1097,34 +1103,33 @@ final class _Line {
   }
 }
 
-/// One message on the live link. It is read in full before anything changes, so a damaged one
-/// cannot leave half of its changes behind.
+/// One message on the live link, with its records already read. That is most of the work, and
+/// for a large message it happens away from the UI thread.
 final class _Frame {
-  _Frame._(this.text, this.seq, this.reset, this.touched, this._puts, this._removes);
+  _Frame._(this.text, this.seq, this._rows, this._touched, Delta delta)
+    : reset = delta.reset,
+      _removes = delta.removes;
 
   factory _Frame.read(String text) {
     final j = asJson(jsonDecode(text));
     final delta = j.objOrNull('delta', Delta.fromJson) ?? const Delta();
-    final puts = Db();
-    final touched = puts.apply(delta);
-    return _Frame._(text, j.integer('seq'), delta.reset, touched, puts, delta.removes);
+    final rows = Db();
+    final touched = rows.apply(Delta(reset: delta.reset, puts: delta.puts));
+    return _Frame._(text, j.integer('seq'), rows, touched, delta);
   }
 
   final String text;
   final int seq;
   final bool reset;
-  final Set<Col<Entity>> touched;
-  final Db _puts;
+  final Db _rows;
+  final Set<Col<Entity>> _touched;
   final Map<Col<Entity>, List<String>> _removes;
 
-  void applyTo(Db db) {
+  /// Returns what changed.
+  Set<Col<Entity>> applyTo(Db db) {
     if (reset) db.clear();
-    db.takeIn(_puts);
-    _removes.forEach((col, ids) {
-      for (final id in ids) {
-        db.remove(col, id);
-      }
-    });
+    db.takeIn(_rows);
+    return {..._touched, ...db.apply(Delta(removes: _removes))};
   }
 }
 
@@ -1234,7 +1239,7 @@ Db _readCopy(_SavedCopy input) {
 String _fold(List<String> frames) {
   final db = Db();
   for (final text in frames) {
-    _Frame.read(text).applyTo(db);
+    db.apply(asJson(jsonDecode(text)).obj('delta', Delta.fromJson));
   }
   return _snapshotOf(db);
 }
@@ -1338,12 +1343,13 @@ extension on Db {
 
 extension on Files {
   /// Deletes a file together with the draft that a crash may have left beside it: a new write
-  /// takes the place of that draft.
+  /// takes the place of that draft. A full phone refuses the write, but the file still goes.
   Future<void> erase(String name) async {
     try {
       await writeText(name, '');
-    } finally {
-      await delete(name);
+    } on Object catch (e) {
+      debugPrint('Not overwritten: $e');
     }
+    await delete(name);
   }
 }

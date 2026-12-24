@@ -15,7 +15,6 @@ import '../state/reads.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/capsule_button.dart';
-import '../widgets/motion.dart';
 import '../widgets/sheet.dart';
 import '../widgets/toast.dart';
 import 'haptics.dart';
@@ -35,9 +34,13 @@ final alertsProvider = Provider<Alerts>(
 /// front: that moves the 7 days along, and picks up a new time zone.
 final reminderAlertsProvider = Provider<void>((ref) {
   final alerts = ref.watch(alertsProvider);
-  if (ref.watch(sessionProvider.select((s) => s?.userId)) == null) return alerts.clear().ignore();
+  final person = ref.watch(sessionProvider.select((s) => s?.userId));
+  final last = ref.watch(_lastPersonProvider);
+  // Nothing about one person stays on the phone for the next.
+  if (person == null || (last.value != null && last.value != person)) alerts.clear().ignore();
+  last.value = person;
   final me = ref.watch(meProvider);
-  if (me == null) return; // Still loading.
+  if (person == null || me == null) return; // Signed out, or still loading.
   alerts
       .syncReminders(
         [...ref.rows(Col.reminders).where((r) => r.userId == me.id)],
@@ -48,6 +51,9 @@ final reminderAlertsProvider = Provider<void>((ref) {
       )
       .ignore();
 });
+
+/// Whose news the phone may be showing.
+final _lastPersonProvider = Provider((ref) => ValueNotifier<String?>(null));
 
 /// What the phone says about notifications from this app.
 enum AlertAccess {
@@ -88,6 +94,9 @@ abstract interface class Alerts {
   /// Makes the reminders the phone holds equal to the doses of the next 7 days, see
   /// [planReminders]. Call it whenever something about them may have changed: only the
   /// differences are sent to the phone.
+  ///
+  /// A reminder that is on show goes away once its doses are taken or skipped, so that
+  /// nobody takes a medicine twice because of it.
   Future<void> syncReminders(
     List<Reminder> reminders,
     DateTime now, {
@@ -120,17 +129,10 @@ List<PlannedAlert> planReminders(
   int days = 7,
   int limit = 60,
 }) {
-  final done = {for (final l in logs) (l.reminderId, l.dueAt.millisecondsSinceEpoch)};
   final due = SplayTreeMap<DateTime, List<Reminder>>();
   // Looks a week further than asked, to know whether anything follows.
-  for (var i = 0; i <= days + 7; i++) {
-    final day = DateTime(now.year, now.month, now.day + i);
-    for (final r in reminders) {
-      for (final at in r.dosesOn(day)) {
-        if (!at.isAfter(now) || done.contains((r.id, at.millisecondsSinceEpoch))) continue;
-        due.update(at, (all) => all..add(r), ifAbsent: () => [r]);
-      }
-    }
+  for (final (r, at) in _openDoses(reminders, logs, now, from: 0, to: days + 7)) {
+    if (at.isAfter(now)) due.update(at, (all) => all..add(r), ifAbsent: () => [r]);
   }
   final end = DateTime(now.year, now.month, now.day + days, now.hour, now.minute, now.second);
   final moments = due.keys.takeWhile((at) => !at.isAfter(end)).take(limit).toList();
@@ -146,6 +148,47 @@ List<PlannedAlert> planReminders(
       ),
   ];
 }
+
+/// The ids of reminders that rang in the last day and still ask for something.
+///
+/// Any other one is out of date: its doses are taken or skipped, or the reminder was changed.
+Set<int> ringingReminders(
+  List<Reminder> reminders,
+  DateTime now, {
+  List<DoseLog> logs = const [],
+}) => {
+  for (final (_, at) in _openDoses(reminders, logs, now, from: -1, to: 0))
+    if (!at.isAfter(now) && now.difference(at).inHours < 24) _idAt(at),
+};
+
+/// The doses that were not taken or skipped, [from] so many days after [now] until [to].
+Iterable<(Reminder, DateTime)> _openDoses(
+  List<Reminder> reminders,
+  List<DoseLog> logs,
+  DateTime now, {
+  required int from,
+  required int to,
+}) sync* {
+  final done = {for (final l in logs) (l.reminderId, l.dueAt.millisecondsSinceEpoch)};
+  for (var i = from; i <= to; i++) {
+    final day = DateTime(now.year, now.month, now.day + i);
+    for (final r in reminders) {
+      for (final at in r.dosesOn(day)) {
+        if (!done.contains((r.id, at.millisecondsSinceEpoch))) yield (r, at);
+      }
+    }
+  }
+}
+
+/// Reminders count up from here by the minute they are for, so the same dose always has the
+/// same number. Notices stay below it.
+const _firstDose = 0x40000000;
+
+/// Counts the minutes on the clock, so it stays the same in another time zone.
+int _idAt(DateTime at) =>
+    _firstDose +
+    DateTime.utc(at.year, at.month, at.day, at.hour, at.minute).millisecondsSinceEpoch ~/
+        Duration.millisecondsPerMinute;
 
 PlannedAlert _remind(
   DateTime at,
@@ -178,7 +221,7 @@ PlannedAlert _remind(
     ),
   };
   return (
-    id: _firstDose + DateTime.utc(at.year, at.month, at.day, at.hour, at.minute)._minutes,
+    id: _idAt(at),
     at: at,
     title: title,
     body: [
@@ -188,14 +231,6 @@ PlannedAlert _remind(
     ].join('\n'),
   );
 }
-
-extension on DateTime {
-  int get _minutes => millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;
-}
-
-/// Reminders count up from here by the minute they are for, so the same dose always has the
-/// same number. Notices stay below it.
-const _firstDose = 0x40000000;
 
 /// What a notice says on the lock screen. When [private], nothing that could name a medicine
 /// or quote a message is left.
@@ -298,7 +333,8 @@ final class PhoneAlerts implements Alerts {
   void Function(String route)? _onOpen;
   Future<void>? _started;
 
-  /// Work on the reminders waits its turn here.
+  /// Work on what the phone holds waits its turn here. Reminders that are no longer the
+  /// newest by then are skipped.
   Future<void> _line = Future.value();
   int _turn = 0;
 
@@ -429,25 +465,27 @@ final class PhoneAlerts implements Alerts {
     bool private = false,
   }) {
     final plan = planReminders(reminders, now, logs: logs, names: names, private: private);
-    return _inTurn((late) => _match(plan, late));
-  }
-
-  @override
-  Future<void> clear() => _inTurn((_) => _plugin.cancelAll());
-
-  /// One at a time, and only the newest: [work] is skipped, or told that it is late, once
-  /// something newer is waiting.
-  Future<void> _inTurn(Future<void> Function(bool Function() late) work) {
+    final ringing = ringingReminders(reminders, now, logs: logs);
     final turn = ++_turn;
     bool late() => turn != _turn;
     return _line = _line.then((_) async {
       await _start();
-      if (!late()) await _safely(() => work(late), or: null);
+      if (!late()) await _safely(() => _match(plan, ringing, late), or: null);
     });
   }
 
-  /// Sends the phone the difference between what it holds and [plan].
-  Future<void> _match(List<PlannedAlert> plan, bool Function() late) async {
+  @override
+  Future<void> clear() {
+    _turn++; // Reminders still on their way are not wanted any more.
+    return _line = _line.then((_) async {
+      await _start();
+      await _safely(_plugin.cancelAll, or: null);
+    });
+  }
+
+  /// Sends the phone the difference between what it holds and [plan], and leaves what is
+  /// [ringing].
+  Future<void> _match(List<PlannedAlert> plan, Set<int> ringing, bool Function() late) async {
     // Read each time, because people travel.
     final zone = (await FlutterTimezone.getLocalTimezone()).identifier;
     final onTheMinute = await exact();
@@ -455,12 +493,13 @@ final class PhoneAlerts implements Alerts {
     final payload = '${Paths.customerCare}|$zone|${onTheMinute ? 'exact' : 'about'}';
     final held = {
       for (final p in await _plugin.pendingNotificationRequests())
-        if (p.id >= _firstDose) p.id: (p.title, p.body, p.payload),
+        p.id: (p.title, p.body, p.payload),
     };
-    final wanted = {for (final a in plan) a.id};
-    for (final id in held.keys) {
+    final onShow = await _safely(_plugin.getActiveNotifications, or: const <ActiveNotification>[]);
+    final wanted = {...ringing, for (final a in plan) a.id};
+    for (final id in {...held.keys, for (final n in onShow) ?n.id}) {
       if (late()) return;
-      if (!wanted.contains(id)) await _plugin.cancel(id: id);
+      if (id >= _firstDose && !wanted.contains(id)) await _plugin.cancel(id: id);
     }
     for (final alert in plan) {
       if (late()) return;
@@ -690,7 +729,7 @@ class _QuestionState extends State<_Question> {
       _Step.settings => (
         topic.art,
         'Notifications are switched off',
-        'Your phone no longer asks about them. You can switch them on for Pillion in its settings.',
+        'Your phone no longer asks about them. Switch them on for Pillion in its settings.',
         'Open settings',
         widget.alerts.openSettings,
         'Not now',
@@ -700,8 +739,28 @@ class _QuestionState extends State<_Question> {
       duration: Motion.reduced(context) ? Duration.zero : Motion.base,
       curve: Motion.out,
       alignment: Alignment.topCenter,
-      child: Swap(
-        alignment: Alignment.topCenter,
+      clipBehavior: Clip.none,
+      child: AnimatedSwitcher(
+        // One leaves before the next arrives. Two texts on top of each other read as a mess.
+        duration: Motion.base,
+        switchInCurve: const Interval(0.3, 1, curve: Motion.out),
+        switchOutCurve: const Interval(0.7, 1),
+        layoutBuilder: (current, previous) =>
+            Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+        transitionBuilder: (child, shown) => FadeTransition(
+          opacity: shown,
+          child: Motion.reduced(context)
+              ? child
+              : SlideTransition(
+                  position: shown.drive(
+                    Tween(
+                      begin: Offset(0, child.key == ValueKey(_step) ? 0.08 : -0.03),
+                      end: Offset.zero,
+                    ),
+                  ),
+                  child: child,
+                ),
+        ),
         child: Column(
           key: ValueKey(_step),
           crossAxisAlignment: CrossAxisAlignment.stretch,

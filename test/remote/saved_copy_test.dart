@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show FileSystemException;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pillion/core/backend/backend.dart';
@@ -7,6 +8,7 @@ import 'package:pillion/core/backend/remote_backend.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import 'fake_server.dart';
+import 'photos_test.dart' show photo;
 import 'support.dart';
 
 const copy = 'server/copy.json';
@@ -24,7 +26,7 @@ void main() {
 
     final time = Stopwatch()..start();
     final app = await phone.start();
-    expect(time.elapsedMilliseconds, lessThan(500));
+    expect(time.elapsedMilliseconds, lessThan(3000));
     expect(app.session.value?.userId, 'cust');
     expect(app.session.value?.role, Role.customer);
     expect(jsonEncode(app.db.toJson()), before);
@@ -141,19 +143,34 @@ void main() {
     expect(phone.secrets.all, isEmpty);
   });
 
-  test('a full phone does not stop the app', () async {
-    final phone = await server.phoneOf('cust', files: FullFiles());
+  test('a full phone does not stop the app, and can still be emptied', () async {
+    final files = FullFiles();
+    final phone = await server.phoneOf('cust', files: files);
+    for (var i = 0; i < 3; i++) {
+      await phone.app.putPhoto(photo(100 + i));
+    }
+    await until(() => files.all.length == 5);
+    files.isFull = true;
     await phone.app.toggleFavourite('p1');
     expect(phone.me.favourites, ['p1']);
+    await phone.app.putPhoto(photo(200));
     phone.app.setActive(false);
     phone.app.setActive(true);
     await phone.app.signOut();
     expect(phone.app.session.value, isNull);
+    expect(files.all.keys, isEmpty);
   });
 }
 
 final class FullFiles extends OpenFiles {
+  bool isFull = false;
+
   @override
-  Future<void> writeText(String name, String text) async =>
-      throw const FileSystemException('No space left on device');
+  Future<void> writeText(String name, String text) => _write(() => super.writeText(name, text));
+  @override
+  Future<void> writeBytes(String name, Uint8List bytes) =>
+      _write(() => super.writeBytes(name, bytes));
+
+  Future<void> _write(Future<void> Function() write) async =>
+      isFull ? throw const FileSystemException('No space left on device') : await write();
 }

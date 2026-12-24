@@ -19,10 +19,17 @@ import 'shop.dart';
 
 /// The server of one pharmacy.
 final class PillionServer {
-  PillionServer._(this._config, this._http, this._shop, Hasher hasher, Duration beat, this._say)
-    : _limits = Limits(_shop.now),
-      _live = Live(_shop, beat: beat),
-      _photos = Photos(_folderOf(_config), _shop) {
+  PillionServer._(
+    this._config,
+    this._http,
+    this._shop,
+    this._say, {
+    required Hasher hasher,
+    required Duration beat,
+    required this._patience,
+  }) : _limits = Limits(_shop.now),
+       _live = Live(_shop, beat: beat),
+       _photos = Photos(_folderOf(_config), _shop) {
     _api = Api(
       _shop,
       Calls(_shop, _photos, hasher, _limits),
@@ -46,6 +53,7 @@ final class PillionServer {
     Hasher? hasher,
     Books? firstBooks,
     Duration beat = const Duration(seconds: 20),
+    Duration patience = const Duration(minutes: 2),
     int longestJournal = 16 << 20,
   }) async {
     final hashing = hasher ?? Hasher();
@@ -73,7 +81,15 @@ final class PillionServer {
         planner: config.isDemo ? demoPlanner : null,
       );
       await shop.start();
-      return PillionServer._(config, http, shop, hashing, beat, say).._open();
+      return PillionServer._(
+        config,
+        http,
+        shop,
+        say,
+        hasher: hashing,
+        beat: beat,
+        patience: patience,
+      ).._open();
     } catch (_) {
       await http.close(force: true);
       await journal.close();
@@ -91,6 +107,10 @@ final class PillionServer {
   final Live _live;
   final Photos _photos;
   final void Function(String) _say;
+
+  /// How long a request and its answer may take. Without an end to it, a few hundred callers
+  /// who send or read a letter at a time would use up all connections.
+  final Duration _patience;
   late final Api _api;
   late final Timer _hourly;
 
@@ -124,6 +144,7 @@ final class PillionServer {
   }
 
   Future<void> _answer(HttpRequest request) async {
+    request.response.deadline = _patience;
     try {
       request.requestedUri
         ..pathSegments

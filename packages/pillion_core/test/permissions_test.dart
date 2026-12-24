@@ -70,7 +70,6 @@ const whilePending = {
 
 String stateOf(World w) => jsonEncode([w.db.toJson(), w.engine.vault]);
 
-/// The code [action] was refused with, or null when it was allowed.
 /// How many characters fit into each field, or into one entry where it is a list. Forms can
 /// stop people from typing more.
 const longest = <String, Map<String, int>>{
@@ -105,7 +104,7 @@ const longest = <String, Map<String, int>>{
   'adjustStock': {'reason': 200},
   'saveCategory': {'name': 40, 'art': 40},
   'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
-  'reviewPrescription': {'note': 500},
+  'reviewPrescription': {'note': 500, 'doctorName': 60},
   'saveReminder': {'medicine': 80, 'dose': 40, 'note': 300},
   'saveRefill': {'title': 60},
   'saveSettings': {
@@ -169,6 +168,7 @@ const ranges = <String, Map<String, (int, int?)>>{
   'creditWallet': {'amount': (1, 500000)},
 };
 
+/// The code [action] was refused with, or null when it was allowed.
 String? refusal(Object? Function() action) {
   try {
     action();

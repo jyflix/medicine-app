@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:pillion_core/pillion_core.dart';
 import 'package:pillion_server/pillion_server.dart';
+import 'package:pillion_server/src/journal.dart';
 import 'package:test/test.dart';
 
 /// Password of everybody in the small shop.
@@ -107,13 +109,74 @@ Books smallShop(DateTime now) {
   return books;
 }
 
-/// A server on this machine only, with its own folder and a clock that the test sets.
-final class TestServer {
-  TestServer._(this.folder, this.beat, this.longestJournal, {this.webOrigin, this.isBehindProxy});
+/// A server that listens on this machine, however it was started.
+abstract base class AnyServer {
+  AnyServer() {
+    addTearDown(() => _client.close(force: true));
+  }
 
-  /// Starts one that is stopped and deleted at the end of the test.
+  int get port;
+
+  /// What the server takes for the time.
+  DateTime get time;
+
+  final _client = HttpClient();
+
+  Future<Answer> send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const {},
+  }) async {
+    final request = await _client.open(method, '127.0.0.1', port, path);
+    headers.forEach(request.headers.set);
+    final bytes = body == null || body is List<int>
+        ? body as List<int>?
+        : utf8.encode(body is String ? body : jsonEncode(body));
+    if (bytes != null) {
+      request.contentLength = bytes.length;
+      request.add(bytes);
+    }
+    final response = await request.close();
+    final got = await response.fold(BytesBuilder(), (all, some) => all..add(some));
+    return Answer(response.statusCode, response.headers, got.takeBytes());
+  }
+
+  Future<Answer> signInAs(String login, {String password = secret, String from = ''}) => send(
+    'POST',
+    '/v1/signin',
+    body: {'login': login, 'password': password},
+    headers: {if (from.isNotEmpty) 'x-forwarded-for': from},
+  );
+
+  /// Signs somebody in on a new phone.
+  Future<Phone> signIn(String login, String password) async {
+    final answer = await signInAs(login, password: password);
+    expect(answer.status, 200, reason: '${answer.json}');
+    return Phone(this, Session.fromJson(answer.json));
+  }
+
+  Future<WebSocket> socket() => WebSocket.connect('ws://127.0.0.1:$port/v1/live');
+}
+
+/// A server with its own folder, the small shop, and a clock that the test sets.
+final class TestServer extends AnyServer {
+  TestServer._(
+    this.folder, {
+    required this.fill,
+    required this.beat,
+    required this.patience,
+    required this.longestJournal,
+    required this.webOrigin,
+    required this.isBehindProxy,
+  });
+
+  /// Starts one that is stopped and deleted at the end of the test. Its shop is the small one,
+  /// with whatever [fill] adds.
   static Future<TestServer> start({
+    void Function(Books)? fill,
     Duration beat = const Duration(seconds: 20),
+    Duration patience = const Duration(minutes: 2),
     int longestJournal = 16 << 20,
     String? webOrigin,
     bool isBehindProxy = false,
@@ -121,50 +184,59 @@ final class TestServer {
     final folder = Directory.systemTemp.createTempSync('pillion_test_');
     final it = TestServer._(
       folder,
-      beat,
-      longestJournal,
+      fill: fill,
+      beat: beat,
+      patience: patience,
+      longestJournal: longestJournal,
       webOrigin: webOrigin,
       isBehindProxy: isBehindProxy,
     );
     await it.open();
     addTearDown(() async {
       if (it._isOpen) await it.server.stop();
-      it._client.close(force: true);
       folder.deleteSync(recursive: true);
     });
     return it;
   }
 
   final Directory folder;
+  final void Function(Books)? fill;
   final Duration beat;
+  final Duration patience;
   final int longestJournal;
   final String? webOrigin;
-  final bool? isBehindProxy;
+  final bool isBehindProxy;
 
   /// Monday, 15 June 2026, 11 in the morning.
+  @override
   DateTime time = DateTime(2026, 6, 15, 11);
+
+  @override
+  int get port => server.port;
 
   /// What the server told whoever runs it.
   final said = <String>[];
 
   late PillionServer server;
   bool _isOpen = false;
-  final _client = HttpClient();
 
   Future<void> open() async {
+    final books = smallShop(time);
+    fill?.call(books);
     server = await PillionServer.start(
       Config(
         data: folder.path,
         host: '127.0.0.1',
         port: 0,
         webOrigin: webOrigin,
-        isBehindProxy: isBehindProxy ?? false,
+        isBehindProxy: isBehindProxy,
       ),
       say: said.add,
       now: () => time,
       hasher: Hasher(strong: cheap),
-      firstBooks: smallShop(time),
+      firstBooks: books,
       beat: beat,
+      patience: patience,
       longestJournal: longestJournal,
     );
     _isOpen = true;
@@ -182,41 +254,39 @@ final class TestServer {
 
   void pass(Duration time) => this.time = this.time.add(time);
 
-  Future<Answer> send(
-    String method,
-    String path, {
-    Object? body,
-    Map<String, String> headers = const {},
-  }) async {
-    final request = await _client.open(method, '127.0.0.1', server.port, path);
-    headers.forEach(request.headers.set);
-    final bytes = body == null || body is List<int>
-        ? body as List<int>?
-        : utf8.encode(body is String ? body : jsonEncode(body));
-    if (bytes != null) {
-      request.contentLength = bytes.length;
-      request.add(bytes);
+  /// What is on the disk right now, read the way it would be after a power cut.
+  Future<({Books books, int seq})> onDisk() async {
+    final copy = Directory.systemTemp.createTempSync('pillion_copy_');
+    try {
+      for (final file in folder.listSync().whereType<File>()) {
+        final name = file.uri.pathSegments.last;
+        // Those get their real name at any moment.
+        if (!name.endsWith('.new')) file.copySync('${copy.path}/$name');
+      }
+      final journal = Journal(copy, warn: fail);
+      final saved = (await journal.open())!;
+      await journal.close();
+      return (books: Books.read(saved.tables), seq: saved.seq);
+    } finally {
+      copy.deleteSync(recursive: true);
     }
-    final response = await request.close();
-    final got = await response.fold(<int>[], (all, some) => all..addAll(some));
-    return Answer(response.statusCode, response.headers, got);
   }
-
-  Future<Answer> signInAs(String login, {String password = secret, String from = ''}) => send(
-    'POST',
-    '/v1/signin',
-    body: {'login': login, 'password': password},
-    headers: {if (from.isNotEmpty) 'x-forwarded-for': from},
-  );
 
   /// Signs [who], one of the people in the small shop, in on a new phone.
-  Future<Phone> phone(String who, {String password = secret}) async {
-    final answer = await signInAs(phoneOf[who]!, password: password);
-    expect(answer.status, 200, reason: '${answer.json}');
-    return Phone(this, answer.json.str('token'));
-  }
+  Future<Phone> phone(String who) => signIn(phoneOf[who]!, secret);
 
-  Future<WebSocket> socket() => WebSocket.connect('ws://127.0.0.1:${server.port}/v1/live');
+  /// The phone of somebody who wants to work in the shop. An admin has to say yes first.
+  Future<Phone> applicant([Role role = Role.shopkeeper]) async {
+    final form = SignUp(
+      name: 'New ${role.label}',
+      phone: '9222222222',
+      password: 'blue kite',
+      role: role,
+    );
+    final answer = await send('POST', '/v1/signup', body: form.toJson());
+    expect(answer.status, 200, reason: '${answer.json}');
+    return Phone(this, Session.fromJson(answer.json));
+  }
 }
 
 final class Answer {
@@ -234,10 +304,13 @@ final class Answer {
 
 /// One device that somebody is signed in on.
 final class Phone implements Rpc {
-  Phone(this.server, this.token);
+  Phone(this.server, this.session);
 
-  final TestServer server;
-  final String token;
+  final AnyServer server;
+  final Session session;
+
+  String get id => session.userId;
+  String get token => session.token;
 
   Map<String, String> get _headers => {'authorization': 'Bearer $token'};
 
@@ -269,6 +342,13 @@ final class Phone implements Rpc {
     if (answer.status != 200) throw AppFault(answer.json.str('code'), answer.json.str('message'));
     seq = answer.json.integer('seq');
     return Order.fromJson(asJson(answer.json['result']));
+  }
+
+  /// Sends a picture and returns its id.
+  Future<String> addPhoto([List<int>? picture]) async {
+    final answer = await send('POST', '/v1/photos', body: picture ?? jpeg);
+    expect(answer.status, 200, reason: '${answer.json}');
+    return answer.json.str('id');
   }
 
   OrderDraft orderFor(Map<String, int> packs) => OrderDraft(
@@ -321,7 +401,7 @@ final class LivePhone {
   }
 
   /// The code that the server hangs up with.
-  Future<int> get closed => _closed.future.timeout(const Duration(seconds: 5));
+  Future<int> get closed => _closed.future.timeout(const Duration(seconds: 8));
 }
 
 /// The smallest pictures that pass for one of each kind.
@@ -329,7 +409,7 @@ final jpeg = [0xFF, 0xD8, 0xFF, 0xE0, ...List.filled(20, 7)];
 final png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...List.filled(20, 7)];
 final webp = [...ascii.encode('RIFF'), 1, 2, 3, 4, ...ascii.encode('WEBPVP8 '), 7];
 
-/// A connection that does not play by the rules, which a real [WebSocket] does not allow.
+/// A connection that does not play by the rules, which Dart's own clients do not allow.
 final class RudePhone {
   RudePhone._(this._socket) {
     _reading = _socket.listen(
@@ -340,9 +420,14 @@ final class RudePhone {
     );
   }
 
+  /// Connects and sends [text], such as half a request.
+  static Future<RudePhone> say(TestServer server, String text) async =>
+      RudePhone._(await Socket.connect('127.0.0.1', server.server.port)).._socket.write(text);
+
+  /// Opens a live connection.
   static Future<RudePhone> connect(TestServer server) async {
-    final it = RudePhone._(await Socket.connect('127.0.0.1', server.server.port));
-    it._socket.write(
+    final it = await say(
+      server,
       'GET /v1/live HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n'
       'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${base64Encode(List.filled(16, 1))}\r\n\r\n',
     );

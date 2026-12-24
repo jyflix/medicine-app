@@ -1,0 +1,101 @@
+import 'package:pillion_core/pillion_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+void main() {
+  late TestServer server;
+  late Phone cust;
+  setUp(() async {
+    server = await TestServer.start();
+    cust = await server.phone('cust');
+  });
+
+  Future<List<Order>> orders() async {
+    final live = await cust.live();
+    await live.reach(0);
+    return live.db.all(Col.orders).toList();
+  }
+
+  group('a call that is sent again with the same key', () {
+    test('gets the first answer and does not run again', () async {
+      final first = await cust.tryCall('placeOrder', cust.orderFor({'para': 2}).toJson(), 'k1');
+      final again = await cust.tryCall('placeOrder', cust.orderFor({'para': 2}).toJson(), 'k1');
+      expect(first.outcome, '200');
+      expect(again.json, first.json);
+      expect(await orders(), hasLength(1));
+    });
+
+    test('waits for the first one while that is still running', () async {
+      final answers = await Future.wait([
+        for (var i = 0; i < 10; i++)
+          cust.tryCall('placeOrder', cust.orderFor({'para': 1}).toJson(), 'k1'),
+      ]);
+      expect(answers.map((a) => a.outcome).toSet(), {'200'});
+      expect(answers.map((a) => a.json.integer('seq')).toSet(), hasLength(1));
+      expect(await orders(), hasLength(1));
+    });
+
+    test('waits even for a slow one', () async {
+      final args = {'current': secret, 'next': 'blue kite'};
+      final answers = await Future.wait([
+        for (var i = 0; i < 5; i++) cust.tryCall('changePassword', args, 'k1'),
+      ]);
+      // Run twice, it would fail: the current password is another one by then.
+      expect(answers.map((a) => a.outcome).toSet(), {'200'});
+    });
+
+    test('is refused again when the rules said no', () async {
+      final tooMany = cust.orderFor({'para': 21}).toJson();
+      final first = await cust.tryCall('placeOrder', tooMany, 'k1');
+      expect(first.status, 409);
+      final shop1 = await server.phone('shop1');
+      await shop1.addStock(
+        'para',
+        StockBatch(batchNo: 'B2', expiry: DateTime(2027, 6, 30), qty: 500),
+      );
+      expect((await cust.tryCall('placeOrder', tooMany, 'k1')).json, first.json);
+      expect(await orders(), isEmpty);
+    });
+
+    test('is known after a restart, and forgotten after ten minutes', () async {
+      final args = cust.orderFor({'para': 1}).toJson();
+      final first = await cust.tryCall('placeOrder', args, 'k1');
+      await server.restart();
+      server.pass(const Duration(minutes: 10));
+      expect((await cust.tryCall('placeOrder', args, 'k1')).json, first.json);
+
+      server.pass(const Duration(seconds: 1));
+      final later = await cust.tryCall('placeOrder', cust.orderFor({'para': 1}).toJson(), 'k1');
+      expect(later.outcome, '200');
+      expect(later.json, isNot(first.json));
+      expect(await orders(), hasLength(2));
+    });
+
+    test('may be tried again when it did not get as far as the rules', () async {
+      final phone = await server.phone('cust');
+      await phone.send('POST', '/v1/signout');
+      final args = {'id': 'para'};
+      expect((await phone.tryCall('toggleFavourite', args, 'k1')).outcome, '401 signed-out');
+      expect((await cust.tryCall('toggleFavourite', args, 'k1')).outcome, '200');
+    });
+  });
+
+  test('a key is only good for one person and one kind of call', () async {
+    final other = await server.phone('other');
+    await cust.tryCall('toggleFavourite', {'id': 'para'}, 'k1');
+    await other.tryCall('toggleFavourite', {'id': 'amox'}, 'k1');
+    final live = await other.live();
+    await live.reach(0);
+    expect(live.db.get(Col.users, 'other').favourites, ['amox']);
+
+    expect((await cust.tryCall('clearNotices', {}, 'k1')).outcome, '400 bad-input');
+    expect((await cust.tryCall('clearNotices', {}, 'k' * 101)).outcome, '400 bad-input');
+  });
+
+  test('without a key every call runs', () async {
+    await cust.order();
+    await cust.order();
+    expect(await orders(), hasLength(2));
+  });
+}

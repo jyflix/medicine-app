@@ -82,20 +82,40 @@ abstract final class Photos {
       (await ui.ImageDescriptor.encoded(buffer)).dispose();
       buffer.dispose();
     } on Exception {
-      throw const AppFault('photo', 'This photo is damaged. Please choose another one.');
+      throw _damaged;
     }
-    return jpeg ? _withoutTrail(bytes) : bytes;
+    // A WebP only comes from a browser, which has dropped such notes already.
+    if (jpeg) return _jpegWithoutTrail(bytes);
+    return png ? _pngWithoutTrail(bytes) : bytes;
+  }
+
+  static const _damaged = AppFault('photo', 'This photo is damaged. Please choose another one.');
+
+  static Uint8List _pngWithoutTrail(Uint8List png) {
+    const notes = {'eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME'};
+    final kept = BytesBuilder(copy: false)..add(Uint8List.sublistView(png, 0, 8));
+    var at = 8;
+    while (at + 12 <= png.length) {
+      final end = at + 12 + ByteData.sublistView(png, at).getUint32(0);
+      if (end > png.length) break;
+      final name = String.fromCharCodes(png, at + 4, at + 8);
+      if (!notes.contains(name)) kept.add(Uint8List.sublistView(png, at, end));
+      // Some phones leave parts of the uncropped picture behind the end.
+      if (name == 'IEND') return kept.takeBytes();
+      at = end;
+    }
+    throw _damaged;
   }
 
   /// A JPEG from a phone says where, when and with what it was taken. Keeps the picture, its
   /// colours and which way is up, and leaves the rest behind.
-  static Uint8List _withoutTrail(Uint8List jpeg) {
+  static Uint8List _jpegWithoutTrail(Uint8List jpeg) {
     const exif = 0xE1, captions = 0xED, comment = 0xFE, picture = 0xDA;
     final kept = BytesBuilder(copy: false);
     var turned = 1, at = 2;
     while (at + 4 < jpeg.length && jpeg[at] == 0xFF && jpeg[at + 1] != picture) {
       final end = at + 2 + (jpeg[at + 2] << 8 | jpeg[at + 3]);
-      if (end > jpeg.length) return jpeg;
+      if (end > jpeg.length) throw _damaged;
       final part = Uint8List.sublistView(jpeg, at, end);
       switch (jpeg[at + 1]) {
         case exif:
@@ -218,7 +238,9 @@ class _PhotoSheetState extends State<_PhotoSheet> {
     // A quick phone would close the sheet before anyone saw what it did.
     final seen = Future<void>.delayed(Motion.reduced(context) ? Duration.zero : Motion.slow);
     try {
-      final id = await widget.backend.putPhoto(await read());
+      final photo = await read();
+      if (!mounted) return;
+      final id = await widget.backend.putPhoto(photo);
       await seen;
       Haptics.success();
       _close(id);
@@ -296,7 +318,7 @@ class _Choices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final halves = Row(
+    Widget halves({required bool resting}) => Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: _JoinPainter.gap,
       children: [
@@ -306,7 +328,7 @@ class _Choices extends StatelessWidget {
               icon: Icons.photo_camera_rounded,
               label: 'Camera',
               hint: 'Take a photo now',
-              color: pal.primary,
+              color: resting ? pal.primary : Colors.transparent,
               ink: pal.onPrimary,
               round: const (left: true, right: false),
               onTap: () => onPick(ImageSource.camera),
@@ -317,7 +339,7 @@ class _Choices extends StatelessWidget {
             icon: Icons.photo_library_rounded,
             label: 'Gallery',
             hint: 'Choose a photo you already have',
-            color: pal.accent,
+            color: resting ? pal.accent : Colors.transparent,
             ink: pal.onAccent,
             round: (left: !camera, right: true),
             onTap: () => onPick(ImageSource.gallery),
@@ -335,21 +357,39 @@ class _Choices extends StatelessWidget {
             if (m == 0)
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: _JoinPainter.tall),
-                child: IntrinsicHeight(child: halves),
+                child: IntrinsicHeight(child: halves(resting: true)),
               )
             else
-              Ambient(
-                playing: busy && m > 0.98,
-                builder: (context, seconds, _) => CustomPaint(
-                  size: const Size(double.infinity, _JoinPainter.tall),
-                  painter: _JoinPainter(
-                    t: m,
-                    beat: seconds / CapsuleLoader.period,
-                    a: camera ? pal.primary : pal.accent,
-                    b: pal.accent,
-                    end: (pal.primary, pal.accent),
+              Stack(
+                children: [
+                  Ambient(
+                    playing: busy && m > 0.98,
+                    builder: (context, seconds, _) => CustomPaint(
+                      size: const Size(double.infinity, _JoinPainter.tall),
+                      painter: _JoinPainter(
+                        t: m,
+                        beat: seconds / CapsuleLoader.period,
+                        a: camera ? pal.primary : pal.accent,
+                        b: pal.accent,
+                        end: (pal.primary, pal.accent),
+                      ),
+                    ),
                   ),
-                ),
+                  if (m < 0.4)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: Opacity(
+                            opacity: 1 - m / 0.4,
+                            child: Transform.scale(
+                              scale: 1 - m * 0.8,
+                              child: halves(resting: false),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             Unfold(
               child: busy
@@ -574,7 +614,7 @@ class _FoundPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Gap.m),
+    padding: const EdgeInsets.only(top: Gap.l),
     child: Row(
       children: [
         ClipRRect(

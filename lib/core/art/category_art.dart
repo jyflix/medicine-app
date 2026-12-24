@@ -44,6 +44,8 @@ class CategoryArt extends StatelessWidget {
       draw: _drawings[art] ?? _capsule,
       a: tint == null ? pal.primary : _strong(tint, dark: pal.isDark),
       b: pal.accent,
+      // With no colour behind it, white would vanish on a white card.
+      white: tint == null ? Lit.onCard(Lit.paper, pal.brightness) : Lit.paper,
     );
     if (!onWell) return CustomPaint(size: Size.square(size), painter: painter);
     return Container(
@@ -73,8 +75,9 @@ class CategoryArt extends StatelessWidget {
   }
 }
 
-/// The two paints of a drawing, and a pale version of the first.
-typedef _Paints = ({Color a, Color b, Color pale});
+/// The two paints of a drawing, a pale version of the first, and the white of anything that
+/// reaches its outline.
+typedef _Paints = ({Color a, Color b, Color pale, Color white});
 typedef _Drawing = void Function(Lit l, _Paints c);
 
 const _drawings = <String, _Drawing>{
@@ -97,22 +100,28 @@ const _drawings = <String, _Drawing>{
 };
 
 class _CategoryPainter extends CustomPainter {
-  const _CategoryPainter({required this.draw, required this.a, required this.b});
+  const _CategoryPainter({
+    required this.draw,
+    required this.a,
+    required this.b,
+    required this.white,
+  });
 
   final _Drawing draw;
-  final Color a, b;
+  final Color a, b, white;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas
       ..save()
       ..scale(size.width / 100, size.height / 100);
-    draw(Lit(canvas), (a: a, b: b, pale: Color.lerp(a, Lit.paper, 0.62)!));
+    draw(Lit(canvas), (a: a, b: b, pale: Color.lerp(a, white, 0.62)!, white: white));
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_CategoryPainter old) => old.draw != draw || old.a != a || old.b != b;
+  bool shouldRepaint(_CategoryPainter old) =>
+      old.draw != draw || old.a != a || old.b != b || old.white != white;
 }
 
 void _tablet(Lit l, _Paints c) => l
@@ -143,7 +152,7 @@ void _syrup(Lit l, _Paints c) {
     (78, 97, 11),
   ]);
   l
-    ..banded(bottle, c.a, [(const Rect.fromLTRB(0, 53, 100, 85), Lit.paper)])
+    ..banded(bottle, c.a, [(const Rect.fromLTRB(0, 53, 100, 85), c.white)])
     ..under(bottle, 8)
     ..solid(_drop(const Offset(49, 56), 8.6), c.a, depth: 2.6)
     ..cap(const Rect.fromLTRB(33, 3, 67, 25), c.b, r: 5)
@@ -156,8 +165,8 @@ void _cream(Lit l, _Paints c) {
     ..cubicTo(31, 82, 9, 72, 9, 85)
     ..cubicTo(9, 95.4, 31, 96, 31, 87);
   l
-    ..stroke(curl, 13, Color.alphaBlend(const Color(0x1F000000), Lit.paper))
-    ..stroke(curl.shift(l.toLight(1.5)), 10.4, Lit.paper)
+    ..stroke(curl, 13, Color.alphaBlend(const Color(0x1F000000), c.white))
+    ..stroke(curl.shift(l.toLight(1.5)), 10.4, c.white)
     ..turned(const Offset(55, 48), 0.6, scale: 0.85, () {
       final tube = Lit.soft([
         (-25, -42, 0),
@@ -168,7 +177,7 @@ void _cream(Lit l, _Paints c) {
         (-22, 17, 11),
       ]);
       l
-        ..solid(Lit.block(const Rect.fromLTRB(-6.6, 22, 6.6, 37), 2), Lit.paper, depth: 4)
+        ..solid(Lit.block(const Rect.fromLTRB(-6.6, 22, 6.6, 37), 2), c.white, depth: 4)
         ..banded(tube, c.a, [(const Rect.fromLTRB(-40, 1, 40, 40), c.b)])
         ..under(tube, 8)
         ..solid(
@@ -250,10 +259,10 @@ void _spray(Lit l, _Paints c) {
     l
       ..solid(
         Lit.soft(const [(-10, -14, 2), (-5, -42, 5), (5, -42, 5), (10, -14, 2)]),
-        Lit.paper,
+        c.white,
         depth: 5,
       )
-      ..banded(body, c.a, [(const Rect.fromLTRB(-40, 6, 40, 27), Lit.paper)])
+      ..banded(body, c.a, [(const Rect.fromLTRB(-40, 6, 40, 27), c.white)])
       ..under(body, 7)
       ..solid(Lit.pill(const Rect.fromLTRB(-20, -21, 20, -10)), c.b, depth: 3.4)
       ..gloss(const Offset(-16.6, 2), const Offset(-16.6, 30), 3.4);
@@ -286,7 +295,7 @@ void _care(Lit l, _Paints c) => l
   ..solid(Lit.block(const Rect.fromLTRB(41, 14, 51, 36)), Lit.foil, depth: 4)
   ..solid(
     Lit.soft([(8, 24, 3), (8, 10, 8), (62, 3, 6), (62, 19, 6), (22, 19, 4), (20, 24, 3)]),
-    Lit.paper,
+    c.white,
     depth: 4,
   )
   ..cap(const Rect.fromLTRB(30, 29, 62, 48), c.b, r: 5)
@@ -316,7 +325,7 @@ void _baby(Lit l, _Paints c) => l.turned(const Offset(50, 52), 0.42, () {
   l
     ..solid(teat, c.b, depth: 4)
     ..fill(bottle, c.pale)
-    ..liquid(bottle, 4, Lit.paper, sway: 9)
+    ..liquid(bottle, 4, c.white, sway: 9)
     ..under(bottle, 7)
     ..solid(Lit.block(const Rect.fromLTRB(-21, -31, 21, -16), 5), c.a, depth: 4)
     ..gloss(const Offset(-15, -26.4), const Offset(4, -26.4), 2.6);

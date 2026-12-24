@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart' show GeoPoint;
 
 import '../services/haptics.dart';
+import '../services/launch.dart';
 import '../theme/app_theme.dart';
 import '../widgets/motion.dart';
 import '../widgets/toast.dart';
@@ -65,14 +66,14 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
   late final _mover = MapMover(vsync: this, map: _map);
   final _street = ValueNotifier(false);
   final _lifted = ValueNotifier(false);
-  late final _inside = ValueNotifier(_delivers(widget.start));
-
-  /// The place under the pin.
-  late GeoPoint _spot = widget.start;
+  late final ValueNotifier<bool> _inside;
 
   /// The drawn town is laid out around the first place and stays as it is.
-  late final _first = widget.start;
-  late MapPlane _plane = MapPlane(widget.shop);
+  late final GeoPoint _first;
+
+  /// The place under the pin.
+  late GeoPoint _spot;
+  late MapPlane _plane;
   ({GeoPoint at, double accuracy})? _me;
   Timer? _settle;
   int _fingers = 0;
@@ -87,6 +88,14 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
   /// Where on the screen the tip of the pin is.
   Offset _tipIn(Size size) =>
       widget.padding.deflateRect(Offset.zero & size).center + const Offset(0, 24);
+
+  @override
+  void initState() {
+    super.initState();
+    _spot = _first = widget.start;
+    _plane = MapPlane(widget.shop);
+    _inside = ValueNotifier(_delivers(_spot));
+  }
 
   @override
   void didUpdateWidget(PlacePicker old) {
@@ -215,7 +224,7 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
         _say(
           'Location is turned off on this phone.',
           action: 'Turn on',
-          onAction: Geolocator.openLocationSettings,
+          onAction: () => Geolocator.openLocationSettings().ignore(),
         );
         return null;
       }
@@ -229,7 +238,7 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
           _say(
             'Location is blocked for this app.',
             action: 'Settings',
-            onAction: Geolocator.openAppSettings,
+            onAction: () => mounted ? Launch.settings(context).ignore() : null,
           );
           return null;
         case LocationPermission.whileInUse || LocationPermission.always:
@@ -264,7 +273,7 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
     String message, {
     IconData icon = Icons.location_off_rounded,
     String? action,
-    Future<bool> Function()? onAction,
+    VoidCallback? onAction,
   }) {
     if (!mounted) return;
     Toast.show(
@@ -273,7 +282,7 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
       tone: Tone.warn,
       icon: icon,
       action: action,
-      onAction: onAction == null ? null : () => onAction().ignore(),
+      onAction: onAction,
       stay: const Duration(seconds: 5),
     );
   }
@@ -327,7 +336,7 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
                 if (_me case (:final at, :final accuracy)) _Me(_plane, _plane.at(at), accuracy),
                 MapSpots(
                   plane: _plane,
-                  spots: [(at: () => Offset.zero, foot: MapPin.foot)],
+                  spots: [(at: () => Offset.zero, hold: MapPin.tipOf)],
                   children: [
                     MapPin(
                       icon: Icons.local_pharmacy_rounded,

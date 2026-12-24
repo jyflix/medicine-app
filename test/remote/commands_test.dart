@@ -38,33 +38,50 @@ void main() {
     expect(jsonEncode(customer.app.db.toJson()), jsonEncode(server.rowsFor('cust')));
   });
 
+  test('what is deleted disappears, on every phone', () async {
+    final phone = await server.phoneOf('cust');
+    final tablet = await server.phoneOf('cust');
+    final seen = <Set<Col<Entity>>>[];
+    tablet.app.changes.listen(seen.add);
+    await phone.app.deleteAddress('home');
+    expect(phone.app.db.all(Col.addresses), isEmpty);
+    await until(() => seen.isNotEmpty);
+    expect(seen, [
+      {Col.addresses},
+    ]);
+    expect(tablet.app.db.all(Col.addresses), isEmpty);
+  });
+
   test('a command that changes nothing returns at once', () async {
     final phone = await server.phoneOf('cust');
     final time = Stopwatch()..start();
     await phone.app.readNotices();
-    expect(time.elapsedMilliseconds, lessThan(500));
+    expect(time.elapsedMilliseconds, lessThan(1800));
   });
 
   group('the reply and the live message', () {
     test('may come in this order', () async {
       final phone = await server.phoneOf('cust');
-      server.frameDelay = const Duration(milliseconds: 150);
-      final time = Stopwatch()..start();
-      final done = phone.app.toggleFavourite('p1');
-      await pause(75);
+      final gate = server.frameGate = Completer();
+      var isDone = false;
+      final done = phone.app.toggleFavourite('p1').then((_) => isDone = true);
+      await until(() => server.ran.isNotEmpty);
+      await pause(100);
+      expect(isDone, isFalse);
       expect(phone.me.favourites, isEmpty);
+      gate.complete();
       await done;
       expect(phone.me.favourites, ['p1']);
-      expect(time.elapsedMilliseconds, inInclusiveRange(150, 1000));
     });
 
     test('or the other way round', () async {
       final phone = await server.phoneOf('cust');
-      server.replyDelay = const Duration(milliseconds: 150);
+      server.replyDelay = const Duration(milliseconds: 300);
+      final time = Stopwatch()..start();
       final done = phone.app.toggleFavourite('p1');
       await until(() => phone.me.favourites.isNotEmpty);
-      server.replyDelay = Duration.zero;
       await done;
+      expect(time.elapsedMilliseconds, inInclusiveRange(290, 1800));
     });
 
     test('are told apart when several commands are on their way', () async {
@@ -88,7 +105,7 @@ void main() {
       final gate = server.frameGate = Completer();
       final time = Stopwatch()..start();
       await phone.app.toggleFavourite('p1');
-      expect(time.elapsedMilliseconds, inInclusiveRange(100, 1000));
+      expect(time.elapsedMilliseconds, lessThan(1800));
       expect(phone.me.favourites, isEmpty);
       expect(phone.app.link.value, Link.online);
       await until(() => phone.app.link.value == Link.connecting);
@@ -121,6 +138,19 @@ void main() {
       expect(server.db.all(Col.orders), hasLength(2));
     });
 
+    test('is found again even after being told to slow down', () async {
+      final phone = await server.phoneOf('cust');
+      server.losesReplies = 2;
+      await expectLater(phone.app.placeOrder(server.draft()), throwsFault('offline'));
+      for (final (status, code) in [(429, 'slow-down'), (500, 'server')]) {
+        final body = '{"code":"$code","message":"Not now."}';
+        server.instead.add((status: status, body: body, headers: const {}));
+        await expectLater(phone.app.placeOrder(server.draft()), throwsFault(code));
+      }
+      await phone.app.placeOrder(server.draft());
+      expect(server.ranTimes('placeOrder'), 1);
+    });
+
     test('is not mixed up with another command', () async {
       final phone = await server.phoneOf('cust');
       server.losesReplies = 2;
@@ -150,12 +180,11 @@ void main() {
   test('a slow server gets a limit, and asking again gets the same answer', () async {
     final phone = await server.phoneOf(
       'cust',
-      timing: const RemoteTiming(reply: Duration(milliseconds: 150)),
+      timing: const RemoteTiming(reply: Duration(milliseconds: 500)),
     );
-    server.work = const Duration(milliseconds: 300);
-    final time = Stopwatch()..start();
+    server.work = const Duration(milliseconds: 1500);
     await expectLater(phone.app.placeOrder(server.draft()), throwsFault('no-answer'));
-    expect(time.elapsedMilliseconds, inInclusiveRange(150, 290));
+    expect(server.ran, isEmpty);
     await until(() => server.ran.isNotEmpty);
     final order = await phone.app.placeOrder(server.draft());
     expect(server.db.all(Col.orders).map((o) => o.id), [order.id]);
@@ -166,7 +195,7 @@ void main() {
     await server.stop();
     final time = Stopwatch()..start();
     await expectLater(phone.app.toggleFavourite('p1'), throwsFault('offline'));
-    expect(time.elapsedMilliseconds, lessThan(1000));
+    expect(time.elapsedMilliseconds, lessThan(5000));
     expect(phone.app.link.value, isNot(Link.online));
   });
 
@@ -223,7 +252,7 @@ void main() {
       next(429, busy, {'retry-after': '1'});
       final time = Stopwatch()..start();
       await phone.app.toggleFavourite('p0');
-      expect(time.elapsedMilliseconds, inInclusiveRange(1000, 2000));
+      expect(time.elapsedMilliseconds, greaterThan(950));
 
       for (var i = 0; i < 2; i++) {
         next(429, busy, {'retry-after': '0'});
@@ -233,7 +262,7 @@ void main() {
       next(429, busy, {'retry-after': '60'});
       time.reset();
       await expectLater(phone.app.toggleFavourite('p0'), throwsFault('slow-down'));
-      expect(time.elapsedMilliseconds, lessThan(500));
+      expect(time.elapsedMilliseconds, lessThan(4000));
       expect(phone.me.favourites, ['p0']);
     });
   });

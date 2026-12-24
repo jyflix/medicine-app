@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_map/flutter_map.dart'
-    show InteractionOptions, InteractiveFlag, NetworkTileProvider, TileProvider;
+    show InteractionOptions, InteractiveFlag, KeyboardOptions, NetworkTileProvider, TileProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../services/launch.dart';
 import '../theme/app_theme.dart';
 import '../widgets/capsule.dart';
 import '../widgets/motion.dart';
@@ -28,13 +28,17 @@ abstract final class MapStyle {
 
   /// Must be readable on every map that shows street tiles, and lead to [licence].
   static const credit = '© OpenStreetMap contributors';
-  static final licence = Uri.https('www.openstreetmap.org', '/copyright');
+  static const licence = 'https://www.openstreetmap.org/copyright';
 
   /// How far people can zoom out and in.
   static const minZoom = 11.5, maxZoom = 18.0;
 
-  /// Everything but turning: north stays up, because a map that spins loses people.
-  static const touch = InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate);
+  /// Everything but turning: north stays up, because a map that spins loses people. The
+  /// arrow keys work once the map has the focus, but it never takes that from a text field.
+  static const touch = InteractionOptions(
+    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+    keyboardOptions: KeyboardOptions(autofocus: false),
+  );
 
   /// Turns the busy street tiles into a quiet backdrop. White paper becomes the page colour
   /// and black lettering becomes supporting text, so in dark mode the map flips to light on
@@ -153,16 +157,17 @@ class MapCredit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final open = street ? () => Launch.web(context, MapStyle.licence).ignore() : null;
     return Semantics(
       link: street,
       label: street ? 'Map data ${MapStyle.credit}' : 'Sketch map. Streets are not exact.',
       excludeSemantics: true,
-      onTap: street ? _open : null,
+      onTap: open,
       // Sees taps without swallowing drags, so the map still moves from here.
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         excludeFromSemantics: true,
-        onTap: street ? _open : null,
+        onTap: open,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Align(
@@ -201,8 +206,6 @@ class MapCredit extends StatelessWidget {
       ),
     );
   }
-
-  static void _open() => launchUrl(MapStyle.licence, mode: LaunchMode.externalApplication).ignore();
 }
 
 /// The lower edge of a map: the small print on the left and one button on the right. With
@@ -364,6 +367,9 @@ class MapPin extends StatelessWidget {
 
   /// How far the tip is from the lower edge of the widget.
   static const foot = 4.0;
+
+  /// Where on the widget the tip is.
+  static Offset tipOf(Size size) => Offset(size.width / 2, size.height - foot);
 
   final IconData icon;
   final Color head, ink, tip;

@@ -280,6 +280,12 @@ extension Accounts on Engine {
       }
     }
 
+    // Their prescriptions go, but the register still has to name the doctor.
+    for (final o in db.all(Col.orders).where((o) => o.customer.id == me.id).toList()) {
+      final rx = db.find(Col.prescriptions, o.prescriptionId);
+      if (rx == null || o.status != OrderStatus.delivered) continue;
+      _put(Col.orders, o.copyWith(doctorName: rx.doctorName));
+    }
     drop(Col.addresses, (a) => a.userId == me.id);
     drop(Col.prescriptions, (p) => p.userId == me.id);
     drop(Col.reminders, (r) => r.userId == me.id);
@@ -489,7 +495,15 @@ final class _Eraser {
   }
 
   /// Contact details only mean this person, so they go wherever somebody typed them.
-  String _hideContact(String text) => text.replaceAll(_contact, _alias);
+  String _hideContact(String text) {
+    // Years of records go through here, and nearly all of them hold no contact details.
+    var digits = 0;
+    for (var i = 0; i < text.length; i++) {
+      final unit = text.codeUnitAt(i);
+      if (unit >= 0x30 && unit <= 0x39) digits++;
+    }
+    return digits < 8 && !text.contains('@') ? text : text.replaceAll(_contact, _alias);
+  }
 
   static String _firstOf(String name) => name.trim().split(RegExp(r'\s+')).first;
 
@@ -512,13 +526,18 @@ final class _Eraser {
       _hideContact(text).replaceAll(_fullName, _alias).replaceAll(_firstName, _alias);
 
   void _orders() {
-    for (final o in _db.all(Col.orders).toList()) {
+    final all = _db.all(Col.orders).toList();
+    // First every name and number to look for, then the looking.
+    for (final o in all) {
       final atCounter = o.isCounter && _numbers.contains(phoneKey(o.customer.phone));
-      if (o.customer.id == _me.id || atCounter) {
-        _gone.add(o.id);
-        _bills.add(o.number);
-        _recipients.add(o.customer.name);
-        _recipientPhones.add(o.customer.phone);
+      if (o.customer.id != _me.id && !atCounter) continue;
+      _gone.add(o.id);
+      _bills.add(o.number);
+      _recipients.add(o.customer.name);
+      _recipientPhones.add(o.customer.phone);
+    }
+    for (final o in all) {
+      if (_gone.contains(o.id)) {
         _engine._put(Col.orders, _billOnly(o));
       } else if (o.rider?.id == _me.id) {
         _shared.add(o.id);
@@ -557,12 +576,13 @@ final class _Eraser {
   }
 
   /// Bills must be kept, so a past order stays with everything personal taken out.
-  static Order _billOnly(Order o) => o.copyWith(
+  Order _billOnly(Order o) => o.copyWith(
     customer: Contact(id: o.customer.id, name: formerCustomer, phone: ''),
     address: () => null,
     riderAt: () => null,
     path: const [],
     prescriptionId: () => null,
+    doctorName: _hideContact(o.doctorName).replaceAll(_fullName, _alias),
     events: [for (final e in o.events) e.copyWith(note: '')],
     customerNote: '',
     shopNote: '',
@@ -672,9 +692,12 @@ final class _Eraser {
         if (longestFirst.isNotEmpty)
           '(?<!$letter)(?:${longestFirst.join('|')})(?!$letter)${alone ? r'(?! \p{Lu})' : ''}',
         for (final n in numbers)
-          // A key of ten digits has lost its country code or leading zero.
-          '(?<![\\d+])${n.length < 10 ? '' : r'(?:\+?\d{1,4}[\s().-]*)?'}'
-              '[+(]*${n.split('').join(r'[\s().-]*')}(?!\\d)',
+          // A key of ten digits has lost its country code or leading zero. Digits set apart from
+          // it, as in "P-1001 98450 12345", are something else unless they start with + or 00.
+          // A bracket in front belongs to the number only if it closes inside it.
+          r'(?<![\d+])(?:\((?=(?:[\s+.-]*\d){1,6}[\s.-]*\)))?'
+              '${n.length < 10 ? '' : r'(?:(?:\+|00)\d{1,4}[\s().-]*|\d{1,4})?'}'
+              '\\+?${n.split('').join(r'[\s().-]*')}(?!\\d)',
         // Matches nothing, for when there is nothing to look for.
         '(?!)',
       ].join('|'),

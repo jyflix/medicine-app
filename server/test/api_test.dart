@@ -61,13 +61,13 @@ void main() {
     test('makes a customer who can go on right away', () async {
       final answer = await signUp();
       expect(answer.outcome, '200');
-      final phone = Phone(server, answer.json.str('token'));
+      final phone = Phone(server, Session.fromJson(answer.json));
       expect((await phone.tryCall('clearNotices')).outcome, '200');
       expect((await server.signInAs('9222222222', password: 'blue kite')).outcome, '200');
     });
 
     test('makes staff who wait for an admin', () async {
-      final phone = Phone(server, (await signUp(role: Role.rider)).json.str('token'));
+      final phone = Phone(server, Session.fromJson((await signUp(role: Role.rider)).json));
       expect((await phone.tryCall('setOnline', {'online': true})).outcome, '403 pending');
       expect((await phone.tryCall('updateProfile', {'name': 'Better Name'})).outcome, '200');
     });

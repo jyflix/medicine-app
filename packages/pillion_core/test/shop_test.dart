@@ -436,6 +436,16 @@ void main() {
         'too-many',
         () => approve(basket: const [CartItem(productId: 'para', qty: 11)]),
       );
+      w.db.put(Col.products, w.product('para').copyWith(id: 'dolo', name: 'Dolo'));
+      await w.refuses(
+        'too-many',
+        () => approve(
+          basket: const [
+            CartItem(productId: 'para', qty: 6),
+            CartItem(productId: 'dolo', qty: 5),
+          ],
+        ),
+      );
       await shop.setProductActive('para', false);
       await w.refuses(
         'not-found',

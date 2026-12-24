@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import 'config.dart';
@@ -187,11 +186,25 @@ final class Journal {
 
   static const _sumLength = 16;
 
-  static String _sumOf(List<int> json) => sha256.convert(json).toString().substring(0, _sumLength);
+  /// 64-bit FNV-1a. It only has to notice damage, not a forger, and is many times as fast as
+  /// something that would.
+  static String _sumOf(Uint8List bytes) {
+    var sum = 0xcbf29ce484222325;
+    // Counting along is much faster here than for-in.
+    for (var i = 0; i < bytes.length; i++) {
+      sum = (sum ^ bytes[i]) * 0x100000001b3;
+    }
+    String half(int bits) => (bits & 0xffffffff).toRadixString(16).padLeft(8, '0');
+    return half(sum >>> 32) + half(sum);
+  }
 
-  static List<int> _line(Object data) {
+  static Uint8List _line(Object data) {
     final json = utf8.encode(jsonEncode(data));
-    return [...ascii.encode('${_sumOf(json)} '), ...json, 10];
+    final line = BytesBuilder(copy: false)
+      ..add(ascii.encode('${_sumOf(json)} '))
+      ..add(json)
+      ..addByte(10);
+    return line.takeBytes();
   }
 
   /// Everything handed to [save] so far is on the disk once this completes.

@@ -23,6 +23,29 @@ void main() {
       expect(live.db.shop.name, 'Test Pharmacy');
     });
 
+    test('starts that way even when others are first in line and things change', () async {
+      // So many that it takes a while to send them all.
+      final server = await TestServer.start(
+        fill: (books) {
+          final para = books.db.get(Col.products, 'para');
+          for (var i = 0; i < 2000; i++) {
+            books.db.put(Col.products, para.copyWith(id: 'more$i'));
+          }
+        },
+      );
+      final cust = await server.phone('cust');
+      final shop1 = await server.phone('shop1');
+      final lives = [for (var i = 0; i < 8; i++) await (i.isEven ? cust : shop1).live()];
+      final orders = [for (var i = 0; i < 5; i++) await cust.order()];
+      for (final live in lives) {
+        await live.reach(cust.seq);
+        expect(live.db.all(Col.orders).map((o) => o.id).toSet(), {for (final o in orders) o.id});
+        expect(asJson(live.frames.first['delta'])['reset'], isTrue);
+        final seqs = [for (final frame in live.frames) frame.integer('seq')];
+        expect(seqs, [for (var seq = seqs.first; seq <= cust.seq; seq++) seq]);
+      }
+    });
+
     test('goes on with every change that this person may see', () async {
       final cust = await server.phone('cust');
       final [mine, shop, other] = [
@@ -93,60 +116,62 @@ void main() {
 
     test('includes much more once an account is approved', () async {
       await (await server.phone('cust')).order();
-      final form = SignUp(
-        name: 'New Pharmacist',
-        phone: '9222222222',
-        password: 'blue kite',
-        role: Role.shopkeeper,
-      );
-      final joined = await server.send('POST', '/v1/signup', body: form.toJson());
-      final live = await Phone(server, joined.json.str('token')).live();
+      final newcomer = await server.applicant();
+      final live = await newcomer.live();
       await live.reach(0);
       expect(live.db.all(Col.orders), isEmpty, reason: 'anybody can say that they work here');
       expect(live.db.all(Col.users), hasLength(1));
 
       final boss = await server.phone('boss');
-      await boss.setUserStatus(joined.json.str('userId'), UserStatus.active);
+      await boss.setUserStatus(newcomer.id, UserStatus.active);
       await live.reach(boss.seq);
+      while (live.frames.length < 3) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
       expect(asJson(live.frames.last['delta'])['reset'], isTrue);
       expect(live.db.all(Col.orders), hasLength(1));
     });
 
-    test('adds up to the same as starting afresh, for everybody', () async {
+    test('adds up to what the shared rules say, for everybody', () async {
       final phones = {for (final who in phoneOf.keys) who: await server.phone(who)};
+      final newcomer = await server.applicant();
+      phones[newcomer.id] = newcomer;
       final lives = {for (final MapEntry(:key, :value) in phones.entries) key: await value.live()};
       final Phone(:order) = phones['cust']!;
       final shop1 = phones['shop1']!, ride1 = phones['ride1']!, cust = phones['cust']!;
 
-      Future<void> compare(Phone last) async {
+      Future<void> compare() async {
         for (final MapEntry(key: who, value: live) in lives.entries) {
           server.pass(const Duration(seconds: 1));
-          final fresh = await phones[who]!.live();
-          await fresh.reach(last.seq);
-          // Whatever this phone has not heard of by now, it was not told.
+          // What this phone has not heard of after its own call, it was not told.
           await phones[who]!.clearNotices();
           await live.reach(phones[who]!.seq);
+          final all = (await server.onDisk()).books.db;
+          final Role role = all.get(Col.users, who).role;
+          final right = Db()..apply(snapshotFor((id: who, role: role), all));
+          expect(_sorted(live.db), _sorted(right), reason: who);
+          final fresh = await phones[who]!.live();
           await fresh.reach(phones[who]!.seq);
-          expect(_sorted(live.db), _sorted(fresh.db), reason: '$who after change ${last.seq}');
+          expect(_sorted(fresh.db), _sorted(right), reason: '$who on a new phone');
           await fresh.socket.close();
         }
       }
 
       final first = await order(packs: 3);
-      await compare(cust);
+      await compare();
       await shop1.acceptOrder(first.id);
       await shop1.setLinePacked(first.id, 'para', true);
       await shop1.packOrder(first.id);
       await ride1.takeJob(first.id);
-      await compare(ride1);
+      await compare();
       final pickupCode = lives['shop1']!.db.get(Col.orders, first.id).pickupCode!;
       await ride1.pickUp(first.id, pickupCode);
       await ride1.moveRider(const GeoPoint(12.975, 77.642), heading: 40);
-      await compare(ride1);
+      await compare();
       await ride1.arrive(first.id);
       final deliveryCode = lives['cust']!.db.get(Col.orders, first.id).deliveryCode!;
       await ride1.deliver(first.id, deliveryCode);
-      await compare(ride1);
+      await compare();
 
       final second = await order();
       final chat = await cust.orderChat(second.id);
@@ -155,7 +180,8 @@ void main() {
       await cust.deleteAddress('home');
       final boss = phones['boss']!;
       await boss.broadcast(title: 'Hello', body: 'We are open', roles: {...Role.values});
-      await compare(boss);
+      await boss.setUserStatus(newcomer.id, UserStatus.active);
+      await compare();
     });
   });
 
@@ -171,7 +197,7 @@ void main() {
 
     test('when no token comes in time', () async {
       final live = LivePhone(await server.socket());
-      expect(await live._closedWithin(const Duration(seconds: 7)), LiveClose.noToken);
+      expect(await live.closed, LiveClose.noToken);
     });
 
     test('when somebody signs out, on that device only', () async {
@@ -338,13 +364,6 @@ void main() {
     (await response.detachSocket()).destroy();
     await (await cust.live()).reach(0);
   });
-}
-
-extension on LivePhone {
-  Future<int> _closedWithin(Duration time) async {
-    await socket.done.timeout(time);
-    return closed;
-  }
 }
 
 /// The records of [db] in an order that does not depend on when each one arrived.

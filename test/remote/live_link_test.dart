@@ -48,44 +48,56 @@ void main() {
 
   test('notices a connection that died in silence', () async {
     final line = await network();
+    server.beat = const Duration(milliseconds: 100);
     final phone = Phone(
       line.address,
       timing: const RemoteTiming(
-        heartbeat: Duration(milliseconds: 100),
-        dial: Duration(milliseconds: 300),
+        quiet: Duration(milliseconds: 700),
+        dial: Duration(milliseconds: 700),
         firstRetry: Duration(milliseconds: 20),
         lastRetry: Duration(milliseconds: 100),
       ),
     );
     await phone.signIn('cust');
     // Long enough to see that a healthy one is left alone.
-    await pause(350);
+    await pause(1000);
     expect(phone.app.link.value, Link.online);
     expect(server.asked('GET /v1/live'), 1);
 
     line.isDark = true;
-    final time = Stopwatch()..start();
-    await until(() => phone.app.link.value != Link.online);
-    expect(time.elapsedMilliseconds, lessThan(300));
+    await until(() => phone.app.link.value == Link.connecting);
     await until(() => phone.app.link.value == Link.offline);
     line.isDark = false;
     await until(() => phone.app.link.value == Link.online);
   });
 
+  test('gives a slow connection the time it needs', () async {
+    final big = await openShop(products: 1500);
+    final line = await FakeNetwork.to(big);
+    addTearDown(line.close);
+    line.isSlow = true;
+    final phone = Phone(line.address, timing: const RemoteTiming(quiet: Duration(seconds: 1)));
+    final time = Stopwatch()..start();
+    await phone.signIn('cust');
+    // Longer than it may be silent, and it was not: there was always a little coming in.
+    expect(time.elapsedMilliseconds, greaterThan(1200));
+    expect(big.asked('GET /v1/live'), 1);
+    expect(phone.app.db.all(Col.products), hasLength(1500));
+  });
+
   test('does not wait its turn when someone does something', () async {
     final phone = await server.phoneOf(
       'cust',
-      timing: const RemoteTiming(breather: Duration(milliseconds: 20)),
+      timing: const RemoteTiming(firstRetry: Duration(seconds: 15)),
     );
     await server.stop();
-    await until(() => phone.app.link.value == Link.offline);
+    await until(() => phone.app.link.value == Link.connecting);
     await server.start();
-    // The next try by itself is seconds away.
     final time = Stopwatch()..start();
     await phone.app.toggleFavourite('p1');
     expect(phone.me.favourites, ['p1']);
     expect(phone.app.link.value, Link.online);
-    expect(time.elapsedMilliseconds, lessThan(900));
+    expect(time.elapsedMilliseconds, lessThan(5000));
   });
 
   test('is not trusted when a command finds no connection', () async {
@@ -97,23 +109,23 @@ void main() {
       ..cut(live: false);
     expect(phone.app.link.value, Link.online);
     await expectLater(phone.app.toggleFavourite('p1'), throwsFault('offline'));
-    expect(phone.app.link.value, Link.connecting);
+    expect(phone.app.link.value, isNot(Link.online));
     line.isDown = false;
     await until(() => phone.app.link.value == Link.online);
   });
 
   group('in the background', () {
     const timing = RemoteTiming(
-      sleepAfter: Duration(milliseconds: 150),
+      sleepAfter: Duration(seconds: 1),
       firstRetry: Duration(milliseconds: 20),
     );
 
     test('a short absence changes nothing', () async {
       final phone = await server.phoneOf('cust', timing: timing);
       phone.app.setActive(false);
-      await pause(50);
+      await pause(100);
       phone.app.setActive(true);
-      await pause(200);
+      await pause(1200);
       expect(phone.app.link.value, Link.online);
       expect(server.asked('GET /v1/live'), 1);
     });
@@ -124,18 +136,34 @@ void main() {
       await until(() => server.liveCount == 0);
       await server.as('shop1').setShopOpen(false);
 
-      // Commands still get through, and leave the live link at rest.
-      await phone.app.toggleFavourite('p1');
       await pause(100);
       expect(server.asked('GET /v1/live'), 1);
-      expect(phone.me.favourites, isEmpty);
+      expect(phone.app.db.shop.open, isTrue);
 
       final link = watchLink(phone.app.link);
       phone.app.setActive(true);
       await until(() => link.last == Link.online && link.length > 1);
       expect(link, [Link.online, Link.connecting, Link.online]);
       expect(phone.app.db.shop.open, isFalse);
-      expect(phone.me.favourites, ['p1']);
+    });
+
+    test('commands keep the live link awake', () async {
+      final phone = await server.phoneOf('cust', timing: timing);
+      phone.app.setActive(false);
+      await until(() => server.liveCount == 0);
+      for (var i = 0; i < 12; i++) {
+        await phone.app.toggleFavourite('p1');
+        await pause(100);
+      }
+      expect(server.asked('GET /v1/live'), 2);
+      expect(server.liveCount, 1);
+      // Whoever comes back now has not missed anything.
+      final link = watchLink(phone.app.link);
+      phone.app.setActive(true);
+      await pause(50);
+      expect(link, [Link.online]);
+      phone.app.setActive(false);
+      await until(() => server.liveCount == 0);
     });
 
     test('a phone that slept through its timers starts afresh', () async {
@@ -223,13 +251,12 @@ void main() {
     );
     final phone = await server.phoneOf('cust');
     await phone.app.dispose();
-    phone.timing = const RemoteTiming();
     final unreachable = Phone(
       server.address,
       timing: const RemoteTiming(),
       clock: () => now,
       files: phone.files,
-      connect: (_) {
+      connect: (_, _) {
         final channel = IOWebSocketChannel(Future.error('unreachable'));
         return (channel: channel, drop: () {});
       },

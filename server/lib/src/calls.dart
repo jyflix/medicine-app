@@ -149,7 +149,7 @@ final class Calls {
   /// Only people who may see a photo can pass it on. Otherwise, putting the id of someone
   /// else's prescription into a chat message would be a way to open it.
   void _checkPhotos(SignedIn me, Json args) {
-    final who = actorOf(_shop.userOf(me));
+    final who = _shop.userOf(me);
     final many = args['photos'];
     for (final photo in [args['photo'], if (many is List<Object?>) ...many]) {
       if (photo is! String || photo.isEmpty || photo.startsWith('sample:')) continue;

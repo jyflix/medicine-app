@@ -440,6 +440,21 @@ void main() {
       await save(plan(next: DateTime(2025, 6, 14)));
     });
 
+    test('counts two brands of a medicine as one, like the checkout does', () async {
+      w.db.put(Col.products, w.product('para').copyWith(id: 'dolo', name: 'Dolo', maxPerOrder: 6));
+      final p = await me.saveRefill(plan(items: {'para': 4, 'dolo': 2, 'amox': 10}));
+      final fault = await w.refuses(
+        'too-many',
+        () => me.saveRefill(plan(id: p.id, items: {'para': 4, 'dolo': 3})),
+      );
+      expect(
+        fault.message,
+        'Dolo and para are the same medicine. You can order up to 6 of them together.',
+      );
+      final home = w.db.get(Col.addresses, 'home');
+      await w.as('cust').placeOrder(w.draft({'para': 4, 'dolo': 2}, address: home.id));
+    });
+
     test('can still be paused after one of its products is gone', () async {
       final p = await me.saveRefill(plan(items: {'para': 2, 'amox': 1}));
       await w.as('shop1').setProductActive('para', false);

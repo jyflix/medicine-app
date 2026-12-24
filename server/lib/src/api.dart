@@ -52,8 +52,6 @@ final class Api {
       response = _refusal(_statusOf(e.code), e.code, e.message);
     } on FormatException catch (e) {
       response = _refusal(400, 'bad-input', e.message);
-    } on TimeoutException {
-      response = _refusal(400, 'bad-input', 'The request took too long to arrive.');
     } on HttpException {
       // The phone hung up half-way, so nobody is going to read this.
       response = _refusal(400, 'bad-input', 'The request did not arrive completely.');
@@ -146,7 +144,7 @@ final class Api {
   Future<Response> _photo(Request request, String id) async {
     final me = _me(request);
     _limits.views.take(me.id);
-    final photo = _photos.open(actorOf(_shop.userOf(me)), id);
+    final photo = _photos.open(_shop.userOf(me), id);
     // The same answer whether it does not exist or is not for them.
     if (photo == null) throw const AppFault.notFound('That photo is not available.');
     return Response.ok(
@@ -173,11 +171,7 @@ final class Api {
 
   Future<Json> _read(Request request, int most) async {
     final bytes = BytesBuilder(copy: false);
-    await _body(
-      request,
-      most,
-      'That is too much at once.',
-    ).forEach(bytes.add).timeout(const Duration(seconds: 30));
+    await _body(request, most, 'That is too much at once.').forEach(bytes.add);
     if (bytes.isEmpty) return {};
     final Object? data;
     try {
@@ -243,20 +237,24 @@ final class Api {
 
   Map<String, String> _corsFor(Request request) => {
     if (webOrigin != null) 'vary': 'origin',
-    if (webOrigin != null && request.headers['origin'] == webOrigin) ...{
+    if (_isFromWebsite(request)) ...{
       'access-control-allow-origin': webOrigin!,
       'access-control-expose-headers': 'retry-after',
     },
   };
 
+  /// What a browser asks before it lets a page call another server.
   Future<Response> _preflight(Request request) async => Response(
     204,
     headers: {
-      if (request.headers['origin'] == webOrigin) ...{
+      if (_isFromWebsite(request)) ...{
         'access-control-allow-methods': 'GET, POST',
         'access-control-allow-headers': 'authorization, content-type, idempotency-key',
         'access-control-max-age': '86400',
       },
     },
   );
+
+  bool _isFromWebsite(Request request) =>
+      webOrigin != null && request.headers['origin'] == webOrigin;
 }

@@ -154,14 +154,20 @@ List<GstRow> gstByRate(Order order) {
   final taxes = _settle([
     for (final (i, r) in rates.indexed) paid[i] * r / (100 + r),
   ], order.bill.gstIncluded.minor);
+  var before = 0;
   return [
     for (final (i, r) in rates.indexed)
-      (
-        percent: r,
-        taxable: Money(values[i] - taxes[i]),
-        cgst: Money(taxes[i] ~/ 2),
-        sgst: Money(taxes[i] - taxes[i] ~/ 2),
-      ),
+      () {
+        // Halves of the running total, so an odd paisa goes to each side in turn.
+        final central = (before + taxes[i]) ~/ 2 - before ~/ 2;
+        before += taxes[i];
+        return (
+          percent: r,
+          taxable: Money(values[i] - taxes[i]),
+          cgst: Money(central),
+          sgst: Money(taxes[i] - central),
+        );
+      }(),
   ];
 }
 
