@@ -104,8 +104,9 @@ class _StoredPhotoState extends ConsumerState<StoredPhoto> {
 
   @override
   Widget build(BuildContext context) {
-    final sample = SamplePrescription.numberOf(widget.id);
-    final photo = sample == null ? ref.watch(_photoProvider(widget.id)) : null;
+    final photo = SamplePrescription.standsFor(widget.id)
+        ? null
+        : ref.watch(_photoProvider(widget.id));
     final gone = photo != null && photo.value == null && !photo.isLoading;
     return SizedBox(
       width: widget.width,
@@ -120,7 +121,7 @@ class _StoredPhotoState extends ConsumerState<StoredPhoto> {
             valueListenable: _away,
             builder: (context, away, child) => Opacity(opacity: away ? 0 : 1, child: child),
             child: switch (photo) {
-              null => _shaped(_upright, SamplePrescription(number: sample!)),
+              null => _shaped(_upright, SamplePrescription(widget.id)),
               AsyncValue(value: final photo?) => _shaped(photo.aspect, _picture(photo)),
               AsyncValue(isLoading: true) => Skeleton(radius: widget.radius),
               _ => ClipRRect(borderRadius: _corners, child: const _Gone()),
@@ -450,7 +451,7 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
   @override
   Widget build(BuildContext context) {
     final count = _ids.length;
-    final aspect = SamplePrescription.numberOf(_ids[_page]) != null
+    final aspect = SamplePrescription.standsFor(_ids[_page])
         ? _upright
         : ref.watch(_photoProvider(_ids[_page])).value?.aspect;
     final still = _zoomed || _fingers > 1;
@@ -678,12 +679,8 @@ class _Page extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (SamplePrescription.numberOf(id) case final number?) {
-      return _Zoom(
-        aspect: _upright,
-        onZoom: onZoom,
-        child: SamplePrescription(number: number),
-      );
+    if (SamplePrescription.standsFor(id)) {
+      return _Zoom(aspect: _upright, onZoom: onZoom, child: SamplePrescription(id));
     }
     return switch (ref.watch(_photoProvider(id))) {
       AsyncValue(value: (:final bytes, :final aspect)) => _Zoom(

@@ -156,7 +156,27 @@ void main() {
       ),
     );
     await paper('to_pay', sampleOrder(paid: PayStatus.due, status: OrderStatus.packed));
-    await paper('counter', sampleOrder(channel: OrderChannel.counter, method: PayMethod.cash));
+    await paper(
+      'counter',
+      sampleOrder(
+        channel: OrderChannel.counter,
+        method: PayMethod.cash,
+      ).copyWith(doctorName: 'Dr. S. Hegde'),
+    );
+    await paper(
+      'undone',
+      sampleOrder(
+        channel: OrderChannel.counter,
+        method: PayMethod.cash,
+        status: OrderStatus.cancelled,
+        paid: PayStatus.refunded,
+        refunded: Money.of(291),
+      ).copyWith(
+        customer: const Contact(id: '', name: 'Walk-in customer', phone: ''),
+        // As long as the counter lets anyone type.
+        doctorName: 'Dr. Lakshmi Narayanan Venkataraghavan, Indiranagar Heart Care',
+      ),
+    );
     await paper(
       'long',
       sampleOrder(

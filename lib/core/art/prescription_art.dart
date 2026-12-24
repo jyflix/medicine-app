@@ -7,26 +7,26 @@ import '../theme/app_theme.dart';
 import 'medicine_art.dart';
 
 /// A painted snapshot of a paper prescription, standing in for a photo in the demo. Show it
-/// wherever a prescription's photo is `sample:1`, `sample:2` or `sample:3`.
+/// wherever a prescription's photo starts with `sample:`.
 ///
-/// What the doctor wrote matches the medicines the demo dispenses for that sample. The third
-/// one is photographed badly on purpose: its date and stamp run off the bottom.
+/// `sample:1`, `sample:2` and `sample:3` are the three a customer can pick from. What the
+/// doctor wrote matches the medicines the demo dispenses for that sample. The third one is
+/// photographed badly on purpose: its date and stamp run off the bottom. Records of the demo's
+/// other customers spell out what is on their paper, see [demoPaper].
 ///
 /// It takes a 3:4 shape when it may choose, and otherwise fills its box like a photo that
 /// covers it. Every line is drawn, so it stays sharp however far someone zooms in.
 class SamplePrescription extends StatelessWidget {
-  const SamplePrescription({super.key, required this.number});
+  const SamplePrescription(this.photo, {super.key});
 
-  /// 1, 2 or 3.
-  final int number;
+  /// The photo reference in the record.
+  final String photo;
 
-  /// The number in a photo reference such as `sample:2`, or null for a real photo.
-  static int? numberOf(String photo) =>
-      photo.startsWith('sample:') ? int.tryParse(photo.substring(7)) : null;
+  static bool standsFor(String photo) => photo.startsWith('sample:');
 
   @override
   Widget build(BuildContext context) {
-    final sheet = _sheets[(number - 1) % _sheets.length];
+    final sheet = _Sheet.of(photo);
     return Semantics(
       image: true,
       label: 'Sample prescription from ${sheet.doctor}: ${sheet.says}',
@@ -41,18 +41,79 @@ class SamplePrescription extends StatelessWidget {
 // Every drawing below is measured in a photo of this size.
 const _width = 300.0, _height = 400.0;
 
-final _sheets = [
-  _Sheet('Dr. S. Hegde', 'metformin 500, telmisartan 40 and atorvastatin 10, for 30 days.', _hegde),
-  _Sheet('Dr. Anita Paul', 'azithromycin 500 for 5 days and cetirizine 10 for 10 days.', _paul),
-  _Sheet(
-    'Dr. K. Srinivas',
-    'salbutamol inhaler, 2 puffs when needed. The date and stamp are cut off.',
-    _srinivas,
-  ),
-];
+/// What a doctor wrote: each medicine with how to take it, and for how long.
+typedef _Orders = ({List<(String medicine, String dose)> lines, String days});
+
+const _Orders _month = (
+  lines: [
+    ('Tab Metformin 500', '1 - 0 - 1'),
+    ('Tab Telmisartan 40', '1 - 0 - 0'),
+    ('Tab Atorvastatin 10', '0 - 0 - 1'),
+  ],
+  days: '30 days',
+);
+const _Orders _infection = (
+  lines: [
+    ('Tab Azithromycin 500', '1 - 0 - 0  × 5 days'),
+    ('Tab Cetirizine 10', '0 - 0 - 1  × 10 days'),
+  ],
+  days: '',
+);
 
 final class _Sheet {
   _Sheet(this.doctor, this.says, this._draw);
+
+  /// The sheet for a photo reference. Drawn once for as long as the app runs.
+  factory _Sheet.of(String photo) => _sheets[photo] ??= switch (photo) {
+    'sample:1' => _Sheet(
+      'Dr. S. Hegde',
+      'metformin 500, telmisartan 40 and atorvastatin 10, for 30 days.',
+      (photo, doctor) => _clinic(photo, doctor, _month),
+    ),
+    'sample:2' => _Sheet(
+      'Dr. Anita Paul',
+      'azithromycin 500 for 5 days and cetirizine 10 for 10 days.',
+      (photo, doctor) => _practice(photo, doctor, _infection, 'Review in 5 days'),
+    ),
+    'sample:3' => _Sheet(
+      'Dr. K. Srinivas',
+      'salbutamol inhaler, 2 puffs when needed. The date and stamp are cut off.',
+      _pad,
+    ),
+    _ => _Sheet._written(photo.substring('sample:'.length).split('|')),
+  };
+
+  factory _Sheet._written(List<String> words) {
+    final [doctor, days, ...rest] = [...words, if (words.length < 2) ''];
+    final _Orders orders = (
+      lines: [for (var i = 0; i + 1 < rest.length; i += 2) (rest[i], rest[i + 1])],
+      days: days,
+    );
+    // The same doctor always writes on the same paper.
+    return _Sheet(
+      doctor,
+      '${[for (final (name, _) in orders.lines) name.split(' ').skip(1).join(' ')].join(', ')}. '
+      '$days.',
+      switch (doctor) {
+        'Dr. K. Srinivas' => (photo, doctor) => _pad(photo, doctor, whole: true),
+        'Dr. Anita Paul' => (photo, doctor) => _practice(photo, doctor, orders),
+        'Dr. S. Hegde' => (photo, doctor) => _clinic(photo, doctor, orders, age: 'uv'),
+        _ => (photo, doctor) => _clinic(
+          photo,
+          doctor,
+          orders,
+          desk: const Color(0xFF9FB4A6),
+          main: const Color(0xFF8A3B62),
+          spot: const Color(0xFFF2B8A0),
+          angle: 0.024,
+          age: 'uv',
+          sign: _menonSign,
+        ),
+      },
+    );
+  }
+
+  static final _sheets = <String, _Sheet>{};
 
   final String doctor;
   final String says;
@@ -118,48 +179,64 @@ class _PhotoPainter extends CustomPainter {
   bool shouldRepaint(_PhotoPainter old) => old.sheet != sheet || old.ratio != ratio;
 }
 
-/// A tidy clinic letterhead, folded once. Three medicines for a month.
-void _hegde(_Snapshot photo, String doctor) {
-  const teal = Color(0xFF0B7A6B), sun = Color(0xFFF5C243), pen = Color(0xFF2B3FA6);
+/// A tidy clinic letterhead, folded once. Medicines for a month or so.
+void _clinic(
+  _Snapshot photo,
+  String doctor,
+  _Orders orders, {
+  Color desk = const Color(0xFFD9B594),
+  Color main = const Color(0xFF0B7A6B),
+  Color spot = const Color(0xFFF5C243),
+  double angle = -0.02,
+  String age = '68',
+  String sign = _hegdeSign,
+}) {
+  const pen = Color(0xFF2B3FA6);
+  final (:lines, :days) = orders;
   photo
-    ..desk(const Color(0xFFD9B594), boards: 3)
-    ..paper(const Rect.fromLTWH(19, 15, 262, 370), angle: -0.02, fold: 195.6, () {
-      Lit(photo.canvas).capsule(const Offset(34, 36), 13.5, teal, sun);
+    ..desk(desk, boards: 3)
+    ..paper(const Rect.fromLTWH(19, 15, 262, 370), angle: angle, fold: 195.6, () {
+      Lit(photo.canvas).capsule(const Offset(34, 36), 13.5, main, spot);
       photo
-        ..type(doctor, const Offset(58, 19), 16.5, teal)
-        ..bars(const Offset(58, 44), const [92, 64], teal, alpha: 0.4)
-        ..bars(const Offset(246, 24), const [46, 38, 42], teal, alpha: 0.28, end: true)
-        ..rule(16, 176, 66, teal, 3)
-        ..rule(180, 246, 66, sun, 3)
+        ..type(doctor, const Offset(58, 19), 16.5, main)
+        ..bars(const Offset(58, 44), const [92, 64], main, alpha: 0.4)
+        ..bars(
+          const Offset(246, 24),
+          doctor.length > 13 ? const [24, 18, 21] : const [46, 38, 42],
+          main,
+          alpha: 0.28,
+          end: true,
+        )
+        ..rule(16, 176, 66, main, 3)
+        ..rule(180, 246, 66, spot, 3)
         ..field('Patient', 16, 42, 138, 90, pen, 'Lurnumru Rmun')
-        ..field('Age', 146, 162, 184, 90, pen, '68')
+        ..field('Age', 146, 162, 184, 90, pen, age)
         ..field('Date', 192, 210, 248, 90, pen, '1u/v/2n')
-        ..rx(const Offset(18, 106), 0.82, teal);
-      for (final (i, (name, dose)) in const [
-        ('Tab Metformin 500', '1 - 0 - 1'),
-        ('Tab Telmisartan 40', '1 - 0 - 0'),
-        ('Tab Atorvastatin 10', '0 - 0 - 1'),
-      ].indexed) {
+        ..rx(const Offset(18, 106), 0.82, main);
+      for (final (i, (name, dose)) in lines.indexed) {
         photo
           ..write('${i + 1})', Offset(52, 131.0 + i * 41), 6.4, pen, seed: i)
           ..write(name, Offset(67, 131.0 + i * 41), 7.4, pen, seed: i + 3)
           ..write(dose, Offset(82, 148.0 + i * 41), 6.2, pen, seed: i + 7);
       }
+      // How long, beside everything it goes for.
+      final height = lines.length * 41.0 - 11, middle = 118 + height / 2;
+      final number = days.split(' ').first, unit = days.substring(number.length).trim();
       photo
-        ..brace(const Offset(205, 118), 112, pen)
-        ..write('30', const Offset(219, 172), 7, pen, seed: 4)
-        ..write('days', const Offset(217, 189), 6.4, pen, seed: 5)
+        ..brace(const Offset(205, 118), height, pen)
+        ..write(number, Offset(219, middle - 2), 7, pen, seed: 4)
+        ..write(unit, Offset(217, middle + 15), 6.4, pen, seed: 5)
         ..stamp(const Offset(64, 296), 34, const Color(0xFF6A3FB0), -0.24)
-        ..sign(_hegdeSign, const Offset(158, 302), 0.86, pen)
+        ..sign(sign, const Offset(158, 302), 0.86, pen)
         ..rule(150, 246, 318, Lit.night, 0.7, 0.35)
         ..type('Signature', const Offset(150, 321), 6.4, Lit.night, alpha: 0.6)
-        ..rule(16, 246, 344, teal, 0.8, 0.4)
-        ..bars(const Offset(131, 350), const [150, 96], teal, alpha: 0.28, middle: true);
+        ..rule(16, 246, 344, main, 0.8, 0.4)
+        ..bars(const Offset(131, 350), const [150, 96], main, alpha: 0.28, middle: true);
     });
 }
 
 /// A blue sheet with a side panel and ruled lines, folded in four.
-void _paul(_Snapshot photo, String doctor) {
+void _practice(_Snapshot photo, String doctor, _Orders orders, [String note = '']) {
   const blue = Color(0xFF2857B8), pale = Color(0xFFE4ECFB), pen = Color(0xFF1F2A44);
   photo
     ..desk(const Color(0xFF3E6F73), weave: true)
@@ -186,13 +263,14 @@ void _paul(_Snapshot photo, String doctor) {
         for (var y = 142.0; y < 280; y += 22) {
           photo.rule(68, 252, y, blue, 0.6, 0.28);
         }
+        for (final (i, (name, dose)) in orders.lines.indexed) {
+          photo
+            ..write(name, Offset(78, 161 + i * 45), 8.2, pen, seed: 11 + i * 2, slant: 0.1)
+            ..write(dose, Offset(100, 183 + i * 44), 7, pen, seed: 12 + i * 2, slant: 0.1);
+        }
         photo
+          ..write(note, const Offset(78, 262), 6.6, pen, seed: 15, slant: 0.1)
           ..rx(const Offset(68, 100), 0.7, blue)
-          ..write('Tab Azithromycin 500', const Offset(78, 161), 8.2, pen, seed: 11, slant: 0.1)
-          ..write('1 - 0 - 0  × 5 days', const Offset(100, 183), 7, pen, seed: 12, slant: 0.1)
-          ..write('Tab Cetirizine 10', const Offset(78, 206), 8.2, pen, seed: 13, slant: 0.1)
-          ..write('0 - 0 - 1  × 10 days', const Offset(100, 227), 7, pen, seed: 14, slant: 0.1)
-          ..write('Review in 5 days', const Offset(78, 262), 6.6, pen, seed: 15, slant: 0.1)
           ..sign(_paulSign, const Offset(166, 318), 0.9, pen)
           ..stamp(const Offset(132, 316), 35, const Color(0xFFC03A56), 0.2)
           ..rule(164, 252, 336, Lit.night, 0.7, 0.35)
@@ -201,14 +279,14 @@ void _paul(_Snapshot photo, String doctor) {
     );
 }
 
-/// A small sheet torn from a pad, photographed too close.
-void _srinivas(_Snapshot photo, String doctor) {
+/// A small sheet torn from a pad, for an inhaler. Photographed too close, unless [whole].
+void _pad(_Snapshot photo, String doctor, {bool whole = false}) {
   const plum = Color(0xFF7D2E4F), pen = Color(0xFF1D46B4);
   photo
     ..desk(const Color(0xFF55606B))
     ..paper(
-      const Rect.fromLTWH(30, 28, 236, 420),
-      angle: -0.055,
+      whole ? const Rect.fromLTWH(32, 16, 236, 366) : const Rect.fromLTWH(30, 28, 236, 420),
+      angle: whole ? 0.03 : -0.055,
       color: const Color(0xFFFFF7DF),
       torn: true,
       () {
@@ -219,7 +297,7 @@ void _srinivas(_Snapshot photo, String doctor) {
           ..rule(18, 218, 88, plum, 1.6)
           ..rule(18, 218, 91.6, plum, 0.6)
           ..field('Patient', 18, 44, 160, 112, pen, 'Vnrumun Rumr')
-          ..field('Age', 170, 186, 218, 112, pen, '7')
+          ..field('Age', 170, 186, 218, 112, pen, whole ? 'uv' : '7')
           ..rx(const Offset(20, 128), 1, plum)
           ..write('Salbutamol', const Offset(64, 160), 11, pen, seed: 21, slant: 0.36, nib: 0.13)
           ..write('inhaler', const Offset(92, 189), 11, pen, seed: 22, slant: 0.36, nib: 0.13)
@@ -236,8 +314,8 @@ void _srinivas(_Snapshot photo, String doctor) {
           ..sign(_srinivasSign, const Offset(120, 300), 1, pen)
           ..rule(116, 218, 318, Lit.night, 0.7, 0.35)
           ..type('Signature', const Offset(116, 321), 6.4, Lit.night, alpha: 0.6)
-          ..stamp(const Offset(66, 350), 37, const Color(0xFF1F7A5C), -0.1)
-          ..field('Date', 124, 142, 218, 377, pen, '1v/1u/2n');
+          ..stamp(Offset(66, whole ? 306 : 350), whole ? 34 : 37, const Color(0xFF1F7A5C), -0.1)
+          ..field('Date', 124, 142, 218, whole ? 346 : 377, pen, '1v/1u/2n');
       },
     );
 }
@@ -546,13 +624,17 @@ abstract final class _Hand {
     'u': '10.5 .4,7 1.8,9.6 1.8,3.4 3.6,.4 6.4,2.4 8,9.8 7.8,3 8.6,.6 10.5,2.2',
     'v': '9 .4,7 1.8,9.6 3.6,.6 5,2 7,9.8 9,8.8',
     'w': '13 .4,7 1.6,9.6 2.4,1.8 4,.6 6.2,8 6.8,1.6 8.4,.8 10.8,9.8 13,8.8',
+    'x': '9.5 .4,7 1.8,9.4 3.4,6 5.6,1 7,.6 9.5,2.4;7.8,9.8 4.4,5 .8,.4',
     'y': '10.5 .4,7 1.8,9.6 2.2,3.6 4.4,1.6 7,4 8,9.8 7.4,-2 5.4,-8.6 2.6,-7.4 4.6,-2.6 10.5,2.6',
     'z': '8.5 .6,8.4 3,9.8 7,9.6 1.2,.8 4,1.4 8.5,1.2',
     'A': '13.5 0,0 4.6,11 8.4,19.6 9.6,9 11.6,0;2,6.4 12.6,7.6',
     'C': '12.5 12,15.6 9,19.4 3.4,16 .8,8 3.4,1 8.4,0 12.5,3',
+    'G': '13.5 12,15.6 9,19.4 3.4,16 .8,8 3.4,1 8.2,0 11.6,3.6 11.8,8.6;7.2,8.4 13.4,8.8',
+    'I': '8 4.6,19.4 3.6,9 3,.4;1,19 8,19.8;0,.2 6,.6',
     'K': '12 2.4,19.6 1.8,9 1.4,0;11,19 2,9.4 6,7.6 12,.2',
     'L': '10.5 6,17 4,20 2.4,15 2,2 .6,.6 4,1.4 10.5,1',
     'M': '17 0,0 2.6,12 3.6,19 7.8,4 14.2,19.4 14.6,6 16,.4',
+    'P': '12 3,18 2.4,9 1.6,0;.4,16 5,19.8 11.4,17 9.4,10.6 3.4,9.4',
     'R': '13.5 3,18 2.4,9 1.6,0;.4,16 5,19.8 11,17.4 9.4,11 4,9.6 7.6,6 13.5,.2',
     'S': '11 10,16.6 7,19.8 3,17 4.8,11.6 9,7.6 7.8,1.2 3.4,-.2 0,3',
     'T': '9 7.6,19 5.4,9 5,.4;0,17.6 5,19.4 14,19',
@@ -566,6 +648,7 @@ abstract final class _Hand {
     '6': '10 7.4,15.8 3.8,12 1.6,6 2.4,1 5.2,0 7.8,3 7,7.2 4.4,7.8 2,4.6',
     '7': '9.5 .8,14.4 4.6,15.2 8.8,15.4;8.8,15.4 5.8,8.4 3.8,0',
     '8': '10 7.8,13 5,15.8 2.4,13.4 4.6,9 7.6,5 6.2,.8 3.2,.4 1.6,3.6 4.2,8 7.4,11 7.6,13.6',
+    '9': '10 7.8,13.4 5,15.8 1.8,12.6 3.2,8.8 6.4,9.4 8,14 7.6,6 5.6,0',
     '-': '8 1.6,7 7,7.4',
     '/': '7 .6,-2 5.6,17',
     '×': '9 1,9.6 7.6,1.4;7.4,9.8 1,1',
@@ -622,7 +705,8 @@ abstract final class _Hand {
       }
 
       for (final (i, letter) in word.split('').indexed) {
-        final glyph = _glyphs[letter]!;
+        final glyph = _glyphs[letter];
+        if (glyph == null) continue;
         final small = letter.toLowerCase() == letter && letter.toUpperCase() != letter;
         final flat = small ? 1 - haste * i / word.length : 1.0;
         final thin = small ? 1 - haste * 0.4 * i / word.length : 1.0;
@@ -661,6 +745,8 @@ abstract final class _Hand {
 const _hegdeSign =
     '0 2,2 10,18 20,34 18,38 12,30 10,12 14,2 22,10 30,24 33,20 30,6 36,4 44,16 46,10 45,4 '
     '52,8 56,12 57,6 64,8 72,10 90,14;0,-6 30,-1 66,1 98,9';
+const _menonSign =
+    '0 2,-3 6,24 12,6 20,27 23,2 30,10 36,3 41,11 47,4 52,10 58,5 66,9 92,16;8,-6 44,-3 88,-8';
 const _paulSign =
     '0 6,-4 12,20 18,34 24,30 22,18 12,14 26,12 34,16 36,8 42,14 46,8 52,13 56,8 60,30 62,34 '
     '60,16 60,6 70,10 86,12;20,-7 52,-4 84,-8';

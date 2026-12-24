@@ -15,6 +15,7 @@ import '../state/reads.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/capsule_button.dart';
+import '../widgets/motion.dart';
 import '../widgets/sheet.dart';
 import '../widgets/toast.dart';
 import 'haptics.dart';
@@ -735,11 +736,7 @@ class _QuestionState extends State<_Question> {
         'Not now',
       ),
     };
-    return AnimatedSize(
-      duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-      curve: Motion.out,
-      alignment: Alignment.topCenter,
-      clipBehavior: Clip.none,
+    return Unfold(
       child: AnimatedSwitcher(
         // One leaves before the next arrives. Two texts on top of each other read as a mess.
         duration: Motion.base,
@@ -751,15 +748,8 @@ class _QuestionState extends State<_Question> {
           opacity: shown,
           child: Motion.reduced(context)
               ? child
-              : SlideTransition(
-                  position: shown.drive(
-                    Tween(
-                      begin: Offset(0, child.key == ValueKey(_step) ? 0.08 : -0.03),
-                      end: Offset.zero,
-                    ),
-                  ),
-                  child: child,
-                ),
+              // Grows into its place, so no button sticks out while the sheet still grows.
+              : ScaleTransition(scale: shown.drive(Tween(begin: 0.95, end: 1)), child: child),
         ),
         child: Column(
           key: ValueKey(_step),

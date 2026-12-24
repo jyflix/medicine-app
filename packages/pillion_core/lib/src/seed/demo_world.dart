@@ -384,30 +384,67 @@ final class _Builder {
 
   /// Approved prescriptions for everyone who takes something regularly.
   void _regularPrescriptions() {
-    const regulars = <String, (String photo, String doctor, Map<String, int> packs)>{
-      'usr_zoya': ('sample:1', 'Dr. Rekha Menon', {'levothyroxine-50': 2}),
-      'usr_thomas': ('sample:1', 'Dr. S. Hegde', {'amlodipine-5': 2, 'atorvastatin-10': 2}),
-      'usr_harish': ('sample:1', 'Dr. S. Hegde', {'metformin-500': 4, 'glimepiride-1': 2}),
-      'usr_meenakshi': (
-        'sample:1',
-        'Dr. Rekha Menon',
-        {'telmisartan-40': 2, 'levothyroxine-50': 2},
-      ),
-      'usr_sunita': ('sample:2', 'Dr. Anita Paul', {'amoxicillin-500': 1}),
-      'usr_gurpreet': ('sample:1', 'Dr. S. Hegde', {'ibuprofen-400': 2, 'pantoprazole-40': 1}),
-      'usr_maria': ('sample:3', 'Dr. K. Srinivas', {'salbutamol-inhaler': 1}),
-      'usr_vikram': ('sample:1', 'Dr. Rekha Menon', {'pantoprazole-40': 2}),
-      'usr_lalitha': (
-        'sample:1',
-        'Dr. S. Hegde',
-        {'amlodipine-5': 2, 'metformin-500': 4, 'atorvastatin-10': 2},
-      ),
-    };
+    const hegde = 'Dr. S. Hegde', menon = 'Dr. Rekha Menon';
+    const morning = '1 - 0 - 0', night = '0 - 0 - 1', twice = '1 - 0 - 1';
+    // The packs last a month, and the doctor wants them taken for three.
+    const long = '90 days';
+    final regulars =
+        <String, (String doctor, String days, List<(String, String)>, Map<String, int>)>{
+          'usr_zoya': (menon, long, [('Tab Levothyroxine 50', morning)], {'levothyroxine-50': 2}),
+          'usr_thomas': (
+            hegde,
+            long,
+            [('Tab Amlodipine 5', morning), ('Tab Atorvastatin 10', night)],
+            {'amlodipine-5': 2, 'atorvastatin-10': 2},
+          ),
+          'usr_harish': (
+            hegde,
+            long,
+            [('Tab Metformin 500', twice), ('Tab Glimepiride 1', morning)],
+            {'metformin-500': 4, 'glimepiride-1': 2},
+          ),
+          'usr_meenakshi': (
+            menon,
+            long,
+            [('Tab Telmisartan 40', morning), ('Tab Levothyroxine 50', morning)],
+            {'telmisartan-40': 2, 'levothyroxine-50': 2},
+          ),
+          'usr_sunita': (
+            'Dr. Anita Paul',
+            '5 days',
+            [('Cap Amoxicillin 500', '1 - 0 - 1  × 5 days')],
+            {'amoxicillin-500': 1},
+          ),
+          'usr_gurpreet': (
+            hegde,
+            '15 days',
+            [('Tab Ibuprofen 400', twice), ('Tab Pantoprazole 40', morning)],
+            {'ibuprofen-400': 2, 'pantoprazole-40': 1},
+          ),
+          'usr_maria': (
+            'Dr. K. Srinivas',
+            '1 inhaler',
+            [('Inh Salbutamol 100 mcg', '2 puffs when needed')],
+            {'salbutamol-inhaler': 1},
+          ),
+          'usr_vikram': (menon, long, [('Tab Pantoprazole 40', morning)], {'pantoprazole-40': 2}),
+          'usr_lalitha': (
+            hegde,
+            long,
+            [
+              ('Tab Amlodipine 5', morning),
+              ('Tab Metformin 500', twice),
+              ('Tab Atorvastatin 10', night),
+            ],
+            {'amlodipine-5': 2, 'metformin-500': 4, 'atorvastatin-10': 2},
+          ),
+        };
     regulars.forEach((userId, rx) {
-      final (photo, doctor, packs) = rx;
+      final (doctor, days, lines, packs) = rx;
       final user = db.get(Col.users, userId);
       final at = _after(_ago(_days + 1, 9), 0, 600);
-      _approved(user, user.patients.firstOrNull?.name ?? user.name, photo, doctor, packs, at);
+      final patient = user.patients.firstOrNull?.name ?? user.name;
+      _approved(user, patient, demoPaper(doctor, days, lines), doctor, packs, at);
     });
     final sample = samplePrescriptions['sample:1']!;
     _approved(

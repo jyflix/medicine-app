@@ -665,7 +665,7 @@ class _Samples extends StatelessWidget {
                       borderRadius: Corner.small,
                       child: AspectRatio(
                         aspectRatio: 3 / 4,
-                        child: SamplePrescription(number: n),
+                        child: SamplePrescription('sample:$n'),
                       ),
                     ),
                   ),

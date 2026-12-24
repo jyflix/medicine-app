@@ -733,6 +733,14 @@ void main() {
     return tester.element(find.byType(Scaffold));
   }
 
+  /// Turns on "reduce motion" the way the phone's settings do.
+  void holdStill(WidgetTester tester) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+
   /// Lets things move for a while. Art that loops never settles by itself.
   Future<void> settle(WidgetTester tester, [int ms = 1000]) async {
     for (var t = 0; t < ms; t += 50) {
@@ -1291,6 +1299,20 @@ void main() {
       expect(said, [AlertAccess.granted]);
     });
 
+    testWidgets('moves on without motion as well', (tester) async {
+      holdStill(tester);
+      final alerts = FakeAlerts(onTime: false);
+      final said = await ask(tester, alerts);
+      await tester.tap(find.text('Turn on reminders'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Right on the minute?'), findsOneWidget);
+      expect(find.text('Shall we remind you?'), findsNothing);
+      await tester.tap(find.text('Allow alarms'));
+      await settle(tester);
+      expect(said, [AlertAccess.granted]);
+    });
+
     testWidgets('takes a little late for a yes as well', (tester) async {
       final alerts = FakeAlerts(onTime: false);
       final said = await ask(tester, alerts);
@@ -1482,6 +1504,27 @@ void main() {
       await settle(tester);
       expect(find.textContaining('Open your phone’s settings'), findsOneWidget);
       await settle(tester, 6000);
+    });
+
+    testWidgets('leaves the people of the demo alone', (tester) async {
+      final context = await screen(tester);
+      for (final (go, phone) in [
+        (Launch.call, '55500 00001'),
+        (Launch.sms, '+91 55500 00003'),
+        (Launch.whatsapp, '055500-00002'),
+      ]) {
+        if (!context.mounted) return;
+        expect(await go(context, phone), isFalse);
+        await settle(tester);
+        expect(
+          find.text('That is a demo number, so there is nobody to call.'),
+          findsOneWidget,
+          reason: phone,
+        );
+        expect(find.text('Copy'), findsNothing);
+        await settle(tester, 6000);
+      }
+      expect(opened, isEmpty);
     });
 
     testWidgets('does not call nobody', (tester) async {
@@ -1723,7 +1766,7 @@ void main() {
 
     testWidgets('draws samples without asking anyone', (tester) async {
       await show(tester, const [StoredPhoto('sample:2', width: 90)]);
-      expect(tester.widget<SamplePrescription>(find.byType(SamplePrescription)).number, 2);
+      expect(tester.widget<SamplePrescription>(find.byType(SamplePrescription)).photo, 'sample:2');
       expect(backend.asked, isEmpty);
     });
 
@@ -1783,12 +1826,7 @@ void main() {
     /// Three photos in a row on a phone. Tapping one opens it.
     Future<void> album(WidgetTester tester, {bool still = false}) async {
       usePhone(tester);
-      if (still) {
-        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-          disableAnimations: true,
-        );
-        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-      }
+      if (still) holdStill(tester);
       backend = FakeBackend();
       backend.photos['pic_a'] = (await tester.runAsync(
         () => samplePhoto(width: 300, height: 400),
@@ -2309,6 +2347,39 @@ void main() {
       expect(off, isNot(contains('GSTIN')));
       final counter = await read(sampleOrder(channel: OrderChannel.counter));
       expect(counter, contains('Our counter'));
+    });
+
+    test('says where the money went when it was given back', () async {
+      Future<String> read(Order order) async =>
+          pdfPages(await invoiceBytes(order, sampleShop)).single;
+      final app = sampleOrder(
+        status: OrderStatus.cancelled,
+        paid: PayStatus.refunded,
+        refunded: Money.of(321),
+      );
+      expect(await read(app), contains('Refunded to wallet ₹321.00'));
+
+      // The way the engine writes down a sale at the counter that was undone.
+      final undone =
+          sampleOrder(
+            channel: OrderChannel.counter,
+            method: PayMethod.cash,
+            status: OrderStatus.cancelled,
+            paid: PayStatus.refunded,
+            refunded: Money.of(291),
+          ).copyWith(
+            customer: const Contact(id: '', name: 'Walk-in customer', phone: ''),
+          );
+      final paper = await read(undone);
+      expect(paper, allOf(contains('Cancelled'), contains('Given back ₹291.00')));
+      expect(paper, isNot(contains('wallet')));
+    });
+
+    test('names the doctor under what needed a prescription, and nowhere else', () async {
+      final order = sampleOrder().copyWith(doctorName: 'Dr. S. Hegde');
+      final [page] = pdfPages(await invoiceBytes(order, sampleShop));
+      expect(page, contains('Metformin 500 Strip of 20 tablets Prescribed by Dr. S. Hegde'));
+      expect('Hegde'.allMatches(page), hasLength(1));
     });
 
     test('survives odd characters in names', () async {

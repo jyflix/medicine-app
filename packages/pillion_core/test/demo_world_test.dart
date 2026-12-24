@@ -310,8 +310,15 @@ Iterable<String> _prescriptions(Db db, DateTime now) sync* {
   }
   for (final p in db.all(Col.prescriptions)) {
     if (p.photos.isEmpty) yield '${p.id} has no photo';
-    if (p.photos.any((f) => f.startsWith('sample:') && !samplePrescriptions.containsKey(f))) {
-      yield '${p.id} has an unknown photo';
+    // Either one of the three samples, or a paper that says what the record says.
+    if (p.photos.any(
+      (f) =>
+          f.startsWith('sample:') &&
+          !samplePrescriptions.containsKey(f) &&
+          !(f.startsWith('sample:${p.doctorName}|') &&
+              p.suggested.every((i) => f.contains(db.get(Col.products, i.productId).salt))),
+    )) {
+      yield '${p.id} has a photo of something else';
     }
     if (p.createdAt.isAfter(now) || (p.reviewedAt?.isBefore(p.createdAt) ?? false)) {
       yield '${p.id} has odd times';

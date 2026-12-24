@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart' show Geolocator;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show GeoPoint;
+import 'package:pillion_core/pillion_core.dart' show GeoPoint, isDemoPhone;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/toast.dart';
@@ -11,7 +11,8 @@ import 'haptics.dart';
 /// Opens other apps: the dialler, messages, maps, the browser.
 ///
 /// Each call says whether something opened. When nothing did, a toast says so and offers
-/// to copy the number, address or link, so callers can ignore the answer.
+/// to copy the number, address or link, so callers can ignore the answer. The made-up
+/// people of the demo cannot be called: their numbers open nothing, and a toast says why.
 ///
 /// ```dart
 /// onTap: () => Launch.call(context, order.customer.phone)
@@ -133,9 +134,19 @@ abstract final class Launch {
     String phone,
     String link, {
     required String sorry,
-  }) => _digits(phone).isEmpty
-      ? _go(context, const [], sorry: 'There is no phone number here.')
-      : _go(context, [link], sorry: '$sorry The number is $phone.', copy: phone);
+  }) async {
+    if (isDemoPhone(phone)) {
+      Toast.show(
+        context,
+        'That is a demo number, so there is nobody to call.',
+        icon: Icons.phone_disabled_rounded,
+      );
+      return false;
+    }
+    return _digits(phone).isEmpty
+        ? _go(context, const [], sorry: 'There is no phone number here.')
+        : _go(context, [link], sorry: '$sorry The number is $phone.', copy: phone);
+  }
 
   /// Tries [links] in order until one opens.
   static Future<bool> _go(

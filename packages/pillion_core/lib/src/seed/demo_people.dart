@@ -52,6 +52,15 @@ const samplePrescriptions = <String, ({String doctor, Map<String, int> packs})>{
   'sample:3': (doctor: 'Dr. K. Srinivas', packs: {'salbutamol-inhaler': 1}),
 };
 
+/// A photo reference that spells out what is on the paper, for the app to paint: the doctor,
+/// for how long, then each medicine and how to take it.
+String demoPaper(String doctor, String days, List<(String medicine, String dose)> lines) =>
+    'sample:${[
+      doctor,
+      days,
+      for (final (medicine, dose) in lines) ...[medicine, dose],
+    ].join('|')}';
+
 /// Things people buy together without a prescription, in packs.
 const demoBaskets = <Map<String, int>>[
   {'paracetamol-650': 2, 'ors-orange': 4},

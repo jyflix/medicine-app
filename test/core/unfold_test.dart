@@ -33,6 +33,26 @@ void main() {
     expect(height(tester), 0);
   });
 
+  testWidgets('what leaves stays in sight while the space closes over it', (tester) async {
+    await show(tester, box);
+    await tester.pumpAndSettle();
+    Clip clip() => tester
+        .widget<ClipRect>(
+          find.descendant(of: find.byType(Unfold), matching: find.byType(ClipRect)).first,
+        )
+        .clipBehavior;
+    expect(clip(), Clip.none, reason: 'Shadows may reach out while it is open');
+
+    await show(tester, null);
+    expect(clip(), Clip.hardEdge, reason: 'It may not cover what moves up from below');
+    final stack = tester.widget<Stack>(
+      find.descendant(of: find.byType(Unfold), matching: find.byType(Stack)).last,
+    );
+    expect(stack.clipBehavior, Clip.none, reason: 'Its own box is already empty');
+    await tester.pumpAndSettle();
+    expect(clip(), Clip.none);
+  });
+
   testWidgets('opens at once for people who want no movement', (tester) async {
     await show(tester, null, still: true);
     await show(tester, box, still: true);

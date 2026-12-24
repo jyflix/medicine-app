@@ -408,9 +408,30 @@ void main() {
   testWidgets('prescriptions', (tester) async {
     usePhone(tester, size: const Size(600, 800), scale: 1.6);
     for (var i = 1; i < 4; i++) {
-      await tester.pumpWidget(host(Center(child: SamplePrescription(number: i))));
+      await tester.pumpWidget(host(Center(child: SamplePrescription('sample:$i'))));
       await shot(tester, 'medicine_rx_$i');
     }
+    // The papers of the demo's other customers, whose words come from their records.
+    final db = buildDemoWorld(DateTime.now()).db;
+    final papers = {
+      for (final p in db.all(Col.prescriptions))
+        for (final photo in p.photos)
+          if (photo.contains('|')) photo,
+    };
+    await tester.pumpWidget(
+      host(
+        Center(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final photo in papers) SizedBox(width: 184, child: SamplePrescription(photo)),
+            ],
+          ),
+        ),
+      ),
+    );
+    await shot(tester, 'medicine_rx_papers');
     await tester.pumpWidget(
       host(
         Center(
@@ -419,10 +440,10 @@ void main() {
             runSpacing: 16,
             children: [
               for (var i = 1; i < 4; i++) ...[
-                SizedBox(width: 132, child: SamplePrescription(number: i)),
-                SizedBox.square(dimension: 120, child: SamplePrescription(number: i)),
-                SizedBox.square(dimension: 56, child: SamplePrescription(number: i)),
-                SizedBox(width: 160, height: 90, child: SamplePrescription(number: i)),
+                SizedBox(width: 132, child: SamplePrescription('sample:$i')),
+                SizedBox.square(dimension: 120, child: SamplePrescription('sample:$i')),
+                SizedBox.square(dimension: 56, child: SamplePrescription('sample:$i')),
+                SizedBox(width: 160, height: 90, child: SamplePrescription('sample:$i')),
               ],
             ],
           ),

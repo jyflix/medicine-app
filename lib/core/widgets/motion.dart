@@ -173,34 +173,65 @@ class Swap extends StatelessWidget {
 }
 
 /// Grows and shrinks to make room for [child], fading it in and out. Null means closed.
-class Unfold extends StatelessWidget {
+class Unfold extends StatefulWidget {
   const Unfold({super.key, required this.child, this.alignment = Alignment.topCenter});
 
   final Widget? child;
   final AlignmentGeometry alignment;
 
   @override
+  State<Unfold> createState() => _UnfoldState();
+}
+
+class _UnfoldState extends State<Unfold> {
+  /// Whether something is on its way out. It is taller than the space that closes over it,
+  /// so it is cut off there. At rest nothing is, or shadows would be.
+  var _leaving = false;
+
+  void _settle(bool leaving) {
+    if (leaving == _leaving) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _leaving = leaving);
+    });
+  }
+
+  @override
+  void didUpdateWidget(Unfold old) {
+    super.didUpdateWidget(old);
+    final before = old.child, after = widget.child;
+    if (before != null && (after == null || !Widget.canUpdate(before, after))) _leaving = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final still = Motion.reduced(context);
     final fading = AnimatedSwitcher(
       duration: Motion.quick,
       // Changing its mind halfway leaves the same child in here twice, so the newest wins.
-      layoutBuilder: (current, previous) => Stack(
-        children: [
-          ...{
-            for (final p in previous) p.key: _part(p, leaving: true),
-            if (current != null) current.key: _part(current),
-          }.values,
-        ],
-      ),
-      child: child ?? const SizedBox(width: double.infinity, key: ValueKey('closed')),
+      layoutBuilder: (current, previous) {
+        _settle(previous.isNotEmpty);
+        return Stack(
+          clipBehavior: still ? Clip.hardEdge : Clip.none,
+          children: [
+            ...{
+              for (final p in previous) p.key: _part(p, leaving: true),
+              if (current != null) current.key: _part(current),
+            }.values,
+          ],
+        );
+      },
+      child: widget.child ?? const SizedBox(width: double.infinity, key: ValueKey('closed')),
     );
     // With no time to take, AnimatedSize would change its layout while laying itself out.
-    if (Motion.reduced(context)) return fading;
-    return AnimatedSize(
-      duration: Motion.base,
-      curve: Motion.out,
-      alignment: alignment,
-      child: fading,
+    if (still) return fading;
+    return ClipRect(
+      clipBehavior: _leaving ? Clip.hardEdge : Clip.none,
+      child: AnimatedSize(
+        duration: Motion.base,
+        curve: Motion.out,
+        alignment: widget.alignment,
+        child: fading,
+      ),
     );
   }
 

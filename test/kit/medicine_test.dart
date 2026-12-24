@@ -495,31 +495,50 @@ void main() {
   });
 
   group('SamplePrescription', () {
-    test('reads the number from a photo reference', () {
-      expect(SamplePrescription.numberOf('sample:2'), 2);
-      expect(SamplePrescription.numberOf('blob_8f2c'), isNull);
-      expect(SamplePrescription.numberOf('sample:'), isNull);
+    test('stands in for samples only', () {
+      expect(SamplePrescription.standsFor('sample:2'), isTrue);
+      expect(SamplePrescription.standsFor('blob_8f2c'), isFalse);
     });
 
-    testWidgets('names the medicines the demo dispenses for it', (tester) async {
+    testWidgets('names the doctor and the medicines of every record in the demo', (tester) async {
       final semantics = tester.ensureSemantics();
       final db = buildDemoWorld(DateTime.now()).db;
+      Future<String> read(String photo) async {
+        await tester.pumpWidget(host(SamplePrescription(photo)));
+        return tester.getSemantics(find.byType(SamplePrescription)).label;
+      }
+
       for (final MapEntry(key: photo, value: sample) in samplePrescriptions.entries) {
-        final number = SamplePrescription.numberOf(photo)!;
-        await tester.pumpWidget(host(SamplePrescription(number: number)));
-        final label = tester.getSemantics(find.byType(SamplePrescription)).label;
+        final label = await read(photo);
         expect(label, contains(sample.doctor));
         for (final id in sample.packs.keys) {
           expect(label, contains(db.get(Col.products, id).name.toLowerCase()), reason: photo);
         }
       }
+      final approved = db.all(Col.prescriptions).where((p) => p.status == RxStatus.approved);
+      expect(approved, hasLength(greaterThan(8)));
+      for (final p in approved) {
+        final label = (await read(p.photos.single)).toLowerCase();
+        expect(label, contains(p.doctorName.toLowerCase()));
+        for (final item in p.suggested) {
+          final salt = db.get(Col.products, item.productId).salt.toLowerCase();
+          expect(label, contains(salt), reason: '${p.customerName}: $label');
+        }
+      }
       semantics.dispose();
+    });
+
+    testWidgets('draws whatever a reference says without falling over', (tester) async {
+      for (final words in ['', '|', 'Dr. 😀', 'A||||', 'Dr. No|x|Tab|', 'Dr. No|1 2 3|Wq9~|§|b']) {
+        await tester.pumpWidget(host(SamplePrescription('sample:$words')));
+        expect(tester.takeException(), isNull, reason: words);
+      }
     });
 
     testWidgets('three different sheets', (tester) async {
       final looks = [
         for (var i = 1; i < 4; i++)
-          await pixels(tester, SizedBox(width: 150, child: SamplePrescription(number: i))),
+          await pixels(tester, SizedBox(width: 150, child: SamplePrescription('sample:$i'))),
       ];
       expect(looks[0], isNot(equals(looks[1])));
       expect(looks[1], isNot(equals(looks[2])));
@@ -528,12 +547,12 @@ void main() {
 
     testWidgets('is 3 by 4 when it may choose and fills the box when it may not', (tester) async {
       await tester.pumpWidget(
-        host(const SizedBox(width: 150, child: SamplePrescription(number: 1))),
+        host(const SizedBox(width: 150, child: SamplePrescription('sample:1'))),
       );
       expect(tester.getSize(find.byType(SamplePrescription)), const Size(150, 200));
       final thumbnail = await pixels(
         tester,
-        const SizedBox.square(dimension: 56, child: SamplePrescription(number: 1)),
+        const SizedBox.square(dimension: 56, child: SamplePrescription('sample:1')),
       );
       expect(inked(thumbnail), 1);
     });

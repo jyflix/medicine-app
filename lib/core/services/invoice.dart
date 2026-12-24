@@ -22,6 +22,10 @@ import 'upi_qr.dart';
 ///   onPressed: () => InvoiceActions.share(context, order, shop),
 /// )
 /// ```
+///
+/// The doctor is named under the medicines that need a prescription. An order from the app
+/// has that name on its prescription, so fill it in first:
+/// `order.copyWith(doctorName: rx.doctorName)`.
 abstract final class InvoiceActions {
   /// Opens the phone's share menu with the PDF, to save it or send it on.
   static Future<void> share(BuildContext context, Order order, ShopSettings shop) async {
@@ -213,6 +217,7 @@ final class _Invoice {
   Bill get _bill => order.bill;
   DateTime? get _delivered => order.timeOf(OrderStatus.delivered);
   bool get _failed => order.status.isFailed;
+  bool get _hasAccount => !order.isCounter && order.customer.id.isNotEmpty;
 
   /// Only a registered shop may call it a tax invoice.
   String get _name => shop.gstin.isEmpty ? 'Invoice' : 'Tax invoice';
@@ -441,10 +446,8 @@ final class _Invoice {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(line.name, style: _strong),
-                    pw.Text(
-                      line.needsRx ? '${line.pack}, sold on prescription' : line.pack,
-                      style: _quiet.copyWith(fontSize: 8),
-                    ),
+                    for (final words in _about(line))
+                      pw.Text(words, style: _quiet.copyWith(fontSize: 8)),
                   ],
                 ),
               ),
@@ -472,6 +475,15 @@ final class _Invoice {
           ),
       ],
     );
+  }
+
+  List<String> _about(OrderLine line) {
+    final doctor = order.doctorName.trim();
+    return switch (line.needsRx) {
+      true when doctor.isNotEmpty => [line.pack, 'Prescribed by $doctor'],
+      true => ['${line.pack}, sold on prescription'],
+      false => [line.pack],
+    };
   }
 
   // ── Sums ──────────────────────────────────────────────────────────────────
@@ -608,7 +620,8 @@ final class _Invoice {
               style: due ? _strong : null,
             ),
         ],
-        ?extra('Refunded to wallet', order.refunded),
+        // Only an account has a wallet. The money of an undone sale went back at the counter.
+        ?extra(_hasAccount ? 'Refunded to wallet' : 'Given back', order.refunded),
         if (b.saved.isPositive && !_failed) ...[
           pw.SizedBox(height: 8),
           pw.Align(

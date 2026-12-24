@@ -12,10 +12,9 @@ enum Tone { plain, good, warn, bad }
 
 /// A short message in a capsule that drops from the top, stays a moment and slips away.
 ///
-/// Swipe it up to dismiss. Only one shows at a time.
+/// Swipe it up to dismiss. A new one sends the one before it away.
 abstract final class Toast {
-  static OverlayEntry? _entry;
-  static final _key = GlobalKey<_ToastViewState>();
+  static ({GlobalKey<_ToastViewState> key, OverlayEntry entry})? _now;
 
   static void show(
     BuildContext context,
@@ -28,12 +27,20 @@ abstract final class Toast {
     OverlayState? on,
   }) {
     final overlay = on ?? Overlay.of(context, rootOverlay: true);
-    _entry?.remove();
+    if (_now case final before?) {
+      final view = before.key.currentState;
+      // Tapping the same refused button again keeps the words up instead of dropping them
+      // in once more.
+      if (view != null && view.says(message, tone) && action == null) return view.stay();
+      _now = null;
+      view == null ? before.entry.remove() : view.leave();
+    }
     final pal = context.pal;
+    final key = GlobalKey<_ToastViewState>();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (context) => _ToastView(
-        key: _key,
+        key: key,
         pal: pal,
         message: message,
         tone: tone,
@@ -42,17 +49,16 @@ abstract final class Toast {
         onAction: onAction,
         stay: stay,
         onGone: () {
-          if (_entry != entry) return;
+          if (_now?.key == key) _now = null;
           entry.remove();
-          _entry = null;
         },
       ),
     );
-    _entry = entry;
+    _now = (key: key, entry: entry);
     overlay.insert(entry);
   }
 
-  static void hide() => _key.currentState?.leave();
+  static void hide() => _now?.key.currentState?.leave();
 }
 
 /// Tells the person what went wrong, in the words the rule was written in.
@@ -106,23 +112,38 @@ class _ToastView extends StatefulWidget {
 }
 
 class _ToastViewState extends State<_ToastView> {
-  bool _in = true;
+  bool _in = true, _gone = false;
   double _drag = 0;
-  late final Timer _timer = Timer(widget.stay, leave);
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _timer; // Starts counting as soon as it shows.
+    stay();
+  }
+
+  bool says(String message, Tone tone) =>
+      _in && widget.message == message && widget.tone == tone && widget.action == null;
+
+  /// Counts its time from now.
+  void stay() {
+    _timer?.cancel();
+    _timer = Timer(widget.stay, leave);
   }
 
   void leave() {
     if (mounted && _in) setState(() => _in = false);
   }
 
+  void _finish() {
+    if (_gone || !mounted) return;
+    _gone = true;
+    widget.onGone();
+  }
+
   @override
   void dispose() {
-    _timer.cancel();
+    _timer?.cancel();
     super.dispose();
   }
 
@@ -146,7 +167,7 @@ class _ToastViewState extends State<_ToastView> {
         spring: _in ? Motion.bouncy : Motion.snappy,
         builder: (context, t, child) {
           if (!_in && t <= 0.01) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => widget.onGone());
+            WidgetsBinding.instance.addPostFrameCallback((_) => _finish());
           }
           return Transform.translate(
             offset: Offset(0, (t - 1) * 110 + _drag),
