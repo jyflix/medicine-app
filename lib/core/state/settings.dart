@@ -17,6 +17,7 @@ final class AppSettings {
     this.welcomed = false,
     this.lively = true,
     this.streetMap = true,
+    this.privateAlerts = false,
     this.server = '',
   });
 
@@ -28,6 +29,7 @@ final class AppSettings {
     welcomed: j.flag('welcomed', or: false),
     lively: j.flag('lively', or: true),
     streetMap: j.flag('streetMap', or: true),
+    privateAlerts: j.flag('privateAlerts', or: false),
     server: j.str('server', or: ''),
   );
 
@@ -47,6 +49,9 @@ final class AppSettings {
   /// Load street map tiles. When off, a drawn map is used and nothing is downloaded.
   final bool streetMap;
 
+  /// Reminders on the lock screen do not name the medicine.
+  final bool privateAlerts;
+
   /// Address of the pharmacy's server. Empty means demo mode.
   final String server;
 
@@ -58,6 +63,7 @@ final class AppSettings {
     'welcomed': welcomed,
     'lively': lively,
     'streetMap': streetMap,
+    'privateAlerts': privateAlerts,
     'server': server,
   };
 
@@ -69,6 +75,7 @@ final class AppSettings {
     bool? welcomed,
     bool? lively,
     bool? streetMap,
+    bool? privateAlerts,
     String? server,
   }) => AppSettings(
     theme: theme ?? this.theme,
@@ -78,6 +85,7 @@ final class AppSettings {
     welcomed: welcomed ?? this.welcomed,
     lively: lively ?? this.lively,
     streetMap: streetMap ?? this.streetMap,
+    privateAlerts: privateAlerts ?? this.privateAlerts,
     server: server ?? this.server,
   );
 }

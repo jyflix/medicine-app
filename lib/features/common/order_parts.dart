@@ -1,0 +1,382 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../core/art/medicine_art.dart';
+import '../../core/format.dart';
+import '../../core/services/launch.dart';
+import '../../core/state/reads.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/avatar.dart';
+import '../../core/widgets/numbers.dart';
+import '../../core/widgets/page.dart';
+import '../../core/widgets/panel.dart';
+import '../../core/widgets/sheet.dart';
+import '../../core/widgets/toast.dart';
+
+/// The pieces of an order that look the same for everyone: a row in a list, what is in
+/// the bag, the bill, and the people involved.
+
+/// One order in a list.
+class OrderTile extends StatelessWidget {
+  const OrderTile({
+    super.key,
+    required this.order,
+    required this.now,
+    this.onTap,
+    this.showCustomer = false,
+    this.footer,
+  });
+
+  final Order order;
+  final DateTime now;
+  final VoidCallback? onTap;
+
+  /// Staff know orders by who they are for; customers by what is in them.
+  final bool showCustomer;
+
+  /// The next thing to do with this order, such as an "Accept" button.
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final what = '${count(order.units, 'item')}, ${order.number}';
+    return Panel(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      label:
+          '${showCustomer ? order.customer.name : order.summary}, ${order.status.label}, '
+          '$what, ${order.bill.total}',
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Contents(order.lines),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            showCustomer && order.customer.name.isNotEmpty
+                                ? order.customer.name
+                                : showCustomer
+                                ? 'Walk-in customer'
+                                : order.summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.titleMedium,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          '${order.bill.total}',
+                          style: numberStyle(16, weight: FontWeight.w700, color: pal.ink),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$what, ${agoLabel(order.createdAt, now).toLowerCase()}',
+                      style: context.text.bodySmall,
+                    ),
+                    const SizedBox(height: 10),
+                    StatusTag(order.status),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (footer != null) ...[const SizedBox(height: 14), footer!],
+        ],
+      ),
+    );
+  }
+}
+
+/// Up to two packs peeking out from behind each other.
+class _Contents extends StatelessWidget {
+  const _Contents(this.lines);
+
+  final List<OrderLine> lines;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 56,
+    child: DecoratedBox(
+      decoration: ShapeDecoration(color: context.pal.sunken, shape: const CircleBorder()),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (lines.length > 1)
+            Transform.translate(
+              offset: const Offset(9, -5),
+              child: MedicineArt.line(lines[1], size: 32),
+            ),
+          if (lines.isNotEmpty)
+            Transform.translate(
+              offset: lines.length > 1 ? const Offset(-6, 4) : Offset.zero,
+              child: MedicineArt.line(lines.first, size: lines.length > 1 ? 38 : 44),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// What is in the bag.
+class OrderLinesPanel extends StatelessWidget {
+  const OrderLinesPanel({super.key, required this.lines, this.trailing, this.onTap});
+
+  final List<OrderLine> lines;
+
+  /// Replaces the price, for example with a tick box while packing.
+  final Widget Function(OrderLine line)? trailing;
+  final void Function(OrderLine line)? onTap;
+
+  @override
+  Widget build(BuildContext context) => PanelGroup(
+    children: [
+      for (final line in lines)
+        PanelRow(
+          leading: MedicineArt.line(line, size: 48),
+          title: line.name,
+          subtitle: '${line.qty} x ${line.pack}${line.needsRx ? '\nPrescription item' : ''}',
+          value: trailing == null ? '${line.total}' : null,
+          trailing: trailing?.call(line),
+          onTap: onTap == null ? null : () => onTap!(line),
+        ),
+    ],
+  );
+}
+
+/// The bill, line by line. Leaves out everything that is zero.
+class BillPanel extends StatelessWidget {
+  const BillPanel({
+    super.key,
+    required this.bill,
+    this.method,
+    this.status,
+    this.refunded = Money.zero,
+    this.live = false,
+  });
+
+  final Bill bill;
+  final PayMethod? method;
+  final PayStatus? status;
+  final Money refunded;
+
+  /// Amounts roll when they change, for the basket and checkout.
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final wallet = bill.walletUsed.isPositive;
+    return Panel(
+      child: Column(
+        children: [
+          _row(context, 'Items', bill.subtotal),
+          if (bill.couponOff.isPositive)
+            _row(context, 'Coupon ${bill.couponCode ?? ''}'.trim(), -bill.couponOff, ink: pal.good),
+          if (bill.pointsOff.isPositive)
+            _row(context, count(bill.pointsUsed, 'point'), -bill.pointsOff, ink: pal.good),
+          _row(context, 'Delivery', bill.deliveryFee, free: true),
+          if (bill.expressFee.isPositive) _row(context, 'Express', bill.expressFee),
+          if (bill.handlingFee.isPositive) _row(context, 'Packing', bill.handlingFee),
+          if (bill.tip.isPositive) _row(context, 'Rider tip', bill.tip),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider()),
+          _row(context, 'Total', bill.total, strong: !wallet),
+          if (wallet) ...[
+            _row(context, 'From your wallet', -bill.walletUsed, ink: pal.good),
+            _row(context, 'Left to pay', bill.payable, strong: true),
+          ],
+          if (refunded.isPositive) _row(context, 'Refunded', -refunded, ink: pal.good),
+          if (method != null || bill.saved.isPositive) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (method != null && status != null)
+                  Tag(
+                    status == PayStatus.paid ? 'Paid by ${method!.phrase}' : _due(method!, status!),
+                    tone: status == PayStatus.due ? Tone.warn : Tone.good,
+                  ),
+                const Spacer(),
+                if (bill.saved.isPositive)
+                  Text(
+                    'Saved ${bill.saved}',
+                    style: context.text.labelMedium!.copyWith(color: pal.good),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _due(PayMethod method, PayStatus status) =>
+      status == PayStatus.refunded ? 'Refunded' : 'Pay by ${method.phrase} at the door';
+
+  Widget _row(
+    BuildContext context,
+    String label,
+    Money amount, {
+    bool strong = false,
+    bool free = false,
+    Color? ink,
+  }) {
+    final color = ink ?? (strong ? context.pal.ink : null);
+    final words = strong
+        ? context.text.titleMedium!
+        : context.text.bodyMedium!.copyWith(color: ink ?? context.pal.muted);
+    final figures = numberStyle(
+      strong ? 20 : 15,
+      weight: strong ? FontWeight.w700 : FontWeight.w500,
+      color: free && amount.isZero ? context.pal.good : color ?? context.pal.ink,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: words)),
+          const SizedBox(width: 12),
+          if (free && amount.isZero)
+            Text('Free', style: figures)
+          else if (live)
+            RollingMoney(value: amount, style: figures)
+          else
+            Text('$amount', style: figures),
+        ],
+      ),
+    );
+  }
+}
+
+extension PayMethodWords on PayMethod {
+  /// For the middle of a sentence: "Paid by cash".
+  String get phrase => this == PayMethod.upi ? label : label.toLowerCase();
+
+  IconData get icon => switch (this) {
+    PayMethod.cash => Icons.payments_rounded,
+    PayMethod.upi => Icons.qr_code_rounded,
+    PayMethod.card => Icons.credit_card_rounded,
+    PayMethod.wallet => Icons.account_balance_wallet_rounded,
+  };
+}
+
+/// Someone involved in an order, with ways to reach them.
+class ContactRow extends StatelessWidget {
+  const ContactRow({
+    super.key,
+    required this.contact,
+    required this.what,
+    this.onChat,
+    this.onTap,
+    this.chatBadge = 0,
+  });
+
+  final Contact contact;
+
+  /// Who they are to the reader, such as "Your delivery partner".
+  final String what;
+  final VoidCallback? onChat;
+  final VoidCallback? onTap;
+  final int chatBadge;
+
+  @override
+  Widget build(BuildContext context) => PanelRow(
+    leading: Avatar(name: contact.name, tint: contact.name.length % 8),
+    title: contact.name,
+    subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
+    onTap: onTap,
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        if (onChat != null)
+          RoundButton(
+            icon: Icons.chat_bubble_outline_rounded,
+            label: 'Message ${contact.name}',
+            badge: chatBadge,
+            onTap: onChat,
+          ),
+        if (contact.phone.isNotEmpty)
+          RoundButton(
+            icon: Icons.call_outlined,
+            label: 'Call ${contact.name}',
+            onTap: () => Launch.call(context, contact.phone),
+          ),
+      ],
+    ),
+  );
+}
+
+/// An address with a way to get there.
+class AddressRow extends StatelessWidget {
+  const AddressRow({super.key, required this.address, this.directions = false, this.onTap});
+
+  final Address address;
+
+  /// Shows a button that opens the phone's maps app.
+  final bool directions;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => PanelRow(
+    icon: switch (address.label.toLowerCase()) {
+      'home' => Icons.home_rounded,
+      'work' || 'office' => Icons.work_rounded,
+      _ => Icons.place_rounded,
+    },
+    title: address.label.isEmpty ? 'Delivery address' : address.label,
+    subtitle: address.oneLine,
+    onTap: onTap,
+    trailing: directions
+        ? RoundButton(
+            icon: Icons.near_me_outlined,
+            label: 'Directions',
+            onTap: () => Launch.directions(context, address.at),
+          )
+        : null,
+  );
+}
+
+/// Opens the conversation about an order, starting it if nobody has written yet.
+Future<void> openOrderChat(BuildContext context, WidgetRef ref, String orderId) =>
+    attempt(context, () async {
+      final thread = await ref.read(apiProvider).orderChat(orderId);
+      if (context.mounted) await context.push<void>(Paths.chat(thread.id));
+    });
+
+/// Asks why, then cancels. Returns whether it was cancelled.
+Future<bool> askToCancel(BuildContext context, WidgetRef ref, Order order) async {
+  final mine = ref.read(roleProvider) == Role.customer;
+  final reason = await askText(
+    context,
+    title: 'Cancel order ${order.number}',
+    body: order.payStatus == PayStatus.paid || order.bill.walletUsed.isPositive
+        ? 'What has been paid goes back to the wallet straight away.'
+        : 'Nothing has been charged.',
+    hint: 'Reason',
+    confirm: 'Cancel order',
+    suggestions: mine
+        ? const ['Ordered by mistake', 'Need to change items', 'Taking too long', 'Found it nearby']
+        : const ['Out of stock', 'Customer asked', 'Address too far', 'Prescription not valid'],
+    required: true,
+    maxLength: 200,
+  );
+  if (reason == null || !context.mounted) return false;
+  return attempt(
+    context,
+    () => ref.read(apiProvider).cancelOrder(order.id, reason),
+    done: 'Order ${order.number} is cancelled.',
+  );
+}
