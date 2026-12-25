@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
@@ -387,6 +388,14 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
   bool _started = false;
   double _reach = 1;
 
+  /// Runs while it is so new that a tap cannot be an answer to it.
+  Timer? _aiming;
+  static const _aimed = Duration(milliseconds: 600);
+
+  /// Whether it fell from the edge. Then a tap that comes too soon was meant for the page below,
+  /// which gets it. One that came forward stood in the way of a second tap on the one before it.
+  late final bool _fell = !widget.wasBehind;
+
   /// Room below for the shadow, which leaves with the card: nothing stays at the edge.
   static const _shadow = 28.0;
 
@@ -410,7 +419,8 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (!widget.wasBehind) return _settle(spring: Motion.bouncy);
+    _aiming = Timer(_aimed, () => setState(() => _aiming = null));
+    if (_fell) return _settle(spring: Motion.bouncy);
     Motion.reduced(context) ? _forward.value = 1 : _forward.forward().ignore();
   }
 
@@ -422,6 +432,7 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _aiming?.cancel();
     Toast.room.removeListener(_makeRoom);
     _y.dispose();
     _forward.dispose();
@@ -517,7 +528,7 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
       ),
     );
     return IgnorePointer(
-      ignoring: !widget.here,
+      ignoring: !widget.here || _aiming != null && _fell,
       child: ExcludeSemantics(
         excluding: !widget.here,
         child: AnimatedBuilder(
@@ -557,10 +568,13 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
                   alignment: Alignment.topCenter,
                   child: SizedBox(
                     width: room.maxWidth,
-                    child: _Behind(
-                      words: widget.more > 0 ? card.more : null,
-                      onTap: card.onMore,
-                      child: body,
+                    child: AbsorbPointer(
+                      absorbing: _aiming != null && !_fell,
+                      child: _Behind(
+                        words: widget.more > 0 ? card.more : null,
+                        onTap: card.onMore,
+                        child: body,
+                      ),
                     ),
                   ),
                 ),

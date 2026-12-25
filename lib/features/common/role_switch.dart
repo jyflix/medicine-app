@@ -6,11 +6,11 @@ import '../../app/reveal.dart';
 import '../../core/art/role_emblem.dart';
 import '../../core/backend/local_backend.dart';
 import '../../core/state/reads.dart';
+import '../../core/state/unsent.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/panel.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/toast.dart';
-import 'removals.dart';
 
 /// Steps into the demo account of [role]. The doors grow from [from], usually the
 /// capsule that was tapped. With [accentFirst] the accent is on the left, as in a [RoleCapsule].
@@ -47,15 +47,13 @@ Future<void> leaveRole(BuildContext context, WidgetRef ref) async {
   }
 }
 
-/// What was deleted a moment ago still waits for an "Undo". It has to go before the account is
+/// What was done a moment ago still waits for an "Undo". It has to go before the account is
 /// gone, but nobody waits long for that without a connection.
 Future<void> _finishFirst(WidgetRef ref, Future<void> Function() leave) async {
-  if (ref.read(removedProvider).isNotEmpty) {
-    // In front of the next person this "Undo" would do nothing.
-    Toast.hide();
-    final removals = ref.read(removedProvider.notifier);
-    await removals.finishAll().timeout(const Duration(seconds: 3), onTimeout: () {});
-  }
+  // In front of the next person this "Undo" would do nothing.
+  Toast.hide();
+  final sent = Future.wait([for (final send in ref.read(unsentProvider).toList()) send()]);
+  await sent.timeout(const Duration(seconds: 3), onTimeout: () => const []);
   await leave();
 }
 

@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../../core/state/unsent.dart';
 
 /// A yes at the counter. For a few seconds only this phone knows of it, so that a thumb that
 /// was too fast can take it back before the customer hears anything.
@@ -60,6 +61,7 @@ final class Decisions extends Notifier<List<Decision>> {
     ref.watch(sessionProvider.select((s) => s?.userId));
     // Nobody undoes anything from the home screen, and the phone may close the app there.
     final life = AppLifecycleListener(onHide: send);
+    ref.sendsBeforeLeaving(send);
     ref.onDispose(() {
       life.dispose();
       _timer?.cancel();

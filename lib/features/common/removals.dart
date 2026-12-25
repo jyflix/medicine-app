@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../../core/state/unsent.dart';
 
 /// What somebody deleted a moment ago. It is gone from the screens at once, and from the
 /// records when the chance to undo has passed. That way undo brings back all of it: a reminder
@@ -23,6 +24,7 @@ final class Removals extends Notifier<Set<String>> {
     ref.watch(meProvider.select((me) => me?.id));
     // Nobody can undo in an app that is put away, and it may not come back.
     final life = AppLifecycleListener(onHide: finishAll);
+    ref.sendsBeforeLeaving(finishAll);
     ref.onDispose(() {
       life.dispose();
       for (final (timer, _) in _waiting.values) {
@@ -43,7 +45,7 @@ final class Removals extends Notifier<Set<String>> {
     state = {...state}..remove(id);
   }
 
-  /// Deletes now what still waits. Call it before somebody signs out: afterwards nobody may.
+  /// Deletes now what still waits.
   Future<void> finishAll() async {
     await Future.wait([..._waiting.keys].map(_finish));
   }

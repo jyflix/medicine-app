@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/new_work.dart';
+import 'package:pillion/app/router.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/features/counter/widgets/order_card.dart';
 import 'package:pillion/features/ride/widgets/offer_card.dart';
 import 'package:pillion/features/staff/ring_row.dart';
+import 'package:pillion/features/stock/counter_screen.dart';
+import 'package:pillion/features/stock/send_home_screen.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -246,6 +249,55 @@ void main() {
       expect(card, findsNothing, reason: 'Whoever was in the list has seen them');
     });
 
+    testWidgets('takes no tap that was meant for the page', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final spot = tester.getCenter(find.bySemanticsLabel('Add a product'));
+      app.ordered();
+      await app.settle(300);
+      expect(tester.getRect(find.byType(OrderCard)).contains(spot), isTrue);
+      await tester.tapAt(spot);
+      await app.settle(900);
+      expect(app.path, Paths.newProduct);
+    });
+
+    testWidgets('takes a double tap for one yes', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final first = app.ordered();
+      await app.settle(900);
+      final second = app.ordered();
+      await app.settle(900);
+      final yes = tester.getCenter(find.widgetWithText(CapsuleButton, 'Accept'));
+      await tester.tapAt(yes);
+      await app.settle(200);
+      await tester.tapAt(yes);
+      await app.wait(const Duration(seconds: 7));
+      expect(app.order(first).status, OrderStatus.accepted);
+      expect(app.order(second).status, OrderStatus.placed);
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Accept'));
+      await app.wait(const Duration(seconds: 7));
+      expect(app.order(second).status, OrderStatus.accepted);
+    });
+
+    testWidgets('has its yes sent before somebody signs out', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final id = app.ordered();
+      await app.settle(900);
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Accept'));
+      await app.settle(900);
+      expect(app.order(id).status, OrderStatus.placed, reason: 'It can still be taken back');
+      await app.go(Paths.shopMore);
+      final out = find.text('Sign out');
+      await tester.scrollUntilVisible(out, 200, scrollable: find.byType(Scrollable).last);
+      // Not only in sight, but above the bar with the tabs.
+      Scrollable.ensureVisible(tester.element(out), alignment: 0.5).ignore();
+      await app.settle(300);
+      await tester.tap(out);
+      await app.settle(2500);
+      expect(app.path, Paths.signIn);
+      expect(app.order(id).status, OrderStatus.accepted);
+      expect(find.text('Undo'), findsNothing);
+    });
+
     testWidgets('stays out of the list of orders', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
       final before = card.evaluate().length, id = app.ordered();
@@ -343,6 +395,57 @@ void main() {
       await app.settle(2500);
       expect(app.order(id).rider?.id, app.me.id);
       expect(offer, findsNothing);
+    });
+  });
+
+  group('over a tab', () {
+    /// Words on the screen that a finger could reach, so that nothing lies over them.
+    Finder says(String words) => find.textContaining(words).hitTestable();
+
+    testWidgets('a page of its own gets the words, every time the bell rings', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
+      openSendHome(tester.element(find.byType(CounterScreen)));
+      await app.settle();
+      final id = app.ordered();
+      await app.settle(900);
+      expect(app.bell.rings, 1);
+      expect(card, findsNothing);
+      expect(says(app.order(id).number), findsOneWidget);
+      await app.wait(const Duration(seconds: 10));
+      expect(says(app.order(id).number), findsNothing, reason: 'It does not stay in the way');
+      await app.wait(const Duration(seconds: 11));
+      expect(app.bell.rings, 2);
+      expect(says(app.order(id).number), findsOneWidget);
+      await tester.tap(says('View'));
+      await app.settle();
+      expect(app.path, Paths.shopOrder(id));
+    });
+
+    for (final path in [Paths.riderEarnings, Paths.riderHome]) {
+      testWidgets('a sheet on $path gets the words of an offer', (tester) async {
+        final app = await startApp(tester, role: Role.rider, path: path);
+        showAppSheet<void>(rootKey.currentContext!, builder: (_) => const Text('A sheet')).ignore();
+        await app.settle(900);
+        final id = app.ordered();
+        app.as(_shop, 'acceptOrder', {'id': id});
+        await app.settle(900);
+        expect(app.bell.rings, 1);
+        expect(find.byType(OfferCard).hitTestable(), findsNothing);
+        await tester.tap(says('View'));
+        await app.settle();
+        expect(find.text('A sheet'), findsNothing);
+        expect(app.path, Paths.riderHome);
+        expect(find.byType(OfferCard).hitTestable(), findsWidgets);
+      });
+    }
+
+    testWidgets('a rider who waits for offers is called twice as well', (tester) async {
+      final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
+      final id = app.ordered();
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.wait(const Duration(seconds: 42));
+      expect(app.bell.rings, 2);
+      expect(find.text('View'), findsNothing, reason: 'The list says it');
     });
   });
 

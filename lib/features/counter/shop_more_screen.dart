@@ -7,7 +7,6 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
-import '../staff/decisions.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/ring_row.dart';
@@ -21,12 +20,6 @@ class ShopMoreScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void open(String path) => context.push<void>(path).ignore();
-    // From here people sign out, and a yes has to be sent by whoever gave it.
-    if (TickerMode.valuesOf(context).enabled) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) ref.read(decisionsProvider.notifier).send().ignore();
-      });
-    }
     final me = ref.watch(meProvider);
     final waiting = ref.watch(rxWaitingProvider).length;
     final books = ref.watch(riderBooksProvider);

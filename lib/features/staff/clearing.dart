@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/state/reads.dart';
+import '../../core/state/unsent.dart';
 
 /// A batch on one product's shelf.
 typedef BatchKey = ({String productId, String batchNo});
@@ -27,6 +28,7 @@ final class Clearing extends Notifier<Set<BatchKey>> {
     ref.watch(sessionProvider.select((s) => s?.userId));
     // Nobody undoes anything from the home screen, and the phone may close the app there.
     final life = AppLifecycleListener(onHide: _sendAll);
+    ref.sendsBeforeLeaving(_sendAll);
     ref.onDispose(() {
       life.dispose();
       for (final (timer, _) in _waiting.values) {
@@ -54,7 +56,7 @@ final class Clearing extends Notifier<Set<BatchKey>> {
     state = state.difference(batches.toSet());
   }
 
-  void _sendAll() => _waiting.keys.toList().forEach(_send);
+  Future<void> _sendAll() => Future.wait([..._waiting.keys].map(_send));
 
   Future<void> _send(BatchKey key) async {
     final (timer, onFault) = _waiting.remove(key)!;
