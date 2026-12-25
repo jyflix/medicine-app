@@ -129,6 +129,8 @@ void main() {
         Paths.adminReviews,
         Paths.adminAudit,
         // Admins use the shop's own screens too.
+        '${Paths.adminMore}/counter',
+        '${Paths.adminMore}/stock',
         Paths.shopOrder(orders(app).first),
         ...shop(),
         ...everyone,
@@ -252,6 +254,17 @@ void main() {
           final result = await guideline.evaluate(tester);
           if (!result.passed) {
             faults.add('$path: something $what: ${result.reason?.split('\n').first}');
+          }
+        }
+        // A text field without a node of its own takes in the whole form around it.
+        for (final field in find.byType(EditableText).evaluate()) {
+          final where = find.byWidget(field.widget);
+          final node = tester.getSemantics(where);
+          final (seen, heard) = (tester.getSize(where), node.rect.size);
+          // One that has scrolled away has no node, and the page answers for it.
+          final isField = node.getSemanticsData().flagsCollection.isTextField;
+          if (isField && heard.height > seen.height + 140) {
+            faults.add('$path: a field of $seen is $heard for a screen reader');
           }
         }
       }
