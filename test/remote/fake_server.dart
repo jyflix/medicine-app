@@ -489,15 +489,16 @@ final class _Inside implements Rpc {
 /// The stretch of network between a phone and the server. It can break, it can be slow, and it
 /// can go dark, which is worse: nothing arrives any more and nobody is told.
 final class FakeNetwork {
-  FakeNetwork._(this._entry, this._server) {
+  FakeNetwork._(this._entry, this._port) {
     _entry.listen(_join);
   }
 
-  static Future<FakeNetwork> to(FakeServer server) async =>
-      FakeNetwork._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), server);
+  static Future<FakeNetwork> to(FakeServer server) => toPort(server.port);
+  static Future<FakeNetwork> toPort(int port) async =>
+      FakeNetwork._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), port);
 
   final ServerSocket _entry;
-  final FakeServer _server;
+  final int _port;
 
   /// Every connection of a phone, and whether it is a live link.
   final _open = <Socket, bool>{};
@@ -507,6 +508,9 @@ final class FakeNetwork {
 
   /// New connections break at once.
   bool isDown = false;
+
+  /// This many answers get lost on the way, after the server has done what it was asked.
+  int losesReplies = 0;
 
   /// What comes from the server trickles in, 200 bytes every 10 milliseconds.
   bool isSlow = false;
@@ -519,7 +523,7 @@ final class FakeNetwork {
     _open[phone] = false;
     final Socket server;
     try {
-      server = await Socket.connect(InternetAddress.loopbackIPv4, _server.port);
+      server = await Socket.connect(InternetAddress.loopbackIPv4, _port);
     } on Exception {
       _open.remove(phone);
       return phone.destroy();
@@ -552,6 +556,10 @@ final class FakeNetwork {
     coming = server.listen(
       (data) {
         if (isDark) return;
+        if (losesReplies > 0 && _open[phone] == false) {
+          losesReplies--;
+          return end();
+        }
         isSlow ? coming.pause(trickle(data)) : phone.add(data);
       },
       onError: (_) {},

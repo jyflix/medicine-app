@@ -21,6 +21,16 @@ const phoneOf = {
   'help': '9000000007',
 };
 
+/// What the first version of the server left on the disk after a morning with a bit of everything,
+/// as `files` by name, and what each of the `phones` had then: its token, and all that it was sent.
+/// Shops like that exist, so every later version has to go on from there.
+Json get firstVersion => asJson(
+  jsonDecode(utf8.decode(gzip.decode(File('test/first_version.json.gz').readAsBytesSync()))),
+);
+
+/// When that was.
+final firstVersionLeft = DateTime(2026, 6, 15, 11, 10);
+
 /// Hashes that are quick to make, so that the tests are too.
 const cheap = Passwords(rounds: 2);
 
@@ -172,9 +182,10 @@ final class TestServer extends AnyServer {
   });
 
   /// Starts one that is stopped and deleted at the end of the test. Its shop is the small one,
-  /// with whatever [fill] adds.
+  /// with whatever [fill] adds, or the one whose [files] are in its folder already.
   static Future<TestServer> start({
     void Function(Books)? fill,
+    Map<String, String> files = const {},
     Duration beat = const Duration(seconds: 20),
     Duration patience = const Duration(minutes: 2),
     int longestJournal = 16 << 20,
@@ -182,6 +193,7 @@ final class TestServer extends AnyServer {
     bool isBehindProxy = false,
   }) async {
     final folder = Directory.systemTemp.createTempSync('pillion_test_');
+    files.forEach((name, text) => File('${folder.path}/$name').writeAsStringSync(text));
     final it = TestServer._(
       folder,
       fill: fill,

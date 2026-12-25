@@ -50,6 +50,10 @@ DayClose drawerSince(
     for (final r in o.refunds) {
       if (r.how == RefundWay.cash && counts(r.at)) back += r.amount;
     }
+    // Sales that were taken back before the shop wrote down how the money went.
+    if (o.isCounter && o.refunds.isEmpty && o.payMethod == PayMethod.cash && counts(o.updatedAt)) {
+      back += o.refunded;
+    }
   }
   for (final e in ledger) {
     if (e.amount >= 0 || !counts(e.at)) continue;

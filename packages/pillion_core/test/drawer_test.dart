@@ -36,6 +36,16 @@ void main() {
       if (a.action == 'Counted the drawer') a.details,
   ];
 
+  test('knows of sales that the first version took back, which did not write down how', () async {
+    final sale = await sell(2);
+    w.db.put(Col.orders, sale.copyWith(status: OrderStatus.cancelled, refunded: Money.of(120)));
+    later();
+    expect(
+      (drawer().sales, drawer().back, drawer().expected),
+      (Money.of(120), Money.of(120), Money.zero),
+    );
+  });
+
   test('knows every way that cash comes in and goes out', () async {
     final first = await sell(4);
     await sell(3, PayMethod.upi);

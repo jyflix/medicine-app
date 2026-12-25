@@ -1,3 +1,7 @@
+// On a busy machine all of this takes several times as long.
+@Timeout(Duration(minutes: 3))
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';

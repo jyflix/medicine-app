@@ -102,7 +102,7 @@ void main() {
   test('holds up to fifty different products, and says so like the shop does', () {
     final different = <Product>[];
     for (final p in backend.db.all(Col.products)) {
-      final fits = p.active && p.stockOn(now) > 1 && p.maxPerOrder > 1;
+      final fits = p.active && !p.schedule.counterOnly && p.stockOn(now) > 1 && p.maxPerOrder > 1;
       if (fits && !different.any(p.isSameMedicine)) different.add(p);
     }
     final [next, ...rest] = different.take(maxProducts + 1).toList();

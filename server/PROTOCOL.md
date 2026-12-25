@@ -32,8 +32,9 @@ and those sent to a whole team. Whoever waits can change their profile, vehicle 
 up their notices and delete the account. Whoever is blocked can only sign out, and not sign in
 again. The rest is refused with 403.
 
-`protocol` goes up when an older app could no longer cope. An app refuses a number that is higher
-than the one it knows.
+`protocol` goes up when an older app could no longer cope. That is also so when a field can have a
+value that is new, such as another way to pay, because an app cannot read a record with a name that
+it does not know. An app refuses a number that is higher than the one it knows.
 
 ## Calls
 
@@ -74,7 +75,12 @@ make them any smaller.
    `{"seq": 123, "delta": {"puts": {"orders": […]}, "removes": {"addresses": ["adr_…"]}}}`
 
 `puts` has whole records by kind, new ones as well as changed ones, and `removes` has the ids of
-those that are gone. The kinds are the names in `Col`. An app skips the ones it does not know.
+those that are gone. Whatever is in a record but not for this person is left out or empty: only the
+shop knows what it paid for its goods, and only the customer has the code for the door, unless they
+ordered by phone and the shop has to tell them.
+
+The kinds are the names in `Col`. An app skips kinds and fields that it does not know, but keeps
+them in its copy. After its next update it may need them, and they are not sent again.
 
 - **After a call**, the live links of the caller always get a message with the `seq` of that call or
   a later one. If there was nothing to see, it has no `delta`. So a call is over for the app when
@@ -129,8 +135,8 @@ an app needs to fetch it only once.
 First comes the photo and then the call that uses its id, for example to add a prescription. Until
 then only the person who sent it can open it, and after a day without use it is deleted. Once it is
 used, it is for everybody who may see that record: a prescription for its owner and the
-shopkeepers, a chat message for the people in that chat, and a product for anyone who is signed in.
-For everybody else it is 404, the same as a photo that does not exist. An id that someone may not
+shopkeepers, a chat message for whoever can open that chat, and a product for customers and the
+shop. For everybody else it is 404, the same as a photo that does not exist. An id that someone may not
 open is also refused in a call.
 
 ## Errors
