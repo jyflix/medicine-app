@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import 'pressable.dart';
+import 'toast.dart';
 
 /// Widest a column of content gets, so tablets stay readable.
 const double kReadable = 640;
@@ -133,6 +134,19 @@ class AppPage extends StatelessWidget {
     });
     return false;
   }
+}
+
+/// The button that leads back, at the top left of every page that has a page before it. Messages
+/// stay below it.
+class WayBack extends StatelessWidget {
+  const WayBack(this.onTap, {super.key});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => KeepClear(
+    child: RoundButton(icon: Icons.arrow_back_rounded, label: 'Back', onTap: onTap),
+  );
 }
 
 /// Page margins for a sliver.
@@ -290,11 +304,7 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
               ),
             ),
             if (back != null)
-              Positioned(
-                left: math.max(12, side - 8),
-                top: top + 6,
-                child: RoundButton(icon: Icons.arrow_back_rounded, label: 'Back', onTap: back),
-              ),
+              Positioned(left: math.max(12, side - 8), top: top + 6, child: WayBack(back!)),
             if (actions.isNotEmpty)
               Positioned(
                 right: math.max(12, side - 8),

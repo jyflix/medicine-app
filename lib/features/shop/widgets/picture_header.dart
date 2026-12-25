@@ -110,11 +110,7 @@ class PictureHeader extends StatelessWidget {
                 Positioned(
                   left: side,
                   top: top + 6,
-                  child: RoundButton(
-                    icon: Icons.arrow_back_rounded,
-                    label: 'Back',
-                    onTap: () => Navigator.maybePop(context),
-                  ),
+                  child: WayBack(() => Navigator.maybePop(context)),
                 ),
                 Positioned(
                   right: side,

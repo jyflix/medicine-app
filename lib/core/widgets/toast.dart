@@ -12,7 +12,8 @@ import 'pressable.dart';
 enum Tone { plain, good, warn, bad }
 
 /// A short message in a capsule that drops from the top, stays a moment and slips away. What
-/// can be done about it is the other half of the capsule.
+/// can be done about it is the other half of the capsule. On a page with a way back it comes
+/// out from under the bar.
 ///
 /// Swipe it up to dismiss. A new one sends the one before it away.
 abstract final class Toast {
@@ -120,6 +121,61 @@ abstract final class Toast {
   }
 }
 
+/// Marks buttons at the top of a page that stay in reach. News comes whenever it likes, and
+/// nobody who wants to leave should hit a message: it comes out below them.
+class KeepClear extends StatefulWidget {
+  const KeepClear({super.key, required this.child});
+
+  final Widget child;
+
+  static final _all = <_KeepClearState>{};
+  static final _changed = ValueNotifier(0);
+
+  /// How far down the ones in sight reach, or null if there are none.
+  static double? get _edge => [
+    for (final place in _all)
+      if (place._inSight) ?place._bottom,
+  ].fold(null, (edge, at) => edge == null || at > edge ? at : edge);
+
+  @override
+  State<KeepClear> createState() => _KeepClearState();
+}
+
+class _KeepClearState extends State<KeepClear> {
+  bool _inSight = false;
+
+  /// Within the page, which may still be on its way in.
+  double? get _bottom {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    final page = Scaffold.maybeOf(context)?.context.findRenderObject();
+    return box.localToGlobal(Offset(0, box.size.height), ancestor: page).dy;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    KeepClear._all.add(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _inSight = (ModalRoute.isCurrentOf(context) ?? true) && TickerMode.valuesOf(context).enabled;
+    KeepClear._changed.value++;
+  }
+
+  @override
+  void dispose() {
+    KeepClear._all.remove(this);
+    KeepClear._changed.value++;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// Marks a part of a page that tells some news by itself. While it is in sight, no toast comes
 /// on top of that.
 class TellsNews extends StatefulWidget {
@@ -216,21 +272,36 @@ class _ToastView extends StatefulWidget {
 }
 
 class _ToastViewState extends State<_ToastView> {
-  /// From the notch to the capsule.
+  /// From the notch, or the buttons it stays below, to the capsule.
   static const _gap = 10.0;
+
+  /// A finger that is already on its way when news drops in was aiming at the page.
+  static const _aimed = Duration(milliseconds: 400);
 
   bool _in = true, _gone = false;
   double _drag = 0;
-  Timer? _timer;
+  Timer? _timer, _aiming;
+
+  /// How far the buttons reach that it stays below.
+  double? _edge = KeepClear._edge;
 
   @override
   void initState() {
     super.initState();
     stay();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _in) widget.onRoom(_gap + context.size!.height);
-    });
+    if (widget.isNews) _aiming = Timer(_aimed, () => setState(() => _aiming = null));
+    KeepClear._changed.addListener(_place);
+    _place();
   }
+
+  /// Finds its place again once the page is laid out: another one may have come in.
+  void _place() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_in) return;
+    final edge = KeepClear._edge;
+    if (edge != _edge) setState(() => _edge = edge);
+    final notch = MediaQuery.paddingOf(context).top;
+    widget.onRoom((edge ?? notch) - notch + _gap + context.size!.height);
+  });
 
   /// Whether there is something to do about it that is lost with it.
   bool get isNeeded => _in && widget.action != null && !widget.isNews;
@@ -259,13 +330,58 @@ class _ToastViewState extends State<_ToastView> {
   @override
   void dispose() {
     _timer?.cancel();
+    _aiming?.cancel();
+    KeepClear._changed.removeListener(_place);
     // Taken down with the whole app. Nothing may hear of it before that is over.
     if (_in) Future.microtask(() => widget.onRoom(0)).ignore();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedPositioned(
+    duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+    curve: Motion.out,
+    top: (_edge ?? MediaQuery.paddingOf(context).top) + _gap,
+    left: 16,
+    right: 16,
+    child: ClipRect(
+      clipper: const _FromUnder(),
+      clipBehavior: _edge == null ? Clip.none : Clip.hardEdge,
+      child: IgnorePointer(
+        ignoring: _aiming != null,
+        child: Springy(
+          from: 0,
+          target: _in ? 1 : 0,
+          spring: _in ? Motion.bouncy : Motion.snappy,
+          builder: (context, t, child) {
+            if (!_in && t <= 0.01) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => _finish());
+            }
+            return Transform.translate(
+              offset: Offset(0, (t - 1) * 110 + _drag),
+              // Lands wide like a drop settling, then relaxes to its size.
+              child: Transform.scale(
+                scaleX: 0.7 + 0.3 * t,
+                child: Opacity(opacity: t.clamp(0, 1), child: child),
+              ),
+            );
+          },
+          child: GestureDetector(
+            onVerticalDragUpdate: (d) =>
+                setState(() => _drag = (_drag + d.delta.dy).clamp(-90.0, 14.0)),
+            onVerticalDragEnd: (d) => _drag < -18 || (d.primaryVelocity ?? 0) < -200
+                ? leave()
+                : setState(() => _drag = 0),
+            child: Center(
+              child: Semantics(liveRegion: true, container: true, child: _capsule(context)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _capsule(BuildContext context) {
     final pal = widget.pal;
     final (back, front, icon) = switch (widget.tone) {
       Tone.plain => (pal.ink, pal.bg, widget.icon),
@@ -274,99 +390,76 @@ class _ToastViewState extends State<_ToastView> {
       Tone.bad => (pal.badSoft, pal.bad, widget.icon ?? Icons.error_rounded),
     };
     final plain = widget.tone == Tone.plain;
-    final words = plain ? front : pal.ink;
-    return Positioned(
-      top: MediaQuery.paddingOf(context).top + _gap,
-      left: 16,
-      right: 16,
-      child: Springy(
-        from: 0,
-        target: _in ? 1 : 0,
-        spring: _in ? Motion.bouncy : Motion.snappy,
-        builder: (context, t, child) {
-          if (!_in && t <= 0.01) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => _finish());
-          }
-          return Transform.translate(
-            offset: Offset(0, (t - 1) * 110 + _drag),
-            // Lands wide like a drop settling, then relaxes to its size.
-            child: Transform.scale(
-              scaleX: 0.7 + 0.3 * t,
-              child: Opacity(opacity: t.clamp(0, 1), child: child),
-            ),
-          );
-        },
-        child: GestureDetector(
-          onVerticalDragUpdate: (d) =>
-              setState(() => _drag = (_drag + d.delta.dy).clamp(-90.0, 14.0)),
-          onVerticalDragEnd: (d) =>
-              _drag < -18 || (d.primaryVelocity ?? 0) < -200 ? leave() : setState(() => _drag = 0),
-          child: Center(
-            child: Semantics(
-              liveRegion: true,
-              container: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color.alphaBlend(back, pal.surface),
-                    borderRadius: BorderRadius.circular(_round),
-                    boxShadow: pal.lift,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520, minHeight: 52),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Flexible(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(icon == null ? 22 : 16, 12, 18, 12),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (icon != null) ...[
-                                    Icon(icon, color: front, size: 24),
-                                    const SizedBox(width: 10),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      widget.message,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.text.bodyMedium!.copyWith(
-                                        color: words,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+    final fill = Color.alphaBlend(back, pal.surface);
+    return Material(
+      type: MaterialType.transparency,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(_round),
+          boxShadow: pal.lift,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520, minHeight: 52),
+          child: IntrinsicHeight(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(icon == null ? 22 : 16, 12, 18, 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, color: front, size: 24),
+                          const SizedBox(width: 10),
+                        ],
+                        Flexible(
+                          child: Text(
+                            widget.message,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodyMedium!.copyWith(
+                              color: plain ? front : pal.ink,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (widget.action case final action?)
-                            _Half(
-                              action,
-                              color: plain ? pal.accent : front,
-                              ink: plain ? pal.onAccent : Color.alphaBlend(back, pal.surface),
-                              onTap: () {
-                                leave();
-                                widget.onAction?.call();
-                              },
-                            ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ),
+                if (widget.action case final action?)
+                  _Half(
+                    action,
+                    color: plain ? pal.accent : front,
+                    ink: plain ? pal.onAccent : fill,
+                    onTap: () {
+                      leave();
+                      widget.onAction?.call();
+                    },
+                  ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Cuts off what is still behind the bar above, and leaves room for the shadow on the other
+/// sides.
+class _FromUnder extends CustomClipper<Rect> {
+  const _FromUnder();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(-16, -4, size.width + 16, size.height + 60);
+
+  @override
+  bool shouldReclip(_FromUnder old) => false;
 }
 
 const _round = 30.0;

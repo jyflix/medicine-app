@@ -82,11 +82,7 @@ class ChatBar extends StatelessWidget {
                 child: Row(
                   children: [
                     if (ModalRoute.canPopOf(context) ?? false)
-                      RoundButton(
-                        icon: Icons.arrow_back_rounded,
-                        label: 'Back',
-                        onTap: () => Navigator.maybePop(context),
-                      ),
+                      WayBack(() => Navigator.maybePop(context)),
                     const SizedBox(width: 10),
                     Expanded(
                       child: onTitle == null

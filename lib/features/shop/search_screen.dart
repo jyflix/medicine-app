@@ -110,11 +110,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
             child: Row(
               spacing: Gap.s,
               children: [
-                RoundButton(
-                  icon: Icons.arrow_back_rounded,
-                  label: 'Back',
-                  onTap: () => Navigator.maybePop(context),
-                ),
+                WayBack(() => Navigator.maybePop(context)),
                 Expanded(
                   child: SearchPill(
                     controller: _text,
