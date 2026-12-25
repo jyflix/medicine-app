@@ -199,43 +199,30 @@ class _Fact extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    expanded: open,
-    child: Column(
-      children: [
-        PanelRow(
-          title: title,
-          icon: icon,
-          onTap: onTap,
-          trailing: AnimatedRotation(
-            turns: open ? 0.5 : 0,
-            duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-            curve: Motion.pop,
-            child: Icon(Icons.expand_more_rounded, color: context.pal.muted),
-          ),
-        ),
-        Unfold(
-          child: !open
-              ? null
-              : Padding(
-                  key: const ValueKey('open'),
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-                  child: Column(
-                    spacing: 6,
-                    children: [
-                      for (final line in lines)
-                        lines.length == 1
-                            ? SizedBox(
-                                width: double.infinity,
-                                child: Text(line, style: context.text.bodyMedium),
-                              )
-                            : _Bullet(line),
-                    ],
-                  ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      PanelRow(title: title, icon: icon, open: open, onTap: onTap),
+      Unfold(
+        child: !open
+            ? null
+            : Padding(
+                key: const ValueKey('open'),
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+                child: Column(
+                  spacing: 6,
+                  children: [
+                    for (final line in lines)
+                      lines.length == 1
+                          ? SizedBox(
+                              width: double.infinity,
+                              child: Text(line, style: context.text.bodyMedium),
+                            )
+                          : _Bullet(line),
+                  ],
                 ),
-        ),
-      ],
-    ),
+              ),
+      ),
+    ],
   );
 }
 

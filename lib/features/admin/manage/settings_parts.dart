@@ -83,14 +83,7 @@ class SettingsCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    ExcludeSemantics(
-                      child: Springy(
-                        target: open ? 0.5 : 0,
-                        builder: (context, t, child) =>
-                            RotationTransition(turns: AlwaysStoppedAnimation(t), child: child),
-                        child: Icon(Icons.expand_more_rounded, color: pal.muted),
-                      ),
-                    ),
+                    FoldArrow(open: open),
                   ],
                 ),
               ),

@@ -78,7 +78,7 @@ class _Foot extends ConsumerWidget {
       NextStep.give => CapsuleButton(
         label: step.label,
         expand: large,
-        onPressed: () => giveToRider(context, order),
+        onPressed: () => giveToRider(context, order).ignore(),
       ),
     };
     final lead = switch (order.status) {

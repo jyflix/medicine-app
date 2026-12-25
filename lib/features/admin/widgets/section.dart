@@ -33,16 +33,7 @@ class MoreRow extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       const Divider(indent: 18, endIndent: 18),
-      PanelRow(
-        title: label,
-        trailing: AnimatedRotation(
-          turns: open ? 0.5 : 0,
-          duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-          curve: Motion.out,
-          child: const Icon(Icons.expand_more_rounded),
-        ),
-        onTap: onTap,
-      ),
+      PanelRow(title: label, open: open, onTap: onTap),
     ],
   );
 }

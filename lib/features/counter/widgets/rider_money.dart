@@ -48,7 +48,6 @@ class _SettleState extends ConsumerState<_Settle> {
   /// The same amount goes out again on every try, so the shop's records recognise it and
   /// never count it twice.
   Future<void> _confirm() async {
-    if (!checkForm(_form)) return;
     final api = ref.read(apiProvider), amount = _amount!, rider = widget.rider;
     await (_cash ? api.settleCash(rider.id, amount) : api.payRider(rider.id, amount));
     if (!mounted) return;
@@ -101,7 +100,7 @@ class _SettleState extends ConsumerState<_Settle> {
           CapsuleButton(
             label: _cash ? 'Cash received' : 'Paid',
             trailing: amount.isPositive && !isLargeText(context) ? '$amount' : null,
-            onPressed: _confirm,
+            onPressed: () => checkForm(_form) ? _confirm() : null,
           ),
         ],
       ),

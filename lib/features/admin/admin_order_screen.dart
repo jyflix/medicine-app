@@ -103,7 +103,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
       OrderStatus.accepted || OrderStatus.packed when rider == null => CapsuleButton(
         label: 'Choose a rider',
         icon: Icons.two_wheeler_rounded,
-        onPressed: () => giveToRider(context, order),
+        onPressed: () => giveToRider(context, order).ignore(),
       ),
       OrderStatus.placed || OrderStatus.accepted || OrderStatus.packed => CapsuleButton(
         label: 'Open at the counter',
@@ -113,13 +113,13 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
       OrderStatus.pickedUp || OrderStatus.arrived when rider != null => CapsuleButton(
         label: 'Call ${rider.name.split(' ').first}',
         icon: Icons.call_rounded,
-        onPressed: () async => Launch.call(context, _phoneOf(rider)),
+        onPressed: () => Launch.call(context, _phoneOf(rider)).ignore(),
       ),
       OrderStatus.delivered when refundLeft(order).isPositive => CapsuleButton(
         label: 'Refund',
         icon: Icons.undo_rounded,
         tone: ButtonTone.soft,
-        onPressed: () => showRefund(context, order),
+        onPressed: () => showRefund(context, order).ignore(),
       ),
       _ => null,
     };

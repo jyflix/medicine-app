@@ -56,7 +56,7 @@ class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with 
           : CapsuleButton(
               label: 'Call ${person.firstName}',
               icon: Icons.call_rounded,
-              onPressed: () async => Launch.call(context, person.phone),
+              onPressed: () => Launch.call(context, person.phone).ignore(),
             ),
       children: [
         _Header(person),
@@ -267,7 +267,7 @@ class _Money extends ConsumerWidget {
           label: 'Credit the wallet',
           icon: Icons.add_rounded,
           tone: ButtonTone.soft,
-          onPressed: () => showCredit(context, person),
+          onPressed: () => showCredit(context, person).ignore(),
         ),
       ],
     );

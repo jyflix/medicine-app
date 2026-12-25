@@ -45,7 +45,6 @@ class _CreditState extends ConsumerState<_Credit> {
   }
 
   Future<void> _send(Money balance) async {
-    if (!checkForm(_form)) return;
     // Trying again sends the very same words, so nothing is ever credited twice.
     final amount = _amount!, reason = _reason.text.trim();
     _before = balance;
@@ -130,7 +129,7 @@ class _CreditState extends ConsumerState<_Credit> {
           const SizedBox(height: Gap.xl),
           CapsuleButton(
             label: amount.isPositive ? 'Credit $amount' : 'Credit wallet',
-            onPressed: () => _send(balance),
+            onPressed: () => checkForm(_form) ? _send(balance) : null,
           ),
         ],
       ),

@@ -47,7 +47,6 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
   }
 
   Future<void> _create() async {
-    if (!checkForm(_form)) return;
     final made = (name: _name.text.trim(), role: _role, phone: _phone.text, password: _password);
     try {
       await ref
@@ -143,7 +142,10 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
       dirty: () => _name.text.trim().isNotEmpty || _phone.text.trim().isNotEmpty,
       child: AppPage(
         title: 'Add a team member',
-        bottom: CapsuleButton(label: 'Create account', onPressed: _create),
+        bottom: CapsuleButton(
+          label: 'Create account',
+          onPressed: () => checkForm(_form) ? _create() : null,
+        ),
         children: [
           Form(
             key: _form,

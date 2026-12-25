@@ -101,21 +101,7 @@ class FoldRow extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Semantics(
-        expanded: open,
-        child: PanelRow(
-          icon: icon,
-          title: title,
-          subtitle: subtitle,
-          onTap: onTap,
-          trailing: AnimatedRotation(
-            turns: open ? 0.5 : 0,
-            duration: Motion.base,
-            curve: Motion.out,
-            child: Icon(Icons.expand_more_rounded, size: 24, color: context.pal.muted),
-          ),
-        ),
-      ),
+      PanelRow(icon: icon, title: title, subtitle: subtitle, open: open, onTap: onTap),
       Unfold(child: open ? child : null),
     ],
   );

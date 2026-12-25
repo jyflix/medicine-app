@@ -95,14 +95,12 @@ class _QuestionsState extends State<Questions> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Semantics(
-              expanded: _open.contains(i),
-              child: PanelRow(
-                icon: q.icon,
-                title: q.question,
-                trailing: _Fold(open: _open.contains(i)),
-                onTap: () => _toggle(i),
-              ),
+            PanelRow(
+              icon: q.icon,
+              title: q.question,
+              open: _open.contains(i),
+              trailing: _Fold(open: _open.contains(i)),
+              onTap: () => _toggle(i),
             ),
             Unfold(
               child: !_open.contains(i)

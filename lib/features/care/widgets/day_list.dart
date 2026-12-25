@@ -52,14 +52,7 @@ class DaySlide extends StatelessWidget {
       },
       child: KeyedSubtree(key: ValueKey(day), child: child),
     );
-    if (still) return slide;
-    return AnimatedSize(
-      duration: Motion.base,
-      curve: Motion.out,
-      alignment: Alignment.topCenter,
-      clipBehavior: Clip.none,
-      child: slide,
-    );
+    return Stretch(clipBehavior: Clip.none, child: slide);
   }
 
   /// What leaves no longer holds the space open. Both have the same widgets around them, or the
@@ -303,11 +296,7 @@ class _PartTitle extends StatelessWidget {
           if (result != null) ...[
             if (!below) result,
             const SizedBox(width: 6),
-            AnimatedRotation(
-              turns: open ? 0.5 : 0,
-              duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-              child: Icon(Icons.expand_more_rounded, size: 20, color: pal.muted),
-            ),
+            FoldArrow(open: open, size: 20),
           ],
         ],
       ),

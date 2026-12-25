@@ -95,6 +95,8 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
       quiet: CapsuleButton(
         label: 'Turn down',
         tone: ButtonTone.soft,
+        // The answer to the question may be no.
+        celebrate: false,
         onPressed: () => _turnDown(person),
       ),
       main: CapsuleButton(
@@ -118,7 +120,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
     UserStatus.active => CapsuleButton(
       label: 'Call ${person.firstName}',
       icon: Icons.call_rounded,
-      onPressed: () async => Launch.call(context, person.phone),
+      onPressed: () => Launch.call(context, person.phone).ignore(),
     ),
   };
 
@@ -293,7 +295,7 @@ class _CustomerState extends ConsumerState<_Customer> {
           label: 'Credit the wallet',
           icon: Icons.add_rounded,
           tone: ButtonTone.soft,
-          onPressed: () => showCredit(context, person),
+          onPressed: () => showCredit(context, person).ignore(),
         ),
         Section(
           'Orders',

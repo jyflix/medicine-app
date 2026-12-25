@@ -182,17 +182,25 @@ class Stretch extends StatelessWidget {
     super.key,
     this.duration = Motion.base,
     this.alignment = Alignment.topCenter,
+    this.clipBehavior = Clip.hardEdge,
     required this.child,
   });
 
   final Duration duration;
   final AlignmentGeometry alignment;
+  final Clip clipBehavior;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Motion.reduced(context)
       ? child
-      : AnimatedSize(duration: duration, curve: Motion.out, alignment: alignment, child: child);
+      : AnimatedSize(
+          duration: duration,
+          curve: Motion.out,
+          alignment: alignment,
+          clipBehavior: clipBehavior,
+          child: child,
+        );
 }
 
 /// Grows and shrinks to make room for [child], fading it in and out. Null means closed.

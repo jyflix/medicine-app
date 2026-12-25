@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../theme/app_theme.dart';
+import 'motion.dart';
 import 'pressable.dart';
 import 'toast.dart' show Tone;
 
@@ -87,6 +88,7 @@ class PanelRow extends StatelessWidget {
     this.trailing,
     this.value,
     this.onTap,
+    this.open,
     this.tone = Tone.plain,
     this.enabled = true,
   });
@@ -106,6 +108,10 @@ class PanelRow extends StatelessWidget {
   /// Short text on the right, such as an amount. Below the title when text is very large.
   final String? value;
   final VoidCallback? onTap;
+
+  /// For a row that opens something right below itself: whether that is open now. The arrow turns
+  /// over, and screen readers say it too.
+  final bool? open;
 
   /// [Tone.bad] for rows such as "Sign out".
   final Tone tone;
@@ -155,9 +161,9 @@ class PanelRow extends StatelessWidget {
               ),
             ),
             if (roomy && figure != null) ...[const SizedBox(width: 12), figure],
-            if (trailing != null) ...[
+            if (trailing ?? (open == null ? null : FoldArrow(open: open!)) case final end?) ...[
               const SizedBox(width: 12),
-              trailing!,
+              end,
             ] else if (onTap != null && tone != Tone.bad) ...[
               const SizedBox(width: 6),
               Icon(Icons.chevron_right_rounded, color: pal.muted, size: 22),
@@ -167,8 +173,30 @@ class PanelRow extends StatelessWidget {
       ),
     );
     if (onTap == null || !enabled) return row;
-    return Pressable(onTap: onTap, depth: 0.985, child: row);
+    final button = Pressable(onTap: onTap, depth: 0.985, child: row);
+    if (open == null) return button;
+    return MergeSemantics(
+      child: Semantics(expanded: open, child: button),
+    );
   }
+}
+
+/// Points down at what a tap opens, and up again once it is open.
+class FoldArrow extends StatelessWidget {
+  const FoldArrow({super.key, required this.open, this.size = 24});
+
+  final bool open;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Springy(
+      target: open ? 0.5 : 0,
+      builder: (context, turn, arrow) =>
+          RotationTransition(turns: AlwaysStoppedAnimation(turn), child: arrow),
+      child: Icon(Icons.expand_more_rounded, size: size, color: context.pal.muted),
+    ),
+  );
 }
 
 /// An icon sitting in a soft circle.

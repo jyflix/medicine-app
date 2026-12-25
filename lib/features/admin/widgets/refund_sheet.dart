@@ -54,7 +54,6 @@ class _RefundState extends ConsumerState<_Refund> {
   }
 
   Future<void> _send(Order order) async {
-    if (!checkForm(_form)) return;
     // Trying again sends the very same words, so nothing is ever paid twice.
     final amount = _amount!, reason = _reason.text.trim();
     _sent = order;
@@ -143,7 +142,7 @@ class _RefundState extends ConsumerState<_Refund> {
           const SizedBox(height: Gap.xl),
           CapsuleButton(
             label: amount.isPositive ? 'Refund $amount' : 'Refund',
-            onPressed: () => _send(order),
+            onPressed: () => checkForm(_form) ? _send(order) : null,
           ),
         ],
       ),
