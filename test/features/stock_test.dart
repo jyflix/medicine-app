@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/mine.dart';
 import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/store.dart';
 import 'package:pillion/features/stock/bill.dart';
 import 'package:pillion/features/stock/buying.dart';
 import 'package:pillion/features/stock/product_draft.dart';
@@ -1010,8 +1010,7 @@ void main() {
       expect(app.bill.items, {_para: 2});
       expect(find.text('Paracetamol 650'), findsWidgets);
       // Also when the phone closed the app.
-      final me = app.me.id;
-      final saved = app.container.read(storeProvider).read('counter-bill:$me');
+      final saved = app.container.read(myStoreProvider).read('counter-bill');
       expect(CounterBill.fromJson(asJson(jsonDecode(saved!))).items, {_para: 2});
       app.container.invalidate(counterBillProvider);
       expect(app.bill.items, {_para: 2});

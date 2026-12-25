@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
+import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
-import '../../core/state/store.dart';
 import 'shelves.dart';
 
 /// The list of what to buy from the wholesaler: what the shelves ask for, and what the
@@ -34,13 +34,11 @@ final buyChangesProvider = NotifierProvider<BuyChanges, Map<String, BuyChange>>(
 
 /// Remembers what was changed by hand, so that a list can be made in between two customers.
 final class BuyChanges extends Notifier<Map<String, BuyChange>> {
-  String? _key;
+  static const _key = 'order-list';
 
   @override
   Map<String, BuyChange> build() {
-    final me = ref.watch(sessionProvider.select((s) => s?.userId));
-    _key = me == null ? null : 'order-list:$me';
-    final saved = _key == null ? null : ref.watch(storeProvider).read(_key!);
+    final saved = ref.watch(myStoreProvider).read(_key);
     if (saved == null) return const {};
     try {
       final all = asJson(jsonDecode(saved));
@@ -56,13 +54,11 @@ final class BuyChanges extends Notifier<Map<String, BuyChange>> {
 
   void _keep(Map<String, BuyChange> changes) {
     state = changes;
-    if (_key case final key?) {
-      final json = {
-        for (final MapEntry(key: id, value: c) in changes.entries)
-          id: {'qty': c.qty, 'stock': c.stock},
-      };
-      ref.read(storeProvider).write(key, changes.isEmpty ? null : jsonEncode(json));
-    }
+    final json = {
+      for (final MapEntry(key: id, value: c) in changes.entries)
+        id: {'qty': c.qty, 'stock': c.stock},
+    };
+    ref.read(myStoreProvider).write(_key, changes.isEmpty ? null : jsonEncode(json));
   }
 
   /// Buys [qty] packs of [product]. Zero takes it off the list.

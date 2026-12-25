@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
-import '../../core/state/store.dart';
 
 /// The bill of the customer at the counter. It stays on this phone until the sale is done, so
 /// a look at another tab, a call or an empty battery costs nobody a second scan.
@@ -67,13 +67,11 @@ final class CounterBill {
 final counterBillProvider = NotifierProvider<CounterBillKeeper, CounterBill>(CounterBillKeeper.new);
 
 final class CounterBillKeeper extends Notifier<CounterBill> {
-  String? _key;
+  static const _key = 'counter-bill';
 
   @override
   CounterBill build() {
-    final me = ref.watch(sessionProvider.select((s) => s?.userId));
-    _key = me == null ? null : 'counter-bill:$me';
-    final saved = _key == null ? null : ref.watch(storeProvider).read(_key!);
+    final saved = ref.watch(myStoreProvider).read(_key);
     if (saved == null) return const CounterBill();
     try {
       return CounterBill.fromJson(asJson(jsonDecode(saved)));
@@ -84,9 +82,7 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
 
   void _keep(CounterBill bill) {
     state = bill;
-    if (_key case final key?) {
-      ref.read(storeProvider).write(key, bill.isEmpty ? null : jsonEncode(bill.toJson()));
-    }
+    ref.read(myStoreProvider).write(_key, bill.isEmpty ? null : jsonEncode(bill.toJson()));
   }
 
   /// Puts back a bill that was cleared or undone.
