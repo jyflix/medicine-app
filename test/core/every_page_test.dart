@@ -190,6 +190,7 @@ void main() {
       still: true,
     ),
     (name: 'tablet', size: Size(834, 1112), dark: false, text: 1.0, still: true),
+    (name: 'phone held sideways', size: Size(844, 390), dark: false, text: 1.0, still: true),
   ];
 
   for (final look in looks) {
