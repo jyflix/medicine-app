@@ -45,22 +45,64 @@ final class Category implements Entity {
 
 /// One batch of stock. Medicines are sold first-expiring first.
 final class StockBatch {
-  const StockBatch({required this.batchNo, required this.expiry, required this.qty});
+  const StockBatch({required this.batchNo, required this.expiry, required this.qty, this.recalled});
 
-  factory StockBatch.fromJson(Json j) =>
-      StockBatch(batchNo: j.str('batchNo'), expiry: j.date('expiry'), qty: j.integer('qty'));
+  factory StockBatch.fromJson(Json j) => StockBatch(
+    batchNo: j.str('batchNo'),
+    expiry: j.date('expiry'),
+    qty: j.integer('qty'),
+    recalled: j.objOrNull('recalled', Recall.fromJson),
+  );
 
   final String batchNo;
   final DateTime expiry;
   final int qty;
 
-  Json toJson() => {'batchNo': batchNo, 'expiry': expiry.millisecondsSinceEpoch, 'qty': qty};
+  /// Set while the batch is recalled. Its units are then not for sale, and stay in the shop.
+  final Recall? recalled;
 
-  StockBatch copyWith({String? batchNo, DateTime? expiry, int? qty}) => StockBatch(
+  Json toJson() => {
+    'batchNo': batchNo,
+    'expiry': expiry.millisecondsSinceEpoch,
+    'qty': qty,
+    if (recalled != null) 'recalled': recalled!.toJson(),
+  };
+
+  StockBatch copyWith({
+    String? batchNo,
+    DateTime? expiry,
+    int? qty,
+    Recall? Function()? recalled,
+  }) => StockBatch(
     batchNo: batchNo ?? this.batchNo,
     expiry: expiry ?? this.expiry,
     qty: qty ?? this.qty,
+    recalled: recalled == null ? this.recalled : recalled(),
   );
+}
+
+/// Why and since when nobody may use a batch any more.
+final class Recall {
+  const Recall({required this.reason, required this.at, this.told = const []});
+
+  factory Recall.fromJson(Json j) =>
+      Recall(reason: j.str('reason'), at: j.date('at'), told: j.strings('told'));
+
+  /// What the shop typed, and what everybody who got packs of the batch reads.
+  final String reason;
+  final DateTime at;
+
+  /// Ids of the orders whose customers the shop has spoken to.
+  final List<String> told;
+
+  Json toJson() => {
+    'reason': reason,
+    'at': at.millisecondsSinceEpoch,
+    if (told.isNotEmpty) 'told': told,
+  };
+
+  Recall copyWith({String? reason, DateTime? at, List<String>? told}) =>
+      Recall(reason: reason ?? this.reason, at: at ?? this.at, told: told ?? this.told);
 }
 
 final class Product implements Entity {

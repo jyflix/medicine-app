@@ -33,6 +33,11 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
   for (final id in ['soap', 'cream']) {
     await w.as('shop1').setLinePacked(filled, id, true);
   }
+  w.addProduct('spray', price: 80, mrp: 90, stock: 1);
+  final held = (await w.orderAt(OrderStatus.accepted, of: w.draft({'spray': 1}), rider: null)).id;
+  final fresh = StockBatch(batchNo: 'B2', expiry: DateTime(2027, 9), qty: 1);
+  await w.as('shop1').addStock('spray', fresh);
+  await w.as('shop1').recallBatch('spray', 'B1', 'Wrong label');
   final packed = await at(OrderStatus.packed);
   final onTheWay = await at(OrderStatus.pickedUp);
   final atTheDoor = await at(OrderStatus.arrived);
@@ -54,6 +59,7 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
     'acceptOrder': ('shop1', {'id': placed}),
     'setLinePacked': ('shop1', {'id': accepted, 'productId': 'soap', 'packed': true}),
     'dropLine': ('shop1', {'id': accepted, 'productId': 'soap'}),
+    'swapBatch': ('shop1', {'id': held, 'productId': 'spray'}),
     'packOrder': ('shop1', {'id': filled}),
     'assignRider': ('shop1', {'id': accepted, 'riderId': 'ride1'}),
     'markPaid': ('shop1', {'id': atTheDoor, 'method': 'upi'}),

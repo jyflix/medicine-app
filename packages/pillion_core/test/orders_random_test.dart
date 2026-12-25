@@ -41,6 +41,8 @@ void main() {
       'refundOrder',
       'counterSale',
       'adjustStock',
+      'recallBatch',
+      'swapBatch',
       'settleCash',
       'payRider',
     ]) {
@@ -100,6 +102,7 @@ final class _Books {
     if (from == null) {
       expect(to.status, to.isCounter ? OrderStatus.delivered : OrderStatus.placed, reason: why);
       expect(to.events, hasLength(1), reason: why);
+      expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
     } else if (from.status != to.status) {
       if (to.isCounter) {
         expect((from.status, to.status), (OrderStatus.delivered, OrderStatus.cancelled));
@@ -112,6 +115,9 @@ final class _Books {
       if (to.status == OrderStatus.packed && to.needsRx) {
         final rx = _db.find(Col.prescriptions, to.prescriptionId);
         expect(rx?.status, RxStatus.approved, reason: why);
+      }
+      if (to.status case OrderStatus.packed || OrderStatus.pickedUp || OrderStatus.delivered) {
+        expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
       }
     } else {
       expect(to.events, hasLength(from.events.length), reason: why);
@@ -235,6 +241,23 @@ final class _Books {
         units(orders.where((o) => o.status == OrderStatus.delivered)),
         reason: '${p.id} sold, $when',
       );
+    }
+
+    // Every order knows which of its packs are recalled, and the shop hears of each that waits.
+    for (final o in standing) {
+      for (final l in o.lines) {
+        for (final b in l.batches) {
+          final row = _db.get(Col.products, l.productId).batches.where((r) {
+            return r.batchNo == b.batchNo;
+          }).firstOrNull;
+          if (row == null) continue;
+          expect(b.recalled, row.recalled != null, reason: '${o.number} ${l.name} $when');
+        }
+      }
+    }
+    for (final n in _db.all(Col.notices).where((n) => n.title.endsWith('recalled packs in it'))) {
+      final o = _db.get(Col.orders, n.route.split('/').last);
+      expect(o.status.isOpen && o.hasRecalled, isTrue, reason: '${n.title}, $when');
     }
 
     for (final c in _db.all(Col.coupons)) {

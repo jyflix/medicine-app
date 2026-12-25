@@ -169,6 +169,11 @@ extension PillionApi on Rpc {
   /// Takes an unavailable item off the order and adjusts the bill.
   Future<void> dropLine(String orderId, String productId) =>
       call('dropLine', {'id': orderId, 'productId': productId});
+
+  /// Swaps the packs of an item that are recalled, or out of date before they arrive, for
+  /// others from the shelf.
+  Future<void> swapBatch(String orderId, String productId) =>
+      call('swapBatch', {'id': orderId, 'productId': productId});
   Future<void> packOrder(String orderId) => call('packOrder', {'id': orderId});
   Future<void> assignRider(String orderId, String riderId) =>
       call('assignRider', {'id': orderId, 'riderId': riderId});
@@ -242,6 +247,27 @@ extension PillionApi on Rpc {
   /// Sets a batch to a counted quantity. Zero removes it.
   Future<void> adjustStock(String productId, String batchNo, int qty, String reason) =>
       call('adjustStock', {'id': productId, 'batchNo': batchNo, 'qty': qty, 'reason': reason});
+
+  /// Takes a batch out of the sale for good, also one that is sold out. Everybody with an account
+  /// who got packs of it is told [reason] as it stands here.
+  Future<void> recallBatch(String productId, String batchNo, String reason) =>
+      call('recallBatch', {'id': productId, 'batchNo': batchNo, 'reason': reason});
+
+  /// For a recall of the wrong batch. Everybody who was told hears that it was a mistake.
+  Future<void> undoRecall(String productId, String batchNo) =>
+      call('undoRecall', {'id': productId, 'batchNo': batchNo});
+
+  /// Everybody who was handed packs of a batch, recalled or not, newest first and however long
+  /// ago.
+  Future<List<BatchBuyer>> whoGotBatch(String productId, String batchNo) async {
+    final found = await call('whoGotBatch', {'id': productId, 'batchNo': batchNo});
+    return {'found': found}.list('found', BatchBuyer.fromJson);
+  }
+
+  /// Notes that the shop has spoken to the customer of [orderId] about a recall, or takes that
+  /// back.
+  Future<void> setTold(String productId, String batchNo, String orderId, bool told) =>
+      call('setTold', {'id': productId, 'batchNo': batchNo, 'orderId': orderId, 'told': told});
   Future<void> saveCategory(Category category) => call('saveCategory', category.toJson());
   Future<void> deleteCategory(String id) => call('deleteCategory', {'id': id});
 

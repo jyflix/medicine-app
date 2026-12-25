@@ -124,7 +124,7 @@ extension CareWork on Engine {
     // Taking a dose uses up what is left at home; undoing it puts that back.
     final stock = r.stockLeft;
     final had = (stock ?? 0) + (old?.used ?? 0);
-    final used = state == DoseState.taken && stock != null ? min(_unitsPerDose(r), had) : 0;
+    final used = state == DoseState.taken && stock != null ? min(r.unitsPerDose, had) : 0;
     if (state == null) {
       _remove(Col.doses, id);
     } else {
@@ -147,21 +147,6 @@ extension CareWork on Engine {
       if (used > 0 && !r.needsRefill && next.needsRefill) _suggestRefill(next, left);
     }
     return null;
-  }
-
-  /// How many units a dose uses: 2 for "2 tablets", and also for "1½ tablets", so nobody runs
-  /// out sooner than the count says. Medicines that are not counted out by the piece, such as
-  /// syrups, count one unit a dose.
-  static int _unitsPerDose(Reminder r) {
-    const byThePiece = {DosageForm.tablet, DosageForm.capsule, DosageForm.sachet};
-    if (!byThePiece.contains(r.form)) return 1;
-    // "500 mg" is a strength, not a count, so the word after the number matters.
-    final count = RegExp(
-      r'^(\d{1,2})(\s*[¼½¾]|\s+\d/\d|[.,]\d+)?\s*(?:$|x\b|tab|cap|pill|sachet)',
-      caseSensitive: false,
-    ).firstMatch(r.dose.trim());
-    if (count == null) return 1;
-    return max(1, int.parse(count[1]!) + (count[2] == null ? 0 : 1));
   }
 
   void _suggestRefill(Reminder r, int left) {

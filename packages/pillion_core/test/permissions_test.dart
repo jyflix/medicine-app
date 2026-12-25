@@ -27,6 +27,10 @@ const Map<String, Set<Role>> allowed = {
   'setProductActive': staff,
   'addStock': staff,
   'adjustStock': staff,
+  'recallBatch': staff,
+  'undoRecall': staff,
+  'whoGotBatch': staff,
+  'setTold': staff,
   'saveCategory': staff,
   'deleteCategory': staff,
   'settleCash': staff,
@@ -102,6 +106,7 @@ const longest = <String, Map<String, int>>{
   },
   'addStock': {'batch.batchNo': 40},
   'adjustStock': {'reason': 200},
+  'recallBatch': {'reason': 200},
   'saveCategory': {'name': 40, 'art': 40},
   'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
   'reviewPrescription': {'note': 500, 'doctorName': 60},
@@ -259,6 +264,9 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
   final it = await Lived.of(w);
   final delivered = (await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 5}))).id;
   final spareRx = (await w.as('other').addPrescription(patientName: 'Dev', photos: ['pic_2'])).id;
+  w.addProduct('balm', price: 70, mrp: 80, stock: 5);
+  final recalled = (await w.orderAt(OrderStatus.delivered, of: w.draft({'balm': 1}))).id;
+  await w.as('shop1').recallBatch('balm', 'B1', 'Wrong label');
   w.db
     ..put(Col.categories, const Category(id: 'empty', name: 'Empty'))
     ..put(Col.promos, const Promo(id: 'promo', title: 'Hello', body: '', target: 'product:para'))
@@ -291,7 +299,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
   return {
     'updateProfile': (
       'cust',
-      {'name': 'Asha Kulkarni', 'phone': '9845012345', 'email': 'asha@example.in'},
+      {'name': 'Asha Kulkarni', 'phone': '5550112345', 'email': 'asha@example.in'},
     ),
     'changePassword': ('cust', {'current': 'secret1', 'next': 'mango tree'}),
     'deleteAccount': ('other', {'password': 'secret1'}),
@@ -323,6 +331,10 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
           .toJson(),
     ),
     'setProductActive': ('shop1', {'id': 'para', 'active': false}),
+    'recallBatch': ('shop1', {'id': 'para', 'batchNo': 'B1', 'reason': 'Wrong label'}),
+    'undoRecall': ('shop1', {'id': 'balm', 'batchNo': 'B1'}),
+    'whoGotBatch': ('shop1', {'id': 'balm', 'batchNo': 'B1'}),
+    'setTold': ('shop1', {'id': 'balm', 'batchNo': 'B1', 'orderId': recalled, 'told': true}),
     'addStock': (
       'shop1',
       {
@@ -390,7 +402,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
     'setUserStatus': ('boss', {'id': 'ride1', 'status': 'blocked'}),
     'createStaff': (
       'boss',
-      {'name': 'Neha Shah', 'phone': '9845012345', 'role': 'rider', 'password': 'mango tree'},
+      {'name': 'Neha Shah', 'phone': '5550112345', 'role': 'rider', 'password': 'mango tree'},
     ),
     'resetPassword': ('boss', {'id': 'cust', 'next': 'mango tree'}),
     'setReviewHidden': ('boss', {'id': 'review', 'hidden': true}),
@@ -525,7 +537,7 @@ void main() {
 
     test('waits for approval, except for someone’s own account', () {
       for (final role in Role.values) {
-        w.addUser('new-${role.name}', role, '98450000${role.index}0', status: UserStatus.pending);
+        w.addUser('new-${role.name}', role, '55501000${role.index}0', status: UserStatus.pending);
       }
       final before = stateOf(w);
       w.engine.permissions.forEach((method, roles) {
@@ -549,7 +561,7 @@ void main() {
 
     test('is refused for blocked people, whatever their role', () {
       for (final role in Role.values) {
-        w.addUser('out-${role.name}', role, '98450000${role.index}0', status: UserStatus.blocked);
+        w.addUser('out-${role.name}', role, '55501000${role.index}0', status: UserStatus.blocked);
       }
       final before = stateOf(w);
       for (final method in w.engine.permissions.keys) {

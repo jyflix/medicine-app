@@ -21,8 +21,13 @@ bool _isPast(DateTime expiry, DateTime now) => dayOf(now).isAfter(dayOf(expiry))
 
 extension StockBatchRules on StockBatch {
   bool expiredOn(DateTime now) => _isPast(expiry, now);
+
+  /// Whether its units can be sold on [now]: neither recalled nor out of date.
+  bool sellsOn(DateTime now) => recalled == null && !expiredOn(now);
+
+  /// Whether its units can be sold on [now], but not for longer than [days].
   bool expiresWithin(DateTime now, int days) =>
-      !expiredOn(now) && expiry.isBefore(now.add(Duration(days: days)));
+      sellsOn(now) && expiry.isBefore(now.add(Duration(days: days)));
 }
 
 extension BatchUseRules on BatchUse {
@@ -31,6 +36,12 @@ extension BatchUseRules on BatchUse {
 
 /// How long after its time a dose can still be marked.
 const markDosesFor = Duration(days: 100);
+
+/// How long after a sale over the counter it can still be undone.
+const undoSaleFor = Duration(hours: 24);
+
+/// How many orders a rider can carry at once.
+const maxJobs = 3;
 
 /// Most different products in one order. Each is looked at next to all the others, so a list of
 /// thousands would keep everybody else waiting.
@@ -42,8 +53,8 @@ const tooManyProducts =
     'Put the rest in a second order.';
 
 extension ProductRules on Product {
-  /// Units that can be sold on [now]. Expired batches never count.
-  int stockOn(DateTime now) => batches.fold(0, (t, b) => b.expiredOn(now) ? t : t + b.qty);
+  /// Units that can be sold on [now]. Expired and recalled batches never count.
+  int stockOn(DateTime now) => batches.fold(0, (t, b) => b.sellsOn(now) ? t + b.qty : t);
 
   bool isLowOn(DateTime now) => stockOn(now) <= lowAt;
 
@@ -152,6 +163,7 @@ extension AddressRules on Address {
 extension OrderLineRules on OrderLine {
   Money get total => price * qty;
   Money get mrpValue => mrp * qty;
+  bool get hasRecalled => batches.any((b) => b.recalled);
 }
 
 extension BillRules on Bill {
@@ -181,6 +193,13 @@ extension OrderRules on Order {
   int get packedCount => lines.where((l) => l.packed).length;
   bool get allPacked => lines.every((l) => l.packed);
   bool get isScheduled => slot?.kind == SlotKind.scheduled;
+  bool get hasRecalled => lines.any((l) => l.hasRecalled);
+
+  /// What this order has of one batch, whose number is in capitals.
+  Iterable<BatchUse> packsOf(String productId, String batchNo) => lines
+      .where((l) => l.productId == productId)
+      .expand((l) => l.batches)
+      .where((b) => b.batchNo.toUpperCase() == batchNo);
 
   /// Customers may cancel until the bag is sealed.
   bool get customerCanCancel => status == OrderStatus.placed || status == OrderStatus.accepted;
@@ -241,6 +260,29 @@ extension ReminderRules on Reminder {
   ];
 
   bool get needsRefill => stockLeft != null && stockLeft! <= refillAt;
+
+  /// How many units a dose uses: 2 for "2 tablets", and also for "1½ tablets", so nobody runs
+  /// out sooner than the count says. Medicines that are not counted out by the piece, such as
+  /// syrups, count one unit a dose.
+  int get unitsPerDose {
+    const byThePiece = {DosageForm.tablet, DosageForm.capsule, DosageForm.sachet};
+    if (!byThePiece.contains(form)) return 1;
+    // "500 mg" is a strength, not a count, so the word after the number matters.
+    final count = RegExp(
+      r'^(\d{1,2})(\s*[¼½¾]|\s+\d/\d|[.,]\d+)?\s*(?:$|x\b|tab|cap|pill|sachet)',
+      caseSensitive: false,
+    ).firstMatch(dose.trim());
+    if (count == null) return 1;
+    return max(1, int.parse(count[1]!) + (count[2] == null ? 0 : 1));
+  }
+
+  /// How many days the units at home last. Null when nobody counts them.
+  int? get daysLeft {
+    final left = stockLeft;
+    if (left == null || times.isEmpty) return null;
+    final perWeek = unitsPerDose * times.length * (weekdays.isEmpty ? 7 : weekdays.length);
+    return left * 7 ~/ perWeek;
+  }
 }
 
 extension ChatThreadRules on ChatThread {
@@ -262,6 +304,10 @@ extension ShopSettingsRules on ShopSettings {
   }
 
   bool delivers(GeoPoint to) => at.kmTo(to) <= radiusKm;
+
+  /// Whether the owner has said where the shop is. A new one starts in the sea off Africa.
+  /// Nobody can order until it has moved from there.
+  bool get onTheMap => at != const GeoPoint(0, 0);
 }
 
 /// Two-hour delivery windows a customer can choose from over the next three days.

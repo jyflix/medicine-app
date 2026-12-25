@@ -314,6 +314,7 @@ final class Crowd {
     _everything = [
       for (var i = 0; i < 40; i++) _moveAnOrder,
       for (var i = 0; i < 3; i++) ...[_shop, _order, _talk],
+      for (var i = 0; i < 2; i++) _recall,
       ..._customer,
       ..._staff,
       ..._rider,
@@ -378,6 +379,15 @@ final class Crowd {
     final o = _someOrder((o) => o.status.isOpen);
     if (o == null) return _order();
     final rider = _as(o.rider?.id ?? 'nobody');
+    // Somebody nearly always sees to recalled packs before anything else.
+    if (o.lines.where((l) => l.hasRecalled).firstOrNull case final line? when chance(90)) {
+      if (o.status.index > OrderStatus.packed.index) return _giveUp(o, rider);
+      return chance(20)
+          ? _drop(o)
+          : chance(50)
+          ? _restock(line.productId)
+          : _counter.swapBatch(o.id, line.productId);
+    }
     switch (o.status) {
       case OrderStatus.placed:
         final rx = _db.find(Col.prescriptions, o.prescriptionId);
@@ -433,8 +443,11 @@ final class Crowd {
 
   Future<void> _drop(Order o) async {
     final line = pick(o.lines);
+    final before = _onShelf(line.productId);
     await _counter.dropLine(o.id, line.productId);
-    missing.update(line.productId, (n) => n + line.qty, ifAbsent: () => line.qty);
+    // Packs that must not go out are put back, and all others were never there.
+    final gone = line.qty - (_onShelf(line.productId) - before);
+    missing.update(line.productId, (n) => n + gone, ifAbsent: () => gone);
   }
 
   Future<void> _order() async {
@@ -481,32 +494,53 @@ final class Crowd {
 
   Future<void> _shop() async {
     final p = pick(_db.all(Col.products));
-    final before = _onShelf(p.id);
     switch (random.nextInt(5)) {
       case 0 when p.batches.isNotEmpty:
-        final b = pick(p.batches);
-        await _counter.adjustStock(p.id, b.batchNo, max(0, b.qty - random.nextInt(4)), 'Counted');
+        final b = pick(p.batches), left = max(0, b.qty - random.nextInt(4));
+        await _counter.adjustStock(p.id, b.batchNo, left, 'Counted');
+        shelf.update(p.id, (n) => n + left - b.qty, ifAbsent: () => left - b.qty);
       case 1:
         await _counter.setProductActive(p.id, chance(85));
       case 2:
         await _counter.saveProduct(
           p.copyWith(price: Money.min(p.price + Money.of(random.nextInt(7) - 3), p.mrp)),
         );
+
       default:
-        await _counter.addStock(
-          p.id,
-          StockBatch(
-            batchNo: 'N${random.nextInt(6)}',
-            expiry: DateTime(2027, 1 + random.nextInt(12)),
-            qty: 1 + random.nextInt(20),
-          ),
-        );
+        await _restock(p.id);
     }
-    final change = _onShelf(p.id) - before;
-    shelf.update(p.id, (n) => n + change, ifAbsent: () => change);
+  }
+
+  Future<void> _restock(String id) async {
+    final batch = StockBatch(
+      batchNo: 'N${random.nextInt(6)}',
+      expiry: DateTime(2027, 1 + random.nextInt(12)),
+      qty: 1 + random.nextInt(20),
+    );
+    await _counter.addStock(id, batch);
+    shelf.update(id, (n) => n + batch.qty, ifAbsent: () => batch.qty);
   }
 
   int _onShelf(String id) => world.product(id).batches.fold(0, (t, b) => t + b.qty);
+
+  /// A batch is called back, somebody rings the people who got it, or it was the wrong one.
+  Future<void> _recall() async {
+    final recalled = [
+      for (final p in _db.all(Col.products))
+        for (final b in p.batches)
+          if (b.recalled != null) (p.id, b.batchNo),
+    ];
+    if (recalled.isEmpty || chance(30)) {
+      // Mostly one that waits in a bag, because that is when it matters.
+      final line = _someOrder((o) => o.status.isOpen || chance(5))?.lines.first;
+      final no = line?.batches.first.batchNo ?? 'B1';
+      return _counter.recallBatch(line?.productId ?? 'para', no, 'Wrong label');
+    }
+    final (id, no) = pick(recalled);
+    final got = await _counter.whoGotBatch(id, no);
+    if (chance(40)) return _counter.undoRecall(id, no);
+    await _counter.setTold(id, no, pickOrNull(got)?.orderId ?? '', chance(80));
+  }
 
   Future<void> _talk() async {
     if (chance(30)) {

@@ -6,22 +6,88 @@ import 'people.dart';
 
 /// How many units of a batch went into an order line, for the bill and for restocking.
 final class BatchUse {
-  const BatchUse({required this.batchNo, required this.expiry, required this.qty});
+  const BatchUse({
+    required this.batchNo,
+    required this.expiry,
+    required this.qty,
+    this.recalled = false,
+  });
 
-  factory BatchUse.fromJson(Json j) =>
-      BatchUse(batchNo: j.str('batchNo'), expiry: j.date('expiry'), qty: j.integer('qty'));
+  factory BatchUse.fromJson(Json j) => BatchUse(
+    batchNo: j.str('batchNo'),
+    expiry: j.date('expiry'),
+    qty: j.integer('qty'),
+    recalled: j.flag('recalled', or: false),
+  );
 
   final String batchNo;
   final DateTime expiry;
   final int qty;
 
-  Json toJson() => {'batchNo': batchNo, 'expiry': expiry.millisecondsSinceEpoch, 'qty': qty};
+  /// Whether the batch was recalled after its units went into the order. It says so here too,
+  /// because customers and riders do not have the shelves on their phones.
+  final bool recalled;
 
-  BatchUse copyWith({String? batchNo, DateTime? expiry, int? qty}) => BatchUse(
+  Json toJson() => {
+    'batchNo': batchNo,
+    'expiry': expiry.millisecondsSinceEpoch,
+    'qty': qty,
+    if (recalled) 'recalled': true,
+  };
+
+  BatchUse copyWith({String? batchNo, DateTime? expiry, int? qty, bool? recalled}) => BatchUse(
     batchNo: batchNo ?? this.batchNo,
     expiry: expiry ?? this.expiry,
     qty: qty ?? this.qty,
+    recalled: recalled ?? this.recalled,
   );
+}
+
+/// Somebody who was handed packs of a batch, at the door or over the counter.
+final class BatchBuyer {
+  const BatchBuyer({
+    required this.orderId,
+    required this.number,
+    required this.name,
+    required this.phone,
+    required this.qty,
+    required this.at,
+    required this.told,
+  });
+
+  factory BatchBuyer.fromJson(Json j) => BatchBuyer(
+    orderId: j.str('orderId'),
+    number: j.str('number'),
+    name: j.str('name'),
+    phone: j.str('phone'),
+    qty: j.integer('qty'),
+    at: j.date('at'),
+    told: j.pick('told', Told.values),
+  );
+
+  final String orderId;
+
+  /// The number of the order or bill, such as P-1042.
+  final String number;
+  final String name;
+
+  /// Empty when nobody asked for it at the counter.
+  final String phone;
+
+  /// How many packs of the batch they got.
+  final int qty;
+  final DateTime at;
+  final Told told;
+
+  Json toJson() => {
+    'orderId': orderId,
+    'number': number,
+    'name': name,
+    'phone': phone,
+    'qty': qty,
+    'at': at.millisecondsSinceEpoch,
+    'told': told.name,
+  };
 }
 
 /// A product as it was when ordered. Later catalogue edits do not change it.

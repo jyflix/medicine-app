@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'enums.dart';
 import 'models/catalog.dart';
 import 'models/orders.dart';
@@ -165,6 +167,61 @@ Quote quote({
         for (final i in items) (total: i.product.price * i.qty, percent: i.product.gstPercent),
       ], off: couponOff + pointsOff),
     ),
+  );
+}
+
+/// What taking an item off an order does to its bill.
+typedef Dropped = ({
+  Bill bill,
+
+  /// Goes back to the customer's wallet.
+  Money back,
+
+  /// Points that go back to the customer.
+  int points,
+});
+
+/// The bill of [order] without the item [productId].
+Dropped billWithout(Order order, String productId) {
+  final old = order.bill;
+  final lines = [...order.lines.where((l) => l.productId != productId)];
+  final subtotal = Money.sum(lines.map((l) => l.price * l.qty));
+  // The discount the customer was promised stays, up to what is left to pay for. Only a
+  // percentage is worked out again: 20% of a costly item that never came would
+  // otherwise make the rest of the basket free.
+  final couponOff = Money.min(
+    old.couponOff,
+    old.couponPercent > 0 ? percentOf(subtotal, old.couponPercent) : subtotal,
+  );
+  // Points with nothing left to pay for go back, each still worth what it was.
+  final worth = old.pointsUsed == 0 ? 0 : old.pointsOff.minor ~/ old.pointsUsed;
+  final pointsUsed = worth == 0 ? 0 : min(old.pointsUsed, (subtotal - couponOff).minor ~/ worth);
+  final pointsOff = Money(worth * pointsUsed);
+  final total =
+      subtotal -
+      couponOff -
+      pointsOff +
+      old.deliveryFee +
+      old.expressFee +
+      old.handlingFee +
+      old.tip;
+  final walletUsed = Money.min(old.walletUsed, total);
+  return (
+    bill: old.copyWith(
+      mrpTotal: Money.sum(lines.map((l) => l.mrp * l.qty)),
+      subtotal: subtotal,
+      couponOff: couponOff,
+      pointsUsed: pointsUsed,
+      pointsOff: pointsOff,
+      total: total,
+      walletUsed: walletUsed,
+      gstIncluded: gstInside([
+        for (final l in lines) (total: l.price * l.qty, percent: l.gstPercent),
+      ], off: couponOff + pointsOff),
+    ),
+    // Someone who has paid gets the difference; otherwise only the wallet part was taken.
+    back: order.payStatus == PayStatus.paid ? old.total - total : old.walletUsed - walletUsed,
+    points: old.pointsUsed - pointsUsed,
   );
 }
 

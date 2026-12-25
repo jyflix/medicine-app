@@ -29,6 +29,7 @@ import 'passwords.dart';
 part 'account.dart';
 part 'care.dart';
 part 'orders.dart';
+part 'recall.dart';
 part 'shop.dart';
 part 'staff.dart';
 part 'talk.dart';
@@ -114,6 +115,7 @@ final class Engine {
   late final Map<String, _Command> _commands = {
     ..._accountCommands,
     ..._orderCommands,
+    ..._recallCommands,
     ..._shopCommands,
     ..._careCommands,
     ..._staffCommands,
@@ -122,7 +124,7 @@ final class Engine {
 
   /// Commands that only look things up. Running one twice does no harm, and the answer may be
   /// too long to keep.
-  static const lookups = {'pastOrders'};
+  static const lookups = {'pastOrders', 'whoGotBatch'};
 
   /// Every command name with the roles that may use it.
   Map<String, Set<Role>> get permissions => {

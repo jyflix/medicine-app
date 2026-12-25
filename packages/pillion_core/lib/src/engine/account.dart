@@ -535,6 +535,7 @@ final class _Eraser {
     _notices();
     _ledger();
     _audit();
+    _recalls();
   }
 
   /// Contact details only mean this person, so they go wherever somebody typed them.
@@ -780,6 +781,16 @@ final class _Eraser {
     }
   }
 
+  void _recalls() {
+    for (final p in _db.all(Col.products).toList()) {
+      if (p.batches.every((b) => b.recalled == null)) continue;
+      StockBatch edit(StockBatch b) => b.copyWith(
+        recalled: () => b.recalled?.copyWith(reason: _hideContact(b.recalled!.reason)),
+      );
+      _engine._put(Col.products, p.copyWith(batches: [...p.batches.map(edit)]));
+    }
+  }
+
   /// Finds any of [words] as a whole word, and any of [numbers] however it is spaced. [alone] is
   /// for first names: it minds capitals and skips "Ravi Sharma" when looking for "Ravi".
   static RegExp _anyOf(
@@ -798,7 +809,7 @@ final class _Eraser {
           '(?<!$letter)(?:${longestFirst.join('|')})(?!$letter)${alone ? r'(?! \p{Lu})' : ''}',
         for (final n in numbers)
           // A key of ten digits has lost its country code or leading zero. Digits set apart from
-          // it, as in "P-1001 98450 12345", are something else unless they start with + or 00.
+          // it, as in "P-1001 55501 12345", are something else unless they start with + or 00.
           // A bracket in front belongs to the number only if it closes inside it.
           r'(?<![\d+])(?:\((?=(?:[\s+.-]*\d){1,6}[\s.-]*\)))?'
               '${n.length < 10 ? '' : r'(?:(?:\+|00)\d{1,4}[\s().-]*|\d{1,4})?'}'

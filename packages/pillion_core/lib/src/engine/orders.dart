@@ -11,6 +11,7 @@ extension Orders on Engine {
     'acceptOrder': _Command(_staff, _acceptOrder),
     'setLinePacked': _Command(_staff, _setLinePacked),
     'dropLine': _Command(_staff, _dropLine),
+    'swapBatch': _Command(_staff, _swapBatch),
     'packOrder': _Command(_staff, _packOrder),
     'assignRider': _Command(_staff, _assignRider),
     'markPaid': _Command(_staff, _markPaid),
@@ -30,14 +31,8 @@ extension Orders on Engine {
     'failDelivery': _Command(const {Role.rider, ..._staff}, _failDelivery),
   };
 
-  /// Jobs a rider may carry at once.
-  static const maxJobs = 3;
-
   /// Open orders one customer may have, and orders they may cancel in a day.
   static const maxOrders = 10;
-
-  /// How long a sale over the counter can be taken back.
-  static const undoSaleFor = Duration(hours: 24);
 
   /// Catches a slipped finger, such as 5000 for 50.
   static const maxTip = Money(100000);
@@ -47,6 +42,9 @@ extension Orders on Engine {
   Object? _placeOrder(AppUser me, Json args) {
     final draft = OrderDraft.fromJson(args);
     final shop = db.shop;
+    if (!shop.onTheMap) {
+      Engine._refuse('not-ready', 'We are still setting up. Please order in a few days.');
+    }
     _checkSlot(shop, draft.slot);
     final mine = db.all(Col.orders).where((o) => o.customer.id == me.id).toList();
     _checkPace(me, mine);
@@ -287,20 +285,21 @@ extension Orders on Engine {
 
   // ── Stock ─────────────────────────────────────────────────────────────────
 
-  /// Takes units that are good until [day] off the shelf, soonest expiry first, and
-  /// remembers which batches they came from.
-  OrderLine _takeFromShelf(PricedItem item, {required DateTime day, bool packed = false}) {
-    final p = db.get(Col.products, item.product.id);
+  /// Takes [qty] units that are good until [day] off the shelf, soonest expiry first. Returns
+  /// which batches they came from.
+  List<BatchUse> _pick(String productId, int qty, DateTime day) {
+    final p = db.get(Col.products, productId);
     final before = p.stockOn(now);
-    var need = item.qty;
+    var need = qty;
     final used = <BatchUse>[];
     final sorted = [...p.batches]..sort((a, b) => a.expiry.compareTo(b.expiry));
     final left = <StockBatch>[];
     for (final b in sorted) {
-      final take = b.expiredOn(day) ? 0 : min(need, b.qty);
+      final take = b.sellsOn(day) ? min(need, b.qty) : 0;
       if (take > 0) used.add(BatchUse(batchNo: b.batchNo, expiry: b.expiry, qty: take));
       need -= take;
-      if (b.qty - take > 0) left.add(b.copyWith(qty: b.qty - take));
+      // A recalled batch keeps its row, or packs of it that come back would be sold again.
+      if (b.qty > take || b.recalled != null) left.add(b.copyWith(qty: b.qty - take));
     }
     final updated = _put(Col.products, p.copyWith(batches: left));
     if (before > p.lowAt && updated.stockOn(now) <= p.lowAt) {
@@ -312,6 +311,11 @@ extension Orders on Engine {
         route: Paths.shopProduct(p.id),
       );
     }
+    return used;
+  }
+
+  OrderLine _takeFromShelf(PricedItem item, {required DateTime day, bool packed = false}) {
+    final p = item.product;
     return OrderLine(
       productId: p.id,
       name: p.name,
@@ -325,7 +329,7 @@ extension Orders on Engine {
       needsRx: p.needsRx,
       gstPercent: p.gstPercent,
       packed: packed,
-      batches: used,
+      batches: _pick(p.id, item.qty, day),
     );
   }
 
@@ -336,7 +340,8 @@ extension Orders on Engine {
     for (final use in line.batches) {
       // The number alone identifies a batch. Its row may have been counted out and entered
       // again since, with the expiry corrected.
-      final at = batches.indexWhere((b) => b.batchNo == use.batchNo);
+      final no = use.batchNo.toUpperCase();
+      final at = batches.indexWhere((b) => b.batchNo.toUpperCase() == no);
       if (at < 0) {
         batches.add(StockBatch(batchNo: use.batchNo, expiry: use.expiry, qty: use.qty));
       } else {
@@ -400,19 +405,36 @@ extension Orders on Engine {
     }
   }
 
-  /// Nothing leaves the shop that is out of date by the time it arrives. An order may have waited
-  /// for longer than anybody thought. [todo] tells whoever is asking what to do.
-  void _requireFresh(Order o, String todo) {
+  /// Until when the packs in [o] have to be good. It may have waited for longer than anybody
+  /// thought.
+  DateTime _arrivalOf(Order o) {
     final soonest = now.add(_ride(o.distanceKm)), promised = o.eta ?? soonest;
-    final day = promised.isAfter(soonest) ? promised : soonest;
+    return promised.isAfter(soonest) ? promised : soonest;
+  }
+
+  /// Nothing leaves the shop that is recalled, or out of date by the time it arrives. [todo]
+  /// tells whoever is asking what to do.
+  void _requireGood(Order o, String todo) {
+    _refuseRecalled(o.lines, todo);
+    final day = _arrivalOf(o);
     final old = o.lines.where((l) => l.batches.any((b) => b.expiredOn(day))).firstOrNull;
     if (old == null) return;
     Engine._refuse('expired', '${old.name} will be out of date when ${o.number} arrives. $todo');
   }
 
-  /// What the counter can do about an item that must not go out.
-  static String _leaveOut(Order o) =>
-      o.lines.length > 1 ? 'Take it off the order, or cancel the order.' : 'Cancel the order.';
+  static void _refuseRecalled(Iterable<OrderLine> lines, String todo) {
+    for (final l in lines) {
+      final batch = l.batches.where((b) => b.recalled).firstOrNull?.batchNo;
+      if (batch != null) {
+        Engine._refuse('recalled', 'Batch $batch of ${l.name} is recalled. $todo');
+      }
+    }
+  }
+
+  /// What the counter can do about packs that must not go out.
+  static String _swapOrDrop(Order o) => o.lines.length > 1
+      ? 'Swap it for another batch, or take it off the order.'
+      : 'Swap it for another batch, or cancel the order.';
 
   /// Puts another prescription on an order that is still waiting, because the pharmacist could
   /// not use the first one.
@@ -482,7 +504,9 @@ extension Orders on Engine {
     }
     final id = args.str('productId');
     final packed = args.flag('packed');
-    if (o.lines.every((l) => l.productId != id)) throw const AppFault.notFound();
+    final line = o.lines.where((l) => l.productId == id).firstOrNull;
+    if (line == null) throw const AppFault.notFound();
+    if (packed) _refuseRecalled([line], _swapOrDrop(o));
     _edit(
       o.copyWith(
         lines: [for (final l in o.lines) l.productId == id ? l.copyWith(packed: packed) : l],
@@ -502,66 +526,93 @@ extension Orders on Engine {
     if (o.lines.length == 1) {
       Engine._refuse('last-line', 'That is the only item. Cancel the order instead.');
     }
-    // The units are not put back: they were counted as stock but were not on the shelf.
-    final lines = [...o.lines.where((l) => l.productId != id)];
-    final old = o.bill;
-    final subtotal = Money.sum(lines.map((l) => l.total));
-    // The discount the customer was promised stays, up to what is left to pay for. Only a
-    // percentage is worked out again: 20% of a costly item that never came would
-    // otherwise make the rest of the basket free.
-    final couponOff = Money.min(
-      old.couponOff,
-      old.couponPercent > 0 ? percentOf(subtotal, old.couponPercent) : subtotal,
-    );
-    // Points with nothing left to pay for go back, each still worth what it was.
-    final worth = old.pointsUsed == 0 ? 0 : old.pointsOff.minor ~/ old.pointsUsed;
-    final pointsUsed = worth == 0 ? 0 : min(old.pointsUsed, (subtotal - couponOff).minor ~/ worth);
-    final pointsOff = Money(worth * pointsUsed);
-    final total =
-        subtotal -
-        couponOff -
-        pointsOff +
-        old.deliveryFee +
-        old.expressFee +
-        old.handlingFee +
-        old.tip;
-    final walletUsed = Money.min(old.walletUsed, total);
-    final bill = old.copyWith(
-      mrpTotal: Money.sum(lines.map((l) => l.mrpValue)),
-      subtotal: subtotal,
-      couponOff: couponOff,
-      pointsUsed: pointsUsed,
-      pointsOff: pointsOff,
-      total: total,
-      walletUsed: walletUsed,
-      gstIncluded: gstInside([
-        for (final l in lines) (total: l.total, percent: l.gstPercent),
-      ], off: couponOff + pointsOff),
-    );
-    // Someone who has paid gets the difference; otherwise only the wallet part was taken.
-    final back = o.payStatus == PayStatus.paid ? old.total - total : old.walletUsed - walletUsed;
+    // Packs that must not go out are still in the shop. Any other item is taken off because its
+    // units were counted as stock but were not on the shelf.
+    if (line.batches.any(_mustStay(o))) _returnToShelf(line);
+    final (:bill, :back, :points) = billWithout(o, id);
     final why = '${line.name} was unavailable';
     _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
-    _returnPoints(o, old.pointsUsed - pointsUsed, why);
+    _returnPoints(o, points, why);
     // `refunded` counts money given back out of the bill as it stands. This money is
     // already off the bill, so counting it there too would block a later refund.
-    _edit(
+    final next = _edit(
       o.copyWith(
-        lines: lines,
+        lines: [...o.lines.where((l) => l.productId != id)],
         bill: bill,
         payStatus: bill.payable.isZero ? PayStatus.paid : o.payStatus,
       ),
     );
+    if (!next.hasRecalled) _dropRecallNews(next);
     _notify(
       o.customer.id,
       NoticeKind.order,
       '${line.name} is unavailable',
       body: back.isPositive
-          ? 'We took it off ${o.number} and put $back in your wallet. Your new total is $total.'
-          : 'We took it off ${o.number}. Your new total is $total.',
+          ? 'We took it off ${o.number} and put $back in your wallet. '
+                'Your new total is ${bill.total}.'
+          : 'We took it off ${o.number}. Your new total is ${bill.total}.',
       route: Paths.customerOrder(o.id),
     );
     _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}', o.id);
+    return null;
+  }
+
+  /// Tells which packs must not go out with [o].
+  bool Function(BatchUse b) _mustStay(Order o) {
+    final day = _arrivalOf(o);
+    return (b) => b.recalled || b.expiredOn(day);
+  }
+
+  /// Swaps the packs of an item that must not go out for others from the shelf.
+  Object? _swapBatch(AppUser me, Json args) {
+    final o = _order(args);
+    if (o.status.index > OrderStatus.packed.index) {
+      Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
+    }
+    final id = args.str('productId');
+    final line = o.lines.where((l) => l.productId == id).firstOrNull;
+    if (line == null) throw const AppFault.notFound();
+    final mustStay = _mustStay(o);
+    final old = [...line.batches.where(mustStay)];
+    // Somebody else was quicker.
+    if (old.isEmpty) return null;
+    final qty = old.fold(0, (t, b) => t + b.qty), day = _arrivalOf(o);
+    final have = db.get(Col.products, id).stockOn(day);
+    if (have < qty) {
+      final found = have == 0
+          ? 'There is no other batch of ${line.name} on the shelf.'
+          : 'Only $have of ${line.name} left in other batches.';
+      final then = o.lines.length > 1
+          ? 'Take it off the order, or cancel the order.'
+          : 'Cancel the order.';
+      Engine._refuse('out-of-stock', '$found $then');
+    }
+    _returnToShelf(line.copyWith(batches: old));
+    final fresh = _pick(id, qty, day);
+    final batches = {
+      for (final b in line.batches)
+        if (!mustStay(b)) b.batchNo: b,
+    };
+    for (final b in fresh) {
+      batches.update(b.batchNo, (a) => a.copyWith(qty: a.qty + b.qty), ifAbsent: () => b);
+    }
+    // In an open bag the new packs are ticked off like all others. A bag that was closed is
+    // only opened to swap them.
+    final swapped = line.copyWith(
+      packed: o.status == OrderStatus.packed,
+      batches: [...batches.values],
+    );
+    final next = _edit(
+      o.copyWith(lines: [for (final l in o.lines) l.productId == id ? swapped : l]),
+    );
+    if (!next.hasRecalled) _dropRecallNews(next);
+    String numbers(List<BatchUse> packs) => [for (final b in packs) b.batchNo].join(', ');
+    _log(
+      me,
+      'Swapped a batch',
+      '$qty × ${line.name}, ${o.number}: ${numbers(old)} for ${numbers(fresh)}',
+      o.id,
+    );
     return null;
   }
 
@@ -570,7 +621,7 @@ extension Orders on Engine {
     if (o.status == OrderStatus.accepted) {
       if (!o.allPacked) Engine._refuse('not-packed', 'Tick off every item first.');
       _requireRx(me, o);
-      _requireFresh(o, _leaveOut(o));
+      _requireGood(o, _swapOrDrop(o));
     }
     final next = _move(o, OrderStatus.packed, me);
     if (o.rider case final rider?) {
@@ -683,6 +734,7 @@ extension Orders on Engine {
   /// they paid.
   Money _undo(Order o) {
     o.lines.forEach(_returnToShelf);
+    if (o.hasRecalled) _dropRecallNews(o);
     _refreshChat(o);
     final paid = o.payStatus == PayStatus.paid ? o.bill.total : o.bill.walletUsed;
     _enter(o.customer.id, LedgerKind.wallet, paid.minor, 'Refund for ${o.number}', orderId: o.id);
@@ -932,7 +984,7 @@ extension Orders on Engine {
       Engine._refuse('bad-code', 'That code does not match. Ask the shopkeeper to read it again.');
     }
     if (o.status == OrderStatus.packed) {
-      _requireFresh(o, 'Leave it here and ask the shop to look at it.');
+      _requireGood(o, 'Leave it here and ask the shop to look at it.');
     }
     final next = _move(o, OrderStatus.pickedUp, me);
     _edit(next.copyWith(riderAt: () => db.shop.at, eta: () => now.add(_ride(o.distanceKm))));
@@ -1001,8 +1053,11 @@ extension Orders on Engine {
 
   Object? _deliver(AppUser me, Json args) {
     var o = _myJob(me, args);
-    if (o.status == OrderStatus.arrived && args.str('code').trim() != o.deliveryCode) {
-      Engine._refuse('bad-code', 'That code does not match. Ask the customer to read it again.');
+    if (o.status == OrderStatus.arrived) {
+      _refuseRecalled(o.lines, 'Do not hand it over. Bring the bag back to the shop.');
+      if (args.str('code').trim() != o.deliveryCode) {
+        Engine._refuse('bad-code', 'That code does not match. Ask the customer to read it again.');
+      }
     }
     final due = o.payStatus == PayStatus.due ? o.bill.payable : Money.zero;
     final paidBy = args.pickOrNull('paidBy', PayMethod.values) ?? o.payMethod;

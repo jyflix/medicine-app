@@ -43,6 +43,22 @@ void main() {
       );
     });
 
+    test('while the shop is not on the map, whatever else is wrong with it', () async {
+      final at = w.db.shop.at, slot = slotsFrom(w.db.shop, w.time).first;
+      w.setShop((s) => s.copyWith(at: const GeoPoint(0, 0), open: false));
+      expect(w.db.shop.onTheMap, isFalse);
+      final fault = await refused('not-ready', w.draft({'para': 1}, address: ''));
+      expect(fault.message, 'We are still setting up. Please order in a few days.');
+      await refused('not-ready', w.draft({'para': 1}, slot: slot));
+      // Somebody at the counter is served all the same.
+      final items = [const CartItem(productId: 'para', qty: 1)];
+      await w.as('shop1').counterSale(items: items, method: PayMethod.cash);
+
+      w.setShop((s) => s.copyWith(at: at));
+      expect(w.db.shop.onTheMap, isTrue);
+      await cust.placeOrder(w.draft({'para': 1}, slot: slot));
+    });
+
     test('for now when the shop is closed, but not for a later slot', () async {
       final slot = slotsFrom(w.db.shop, w.time).first;
       w.setShop((s) => s.copyWith(open: false));

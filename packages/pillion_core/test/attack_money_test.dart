@@ -51,11 +51,30 @@ void main() {
       final last = await w.refuses('expired', () => shop.packOrder(alone.id));
       expect(
         last.message,
-        'syrup will be out of date when ${alone.number} arrives. Cancel the order.',
+        'syrup will be out of date when ${alone.number} arrives. '
+        'Swap it for another batch, or cancel the order.',
       );
       final fault = await w.refuses('expired', () => shop.packOrder(o.id));
-      expect(fault.message, contains('Take it off the order, or cancel the order.'));
+      expect(fault.message, endsWith('Swap it for another batch, or take it off the order.'));
       await shop.dropLine(o.id, 'syrup');
+      await shop.packOrder(o.id);
+    });
+
+    test('is swapped for packs that last, or stays in the shop', () async {
+      final shop = w.as('shop1');
+      final o = await lastDay(OrderStatus.accepted);
+      final shelf = w.product('syrup').batches.single.qty;
+      await shop.setLinePacked(o.id, 'syrup', true);
+      w.time = w.time.add(const Duration(days: 1));
+      await w.refuses('out-of-stock', () => shop.swapBatch(o.id, 'syrup'));
+      await shop.addStock('syrup', StockBatch(batchNo: 'B2', expiry: DateTime(2027), qty: 3));
+      await shop.swapBatch(o.id, 'syrup');
+      expect(w.order(o.id).lines.single.batches.single.batchNo, 'B2');
+      expect(
+        {for (final b in w.product('syrup').batches) b.batchNo: b.qty},
+        {'B1': shelf + 1, 'B2': 2},
+      );
+      await shop.setLinePacked(o.id, 'syrup', true);
       await shop.packOrder(o.id);
     });
 

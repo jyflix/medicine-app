@@ -97,6 +97,20 @@ enum SlotKind {
   final String label;
 }
 
+/// Whether somebody who got packs of a recalled batch knows about it.
+enum Told {
+  no('Not told yet'),
+
+  /// A message went to their app. They have not opened it, as far as we know.
+  sent('Message sent'),
+
+  /// They opened the message, or the shop spoke to them.
+  yes('Told');
+
+  const Told(this.label);
+  final String label;
+}
+
 enum RxStatus {
   pending('Being checked'),
   approved('Approved'),

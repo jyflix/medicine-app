@@ -16,6 +16,7 @@ const _roles = {
   'acceptOrder': _staff,
   'setLinePacked': _staff,
   'dropLine': _staff,
+  'swapBatch': _staff,
   'packOrder': _staff,
   'assignRider': _staff,
   'markPaid': _staff,

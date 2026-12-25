@@ -50,9 +50,10 @@ not hear back sends the same call with the same key. A refusal by the rules is r
 errors 401, 429 and 500 are not, because another try may work. The same key for another method is
 refused with 400.
 
-`pastOrders` only looks something up: the orders that were finished between two moments, 32 days
-apart at most. That can be megabytes, so the answer is not kept, and with the same key the server
-simply looks again.
+Two calls only look something up. `pastOrders` has the orders that were finished between two
+moments, 32 days apart at most, and `whoGotBatch` has everybody who was handed packs of one batch,
+however long ago. That can be megabytes, so the answer is not kept, and with the same key the
+server simply looks again.
 
 Long answers are packed with gzip if the phone accepts that. Photos are not, because it would not
 make them any smaller.

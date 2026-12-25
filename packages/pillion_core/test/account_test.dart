@@ -9,7 +9,7 @@ import 'support.dart';
 AppUser join(
   World w, {
   String name = 'Asha Rao',
-  String phone = '98450 12345',
+  String phone = '55501 12345',
   String password = 'mango tree',
   String email = '',
   Role role = Role.customer,
@@ -33,7 +33,7 @@ Address place({
   String id = '',
   String label = 'Home',
   String recipient = 'Asha Rao',
-  String phone = '98450 12345',
+  String phone = '55501 12345',
   String line1 = '7 Palm Grove',
   String city = 'Bengaluru',
   bool isDefault = false,
@@ -56,27 +56,27 @@ void main() {
 
   group('signing in', () {
     test('works with the phone number in any format', () {
-      join(w, phone: '+91 98450 12345');
-      join(w, name: 'Vikram', phone: '9845067890');
+      join(w, phone: '+91 55501 12345');
+      join(w, name: 'Vikram', phone: '5550167890');
       for (final (stored, typed) in [
         for (final f in [
-          '+91 98450 12345',
-          '+919845012345',
-          '98450 12345',
-          '9845012345',
-          '098450 12345',
-          '0091-98450-12345',
-          '(98450) 12345',
-          '98450.12345',
-          '  98450 12345\n',
-          '\u202A+91 98450 12345\u202C',
+          '+91 55501 12345',
+          '+915550112345',
+          '55501 12345',
+          '5550112345',
+          '055501 12345',
+          '0091-55501-12345',
+          '(55501) 12345',
+          '55501.12345',
+          '  55501 12345\n',
+          '\u202A+91 55501 12345\u202C',
         ])
           ('Asha Rao', f),
-        for (final f in ['9845067890', '+91 98450-67890', '0 98450 67890']) ('Vikram', f),
+        for (final f in ['5550167890', '+91 55501-67890', '0 55501 67890']) ('Vikram', f),
       ]) {
         expect(w.engine.signIn(typed, 'mango tree').name, stored, reason: '"$typed"');
         // Guesses are counted by this, so no way to write a number may be a new start.
-        expect(loginKey(typed), stored == 'Vikram' ? '9845067890' : '9845012345');
+        expect(loginKey(typed), stored == 'Vikram' ? '5550167890' : '5550112345');
       }
     });
 
@@ -110,8 +110,8 @@ void main() {
       }
 
       final byPhone = {
-        await reply('9845012345', 'mango'),
-        await reply('9845012345', ''),
+        await reply('5550112345', 'mango'),
+        await reply('5550112345', ''),
         await reply('9111111111', 'mango tree'),
         await reply('', 'mango tree'),
         await reply('12345', 'mango tree'),
@@ -153,9 +153,9 @@ void main() {
 
     test('lets riders and shopkeepers in while they wait for approval, but not to work', () async {
       final rider = join(w, name: 'Ravi', role: Role.rider);
-      final keeper = join(w, name: 'Neha', phone: '9845000002', role: Role.shopkeeper);
-      expect(w.engine.signIn('9845012345', 'mango tree').status, UserStatus.pending);
-      expect(w.engine.signIn('9845000002', 'mango tree').status, UserStatus.pending);
+      final keeper = join(w, name: 'Neha', phone: '5550100002', role: Role.shopkeeper);
+      expect(w.engine.signIn('5550112345', 'mango tree').status, UserStatus.pending);
+      expect(w.engine.signIn('5550100002', 'mango tree').status, UserStatus.pending);
       await w.refuses('pending', () => w.as(rider.id).setOnline(true));
       await w.refuses('pending', () => w.as(keeper.id).setShopOpen(false));
       await w.as(rider.id).updateProfile(name: 'Ravi Kumar');
@@ -176,16 +176,16 @@ void main() {
       final me = join(
         w,
         name: '  Asha \n  Rao ',
-        phone: ' 98450 12345 ',
+        phone: ' 55501 12345 ',
         email: ' Asha@Example.com',
       );
       expect(me.role, Role.customer);
       expect(me.status, UserStatus.active);
-      expect((me.name, me.phone, me.email), ('Asha Rao', '98450 12345', 'asha@example.com'));
+      expect((me.name, me.phone, me.email), ('Asha Rao', '55501 12345', 'asha@example.com'));
       expect(me.referralCode, matches(r'^ASHA\d{3}$'));
       expect(me.rider, isNull);
       expect(w.engine.vault[me.id], isNotNull);
-      expect(w.engine.signIn('98450 12345', 'mango tree').id, me.id);
+      expect(w.engine.signIn('55501 12345', 'mango tree').id, me.id);
       expect(jsonEncode(w.db.toJson()), isNot(contains('mango tree')));
     });
 
@@ -202,7 +202,7 @@ void main() {
       expect(rider.rider!.online, isFalse);
       expect(rider.referralCode, isEmpty, reason: 'invites are for customers');
 
-      final keeper = join(w, name: 'Neha Shah', phone: '9845000002', role: Role.shopkeeper);
+      final keeper = join(w, name: 'Neha Shah', phone: '5550100002', role: Role.shopkeeper);
       expect(keeper.status, UserStatus.pending);
       expect(keeper.rider, isNull);
 
@@ -226,12 +226,12 @@ void main() {
     test('refuses a phone number or email that is already used', () async {
       join(w, email: 'asha@example.com');
       await w.as('boss').setUserStatus('other', UserStatus.blocked);
-      for (final phone in ['9845012345', '+91-98450-12345', '0 98450 12345', '9000000002']) {
+      for (final phone in ['5550112345', '+91-55501-12345', '0 55501 12345', '9000000002']) {
         await w.refuses('taken', () async => join(w, name: 'Someone', phone: phone));
       }
       await w.refuses(
         'taken',
-        () async => join(w, name: 'Someone', phone: '9845099999', email: 'ASHA@example.com'),
+        () async => join(w, name: 'Someone', phone: '5550199999', email: 'ASHA@example.com'),
       );
     });
 
@@ -244,10 +244,10 @@ void main() {
         '12345',
         '1234567',
         'call me',
-        '98450 12345 or 98450 67890',
-        '98450 12345 / 67',
-        '98450 12345, 98123',
-        '98450 12345 ext',
+        '55501 12345 or 55501 67890',
+        '55501 12345 / 67',
+        '55501 12345, 98123',
+        '55501 12345 ext',
         '1234567890123456',
         '9 8 4 5 0 - 1 2 3 4 5 - 67',
       ]) {
@@ -269,7 +269,7 @@ void main() {
       AppUser ride(int plate, int licence) => join(
         w,
         role: Role.rider,
-        phone: '98450 11111',
+        phone: '55501 11111',
         plate: 'K' * plate,
         licence: 'L' * licence,
       );
@@ -288,15 +288,15 @@ void main() {
         '000000',
         'password',
         'Qwerty',
-        '9845012345',
-        '+91 98450 12345',
+        '5550112345',
+        '+91 55501 12345',
       ]) {
         await w.refuses('bad-input', () async => join(w, password: password));
       }
       // Six characters will do, and so will somebody else's number or one with a word to it.
-      final fine = ['mango1', 'a mango' * 18, '97531 86420', 'call 98450 12345'];
+      final fine = ['mango1', 'a mango' * 18, '97531 86420', 'call 55501 12345'];
       for (final (i, password) in fine.indexed) {
-        final phone = i == 3 ? '98450 12345' : '98450 1111$i';
+        final phone = i == 3 ? '55501 12345' : '55501 1111$i';
         final me = join(w, phone: phone, password: password);
         expect(w.engine.signIn(phone, password).id, me.id);
       }
@@ -312,15 +312,15 @@ void main() {
         'Dr. K. Rao, Sr.',
       ];
       for (final (i, name) in names.indexed) {
-        final me = join(w, name: name, phone: '98450000${10 + i}');
+        final me = join(w, name: name, phone: '55501000${10 + i}');
         expect(me.name, name);
         expect(me.referralCode, hasLength(greaterThanOrEqualTo(7)));
       }
     });
 
     test('drops the invisible marks that come along with pasted text', () {
-      final me = join(w, name: '\uFEFFAsha\u200B Rao\u202C', phone: '\u202A98450 12345\u202C');
-      expect((me.name, me.phone), ('Asha Rao', '98450 12345'));
+      final me = join(w, name: '\uFEFFAsha\u200B Rao\u202C', phone: '\u202A55501 12345\u202C');
+      expect((me.name, me.phone), ('Asha Rao', '55501 12345'));
     });
 
     test('accepts an invite code however it is typed', () {
@@ -328,7 +328,7 @@ void main() {
       final friend = join(
         w,
         name: 'Vikram',
-        phone: '9845067890',
+        phone: '5550167890',
         code: ' \u200B${inviter.referralCode.toLowerCase()} ',
       );
       expect(friend.referredBy, inviter.id);
@@ -338,12 +338,12 @@ void main() {
       final inviter = join(w);
       await w.refuses(
         'bad-input',
-        () async => join(w, name: 'Vikram', phone: '9845067890', code: 'NOPE999'),
+        () async => join(w, name: 'Vikram', phone: '5550167890', code: 'NOPE999'),
       );
       await w.as('boss').setUserStatus(inviter.id, UserStatus.blocked);
       await w.refuses(
         'bad-input',
-        () async => join(w, name: 'Vikram', phone: '9845067890', code: inviter.referralCode),
+        () async => join(w, name: 'Vikram', phone: '5550167890', code: inviter.referralCode),
       );
     });
 
@@ -352,13 +352,13 @@ void main() {
       final rider = join(
         w,
         name: 'Ravi',
-        phone: '9845067890',
+        phone: '5550167890',
         role: Role.rider,
         code: inviter.referralCode,
       );
       expect(rider.referredBy, isNull);
       expect(
-        join(w, name: 'Neha', phone: '9845000002', role: Role.shopkeeper, code: 'NOPE').id,
+        join(w, name: 'Neha', phone: '5550100002', role: Role.shopkeeper, code: 'NOPE').id,
         isNotEmpty,
       );
     });
@@ -372,7 +372,7 @@ void main() {
       }
       final codes = {
         for (var i = 0; i < 20; i++)
-          join(w, name: 'Meera', phone: '98450000${10 + i}').referralCode,
+          join(w, name: 'Meera', phone: '55501000${10 + i}').referralCode,
       };
       expect(codes, hasLength(20));
       expect(codes, everyElement(matches(r'^MEER\d{4}$')));
@@ -392,8 +392,8 @@ void main() {
       expect(w.user('cust').email, 'cust@example.com');
       await w.as('cust').updateProfile(name: ' New  Name ');
       expect((w.user('cust').name, w.user('cust').email), ('New Name', 'cust@example.com'));
-      await w.as('cust').updateProfile(phone: '+91 98450 12345');
-      expect(w.engine.signIn('9845012345', 'secret1').id, 'cust');
+      await w.as('cust').updateProfile(phone: '+91 55501 12345');
+      expect(w.engine.signIn('5550112345', 'secret1').id, 'cust');
       await w.as('cust').updateProfile(email: '');
       expect(w.user('cust').email, isNull);
     });
@@ -417,11 +417,11 @@ void main() {
       await w.orderAt(OrderStatus.delivered);
       await w.as('cust').reviewProduct('para', stars: 5, text: 'Good');
 
-      await w.as('cust').updateProfile(name: 'New Name', phone: '9845012345');
+      await w.as('cust').updateProfile(name: 'New Name', phone: '5550112345');
       await w.as('help').updateProfile(name: 'New Agent');
 
       final seen = w.db.get(Col.prescriptions, rx.id);
-      expect((seen.customerName, seen.customerPhone), ('New Name', '9845012345'));
+      expect((seen.customerName, seen.customerPhone), ('New Name', '5550112345'));
       final thread = w.db.get(Col.threads, ticket.id);
       expect((thread.customerName, thread.agentName), ('New Name', 'New Agent'));
       expect(w.db.get(Col.threads, theirs.id).customerName, 'Person other');
@@ -433,8 +433,8 @@ void main() {
       final open = await w.as('cust').placeOrder(w.draft({'para': 1}));
       await w.as('shop1').acceptOrder(open.id);
       await w.as('ride1').takeJob(open.id);
-      await w.as('ride1').updateProfile(phone: '9845012345');
-      expect(w.order(open.id).rider!.phone, '9845012345');
+      await w.as('ride1').updateProfile(phone: '5550112345');
+      expect(w.order(open.id).rider!.phone, '5550112345');
       expect(w.order(done.id).rider!.phone, '9000000004');
     });
 
@@ -508,11 +508,11 @@ void main() {
       final saved = await w
           .as('other')
           .saveAddress(
-            place(label: ' ', recipient: ' ', line1: '  9 Hill Road ', phone: ' +91 98450-12345 '),
+            place(label: ' ', recipient: ' ', line1: '  9 Hill Road ', phone: ' +91 55501-12345 '),
           );
       expect(saved.userId, 'other');
       expect((saved.label, saved.recipient, saved.line1), ('Home', 'Person other', '9 Hill Road'));
-      expect(saved.phone, '+91 98450-12345');
+      expect(saved.phone, '+91 55501-12345');
       expect(saved.isDefault, isTrue, reason: 'the first one');
       expect(mine('other').single.toJson(), saved.toJson());
     });
@@ -736,7 +736,7 @@ void main() {
     });
 
     test('erases a customer from every record and keeps only the bills', () async {
-      final inviter = join(w, name: 'Vikram Shetty', phone: '9845067890');
+      final inviter = join(w, name: 'Vikram Shetty', phone: '5550167890');
       final me = join(w, email: 'asha.rao@example.com', code: inviter.referralCode).id;
       // Everything a customer can leave behind.
       final home = await w.as(me).saveAddress(place());
@@ -798,7 +798,7 @@ void main() {
       await w.as('shop1').cancelOrder(failed.id, 'Asha Rao asked us to');
       final ticket = await w
           .as(me)
-          .openTicket(subject: 'Asha needs help', text: 'Call 98450 12345');
+          .openTicket(subject: 'Asha needs help', text: 'Call 55501 12345');
       await w.as('help').sendMessage(ticket.id, text: 'Hello Asha Rao');
 
       // What others wrote about her.
@@ -807,11 +807,11 @@ void main() {
           .openTicket(
             orderId: order.id,
             subject: 'Asha Rao was late',
-            text: 'Asha did not pick up on 98450-12345 or +919845012345. Ask asha rao.',
+            text: 'Asha did not pick up on 55501-12345 or +915550112345. Ask asha rao.',
           );
       final unrelated = await w
           .as('ride2')
-          .openTicket(subject: 'Wrong number', text: 'Who has (98450) 12345? Not Asha Sharma.');
+          .openTicket(subject: 'Wrong number', text: 'Who has (55501) 12345? Not Asha Sharma.');
       await w.as('help').creditWallet(me, Money.of(20), 'Asha waited too long');
       await w.as('help').refundOrder(order.id, Money.of(10), 'Asha Rao got a torn strip');
       await w.as('boss').resetPassword(me, 'plum tree');
@@ -823,9 +823,9 @@ void main() {
             items: const [CartItem(productId: 'amox', qty: 1)],
             method: PayMethod.cash,
             customerName: 'Asha',
-            customerPhone: '+91 98450-12345',
+            customerPhone: '+91 55501-12345',
             rxChecked: true,
-            doctorName: 'Dr. Iyer, for Asha Rao (98450 12345)',
+            doctorName: 'Dr. Iyer, for Asha Rao (55501 12345)',
           );
       // She marries, so an older name is about too.
       await w.as(me).updateProfile(name: 'Asha Kulkarni');
@@ -863,7 +863,7 @@ void main() {
           'Rao',
           'Kulkarni',
           'asha.rao',
-          '9845012345',
+          '5550112345',
           'Palm Grove',
           '12.9812',
           '77.6489',
@@ -999,7 +999,7 @@ void main() {
       for (final (i, name) in names.indexed) {
         final me = i == 0
             ? join(w, name: 'Someone', phone: '9000000000', email: 'care@example.com')
-            : join(w, name: 'Someone', phone: '98450000${10 + i}');
+            : join(w, name: 'Someone', phone: '55501000${10 + i}');
         await w.as(me.id).updateProfile(name: name);
         await leave(me.id, 'mango tree');
       }
@@ -1014,7 +1014,7 @@ void main() {
 
     test('hides whom their orders went to, on records about those orders only', () async {
       // Typed in a hurry, as most people do.
-      final me = join(w, name: 'asha rao', phone: '09845012345').id;
+      final me = join(w, name: 'asha rao', phone: '05550112345').id;
       await w.as(me).savePatient(const Patient(id: '', name: 'Meenakshi', relation: 'Mother'));
       final work = await w
           .as(me)
@@ -1060,16 +1060,16 @@ void main() {
               addressId: theirs.id,
               slot: w.express,
               payMethod: PayMethod.cash,
-              note: 'Not in? Ring my neighbour: 0091 98450-12345',
+              note: 'Not in? Ring my neighbour: 0091 55501-12345',
             ),
           );
       final done = await order();
       await w.as('shop1').setShopNote(done.id, 'Or write to Asha@Example.com');
       await w.advance(done.id, OrderStatus.delivered);
-      await w.as('other').rateOrder(done.id, shopStars: 5, riderStars: 5, comment: '9845012345');
-      await w.as('other').reviewProduct('para', stars: 5, text: 'Ask on (98450) 12345.');
-      await w.as('help').creditWallet('other', Money.of(5), '919845012345 asked for it');
-      await w.as('help').creditWallet('other', Money.of(5), 'Ref 1984501234599 is not a phone');
+      await w.as('other').rateOrder(done.id, shopStars: 5, riderStars: 5, comment: '5550112345');
+      await w.as('other').reviewProduct('para', stars: 5, text: 'Ask on (55501) 12345.');
+      await w.as('help').creditWallet('other', Money.of(5), '915550112345 asked for it');
+      await w.as('help').creditWallet('other', Money.of(5), 'Ref 1555011234599 is not a phone');
       final onTheWay = await order();
       await w.as('shop1').acceptOrder(onTheWay.id);
       final still = w.order(onTheWay.id).toJson();
@@ -1083,7 +1083,7 @@ void main() {
       expect(w.db.all(Col.reviews).single.userName, 'Person other', reason: 'it is still theirs');
       expect(
         [for (final e in w.db.all(Col.ledger).where((e) => e.kind == LedgerKind.wallet)) e.title],
-        ['Former customer asked for it', 'Ref 1984501234599 is not a phone'],
+        ['Former customer asked for it', 'Ref 1555011234599 is not a phone'],
       );
       expect(
         w.order(onTheWay.id).toJson(),
@@ -1096,16 +1096,16 @@ void main() {
       final me = join(w).id;
       final short = join(w, phone: '2090 9090').id;
       const written = {
-        '98450 12345': 'Former customer',
-        '(98450) 12345': 'Former customer',
-        '(98450 12345)': '(Former customer)',
-        '+91 (98450) 12345': 'Former customer',
-        '(+91) 98450.12345': 'Former customer',
-        '+919845012345': 'Former customer',
-        '09845012345': 'Former customer',
-        'P-1001 98450 12345': 'P-1001 Former customer',
-        '98450123456': '98450123456',
-        '1984501234599': '1984501234599',
+        '55501 12345': 'Former customer',
+        '(55501) 12345': 'Former customer',
+        '(55501 12345)': '(Former customer)',
+        '+91 (55501) 12345': 'Former customer',
+        '(+91) 55501.12345': 'Former customer',
+        '+915550112345': 'Former customer',
+        '05550112345': 'Former customer',
+        'P-1001 55501 12345': 'P-1001 Former customer',
+        '55501123456': '55501123456',
+        '1555011234599': '1555011234599',
         '2090-9090': '2090-9090',
       };
       final t = await w
@@ -1116,7 +1116,7 @@ void main() {
       expect(left().split(', '), written.values);
       final note = await w.as('ride2').openTicket(subject: 'And this?', text: 'Call 2090 9090');
       await leave(short, 'mango tree');
-      expect(left(), endsWith('1984501234599, Former customer'));
+      expect(left(), endsWith('1555011234599, Former customer'));
       expect(w.db.get(Col.threads, note.id).last!.text, 'Call Former customer');
     });
 
@@ -1179,7 +1179,7 @@ void main() {
       final ravi = join(
         w,
         name: 'Ravi Kumar',
-        phone: '98450 54321',
+        phone: '55501 54321',
         role: Role.rider,
         plate: 'KA01AB1234',
         licence: 'KA-LIC-42',
@@ -1192,7 +1192,7 @@ void main() {
       await w.as('shop1').setLinePacked(o.id, 'para', true);
       await w.as('shop1').packOrder(o.id);
       await w.as(ravi).takeJob(o.id);
-      await w.as(ravi).sendMessage(chat.id, text: 'Ravi here, call 9845054321');
+      await w.as(ravi).sendMessage(chat.id, text: 'Ravi here, call 5550154321');
       await w.as('cust').sendMessage(chat.id, text: 'Thanks Ravi. Is Ravi Sharma off today?');
       await w.as(ravi).pickUp(o.id, w.order(o.id).pickupCode!);
       await w.as(ravi).arrive(o.id);
@@ -1220,7 +1220,7 @@ void main() {
         'Ravi'.allMatches(jsonEncode(seen)),
         hasLength('Ravi Sharma'.allMatches(jsonEncode(seen)).length),
       );
-      expect(found(w.db.toJson(), ['9845054321', 'KA01AB1234', 'KA-LIC-42']), isEmpty);
+      expect(found(w.db.toJson(), ['5550154321', 'KA01AB1234', 'KA-LIC-42']), isEmpty);
       expect(
         w.db.get(Col.threads, chat.id).last!.text,
         'Thanks Former team member. Is Ravi Sharma off today?',
@@ -1290,7 +1290,7 @@ void main() {
       [3, 0, 7, 2, 0],
     );
     final w = World();
-    final people = [for (var i = 0; i < 400; i++) join(w, phone: '${9845000000 + i}')];
+    final people = [for (var i = 0; i < 400; i++) join(w, phone: '${5550100000 + i}')];
     expect([for (final p in people) p.tint], [for (final p in people) tintOf(p.id)]);
     for (var colour = 0; colour < 8; colour++) {
       final share = people.where((p) => p.tint == colour).length;
@@ -1306,7 +1306,7 @@ void main() {
   test('forms and sessions survive the trip to a server', () {
     const form = SignUp(
       name: 'Ravi',
-      phone: '9845012345',
+      phone: '5550112345',
       password: 'mango tree',
       email: 'r@example.com',
       role: Role.rider,

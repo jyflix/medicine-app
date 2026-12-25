@@ -367,6 +367,14 @@ void main() {
       return me.logDose(r.id, DateTime(2026, 6, day, 8), state);
     }
 
+    test('can be seen coming', () {
+      expect(reminder().daysLeft, isNull, reason: 'nobody counts them');
+      expect(reminder(left: 15).daysLeft, 7);
+      expect(reminder(left: 15, dose: '2 tablets').daysLeft, 3);
+      expect(reminder(left: 1).daysLeft, 0);
+      expect(reminder(left: 6, times: const [480], weekdays: const [7]).daysLeft, 42);
+    });
+
     test('is said once, on the dose that crosses the level', () async {
       final r = await me.saveReminder(reminder(left: 7, productId: 'para'));
       await take(r, 15);

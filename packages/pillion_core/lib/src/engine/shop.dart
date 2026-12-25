@@ -154,13 +154,18 @@ extension ShopWork on Engine {
       Engine._refuse('bad-input', 'Check the expiry date. It is more than 15 years away.');
     }
     final at = shelf.indexWhere((b) => b.batchNo.toUpperCase() == no);
+    if (at >= 0 && shelf[at].recalled != null) {
+      Engine._refuse('recalled', 'Batch $no is recalled, so it cannot go on the shelf.');
+    }
     if (at < 0 && shelf.length >= 100) {
       Engine._refuse(
         'too-many',
         'This product already has 100 batches. Take an old one off the shelf first.',
       );
     }
-    if (at < 0) return [...shelf, arrived.copyWith(batchNo: no)];
+    if (at < 0) {
+      return [...shelf, StockBatch(batchNo: no, expiry: arrived.expiry, qty: arrived.qty)];
+    }
     if (dayOf(shelf[at].expiry) != dayOf(arrived.expiry)) {
       Engine._refuse('bad-input', 'Batch $no is already on the shelf with a different expiry.');
     }
@@ -183,15 +188,16 @@ extension ShopWork on Engine {
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please say why.');
     final at = p.batches.indexWhere((b) => b.batchNo.toUpperCase() == no);
     if (at < 0) throw const AppFault.notFound('That batch is no longer on the shelf.');
+    final row = p.batches[at];
     final batches = [...p.batches];
-    final was = batches[at].qty;
-    if (qty == 0) {
+    // A recalled batch stays as long as packs of it could still be sold when they come back.
+    if (qty == 0 && (row.recalled == null || row.expiredOn(now))) {
       batches.removeAt(at);
     } else {
-      batches[at] = batches[at].copyWith(qty: qty);
+      batches[at] = row.copyWith(qty: qty);
     }
     _put(Col.products, p.copyWith(batches: batches));
-    _log(me, 'Corrected stock', '${p.name}, batch $no: $was to $qty. $reason');
+    _log(me, 'Corrected stock', '${p.name}, batch $no: ${row.qty} to $qty. $reason');
     return null;
   }
 

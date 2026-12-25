@@ -103,6 +103,16 @@ void main() {
       expect(balanceOf(w.db, 'ride1', LedgerKind.cash), 0);
     });
 
+    test('can be worked out first, so that the counter knows what it will do', () async {
+      w.give('cust', LedgerKind.wallet, 10000);
+      final o = await cust.placeOrder(w.draft({'para': 1, 'soap': 1}, useWallet: true));
+      final told = billWithout(o, 'soap');
+      expect((told.bill.total, told.back, told.points), (Money.of(70), Money.of(30), 0));
+      await shop.dropLine(o.id, 'soap');
+      expect(w.order(o.id).bill.toJson(), told.bill.toJson());
+      expect(w.wallet('cust'), told.back);
+    });
+
     test('returns the difference when the shop already took the money', () async {
       final o = await cust.placeOrder(w.draft({'para': 2, 'soap': 1}));
       await shop.markPaid(o.id, PayMethod.upi);

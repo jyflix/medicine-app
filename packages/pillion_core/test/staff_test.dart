@@ -247,7 +247,7 @@ void main() {
 
   test('the trail holds the id of everybody and every order it names', () async {
     w.addProduct('soap', price: 40, mrp: 50, stock: 20);
-    w.addUser('new', Role.rider, '9845012345', status: UserStatus.pending);
+    w.addUser('new', Role.rider, '5550112345', status: UserStatus.pending);
     await boss.setUserStatus('new', UserStatus.active);
     await boss.resetPassword('new', 'mango tree');
     await help.creditWallet('cust', Money.of(20), 'Late order');
@@ -280,7 +280,7 @@ void main() {
 
   group('letting people in and out', () {
     test('approves someone who signed up, and tells them', () async {
-      w.addUser('new', Role.rider, '9845012345', status: UserStatus.pending);
+      w.addUser('new', Role.rider, '5550112345', status: UserStatus.pending);
       await w.refuses('pending', () => w.as('new').setOnline(true));
       await boss.setUserStatus('new', UserStatus.active);
       await w.as('new').setOnline(true);
@@ -291,7 +291,7 @@ void main() {
     test('takes someone off the list of every admin once one has decided', () async {
       w.addUser('boss2', Role.admin, '9000000008');
       final waiting = [
-        for (final phone in ['98450 11111', '98450 22222'])
+        for (final phone in ['55501 11111', '55501 22222'])
           w.engine.signUp(
             SignUp(name: 'Ravi', phone: phone, password: 'mango tree', role: Role.rider),
           ),
@@ -316,7 +316,7 @@ void main() {
     });
 
     test('says "approved" when somebody may work here for the first time', () async {
-      w.addUser('new', Role.rider, '9845012345', status: UserStatus.pending);
+      w.addUser('new', Role.rider, '5550112345', status: UserStatus.pending);
       await boss.setUserStatus('new', UserStatus.blocked);
       expect(w.user('new').needsApproval, isTrue, reason: 'The button should not say "Unblock"');
       await boss.setUserStatus('new', UserStatus.active);
@@ -441,11 +441,11 @@ void main() {
       for (final (i, role) in roles.indexed) {
         await boss.createStaff(
           name: 'Neha Shah',
-          phone: '98450 0000$i',
+          phone: '55501 0000$i',
           role: role,
           password: 'mango tree',
         );
-        final made = w.engine.signIn('984500000$i', 'mango tree');
+        final made = w.engine.signIn('555010000$i', 'mango tree');
         expect((made.role, made.status), (role, UserStatus.active));
         expect(made.rider == null, role != Role.rider);
         expect(audit().last, 'Added a team member: Neha Shah, ${role.label.toLowerCase()}');
@@ -455,7 +455,7 @@ void main() {
     test('are refused with details that cannot be right', () async {
       Future<void> add({
         String name = 'Neha Shah',
-        String phone = '9845012345',
+        String phone = '5550112345',
         Role role = Role.support,
         String password = 'mango tree',
       }) => boss.createStaff(name: name, phone: phone, role: role, password: password);
@@ -463,7 +463,7 @@ void main() {
       await w.refuses('bad-input', () => add(name: ' '));
       await w.refuses('bad-input', () => add(phone: '123'));
       await w.refuses('bad-input', () => add(password: 'short'));
-      await w.refuses('bad-input', () => add(password: '98450 12345'));
+      await w.refuses('bad-input', () => add(password: '55501 12345'));
       await w.refuses('taken', () => add(phone: '+91 90000 00001'));
     });
   });
@@ -515,8 +515,8 @@ void main() {
 
   group('a message to everyone', () {
     test('goes to the chosen roles only', () async {
-      w.addUser('gone', Role.customer, '9845000001', status: UserStatus.blocked);
-      w.addUser('new', Role.rider, '9845000002', status: UserStatus.pending);
+      w.addUser('gone', Role.customer, '5550100001', status: UserStatus.blocked);
+      w.addUser('new', Role.rider, '5550100002', status: UserStatus.pending);
       await boss.broadcast(
         title: ' Closed on Friday ',
         body: ' For Independence Day ',

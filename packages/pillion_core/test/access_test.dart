@@ -853,6 +853,10 @@ void _private(World w, String id, Db phone, String when) {
   for (final p in phone.all(Col.prescriptions)) {
     expect(role == Role.shopkeeper || p.userId == id, isTrue, reason: '${p.id} for $id, $when');
   }
+  if (role != Role.shopkeeper && role != Role.admin) {
+    final recalled = phone.all(Col.products).where((p) => p.batches.any((b) => b.recalled != null));
+    expect(recalled, isEmpty, reason: 'Whom the shop rang about a recall, for $id, $when');
+  }
   for (final n in phone.all(Col.notices)) {
     expect(n.userId, id, reason: when);
   }

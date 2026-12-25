@@ -231,8 +231,8 @@ void main() {
         (by ?? cust).openTicket(subject: subject, text: 'I got the wrong strip', orderId: orderId);
 
     test('starts with its first message and reaches the support team', () async {
-      w.addUser('help2', Role.support, '9845000001');
-      w.addUser('help3', Role.support, '9845000002', status: UserStatus.blocked);
+      w.addUser('help2', Role.support, '5550100001');
+      w.addUser('help3', Role.support, '5550100002', status: UserStatus.blocked);
       final o = await order();
       news();
       final t = await cust.openTicket(
@@ -296,7 +296,7 @@ void main() {
     });
 
     test('goes to whoever answers first and stays with them', () async {
-      w.addUser('help2', Role.support, '9845000001');
+      w.addUser('help2', Role.support, '5550100001');
       final t = await open();
       news();
       await help.sendMessage(t.id, text: 'Sorry about that');
@@ -316,7 +316,7 @@ void main() {
     });
 
     test('is passed to the team again when its agent has left', () async {
-      w.addUser('help2', Role.support, '9845000001');
+      w.addUser('help2', Role.support, '5550100001');
       final t = await open();
       await help.sendMessage(t.id, text: 'Looking into it');
       await boss.setUserStatus('help', UserStatus.blocked);
@@ -458,7 +458,7 @@ void main() {
     });
 
     test('is off the list of the whole team once one of them has answered', () async {
-      w.addUser('shop2', Role.shopkeeper, '9845000001');
+      w.addUser('shop2', Role.shopkeeper, '5550100001');
       final chat = await cust.orderChat((await order(takenBy: 'ride1')).id);
       Iterable<String> waiting(String user) => [
         for (final n in w.db.all(Col.notices))

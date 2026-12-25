@@ -113,7 +113,10 @@ Product _onSale(Product p) {
     tens *= 10;
   }
   return p.copyWith(
-    batches: [for (final b in p.batches) b.copyWith(qty: min(b.qty, enough))],
+    batches: [
+      for (final b in p.batches)
+        if (b.recalled == null) b.copyWith(qty: min(b.qty, enough)),
+    ],
     lowAt: 0,
     sold: p.sold ~/ tens * tens,
   );
