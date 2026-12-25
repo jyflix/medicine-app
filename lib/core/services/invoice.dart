@@ -25,7 +25,9 @@ import 'upi_qr.dart';
 /// )
 /// ```
 ///
-/// The doctor is named under the medicines that needed a prescription.
+/// The doctor is named under the medicines that needed a prescription, and there is a line where
+/// the pharmacist signs. The order knows the doctor, the patient and the pharmacist once it is
+/// handed over. Fill them in from the prescription for a bill that goes into the bag.
 abstract final class InvoiceActions {
   /// Opens the phone's share menu with the PDF, to save it or send it on.
   static Future<void> share(BuildContext context, Order order, ShopSettings shop) async {
@@ -168,6 +170,12 @@ final class _Invoice {
   bool get _failed => order.status.isFailed;
   bool get _hasAccount => !order.isCounter && order.customer.id.isNotEmpty;
 
+  /// Who the prescription is for, when that is not the customer.
+  String? get _patient {
+    final name = order.patientName.trim();
+    return name.isEmpty || name == order.customer.name.trim() || !order.needsRx ? null : name;
+  }
+
   /// Only a registered shop may call it a tax invoice.
   String get _name => shop.gstin.isEmpty ? 'Invoice' : 'Tax invoice';
 
@@ -297,10 +305,17 @@ final class _Invoice {
         children: [
           pw.Expanded(
             flex: 9,
-            child: _fact('Billed to', [
-              person.name.trim().isEmpty ? 'Walk-in customer' : person.name,
-              if (person.phone.isNotEmpty) phoneLabel(person.phone),
-            ]),
+            child: _fact(
+              'Billed to',
+              [
+                person.name.trim().isEmpty ? 'Walk-in customer' : person.name,
+                if (person.phone.isNotEmpty) phoneLabel(person.phone),
+              ],
+              then: switch (_patient) {
+                final name? => _fact('Patient', [name]),
+                null => null,
+              },
+            ),
           ),
           pw.SizedBox(width: 16),
           pw.Expanded(
@@ -428,11 +443,10 @@ final class _Invoice {
 
   List<String> _about(OrderLine line) {
     final doctor = order.doctorName.trim();
-    return switch (line.needsRx) {
-      true when doctor.isNotEmpty => [line.pack, 'Prescribed by $doctor'],
-      true => ['${line.pack}, sold on prescription'],
-      false => [line.pack],
-    };
+    return [
+      [line.pack, line.maker].where((s) => s.isNotEmpty).join(', '),
+      if (line.needsRx) doctor.isEmpty ? 'Sold on prescription' : 'Prescribed by $doctor',
+    ];
   }
 
   // ── Sums ──────────────────────────────────────────────────────────────────
@@ -455,12 +469,28 @@ final class _Invoice {
             ],
             if (_payCode case final code?) ...[code, pw.SizedBox(height: 16)],
             if (!_failed) pw.Text('Thank you for choosing ${shop.name}.', style: _strong),
+            if (order.needsRx && !_failed) _toSign(),
           ],
         ),
       ),
       pw.SizedBox(width: 30),
       pw.Expanded(flex: 10, child: _totals()),
     ],
+  );
+
+  /// Room for the pharmacist to sign. India's Drugs Rules (rule 65) ask for that where the bills
+  /// stand in for the prescription register.
+  pw.Widget _toSign() => pw.Container(
+    width: 170,
+    margin: const pw.EdgeInsets.only(top: 40),
+    padding: const pw.EdgeInsets.only(top: 4),
+    decoration: pw.BoxDecoration(
+      border: pw.Border(top: pw.BorderSide(color: _muted, width: 0.6)),
+    ),
+    child: pw.Text(
+      order.checkedBy.isEmpty ? 'Pharmacist' : '${order.checkedBy}, pharmacist',
+      style: _label,
+    ),
   );
 
   pw.Widget _gst() {
@@ -555,6 +585,7 @@ final class _Invoice {
         ?extra('Express delivery', b.expressFee),
         ?extra('Handling', b.handlingFee),
         ?extra('Tip for the rider', b.tip),
+        if (!b.roundOff.isZero) row('Round off', b.roundOff.format(decimals: true, plus: true)),
         pw.SizedBox(height: 8),
         _totalCapsule(),
         pw.SizedBox(height: 8),
@@ -666,7 +697,7 @@ final class _Invoice {
             child: pw.Text(
               [
                 if (ways.isNotEmpty) 'Questions? Please ${ways.join(' or ')}.',
-                'Made by computer, valid without a signature.',
+                if (!order.needsRx) 'Made by computer, valid without a signature.',
               ].join(' '),
               style: style,
             ),

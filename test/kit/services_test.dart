@@ -2267,7 +2267,7 @@ void main() {
         'Copperpod Pharmacy', 'Tax invoice', 'P-1042', '214, 100 Feet Road, Indiranagar', //
         'KA-DEMO-20B-0001', 'DEMO-29-GSTIN-0001', '90000 00000', 'hello@example.com',
         'Asha Rao', '98765 43210', '23 Dec 2026, 6:40 pm',
-        'Metformin 500', 'Strip of 20 tablets', 'sold on prescription', 'CP2417, Mar 2028',
+        'Metformin 500', 'Strip of 20 tablets', 'Sold on prescription', 'CP2417, Mar 2028',
         '₹45.00', '₹38.00', '₹114.00', '5%', 'CGST', 'SGST',
         'Coupon WELCOME20', '-₹100.00', '40 points', 'Delivery Free', 'Tip for the rider ₹20.00',
         order.bill.total.format(decimals: true),
@@ -2351,6 +2351,43 @@ void main() {
       final [page] = pdfPages(await invoiceBytes(order, sampleShop));
       expect(page, contains('Metformin 500 Strip of 20 tablets Prescribed by Dr. S. Hegde'));
       expect('Hegde'.allMatches(page), hasLength(1));
+    });
+
+    test('says who a prescription is for, who made the medicine and who signs', () async {
+      Future<String> read(Order order) async =>
+          pdfPages(await invoiceBytes(order, sampleShop)).single;
+      final usual = sampleOrder();
+      final order = usual.copyWith(
+        patientName: 'Lakshmi Rao',
+        checkedBy: 'Ravi Shenoy',
+        lines: [for (final l in usual.lines) l.copyWith(maker: 'Kolvanta Pharma')],
+      );
+      final paper = await read(order);
+      expect(paper, contains('Patient Lakshmi Rao'));
+      expect(paper, contains('Strip of 20 tablets, Kolvanta Pharma'));
+      expect(paper, contains('Ravi Shenoy, pharmacist'));
+      expect(paper, isNot(contains('without a signature')));
+      // Nobody has to sign for what anyone can buy, and the customer is named already.
+      final own = await read(
+        order.copyWith(patientName: 'Asha Rao', lines: [sampleLine('Paracetamol 650')]),
+      );
+      expect(own, isNot(anyOf(contains('Patient'), contains('pharmacist'))));
+      expect(own, contains('valid without a signature'));
+    });
+
+    test('says what was rounded, or the sum would not add up', () async {
+      final usual = sampleOrder();
+      Future<String> read(int paise) async {
+        final bill = usual.bill.copyWith(
+          roundOff: Money(paise),
+          total: usual.bill.total + Money(paise),
+        );
+        return pdfPages(await invoiceBytes(usual.copyWith(bill: bill), sampleShop)).single;
+      }
+
+      expect(await read(40), contains('Round off +₹0.40'));
+      expect(await read(-30), contains('Round off -₹0.30'));
+      expect(await read(0), isNot(contains('Round off')));
     });
 
     test('survives odd characters in names', () async {

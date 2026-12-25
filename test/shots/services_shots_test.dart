@@ -100,6 +100,20 @@ void main() {
       await file.writeAsBytes(await invoiceBytes(order, shop ?? sampleShop));
     });
     await paper('usual', sampleOrder());
+    final usual = sampleOrder();
+    await paper(
+      'rx',
+      usual.copyWith(
+        patientName: 'Lakshmi Rao',
+        doctorName: 'Dr. S. Hegde',
+        checkedBy: 'Ravi Shenoy',
+        lines: [for (final l in usual.lines) l.copyWith(maker: 'Kolvanta Pharma')],
+        bill: usual.bill.copyWith(
+          roundOff: const Money(40),
+          total: usual.bill.total + const Money(40),
+        ),
+      ),
+    );
     await paper(
       'full',
       sampleOrder(
