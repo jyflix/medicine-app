@@ -68,14 +68,18 @@ void main() {
     );
     const dose = '1 ಮಾತ್ರೆ, ಊಟದ ಜೊತೆ';
     expect(find.text('1 tablet, with food'), findsNWidgets(2), reason: 'The English stays.');
-    expect(second('${takeNowIn(DoseLanguage.kannada)}: $dose'), findsOne, reason: 'It is time.');
+    expect(
+      second('${takeNowIn(DoseLanguage.kannada, DosageForm.tablet)}: $dose'),
+      findsOne,
+      reason: 'It is time.',
+    );
     expect(second(dose), findsOne);
     await tester.tap(find.text('Take now').first);
     await app.settle(2500);
     expect(second(dose), findsNothing, reason: 'It is taken.');
     // The next one is later, so nobody is told to take it now.
     expect(second('1 ಮಾತ್ರೆ, ಊಟದ ನಂತರ'), findsNWidgets(2));
-    expect(find.textContaining(takeNowIn(DoseLanguage.kannada)), findsNothing);
+    expect(find.textContaining(takeNowIn(DoseLanguage.kannada, DosageForm.tablet)), findsNothing);
   });
 
   testWidgets('a dose in words of its own is not translated', (tester) async {
@@ -90,7 +94,11 @@ void main() {
       find.descendant(of: find.byType(DoseRow), matching: find.byType(InLanguage)),
       findsNothing,
     );
-    expect(find.text(takeNowIn(DoseLanguage.kannada)), findsOne, reason: 'That much is certain.');
+    expect(
+      find.text(takeNowIn(DoseLanguage.kannada, DosageForm.tablet)),
+      findsOne,
+      reason: 'That much is certain.',
+    );
   });
 
   testWidgets('only the doses of whoever asked for it', (tester) async {

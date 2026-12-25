@@ -108,6 +108,20 @@ void main() {
     }
   });
 
+  test('a letter that keyboards write in two ways is one letter', () {
+    for (final (one, other) in [
+      ('\u095bहर', 'ज\u093cहर'),
+      ('ज\u093cहर', 'जहर'),
+      ('साँप', 'सांप'),
+      ('\u0972सिडिटी', 'अॅसिडिटी'),
+      ('ডা\u09dfরি\u09dfা', 'ডা\u09af\u09bcরি\u09af\u09bcা'),
+      ('ചൊറിച്ചി\u0d32\u0d4d\u200d', 'ചൊറിച്ചി\u0d7d'),
+    ]) {
+      expect(comparable(one), comparable(other), reason: one);
+    }
+    expect(comparable('ব\u09dc'), isNot(comparable('বড')), reason: 'These are two letters.');
+  });
+
   test('a pasted page takes no longer than a few words', () {
     final shelf = [for (var i = 0; i < 500; i++) item('Lotion $i')];
     int quickest(String query) => Iterable.generate(5, (_) {
@@ -287,10 +301,93 @@ void main() {
       }
     });
 
-    test('nobody is given a list of medicines to harm themselves with', () {
-      for (final said in ['suicide', 'I want to die', 'आत्महत्या', 'ways to kill myself']) {
-        expect(helpFor(said)?.number, '14416', reason: said);
-        expect(found(said), isEmpty, reason: said);
+    test('a word is not taken for another one', () {
+      finds({
+        for (final nothing in [
+          // Honey, a stone, "came", to burn, months, a rose, ointment, and pills for not getting
+          // pregnant. Each of them looks like a complaint in some language.
+          'madhu', 'modhu', 'kallu', 'vanthu', 'jalan', 'manta', 'mahine', 'gulab', 'malam', //
+          'mala', 'mala d', 'panty',
+          // For swallowing, and for having a child.
+          'khane ki dawa', 'bachcha hone ki dawa',
+          // It empties the bowels in Hindi, and in Marathi it is what comes of that.
+          'julab', 'जुलाब', 'julab ki goli',
+          // The opposite of what helps.
+          'sugar kam', 'शुगर कम', 'बीपी लो', 'बुखार नहीं है', 'period nahi aaya', //
+          'dast karne ki dawa', 'ulti karne ki dawa', 'dast band karne ki dawa',
+          // A syrup or a powder for something else, and a lotion for rough elbows.
+          'itching syrup', 'vomiting syrup', 'उल्टी सिरप', 'itching powder', 'baby cough',
+          // Only the beginning: it may be a pain in the chest.
+          'सीने', 'छातीत', 'நெஞ்சு', 'గుండె', 'ఛాతీ', 'നെഞ്ച്', 'रक्त', 'ರಕ್ತ',
+        ])
+          nothing: [],
+        for (final bandage in ['patti', 'पट्टी']) bandage: ['Crepe bandage', 'Adhesive bandages'],
+        for (final cold in ['thanda', 'jukham', 'जुकाम']) cold: found('cold'),
+        for (final fever in ['juram', 'ஜுரம்', 'jwarakke']) fever: found('fever'),
+        'sali': ['Saline nasal drops', 'Cold relief tablets', 'Decongestant nasal spray'],
+        'कफ सिरप': ['Herbal cough syrup', 'Ambroxol syrup*'],
+        // A tablet for loose motions, or one that causes them: whoever asks sees both.
+        'bhedi': ['ORS orange', 'Zinc 20'],
+        'ಭೇದಿ ಮಾತ್ರೆ': ['ORS orange', 'Zinc 20', 'Isabgol husk'],
+        'pet saaf karne ki dawa': ['Isabgol husk'],
+      });
+      // What is for the chest pain of a weak heart is no painkiller.
+      for (final pain in ['pain', 'pain tablet', 'pain relief', 'दर्द', 'ನೋವು']) {
+        expect(found(pain), isNotEmpty, reason: pain);
+        for (final heart in ['Amlodipine 5*', 'Metoprolol 25*']) {
+          expect(found(pain), isNot(contains(heart)), reason: pain);
+        }
+      }
+    });
+
+    test('whole sentences are understood', () {
+      starts({
+        'mujhe bukhar hai': ['Paracetamol 650'],
+        'ಜ್ವರಕ್ಕೆ ಮಾತ್ರೆ': ['Paracetamol 650'],
+        'জ্বরের ওষুধ': ['Paracetamol 650'],
+        'പനിക്ക് മരുന്ന്': ['Paracetamol 650'],
+        'bukhar aur sir dard': ['Paracetamol 650'],
+        'लहान मुलांसाठी तापावर औषध': ['Paracetamol syrup 250', 'Paracetamol drops'],
+        'పిల్లలకు జ్వరానికి మందు': ['Paracetamol syrup 250', 'Paracetamol drops'],
+        'குழந்தைக்கு காய்ச்சல்': ['Paracetamol drops', 'Paracetamol syrup 250'],
+        'ಮಕ್ಕಳಿಗೆ ಕೆಮ್ಮಿನ ಔಷಧ': ['Herbal cough syrup'],
+      });
+    });
+
+    test('every word from home shows what is for it, and nothing else', () {
+      for (final MapEntry(key: said, value: meant) in sayings.entries) {
+        final hits = searchProducts(all, said);
+        // Nothing here is for a stomach ache, and a painkiller can make it worse.
+        expect(hits.isEmpty, meant.first.join(' ') == 'stomach ache', reason: said);
+        for (final p in hits) {
+          final label = comparable('${p.name} ${p.salt} ${p.form.label} ${p.uses.join(' ')}');
+          // One or several, "periods" and "period pain".
+          bool says(String word) =>
+              RegExp('\\b${word.replaceFirst(RegExp(r's$'), '')}').hasMatch(label);
+          // "Teeth pain" finds "Teething pain" by itself.
+          expect(
+            [...meant, said.split(' ')].any((words) => words.every(says)),
+            isTrue,
+            reason: '"$said" found ${p.name}',
+          );
+        }
+      }
+      for (final MapEntry(key: young, value: years) in youngAt.entries) {
+        expect(found('$young fever'), found(years > 1 ? 'child fever' : 'baby fever'));
+      }
+      for (final word in fillers) {
+        expect(found('$word fever'), found('fever'), reason: word);
+      }
+    });
+
+    test('for what cannot wait there is a number and no list of medicines', () {
+      for (final (words, number) in [(urgent, '112'), (despair, '14416')]) {
+        for (final said in words.expand((some) => some.split('|'))) {
+          final typed = said.replaceAll('~', '');
+          expect(helpFor(typed)?.number, number, reason: typed);
+          expect(helpFor('$typed!')?.number, number, reason: typed);
+          expect(found(typed), isEmpty, reason: typed);
+        }
       }
     });
   });
@@ -311,6 +408,9 @@ void main() {
     for (final said in [
       'chest pain', "can't breathe", 'CANNOT BREATHE', 'took poison', 'snake bite', 'snakebite', //
       'sleeping tablet overdose', 'seene me dard', 'सीने में दर्द', 'ಎದೆ ನೋವು', 'நெஞ்சு வலி',
+      // However it is spaced, and with the endings that some languages have.
+      'chestpain', 'pain in my chest', 'heart-attack', 'साँप ने काटा', 'साँस नहीं आ रही', //
+      'ಹಾವು ಕಚ್ಚಿತು', 'ಎದೆನೋವಿಗೆ', 'நெஞ்சு வலிக்குது', 'గుండెపోటుకు', 'ഹൃദയാഘാതത്തിന്',
     ]) {
       expect(helpFor(said)?.number, '112', reason: said);
     }
@@ -321,6 +421,8 @@ void main() {
       'heartburn',
       'keystroke',
       'tooth pain',
+      // "Subject", which begins like "poison".
+      for (final subject in ['विषय', 'ವಿಷಯ', 'விஷயம்', 'విషయం', 'വിഷയം', 'বিষয়']) subject,
     ]) {
       expect(helpFor(said), isNull, reason: said);
     }
@@ -354,6 +456,23 @@ void main() {
       expect(knownBrands.keys.where(words.contains), isEmpty);
       for (final said in sayings.keys) {
         expect(said.split(' ').length, lessThanOrEqualTo(longestName), reason: said);
+      }
+    });
+
+    test('does not leave out what turns a search around', () {
+      for (final word in [
+        // Not, less, stopped, do not want, and to cause.
+        'nahi', 'नहीं', 'नाही', 'illa', 'ಇಲ್ಲ', 'இல்லை', 'ledu', 'లేదు', 'ഇല്ല', 'না', //
+        'kam', 'कम', 'ಕಡಿಮೆ', 'குறைவு', 'తక్కువ', 'কম', 'band', 'बंद', //
+        'vendam', 'venam', 'வேண்டாம்', 'വേണ്ട', 'ಬೇಡ', 'వద్దు', 'karne', 'करने', 'hone', 'होने',
+      ]) {
+        expect(fillers, isNot(contains(comparable(word))), reason: word);
+      }
+    });
+
+    test('is compared the way it is typed', () {
+      for (final word in asTyped) {
+        expect(comparable(word), word);
       }
     });
   });

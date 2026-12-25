@@ -15,12 +15,25 @@ String? doseIn(DoseLanguage language, Reminder r) {
   return amount == null ? null : [amount, ?words.meals[r.meal]].join(', ');
 }
 
-/// "Take it now".
-String takeNowIn(DoseLanguage language) => _words[language]!.now;
+/// "Take it now", or only "Now": in these languages one takes what goes in at the mouth, and
+/// nobody may do that with a cream or with drops for the eyes.
+String takeNowIn(DoseLanguage language, DosageForm form) => switch (form) {
+  DosageForm.tablet ||
+  DosageForm.capsule ||
+  DosageForm.syrup ||
+  DosageForm.sachet ||
+  DosageForm.inhaler => _words[language]!.takeNow,
+  DosageForm.cream ||
+  DosageForm.drops ||
+  DosageForm.spray ||
+  DosageForm.injection ||
+  DosageForm.device ||
+  DosageForm.care => _words[language]!.now,
+};
 
 /// "Take it now: 1 tablet, after food", for a dose whose time has come.
 String dueNowIn(DoseLanguage language, Reminder r) =>
-    [takeNowIn(language), ?doseIn(language, r)].join(': ');
+    [takeNowIn(language, r.form), ?doseIn(language, r)].join(': ');
 
 /// Who in the family of [me] reads their doses in another language too, by the id that reminders
 /// have for them. That is empty for the account holder.
@@ -43,19 +56,21 @@ Locale localeOf(DoseLanguage language) => Locale(switch (language) {
 final class _Words {
   const _Words({
     required this.now,
+    required this.takeNow,
     required this.meals,
     required this.units,
     required this.halves,
     required this.others,
   });
 
-  final String now;
+  final String now, takeNow;
   final Map<MealTiming, String> meals;
 
   /// What one is called, and several.
   final Map<String, (String, String)> units;
 
-  /// Half of one, and one and a half.
+  /// Half of one, and one and a half. The figure comes first, as with all the others: a word for
+  /// half can look much like another number.
   final Map<String, (String, String)> halves;
   final Map<String, String> others;
 
@@ -87,7 +102,8 @@ final class _Words {
 
 const _words = {
   DoseLanguage.hindi: _Words(
-    now: 'अभी लें',
+    now: 'अभी',
+    takeNow: 'अभी लें',
     meals: {
       MealTiming.before: 'खाने से पहले',
       MealTiming.after: 'खाने के बाद',
@@ -96,16 +112,20 @@ const _words = {
     units: {
       'tablet': ('गोली', 'गोलियाँ'),
       'capsule': ('कैप्सूल', 'कैप्सूल'),
-      'sachet': ('पाउच', 'पाउच'),
+      'sachet': ('पैकेट', 'पैकेट'),
       'drop': ('बूँद', 'बूँदें'),
       'puff': ('पफ़', 'पफ़'),
       'injection': ('इंजेक्शन', 'इंजेक्शन'),
     },
-    halves: {'tablet': ('आधी गोली', 'डेढ़ गोली'), 'sachet': ('आधा पाउच', 'डेढ़ पाउच')},
+    halves: {
+      'tablet': ('½ (आधी) गोली', '1½ (डेढ़) गोली'),
+      'sachet': ('½ (आधा) पैकेट', '1½ (डेढ़) पैकेट'),
+    },
     others: {'A thin layer': 'पतली परत लगाएँ', 'Once': 'एक बार'},
   ),
   DoseLanguage.kannada: _Words(
-    now: 'ಈಗ ತೆಗೆದುಕೊಳ್ಳಿ',
+    now: 'ಈಗ',
+    takeNow: 'ಈಗ ತೆಗೆದುಕೊಳ್ಳಿ',
     meals: {
       MealTiming.before: 'ಊಟಕ್ಕೆ ಮೊದಲು',
       MealTiming.after: 'ಊಟದ ನಂತರ',
@@ -120,17 +140,18 @@ const _words = {
       'injection': ('ಇಂಜೆಕ್ಷನ್', 'ಇಂಜೆಕ್ಷನ್‌ಗಳು'),
     },
     halves: {
-      'tablet': ('ಅರ್ಧ ಮಾತ್ರೆ', 'ಒಂದೂವರೆ ಮಾತ್ರೆ'),
-      'sachet': ('ಅರ್ಧ ಪ್ಯಾಕೆಟ್', 'ಒಂದೂವರೆ ಪ್ಯಾಕೆಟ್'),
+      'tablet': ('½ (ಅರ್ಧ) ಮಾತ್ರೆ', '1½ (ಒಂದೂವರೆ) ಮಾತ್ರೆ'),
+      'sachet': ('½ (ಅರ್ಧ) ಪ್ಯಾಕೆಟ್', '1½ (ಒಂದೂವರೆ) ಪ್ಯಾಕೆಟ್'),
     },
     others: {'A thin layer': 'ತೆಳುವಾಗಿ ಹಚ್ಚಿ', 'Once': 'ಒಮ್ಮೆ'},
   ),
   DoseLanguage.tamil: _Words(
-    now: 'இப்போது எடுத்துக்கொள்ளுங்கள்',
+    now: 'இப்போது',
+    takeNow: 'இப்போது எடுத்துக்கொள்ளுங்கள்',
     meals: {
-      MealTiming.before: 'சாப்பாட்டுக்கு முன்',
-      MealTiming.after: 'சாப்பாட்டுக்குப் பின்',
-      MealTiming.withFood: 'சாப்பாட்டுடன்',
+      MealTiming.before: 'உணவுக்கு முன்',
+      MealTiming.after: 'உணவுக்குப் பின்',
+      MealTiming.withFood: 'உணவுடன்',
     },
     units: {
       'tablet': ('மாத்திரை', 'மாத்திரைகள்'),
@@ -141,13 +162,14 @@ const _words = {
       'injection': ('ஊசி', 'ஊசிகள்'),
     },
     halves: {
-      'tablet': ('அரை மாத்திரை', 'ஒன்றரை மாத்திரை'),
-      'sachet': ('அரை பாக்கெட்', 'ஒன்றரை பாக்கெட்'),
+      'tablet': ('½ (அரை) மாத்திரை', '1½ (ஒன்றரை) மாத்திரை'),
+      'sachet': ('½ (அரை) பாக்கெட்', '1½ (ஒன்றரை) பாக்கெட்'),
     },
-    others: {'A thin layer': 'மெல்லியதாகப் பூசவும்', 'Once': 'ஒரு முறை'},
+    others: {'A thin layer': 'மெல்லிய அடுக்காகத் தடவவும்', 'Once': 'ஒரு முறை'},
   ),
   DoseLanguage.telugu: _Words(
-    now: 'ఇప్పుడు తీసుకోండి',
+    now: 'ఇప్పుడు',
+    takeNow: 'ఇప్పుడు తీసుకోండి',
     meals: {
       MealTiming.before: 'భోజనానికి ముందు',
       MealTiming.after: 'భోజనం తర్వాత',
@@ -162,8 +184,8 @@ const _words = {
       'injection': ('ఇంజెక్షన్', 'ఇంజెక్షన్లు'),
     },
     halves: {
-      'tablet': ('అర మాత్ర', 'ఒకటిన్నర మాత్ర'),
-      'sachet': ('అర ప్యాకెట్', 'ఒకటిన్నర ప్యాకెట్'),
+      'tablet': ('½ (సగం) మాత్ర', '1½ (ఒకటిన్నర) మాత్ర'),
+      'sachet': ('½ (సగం) ప్యాకెట్', '1½ (ఒకటిన్నర) ప్యాకెట్'),
     },
     others: {'A thin layer': 'పలుచగా రాయండి', 'Once': 'ఒకసారి'},
   ),

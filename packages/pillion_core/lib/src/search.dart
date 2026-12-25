@@ -16,7 +16,7 @@ import 'text.dart';
 List<Product> searchProducts(Iterable<Product> all, String query) {
   final code = tidy(_short(query), max: 200, code: true);
   final asked = _Asked(query);
-  if (asked.saysNothing || isDespair(query)) return const [];
+  if (asked.saysNothing || helpFor(query) != null) return const [];
   for (final care in _Care.values) {
     final hits = <(int, Product)>[
       for (final p in all)
@@ -40,7 +40,7 @@ String? whyThese(String query, List<Product> found) {
   for (final care in _Care.values) {
     for (final want in asked.wants) {
       // The shop has it under the name that was typed, or under one much like it.
-      if (found.any((p) => _literal(_Index.of(p).names, want.words, care) > 0)) continue;
+      if (found.any((p) => want.typedIn(_Index.of(p).names, care) > 0)) continue;
       for (final brand in want.brands(care)) {
         if (!found.every((p) => _isLike(brand, p))) continue;
         if (brand.has.isEmpty) return 'This is what we have in place of ${brand.name}.';
@@ -187,11 +187,14 @@ final class _Want {
 
   late final _joined = words.join();
 
-  bool get isComplaint =>
+  late final isComplaint =
       complaints.contains(words.join(' ')) || meant.any((w) => complaints.contains(w.join(' ')));
 
+  /// Nobody with a cough made a slip in "rough".
+  _Care _careFor(_Care care) => care == _Care.slips && isComplaint ? _Care.none : care;
+
   /// The brands it may stand for: itself, one that begins like this, or one with a slip in it.
-  List<Brand> brands(_Care care) => switch (care) {
+  List<Brand> brands(_Care care) => switch (_careFor(care)) {
     _ when brand != null => [brand!],
     _Care.unfinished => _begun,
     _Care.slips => _slipped,
@@ -203,13 +206,13 @@ final class _Want {
   late final _slipped = _brandsWhere(6, (name) => _isNear(_joined, name, most: 1));
 
   List<Brand> _brandsWhere(int least, bool Function(String name) test) => [
-    if (_joined.length >= least && !exact)
+    if (_mayBeAnother(least))
       for (final MapEntry(key: name, value: brand) in knownBrands.entries)
         if (test(name)) brand,
   ];
 
   /// The same for words from home.
-  List<List<String>> others(_Care care) => switch (care) {
+  List<List<String>> others(_Care care) => switch (_careFor(care)) {
     _ when meant.isNotEmpty => meant,
     _Care.unfinished => _begunSaying,
     _Care.slips => _slippedSaying,
@@ -219,10 +222,16 @@ final class _Want {
   late final _slippedSaying = _sayingsWhere(5, (said) => _isNear(_joined, said, most: 1));
 
   List<List<String>> _sayingsWhere(int least, bool Function(String said) test) => [
-    if (_joined.length >= least && !exact)
+    if (_mayBeAnother(least))
       for (final MapEntry(key: said, value: meant) in sayings.entries)
         if (test(said)) meant.first,
   ];
+
+  bool _mayBeAnother(int least) => _joined.length >= least && !exact && !asTyped.contains(_joined);
+
+  /// How well it fits to what is [there] as it was typed.
+  int typedIn(List<_Own> there, _Care care, {bool first = false}) =>
+      _literal(there, words, _careFor(care), first: first);
 }
 
 /// The words of a product by how much a match on them says. Kept per product, because
@@ -285,6 +294,9 @@ final class _Own {
 
   /// Whether half of it does not count.
   final bool whole;
+
+  /// Whether it is what the product is called, and not what is in it.
+  bool get isCalled => leads && line != 1;
 }
 
 int _score(_Index index, _Asked asked, _Care care) {
@@ -293,7 +305,7 @@ int _score(_Index index, _Asked asked, _Care care) {
   // Asked for by its name, and not only as something for a complaint.
   var named = false;
   for (final (i, want) in asked.wants.indexed) {
-    final name = _literal(index.names, want.words, care, first: i == 0);
+    final name = want.typedIn(index.names, care, first: i == 0);
     final like = want.brands(care).any((brand) => _isLike(brand, index.product)) ? 70 : 0;
     var best = math.max(name, like);
     if (want.together) {
@@ -304,7 +316,7 @@ int _score(_Index index, _Asked asked, _Care care) {
       bool fits(String own) => own == word || care == _Care.unfinished && own.startsWith(word);
       best = index.amount.any(fits) || index.names.any((own) => fits(own.text)) ? 50 : 0;
     } else {
-      best = math.max(best, _literal(index.all, want.words, care));
+      best = math.max(best, want.typedIn(index.all, care));
       for (final (rank, words) in want.others(care).indexed) {
         final here = _literal(index.all, words, _Care.none);
         // Three words that stand for one are worth as much as the three.
@@ -341,13 +353,14 @@ int? _forYoung(Product p, int? years, {required bool named}) {
 int _literal(List<_Own> there, List<String> words, _Care care, {bool first = false}) {
   var total = 0;
   for (final word in words) {
-    final long = word.length > 4;
+    final long = word.length > 4, itself = asTyped.contains(word);
     var best = 0, line = -1, twice = false;
     for (final own in there) {
       final int percent;
       if (own.text == word) {
         percent = 100;
-      } else if (own.whole) {
+      } else if (own.whole || itself && !(own.isCalled && own.text.startsWith(word))) {
+        // "Sweet" may become "Sweetener", which everybody sees. Nothing else is made of it.
         continue;
       } else if (own.text.startsWith(word) || long && word == '${own.text}s') {
         percent = 80;
@@ -419,8 +432,12 @@ List<String> _words(String text) {
     spaced = spaced.replaceAllMapped(_dotted, (m) => m[1]!).replaceAll(_dot, ' ');
   }
   return [
-    // Hay fever has nothing to do with a fever.
-    for (final word in spaced.replaceAll('hay fever', 'hayfever').split(_gap))
+    // Hay fever has nothing to do with a fever, and chest pain nothing with a painkiller.
+    for (final word
+        in spaced
+            .replaceAll('hay fever', 'hayfever')
+            .replaceAll('chest pain', 'chestpain')
+            .split(_gap))
       if (word.isNotEmpty) word,
   ];
 }

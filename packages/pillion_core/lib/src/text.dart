@@ -19,11 +19,13 @@ String? tidy(String typed, {required int max, bool lines = false, bool code = fa
   return text.length > max && text.characters.length > max ? null : text;
 }
 
-/// For comparing: small letters, and no marks that some have in a word and others do not.
+/// For comparing: small letters, each written in one way, and no marks that some have in a word
+/// and others do not.
 String comparable(String text) {
   final small = text.toLowerCase();
   // Most text has none, and seeing that is quicker than looking for them.
-  return _latin.hasMatch(small) ? small : small.replaceAll(_unseen, '');
+  if (_latin.hasMatch(small)) return small;
+  return small.replaceAllMapped(_twoWays, (m) => _oneWay[m[0]]!).replaceAll(_unseen, '');
 }
 
 /// How many letters are wrong, missing or too many between [a] and [b]. Two neighbours that
@@ -50,6 +52,21 @@ int slips(String a, String b) {
 }
 
 final _latin = RegExp(r'^[ -~]*$');
+
+/// Letters that keyboards write in two ways. They look the same, and people see no difference.
+const _oneWay = {
+  // Hindi and Marathi: "ज़" is one character or two, and many leave the dot out. "साँप" is
+  // written "सांप" as well.
+  '\u0958': '\u0915', '\u0959': '\u0916', '\u095a': '\u0917', '\u095b': '\u091c', //
+  '\u095c': '\u0921', '\u095d': '\u0922', '\u095e': '\u092b', '\u095f': '\u092f',
+  '\u093c': '', '\u0901': '\u0902', '\u0972': '\u0905\u0945',
+  // Bengali: "ড়", "ঢ়" and "য়". Without the dot these are other letters, so it stays.
+  '\u09dc': '\u09a1\u09bc', '\u09dd': '\u09a2\u09bc', '\u09df': '\u09af\u09bc',
+  // Malayalam: letters without a vowel at the end of a word, which used to need a joiner.
+  '\u0d23\u0d4d\u200d': '\u0d7a', '\u0d28\u0d4d\u200d': '\u0d7b', '\u0d30\u0d4d\u200d': '\u0d7c',
+  '\u0d32\u0d4d\u200d': '\u0d7d', '\u0d33\u0d4d\u200d': '\u0d7e',
+};
+final _twoWays = RegExp(_oneWay.keys.join('|'));
 final _breaks = RegExp(r'\r\n?|[\v\f\x85\u2028\u2029]');
 final _emptyLines = RegExp(r'\n(?:[^\S\n]*\n){2,}');
 final _space = RegExp(r'\s+');
