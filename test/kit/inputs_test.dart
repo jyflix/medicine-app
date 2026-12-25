@@ -454,6 +454,20 @@ void main() {
       await tester.pump();
       expect(text.text, '9,000');
     });
+
+    testWidgets('an amount can be filled in from outside, also in a form', (tester) async {
+      Widget form(Money? amount) => host(Form(child: MoneyField(value: amount)));
+      await tester.pumpWidget(form(null));
+      await tester.pumpWidget(form(const Money(4550)));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('45.50'), findsOne);
+      // Two in a row, and only the last one counts.
+      await tester.pumpWidget(form(const Money(100)));
+      await tester.pumpWidget(form(null));
+      await tester.pump();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    });
   });
 
   group('search', () {

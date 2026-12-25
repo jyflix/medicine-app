@@ -9,6 +9,7 @@ import 'package:printing/printing.dart';
 import '../brand.dart';
 import '../format.dart';
 import '../theme/palette.dart';
+import '../widgets/panel.dart' show OrderStatusLook;
 import 'upi_qr.dart';
 
 /// Shares or prints the invoice of an order.
@@ -300,7 +301,7 @@ final class _Invoice {
           pw.Text(order.number, style: _figure.copyWith(fontSize: 11)),
           if (_failed) ...[
             pw.SizedBox(height: 7),
-            _pill(order.status.label, _pal.badSoft, _pal.bad),
+            _pill(order.status.labelFor(order), _pal.badSoft, _pal.bad),
           ],
         ],
       ),

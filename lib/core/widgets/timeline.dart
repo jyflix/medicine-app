@@ -22,7 +22,7 @@ import 'panel.dart';
 /// Panel(child: OrderTimeline(order: order, me: me.id, now: clock()))
 /// ```
 class OrderTimeline extends StatefulWidget {
-  const OrderTimeline({super.key, required this.order, this.me, this.now});
+  const OrderTimeline({super.key, required this.order, this.me, this.now, this.nameOf});
 
   final Order order;
 
@@ -31,6 +31,10 @@ class OrderTimeline extends StatefulWidget {
 
   /// The present moment, so other days can be named. Defaults to the phone's clock.
   final DateTime? now;
+
+  /// Tells who somebody in the shop is by their id, where that matters. Without it, and for
+  /// anybody it does not know, it was "The pharmacy".
+  final String? Function(String id)? nameOf;
 
   @override
   State<OrderTimeline> createState() => _OrderTimelineState();
@@ -57,7 +61,12 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
   }
 
   void _read() {
-    _steps = _story(widget.order, me: widget.me, now: widget.now ?? DateTime.now());
+    _steps = _story(
+      widget.order,
+      me: widget.me,
+      now: widget.now ?? DateTime.now(),
+      nameOf: widget.nameOf,
+    );
     final before = _current;
     _current = _steps.lastIndexWhere((s) => s.stage != _Stage.ahead);
     if (before == -1) _known = {for (final s in _steps) s.status};
@@ -109,15 +118,7 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
           ),
       ],
     );
-    // A size change without any duration ends in the middle of layout, which is an error.
-    return Motion.reduced(context)
-        ? rows
-        : AnimatedSize(
-            duration: Motion.base,
-            curve: Motion.out,
-            alignment: Alignment.topCenter,
-            child: rows,
-          );
+    return Stretch(child: rows);
   }
 }
 
@@ -135,8 +136,14 @@ typedef _Step = ({
   String refund,
 });
 
-List<_Step> _story(Order order, {required String? me, required DateTime now}) {
+List<_Step> _story(
+  Order order, {
+  required String? me,
+  required DateTime now,
+  required String? Function(String id)? nameOf,
+}) {
   final status = order.status;
+  final staff = me != null && me != order.customer.id;
   final happened = {for (final e in order.events) e.status: e};
   final path = OrderStatus.values.where(
     (s) =>
@@ -162,11 +169,7 @@ List<_Step> _story(Order order, {required String? me, required DateTime now}) {
           : s.index <= status.index
           ? _Stage.done
           : _Stage.ahead,
-      title: order.isCounter
-          ? 'Sold at the counter'
-          : s == OrderStatus.arrived && me != null && me != order.customer.id
-          ? 'At the door'
-          : s.label,
+      title: s.labelFor(order, staff: staff),
       time: event != null
           ? clock(event.at)
           : at == null
@@ -175,15 +178,17 @@ List<_Step> _story(Order order, {required String? me, required DateTime now}) {
           ? '${clock(order.slot!.start)} to ${clock(order.slot!.end)}'
           : 'about ${clock(at)}',
       day: sameDay ? '' : dayLabel(at, now),
-      who: event == null ? '' : _by(order, event, me),
+      who: event == null ? '' : _by(order, event, me, nameOf),
       note: event == null
           ? ''
           : event.note.isEmpty && s.isFailed
           ? order.cancelReason
           : event.note,
-      refund: s == status && status.isDone && order.refunded.isPositive
-          ? '${order.refunded} is back in the wallet'
-          : '',
+      refund: s != status || !status.isDone || !order.refunded.isPositive
+          ? ''
+          : order.isCounter
+          ? '${order.refunded} went back over the counter'
+          : '${order.refunded} is back in the wallet',
     );
   }
 
@@ -196,13 +201,14 @@ DateTime? _due(Order order, DateTime now) {
   return due != null && due.isAfter(now) ? due : null;
 }
 
-String _by(Order order, OrderEvent event, String? me) {
+String _by(Order order, OrderEvent event, String? me, String? Function(String id)? nameOf) {
   final id = event.byUserId;
   String named(Contact who, String otherwise) => who.name.isEmpty ? otherwise : who.name;
   if (id.isEmpty) return '';
   if (id == me) return 'You';
   if (id == order.customer.id) return named(order.customer, 'The customer');
   if (order.rider case final rider? when id == rider.id) return named(rider, 'The rider');
+  if (nameOf?.call(id) case final name? when name.isNotEmpty) return name;
   return switch (event.status) {
     OrderStatus.pickedUp || OrderStatus.arrived => 'The rider',
     _ => 'The pharmacy',

@@ -48,7 +48,8 @@ class OrderTile extends StatelessWidget {
         ? 'Walk-in customer'
         : order.customer.name;
     final what = '${count(order.units, 'item')}, ${order.number}';
-    final aloud = '$name, ${order.status.label}, $what, ${order.bill.total}';
+    final status = order.status.labelFor(order, staff: showCustomer);
+    final aloud = '$name, $status, $what, ${order.bill.total}';
     final total = Text(
       '${order.bill.total}',
       style: numberStyle(16, weight: FontWeight.w700, color: context.pal.ink),
@@ -82,7 +83,7 @@ class OrderTile extends StatelessWidget {
                 style: context.text.bodySmall,
               ),
               const SizedBox(height: 10),
-              StatusTag(order.status),
+              StatusTag(order, staff: showCustomer),
             ],
           ),
         ),
@@ -170,6 +171,7 @@ class BillPanel extends StatelessWidget {
     this.method,
     this.status,
     this.refunded = Money.zero,
+    this.atCounter = false,
     this.live = false,
   });
 
@@ -177,6 +179,9 @@ class BillPanel extends StatelessWidget {
   final PayMethod? method;
   final PayStatus? status;
   final Money refunded;
+
+  /// Whether it was sold over the counter, where nothing is delivered.
+  final bool atCounter;
 
   /// Amounts roll when they change, for the basket and checkout.
   final bool live;
@@ -193,7 +198,7 @@ class BillPanel extends StatelessWidget {
             _row(context, 'Coupon ${bill.couponCode ?? ''}'.trim(), -bill.couponOff, ink: pal.good),
           if (bill.pointsOff.isPositive)
             _row(context, count(bill.pointsUsed, 'point'), -bill.pointsOff, ink: pal.good),
-          _row(context, 'Delivery', bill.deliveryFee, free: true),
+          if (!atCounter) _row(context, 'Delivery', bill.deliveryFee, free: true),
           if (bill.expressFee.isPositive) _row(context, 'Express', bill.expressFee),
           if (bill.handlingFee.isPositive) _row(context, 'Packing', bill.handlingFee),
           if (bill.tip.isPositive) _row(context, 'Rider tip', bill.tip),
@@ -333,7 +338,11 @@ class ContactRow extends StatelessWidget {
       ],
     );
     final person = PanelRow(
-      leading: roomy ? Avatar(name: contact.name, tint: tintOf(contact.id)) : null,
+      leading: roomy
+          ? ExcludeSemantics(
+              child: Avatar(name: contact.name, tint: tintOf(contact.id)),
+            )
+          : null,
       title: contact.name,
       subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
       onTap: onTap,

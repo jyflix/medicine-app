@@ -716,12 +716,23 @@ void main() {
         node.label.replaceAll('\u00A0', ' '),
     ];
 
-    Future<List<String>> tell(WidgetTester tester, Order order, {String? me, DateTime? now}) async {
+    Future<List<String>> tell(
+      WidgetTester tester,
+      Order order, {
+      String? me,
+      DateTime? now,
+      Map<String, String> names = const {},
+    }) async {
       final semantics = tester.ensureSemantics();
       await show(
         tester,
         SingleChildScrollView(
-          child: OrderTimeline(order: order, me: me, now: now ?? five),
+          child: OrderTimeline(
+            order: order,
+            me: me,
+            now: now ?? five,
+            nameOf: names.isEmpty ? null : (id) => names[id],
+          ),
         ),
       );
       await pass(tester, 1500);
@@ -748,6 +759,17 @@ void main() {
       expect(other[0], 'Order placed, 5 pm, Asha Menon');
       expect(other[3], 'On the way, now, 5:30 pm, You');
       expect(other[4], 'At the door, still to come');
+    });
+
+    testWidgets('can say who in the shop it was', (tester) async {
+      final order = orderOf(toTheDoor.take(3).toList());
+      final words = await tell(tester, order, me: 'boss', names: {'ravi': 'Ravi Kumar'});
+      expect(words[0], 'Order placed, 5 pm, Asha Menon');
+      expect(words[1], 'Accepted, 5:10 pm, Ravi Kumar');
+      expect(
+        (await tell(tester, order, me: 'boss', names: {'x': 'X'}))[1],
+        endsWith('The pharmacy'),
+      );
     });
 
     testWidgets('drops a promise that has passed', (tester) async {
@@ -791,13 +813,21 @@ void main() {
       expect(words.last, endsWith('412.50 is back in the wallet'));
     });
 
-    testWidgets('has one line for a sale at the counter', (tester) async {
-      final words = await tell(
-        tester,
-        orderOf([OrderStatus.delivered], channel: OrderChannel.counter),
+    testWidgets('has one line for a sale at the counter, and another if it is undone', (
+      tester,
+    ) async {
+      final sold = orderOf([OrderStatus.delivered], channel: OrderChannel.counter);
+      expect(await tell(tester, sold, me: 'ravi'), [startsWith('Sold at the counter, 5 pm')]);
+      expect(await tell(tester, sold, me: 'asha'), [startsWith('Bought at the counter, 5 pm')]);
+      final undone = orderOf(
+        [OrderStatus.delivered, OrderStatus.cancelled],
+        channel: OrderChannel.counter,
+        refunded: const Money(41250),
       );
-      expect(words, hasLength(1));
-      expect(words.single, startsWith('Sold at the counter, 5 pm'));
+      expect(await tell(tester, undone, me: 'ravi'), [
+        startsWith('Sold at the counter'),
+        allOf(startsWith('Sale undone'), endsWith('412.50 went back over the counter')),
+      ]);
     });
 
     for (final still in [false, true]) {

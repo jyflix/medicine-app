@@ -130,6 +130,7 @@ class _SwipeToConfirmState extends State<SwipeToConfirm> with TickerProviderStat
     return Shaker(
       key: _shaker,
       child: Semantics(
+        container: true,
         button: true,
         enabled: on && _stage == _Stage.ready,
         label: _stage == _Stage.done ? widget.done : widget.label,

@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart'
 
 import '../brand.dart';
 import '../format.dart';
+import '../widgets/panel.dart' show OrderStatusLook;
 import '../widgets/toast.dart';
 
 /// Hands words and tables to another app through the phone's own share menu.
@@ -117,7 +118,7 @@ String orderText(Order order, ShopSettings shop) {
         };
   return [
     'Order ${order.number} from ${shop.name}',
-    '${order.status.label}. Placed ${fullDateLabel(order.createdAt)}, '
+    '${order.status.labelFor(order)}. Placed ${fullDateLabel(order.createdAt)}, '
         '${clockLabel(order.createdAt)}.',
     '',
     for (final line in order.lines) '${line.qty} × ${line.name}, ${line.pack}',

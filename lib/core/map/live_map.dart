@@ -68,6 +68,7 @@ class LiveMap extends ConsumerStatefulWidget {
     this.rider,
     this.heading,
     this.others = const [],
+    this.doors = const [],
     this.height,
     this.padding = EdgeInsets.zero,
     this.follow = true,
@@ -88,6 +89,10 @@ class LiveMap extends ConsumerStatefulWidget {
   /// The rider's compass direction in degrees. Only needed away from the route.
   final double? heading;
   final List<MapPerson> others;
+
+  /// Doors of orders that are still in the shop, shown as rings. The end of a road that
+  /// somebody is following is a full dot.
+  final List<GeoPoint> doors;
 
   /// Makes it a rounded card of this height. Null fills the parent, edge to edge.
   final double? height;
@@ -359,6 +364,9 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     }
     yield (ground: spot(Offset.zero), art: _pinArt);
     if (track != null) yield (ground: track.bounds, art: _roadArt);
+    for (final door in widget.doors) {
+      yield (ground: spot(_plane.at(door)), art: _roadArt);
+    }
     final queues = _queues(scale);
     for (final person in widget.others) {
       final glide = _people[person.id];
@@ -454,16 +462,21 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
         ? '${(metres / 50).round() * 50} m'
         : '${(metres / 1000).toStringAsFixed(1)} km';
     final track = _track;
-    return switch ((_rider, widget.home)) {
+    final people = widget.others.length == 1 ? '1 person' : '${widget.others.length} people';
+    final way = switch ((_rider, widget.home)) {
       (final rider?, _?) when track != null =>
         _atDoor
             ? 'Map. The rider is at the door.'
             : 'Map. The rider is about ${km(track.length - rider.aim)} from the door.',
       (_, _?) when track != null =>
         'Map of the way from the shop to the door, ${km(track.length)}.',
-      _ when widget.others.isNotEmpty => 'Map with ${widget.others.length} people on it.',
+      _ when widget.others.isNotEmpty => 'Map',
       _ => 'Map of the shop.',
     };
+    return [
+      way,
+      if (widget.others.isNotEmpty) way == 'Map' ? 'with $people on it.' : 'With $people on it.',
+    ].join(' ');
   }
 
   @override
@@ -515,7 +528,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                           for (final person in widget.others)
                             if (person.path.length > 1) person.path,
                         ],
-                        places: [?widget.home],
+                        places: [?widget.home, ...widget.doors],
                       ),
                       _Trail(
                         plane: _plane,
@@ -531,6 +544,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                                 color: person.color ?? pal.primary,
                               ),
                         ],
+                        doors: [for (final door in widget.doors) _plane.at(door)],
                       ),
                       MapSpots(
                         plane: _plane,
@@ -542,7 +556,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                           for (final person in widget.others)
                             (
                               at: () => _people[person.id]!.shownAt,
-                              hold: (size) => _PersonPin.middleOf(size) - _people[person.id]!.aside,
+                              hold: (size) => size.center(Offset.zero) - _people[person.id]!.aside,
                             ),
                         ],
                         children: [
@@ -572,6 +586,16 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                               person: person,
                               glide: _people[person.id]!,
                             ),
+                        ],
+                      ),
+                      _Names(
+                        plane: _plane,
+                        people: [for (final person in widget.others) (person, _people[person.id]!)],
+                        taken: [
+                          (at: Offset.zero, art: _pinArt),
+                          if (widget.home case final home?) (at: _plane.at(home), art: _pinArt),
+                          for (final door in widget.doors) (at: _plane.at(door), art: _roadArt),
+                          for (final road in _roads.values) (at: road.points.last, art: _roadArt),
                         ],
                       ),
                       if (_rider ?? _gone case final glide?)
@@ -729,6 +753,9 @@ final class _Glide extends ChangeNotifier {
 
   /// Pixels to one side of [shownAt].
   Offset get aside => _stand.place * _joined;
+
+  /// The direction their name is in, kept as long as there is room, so that it does not hop.
+  double named = math.pi / 2;
 
   /// Where they are going to be when this report has played out.
   late Offset target = at;
@@ -1124,6 +1151,7 @@ class _Trail extends StatelessWidget {
     required this.drawn,
     required this.rider,
     required this.others,
+    required this.doors,
   });
 
   final MapPlane plane;
@@ -1131,6 +1159,7 @@ class _Trail extends StatelessWidget {
   final Animation<double> drawn;
   final _Glide? rider;
   final List<_Errand> others;
+  final List<Offset> doors;
 
   @override
   Widget build(BuildContext context) {
@@ -1148,6 +1177,7 @@ class _Trail extends StatelessWidget {
             drawn: drawn,
             rider: rider,
             others: others,
+            doors: doors,
             seconds: seconds,
             pal: pal,
           ),
@@ -1165,6 +1195,7 @@ class _TrailPainter extends CustomPainter {
     required this.drawn,
     required this.rider,
     required this.others,
+    required this.doors,
     required this.seconds,
     required this.pal,
   }) : super(repaint: Listenable.merge([drawn, ?rider, for (final o in others) o.glide]));
@@ -1175,6 +1206,7 @@ class _TrailPainter extends CustomPainter {
   final Animation<double> drawn;
   final _Glide? rider;
   final List<_Errand> others;
+  final List<Offset> doors;
   final double seconds;
   final Pal pal;
 
@@ -1196,6 +1228,13 @@ class _TrailPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = width / scale,
     );
+    final ring = Motion.out.transform((drawn.value * 4 - 1).clamp(0, 1)) / scale;
+    for (final door in doors) {
+      canvas
+        ..drawCircle(door, 9 * ring, Paint()..color = road)
+        ..drawCircle(door, 6.5 * ring, Paint()..color = pal.primary)
+        ..drawCircle(door, 3.5 * ring, Paint()..color = road);
+    }
     // Only the way that is left, ending in a dot at the door.
     for (final (road: track, :glide, :color) in others) {
       if (glide.drawn == 0) continue;
@@ -1269,6 +1308,7 @@ class _TrailPainter extends CustomPainter {
       track != old.track ||
       rider != old.rider ||
       pal != old.pal ||
+      !listEquals(doors, old.doors) ||
       !listEquals(others, old.others);
 }
 
@@ -1367,7 +1407,7 @@ class _SpotsDelegate extends FlowDelegate {
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
-      const BoxConstraints(maxWidth: _PersonPin._widest);
+      const BoxConstraints(maxWidth: _Names.widest);
 
   @override
   void paintChildren(FlowPaintingContext context) {
@@ -1449,24 +1489,18 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
   );
 }
 
-/// One of the others: a small scooter that can be tapped. The name is below it, because the
-/// shop's pin stands above the place where most of them wait.
+/// One of the others: a small scooter that can be tapped.
 class _PersonPin extends StatelessWidget {
   const _PersonPin({super.key, required this.person, required this.glide});
 
-  /// Side of the square the scooter is drawn in. Easy to hit, however short the name.
+  /// Side of the square the scooter is drawn in, which is easy to hit.
   static const box = 48.0;
 
-  /// Where on this the person is.
-  static Offset middleOf(Size size) => Offset(size.width / 2, box / 2);
-
-  /// About how much room this takes around the person, going by the length of the [name].
+  /// About how much room this and the [name] below it take around the person.
   static Rect artOf(String name, double textSize) {
-    final wide = (18 + name.length * 6.8 * textSize).clamp(box, _widest) / 2;
+    final wide = (18 + name.length * 6.8 * textSize).clamp(box, _Names.widest) / 2;
     return Rect.fromLTRB(-wide, -box / 2, wide, box / 2 + 6 + 14 * textSize);
   }
-
-  static const _widest = 132.0;
 
   final MapPerson person;
   final _Glide glide;
@@ -1475,39 +1509,151 @@ class _PersonPin extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final art = MapScooterPainter(pal: pal, color: person.busy ? person.color : pal.muted);
-    return Springy(
-      from: 0,
-      target: 1,
-      spring: Motion.bouncy,
-      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+    return _PopIn(
       child: Pressable(
         onTap: person.onTap,
-        shape: const StadiumBorder(),
+        shape: const CircleBorder(),
         label: person.busy ? person.name : '${person.name}, free',
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CustomPaint(size: const Size.square(box), painter: _PersonPainter(glide, art)),
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: const StadiumBorder(),
-                color: MapTones.of(pal).tag,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                child: Text(
-                  person.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.labelSmall!.copyWith(color: pal.ink),
-                ),
-              ),
-            ),
-          ],
-        ),
+        child: CustomPaint(size: const Size.square(box), painter: _PersonPainter(glide, art)),
       ),
     );
   }
+}
+
+/// Lets something appear with a bounce.
+class _PopIn extends StatelessWidget {
+  const _PopIn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Springy(
+    from: 0,
+    target: 1,
+    spring: Motion.bouncy,
+    builder: (context, t, child) => Transform.scale(scale: t, child: child),
+    child: child,
+  );
+}
+
+/// The names of the others, each where it covers nothing: below its scooter if there is room,
+/// because the shop's pin stands above the place where most of them wait, and otherwise in
+/// the next direction that is free. In a crowd a name is left out. A tap still tells who it is.
+class _Names extends StatelessWidget {
+  const _Names({required this.plane, required this.people, required this.taken});
+
+  static const widest = 132.0;
+
+  final MapPlane plane;
+  final List<(MapPerson, _Glide)> people;
+
+  /// Everything but the scooters that must stay in view: its spot on the ground, and how far
+  /// it reaches around that in pixels.
+  final List<({Offset at, Rect art})> taken;
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = MapCamera.of(context), pal = context.pal;
+    // The scooters say the names already.
+    return ExcludeSemantics(
+      child: Flow(
+        delegate: _NamesDelegate(
+          origin: plane.originIn(camera),
+          scale: plane.scaleAt(camera.zoom),
+          glides: [for (final (_, glide) in people) glide],
+          taken: taken,
+        ),
+        children: [
+          for (final (person, _) in people)
+            _PopIn(
+              key: ValueKey(person.id),
+              child: GestureDetector(
+                onTap: person.onTap,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    color: MapTones.of(pal).tag,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                    child: Text(
+                      person.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.labelSmall!.copyWith(color: pal.ink),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NamesDelegate extends FlowDelegate {
+  _NamesDelegate({
+    required this.origin,
+    required this.scale,
+    required this.glides,
+    required this.taken,
+  }) : super(repaint: Listenable.merge(glides));
+
+  final Offset origin;
+  final double scale;
+  final List<_Glide> glides;
+  final List<({Offset at, Rect art})> taken;
+
+  /// Where to look for room, in sixteenths of a full turn: below, beside and above first.
+  static const _ways = [4, 0, 8, 12, 2, 6, 14, 10, 3, 5, 1, 7, 15, 9, 13, 11];
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      const BoxConstraints(maxWidth: _Names.widest);
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final riders = [for (final g in glides) origin + g.shownAt * scale + g.aside];
+    final taken = [for (final (:at, :art) in this.taken) art.shift(origin + at * scale)];
+    final screen = Offset.zero & context.size;
+    for (final (i, glide) in glides.indexed) {
+      final size = context.getChildSize(i)!;
+      bool free(Rect spot) =>
+          screen.expandToInclude(spot) == screen &&
+          !taken.any(spot.overlaps) &&
+          !riders.indexed.any((r) => r.$1 != i && _around(r.$2).overlaps(spot));
+      for (final way in [glide.named, for (final w in _ways) w * math.pi / 8]) {
+        final spot = _place(size, way).shift(riders[i]);
+        if (!free(spot)) continue;
+        glide.named = way;
+        taken.add(spot.inflate(2));
+        context.paintChild(i, transform: Matrix4.translationValues(spot.left, spot.top, 0));
+        break;
+      }
+    }
+  }
+
+  /// The ground a scooter covers, whichever way it faces.
+  static Rect _around(Offset middle) => Rect.fromCircle(center: middle, radius: 19);
+
+  /// Where a name of this [size] goes, seen from the middle of its scooter: as close to it as
+  /// it can be without a part of it being covered.
+  static Rect _place(Size size, double way) {
+    final step = Offset.fromDirection(way, 2);
+    var spot = Rect.fromCenter(center: Offset.zero, width: size.width, height: size.height);
+    double apart() => Offset(
+      math.max(0, math.max(spot.left, -spot.right)),
+      math.max(0, math.max(spot.top, -spot.bottom)),
+    ).distance;
+    while (apart() < 23) {
+      spot = spot.shift(step);
+    }
+    return spot;
+  }
+
+  @override
+  bool shouldRepaint(_NamesDelegate old) => true;
 }
 
 class _PersonPainter extends CustomPainter {

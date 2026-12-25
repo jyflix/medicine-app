@@ -52,10 +52,7 @@ class PayStep extends StatelessWidget {
         ),
         const SizedBox(height: Gap.l),
         Panel(
-          child: AnimatedSize(
-            duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-            curve: Motion.out,
-            alignment: Alignment.topCenter,
+          child: Stretch(
             child: Swap(
               alignment: Alignment.topCenter,
               child: switch (method) {

@@ -812,10 +812,12 @@ class _MoneyFieldState extends State<MoneyField> {
   @override
   void didUpdateWidget(MoneyField old) {
     super.didUpdateWidget(old);
-    // Someone halfway through "12.5" must not have it rewritten under their thumbs.
-    if (widget.value != old.value && widget.value != _read(_text.text)) {
-      _text.text = _write(widget.value);
-    }
+    if (widget.value == old.value) return;
+    // After this frame: a form around it must not hear of a change while it is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Someone halfway through "12.5" must not have it rewritten under their thumbs.
+      if (mounted && widget.value != _read(_text.text)) _text.text = _write(widget.value);
+    });
   }
 
   @override

@@ -148,6 +148,7 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
       label: item.badge > 0 ? '${item.label}, ${item.badge} waiting' : item.label,
@@ -187,11 +188,14 @@ class _Tab extends StatelessWidget {
             AnimatedDefaultTextStyle(
               duration: Motion.quick,
               style: context.text.labelSmall!.copyWith(color: selected ? pal.ink : pal.muted),
-              child: Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.25),
+              // A little smaller is easier to read than a word that is cut off.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.25),
+                ),
               ),
             ),
           ],

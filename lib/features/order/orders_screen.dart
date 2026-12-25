@@ -206,7 +206,7 @@ class _PastOrder extends StatelessWidget {
                     style: context.text.bodySmall,
                   ),
                   const SizedBox(height: Gap.s),
-                  StatusTag(order.status),
+                  StatusTag(order),
                 ],
               ),
             ),

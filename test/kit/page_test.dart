@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/theme/app_theme.dart';
+import 'package:pillion/core/widgets/nav_bar.dart';
 import 'package:pillion/core/widgets/page.dart';
 import 'package:pillion_core/pillion_core.dart' show Role;
 
@@ -92,6 +93,29 @@ void main() {
     scroll.animateTo(20, duration: Motion.quick, curve: Motion.out).ignore();
     await tester.pumpAndSettle();
     expect(scroll.offset, 20);
+  });
+
+  testWidgets('the names of five tabs can all be read on a small phone', (tester) async {
+    usePhone(tester, size: const Size(320, 640), text: 2);
+    const names = ['Overview', 'Orders', 'Prescriptions', 'People', 'More'];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Role.admin, Brightness.light),
+        home: Scaffold(
+          bottomNavigationBar: CapsuleNavBar(
+            index: 0,
+            onTap: (_) {},
+            items: [for (final n in names) NavItem(Icons.star_border, Icons.star, n)],
+          ),
+        ),
+      ),
+    );
+    for (final (i, name) in names.indexed) {
+      expect(isCut(tester, name), isFalse, reason: name);
+      final spot = tester.getRect(find.text(name));
+      expect(spot.width, lessThanOrEqualTo((320 - 32 - 20) / 5), reason: name);
+      if (i > 0) expect(spot.left, greaterThan(tester.getRect(find.text(names[i - 1])).right));
+    }
   });
 
   testWidgets('a long subtitle takes a second line', (tester) async {

@@ -172,6 +172,29 @@ class Swap extends StatelessWidget {
   }
 }
 
+/// Makes room smoothly when its [child] changes size. With less movement the new size is there
+/// at once.
+///
+/// Use this instead of an [AnimatedSize]: given no time to take, that would change its layout
+/// while laying itself out, which is an error.
+class Stretch extends StatelessWidget {
+  const Stretch({
+    super.key,
+    this.duration = Motion.base,
+    this.alignment = Alignment.topCenter,
+    required this.child,
+  });
+
+  final Duration duration;
+  final AlignmentGeometry alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Motion.reduced(context)
+      ? child
+      : AnimatedSize(duration: duration, curve: Motion.out, alignment: alignment, child: child);
+}
+
 /// Grows and shrinks to make room for [child], fading it in and out. Null means closed.
 class Unfold extends StatefulWidget {
   const Unfold({super.key, required this.child, this.alignment = Alignment.topCenter});
@@ -222,16 +245,10 @@ class _UnfoldState extends State<Unfold> {
       },
       child: widget.child ?? const SizedBox(width: double.infinity, key: ValueKey('closed')),
     );
-    // With no time to take, AnimatedSize would change its layout while laying itself out.
     if (still) return fading;
     return ClipRect(
       clipBehavior: _leaving ? Clip.hardEdge : Clip.none,
-      child: AnimatedSize(
-        duration: Motion.base,
-        curve: Motion.out,
-        alignment: widget.alignment,
-        child: fading,
-      ),
+      child: Stretch(alignment: widget.alignment, child: fading),
     );
   }
 

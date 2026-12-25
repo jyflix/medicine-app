@@ -271,8 +271,18 @@ class Tag extends StatelessWidget {
   }
 }
 
-/// How an order's status looks everywhere in the app.
+/// How an order's status looks and reads everywhere in the app.
 extension OrderStatusLook on OrderStatus {
+  /// What [order] is called when it has this status. It is not "your" door to [staff], and a
+  /// sale at the counter is not delivered.
+  String labelFor(Order order, {bool staff = false}) => switch (this) {
+    OrderStatus.arrived when staff => 'At the door',
+    OrderStatus.delivered when order.isCounter =>
+      staff ? 'Sold at the counter' : 'Bought at the counter',
+    OrderStatus.cancelled when order.isCounter => 'Sale undone',
+    _ => label,
+  };
+
   Tone? get tone => switch (this) {
     OrderStatus.placed => Tone.warn,
     OrderStatus.delivered => Tone.good,
@@ -293,10 +303,20 @@ extension OrderStatusLook on OrderStatus {
 }
 
 class StatusTag extends StatelessWidget {
-  const StatusTag(this.status, {super.key});
+  const StatusTag(this.order, {super.key, this.staff = false});
 
-  final OrderStatus status;
+  final Order order;
+
+  /// Whether it is read by the people who work here, and not by the customer.
+  final bool staff;
 
   @override
-  Widget build(BuildContext context) => Tag(status.label, tone: status.tone, icon: status.icon);
+  Widget build(BuildContext context) {
+    final status = order.status;
+    return Tag(
+      status.labelFor(order, staff: staff),
+      tone: status.tone,
+      icon: status.icon,
+    );
+  }
 }

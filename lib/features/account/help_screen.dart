@@ -193,10 +193,7 @@ class _TicketsState extends ConsumerState<_Tickets> {
           onAction: () => setState(() => _everything = !_everything),
         ),
         const SizedBox(height: Gap.s),
-        AnimatedSize(
-          duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-          curve: Motion.out,
-          alignment: Alignment.topCenter,
+        Stretch(
           child: PanelGroup(
             children: [
               for (final t in shown) _TicketRow(ticket: t, unread: t.unreadFor(me), now: now),

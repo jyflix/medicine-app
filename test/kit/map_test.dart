@@ -87,6 +87,7 @@ final class _Notes implements Canvas {
   double turn = 0, size = 1;
   final shapes = <(int, Path)>[];
   final dots = <Float32List>[];
+  final circles = <Offset>[];
 
   @override
   void translate(double dx, double dy) => at += Offset(dx, dy);
@@ -96,6 +97,8 @@ final class _Notes implements Canvas {
   void scale(double sx, [double? sy]) => size *= sx;
   @override
   void drawPath(Path path, Paint paint) => shapes.add((paint.color.toARGB32(), path));
+  @override
+  void drawCircle(Offset c, double radius, Paint paint) => circles.add(c);
   @override
   void drawRawPoints(ui.PointMode mode, Float32List points, Paint paint) => dots.add(points);
   @override
@@ -119,6 +122,16 @@ _Notes _layer(WidgetTester tester, String painter) {
 
 /// The delivery scooter as it is on the screen now.
 _Notes _scooter(WidgetTester tester) => _layer(tester, '_RiderPainter');
+
+/// One of the others, without their name.
+Rect _person(WidgetTester tester, String name) =>
+    tester.getRect(find.bySemanticsLabel(RegExp('^$name(, free)?\$')));
+
+/// The name of one of the others, or null where it is left out.
+Rect? _name(WidgetTester tester, String name) {
+  final tag = find.ancestor(of: find.text(name), matching: find.byType(DecoratedBox)).first;
+  return tag.hitTestable().evaluate().isEmpty ? null : tester.getRect(tag);
+}
 
 /// The angle between two directions, the short way round.
 double _between(double a, double b) {
@@ -431,6 +444,14 @@ void main() {
       expect(find.bySemanticsLabel('Map. The rider is at the door.'), findsOne);
       await tester.pumpWidget(_app(const LiveMap(shop: _shop)));
       expect(find.bySemanticsLabel('Map of the shop.'), findsOne);
+      final ravi = MapPerson(id: 'a', name: 'Ravi', at: _on(0.3), onTap: () {});
+      await tester.pumpWidget(_app(LiveMap(shop: _shop, home: _home, path: _path, others: [ravi])));
+      expect(
+        find.bySemanticsLabel(
+          'Map of the way from the shop to the door, 2.0 km. With 1 person on it.',
+        ),
+        findsOne,
+      );
       await _wait(tester, 1300);
     });
 
@@ -460,10 +481,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Farida, free'));
       expect(tapped, ['Ravi', 'Farida']);
       for (final name in tapped) {
-        final target = tester.getSize(
-          find.ancestor(of: find.text(name), matching: find.byType(Column)).first,
-        );
-        expect(target.shortestSide, greaterThanOrEqualTo(48));
+        expect(_person(tester, name).shortestSide, greaterThanOrEqualTo(48));
       }
       await tester.pumpWidget(overview(['Farida']));
       await _wait(tester, 600);
@@ -492,7 +510,7 @@ void main() {
         ),
       );
       Rect place(String name) =>
-          tester.getRect(find.ancestor(of: find.text(name), matching: find.byType(Column)).first);
+          _person(tester, name).expandToInclude(_name(tester, name) ?? Rect.zero);
 
       await tester.pumpWidget(overview(0.03));
       await _wait(tester, 1800);
@@ -507,9 +525,86 @@ void main() {
         for (final other in names.skip(k + 1)) {
           expect(place(name).overlaps(place(other)), isFalse, reason: '$name and $other');
         }
-        await tester.tapAt(place(name).topCenter + const Offset(0, 24));
+        await tester.tapAt(_person(tester, name).center);
       }
       expect(tapped, names);
+    });
+
+    group('names', () {
+      const people = ['Santhosh', 'Faizan', 'Kiran'];
+
+      /// One waits at the shop, one is just leaving and one is a little further on. The door
+      /// of the newest order is right beside them.
+      Widget overview({double going = 0.05, VoidCallback? onTap}) => _app(
+        LiveMap(
+          shop: _shop,
+          home: const GeoPoint(12.9705, 77.6402),
+          follow: false,
+          others: [
+            MapPerson(id: 'a', name: people[0], at: _shop, busy: false, onTap: onTap),
+            MapPerson(id: 'b', name: people[1], at: _on(going), path: _path, onTap: onTap),
+            MapPerson(id: 'c', name: people[2], at: _on(0.12), path: _path, onTap: onTap),
+          ],
+        ),
+      );
+
+      void expectClear(WidgetTester tester) {
+        const pin = Rect.fromLTRB(-22, -58, 22, 8);
+        final shown = [for (final name in people) (name, _name(tester, name))];
+        for (final (k, (name, tag)) in shown.indexed) {
+          if (tag == null) continue;
+          expect(tag.overlaps(pin.shift(_screen(tester, _shop))), isFalse, reason: name);
+          for (final other in people.where((o) => o != name)) {
+            final scooter = Rect.fromCircle(center: _person(tester, other).center, radius: 19);
+            expect(tag.overlaps(scooter), isFalse, reason: '$name and the scooter of $other');
+          }
+          for (final (other, second) in shown.skip(k + 1)) {
+            expect(second != null && tag.overlaps(second), isFalse, reason: '$name and $other');
+          }
+        }
+      }
+
+      testWidgets('cover neither pins nor scooters nor each other', (tester) async {
+        usePhone(tester);
+        await tester.pumpWidget(overview());
+        await _wait(tester, 1800);
+        expect([for (final name in people) _name(tester, name)], everyElement(isNotNull));
+        expectClear(tester);
+        // Also on the way past somebody else.
+        for (final going in [0.07, 0.09, 0.11, 0.13, 0.15, 0.17]) {
+          await tester.pumpWidget(overview(going: going));
+          await _wait(tester, 1000, () => expectClear(tester));
+        }
+      });
+
+      testWidgets('are left out where there is no room, but not for those who listen', (
+        tester,
+      ) async {
+        usePhone(tester, size: const Size(320, 240), text: 2);
+        var taps = 0;
+        await tester.pumpWidget(overview(onTap: () => taps++));
+        await _wait(tester, 1800);
+        expect([for (final name in people) _name(tester, name)], contains(isNull));
+        expectClear(tester);
+        for (final name in people) {
+          await tester.tapAt(_person(tester, name).center);
+        }
+        expect(taps, people.length);
+      });
+    });
+
+    testWidgets('doors that wait are in view, and drawn as rings', (tester) async {
+      usePhone(tester);
+      const doors = [GeoPoint(12.9850, 77.6300), GeoPoint(12.9600, 77.6550)];
+      await tester.pumpWidget(_app(LiveMap(shop: _shop, doors: doors, others: const [])));
+      await _wait(tester, 1800);
+      for (final door in doors) {
+        expect((Offset.zero & phone).contains(_screen(tester, door)), isTrue);
+      }
+      final plane = MapPlane(_shop);
+      expect(_layer(tester, '_TrailPainter').circles.toSet(), {
+        for (final door in doors) plane.at(door),
+      });
     });
 
     testWidgets('sending someone out draws their road and never blanks the map', (tester) async {

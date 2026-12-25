@@ -295,6 +295,7 @@ class _ZoneState extends State<_Zone> {
   Widget build(BuildContext context) {
     final on = widget.onTap != null;
     return Semantics(
+      container: true,
       button: true,
       enabled: widget.enabled,
       label: widget.label,

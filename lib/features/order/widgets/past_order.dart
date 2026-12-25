@@ -27,7 +27,7 @@ class PastOrder extends ConsumerWidget {
     final arrived = order.status == OrderStatus.delivered;
     return AppPage(
       title: 'Order ${order.number}',
-      subtitle: '${order.status.label} ${midSentence(when)}',
+      subtitle: '${order.status.labelFor(order)} ${midSentence(when)}',
       onBack: onBack,
       gap: 0,
       bottom: CapsuleButton(

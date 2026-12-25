@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
+import 'package:pillion/features/admin/widgets/figures.dart' show Tally;
 import 'package:pillion/features/common/order_parts.dart';
+import 'package:pillion/features/common/sales.dart';
+import 'package:pillion/features/counter/figures.dart' show Sales, salesByPayment;
 import 'package:pillion_core/pillion_core.dart';
 
 import '../kit/services_test.dart' show sampleLine, sampleOrder;
@@ -114,6 +117,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(done, ['open', 'accept']);
     semantics.dispose();
+  });
+
+  testWidgets('a row and the button at its end are two things', (tester) async {
+    final semantics = tester.ensureSemantics(), done = <String>[];
+    const kiran = Contact(id: 'usr_2', name: 'Kiran Gowda', phone: '55501 00002');
+    await show(tester, [
+      PanelGroup(
+        children: [
+          ContactRow(
+            contact: kiran,
+            what: 'Rider',
+            onTap: () => done.add('open'),
+            onChat: () => done.add('chat'),
+          ),
+        ],
+      ),
+      // No tap on this one, and a single button. The words around it are not the button.
+      const PanelGroup(
+        children: [ContactRow(contact: kiran, what: 'Customer')],
+      ),
+    ]);
+    // Their name is said once.
+    final row = find.semantics.byLabel('Kiran Gowda\nRider');
+    expect(row, findsOne);
+    tester.semantics.tap(row);
+    tester.semantics.tap(find.semantics.byLabel('Message Kiran Gowda'));
+    await tester.pumpAndSettle();
+    expect(done, ['open', 'chat']);
+    expect(find.semantics.byLabel('Call Kiran Gowda'), findsNWidgets(2));
+    semantics.dispose();
+  });
+
+  testWidgets('a sale at the counter is not a delivery', (tester) async {
+    final sold = sampleOrder(channel: OrderChannel.counter);
+    await show(tester, [
+      OrderTile(order: sold, now: _now, showCustomer: true),
+      OrderTile(order: sold, now: _now),
+      BillPanel(bill: sold.bill, atCounter: true),
+    ]);
+    expect(find.text('Sold at the counter'), findsOne);
+    expect(find.text('Bought at the counter'), findsOne);
+    expect(find.textContaining('Deliver'), findsNothing);
+  });
+
+  test('the shopkeeper and the owner count the same sales', () {
+    final whole = sampleOrder().bill.total;
+    final tipped = sampleOrder(tip: 30), partly = sampleOrder(refunded: Money.of(40));
+    final wallet = sampleOrder(wallet: 100, tip: 20, method: PayMethod.cash);
+    final nothing = [
+      sampleOrder(status: OrderStatus.cancelled),
+      sampleOrder(paid: PayStatus.refunded, refunded: whole),
+    ];
+    expect(tipped.sale, whole, reason: 'a tip belongs to the rider');
+    expect(partly.sale, whole - Money.of(40));
+    expect([for (final o in nothing) (o.isSale, o.sale)], everyElement((false, Money.zero)));
+
+    final orders = [tipped, partly, wallet, ...nothing, sampleOrder(channel: OrderChannel.counter)];
+    final shop = Sales.of(orders);
+    final owner = orders.map((o) => Tally.of(o, _now)).reduce((a, b) => a + b);
+    expect((shop.total, shop.orders), (owner.sales, owner.orders));
+    expect(shop.orders, 4);
+    expect(Money.sum(salesByPayment(orders).values), shop.total);
   });
 
   testWidgets('small buttons and links are as easy to hit as large ones', (tester) async {

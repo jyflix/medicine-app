@@ -127,7 +127,7 @@ class RxBlock extends ConsumerWidget {
                 );
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
                 child: Text(
                   needing.length == 1 ? 'Remove this item instead' : 'Remove these items instead',
                   style: context.text.labelMedium!.copyWith(color: context.pal.muted),

@@ -242,10 +242,7 @@ class _SettlementsState extends ConsumerState<_Settlements> {
             style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
           )
         else
-          AnimatedSize(
-            duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-            curve: Motion.out,
-            alignment: Alignment.topCenter,
+          Stretch(
             child: PanelGroup(
               children: [
                 for (final e in all.take(_everything ? all.length : _few)) _row(context, e, now),

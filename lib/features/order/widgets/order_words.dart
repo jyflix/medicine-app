@@ -150,8 +150,10 @@ class StoryHeadline extends StatelessWidget {
               builder: (context, box) {
                 // Names can be long.
                 final style = unbroken(context, story.headline, this.style, box.maxWidth);
+                // Every rolling digit takes the room of the widest one.
+                final widest = story.headline.replaceAll(RegExp('[0-9]'), '0');
                 return SizedBox(
-                  width: evenWidth(context, story.headline, style, box.maxWidth),
+                  width: evenWidth(context, widest, style, box.maxWidth),
                   child: Text.rich(
                     TextSpan(
                       text: before,
@@ -190,15 +192,7 @@ class StoryHeadline extends StatelessWidget {
       liveRegion: true,
       excludeSemantics: true,
       label: '${story.headline}. $detail',
-      // A size change without any duration ends in the middle of layout, which is an error.
-      child: Motion.reduced(context)
-          ? words
-          : AnimatedSize(
-              duration: Motion.base,
-              curve: Motion.out,
-              alignment: Alignment.topLeft,
-              child: words,
-            ),
+      child: Stretch(alignment: Alignment.topLeft, child: words),
     );
   }
 }

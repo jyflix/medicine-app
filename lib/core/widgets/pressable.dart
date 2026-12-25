@@ -35,8 +35,8 @@ class Pressable extends StatefulWidget {
   final String? hint;
   final bool? selected;
 
-  /// Whether there are more buttons inside. Those are then read after [label] and can be
-  /// pressed on their own. Wrap what [label] already says in an [ExcludeSemantics].
+  /// Whether there are more buttons inside something with a [label]. They are then read after
+  /// it. Wrap what [label] already says in an [ExcludeSemantics].
   final bool nested;
   final bool haptic;
 
@@ -82,8 +82,10 @@ class _PressableState extends State<Pressable> {
         child: child,
       );
     }
+    // On its own for screen readers. Otherwise the words around a lone button would be read as
+    // a part of it, and a button on a row that can be tapped too would swallow the row.
     return Semantics(
-      container: widget.nested,
+      container: true,
       explicitChildNodes: widget.nested,
       button: true,
       enabled: on,

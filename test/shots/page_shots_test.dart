@@ -6,6 +6,7 @@ import 'package:pillion/core/widgets/page.dart';
 import 'package:pillion/core/widgets/panel.dart';
 import 'package:pillion_core/pillion_core.dart' show OrderStatus, Role;
 
+import '../kit/services_test.dart' show sampleOrder;
 import '../support/shots.dart';
 
 void main() {
@@ -24,7 +25,7 @@ void main() {
         child: Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: [for (final s in OrderStatus.values) StatusTag(s)],
+          children: [for (final s in OrderStatus.values) StatusTag(sampleOrder(status: s))],
         ),
       ),
       SectionTitle('In this order', action: 'See all', onAction: () {}),
