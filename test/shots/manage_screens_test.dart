@@ -12,11 +12,15 @@ const _small = Size(320, 640), _tablet = Size(834, 1112);
 
 /// A phone that is held by somebody who stands in the shop.
 final class _AtTheShop extends GeolocatorPlatform {
+  _AtTheShop({this.allowed = LocationPermission.whileInUse});
+
+  final LocationPermission allowed;
+
   @override
   Future<bool> isLocationServiceEnabled() async => true;
 
   @override
-  Future<LocationPermission> checkPermission() async => LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async => allowed;
 
   @override
   Future<Position> getCurrentPosition({LocationSettings? locationSettings}) async => Position(
@@ -211,6 +215,36 @@ void main() {
     });
   }
 
+  group('the first day,', () {
+    /// Nothing but the owner, the shelves and a shop without an address, as on a new server.
+    void firstDay(Db db) {
+      for (final col in Col.values) {
+        if (col == Col.categories) continue;
+        for (final row in db.all(col).toList()) {
+          final stays = row is ShopSettings || row is AppUser && row.role == Role.admin;
+          if (!stays) db.remove(col, row.id);
+        }
+      }
+      db.put(
+        Col.settings,
+        db.shop.copyWith(at: const GeoPoint(0, 0), addressLine: '', open: false),
+      );
+    }
+
+    for (final (name, dark) in [('light', false), ('dark', true)]) {
+      testWidgets(name, (tester) async {
+        for (final (page, path) in [
+          ('more', Paths.adminMore),
+          ('banners', Paths.adminPromos),
+          ('message', Paths.adminBroadcast),
+        ]) {
+          await _open(tester, path, dark: dark, prepare: firstDay);
+          await shot(tester, 'manage_first_${page}_$name');
+        }
+      });
+    }
+  });
+
   group('the place of the shop,', () {
     setUp(() {
       final was = GeolocatorPlatform.instance;
@@ -229,6 +263,8 @@ void main() {
       ('dark', true, 1.0, phone),
       ('large', false, 2.0, phone),
       ('small', false, 1.0, _small),
+      ('small_large', false, 2.0, _small),
+      ('tablet', false, 1.0, _tablet),
     ]) {
       testWidgets(name, (tester) async {
         final app = await _open(
@@ -252,8 +288,14 @@ void main() {
         tester.view.viewInsets = FakeViewPadding(bottom: keyboard * tester.view.devicePixelRatio);
         addTearDown(tester.view.resetViewInsets);
         await app.settle(300);
-        await app.type('Coordinates or a link', '12.9784, 77.6408', 1600);
-        await shot(tester, 'manage_place_paste_$name');
+        const words = '12.9784, 77.6408';
+        for (var i = 1; i <= words.length; i++) {
+          await app.type('Coordinates', words.substring(0, i), 60);
+        }
+        await app.settle(1600);
+        await shot(tester, 'manage_place_typed_$name');
+        await app.type('Coordinates', 'https://maps.example/x7Yq', 800);
+        await shot(tester, 'manage_place_wrong_$name');
         tester.view.resetViewInsets();
         await app.settle(300);
         await tester.tap(find.text('The shop is here'));
@@ -261,6 +303,32 @@ void main() {
         await shot(tester, 'manage_place_set_$name');
       });
     }
+
+    testWidgets('how the pin finds it', (tester) async {
+      final app = await _open(tester, Paths.adminSettings, prepare: withoutPlace);
+      await app.start(find.text('Put it on the map'));
+      await filmstrip(tester, 'manage_place_film_open', const [
+        80, 160, 260, 400, 1200, 2000, //
+      ], columns: 6);
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Use my location'));
+      await filmstrip(tester, 'manage_place_film_find', const [
+        60, 160, 300, 500, 700, 860, 920, 980, 1040, 1300, //
+      ], columns: 5);
+      await app.start(find.text('The shop is here'));
+      await filmstrip(tester, 'manage_place_film_set', const [
+        100, 250, 400, 600, 900, 1400, //
+      ], columns: 6);
+    });
+
+    testWidgets('a phone that may not tell', (tester) async {
+      GeolocatorPlatform.instance = _AtTheShop(allowed: LocationPermission.deniedForever);
+      final app = await _open(tester, Paths.adminSettings, prepare: withoutPlace);
+      await app.tap(find.text('Put it on the map'));
+      await app.settle(600);
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Use my location'));
+      await app.settle(700);
+      await shot(tester, 'manage_place_blocked');
+    });
   });
 
   group('film:', () {

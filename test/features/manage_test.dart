@@ -1,5 +1,10 @@
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'dart:async' show TimeoutException;
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsAction, SemanticsNode;
+import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
@@ -15,6 +20,8 @@ import 'package:pillion/features/admin/manage/delivery_area.dart';
 import 'package:pillion/features/admin/manage/live_ticket.dart';
 import 'package:pillion/features/admin/manage/message_card.dart';
 import 'package:pillion/features/admin/manage/phones.dart';
+import 'package:pillion/features/admin/manage/pin_map.dart';
+import 'package:pillion/features/admin/manage/places.dart';
 import 'package:pillion/features/admin/manage/review_facts.dart';
 import 'package:pillion/features/admin/manage/review_views.dart';
 import 'package:pillion/features/admin/manage/settings_draft.dart';
@@ -28,6 +35,33 @@ const _shop = 'usr_ravi';
 /// A moment in June 2026. The 18th, a Thursday, is today.
 DateTime _at(int day, [int hour = 0, int minute = 0]) => DateTime(2026, 6, day, hour, minute);
 
+/// Turns the demo into a shop that has just been set up on a server of its own.
+void _firstDay(Db db) {
+  for (final col in Col.values) {
+    if (col == Col.categories) continue;
+    for (final row in db.all(col).toList()) {
+      if (row is AppUser && row.role == Role.admin) continue;
+      db.remove(col, row.id);
+    }
+  }
+  db.put(
+    Col.settings,
+    ShopSettings(
+      id: 'shop',
+      name: 'Corner Pharmacy',
+      phone: '9876543210',
+      addressLine: '',
+      at: const GeoPoint(0, 0),
+      open: false,
+      deliveryFee: Money.of(30),
+      freeDeliveryAbove: Money.of(500),
+      riderBase: Money.of(25),
+      riderPerKm: Money.of(8),
+      updatedAt: _at(18, 9),
+    ),
+  );
+}
+
 /// Something that can be pressed, by what it says to a screen reader.
 Finder named(String label) => find.byWidgetPredicate(
   (w) => (w is Pressable && w.label == label) || (w is CapsuleSwitch && w.label == label),
@@ -36,6 +70,73 @@ Finder named(String label) => find.byWidgetPredicate(
 
 /// The main action of a page or a question.
 Finder button(String label) => find.widgetWithText(CapsuleButton, label);
+
+/// Whether a button is waiting or says that it worked. A capsule or a tick stands where its
+/// [words] were.
+bool _ticked(WidgetTester tester, Finder words) =>
+    tester.widget<Opacity>(find.ancestor(of: words, matching: find.byType(Opacity)).first).opacity <
+    0.5;
+
+/// What a screen reader stops at without having anything to say about it.
+final _nameless = find.semantics.byPredicate((SemanticsNode node) {
+  if (node.isMergedIntoParent) return false;
+  final data = node.getSemanticsData();
+  final control =
+      data.hasAction(SemanticsAction.tap) ||
+      data.hasAction(SemanticsAction.increase) ||
+      data.flagsCollection.isExpanded != Tristate.none ||
+      (data.customSemanticsActionIds?.isNotEmpty ?? false);
+  return control && data.label.isEmpty;
+}, describeMatch: (_) => 'controls without a name');
+
+/// The phone of an owner who stands in the shop, with a will of its own about location.
+final class _OwnersPhone extends GeolocatorPlatform {
+  static const shop = GeoPoint(12.9352, 77.6245);
+
+  bool on = true;
+  LocationPermission allowed = LocationPermission.denied;
+  LocationPermission afterAsking = LocationPermission.whileInUse;
+  double accuracy = 9;
+  bool lost = false;
+  final opened = <String>[];
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => on;
+
+  @override
+  Future<LocationPermission> checkPermission() async => allowed;
+
+  @override
+  Future<LocationPermission> requestPermission() async => allowed = afterAsking;
+
+  @override
+  Future<Position> getCurrentPosition({LocationSettings? locationSettings}) async => lost
+      ? throw TimeoutException('No satellites in here')
+      : Position(
+          latitude: shop.lat,
+          longitude: shop.lng,
+          timestamp: _at(18),
+          accuracy: accuracy,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        );
+
+  @override
+  Future<bool> openLocationSettings() async {
+    opened.add('location');
+    return true;
+  }
+
+  @override
+  Future<bool> openAppSettings() async {
+    opened.add('app');
+    return true;
+  }
+}
 
 extension on TestApp {
   /// Lets [ms] pass in larger steps than [settle], which is enough for anything but a picture.
@@ -449,23 +550,38 @@ void main() {
     });
 
     testWidgets('one is moved without dragging', (tester) async {
-      final app = await _admin(tester, Paths.adminPromos);
       final handle = tester.ensureSemantics();
-      final card = tester.widgetList<BannerCard>(find.byType(BannerCard)).first;
-      card.onMove(0, 1);
+      final app = await _admin(tester, Paths.adminPromos);
+      const up = CustomSemanticsAction(label: 'Move up');
+      const down = CustomSemanticsAction(label: 'Move down');
+      const start = CustomSemanticsAction(label: 'Move to the start');
+      const end = CustomSemanticsAction(label: 'Move to the end');
+      // The card is read as its title and where it leads.
+      final card = find.semantics.byLabel(
+        'Send us your prescription\nOpens the prescription upload',
+      );
+      Future<void> ask(CustomSemanticsAction what) async {
+        await app.reach(find.widgetWithText(BannerCard, 'Send us your prescription'));
+        tester.semantics.customAction(card, what);
+        await app.rest(1500);
+      }
+
+      await app.reach(find.widgetWithText(BannerCard, 'Send us your prescription'));
+      expect(
+        card,
+        isSemantics(isButton: true, hasTapAction: true, customActions: [start, up, down, end]),
+      );
+      await ask(up);
+      expect(order(app), ['prm_prescription', 'prm_delivery', 'prm_vitamins', 'prm_pressure']);
+      expect(card, isSemantics(customActions: [down, end]));
+      await ask(end);
+      expect(order(app), ['prm_delivery', 'prm_vitamins', 'prm_pressure', 'prm_prescription']);
+      await ask(up);
+      expect(order(app), ['prm_delivery', 'prm_vitamins', 'prm_prescription', 'prm_pressure']);
+
+      tester.semantics.tap(card);
       await app.rest();
-      expect(order(app).take(2), ['prm_prescription', 'prm_delivery']);
-      final actions = tester
-          .widgetList<Semantics>(
-            find.descendant(of: find.byType(BannerCard).first, matching: find.byType(Semantics)),
-          )
-          .expand(
-            (s) =>
-                s.properties.customSemanticsActions?.keys ??
-                const Iterable<CustomSemanticsAction>.empty(),
-          )
-          .map((a) => a.label);
-      expect(actions, ['Move down']);
+      expect(find.byType(PaintedBanner), findsOneWidget);
       handle.dispose();
     });
 
@@ -783,6 +899,353 @@ void main() {
     });
   });
 
+  group('the place of the shop', () {
+    late _OwnersPhone owner;
+    setUp(() {
+      final before = GeolocatorPlatform.instance;
+      addTearDown(() => GeolocatorPlatform.instance = before);
+      GeolocatorPlatform.instance = owner = _OwnersPhone();
+    });
+
+    ShopSettings shop(TestApp app) => app.all.shop;
+    const here = 'The shop is here';
+
+    /// The place under the tip of the pin.
+    GeoPoint under(WidgetTester tester) {
+      final map = find.descendant(of: find.byType(PinMap), matching: find.byType(FlutterMap));
+      final middle = tester.widget<FlutterMap>(map).mapController!.camera.center;
+      return GeoPoint(middle.latitude, middle.longitude);
+    }
+
+    bool landed(WidgetTester tester) => !tester.widget<ShopPin>(find.byType(ShopPin).last).up;
+
+    Future<TestApp> moving(WidgetTester tester, {void Function(Db db)? prepare}) async {
+      final app = await _admin(tester, Paths.adminSettings, prepare: prepare);
+      if (prepare == null) await app.pressText('Delivery');
+      await app.press(prepare == null ? named('Move the shop') : button('Put it on the map'));
+      await app.rest(500);
+      return app;
+    }
+
+    testWidgets('a new shop is put on the map on its first day', (tester) async {
+      final app = await _admin(tester, Paths.adminMore, prepare: _firstDay);
+      expect(app.page('Not on the map yet'), isTrue);
+      await app.pressText('Shop settings');
+      // Its group is open already, and says nothing about an area around nowhere.
+      expect(app.page('Nobody can order until it is on the map.'), isTrue);
+      expect(app.page('last 30 days'), isFalse);
+      expect(button('Save changes'), findsNothing);
+
+      await app.press(button('Put it on the map'));
+      expect(button(here), findsNothing);
+      await tester.tap(button('Use my location'));
+      await app.rest(2500);
+      expect(under(tester).kmTo(_OwnersPhone.shop), lessThan(0.001));
+      expect(landed(tester), isTrue);
+      await tester.tap(button(here));
+      await app.rest(1500);
+      expect(find.byType(NotOnMap), findsNothing);
+      expect(tester.widget<DeliveryArea>(find.byType(DeliveryArea)).shop.isSomewhere, isTrue);
+      expect(app.page('Place on the map changed'), isTrue);
+
+      // A shop needs an address too. The page goes there by itself.
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(app.page("Add the shop's address."), isTrue);
+      expect(shop(app).at.isSomewhere, isFalse);
+      await app.type('Address', '4 Temple Road');
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).at.kmTo(_OwnersPhone.shop), lessThan(0.001));
+      expect(shop(app).addressLine, '4 Temple Road');
+      expect(app.page('Address and place on the map saved'), isTrue);
+      expect(app.page('Up to 8 km'), isTrue);
+      await app.back();
+      expect(app.page('Not on the map yet'), isFalse);
+    });
+
+    testWidgets('it moves with the map, is saved and taken back', (tester) async {
+      final app = await moving(tester);
+      final before = shop(app).at;
+      expect(under(tester).kmTo(before), lessThan(0.001));
+      expect(landed(tester), isTrue);
+
+      final finger = await tester.startGesture(tester.getCenter(find.byType(PinMap)));
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(-14, 6));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await app.rest(300);
+      expect(landed(tester), isFalse, reason: 'it hangs in the air as long as the finger is down');
+      await finger.up();
+      await app.rest(1500);
+      expect(landed(tester), isTrue);
+      final moved = under(tester);
+      expect(moved.lng, greaterThan(before.lng));
+      expect(moved.lat, greaterThan(before.lat));
+
+      await tester.tap(button(here));
+      await app.rest(1500);
+      expect(shop(app).at, before);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).at.kmTo(moved), lessThan(0.001));
+      expect(app.page('Place on the map saved'), isTrue);
+      await tester.tap(find.text('Undo'));
+      await app.rest();
+      expect(shop(app).at.kmTo(before), lessThan(0.001));
+    });
+
+    testWidgets('stays where it was when nothing is chosen', (tester) async {
+      final app = await moving(tester);
+      await tester.drag(find.byType(PinMap), const Offset(120, 40));
+      await app.rest(500);
+      await tester.tap(named('Close').last);
+      await app.rest();
+      expect(find.byType(PinMap), findsNothing);
+      expect(button('Save changes'), findsNothing);
+      expect(tester.widget<DeliveryArea>(find.byType(DeliveryArea)).shop, shop(app).at);
+    });
+
+    testWidgets('the button does not say that it worked when nothing was chosen', (tester) async {
+      final app = await moving(tester, prepare: _firstDay);
+      await tester.tap(named('Close').last);
+      await app.rest(600);
+      expect(find.byType(NotOnMap), findsOneWidget);
+      expect(_ticked(tester, find.text('Put it on the map')), isFalse);
+    });
+
+    testWidgets('a hurried owner gets the place, not one on the way to it', (tester) async {
+      final app = await moving(tester);
+      await tester.tap(named('Use my location'));
+      await app.rest(400);
+      expect(under(tester).kmTo(_OwnersPhone.shop), greaterThan(0.2), reason: 'still flying');
+      await tester.tap(button(here));
+      await app.rest(1500);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).at.kmTo(_OwnersPhone.shop), lessThan(0.001));
+    });
+
+    testWidgets('a touch catches the map on its way, and the pin stays there', (tester) async {
+      final app = await moving(tester);
+      final before = shop(app).at;
+      await tester.tap(named('Use my location'));
+      await app.rest(400);
+      await tester.tapAt(tester.getCenter(find.byType(PinMap)) + const Offset(60, 60));
+      await app.rest(1500);
+      final caught = under(tester);
+      expect(landed(tester), isTrue);
+      expect(caught.kmTo(before), greaterThan(0.05));
+      expect(caught.kmTo(_OwnersPhone.shop), greaterThan(0.05));
+      await tester.tap(button(here));
+      await app.rest(1500);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).at.kmTo(caught), lessThan(0.001));
+    });
+
+    testWidgets('it is moved without dragging', (tester) async {
+      final app = await moving(tester);
+      final before = shop(app).at, handle = tester.ensureSemantics();
+      final map = find.semantics.byLabel('Map with the shop in the middle');
+      tester.semantics.customAction(
+        map,
+        const CustomSemanticsAction(label: 'Move the shop 50 metres north'),
+      );
+      await app.rest(600);
+      tester.semantics.customAction(
+        map,
+        const CustomSemanticsAction(label: 'Move the shop 50 metres east'),
+      );
+      await app.rest(600);
+      final moved = MapPlane(before).at(under(tester));
+      expect(moved.dx, closeTo(50, 0.5));
+      expect(moved.dy, closeTo(-50, 0.5));
+      expect(_nameless, findsNothing);
+      handle.dispose();
+    });
+
+    group('from another map', () {
+      Finder field() => find.descendant(
+        of: find.widgetWithText(AppField, 'Coordinates'),
+        matching: find.byType(EditableText),
+      );
+
+      Future<TestApp> copying(WidgetTester tester) async {
+        final app = await moving(tester, prepare: _firstDay);
+        await app.press(find.text('Not there? Take it from another map'));
+        expect(tester.testTextInput.isVisible, isTrue);
+        return app;
+      }
+
+      testWidgets('a pasted place is all it needs', (tester) async {
+        final app = await copying(tester);
+        await tester.enterText(field(), '12.9784, 77.6408');
+        await app.rest(2500);
+        expect(tester.testTextInput.isVisible, isFalse, reason: 'nothing more is coming');
+        expect(under(tester).kmTo(const GeoPoint(12.9784, 77.6408)), lessThan(0.001));
+        await tester.tap(button(here));
+        await app.rest(1500);
+        expect(app.page('Place on the map changed'), isTrue);
+      });
+
+      testWidgets('the map follows what is typed by hand', (tester) async {
+        final app = await copying(tester);
+        const words = '12.9784, 77.6408';
+        for (var i = 1; i <= words.length; i++) {
+          await tester.enterText(field(), words.substring(0, i));
+          await app.rest(100);
+          expect(tester.testTextInput.isVisible, isTrue);
+          expect(button(here), i < 14 ? findsNothing : findsOneWidget, reason: 'letter $i');
+        }
+        await app.rest(1500);
+        expect(under(tester).kmTo(const GeoPoint(12.9784, 77.6408)), lessThan(0.001));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await app.rest();
+        expect(tester.testTextInput.isVisible, isFalse);
+      });
+
+      testWidgets('coordinates pasted over a link that hid them', (tester) async {
+        final app = await copying(tester);
+        await tester.enterText(field(), 'https://maps.example/x7Yq-and-more');
+        await app.rest();
+        expect(app.page('This link does not say where.'), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+        await tester.enterText(field(), '12.9784, 77.6408');
+        await app.rest(1500);
+        expect(app.page('This link does not say where.'), isFalse);
+        expect(tester.testTextInput.isVisible, isFalse, reason: 'nothing more is coming');
+        // Putting a digit right by hand is no reason to take the keyboard away.
+        await tester.enterText(field(), '12.9785, 77.6408');
+        await app.rest(1500);
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(under(tester).kmTo(const GeoPoint(12.9785, 77.6408)), lessThan(0.001));
+      });
+
+      testWidgets('somebody quick, before the map is there', (tester) async {
+        final app = await copying(tester);
+        // All of it without a single frame in between.
+        await tester.showKeyboard(field());
+        for (final text in ['12.9784, 77.64', '12.9784, 77.640', '12.9784, 77.6408']) {
+          tester.testTextInput.enterText(text);
+        }
+        await app.rest(1500);
+        expect(under(tester).kmTo(const GeoPoint(12.9784, 77.6408)), lessThan(0.001));
+        expect(landed(tester), isTrue);
+        await tester.tap(button(here));
+        await app.rest(1500);
+        await app.pressText('Shop');
+        await app.type('Address', '4 Temple Road');
+        await tester.tap(button('Save changes'));
+        await app.rest();
+        expect(shop(app).at, const GeoPoint(12.9784, 77.6408));
+      });
+
+      testWidgets('a link that hides the place is explained at once', (tester) async {
+        final app = await copying(tester);
+        await tester.enterText(field(), 'https://maps.example/x7Yq');
+        await app.rest();
+        expect(app.page('This link does not say where.'), isTrue);
+        expect(button(here), findsNothing);
+        await tester.enterText(field(), 'the corner');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await app.rest();
+        expect(app.page('Two numbers say where it is'), isTrue);
+        await tester.enterText(field(), '12.9784 77.6408');
+        await app.rest(1500);
+        expect(app.page('Two numbers say where it is'), isFalse);
+        expect(button(here), findsOneWidget);
+      });
+    });
+
+    testWidgets('a phone that cannot tell says why, and what to do', (tester) async {
+      final app = await moving(tester, prepare: _firstDay);
+      Future<void> look() async {
+        await tester.tap(button('Use my location'));
+        await app.rest();
+      }
+
+      owner.on = false;
+      await look();
+      expect(app.page('Location is turned off on this phone.'), isTrue);
+      await tester.tap(find.text('Turn on'));
+      await app.rest();
+      expect(owner.opened, ['location']);
+
+      owner
+        ..on = true
+        ..afterAsking = LocationPermission.denied;
+      await look();
+      expect(app.page('We need your permission to find you.'), isTrue);
+
+      owner.allowed = LocationPermission.deniedForever;
+      await look();
+      await tester.tap(find.text('Settings'));
+      await app.rest();
+      expect(owner.opened, ['location', 'app']);
+
+      owner
+        ..allowed = LocationPermission.whileInUse
+        ..lost = true;
+      await look();
+      expect(app.page('We could not find you.'), isTrue);
+      expect(button(here), findsNothing);
+
+      owner
+        ..lost = false
+        ..accuracy = 800;
+      await look();
+      expect(app.page('This is only roughly where you are.'), isTrue);
+      expect(button(here), findsOneWidget);
+    });
+
+    test('is read out of what map apps copy and share', () {
+      const place = GeoPoint(12.9716, 77.5946);
+      for (final text in [
+        '12.9716, 77.5946',
+        '12.9716,77.5946',
+        ' 12.9716 77.5946 ',
+        '12.9716° N, 77.5946° E',
+        'geo:12.9716,77.5946?z=17',
+        'https://maps.example/?q=12.9716,77.5946',
+        'https://maps.example/?ll=12.9716%2C77.5946&z=17',
+        'https://maps.example/@12.9716,77.5946,17z',
+        'https://maps.example/#map=17/12.9716/77.5946',
+        // The first numbers are the middle of the screen, the last ones the marked place.
+        'https://maps.example/place/X/@12.9,77.5,17z/data=!3m1!8m2!3d12.9716!4d77.5946',
+      ]) {
+        expect(placeIn(text), place, reason: text);
+      }
+      expect(placeIn('33.8688° S, 151.2093° E'), const GeoPoint(-33.8688, 151.2093));
+      expect(placeIn('-33.8688, -70.6693'), const GeoPoint(-33.8688, -70.6693));
+      for (final text in [
+        '',
+        '12.9716',
+        'https://maps.example/x7Yq',
+        '4 Temple Road, 560001',
+        '98.12, 77.59',
+        '12.97, 277.59',
+        '0.00, 0.00',
+        '112.9716, 77.5946',
+      ]) {
+        expect(placeIn(text), isNull, reason: text);
+      }
+    });
+
+    test('is one more thing that a draft can carry', () {
+      final live = buildDemoWorld(_at(18, 11, 20)).db.shop;
+      final draft = SettingsDraft(live)..edit((s) => s.copyWith(at: _OwnersPhone.shop));
+      expect(draft.words, ['place on the map']);
+      expect(draft.groups, {SettingsGroup.delivery});
+      draft.follow(live.copyWith(name: 'Other'));
+      expect(draft.now.at, _OwnersPhone.shop);
+      expect(draft.words, ['place on the map']);
+      draft.edit((s) => s.copyWith(at: GeoPoint(live.at.lat, live.at.lng)));
+      expect(draft.isEmpty, isTrue);
+    });
+  });
+
   group('message everyone', () {
     List<Notice> about(TestApp app, String title) => [
       ...app.all.all(Col.notices).where((n) => n.title == title),
@@ -830,12 +1293,7 @@ void main() {
         of: find.byType(CapsuleButton).last,
         matching: find.textContaining('Send to'),
       );
-      // The tick stands where the words were.
-      bool ticked() =>
-          tester
-              .widget<Opacity>(find.ancestor(of: send, matching: find.byType(Opacity)).first)
-              .opacity <
-          0.5;
+      bool ticked() => _ticked(tester, send);
 
       await tester.tap(send);
       await app.rest(400);
@@ -937,6 +1395,31 @@ void main() {
       await app.rest();
       expect(about(app, 'Only for one'), hasLength(1));
       await app.rest(2000);
+    });
+
+    testWidgets('waits for somebody to write to', (tester) async {
+      final app = await _admin(tester, Paths.adminBroadcast, prepare: _firstDay);
+      expect(app.page('Nobody to write to yet'), isTrue);
+      expect(find.byType(AppField), findsNothing);
+      await app.press(button('Add a team member'));
+      expect(app.path, Paths.newStaff);
+      await app.back();
+      // The first rider joins while the page is open.
+      app.as(app.me.id, 'createStaff', {
+        'name': 'Kiran Rao',
+        'phone': '9876500000',
+        'role': Role.rider.name,
+        'password': 'first-day-2026',
+      });
+      await app.rest();
+      expect(app.page('Nobody to write to yet'), isFalse);
+      await app.type('Title', 'Welcome to the team');
+      await app.pressText('Riders');
+      await tester.tap(button('Send to 1 person'));
+      await app.rest();
+      await tester.tap(button('Send it'));
+      await app.rest(2000);
+      expect(app.all.all(Col.notices).map((n) => n.title), contains('Welcome to the team'));
     });
 
     testWidgets('somebody who is blocked meanwhile is not counted', (tester) async {
@@ -1209,10 +1692,189 @@ void main() {
         await typeInSight(app, 'For an invite, each', '75');
         expect(button('Save changes').hitTestable(), findsOneWidget);
       });
+
+      for (final text in [1.0, 2.0]) {
+        testWidgets('the place of the shop can be typed $what, words $text', (tester) async {
+          final app = await _admin(tester, Paths.adminSettings, size: size, text: text);
+          await app.pressText('Delivery');
+          await app.press(named('Move the shop'));
+          await tester.tap(find.text('Not there? Take it from another map'));
+          await app.rest(500);
+          // Not a place yet, so the keyboard stays, and there is something to say about it.
+          await typeInSight(app, 'Coordinates', '12.97 and so on');
+          expect(tester.testTextInput.isVisible, isTrue);
+          expect(button('The shop is here').hitTestable(), findsOneWidget);
+          await tester.enterText(find.byType(EditableText).last, '12.9784, 77.6408');
+          tester.view.resetViewInsets();
+          await app.rest(1500);
+          await tester.tap(button('The shop is here'));
+          await app.rest(1500);
+          expect(app.page('Place on the map changed'), isTrue);
+        });
+      }
     }
   });
 
+  group('for a screen reader', () {
+    /// Tall enough to have everything on it at once.
+    const tall = Size(390, 3600);
+
+    for (final (page, path) in [
+      ('manage', Paths.adminMore),
+      ('coupons', Paths.adminCoupons),
+      ('a new coupon', Paths.newCoupon),
+      ('a coupon', Paths.coupon('cpn_save50')),
+      ('banners', Paths.adminPromos),
+      ('a banner', Paths.adminPromos),
+      ('shop settings', Paths.adminSettings),
+      ('a message', Paths.adminBroadcast),
+      ('reviews', Paths.adminReviews),
+      ('the activity log', Paths.adminAudit),
+    ]) {
+      testWidgets('everything has a name: $page', (tester) async {
+        final handle = tester.ensureSemantics();
+        final app = await _admin(tester, path, size: tall);
+        if (page == 'a banner') await app.pressText('Send us your prescription');
+        if (page == 'shop settings') {
+          for (final group in [
+            'Shop',
+            'Hours',
+            'Delivery',
+            'Rider pay',
+            'Points and invites',
+            'Currency',
+          ]) {
+            await app.pressText(group);
+          }
+          expect(app.page('Prices look like'), isTrue, reason: 'all of them are open');
+        }
+        expect(_nameless, findsNothing);
+        handle.dispose();
+      });
+    }
+
+    testWidgets('a group of the settings is one button that says whether it is open', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final app = await _admin(tester, Paths.adminSettings, size: tall);
+      final group = find.semantics.byLabel(RegExp('^Rider pay\n'));
+      Matcher says({required bool open}) =>
+          isSemantics(isButton: true, hasTapAction: true, hasExpandedState: true, isExpanded: open);
+      expect(group, says(open: false));
+      tester.semantics.tap(group);
+      await app.rest();
+      expect(group, says(open: true));
+      expect(app.page('For each trip'), isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('the delivery area is a slider with a name', (tester) async {
+      final handle = tester.ensureSemantics();
+      final app = await _admin(tester, Paths.adminSettings, size: tall);
+      await app.pressText('Delivery');
+      final area = find.semantics.byLabel('Delivery area');
+      expect(area, isSemantics(isSlider: true, value: '8 km', hasDecreaseAction: true));
+      tester.semantics.increase(area);
+      await app.rest();
+      expect(area, isSemantics(isSlider: true, value: '9 km'));
+      expect(app.page('Delivery area changed'), isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('the words on a ticket are a field with a name', (tester) async {
+      final handle = tester.ensureSemantics();
+      final app = await _admin(tester, Paths.newCoupon, size: tall);
+      expect(
+        find.semantics.byLabel('Words on the ticket'),
+        isSemantics(isTextField: true, value: '10% off any order.'),
+      );
+      await app.rest(100);
+      handle.dispose();
+    });
+  });
+
   group('with less motion', () {
+    testWidgets('changes in the settings have their room at once', (tester) async {
+      final app = await _admin(
+        tester,
+        Paths.adminSettings,
+        size: const Size(390, 1800),
+        lessMotion: true,
+      );
+      await app.pressText('Rider pay');
+      await app.pressText('Points and invites');
+      await app.type('For each km', '9');
+      // The capsule around the words, not only the words.
+      double wide() => tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.textContaining('changed').last,
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          )
+          .width;
+      expect(app.page('Rider pay changed'), isTrue);
+      final before = wide();
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(AppField, 'For an invite, each'),
+          matching: find.byType(EditableText),
+        ),
+        '60',
+      );
+      await tester.pump();
+      expect(app.page('Rider pay and invite reward changed'), isTrue);
+      expect(wide(), greaterThan(before + 40));
+      await app.rest(600);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a ticket has room for more words at once', (tester) async {
+      final app = await _admin(
+        tester,
+        Paths.newCoupon,
+        size: const Size(390, 4000),
+        text: 1.6,
+        lessMotion: true,
+      );
+      double high() => tester.getSize(find.byType(LiveTicket)).height;
+      final before = high();
+      final field = find.descendant(
+        of: find.widgetWithText(AppField, '10% off any order.'),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(
+        field,
+        '10% off everything on the shelves, for all who come in from the rain with a wet umbrella '
+        'and a story about it.',
+      );
+      await tester.pump();
+      expect(high(), greaterThan(before + 20));
+      await app.rest(600);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a message has room for more words at once', (tester) async {
+      final app = await _admin(tester, Paths.adminBroadcast, lessMotion: true);
+      await app.type('Title', 'Closed on Sunday');
+      double high() => tester.getSize(find.byType(MessageCard).last).height;
+      final before = high();
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(AppField, 'Message'),
+          matching: find.byType(EditableText),
+        ),
+        'We are back on Monday at eight. In an emergency, call the shop.',
+      );
+      await tester.pump();
+      expect(high(), greaterThan(before + 10));
+      await app.rest(600);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
     testWidgets('every page stands still at once', (tester) async {
       final app = await _admin(tester, Paths.adminMore, lessMotion: true);
       await app.rest(400);
@@ -1266,6 +1928,24 @@ void main() {
       expect(app.written('Title'), isEmpty);
     });
 
+    testWidgets('the shop is on the map without a flight', (tester) async {
+      final before = GeolocatorPlatform.instance;
+      addTearDown(() => GeolocatorPlatform.instance = before);
+      GeolocatorPlatform.instance = _OwnersPhone();
+      final app = await _admin(tester, Paths.adminSettings, prepare: _firstDay, lessMotion: true);
+      await app.press(button('Put it on the map'));
+      // A town is laid out a little with every frame.
+      await app.settle(600);
+      expect(tester.hasRunningAnimations, isFalse, reason: 'the pin does not sway');
+      await tester.tap(button('Use my location'));
+      await app.settle(600);
+      expect(tester.hasRunningAnimations, isFalse, reason: 'the pin stands');
+      expect(tester.widget<ShopPin>(find.byType(ShopPin).last).up, isFalse);
+      await tester.tap(button('The shop is here'));
+      await app.rest(600);
+      expect(app.page('Place on the map changed'), isTrue);
+    });
+
     testWidgets('a banner has its new colour, and the settings their button', (tester) async {
       final app = await _admin(tester, Paths.adminPromos, lessMotion: true);
       await app.pressText('Send us your prescription');
@@ -1310,6 +1990,25 @@ void main() {
       expect(app.page('3 showing'), isTrue);
       expect(app.page('Closed for now'), isTrue);
       expect(app.page('You, just now'), isTrue);
+    });
+
+    testWidgets('a shop on its first day says what is missing and what to do', (tester) async {
+      final app = await _admin(tester, Paths.adminMore, prepare: _firstDay);
+      for (final (tool, fact, words) in [
+        ('Coupons', 'None yet', 'No coupons yet'),
+        ('Banners', 'None showing', 'No banners yet'),
+        ('Shop settings', 'Not on the map yet', 'Nobody can order until it is on the map.'),
+        ('Message everyone', 'No customers yet', 'Nobody to write to yet'),
+        ('Reviews', 'None yet', 'No reviews yet'),
+        ('Activity log', 'Nothing yet', 'Nothing has happened yet'),
+      ]) {
+        await app.press(named('$tool, $fact'));
+        expect(app.page(words), isTrue, reason: tool);
+        await app.back();
+      }
+      await app.reach(find.text('Categories'));
+      expect(app.page('No products yet'), isTrue);
+      expect(app.page('No riders yet'), isTrue);
     });
 
     testWidgets('every tool and every screen of the shop opens', (tester) async {

@@ -112,9 +112,8 @@ class MessageCard extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: AnimatedSize(
-                duration: Motion.reduced(context) ? const Duration(milliseconds: 1) : Motion.quick,
-                curve: Motion.out,
+              child: Stretch(
+                duration: Motion.quick,
                 alignment: Alignment.topLeft,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

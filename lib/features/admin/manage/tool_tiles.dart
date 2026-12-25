@@ -123,7 +123,9 @@ class ToolGrid extends ConsumerWidget {
       icon: Icons.campaign_rounded,
       title: 'Message everyone',
       fact: last == null
-          ? count(customers.length, 'customer')
+          ? customers.isEmpty
+                ? 'No customers yet'
+                : count(customers.length, 'customer')
           : 'Last one ${midSentence(dayLabel(last.at, now))}',
       path: Paths.adminBroadcast,
       glance: AvatarStack(people: customers, size: 30, max: 3),

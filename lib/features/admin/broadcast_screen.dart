@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -106,6 +107,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with EveryMin
   @override
   Widget build(BuildContext context) {
     final audience = ref.watch(audienceProvider), roles = _roles(audience);
+    if (audience.isEmpty) return const _Nobody();
     final people = roles.fold(0, (n, r) => n + audience[r]!);
     return LeaveGuard(
       fields: [_title, _body],
@@ -223,6 +225,25 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with EveryMin
         ),
       ],
     ),
+  );
+}
+
+/// The page of a shop on its first day.
+class _Nobody extends StatelessWidget {
+  const _Nobody();
+
+  @override
+  Widget build(BuildContext context) => AppPage(
+    title: 'Message everyone',
+    children: [
+      EmptyState(
+        art: const Spot(SpotKind.messages),
+        title: 'Nobody to write to yet',
+        body: 'Customers can get your messages as soon as they have signed up.',
+        action: 'Add a team member',
+        onAction: () => context.push<void>(Paths.newStaff).ignore(),
+      ),
+    ],
   );
 }
 

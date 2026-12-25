@@ -260,13 +260,16 @@ class SmallPrintField extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      AppField(
-        hint: 'What customers should know',
-        controller: text,
-        capitalization: TextCapitalization.sentences,
-        maxLines: 4,
-        maxLength: 300,
-        onChanged: onChanged,
+      Semantics(
+        label: 'Words on the ticket',
+        child: AppField(
+          hint: 'What customers should know',
+          controller: text,
+          capitalization: TextCapitalization.sentences,
+          maxLines: 4,
+          maxLength: 300,
+          onChanged: onChanged,
+        ),
       ),
       Unfold(
         child: !own

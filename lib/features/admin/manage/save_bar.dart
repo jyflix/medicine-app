@@ -102,7 +102,7 @@ class _SaveBarState extends State<SaveBar> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, still = Motion.reduced(context);
+    final pal = context.pal;
     final words = _words.length > 3
         ? '${_words.length} things changed'
         : '${asLine(joinWords(_words))} changed';
@@ -124,9 +124,8 @@ class _SaveBarState extends State<SaveBar> with SingleTickerProviderStateMixin {
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: AnimatedSize(
-                  duration: still ? Duration.zero : Motion.base,
-                  curve: Motion.out,
+                child: Stretch(
+                  alignment: Alignment.center,
                   child: Swap(
                     child: Text(
                       words,

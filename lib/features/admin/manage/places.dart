@@ -32,7 +32,7 @@ Future<GeoPoint?> whereAmI(BuildContext context) async {
     if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
     switch (allowed) {
       case LocationPermission.denied || LocationPermission.unableToDetermine:
-        say('Without your permission we cannot find you.');
+        say('We need your permission to find you. You can also take the place from another map.');
         return null;
       case LocationPermission.deniedForever:
         say(
@@ -54,7 +54,7 @@ Future<GeoPoint?> whereAmI(BuildContext context) async {
     // The phone is already asking. The answer brings the person back here.
     return null;
   } on Object {
-    say('We could not find you. Go to a window and try again.');
+    say('We could not find you. Try again, or take the place from another map.');
     return null;
   }
 }
@@ -65,14 +65,19 @@ extension ShopPlace on GeoPoint {
   bool get isSomewhere => this != const GeoPoint(0, 0);
 }
 
+/// Latitude and longitude as map apps write them, maybe with letters for the directions.
 final _pair = RegExp(
-  r'(-?\d{1,2}\.\d{2,})\s*°?\s*([NS]?)\s*[,\s]\s*(-?\d{1,3}\.\d{2,})\s*°?\s*([EW]?)',
+  r'(?<![\d.])(-?\d{1,2}\.\d{2,})\s*°?\s*([NS]?)[\s,/]+(-?\d{1,3}\.\d{2,})\s*°?\s*([EW]?)',
   caseSensitive: false,
 );
 
-/// Reads a place out of coordinates, or out of a link that another map app has shared.
+/// The marked place in a long link. The numbers before it are only the middle of the screen.
+final _marked = RegExp(r'!3d(-?\d{1,2}\.\d+)()!4d(-?\d{1,3}\.\d+)()');
+
+/// Reads a place out of coordinates, or out of a link that has them in it.
 GeoPoint? placeIn(String text) {
-  final found = _pair.firstMatch(text.replaceAll(RegExp('%2C', caseSensitive: false), ','));
+  final plain = text.replaceAll(RegExp('%2C', caseSensitive: false), ',');
+  final found = _marked.firstMatch(plain) ?? _pair.firstMatch(plain);
   if (found == null) return null;
   double side(int at, String other) =>
       double.parse(found[at]!) * (found[at + 1]!.toUpperCase() == other ? -1 : 1);

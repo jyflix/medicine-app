@@ -24,26 +24,28 @@ class CapsuleSlider extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    child: SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        trackHeight: 10,
-        trackShape: const RoundedRectSliderTrackShape(),
-        tickMarkShape: SliderTickMarkShape.noTickMark,
-        thumbShape: _CapsuleThumb(context.pal),
-        overlayShape: SliderComponentShape.noOverlay,
-      ),
-      child: Slider(
-        max: steps - 1,
-        divisions: steps - 1,
-        value: step.toDouble().clamp(0, steps - 1),
-        semanticFormatterCallback: (step) => wordsAt(step.round()),
-        onChanged: (value) {
-          if (value.round() == step) return;
-          Haptics.tick();
-          onChanged(value.round());
-        },
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      label: label,
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 10,
+          trackShape: const RoundedRectSliderTrackShape(),
+          tickMarkShape: SliderTickMarkShape.noTickMark,
+          thumbShape: _CapsuleThumb(context.pal),
+          overlayShape: SliderComponentShape.noOverlay,
+        ),
+        child: Slider(
+          max: steps - 1,
+          divisions: steps - 1,
+          value: step.toDouble().clamp(0, steps - 1),
+          semanticFormatterCallback: (step) => wordsAt(step.round()),
+          onChanged: (value) {
+            if (value.round() == step) return;
+            Haptics.tick();
+            onChanged(value.round());
+          },
+        ),
       ),
     ),
   );

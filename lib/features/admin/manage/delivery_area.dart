@@ -118,7 +118,7 @@ class _DeliveryAreaState extends State<DeliveryArea> with SingleTickerProviderSt
                     backgroundColor: MapTones.of(pal).land,
                     backgroundGridOptions: null,
                     // It scrolls with the page. The slider is what changes it.
-                    interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+                    interactionOptions: stillMap,
                   ),
                   children: [
                     if (_zoomFor(widget.radiusKm) > _leastZoom)
@@ -147,6 +147,12 @@ class _DeliveryAreaState extends State<DeliveryArea> with SingleTickerProviderSt
     ),
   );
 }
+
+/// For a map that is only looked at. It leaves the keyboard to the fields around it too.
+const stillMap = InteractionOptions(
+  flags: InteractiveFlag.none,
+  keyboardOptions: KeyboardOptions.disabled(),
+);
 
 /// The delivery area on a map: clear inside, misty outside, with capsules marking the edge.
 class ReachRing extends StatelessWidget {

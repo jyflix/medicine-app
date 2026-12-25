@@ -31,7 +31,7 @@ class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMin
     final me = ref.watch(meProvider);
     // Signing out empties everything before the page is gone.
     if (me == null) return const AppPage(title: 'Manage');
-    final low = ref.watch(productsProvider).where((p) => p.isLow).length;
+    final stock = ref.watch(productsProvider), low = stock.where((p) => p.isLow).length;
     final books = ref.watch(riderBooksProvider);
     final onDuty = books.where((b) => b.onDuty).length;
     final cash = Money.sum(books.map((b) => b.cash).where((c) => c.isPositive));
@@ -50,7 +50,9 @@ class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMin
                 PanelRow(
                   icon: Icons.inventory_2_outlined,
                   title: 'Stock',
-                  subtitle: low == 0
+                  subtitle: stock.isEmpty
+                      ? 'No products yet'
+                      : low == 0
                       ? 'Enough of everything'
                       : '${count(low, 'product')} running low',
                   onTap: () => _open(Paths.shopStock),
@@ -59,7 +61,11 @@ class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMin
                 PanelRow(
                   icon: Icons.two_wheeler_rounded,
                   title: 'Riders and cash',
-                  subtitle: onDuty == 0 ? 'Nobody is on duty' : '${count(onDuty, 'rider')} on duty',
+                  subtitle: books.isEmpty
+                      ? 'No riders yet'
+                      : onDuty == 0
+                      ? 'Nobody is on duty'
+                      : '${count(onDuty, 'rider')} on duty',
                   value: cash.isZero ? null : '$cash',
                   onTap: () => _open(Paths.shopRiders),
                 ),

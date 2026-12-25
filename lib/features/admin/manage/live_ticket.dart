@@ -27,9 +27,7 @@ class LiveTicket extends StatelessWidget {
       children: [
         TicketWorth(coupon),
         const SizedBox(height: 2),
-        AnimatedSize(
-          duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-          curve: Motion.out,
+        Stretch(
           alignment: Alignment.topLeft,
           child: SizedBox(
             width: double.infinity,

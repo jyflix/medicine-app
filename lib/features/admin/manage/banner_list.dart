@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -112,25 +111,22 @@ class _BannerCarouselState extends State<BannerCarousel> {
 }
 
 /// One banner in the list: a tap opens it, and the handle drags it to another place.
+///
+/// The list it is in offers "Move up" and "Move down" to screen readers, on a node around this
+/// card. The card's own words and its tap belong on that node, or it would have no name.
 class BannerCard extends ConsumerWidget {
   const BannerCard(
     this.promo, {
     super.key,
     required this.index,
-    required this.last,
     required this.now,
     required this.onOpen,
-    required this.onMove,
   });
 
   final Promo promo;
   final int index;
-
-  /// The index of the last banner.
-  final int last;
   final DateTime now;
   final VoidCallback onOpen;
-  final void Function(int from, int to) onMove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -143,13 +139,10 @@ class BannerCard extends ConsumerWidget {
         ? (Icons.warning_amber_rounded, 'Not shown. $problem', pal.warn)
         : (null, place, pal.muted);
     return Semantics(
-      container: true,
-      customSemanticsActions: {
-        if (index > 0)
-          const CustomSemanticsAction(label: 'Move up'): () => onMove(index, index - 1),
-        if (index < last)
-          const CustomSemanticsAction(label: 'Move down'): () => onMove(index, index + 1),
-      },
+      button: true,
+      label: '${p.title}\n$words',
+      onTap: onOpen,
+      excludeSemantics: true,
       child: Pressable(
         onTap: onOpen,
         depth: 0.985,
@@ -195,11 +188,9 @@ class BannerCard extends ConsumerWidget {
                 ),
                 ReorderableDragStartListener(
                   index: index,
-                  child: ExcludeSemantics(
-                    child: SizedBox.square(
-                      dimension: 52,
-                      child: Icon(Icons.drag_indicator_rounded, color: pal.muted),
-                    ),
+                  child: SizedBox.square(
+                    dimension: 52,
+                    child: Icon(Icons.drag_indicator_rounded, color: pal.muted),
                   ),
                 ),
               ],

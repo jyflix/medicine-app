@@ -7,6 +7,7 @@ import '../../core/state/reads.dart';
 import '../shop/widgets/promo_pager.dart' show promosProvider;
 import 'manage/banner_editor.dart';
 import 'manage/banner_list.dart';
+import 'manage/banner_paint.dart';
 import 'widgets/pulse.dart';
 
 /// The banners on the shop's home page: as customers see them, and below that all of them in
@@ -86,7 +87,7 @@ class _PromosScreenState extends ConsumerState<PromosScreen> with EveryMinute {
           const PageSliver(
             child: SliverToBoxAdapter(
               child: EmptyState(
-                art: Spot(SpotKind.messages),
+                art: _Sample(),
                 title: 'No banners yet',
                 body: 'Banners are the first thing customers see when they open the shop.',
               ),
@@ -118,10 +119,8 @@ class _PromosScreenState extends ConsumerState<PromosScreen> with EveryMinute {
                 child: BannerCard(
                   all[i],
                   index: i,
-                  last: all.length - 1,
                   now: now,
                   onOpen: () => editBanner(context, id: all[i].id).ignore(),
-                  onMove: _move,
                 ),
               ),
             ),
@@ -166,5 +165,25 @@ class _Lifted extends StatelessWidget {
       );
     },
     child: child,
+  );
+}
+
+/// What a banner looks like, for somebody who has never made one.
+class _Sample extends StatelessWidget {
+  const _Sample();
+
+  static const _banner = Promo(
+    id: 'sample',
+    title: 'Your first banner',
+    body: 'An offer, something new or a reminder',
+    cta: 'Look inside',
+    target: '',
+    art: 'vitamins',
+  );
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.only(bottom: Gap.m),
+    child: SizedBox(width: 300, child: ExcludeSemantics(child: PaintedBanner(_banner))),
   );
 }

@@ -37,11 +37,11 @@ class SettingsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            expanded: open,
-            child: Pressable(
-              onTap: onTap,
-              depth: 0.985,
+          Pressable(
+            onTap: onTap,
+            depth: 0.985,
+            child: Semantics(
+              expanded: open,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
                 child: Row(

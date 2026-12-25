@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import 'capsule_slider.dart';
 import 'delivery_area.dart';
+import 'pin_map.dart';
 import 'places.dart';
 import 'settings_draft.dart';
 import 'settings_parts.dart';
@@ -55,14 +56,14 @@ class DeliveryFields extends ConsumerWidget {
                           child: RoundButton(
                             icon: Icons.edit_location_alt_rounded,
                             label: 'Move the shop',
-                            onTap: () => _place(context),
+                            onTap: () => _place(context).ignore(),
                           ),
                         ),
                       ],
                     ),
                   ),
                 )
-              : NotOnMap(key: const ValueKey('nowhere'), onTap: () => _place(context)),
+              : NotOnMap(key: const ValueKey('nowhere'), onTap: () => _place(context).ignore()),
         ),
         const SizedBox(height: Gap.m),
         Wrap(
