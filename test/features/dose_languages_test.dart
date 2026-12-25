@@ -28,14 +28,14 @@ void main() {
             .replaceAll(own[language]!, '')
             .replaceAll(RegExp(r'\d+(\.\d)? ml'), '')
             // A joiner that keeps two letters apart, numbers and the comma before the meal.
-            .replaceAll(RegExp('[\u200C0-9, ]'), '');
+            .replaceAll(RegExp('[\u200C0-9½(), ]'), '');
         expect(rest, isEmpty, reason: words);
         expect(own[language]!.hasMatch(words), !measured, reason: words);
       }
 
-      check(takeNowIn(language));
       expect(own[language]!.hasMatch(language.label), isTrue);
       for (final form in DosageForm.values) {
+        check(takeNowIn(language, form));
         for (final dose in doseChoices(form)) {
           check(doseIn(language, taking(dose)), measured: dose.endsWith('ml'));
           for (final meal in MealTiming.values.skip(1)) {
@@ -54,13 +54,40 @@ void main() {
     expect(hindi('2 tablets'), '2 गोलियाँ');
     expect(hindi('3 tablets'), '3 गोलियाँ');
     expect(hindi('7.5 ml'), '7.5 ml');
+    expect(hindi('½ tablet'), '½ (आधी) गोली');
+    expect(hindi('1½ tablets'), '1½ (डेढ़) गोली');
     for (final language in DoseLanguage.values) {
       final all = {
         for (final form in DosageForm.values)
           for (final dose in doseChoices(form)) (dose, doseIn(language, taking(dose))),
       };
       expect({for (final (_, words) in all) words}, hasLength(all.length));
+      for (final (dose, words) in all) {
+        final figure = RegExp(r'^[\d½.]+').stringMatch(dose);
+        if (figure != null) expect(words, startsWith('$figure '), reason: 'Who reads no words.');
+      }
     }
+  });
+
+  test('nobody is told to take what is not for swallowing', () {
+    for (final language in DoseLanguage.values) {
+      final take = takeNowIn(language, DosageForm.tablet);
+      for (final form in [DosageForm.capsule, DosageForm.syrup, DosageForm.sachet]) {
+        expect(takeNowIn(language, form), take);
+      }
+      for (final form in [
+        DosageForm.cream, DosageForm.drops, DosageForm.injection, DosageForm.device, //
+        DosageForm.spray, DosageForm.care,
+      ]) {
+        final now = takeNowIn(language, form);
+        expect(take, startsWith('$now '), reason: 'Without "take" it is "now".');
+        final due = dueNowIn(language, taking('Something of its own').copyWith(form: form));
+        expect(due, now);
+      }
+    }
+    final cream = taking('A thin layer').copyWith(form: DosageForm.cream);
+    expect(dueNowIn(DoseLanguage.hindi, cream), 'अभी: पतली परत लगाएँ');
+    expect(dueNowIn(DoseLanguage.hindi, taking('1 tablet')), 'अभी लें: 1 गोली');
   });
 
   test('a dose in words of its own is left alone', () {

@@ -1235,7 +1235,8 @@ void main() {
         // Why not stands there, and there is nothing to press.
         expect(find.text('${rx.name} needs a prescription. Choose one that does not.'), findsOne);
         expect(tester.widget<CapsuleButton>(_button('Ask Ananya')).onPressed, isNull);
-        await tester.tap(find.text(twin.name).last);
+        // Two makers give it the same name.
+        await tester.tap(_words(twin.maker).last);
         await app.settle();
         await tester.tap(_button('Ask Ananya'));
         await app.settle();

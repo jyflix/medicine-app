@@ -88,8 +88,7 @@ class _PackingListState extends State<PackingList> {
       for (final (i, line) in widget.lines.indexed)
         Stretch(
           key: ValueKey(_places[i]),
-          clipBehavior: Clip.none,
-          child: Swap(duration: Motion.slow, child: _row(i, line)),
+          child: Swap(duration: Motion.slow, waits: true, child: _row(i, line)),
         ),
     ],
   );

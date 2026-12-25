@@ -1797,7 +1797,7 @@ void main() {
       app.router.go(Paths.adminPerson('usr_zoya'));
       await app.settle();
       await toLog();
-      expect(first(), 'You gave Zoya Khan ₹100 in the wallet');
+      expect(first(), 'You gave ${app.all.get(Col.users, 'usr_zoya').name} ₹100 in the wallet');
       expect(
         find.descendant(
           of: find.byType(LogEntry),

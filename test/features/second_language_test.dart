@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/dose_languages.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/features/care/widgets/dose_row.dart';
@@ -80,6 +81,21 @@ void main() {
     // The next one is later, so nobody is told to take it now.
     expect(second('1 ಮಾತ್ರೆ, ಊಟದ ನಂತರ'), findsNWidgets(2));
     expect(find.textContaining(takeNowIn(DoseLanguage.kannada, DosageForm.tablet)), findsNothing);
+  });
+
+  testWidgets('half a tablet has a figure to see, and is read out as one half', (tester) async {
+    await startApp(
+      tester,
+      role: Role.customer,
+      path: Paths.customerCare,
+      now: now,
+      prepare: reading(DoseLanguage.hindi, dose: '½ tablet'),
+    );
+    final line = find.descendant(of: find.byType(DoseRow), matching: find.byType(InLanguage));
+    final text = tester.widget<Text>(find.descendant(of: line.first, matching: find.byType(Text)));
+    expect((text.textSpan! as TextSpan).text, startsWith('½\u00a0(आधी)\u00a0गोली, '));
+    expect(find.bySemanticsLabel(RegExp('अभी लें: आधी गोली, ')), findsOne);
+    expect(find.bySemanticsLabel(RegExp('½ .आधी')), findsNothing);
   });
 
   testWidgets('a dose in words of its own is not translated', (tester) async {

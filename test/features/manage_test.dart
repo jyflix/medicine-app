@@ -837,20 +837,21 @@ void main() {
     });
 
     testWidgets('days off are little shutters, and holidays are dates', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings, size: tall);
-      // Somebody was promised the Friday of next week.
-      final slot = slotsFrom(
-        shop(app),
-        DateTime(2026, 6, 25, 9),
-      ).firstWhere((s) => s.start.day == 26);
-      final order = app.all
-          .all(Col.orders)
-          .firstWhere((o) => o.status == OrderStatus.accepted)
-          .copyWith(slot: () => slot);
-      app.all.put(Col.orders, order);
-      app.as(app.me.id, 'setShopOpen', {'open': false});
-      app.as(app.me.id, 'setShopOpen', {'open': true});
-
+      late Order order;
+      final app = await _admin(
+        tester,
+        Paths.adminSettings,
+        size: tall,
+        // Somebody was promised the Friday of next week.
+        prepare: (db) {
+          final slots = slotsFrom(db.shop, DateTime(2026, 6, 25, 9));
+          order = db
+              .all(Col.orders)
+              .firstWhere((o) => o.status == OrderStatus.accepted)
+              .copyWith(slot: () => slots.firstWhere((s) => s.start.day == 26));
+          db.put(Col.orders, order);
+        },
+      );
       await app.press(find.text('Hours'));
       expect(app.page('Closed on'), isFalse);
       await app.press(find.bySemanticsLabel('Open on Sundays'));
@@ -889,7 +890,7 @@ void main() {
       expect(app.page('Closed on'), isFalse);
       await tester.tap(button('Save changes'));
       await app.rest();
-      expect((shop(app).closedWeekdays, shop(app).closedDates), (isEmpty, isEmpty));
+      expect([...shop(app).closedWeekdays, ...shop(app).closedDates], isEmpty);
     });
 
     testWidgets('a week needs one day on which the shop is open', (tester) async {

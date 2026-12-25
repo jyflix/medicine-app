@@ -116,6 +116,9 @@ class _OfferState extends ConsumerState<_Offer> {
     );
   }
 
+  /// "₹43 for 2", so that all of them can be compared.
+  static String _price(Product p, int qty) => '${p.price * qty}${qty > 1 ? ' for $qty' : ''}';
+
   @override
   Widget build(BuildContext context) {
     final order = ref.watch(orderNowProvider(widget.orderId));
@@ -188,7 +191,7 @@ class _OfferState extends ConsumerState<_Offer> {
                 title: p.name,
                 subtitle: [
                   [p.maker, p.pack].where((s) => s.isNotEmpty).join(', '),
-                  '${p.price * (p == other ? qty : 1)}',
+                  _price(p, p == other ? qty : line.qty),
                 ].join('\n'),
                 trailing: QuantityStepper(
                   small: true,

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/kit.dart';
 import 'package:pillion/features/counter/widgets/packing_list.dart';
 import 'package:pillion/features/staff/rx_register.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -108,6 +109,47 @@ void main() {
       (app) => app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil'))),
       2,
     ),
+    // How a medicine is taken, copied from the paper.
+    'review_how': (
+      (app) async {
+        await app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil')));
+        await tapOn(app, find.text('Add directions'));
+        for (final (time, much) in [(0, '1'), (2, '½')]) {
+          final wells = find.byType(CapsuleTabs<double>).at(time);
+          await tapOn(app, find.descendant(of: wells, matching: find.text(much)).first);
+        }
+        await tapOn(app, find.text('After food'));
+        await tapOn(app, find.text('5 days'));
+      },
+      2,
+    ),
+    // One medicine with directions and one without.
+    'review_told': (
+      (app) async {
+        final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
+        app.as('usr_ravi', 'reviewPrescription', {
+          'id': paper,
+          'approve': true,
+          'suggested': [
+            {'productId': 'azithromycin-500', 'qty': 1},
+            {'productId': 'pantoprazole-40', 'qty': 1},
+          ],
+          'directions': {
+            'azithromycin-500': const Directions(
+              morning: 1,
+              meal: MealTiming.after,
+              days: 5,
+            ).toJson(),
+          },
+        });
+        await app.push(Paths.shopPrescription(paper));
+        await tapOn(app, find.text('Change the decision'));
+        final offer = app.tester.element(find.text('Add directions'));
+        await Scrollable.ensureVisible(offer, alignment: 0.6);
+        await app.settle(300);
+      },
+      1,
+    ),
     // Two medicines on one paper, and one of them is not there.
     'review_two': (
       (app) async {
@@ -193,14 +235,22 @@ void main() {
           app.as('usr_ravi', 'acceptOrder', {'id': id});
           final line = app.all.get(Col.orders, id).lines.first;
           await app.push(Paths.shopOrder(id));
-          await app.tester.longPress(
-            find.descendant(of: find.byType(PackingList), matching: find.text(line.name)),
-          );
+
+          /// In the middle, clear of the bag above and the button below.
+          Future<void> middle(Finder what) async {
+            Scrollable.ensureVisible(app.tester.element(what), alignment: 0.5).ignore();
+            await app.settle();
+          }
+
+          final row = find.descendant(of: find.byType(PackingList), matching: find.text(line.name));
+          await middle(row);
+          await app.tester.longPress(row);
           await app.settle();
+          await middle(find.text('Offer another one'));
           await app.tester.tap(find.text('Offer another one'));
           await app.settle();
           if (step == 'offer') return;
-          await app.tester.ensureVisible(find.text('Ask Ananya'));
+          await middle(find.text('Ask Ananya'));
           await app.tester.tap(find.text('Ask Ananya'));
           await app.settle(7000);
         },

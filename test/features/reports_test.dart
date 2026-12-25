@@ -427,10 +427,9 @@ void main() {
           earnedOn(placedBetween(app.all.all(Col.orders), from, to));
       await app.say('Month');
       final june = earned(DateTime(2026, 6), DateTime(2026, 6, 19));
-      expect(june.known, june.orders);
       final left = app.tiles['What is left']!;
       expect((left.figure! as RollingMoney).value, june.sales - june.cost);
-      expect(left.note, 'After GST and buying the goods');
+      expect(left.note, startsWith('After GST and buying the goods'));
       // In the first weeks nobody wrote them down.
       await tester.tap(_named('May 2026'));
       await app.settle();
@@ -440,6 +439,25 @@ void main() {
         app.tiles['What is left']!.note,
         endsWith('for ${may.known} of ${may.orders} orders with a buying price'),
       );
+    });
+
+    testWidgets('says nothing about buying prices when they are all known', (tester) async {
+      final app = await reports(
+        tester,
+        prepare: (db) {
+          final bought = {
+            for (final o in db.all(Col.orders))
+              if (earnedOn([o]).known == 1) o.id,
+          };
+          for (final o in db.all(Col.orders).toList()) {
+            if (o.status == OrderStatus.delivered && !bought.contains(o.id)) {
+              db.remove(Col.orders, o.id);
+            }
+          }
+        },
+      );
+      await app.say('Month');
+      expect(app.tiles['What is left']!.note, 'After GST and buying the goods');
     });
 
     testWidgets('does not speak of what is left without a buying price', (tester) async {

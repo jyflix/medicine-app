@@ -87,6 +87,25 @@ void main() {
       ], columns: 6);
     });
 
+    testWidgets('before a day off, $look', (tester) async {
+      final app = await open(
+        tester,
+        path: Paths.customerHome,
+        dark: dark,
+        now: DateTime(2026, 6, 18, 15, 20),
+        prepare: (db) => db.put(
+          Col.settings,
+          db.shop.copyWith(closedWeekdays: const [DateTime.friday], closesAt: 22 * 60),
+        ),
+      );
+      await shot(tester, 'order_off_home_$look');
+      fill(app, everyday);
+      await app.push(Paths.checkout);
+      await tester.tap(find.text('As soon as possible'));
+      await app.settle();
+      await shot(tester, 'order_off_checkout_$look');
+    });
+
     testWidgets('basket, $look', (tester) async {
       final app = await open(tester, dark: dark);
       fill(app, everyday);

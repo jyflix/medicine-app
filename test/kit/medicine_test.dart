@@ -150,6 +150,9 @@ const everything = [
   (DosageForm.care, 'Sanitary pads'),
 ];
 
+/// The "Rx" that a tile wears, as large as it is drawn.
+final _mark = find.ancestor(of: find.text('Rx'), matching: find.byType(Container));
+
 void main() {
   setUpAll(loadFonts);
   setUp(() => imageCache.clear());
@@ -335,7 +338,7 @@ void main() {
           expect(tester.takeException(), isNull, reason: '$size at text scale $text');
           final tile = tester.getRect(find.byType(MedicineTile));
           expect(tile.size, Size.square(size));
-          final badge = tester.getRect(find.byType(RxBadge));
+          final badge = tester.getRect(_mark.first);
           expect(tile.contains(badge.topLeft) && tile.contains(badge.bottomRight), isTrue);
           expect(badge.width, lessThan(size * 0.62), reason: 'the pack must stay visible');
         }
@@ -395,9 +398,9 @@ void main() {
       await tester.pump();
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 40));
-        final flying = tester.getSize(find.byType(RxBadge).first);
+        final flying = tester.getSize(_mark.first);
         final well = tester.getSize(
-          find.ancestor(of: find.byType(RxBadge).first, matching: find.byType(DecoratedBox)).first,
+          find.ancestor(of: _mark.first, matching: find.byType(DecoratedBox)).first,
         );
         expect(flying.isEmpty, isFalse);
         expect(well.width, moreOrLessEquals(well.height, epsilon: 0.01));

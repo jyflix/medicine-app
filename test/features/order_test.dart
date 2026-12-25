@@ -1262,7 +1262,7 @@ void main() {
       expect(app.news, 'Will something else do?');
       expect(find.text('Paracetamol 650 is not there.'), findsOne);
       expect(find.text('Paracetamol 650 by ${other.maker}'), findsOne);
-      expect(find.textContaining('2 packs, '), findsOne);
+      expect(find.text('2 x ${other.pack}'), findsWidgets);
       final more = offerPreview(old, line, other, 2, shop: app.all.shop);
       expect(find.text('${more.bill.total} in all'), findsOne);
       expect(find.textContaining('Without an answer by'), findsOne);

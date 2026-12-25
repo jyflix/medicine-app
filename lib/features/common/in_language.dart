@@ -13,12 +13,17 @@ class InLanguage extends StatelessWidget {
   final String words;
   final TextAlign? align;
 
-  static final _afterNumber = RegExp(r'(?<=\d) ');
+  static final _afterNumber = RegExp(r'(?<=[\d½)]) '), _figure = RegExp(r'1?½ \((.+?)\)');
 
   @override
-  Widget build(BuildContext context) => Text(
-    // A number never stands at the end of a line, away from what it counts.
-    words.replaceAll(_afterNumber, '\u00a0'),
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      // A number never stands at the end of a line, away from what it counts.
+      text: words.replaceAll(_afterNumber, '\u00a0'),
+      // Read out, "½ (half) tablet" would be half of a half.
+      semanticsLabel: words.contains('½') ? words.replaceAllMapped(_figure, (m) => m[1]!) : null,
+      locale: localeOf(language),
+    ),
     locale: localeOf(language),
     textAlign: align,
     // These letters have parts above and below the line.

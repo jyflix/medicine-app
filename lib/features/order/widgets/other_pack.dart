@@ -50,8 +50,11 @@ class _OtherPackState extends ConsumerState<OtherPack> with SingleTickerProvider
       _asked = order;
       _yes = null;
       _hasClicked = false;
-    } else if (_asked != null && _yes == null) {
-      _finish(yes: order.lineOf(_asked!.offer!.insteadId) != null);
+    } else if (_asked?.offer case final offer? when _yes == null) {
+      final yes = order.lineOf(offer.insteadId) != null;
+      // The shop has found it after all, or calls. The bag is as it was, so nothing moves in it.
+      final same = !yes && order.lineOf(offer.productId) != null;
+      same || Motion.reduced(context) ? _asked = null : _finish(yes: yes);
     }
   }
 
@@ -62,10 +65,6 @@ class _OtherPackState extends ConsumerState<OtherPack> with SingleTickerProvider
   }
 
   void _finish({required bool yes}) {
-    if (Motion.reduced(context)) {
-      _asked = null;
-      return;
-    }
     _yes = yes;
     _end.duration = Duration(milliseconds: yes ? 1300 : 700);
     _end.forward(from: 0).then((_) {
@@ -105,7 +104,8 @@ class _OtherPackState extends ConsumerState<OtherPack> with SingleTickerProvider
       size: 58,
       child: Countdown(endsAt: offer.until, clock: clock),
     );
-    final until = clockLabel(offer.until), size = midSentence(other?.pack ?? '');
+    final until = clockLabel(offer.until);
+    final name = other == null ? '' : nameBeside(other, line);
     return Panel(
       child: IgnorePointer(
         ignoring: _yes != null,
@@ -121,39 +121,58 @@ class _OtherPackState extends ConsumerState<OtherPack> with SingleTickerProvider
                 container: true,
                 label:
                     '${line.name} is not there. Instead of it '
-                    '${count(offer.qty, 'pack')} of ${nameBeside(other, line)}, $size',
+                    '${count(offer.qty, 'pack')} of $name, ${other.pack}',
                 excludeSemantics: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _end,
-                      builder: (context, _) =>
-                          _Halves(line: line, other: other, yes: _yes, t: _end.value),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _Halves.widest),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AnimatedBuilder(
+                          animation: _end,
+                          builder: (context, _) =>
+                              _Halves(line: line, other: other, yes: _yes, t: _end.value),
+                        ),
+                        const SizedBox(height: 10),
+                        AnimatedBuilder(
+                          animation: _end,
+                          builder: (context, names) =>
+                              _Answered(yes: _yes, t: _end.value, now: name, child: names!),
+                          child: _Names(
+                            gone: line.name,
+                            goneDetail: 'Not there',
+                            other: name,
+                            otherDetail: '${offer.qty} x ${other.pack}',
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    _Names(
-                      gone: line.name,
-                      goneDetail: 'Not there',
-                      other: nameBeside(other, line),
-                      otherDetail: '${count(offer.qty, 'pack')}, $size',
-                    ),
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(height: Gap.l),
               Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_change(after!.more), style: text.titleMedium),
-                        Text('${after.bill.total} in all', style: text.bodySmall),
-                      ],
+                    child: AnimatedOpacity(
+                      opacity: _yes == false ? 0 : 1,
+                      duration: Motion.quick,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_change(after!.more), style: text.titleMedium),
+                          Text('${after.bill.total} in all', style: text.bodySmall),
+                        ],
+                      ),
                     ),
                   ),
-                  if (roomy) ring,
+                  if (roomy)
+                    AnimatedOpacity(
+                      opacity: _yes == null ? 1 : 0,
+                      duration: Motion.quick,
+                      child: ring,
+                    ),
                 ],
               ),
               if (notes.isNotEmpty) ...[const SizedBox(height: Gap.l), SafetyBlock(notes)],
@@ -230,12 +249,15 @@ class _Halves extends StatelessWidget {
   /// Where in [t] the halves meet.
   static const click = 0.62;
 
+  /// As far as it grows on a wide page.
+  static const widest = 330.0;
+
   static const _gap = 8.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final wide = math.min(box.maxWidth, 330.0), high = wide / 2.75, r = high / 2;
+      final wide = math.min(box.maxWidth, widest), high = wide / 2.75, r = high / 2;
       final pal = context.pal;
       double part(double from, double to, [Curve curve = Curves.easeInOutCubic]) =>
           curve.transform(((t - from) / (to - from)).clamp(0, 1));
@@ -335,6 +357,40 @@ class _Halves extends StatelessWidget {
       );
     },
   );
+}
+
+/// The names go when the halves begin to move. After a yes, what is in the bag now takes their
+/// place.
+class _Answered extends StatelessWidget {
+  const _Answered({required this.yes, required this.t, required this.now, required this.child});
+
+  final bool? yes;
+  final double t;
+  final String now;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (yes == null) return child;
+    final text = context.text;
+    return Stack(
+      children: [
+        Opacity(opacity: 1 - const Interval(0, 0.16).transform(t), child: child),
+        if (yes!)
+          Positioned.fill(
+            child: Opacity(
+              opacity: const Interval(_Halves.click, 0.8).transform(t),
+              child: Column(
+                children: [
+                  Text(now, textAlign: TextAlign.center, style: text.titleSmall),
+                  Text('It goes into your bag', style: text.bodySmall),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// What the two packs are called, each below its half, or one after the other when letters are
