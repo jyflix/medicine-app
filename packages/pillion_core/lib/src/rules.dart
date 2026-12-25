@@ -663,9 +663,39 @@ extension ShopSettingsRules on ShopSettings {
   /// Open now: the shutter is up and the clock is inside opening hours.
   bool openOn(DateTime now) => open && withinHours(now);
 
+  /// Whether the shutter is up. On a day off it is down by itself.
+  bool shutterUpOn(DateTime now) => open && opensOnDay(shopDayOf(now));
+
   bool withinHours(DateTime now) {
     final m = now.hour * 60 + now.minute;
-    return opensAt <= closesAt ? m >= opensAt && m < closesAt : m >= opensAt || m < closesAt;
+    final inHours = opensAt <= closesAt
+        ? m >= opensAt && m < closesAt
+        : m >= opensAt || m < closesAt;
+    return inHours && opensOnDay(shopDayOf(now));
+  }
+
+  /// Whether the shop opens on [day] at all.
+  bool opensOnDay(DateTime day) {
+    bool isIn(List<DateTime> days) => days.any((d) => dayOf(d) == dayOf(day));
+    return isIn(openDates) || !closedWeekdays.contains(day.weekday) && !isIn(closedDates);
+  }
+
+  /// The day that [now] belongs to in the shop: hours that run past midnight are still those of
+  /// the evening before.
+  DateTime shopDayOf(DateTime now) {
+    final isLate = closesAt < opensAt && now.hour * 60 + now.minute < closesAt;
+    return DateTime(now.year, now.month, now.day - (isLate ? 1 : 0));
+  }
+
+  /// When the shop opens next by its hours and its days off. Null within its hours, when only the
+  /// shopkeeper knows how long the shutter stays down.
+  DateTime? nextOpening(DateTime now) {
+    if (withinHours(now)) return null;
+    for (var d = 0; d < _daysAhead; d++) {
+      final opens = DateTime(now.year, now.month, now.day + d, opensAt ~/ 60, opensAt % 60);
+      if (opens.isAfter(now) && opensOnDay(opens)) return opens;
+    }
+    return null;
   }
 
   bool delivers(GeoPoint to) => at.kmTo(to) <= radiusKm;
@@ -675,16 +705,31 @@ extension ShopSettingsRules on ShopSettings {
   bool get onTheMap => at != const GeoPoint(0, 0);
 }
 
-/// Two-hour delivery windows a customer can choose from over the next three days.
-/// The first window starts at least an hour from [now].
+/// Most days that can be marked as holidays at the same time.
+const maxHolidays = 60;
+
+/// How far ahead anybody looks for a day on which the shop is open.
+const _daysAhead = 31;
+
+/// Open orders that were promised for [day]. Whoever wants to close the shop on it talks to these
+/// people first.
+List<Order> promisedFor(DateTime day, Iterable<Order> orders) => [
+  for (final o in orders)
+    if (o.status.isOpen && o.isScheduled && dayOf(o.slot!.start) == dayOf(day)) o,
+];
+
+/// Two-hour delivery windows a customer can choose from over the next three days on which the
+/// shop is open. The first window starts at least an hour from [now].
 List<DeliverySlot> slotsFrom(ShopSettings shop, DateTime now, {int days = 3}) {
   const window = 120;
   final slots = <DeliverySlot>[];
   // A shop open past midnight closes on the next day, so last night's hours still count.
   final overnight = shop.closesAt < shop.opensAt;
   final closesAt = overnight ? shop.closesAt + 24 * 60 : shop.closesAt;
-  for (var d = overnight ? -1 : 0; d < days; d++) {
+  for (var d = overnight ? -1 : 0, open = 0; open < days && d < _daysAhead; d++) {
     final day = DateTime(now.year, now.month, now.day + d);
+    if (!shop.opensOnDay(day)) continue;
+    if (d >= 0) open++;
     for (var m = shop.opensAt; m + window <= closesAt; m += window) {
       final start = DateTime(day.year, day.month, day.day, m ~/ 60, m % 60);
       if (start.isBefore(now.add(const Duration(hours: 1)))) continue;

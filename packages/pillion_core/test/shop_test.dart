@@ -29,6 +29,34 @@ void main() {
     expect(audit(), ['Closed the shop: ', 'Opened the shop: ']);
   });
 
+  test('on a day off the shutter opens the shop for that day', () async {
+    // It is a Monday.
+    w.db.put(Col.settings, w.db.shop.copyWith(closedWeekdays: const [DateTime.monday]));
+    void later(int days) => w.time = w.time.add(Duration(days: days));
+    bool isUp() => w.db.shop.shutterUpOn(w.time);
+    expect(isUp(), isFalse);
+    await shop.setShopOpen(false);
+    expect(audit(), isEmpty, reason: 'it is closed already');
+    await shop.setShopOpen(true);
+    await shop.setShopOpen(true);
+    expect([isUp(), w.db.shop.openOn(w.time)], [true, true]);
+    await shop.setShopOpen(false);
+    expect(isUp(), isFalse);
+    expect(audit(), ['Opened the shop: For one day', 'Closed the shop: ']);
+
+    later(1);
+    expect(isUp(), isTrue, reason: 'nobody has to think of it on Tuesday');
+    await shop.setShopOpen(false);
+    later(6);
+    await shop.setShopOpen(true);
+    later(1);
+    expect(isUp(), isTrue, reason: 'it was pulled up again');
+    later(6);
+    expect(isUp(), isFalse, reason: 'that was for one Monday');
+    await shop.setShopOpen(true);
+    expect(w.db.shop.openDates, [DateTime(2026, 6, 29)]);
+  });
+
   group('a new product', () {
     Product form({
       String name = 'Dolo 650',

@@ -262,6 +262,7 @@ final class _Builder {
     final start = last.isBefore(_ago(_days)) ? _ago(_days) : last;
     if (shop.open) {
       final plans = _shopping(start, lastOrder, lastRefill, busyWith: (_, _) => false).toList();
+      plans.removeWhere((p) => !shop.opensOnDay(p.at));
       for (final plan in plans..sort((a, b) => a.at.compareTo(b.at))) {
         plan.to == null ? _counterSale(plan) : _delivery(plan);
       }

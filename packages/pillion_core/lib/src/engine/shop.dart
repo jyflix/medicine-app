@@ -21,10 +21,20 @@ extension ShopWork on Engine {
   };
 
   Object? _setShopOpen(AppUser me, Json args) {
-    final open = args.flag('open');
-    if (db.shop.open == open) return null;
-    _put(Col.settings, db.shop.copyWith(open: open, updatedAt: now));
-    _log(me, open ? 'Opened the shop' : 'Closed the shop');
+    final open = args.flag('open'), shop = db.shop, today = shop.shopDayOf(now);
+    if (shop.shutterUpOn(now) == open) return null;
+    final later = [...shop.openDates.where((d) => d.isAfter(today))];
+    final isDayOff = !shop.copyWith(openDates: later).opensOnDay(today);
+    _put(
+      Col.settings,
+      shop.copyWith(
+        // On a day off this is about that day only. On the next one the shop opens by itself.
+        open: open || isDayOff,
+        openDates: [if (open && isDayOff) today, ...later],
+        updatedAt: now,
+      ),
+    );
+    _log(me, open ? 'Opened the shop' : 'Closed the shop', open && isDayOff ? 'For one day' : '');
     return null;
   }
 

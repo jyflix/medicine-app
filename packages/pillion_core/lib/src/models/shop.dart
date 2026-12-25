@@ -20,6 +20,9 @@ final class ShopSettings implements Entity {
     this.open = true,
     this.opensAt = 480,
     this.closesAt = 1320,
+    this.closedWeekdays = const [],
+    this.closedDates = const [],
+    this.openDates = const [],
     this.minOrder = Money.zero,
     required this.deliveryFee,
     required this.freeDeliveryAbove,
@@ -51,6 +54,9 @@ final class ShopSettings implements Entity {
     open: j.flag('open', or: true),
     opensAt: j.integer('opensAt', or: 480),
     closesAt: j.integer('closesAt', or: 1320),
+    closedWeekdays: j.ints('closedWeekdays'),
+    closedDates: j.dates('closedDates'),
+    openDates: j.dates('openDates'),
     minOrder: j.money('minOrder', or: Money.zero),
     deliveryFee: j.money('deliveryFee'),
     freeDeliveryAbove: j.money('freeDeliveryAbove'),
@@ -88,6 +94,15 @@ final class ShopSettings implements Entity {
   /// Minutes after midnight.
   final int opensAt;
   final int closesAt;
+
+  /// Days off that come back every week. Monday is 1, as in [DateTime.weekday].
+  final List<int> closedWeekdays;
+
+  /// Holidays, each written as the first moment of the day.
+  final List<DateTime> closedDates;
+
+  /// Days off on which somebody has pulled the shutter up all the same.
+  final List<DateTime> openDates;
   final Money minOrder;
   final Money deliveryFee;
   final Money freeDeliveryAbove;
@@ -128,6 +143,11 @@ final class ShopSettings implements Entity {
     'open': open,
     'opensAt': opensAt,
     'closesAt': closesAt,
+    // These two are always written, or nobody could take the last day off the list: a form that
+    // says nothing about them comes from an app that has never heard of them.
+    'closedWeekdays': closedWeekdays,
+    'closedDates': [for (final d in closedDates) d.millisecondsSinceEpoch],
+    if (openDates.isNotEmpty) 'openDates': [for (final d in openDates) d.millisecondsSinceEpoch],
     'minOrder': minOrder.minor,
     'deliveryFee': deliveryFee.minor,
     'freeDeliveryAbove': freeDeliveryAbove.minor,
@@ -160,6 +180,9 @@ final class ShopSettings implements Entity {
     bool? open,
     int? opensAt,
     int? closesAt,
+    List<int>? closedWeekdays,
+    List<DateTime>? closedDates,
+    List<DateTime>? openDates,
     Money? minOrder,
     Money? deliveryFee,
     Money? freeDeliveryAbove,
@@ -189,6 +212,9 @@ final class ShopSettings implements Entity {
     open: open ?? this.open,
     opensAt: opensAt ?? this.opensAt,
     closesAt: closesAt ?? this.closesAt,
+    closedWeekdays: closedWeekdays ?? this.closedWeekdays,
+    closedDates: closedDates ?? this.closedDates,
+    openDates: openDates ?? this.openDates,
     minOrder: minOrder ?? this.minOrder,
     deliveryFee: deliveryFee ?? this.deliveryFee,
     freeDeliveryAbove: freeDeliveryAbove ?? this.freeDeliveryAbove,

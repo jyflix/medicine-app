@@ -29,6 +29,24 @@ extension StaffWork on Engine {
     if (minutes.any((m) => m < 0 || m > 1440) || s.opensAt == s.closesAt) {
       Engine._refuse('bad-input', 'Check the opening hours.');
     }
+    final daysOff = {...s.closedWeekdays}.toList()..sort();
+    if (daysOff.any((d) => d < 1 || d > 7)) {
+      Engine._refuse('bad-input', 'Check the days on which the shop is closed.');
+    }
+    if (daysOff.length == 7) {
+      Engine._refuse(
+        'bad-input',
+        'The shop has to open on one day of the week. To close it for longer, pull the shutter '
+            'down.',
+      );
+    }
+    final holidays = {
+      for (final d in s.closedDates)
+        if (!dayOf(d).isBefore(dayOf(now))) dayOf(d),
+    }.toList()..sort();
+    if (holidays.length > maxHolidays) {
+      Engine._refuse('too-many', 'You can plan up to $maxHolidays holidays ahead.');
+    }
     final amounts = [
       s.minOrder,
       s.deliveryFee,
@@ -87,8 +105,11 @@ extension StaffWork on Engine {
           need: 'Choose a currency symbol.',
         ),
         upiId: upiId,
+        closedWeekdays: args.containsKey('closedWeekdays') ? daysOff : old?.closedWeekdays,
+        closedDates: args.containsKey('closedDates') ? holidays : old?.closedDates,
         // The shutter has its own switch. A form that was open for a while must not undo it.
         open: old?.open,
+        openDates: old?.openDates,
         updatedAt: now,
       ),
     );

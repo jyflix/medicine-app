@@ -929,6 +929,7 @@ final class Crowd {
           expressFee: Money.of(random.nextInt(30)),
           handlingFee: Money.of(random.nextInt(8)),
           pointsPer100: random.nextInt(5),
+          closedWeekdays: [if (chance(20)) 1 + random.nextInt(7)],
         ),
       ),
       () => boss().saveCoupon(

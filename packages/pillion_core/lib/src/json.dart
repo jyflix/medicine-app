@@ -88,6 +88,7 @@ extension JsonReads on Json {
 
   List<String> strings(String key) => [for (final s in _all<String>(key)) _whole(s)];
   List<int> ints(String key) => _all<int>(key);
+  List<DateTime> dates(String key) => [for (final ms in ints(key)) _date(key, ms)];
   List<T> _all<T>(String key) => [
     for (final e in _read<List<Object?>>(key, const []))
       if (e is T) e else throw FormatException('Bad value in "$key"'),

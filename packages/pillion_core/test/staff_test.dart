@@ -68,6 +68,58 @@ void main() {
       expect(w.db.shop.open, isFalse);
     });
 
+    test('say on which days the shop is closed', () async {
+      final holiday = DateTime(2026, 8, 15);
+      await boss.saveSettings(
+        w.db.shop.copyWith(
+          closedWeekdays: const [DateTime.sunday, DateTime.friday, DateTime.sunday],
+          closedDates: [
+            holiday.add(const Duration(hours: 9)),
+            DateTime(2026, 6, 20),
+            holiday,
+            DateTime(2026, 6, 14),
+          ],
+        ),
+      );
+      final s = w.db.shop;
+      expect(s.closedWeekdays, [DateTime.friday, DateTime.sunday]);
+      expect(s.closedDates, [DateTime(2026, 6, 20), holiday], reason: 'yesterday is over');
+      expect(ShopSettings.fromJson(asJson(jsonDecode(jsonEncode(s.toJson())))).closedDates, [
+        DateTime(2026, 6, 20),
+        holiday,
+      ]);
+
+      // A form that was open for a while, and one in an app from before.
+      w.db.put(Col.settings, s.copyWith(openDates: [DateTime(2026, 6, 19)]));
+      await boss.saveSettings(s.copyWith(closedDates: [holiday]));
+      expect(w.db.shop.openDates, hasLength(1), reason: 'that is what the shutter did');
+      final old = w.db.shop.toJson()
+        ..remove('closedWeekdays')
+        ..remove('closedDates');
+      await boss.call('saveSettings', old);
+      expect((w.db.shop.closedWeekdays.length, w.db.shop.closedDates.length), (2, 1));
+      await boss.saveSettings(s.copyWith(closedWeekdays: const [], closedDates: const []));
+      expect([...w.db.shop.closedWeekdays, ...w.db.shop.closedDates], isEmpty);
+    });
+
+    test('leave a day to open on, and a list that somebody can read', () async {
+      final s = w.db.shop;
+      final fault = await w.refuses(
+        'bad-input',
+        () => boss.saveSettings(s.copyWith(closedWeekdays: const [1, 2, 3, 4, 5, 6, 7])),
+      );
+      expect(fault.message, contains('one day of the week'));
+      for (final day in [0, 8]) {
+        await w.refuses('bad-input', () => boss.saveSettings(s.copyWith(closedWeekdays: [day])));
+      }
+      List<DateTime> days(int n) => [for (var i = 0; i < n; i++) DateTime(2026, 7, 1 + i)];
+      await boss.saveSettings(s.copyWith(closedDates: days(maxHolidays)));
+      await w.refuses(
+        'too-many',
+        () => boss.saveSettings(s.copyWith(closedDates: days(maxHolidays + 1))),
+      );
+    });
+
     test('are refused when the shop could not work with them', () async {
       final s = w.db.shop;
       for (final bad in [

@@ -119,6 +119,76 @@ void main() {
     });
   });
 
+  group('days off', () {
+    // The 15th of June 2026 is a Monday.
+    DateTime june(int day, [int hour = 0]) => DateTime(2026, 6, day, hour);
+    ShopSettings shop({int from = 480, int to = 1320, List<DateTime> open = const []}) =>
+        w.db.shop.copyWith(
+          opensAt: from,
+          closesAt: to,
+          closedWeekdays: const [DateTime.sunday],
+          closedDates: [june(22)],
+          openDates: open,
+        );
+
+    test('come back every week, or once, and can be opened one by one', () {
+      bool opens(int day) => shop(open: [june(28)]).opensOnDay(june(day, 12));
+      expect(
+        [
+          for (var d = 20; d <= 29; d++)
+            if (!opens(d)) d,
+        ],
+        [21, 22],
+      );
+    });
+
+    test('keep the shop closed all day', () {
+      expect(shop().openOn(june(20, 12)), isTrue);
+      for (final hour in [0, 8, 12, 23]) {
+        expect(shop().openOn(june(21, hour)), isFalse);
+      }
+      expect(shop(from: 0, to: 1440).openOn(june(21, 12)), isFalse);
+    });
+
+    test('begin when the night before has ended', () {
+      final late = shop(from: 1080, to: 120);
+      expect(late.openOn(june(21, 1)), isTrue, reason: 'Saturday evening is not over yet');
+      expect(late.openOn(june(21, 20)), isFalse);
+      expect(late.openOn(june(22, 1)), isFalse, reason: 'that would be the Sunday evening');
+      expect(late.shopDayOf(june(22, 1)), june(21));
+      expect(late.shopDayOf(june(22, 3)), june(22));
+    });
+
+    test('are left out when it says when it opens again', () {
+      expect(shop().nextOpening(june(20, 7)), june(20, 8));
+      expect(shop().nextOpening(june(20, 12)), isNull, reason: 'it is open by its hours');
+      expect(shop().nextOpening(june(20, 22)), june(23, 8));
+      expect(shop().nextOpening(june(21, 12)), june(23, 8));
+      expect(shop(open: [june(21)]).nextOpening(june(21, 7)), june(21, 8));
+      final never = w.db.shop.copyWith(closedWeekdays: const [1, 2, 3, 4, 5, 6, 7]);
+      expect(never.nextOpening(june(20)), isNull);
+      expect(slotsFrom(never, june(20)), isEmpty);
+    });
+
+    test('are left out of the days to choose from', () {
+      Set<int> days(DateTime now) => {for (final s in slotsFrom(shop(), now)) s.start.day};
+      expect(days(june(19, 10)), {19, 20, 23});
+      expect(days(june(21, 10)), {23, 24, 25});
+    });
+
+    test('are only planned when nobody waits for an order on them', () async {
+      final slot = slotsFrom(w.db.shop, w.time).last;
+      final o = await w.orderAt(OrderStatus.placed, of: w.draft({'para': 1}, slot: slot));
+      List<String> promised(DateTime day) => [
+        for (final o in promisedFor(day, w.db.all(Col.orders))) o.id,
+      ];
+      expect(promised(slot.start), [o.id]);
+      expect(promised(w.time), isEmpty);
+      await w.as('cust').cancelOrder(o.id, 'Too late');
+      expect(promised(slot.start), isEmpty);
+    });
+  });
+
   group('time slots', () {
     List<String> slots(DateTime now, {int from = 480, int to = 1320, int days = 3}) => [
       for (final s in slotsFrom(
