@@ -118,9 +118,13 @@ final class _Books {
         expect((from.status, to.status), (OrderStatus.delivered, OrderStatus.cancelled));
         expect((to.refunded, to.payStatus), (to.bill.total, PayStatus.refunded), reason: why);
       } else {
-        expect(nextStatuses[from.status], contains(to.status), reason: why);
+        // Somebody at the shop may take the last two steps at once.
+        final isAtOnce = from.status == OrderStatus.pickedUp && to.status == OrderStatus.delivered;
+        final before = isAtOnce ? OrderStatus.arrived : from.status;
+        expect(nextStatuses[before], contains(to.status), reason: why);
+        expect(isAtOnce && !from.hasRecalled, isFalse, reason: why);
+        expect(to.events, hasLength(from.events.length + (isAtOnce ? 2 : 1)), reason: why);
       }
-      expect(to.events, hasLength(from.events.length + 1), reason: why);
       expect(to.events.last.status, to.status, reason: why);
       if (to.status == OrderStatus.accepted) {
         final need = crowd.world.rxNeed(from);
@@ -131,7 +135,10 @@ final class _Books {
         expect(rx?.status, RxStatus.approved, reason: why);
       }
       if (to.status case OrderStatus.packed || OrderStatus.pickedUp || OrderStatus.delivered) {
-        expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
+        // Only the shop can say that a customer has such a bag already.
+        final byRider = _db.find(Col.users, to.events.last.byUserId)?.role == Role.rider;
+        final isKnown = to.status == OrderStatus.delivered && !byRider;
+        expect(to.hasRecalled && !isKnown, isFalse, reason: 'Recalled packs: $why');
       }
       if (to.status case OrderStatus.accepted || OrderStatus.packed) {
         for (final l in to.lines) {
@@ -187,16 +194,26 @@ final class _Books {
     expect(b.couponOff + b.pointsOff <= b.subtotal, isTrue, reason: why);
     for (final l in o.lines) {
       expect(l.batches.fold(0, (t, u) => t + u.qty), l.qty, reason: '$why ${l.name}');
+      expect(l.batches.every((u) => u.back >= 0 && u.back <= u.qty), isTrue, reason: why);
+      final back = o.refunds
+          .expand((r) => r.items)
+          .where((i) => i.productId == l.productId)
+          .fold(0, (t, i) => t + i.qty);
+      expect(back, lessThanOrEqualTo(l.qty), reason: '$why ${l.name} went back too often');
     }
-    if (o.isCounter) {
+    Money back(bool Function(Refund r) which) =>
+        Money.sum(o.refunds.where(which).map((r) => r.amount));
+    expect(back((_) => true), o.refunded, reason: '$why does not say how money went back');
+    final byHand = back((r) => r.how != RefundWay.wallet);
+    if (o.customer.id.isEmpty) {
       expect(_db.all(Col.ledger).where((e) => e.orderId == o.id), isEmpty, reason: why);
       return;
     }
 
     // What the customer is really out of pocket: money from outside, less what the wallet
-    // got back. For a failed order that is nothing, and otherwise exactly the bill.
+    // or a hand gave back. For a failed order that is nothing, and otherwise exactly the bill.
     final wallet = Money(_entries(o, LedgerKind.wallet));
-    final spent = (_paid[o.id] ?? Money.zero) - wallet;
+    final spent = (_paid[o.id] ?? Money.zero) - wallet - byHand;
     expect(
       spent,
       o.status.isFailed
@@ -209,7 +226,8 @@ final class _Books {
     bool earned(LedgerEntry e) => e.title.startsWith('Earned');
     final got = _entries(o, LedgerKind.points, where: earned);
     final used = _entries(o, LedgerKind.points, where: (e) => !earned(e));
-    if (o.status == OrderStatus.delivered && o.payStatus == PayStatus.refunded) {
+    final isDone = o.isCounter || o.status == OrderStatus.delivered;
+    if (isDone && o.payStatus == PayStatus.refunded) {
       // Nothing was bought in the end. Points that were earned on it go again, as far as
       // they have not been spent.
       expect(got + used, inInclusiveRange(0, got), reason: '$why points after a full refund');
@@ -244,18 +262,21 @@ final class _Books {
       expect(p.batches.every((b) => b.qty >= 0), isTrue, reason: '${p.id} $when');
       final numbers = [for (final b in p.batches) b.batchNo];
       expect(numbers.toSet(), hasLength(numbers.length), reason: '${p.id} batches $when');
-      int units(Iterable<Order> all) => all.fold(
-        0,
-        (t, o) => t + o.lines.where((l) => l.productId == p.id).fold(0, (t, l) => t + l.qty),
-      );
+      int units(Iterable<Order> all) => all
+          .expand((o) => o.lines.where((l) => l.productId == p.id))
+          .expand((l) => l.batches)
+          .fold(0, (t, b) => t + b.qty - b.back);
+      // Packs that came back opened are gone for good, even if the sale was undone after that.
       expect(
-        _onShelf(p) + units(standing) + (crowd.missing[p.id] ?? 0),
+        _onShelf(p) +
+            units(orders.where((o) => o.isCounter || !o.status.isFailed)) +
+            (crowd.missing[p.id] ?? 0),
         _opening[p.id]! + (crowd.shelf[p.id] ?? 0),
         reason: '${p.id} was lost or made up, $when',
       );
       expect(
         p.sold,
-        units(orders.where((o) => o.status == OrderStatus.delivered)),
+        units(orders.where((o) => o.isCounter || o.status == OrderStatus.delivered)),
         reason: '${p.id} sold, $when',
       );
     }

@@ -11,6 +11,7 @@ final class BatchUse {
     required this.batchNo,
     required this.expiry,
     required this.qty,
+    this.back = 0,
     this.recalled = false,
   });
 
@@ -18,12 +19,16 @@ final class BatchUse {
     batchNo: j.str('batchNo'),
     expiry: j.date('expiry'),
     qty: j.integer('qty'),
+    back: j.integer('back', or: 0),
     recalled: j.flag('recalled', or: false),
   );
 
   final String batchNo;
   final DateTime expiry;
   final int qty;
+
+  /// How many of them the customer brought back, and the shop put on the shelf again.
+  final int back;
 
   /// Whether the batch was recalled after its units went into the order. It says so here too,
   /// because customers and riders do not have the shelves on their phones.
@@ -33,15 +38,18 @@ final class BatchUse {
     'batchNo': batchNo,
     'expiry': expiry.millisecondsSinceEpoch,
     'qty': qty,
+    if (back != 0) 'back': back,
     if (recalled) 'recalled': true,
   };
 
-  BatchUse copyWith({String? batchNo, DateTime? expiry, int? qty, bool? recalled}) => BatchUse(
-    batchNo: batchNo ?? this.batchNo,
-    expiry: expiry ?? this.expiry,
-    qty: qty ?? this.qty,
-    recalled: recalled ?? this.recalled,
-  );
+  BatchUse copyWith({String? batchNo, DateTime? expiry, int? qty, int? back, bool? recalled}) =>
+      BatchUse(
+        batchNo: batchNo ?? this.batchNo,
+        expiry: expiry ?? this.expiry,
+        qty: qty ?? this.qty,
+        back: back ?? this.back,
+        recalled: recalled ?? this.recalled,
+      );
 }
 
 /// Somebody who was handed packs of a batch, at the door or over the counter.
@@ -469,6 +477,87 @@ final class OrderRating {
       );
 }
 
+/// Money, points or both that went back for an order, and how.
+final class Refund {
+  const Refund({
+    required this.at,
+    required this.amount,
+    this.points = 0,
+    required this.how,
+    this.reason = '',
+    this.byUserId = '',
+    this.byName = '',
+    this.items = const [],
+    this.restocked = false,
+  });
+
+  factory Refund.fromJson(Json j) => Refund(
+    at: j.date('at'),
+    amount: j.money('amount'),
+    points: j.integer('points', or: 0),
+    how: j.pick('how', RefundWay.values),
+    reason: j.str('reason', or: ''),
+    byUserId: j.str('byUserId', or: ''),
+    byName: j.str('byName', or: ''),
+    items: j.list('items', CartItem.fromJson),
+    restocked: j.flag('restocked', or: false),
+  );
+
+  final DateTime at;
+  final Money amount;
+
+  /// Points that went back with it, because the order had used them.
+  final int points;
+  final RefundWay how;
+
+  /// Empty for old ones, where only the sum is known.
+  final String reason;
+
+  /// Who gave it back. Empty when you may not see it.
+  final String byUserId;
+  final String byName;
+
+  /// The packs it was for. Empty when it was not about single items.
+  final List<CartItem> items;
+
+  /// Whether [items] went back on the shelf.
+  final bool restocked;
+
+  Json toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'amount': amount.minor,
+    if (points != 0) 'points': points,
+    'how': how.name,
+    if (reason.isNotEmpty) 'reason': reason,
+    if (byUserId.isNotEmpty) 'byUserId': byUserId,
+    if (byName.isNotEmpty) 'byName': byName,
+    if (items.isNotEmpty) 'items': [for (final e in items) e.toJson()],
+    if (restocked) 'restocked': true,
+  };
+
+  Refund copyWith({
+    DateTime? at,
+    Money? amount,
+    int? points,
+    RefundWay? how,
+    String? reason,
+    String? byUserId,
+    String? byName,
+    List<CartItem>? items,
+    bool? restocked,
+  }) => Refund(
+    at: at ?? this.at,
+    amount: amount ?? this.amount,
+    points: points ?? this.points,
+    how: how ?? this.how,
+    reason: reason ?? this.reason,
+    byUserId: byUserId ?? this.byUserId,
+    byName: byName ?? this.byName,
+    items: items ?? this.items,
+    restocked: restocked ?? this.restocked,
+  );
+}
+
 final class Order implements Entity {
   const Order({
     required this.id,
@@ -503,6 +592,7 @@ final class Order implements Entity {
     this.shopNote = '',
     this.cancelReason = '',
     this.refunded = Money.zero,
+    this.refunds = const [],
     this.rating,
     this.eta,
     required this.createdAt,
@@ -542,11 +632,27 @@ final class Order implements Entity {
     shopNote: j.str('shopNote', or: ''),
     cancelReason: j.str('cancelReason', or: ''),
     refunded: j.money('refunded', or: Money.zero),
+    refunds: _refundsOf(j),
     rating: j.objOrNull('rating', OrderRating.fromJson),
     eta: j.dateOrNull('eta'),
     createdAt: j.date('createdAt'),
     updatedAt: j.date('updatedAt'),
   );
+
+  /// Orders used to keep only the sum. That counts as one refund on the day they last changed.
+  static List<Refund> _refundsOf(Json j) {
+    final known = j.list('refunds', Refund.fromJson), sum = j.money('refunded', or: Money.zero);
+    if (known.isNotEmpty || sum.isZero) return known;
+    final paid = j.pick('payMethod', PayMethod.values);
+    final isCounter = j.str('channel', or: '') == OrderChannel.counter.name;
+    return [
+      Refund(
+        at: j.date('updatedAt'),
+        amount: sum,
+        how: isCounter ? RefundWay.of(paid) : RefundWay.wallet,
+      ),
+    ];
+  }
 
   @override
   final String id;
@@ -610,9 +716,12 @@ final class Order implements Entity {
   final String shopNote;
   final String cancelReason;
 
-  /// Money given back out of the bill as it stands now. Taking an item off lowers the bill
-  /// itself, so that is not in here.
+  /// Money given back out of the bill as it stands now: the sum of [refunds]. Taking an item off
+  /// lowers the bill itself, so that is not in here.
   final Money refunded;
+
+  /// Every time something went back, newest last.
+  final List<Refund> refunds;
   final OrderRating? rating;
   final DateTime? eta;
   final DateTime createdAt;
@@ -652,6 +761,7 @@ final class Order implements Entity {
     'shopNote': shopNote,
     'cancelReason': cancelReason,
     'refunded': refunded.minor,
+    if (refunds.isNotEmpty) 'refunds': [for (final e in refunds) e.toJson()],
     if (rating != null) 'rating': rating!.toJson(),
     if (eta != null) 'eta': eta!.millisecondsSinceEpoch,
     'createdAt': createdAt.millisecondsSinceEpoch,
@@ -692,6 +802,7 @@ final class Order implements Entity {
     String? shopNote,
     String? cancelReason,
     Money? refunded,
+    List<Refund>? refunds,
     OrderRating? Function()? rating,
     DateTime? Function()? eta,
     DateTime? createdAt,
@@ -729,6 +840,7 @@ final class Order implements Entity {
     shopNote: shopNote ?? this.shopNote,
     cancelReason: cancelReason ?? this.cancelReason,
     refunded: refunded ?? this.refunded,
+    refunds: refunds ?? this.refunds,
     rating: rating == null ? this.rating : rating(),
     eta: eta == null ? this.eta : eta(),
     createdAt: createdAt ?? this.createdAt,

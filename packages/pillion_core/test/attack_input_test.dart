@@ -73,6 +73,8 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
         ],
         'method': 'cash',
         'rxChecked': true,
+        'customerId': '',
+        'patientId': '',
         'customerName': 'Dev Rao',
         'customerPhone': '55501 12345',
         'doctorName': 'Dr. Mehta',

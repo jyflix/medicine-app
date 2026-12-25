@@ -54,7 +54,7 @@ const Map<String, Set<Role>> allowed = {
   'setReviewHidden': {Role.admin},
   'broadcast': {Role.admin},
   'creditWallet': helpers,
-  'refundOrder': helpers,
+  'refundOrder': {...staff, Role.support},
   'updateTicket': helpers,
   'orderChat': everyone,
   'openTicket': {Role.customer, Role.rider, Role.shopkeeper},
@@ -423,7 +423,19 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
       },
     ),
     'creditWallet': ('help', {'userId': 'cust', 'amount': 100, 'reason': 'Sorry'}),
-    'refundOrder': ('help', {'id': delivered, 'amount': 100, 'reason': 'Sorry'}),
+    'refundOrder': (
+      'help',
+      {
+        'id': delivered,
+        'amount': 100,
+        'reason': 'Sorry',
+        'how': 'cash',
+        'items': [
+          {'productId': 'para', 'qty': 1},
+        ],
+        'restock': true,
+      },
+    ),
     'updateTicket': (
       'help',
       {'id': it.ticket, 'status': 'resolved', 'priority': 'high', 'assignToMe': true},
@@ -911,6 +923,8 @@ void _checkEveryone(World w, String when) {
   }
   for (final o in db.all(Col.orders)) {
     expect(o.refunded <= o.bill.total, isTrue, reason: '${o.number} refunded, $when');
+    final sum = Money.sum(o.refunds.map((r) => r.amount));
+    expect(sum, o.refunded, reason: '${o.number} does not say how money went back, $when');
   }
   for (final rx in db.all(Col.prescriptions)) {
     final on = [

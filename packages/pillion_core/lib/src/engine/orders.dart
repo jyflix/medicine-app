@@ -27,9 +27,9 @@ extension Orders on Engine {
     'pickUp': _Command(const {Role.rider}, _pickUp),
     'moveRider': _Command(const {Role.rider}, _moveRider),
     'arrive': _Command(const {Role.rider}, _arrive),
-    'deliver': _Command(const {Role.rider}, _deliver),
-    // Staff can close a delivery too, or it would stay open for ever when a rider is
-    // blocked or unreachable with the bag.
+    // Staff can close a delivery too. It would stay open for ever when a rider is blocked or
+    // unreachable with the bag, or was handing it over just when something in it was recalled.
+    'deliver': _Command(const {Role.rider, ..._staff}, _deliver),
     'failDelivery': _Command(const {Role.rider, ..._staff}, _failDelivery),
   };
 
@@ -158,9 +158,7 @@ extension Orders on Engine {
       Role.shopkeeper,
       NoticeKind.order,
       'New order ${order.number}',
-      body:
-          '${order.units} ${order.units == 1 ? 'item' : 'items'} for ${bill.total}. '
-          '${order.summary}',
+      body: '${Engine._count(order.units, 'item')} for ${bill.total}. ${order.summary}',
       route: Paths.shopOrder(order.id),
     );
     return _asSeenBy(me, order);
@@ -559,7 +557,7 @@ extension Orders on Engine {
     }
     final id = args.str('productId');
     final packed = args.flag('packed');
-    final line = o.lines.where((l) => l.productId == id).firstOrNull;
+    final line = o.lineOf(id);
     if (line == null) throw const AppFault.notFound();
     if (packed) _refuseRecalled([line], _swapOrDrop(o));
     _edit(
@@ -576,7 +574,7 @@ extension Orders on Engine {
       Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
     }
     final id = args.str('productId');
-    final line = o.lines.where((l) => l.productId == id).firstOrNull;
+    final line = o.lineOf(id);
     if (line == null) throw const AppFault.notFound();
     if (o.lines.length == 1) {
       Engine._refuse('last-line', 'That is the only item. Cancel the order instead.');
@@ -637,7 +635,7 @@ extension Orders on Engine {
       Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
     }
     final id = args.str('productId');
-    final line = o.lines.where((l) => l.productId == id).firstOrNull;
+    final line = o.lineOf(id);
     if (line == null) throw const AppFault.notFound();
     final mustStay = _mustStay(o);
     final old = [...line.batches.where(mustStay)];
@@ -799,6 +797,12 @@ extension Orders on Engine {
     final byCustomer = me.role == Role.customer;
     if (byCustomer) {
       if (o.customer.id != me.id) throw const AppFault.notFound();
+      if (o.isCounter) {
+        Engine._refuse(
+          'wrong-step',
+          'You bought ${o.number} at the counter. Bring it back to the shop.',
+        );
+      }
       if (o.status == OrderStatus.packed) {
         Engine._refuse(
           'wrong-step',
@@ -809,7 +813,7 @@ extension Orders on Engine {
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
     if (o.isCounter) return _undoSale(me, o, reason);
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
-    final back = _undo(next.copyWith(cancelReason: reason));
+    final back = _undo(next.copyWith(cancelReason: reason), me);
     _takeBack(_offer(o));
     _notifyRole(
       Role.shopkeeper,
@@ -837,25 +841,26 @@ extension Orders on Engine {
   static String _withRefund(String reason, Money back) =>
       back.isPositive ? '$back is back in your wallet. $reason' : reason;
 
-  /// Puts stock, wallet, points and coupon back the way they were before the order.
-  /// Returns what the customer got back, tip included. It goes to their wallet however
+  /// Puts stock, wallet, points and coupon back the way they were before the order that [by] has
+  /// ended. Returns what the customer got back, tip included. It goes to their wallet however
   /// they paid.
-  Money _undo(Order o) {
+  Money _undo(Order o, AppUser by) {
     o.lines.forEach(_returnToShelf);
     if (o.hasRecalled) _dropRecallNews(o);
     _refreshChat(o);
-    final paid = o.payStatus == PayStatus.paid ? o.bill.total : o.bill.walletUsed;
-    _enter(o.customer.id, LedgerKind.wallet, paid.minor, 'Refund for ${o.number}', orderId: o.id);
-    _returnPoints(o, o.bill.pointsUsed, 'Points back from ${o.number}');
     if (db.find(Col.coupons, o.bill.couponId) case final c?) {
       _put(Col.coupons, c.copyWith(used: max(0, c.used - 1)));
     }
-    _edit(
-      o.copyWith(
-        refunded: o.refunded + paid,
-        payStatus: paid.isPositive ? PayStatus.refunded : o.payStatus,
-      ),
+    final paid = o.payStatus == PayStatus.paid ? o.bill.total : o.bill.walletUsed;
+    _giveBack(
+      o,
+      paid,
+      by: by,
+      how: RefundWay.wallet,
+      reason: o.cancelReason,
+      points: o.bill.pointsUsed,
     );
+    _returnPoints(o, o.bill.pointsUsed, 'Points back from ${o.number}');
     _settleUse(o.prescriptionId);
     _dropRxNews(o);
     return paid;
@@ -874,8 +879,7 @@ extension Orders on Engine {
     var left = kept.values.fold(0, (t, n) => t + n);
     for (final MapEntry(key: id, value: amount) in kept.entries) {
       final from = db.find(Col.orders, id);
-      final undone = from?.status == OrderStatus.delivered && from?.payStatus == PayStatus.refunded;
-      final back = undone ? min(amount, left) : 0;
+      final back = from?.payStatus == PayStatus.refunded ? min(amount, left) : 0;
       if (back <= 0) continue;
       _enter(who, LedgerKind.points, -back, 'Refund for ${from!.number}', orderId: id);
       left -= back;
@@ -1251,9 +1255,24 @@ extension Orders on Engine {
   }
 
   Object? _deliver(AppUser me, Json args) {
-    var o = _myJob(me, args);
-    if (o.status == OrderStatus.arrived) {
-      _refuseRecalled(o.lines, 'Do not hand it over. Bring the bag back to the shop.');
+    final byRider = me.role == Role.rider;
+    var o = byRider ? _myJob(me, args) : _order(args);
+    if (!byRider && o.isOut) {
+      // The code at the door is the proof. Without it the shop only takes the rider's word where
+      // the rider has no way to go on.
+      if (!o.hasRecalled) {
+        Engine._refuse(
+          'wrong-step',
+          '${o.rider!.name} closes ${o.number} with the code from the customer.',
+        );
+      }
+      if (o.status == OrderStatus.pickedUp) o = _move(o, OrderStatus.arrived, me);
+    } else if (o.status == OrderStatus.arrived) {
+      _refuseRecalled(
+        o.lines,
+        'Do not hand it over. Bring the bag back to the shop. If the customer has it already, '
+        'call the shop.',
+      );
       if (args.str('code').trim() != o.deliveryCode) {
         Engine._refuse('bad-code', 'That code does not match. Ask the customer to read it again.');
       }
@@ -1275,12 +1294,13 @@ extension Orders on Engine {
       ),
     );
     _refreshChat(o);
-    _timeStops(me.id, o.address?.at);
+    final riderId = o.rider!.id;
+    _timeStops(riderId, o.address?.at);
     if (paidBy == PayMethod.cash) {
-      _enter(me.id, LedgerKind.cash, due.minor, 'Cash for ${o.number}', orderId: o.id);
+      _enter(riderId, LedgerKind.cash, due.minor, 'Cash for ${o.number}', orderId: o.id);
     }
     _enter(
-      me.id,
+      riderId,
       LedgerKind.earning,
       (o.riderPay + o.bill.tip).minor,
       'Delivered ${o.number}',
@@ -1294,6 +1314,20 @@ extension Orders on Engine {
       body: 'How did we do? Tap to rate it.',
       route: Paths.customerOrder(o.id),
     );
+    if (!byRider) {
+      _warnBuyer(o);
+      _notify(
+        riderId,
+        NoticeKind.order,
+        'The shop closed ${o.number}',
+        body: 'The customer has the bag. You are paid for the trip.',
+        route: Paths.riderEarnings,
+      );
+      final paid = due.isPositive
+          ? '$due ${RefundWay.of(paidBy).phrase} at the door'
+          : 'Nothing was left to pay';
+      _log(me, 'Marked an order as delivered', '${o.number}. $paid', o.id);
+    }
     return null;
   }
 
@@ -1313,9 +1347,12 @@ extension Orders on Engine {
       'Earned on ${o.number}',
       orderId: o.id,
     );
+    // The reward is for a first order from home, not for walking past.
+    if (o.isCounter) return;
     final delivered = db
         .all(Col.orders)
-        .where((x) => x.customer.id == customer.id && x.status == OrderStatus.delivered);
+        .where((x) => x.customer.id == customer.id && x.status == OrderStatus.delivered)
+        .where((x) => !x.isCounter);
     final reward = db.shop.referralReward;
     if (customer.referredBy != null && delivered.length == 1 && reward.isPositive) {
       _enter(customer.id, LedgerKind.wallet, reward.minor, 'Welcome reward');
@@ -1352,7 +1389,7 @@ extension Orders on Engine {
     }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
     final next = _move(o, OrderStatus.returned, me, note: reason);
-    final back = _undo(next.copyWith(cancelReason: reason));
+    final back = _undo(next.copyWith(cancelReason: reason), me);
     // The trip still happened, so the rider is still paid for it. The tip was for bringing
     // the order, and went back to the customer with the rest.
     final riderId = o.rider!.id;
@@ -1399,6 +1436,12 @@ extension Orders on Engine {
     if (o.customer.id != me.id) throw const AppFault.notFound();
     if (o.status != OrderStatus.delivered) {
       Engine._refuse('wrong-step', 'You can rate an order once it is delivered.');
+    }
+    if (o.isCounter) {
+      Engine._refuse(
+        'wrong-step',
+        'You bought ${o.number} at the counter, so there is no delivery to rate.',
+      );
     }
     if (o.rating != null) Engine._refuse('done', 'You already rated this order. Thank you!');
     final rating = OrderRating(
@@ -1495,17 +1538,19 @@ extension Orders on Engine {
       expressFee: Money.zero,
       handlingFee: Money.zero,
     );
-    final typed = Engine._text(args, 'customerName', or: '', max: 60);
-    final name = typed.isEmpty ? 'Walk-in customer' : typed;
+    final account = _accountFor(args);
+    final name = account?.name ?? Engine._text(args, 'customerName', or: '', max: 60);
+    final patient = _patientOf(account, args)?.name ?? name;
     final doctor = Engine._text(args, 'doctorName', or: '', max: 60);
     final doctorAddress = Engine._text(args, 'doctorAddress', or: '', max: 200);
     final missing = missingForRegister(
       [for (final i in items) i.product],
-      patient: typed,
+      patient: patient,
       doctor: doctor,
       doctorAddress: doctorAddress,
     );
     if (missing != null) Engine._refuse('needs-doctor', missing);
+    const unknown = 'Walk-in customer';
     final sale = _put(
       Col.orders,
       Order(
@@ -1513,11 +1558,11 @@ extension Orders on Engine {
         number: 'P-${_next('order', 1001)}',
         channel: OrderChannel.counter,
         customer: Contact(
-          id: '',
-          name: name,
-          phone: Engine._text(args, 'customerPhone', or: '', max: 20),
+          id: account?.id ?? '',
+          name: name.isEmpty ? unknown : name,
+          phone: account?.phone ?? Engine._text(args, 'customerPhone', or: '', max: 20),
         ),
-        patientName: needsRx ? name : '',
+        patientName: needsRx ? (patient.isEmpty ? unknown : patient) : '',
         doctorName: needsRx ? doctor : '',
         doctorAddress: needsRx ? doctorAddress : '',
         checkedBy: needsRx ? me.name : '',
@@ -1532,7 +1577,42 @@ extension Orders on Engine {
       ),
     );
     _finishSale(sale);
+    final points = pointsFor(sale.bill.subtotal, db.shop);
+    _notify(
+      sale.customer.id,
+      NoticeKind.order,
+      'Your receipt',
+      body: [
+        '${sale.number} for ${sale.bill.total}, bought at the counter.',
+        if (points > 0) 'It brought you ${Engine._count(points, 'point')}.',
+      ].join(' '),
+      route: Paths.customerOrder(sale.id),
+      instead: _receipt(sale),
+    );
     return _asSeenBy(me, sale);
+  }
+
+  static String _receipt(Order sale) => '${sale.id}_receipt';
+
+  /// The account that a sale is for, if it is for one. Never found by a typed number: a slip
+  /// would put one person's medicines into the hands of another.
+  AppUser? _accountFor(Json args) {
+    final id = args.str('customerId', or: '');
+    if (id.isEmpty) return null;
+    final who = db.find(Col.users, id);
+    if (who != null && who.role == Role.customer && who.isActive) return who;
+    Engine._refuse(
+      'no-account',
+      'That account is closed or blocked. Take the customer off the bill to go on.',
+    );
+  }
+
+  /// Whom in the family of [account] it is for. Null when it is for themselves.
+  static Patient? _patientOf(AppUser? account, Json args) {
+    final id = args.str('patientId', or: '');
+    if (id.isEmpty) return null;
+    return account?.patients.where((p) => p.id == id).firstOrNull ??
+        (throw const AppFault.notFound('That person is no longer on the list. Choose again.'));
   }
 
   /// Takes back a sale that was rung up wrongly. The money went back over the counter.
@@ -1541,54 +1621,70 @@ extension Orders on Engine {
       Engine._refuse('wrong-step', '${o.number} was already undone.');
     }
     if (now.difference(o.createdAt) > undoSaleFor) {
-      Engine._refuse('wrong-step', '${o.number} is over a day old, so it can no longer be undone.');
+      Engine._refuse(
+        'wrong-step',
+        '${o.number} is over a day old, so it can no longer be undone. You can still refund it.',
+      );
     }
-    final undone = _move(o, OrderStatus.cancelled, me, note: reason);
-    for (final l in o.lines) {
-      _returnToShelf(l);
-      final p = db.find(Col.products, l.productId);
-      if (p != null) _put(Col.products, p.copyWith(sold: max(0, p.sold - l.qty)));
+    if (o.payStatus == PayStatus.refunded) {
+      Engine._refuse('wrong-step', '${o.number} is already refunded in full.');
     }
-    _edit(
-      undone.copyWith(
+    // Some of it may have gone back before.
+    final left = o.refundLeft, items = o.itemsLeft, how = RefundWay.of(o.payMethod);
+    final next = _restock(_move(o, OrderStatus.cancelled, me, note: reason), items);
+    final undone = _giveBack(
+      next.copyWith(
         cancelReason: reason,
-        refunded: o.bill.total,
-        payStatus: PayStatus.refunded,
         // No medicine was sold, so the register has no use for these.
         patientName: '',
         doctorName: '',
         doctorAddress: '',
         checkedBy: '',
       ),
+      left,
+      by: me,
+      how: how,
+      reason: reason,
+      items: items,
+      restocked: true,
+    );
+    _returnPoints(undone, 0, '');
+    _notify(
+      o.customer.id,
+      NoticeKind.order,
+      'The shop took back ${o.number}',
+      body: '$left went back ${how.phrase}. $reason',
+      instead: _receipt(o),
     );
     // Money left the till, so the owner hears of it.
     _notifyRole(
       Role.admin,
       NoticeKind.order,
       '${me.firstName} undid ${o.number}',
-      body: '${o.bill.total} went back over the counter. $reason',
+      body: '$left went back ${how.phrase}. $reason',
       route: Paths.adminOrder(o.id),
       except: me.id,
     );
-    _log(me, 'Undid a counter sale', '${o.number}, ${o.bill.total}. $reason', o.id);
+    _log(me, 'Undid a counter sale', '${o.number}, $left. $reason', o.id);
     return null;
   }
 
   // ── Looking back ──────────────────────────────────────────────────────────
 
-  /// Orders that were finished between two moments, a month at most. Phones only carry the
-  /// latest ones.
+  /// Orders that were finished between two moments, a month at most, and older ones that money
+  /// went back for in that time. Phones only carry the latest ones.
   Object? _pastOrders(AppUser me, Json args) {
     final from = args.date('from'), to = args.date('to');
     if (!from.isBefore(to) || to.difference(from) > const Duration(days: 32)) {
       Engine._refuse('bad-input', 'Choose a month or less.');
     }
-    final onlyRx = args.flag('onlyRx', or: false);
+    final onlyRx = args.flag('onlyRx', or: false), refunds = args.flag('refunds', or: false);
+    bool within(DateTime at) => !at.isBefore(from) && at.isBefore(to);
     return [
       for (final o in db.all(Col.orders))
         if (!o.status.isOpen && (!onlyRx || o.needsRx))
-          if (o.timeOf(o.status) ?? o.updatedAt case final at
-              when !at.isBefore(from) && at.isBefore(to))
+          if (within(o.timeOf(o.status) ?? o.updatedAt) ||
+              refunds && o.refunds.any((r) => within(r.at)))
             ?viewOf((id: me.id, role: me.role), Col.orders, o)?.toJson(),
     ];
   }

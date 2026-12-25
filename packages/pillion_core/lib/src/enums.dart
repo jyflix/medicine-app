@@ -130,6 +130,24 @@ enum PayStatus {
   final String label;
 }
 
+/// How money goes back to whoever paid it.
+enum RefundWay {
+  wallet('Wallet', 'to the wallet'),
+  cash('Cash', 'in cash'),
+  upi('UPI', 'by UPI'),
+  card('Card', 'to the card');
+
+  const RefundWay(this.label, this.phrase);
+
+  /// The way back for money that came in by [method].
+  factory RefundWay.of(PayMethod method) => values.byName(method.name);
+
+  final String label;
+
+  /// After an amount, as in "₹40 in cash".
+  final String phrase;
+}
+
 enum SlotKind {
   express('Express'),
   scheduled('Scheduled');

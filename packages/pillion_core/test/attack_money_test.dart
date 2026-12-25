@@ -642,6 +642,8 @@ final class _Books {
     _wholeShop();
   }
 
+  static int _hundreds(Bill b) => (b.subtotal - b.couponOff - b.pointsOff).minor ~/ 10000;
+
   /// Writes down what it must have cost or brought everybody that [from] became [to].
   void _moved(Order? from, Order to) {
     final b = to.bill, who = to.customer.id;
@@ -653,9 +655,18 @@ final class _Books {
     if (_db.shop.wholeBills && b.total != from?.bill.total) {
       _same(b.payable, b.payable.round(), '${to.number} in coins');
     }
-    if (to.isCounter) return;
     void wallet(Money amount) => _add(who, LedgerKind.wallet, amount.minor);
     void points(int n) => _add(who, LedgerKind.points, n);
+    if (to.isCounter) {
+      // Points, and what an admin puts in the wallet, are all that reaches an account.
+      if (who.isEmpty) return;
+      if (from == null) return points(_earned[to.id] = _hundreds(b) * _db.shop.pointsPer100);
+      if (to.refunds.length > from.refunds.length && to.refunds.last.how == RefundWay.wallet) {
+        wallet(to.refunds.last.amount);
+      }
+      if (from.payStatus != to.payStatus) _pointsBack(who, 0, owed: _earned[to.id] ?? 0);
+      return;
+    }
     if (from == null) {
       wallet(-b.walletUsed);
       points(-b.pointsUsed);
@@ -671,7 +682,8 @@ final class _Books {
       _same(b.total, from.bill.total, '${to.number} changed its price');
     }
     if (from.status == to.status) {
-      wallet(to.refunded - from.refunded);
+      final byHand = to.refunds.isNotEmpty && to.refunds.last.how != RefundWay.wallet;
+      if (!byHand) wallet(to.refunded - from.refunded);
       if (from.payStatus != to.payStatus && to.payStatus == PayStatus.refunded) {
         _pointsBack(who, b.pointsUsed, owed: _earned[to.id] ?? 0);
       }
@@ -688,8 +700,7 @@ final class _Books {
         if (!paid && to.payMethod == PayMethod.cash) {
           _add(to.rider!.id, LedgerKind.cash, b.payable.minor);
         }
-        final hundreds = (b.subtotal - b.couponOff - b.pointsOff).minor ~/ 10000;
-        points(_earned[to.id] = hundreds * _db.shop.pointsPer100);
+        points(_earned[to.id] = _hundreds(b) * _db.shop.pointsPer100);
         final inviter = _db.get(Col.users, who).referredBy;
         final reward = _db.shop.referralReward;
         if (!_served.add(who) || inviter == null || reward.isZero) return;
@@ -718,11 +729,16 @@ final class _Books {
     for (final p in _db.all(Col.products)) {
       int units(bool Function(Order o) which) => orders
           .where(which)
-          .expand((o) => o.lines)
-          .fold(0, (t, l) => l.productId == p.id ? t + l.qty : t);
+          .expand((o) => o.lines.where((l) => l.productId == p.id))
+          .expand((l) => l.batches)
+          .fold(0, (t, b) => t + b.qty - b.back);
       final received = _opening[p.id]! + (crowd.shelf[p.id] ?? 0) - (crowd.missing[p.id] ?? 0);
-      _same(_shelf(p) + units((o) => !o.status.isFailed), received, '${p.id} on the shelf');
-      _same(p.sold, units((o) => o.status == OrderStatus.delivered), '${p.id} sold');
+      _same(
+        _shelf(p) + units((o) => o.isCounter || !o.status.isFailed),
+        received,
+        '${p.id} on the shelf',
+      );
+      _same(p.sold, units((o) => o.isCounter || o.status == OrderStatus.delivered), '${p.id} sold');
     }
     for (final c in _db.all(Col.coupons)) {
       final uses = orders.where((o) => !o.status.isFailed && o.bill.couponId == c.id).length;

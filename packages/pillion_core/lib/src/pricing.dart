@@ -62,9 +62,10 @@ String? couponProblem(
   return null;
 }
 
-/// What a customer's own [orders] mean for [coupon]. Cancelled ones do not count.
+/// What a customer's own [orders] mean for [coupon]. Cancelled ones do not count, nor does what
+/// they bought at the counter.
 ({int uses, bool firstOrder}) couponHistory(Iterable<Order> orders, Coupon? coupon) {
-  final kept = orders.where((o) => !o.status.isFailed);
+  final kept = orders.where((o) => !o.status.isFailed && !o.isCounter);
   return (
     uses: coupon == null ? 0 : kept.where((o) => o.bill.couponId == coupon.id).length,
     firstOrder: kept.isEmpty,
@@ -248,6 +249,21 @@ Money paidFor(Order o, OrderLine line, [int? packs]) {
   if (at < 0) return Money.zero;
   final paid = Money(_settle(_afterDiscounts(o, [for (final l in o.lines) l.total.minor]))[at]);
   return packs == null ? paid : paid * (packs / line.qty);
+}
+
+/// What goes back for [items] of [o]: what was paid for them, in whole amounts where bills are
+/// whole. Given back one by one, all packs come to exactly what the goods cost.
+Money refundFor(Order o, Iterable<CartItem> items, {required ShopSettings shop}) {
+  Money paid(int Function(OrderLine line) packs) {
+    final sum = Money.sum([for (final l in o.lines) paidFor(o, l, packs(l))]);
+    return shop.wholeBills ? sum.round() : sum;
+  }
+
+  int before(OrderLine l) => l.qty - o.packsLeft(l);
+  int after(OrderLine l) => items
+      .where((i) => i.productId == l.productId)
+      .fold(before(l), (packs, i) => min(l.qty, packs + i.qty));
+  return (paid(after) - paid(before)).clamp(Money.zero, o.refundLeft);
 }
 
 /// One line of the GST table. Central and state GST are half of the tax each.

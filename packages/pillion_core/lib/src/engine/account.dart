@@ -620,7 +620,8 @@ final class _Eraser {
       final tookPart =
           isRider ||
           o.declinedBy.contains(_me.id) ||
-          o.events.any((event) => event.byUserId == _me.id);
+          o.events.any((event) => event.byUserId == _me.id) ||
+          o.refunds.any((refund) => refund.byUserId == _me.id);
       if (tookPart) _shared.add(o.id);
       // A rider on the way may still need the number somebody left in the note.
       final next = o.status.isOpen ? null : _reworded(o, tookPart ? _hide : _hideContact);
@@ -642,8 +643,11 @@ final class _Eraser {
     return _numbers.contains(key) && key == phoneKey(phone ?? _me.phone);
   }
 
+  /// Refunds say who gave the money back.
+  Refund _nameless(Refund r) => r.byUserId == _me.id ? r.copyWith(byName: _alias) : r;
+
   /// [o] with [change] made to everything people wrote on it, or null if that changes nothing.
-  static Order? _reworded(Order o, String Function(String) change) {
+  Order? _reworded(Order o, String Function(String) change) {
     var changed = false;
     String edit(String text) {
       final next = change(text);
@@ -653,6 +657,14 @@ final class _Eraser {
 
     final next = o.copyWith(
       events: [for (final e in o.events) e.copyWith(note: edit(e.note))],
+      refunds: [
+        for (final r in o.refunds)
+          () {
+            final next = _nameless(r);
+            changed |= next.byName != r.byName;
+            return next.copyWith(reason: edit(r.reason));
+          }(),
+      ],
       customerNote: edit(o.customerNote),
       shopNote: edit(o.shopNote),
       cancelReason: edit(o.cancelReason),
@@ -673,6 +685,7 @@ final class _Eraser {
     doctorName: _hideContact(o.doctorName),
     doctorAddress: _hideContact(o.doctorAddress),
     events: [for (final e in o.events) e.copyWith(note: '')],
+    refunds: [for (final r in o.refunds) _nameless(r).copyWith(reason: '')],
     customerNote: '',
     shopNote: '',
     cancelReason: '',

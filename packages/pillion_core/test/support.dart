@@ -411,7 +411,12 @@ final class Crowd {
     final rider = _as(o.rider?.id ?? 'nobody');
     // Somebody nearly always sees to recalled packs before anything else.
     if (o.lines.where((l) => l.hasRecalled).firstOrNull case final line? when chance(90)) {
-      if (o.status.index > OrderStatus.packed.index) return _giveUp(o, rider);
+      if (o.status.index > OrderStatus.packed.index) {
+        // Now and then the customer has the bag already.
+        return chance(20)
+            ? _counter.deliver(o.id, '', paidBy: pick([PayMethod.cash, PayMethod.upi]))
+            : _giveUp(o, rider);
+      }
       return chance(20)
           ? _drop(o)
           : chance(50)
@@ -597,6 +602,26 @@ final class Crowd {
     await _counter.setTold(id, no, pickOrNull(got)?.orderId ?? '', chance(80));
   }
 
+  /// Somebody gets money back, often for some of the packs, which may be good enough to sell.
+  Future<void> _refund() async {
+    final o = _someOrder((o) => o.status == OrderStatus.delivered || chance(10));
+    if (o == null) return;
+    final by = pick(const [Role.support, Role.admin, Role.shopkeeper]);
+    final how = pick(
+      chance(90) && o.refundWays(by).isNotEmpty ? o.refundWays(by) : RefundWay.values,
+    );
+    final items = [
+      if (chance(60))
+        for (final i in o.itemsLeft)
+          if (chance(60)) i.copyWith(qty: 1 + random.nextInt(i.qty + (chance(5) ? 2 : 0))),
+    ];
+    final amount = items.isNotEmpty
+        ? refundFor(o, items, shop: _db.shop)
+        : Money(chance(50) ? o.refundLeft.minor : random.nextInt(9000));
+    final restock = items.isNotEmpty && chance(50);
+    await _any(by).refundOrder(o.id, amount, 'Broken', how: how, items: items, restock: restock);
+  }
+
   Future<void> _talk() async {
     if (chance(30)) {
       // Mostly while it matters: a chat has to follow the rider when the job changes hands.
@@ -729,6 +754,7 @@ final class Crowd {
     () => _counter.counterSale(
       items: [CartItem(productId: pick(_db.all(Col.products)).id, qty: 1 + random.nextInt(4))],
       method: pick(PayMethod.values),
+      customerId: chance(50) ? pick(_db.all(Col.users)).id : '',
       rxChecked: chance(60),
       customerName: chance(70) ? 'Ravi' : '',
       doctorName: 'Dr. Mehta',
@@ -745,6 +771,7 @@ final class Crowd {
       from: world.time.subtract(const Duration(days: 7)),
       to: world.time,
       onlyRx: chance(50),
+      refunds: chance(50),
     ),
     () async => _counter.assignRider(
       _someOrder((o) => o.status.isOpen)?.id ?? '',
@@ -861,15 +888,8 @@ final class Crowd {
         Money.of(1 + random.nextInt(60)),
         'Sorry',
       ),
-      () async {
-        final o = _someOrder((o) => o.status == OrderStatus.delivered || chance(10));
-        final most = o == null ? Money.zero : o.bill.total - o.refunded;
-        await helper().refundOrder(
-          o?.id ?? '',
-          Money(chance(50) ? most.minor : random.nextInt(9000)),
-          'Broken strip',
-        );
-      },
+      _refund,
+      _refund,
       () async {
         final t = pickOrNull(_db.all(Col.threads).where((t) => t.kind == ThreadKind.support));
         await helper().updateTicket(

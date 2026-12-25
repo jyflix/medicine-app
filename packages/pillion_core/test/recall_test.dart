@@ -287,7 +287,13 @@ void main() {
         'recalled',
         () => w.as('ride1').deliver(door.id, door.deliveryCode!),
       );
-      expect(fault.message, endsWith('Do not hand it over. Bring the bag back to the shop.'));
+      expect(
+        fault.message,
+        endsWith(
+          'Do not hand it over. Bring the bag back to the shop. If the customer has it already, '
+          'call the shop.',
+        ),
+      );
       for (final o in [road, door]) {
         await w.as('ride1').failDelivery(o.id, 'The shop called it back');
         expect([...held('shop1', o), ...held('shop2', o)], isEmpty);
@@ -295,6 +301,50 @@ void main() {
       }
       expect(batch('B1').qty, 20);
       expect(w.product('para').stockOn(w.time), 0);
+    });
+
+    test('and that the customer has by then is closed by the shop', () async {
+      w.setShop((s) => s.copyWith(pointsPer100: 2));
+      final o = await w.orderAt(
+        OrderStatus.pickedUp,
+        of: w.draft({'para': 3}, pay: PayMethod.cash, tip: Money.of(20)),
+      );
+      final fine = await w.refuses('wrong-step', () => shop.deliver(o.id, ''));
+      expect(fine.message, 'Person ride1 closes ${o.number} with the code from the customer.');
+      await recall();
+      await w.refuses('denied', () => w.as('help').deliver(o.id, ''));
+      await shop.deliver(o.id, '', paidBy: PayMethod.cash);
+
+      final done = w.order(o.id);
+      expect((done.status, done.payStatus), (OrderStatus.delivered, PayStatus.paid));
+      expect(
+        [for (final e in done.events.skip(done.events.length - 2)) (e.status, e.byUserId)],
+        [(OrderStatus.arrived, 'shop1'), (OrderStatus.delivered, 'shop1')],
+      );
+      final due = o.bill.payable;
+      expect(balanceOf(w.db, 'ride1', LedgerKind.cash), due.minor);
+      expect(balanceOf(w.db, 'ride1', LedgerKind.earning), (o.riderPay + o.bill.tip).minor);
+      expect(w.points('cust'), 2);
+
+      // Everybody hears what to do next, and nothing that is over by now.
+      expect(held('shop1', o), isEmpty);
+      final rider = w.notices('ride1').last;
+      expect(
+        (rider.title, rider.body),
+        ('The shop closed ${o.number}', 'The customer has the bag. You are paid for the trip.'),
+      );
+      expect(w.notices('ride1').where((n) => n.title.startsWith('Bring ')), isEmpty);
+      expect(
+        [for (final n in w.notices('cust').reversed.take(2)) n.title],
+        ['Stop taking para from batch B1', '${o.number} was delivered'],
+      );
+      expect((await shop.whoGotBatch('para', 'B1')).single.orderId, o.id);
+      final last = w.db.all(Col.audit).last;
+      expect(
+        (last.action, last.details),
+        ('Marked an order as delivered', '${o.number}. $due in cash at the door'),
+      );
+      await w.refuses('wrong-step', () => shop.deliver(o.id, ''));
     });
 
     test('says so on every phone that has it', () async {

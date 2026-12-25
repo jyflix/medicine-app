@@ -32,7 +32,7 @@ const _roles = {
   'pickUp': {Role.rider},
   'moveRider': {Role.rider},
   'arrive': {Role.rider},
-  'deliver': {Role.rider},
+  'deliver': {Role.rider, ..._staff},
   'failDelivery': {Role.rider, ..._staff},
 };
 

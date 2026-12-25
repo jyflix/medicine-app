@@ -129,6 +129,8 @@ Order? _orderFor(Actor who, Order o) {
   switch (who.role) {
     case Role.customer:
       if (o.customer.id != who.id) return null;
+      // Nothing was sold in the end. It may even have been somebody else at the counter.
+      if (o.isCounter && o.status.isFailed) return null;
       return o.copyWith(
         pickupCode: () => null,
         // What the shop pays its riders is between them, and so is who said no and who waits.
@@ -137,6 +139,8 @@ Order? _orderFor(Actor who, Order o) {
         riderHereAt: () => null,
         // The rider can be called while they are on the job, not for ever after.
         rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
+        // They hear from the pharmacy, whoever of it that was.
+        refunds: [for (final r in o.refunds) r.copyWith(byUserId: '', byName: '')],
       );
     case Role.shopkeeper || Role.admin:
       // Admins can run the counter too, and the rider needs this code from whoever does.
@@ -182,6 +186,8 @@ Order _tripOnly(Order o, String rider) {
     bill: Bill(mrpTotal: Money.zero, subtotal: Money.zero, tip: o.bill.tip, total: o.bill.payable),
     customerNote: '',
     shopNote: '',
+    refunded: Money.zero,
+    refunds: const [],
     // Why it failed is their own story only if they told it.
     cancelReason: o.events.lastOrNull?.byUserId == rider ? null : '',
     events: [for (final e in o.events) e.copyWith(byUserId: '', note: '')],
@@ -340,7 +346,7 @@ Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTim
       final seen = row == null ? null : view(col, row);
       if (seen != null) {
         (puts[col] ??= []).add(seen.toJson());
-      } else if (row == null ? _mayHaveHad(who, col, id) : _mayHaveSeen(who.role, col)) {
+      } else if (row == null ? _mayHaveHad(who, col, id) : _mayHaveSeen(who, row)) {
         (removes[col] ??= []).add(id);
       }
     }
@@ -353,14 +359,16 @@ Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTim
 bool _mayHaveHad(Actor who, Col<Entity> col, String id) =>
     col != Col.notices || id.split('_').length < 3 || id.endsWith('_${who.id}');
 
-/// Whether a record that [role] cannot see now could have been on their device before.
+/// Whether [row], which [who] cannot see now, could have been on their device before.
 ///
-/// The shop can hide things from the catalogue, and a rider sees a job until somebody else
-/// takes it. Everything else belongs to the same people for good, so there is nothing to
-/// remove, and other people's devices need not hear that it changed.
-bool _mayHaveSeen(Role role, Col<Entity> col) => switch (col) {
-  Col.products => role == Role.customer,
-  Col.coupons || Col.promos || Col.reviews => true,
-  Col.orders || Col.threads => role == Role.rider,
+/// The shop can hide things from the catalogue, a rider sees a job until somebody else takes it,
+/// and a customer sees a sale at the counter until it is undone. Everything else belongs to the
+/// same people for good, so there is nothing to remove, and other people's devices need not hear
+/// that it changed.
+bool _mayHaveSeen(Actor who, Entity row) => switch (row) {
+  Product() => who.role == Role.customer,
+  Coupon() || Promo() || Review() => true,
+  final Order o => who.role == Role.rider || o.customer.id == who.id,
+  ChatThread() => who.role == Role.rider,
   _ => false,
 };

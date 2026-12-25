@@ -43,6 +43,12 @@ extension Recalls on Engine {
       if (marked.status.isOpen) _holdBack(marked, '${p.name}, batch $no');
     }
     _tellTeam(me, p, no, 'Batch $no of ${p.name} is recalled', 'Take it off the shelf. $reason');
+    _warnBuyers(p, no, [...orders.where((o) => _stillOut(o, p, no) > 0)], reason);
+    _log(me, 'Recalled a batch', '${p.name}, batch $no. $reason');
+    return null;
+  }
+
+  void _warnBuyers(Product p, String no, List<Order> orders, String reason) {
     const eaten = {DosageForm.tablet, DosageForm.capsule, DosageForm.syrup, DosageForm.sachet};
     _tellBuyers(
       p,
@@ -52,16 +58,31 @@ extension Recalls on Engine {
       'The batch number is on the pack. Ask our pharmacist what to do now, or bring the pack '
           'back to us. The reason: $reason',
     );
-    _log(me, 'Recalled a batch', '${p.name}, batch $no. $reason');
-    return null;
   }
+
+  /// Tells the customer of [o] about packs that were recalled just when they got them.
+  void _warnBuyer(Order o) {
+    _dropRecallNews(o);
+    for (final l in o.lines) {
+      final p = db.find(Col.products, l.productId);
+      for (final b in l.batches.where((b) => b.recalled)) {
+        final no = b.batchNo.toUpperCase();
+        final row = p?.batches.where((r) => r.batchNo.toUpperCase() == no).firstOrNull;
+        if (row?.recalled case final recall?) _warnBuyers(p!, no, [o], recall.reason);
+      }
+    }
+  }
+
+  /// How many packs of a batch the customer of [o] has not brought back.
+  int _stillOut(Order o, Product p, String no) =>
+      o.packsOf(p.id, no).fold(0, (packs, b) => packs + b.out);
 
   Object? _undoRecall(AppUser me, Json args) {
     final (p, no, at) = _batchOf(args);
     _recallAt(p, no, at);
     _putBatch(p, at, p.batches[at].copyWith(recalled: () => null));
     final orders = _ordersWith(p, no);
-    for (final o in orders.where((o) => o.hasRecalled)) {
+    for (final o in orders.where((o) => o.packsOf(p.id, no).any((b) => b.recalled))) {
       final free = _mark(o, p, no, recalled: false);
       if (!free.status.isOpen || free.hasRecalled) continue;
       _dropRecallNews(free);
@@ -94,8 +115,8 @@ extension Recalls on Engine {
     return null;
   }
 
-  /// Everybody who was handed packs of a batch, newest first. Phones only have the latest orders,
-  /// and a recall may be about older ones.
+  /// Everybody who was handed packs of a batch and did not bring them back, newest first. Phones
+  /// only have the latest orders, and a recall may be about older ones.
   Object? _whoGotBatch(AppUser me, Json args) {
     final (p, no, at) = _batchOf(args);
     final recall = at < 0 ? null : p.batches[at].recalled;
@@ -109,13 +130,13 @@ extension Recalls on Engine {
 
     final found = [
       for (final o in _ordersWith(p, no))
-        if (o.status == OrderStatus.delivered)
+        if (_stillOut(o, p, no) case final qty when qty > 0 && o.status == OrderStatus.delivered)
           BatchBuyer(
             orderId: o.id,
             number: o.number,
             name: o.customer.name,
             phone: o.customer.phone,
-            qty: o.packsOf(p.id, no).fold(0, (t, b) => t + b.qty),
+            qty: qty,
             at: o.timeOf(OrderStatus.delivered) ?? o.updatedAt,
             told: told(o),
           ),

@@ -32,6 +32,9 @@ extension StockBatchRules on StockBatch {
 
 extension BatchUseRules on BatchUse {
   bool expiredOn(DateTime now) => _isPast(expiry, now);
+
+  /// How many of them did not come back.
+  int get out => qty - back;
 }
 
 /// How long after its time a dose can still be marked.
@@ -218,7 +221,9 @@ extension AddressRules on Address {
 extension OrderLineRules on OrderLine {
   Money get total => price * qty;
   Money get mrpValue => mrp * qty;
-  bool get hasRecalled => batches.any((b) => b.recalled);
+
+  /// Whether it has packs that are recalled and have not come back.
+  bool get hasRecalled => batches.any((b) => b.recalled && b.out > 0);
 }
 
 extension BillRules on Bill {
@@ -257,6 +262,7 @@ extension OrderRules on Order {
   bool get allPacked => lines.every((l) => l.packed);
   bool get isScheduled => slot?.kind == SlotKind.scheduled;
   bool get hasRecalled => lines.any((l) => l.hasRecalled);
+  OrderLine? lineOf(String productId) => lines.where((l) => l.productId == productId).firstOrNull;
 
   /// What this order has of one batch, whose number is in capitals.
   Iterable<BatchUse> packsOf(String productId, String batchNo) => lines
@@ -273,6 +279,47 @@ extension OrderRules on Order {
       !isCounter &&
       rider == null &&
       (status == OrderStatus.packed || (status == OrderStatus.accepted && !isScheduled));
+
+  /// Whether somebody's account stands behind it. Not when a walk-in customer bought it, and not
+  /// after the account was deleted: that leaves its id on the bills, but no name and no number.
+  bool get hasAccount => customer.id.isNotEmpty && customer.phone.isNotEmpty;
+
+  /// What can still go back for it. Nothing for one that failed: that went back at once.
+  Money get refundLeft => status == OrderStatus.delivered ? bill.total - refunded : Money.zero;
+
+  /// The points that paid for part of it. They go back along with the last of the money.
+  int get refundPoints =>
+      status == OrderStatus.delivered && payStatus != PayStatus.refunded ? bill.pointsUsed : 0;
+
+  /// How many packs of [line] have not gone back yet.
+  int packsLeft(OrderLine line) => refunds
+      .expand((r) => r.items)
+      .where((i) => i.productId == line.productId)
+      .fold(line.qty, (left, i) => left - i.qty);
+
+  /// All packs that have not gone back yet.
+  List<CartItem> get itemsLeft => [
+    for (final l in lines)
+      if (packsLeft(l) case final qty when qty > 0) CartItem(productId: l.productId, qty: qty),
+  ];
+
+  /// How somebody with the role [by] can give money back for it, the likeliest way first. Empty
+  /// when nothing is left to give, or when that is for somebody else to do.
+  List<RefundWay> refundWays(Role by) {
+    final isTheirs = switch (by) {
+      Role.admin => true,
+      Role.shopkeeper => isCounter,
+      Role.support => !isCounter,
+      Role.customer || Role.rider => false,
+    };
+    final money = refundLeft.isPositive, asPaid = RefundWay.of(payMethod);
+    if (!isTheirs || !money && refundPoints == 0) return const [];
+    return {
+      if (isCounter) asPaid,
+      if (hasAccount && by != Role.shopkeeper) RefundWay.wallet,
+      if (money) ...[if (asPaid != RefundWay.wallet) asPaid, RefundWay.cash, RefundWay.upi],
+    }.toList();
+  }
 
   /// With the rider, on the road or at the door.
   bool get isOut => status == OrderStatus.pickedUp || status == OrderStatus.arrived;
@@ -312,6 +359,26 @@ extension OrderRules on Order {
 String shortList(List<String> names) => names.length <= 2
     ? names.join(' and ')
     : '${names[0]}, ${names[1]} and ${names.length - 2} more';
+
+/// What a customer comes back for, the most frequent first: the ids of five products at most.
+/// Ten sachets bought once say less than one strip a month.
+List<String> usualOf(Iterable<Order> orders, String customerId) {
+  final times = <String, int>{}, last = <String, DateTime>{};
+  for (final o in orders) {
+    if (o.customer.id != customerId || o.status != OrderStatus.delivered) continue;
+    for (final l in o.lines) {
+      times.update(l.productId, (n) => n + 1, ifAbsent: () => 1);
+      final at = last[l.productId];
+      if (at == null || o.createdAt.isAfter(at)) last[l.productId] = o.createdAt;
+    }
+  }
+  final ids = times.keys.toList()
+    ..sort((a, b) {
+      final more = times[b]! - times[a]!;
+      return more != 0 ? more : last[b]!.compareTo(last[a]!);
+    });
+  return ids.take(5).toList();
+}
 
 /// The bags in [jobs] that a rider has with them, in the order in which they go to the doors:
 /// where they are now, and then the one they collected first.

@@ -16,7 +16,6 @@ extension StaffWork on Engine {
     'setReviewHidden': _Command(_admin, _setReviewHidden),
     'broadcast': _Command(_admin, _broadcast),
     'creditWallet': _Command(_helpers, _creditWallet),
-    'refundOrder': _Command(_helpers, _refundOrder),
     'updateTicket': _Command(_helpers, _updateTicket),
   };
 
@@ -362,49 +361,6 @@ extension StaffWork on Engine {
       route: Paths.customerWallet,
     );
     _log(me, 'Credited a wallet', '$amount to ${user.name}. $reason', user.id);
-    return null;
-  }
-
-  Object? _refundOrder(AppUser me, Json args) {
-    final o = _order(args);
-    if (o.isCounter || db.find(Col.users, o.customer.id) == null) {
-      Engine._refuse('bad-input', 'This order has no wallet to refund to.');
-    }
-    if (o.status != OrderStatus.delivered) {
-      Engine._refuse('wrong-step', 'Only delivered orders can be refunded here.');
-    }
-    if (o.payStatus == PayStatus.refunded) {
-      Engine._refuse('bad-input', '${o.number} is already refunded in full.');
-    }
-    final amount = args.money('amount');
-    final most = o.bill.total - o.refunded, points = o.bill.pointsUsed;
-    if (most.isZero && points == 0) {
-      Engine._refuse('bad-input', '${o.number} cost nothing, so there is nothing to give back.');
-    }
-    // Points can have paid for everything. Then they are all that goes back.
-    if (most.isZero ? !amount.isZero : !amount.isPositive || amount > most) {
-      Engine._refuse('bad-input', 'You can refund up to $most on this order.');
-    }
-    final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
-    final isAll = amount == most;
-    final next = _edit(
-      o.copyWith(
-        refunded: o.refunded + amount,
-        payStatus: isAll ? PayStatus.refunded : o.payStatus,
-      ),
-    );
-    _enter(o.customer.id, LedgerKind.wallet, amount.minor, 'Refund for ${o.number}', orderId: o.id);
-    // Nothing was bought in the end, so points earned go as well.
-    if (isAll) _returnPoints(next, points, 'Points back from ${o.number}');
-    final back = amount.isPositive ? '$amount' : '$points ${points == 1 ? 'point' : 'points'}';
-    _notify(
-      o.customer.id,
-      NoticeKind.wallet,
-      '$back refunded for ${o.number}',
-      body: reason,
-      route: Paths.customerWallet,
-    );
-    _log(me, 'Refunded an order', '$back on ${o.number}. $reason', o.id);
     return null;
   }
 

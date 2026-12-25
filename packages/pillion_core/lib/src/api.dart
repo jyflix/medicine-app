@@ -187,12 +187,17 @@ extension PillionApi on Rpc {
   Future<void> setShopNote(String orderId, String note) =>
       call('setShopNote', {'id': orderId, 'note': note});
 
-  /// Bills a walk-in customer. [rxChecked] confirms the paper prescription was seen, and
-  /// [doctorName] is who wrote it, for the prescription register. Ask `missingForRegister` what
-  /// else it needs. [cancelOrder] takes a sale back for a day.
+  /// Bills somebody at the counter. With the [customerId] of an account, the sale stands among
+  /// their orders and earns points, and [patientId] is whom in their family it is for.
+  ///
+  /// [rxChecked] confirms the paper prescription was seen, and [doctorName] is who wrote it, for
+  /// the prescription register. Ask `missingForRegister` what else it needs. [cancelOrder] takes
+  /// a sale back for a day, and [refundOrder] gives money back at any time.
   Future<Order> counterSale({
     required List<CartItem> items,
     required PayMethod method,
+    String customerId = '',
+    String patientId = '',
     String customerName = '',
     String customerPhone = '',
     bool rxChecked = false,
@@ -201,6 +206,8 @@ extension PillionApi on Rpc {
   }) => _one('counterSale', {
     'items': [for (final i in items) i.toJson()],
     'method': method.name,
+    'customerId': customerId,
+    'patientId': patientId,
     'customerName': customerName,
     'customerPhone': customerPhone,
     'rxChecked': rxChecked,
@@ -210,16 +217,19 @@ extension PillionApi on Rpc {
 
   /// The orders that were finished from [from] until just before [to], a month at most. The
   /// phones of staff only have those of the last hundred days. With [onlyRx] it is only the
-  /// ones for the prescription register.
+  /// ones for the prescription register, and with [refunds] also older ones that money went back
+  /// for in that time.
   Future<List<Order>> pastOrders({
     required DateTime from,
     required DateTime to,
     bool onlyRx = false,
+    bool refunds = false,
   }) async {
     final found = await call('pastOrders', {
       'from': from.millisecondsSinceEpoch,
       'to': to.millisecondsSinceEpoch,
       'onlyRx': onlyRx,
+      'refunds': refunds,
     });
     return {'found': found}.list('found', Order.fromJson);
   }
@@ -319,6 +329,8 @@ extension PillionApi on Rpc {
   Future<void> arrive(String orderId) => call('arrive', {'id': orderId});
 
   /// [code] is on the customer's screen. [paidBy] is how they paid at the door, if anything was due.
+  /// The shop can do this without a code, but only for a bag that the customer got just when
+  /// something in it was recalled.
   Future<void> deliver(String orderId, String code, {PayMethod? paidBy}) =>
       call('deliver', {'id': orderId, 'code': code, 'paidBy': ?paidBy?.name});
 
@@ -364,9 +376,24 @@ extension PillionApi on Rpc {
   Future<void> creditWallet(String userId, Money amount, String reason) =>
       call('creditWallet', {'userId': userId, 'amount': amount.minor, 'reason': reason});
 
-  /// Refunds part or all of a finished order to the customer's wallet.
-  Future<void> refundOrder(String orderId, Money amount, String reason) =>
-      call('refundOrder', {'id': orderId, 'amount': amount.minor, 'reason': reason});
+  /// Gives [amount] back for a finished order, which can be for some of its [items]. Ask
+  /// `Order.refundWays` how, and `refundFor` how much. The shop itself hands over what does not go
+  /// to the wallet. [restock] puts the packs back on the shelf.
+  Future<void> refundOrder(
+    String orderId,
+    Money amount,
+    String reason, {
+    RefundWay how = RefundWay.wallet,
+    List<CartItem> items = const [],
+    bool restock = false,
+  }) => call('refundOrder', {
+    'id': orderId,
+    'amount': amount.minor,
+    'reason': reason,
+    'how': how.name,
+    'items': [for (final i in items) i.toJson()],
+    'restock': restock,
+  });
   Future<void> updateTicket(
     String threadId, {
     TicketStatus? status,

@@ -137,7 +137,7 @@ void main() {
       // The owner hears of money leaving the till, and it is in the log.
       final heard = w.db.all(Col.notices).where((n) => n.userId == 'boss').single;
       expect(heard.title, 'Person undid ${o.number}');
-      expect(heard.body, '₹80 went back over the counter. Rang up two instead of one');
+      expect(heard.body, '₹80 went back in cash. Rang up two instead of one');
       expect(w.db.all(Col.audit).last.action, 'Undid a counter sale');
 
       final again = await w.refuses('wrong-step', () => shop.cancelOrder(sale.id, 'Oops'));
@@ -147,7 +147,8 @@ void main() {
     test('stays when it is older than a day', () async {
       final sale = await shop.counterSale(items: twoPara, method: PayMethod.cash);
       w.time = w.time.add(const Duration(hours: 24, minutes: 1));
-      await w.refuses('wrong-step', () => shop.cancelOrder(sale.id, 'Oops'));
+      final fault = await w.refuses('wrong-step', () => shop.cancelOrder(sale.id, 'Oops'));
+      expect(fault.message, endsWith('You can still refund it.'));
     });
 
     test('cannot be delivered or changed afterwards', () async {
@@ -159,6 +160,144 @@ void main() {
       await w.refuses('wrong-step', () => shop.dropLine(sale.id, 'para'));
       await w.refuses('gone', () => w.as('ride1').takeJob(sale.id));
       await w.refuses('not-found', () => cust.rateOrder(sale.id, shopStars: 5, riderStars: 5));
+    });
+  });
+
+  group('a sale to somebody with an account', () {
+    const twoPara = [CartItem(productId: 'para', qty: 3)];
+    Future<Order> sell({String to = 'cust', String patient = '', List<CartItem> of = twoPara}) =>
+        shop.counterSale(
+          items: of,
+          method: PayMethod.cash,
+          customerId: to,
+          patientId: patient,
+          customerName: 'Somebody else',
+          customerPhone: '5550199999',
+          rxChecked: true,
+        );
+    Order? onPhone(String user, Order o) =>
+        viewOf((id: user, role: w.user(user).role), Col.orders, w.order(o.id)) as Order?;
+
+    setUp(() => w.setShop((s) => s.copyWith(pointsPer100: 2, referralReward: Money.of(50))));
+
+    test('stands among their orders and brings points', () async {
+      final sale = await sell();
+      final me = w.user('cust');
+      expect(
+        (sale.customer.id, sale.customer.name, sale.customer.phone),
+        ('cust', me.name, me.phone),
+        reason: 'from the account, and never as somebody typed it',
+      );
+      expect(w.points('cust'), 2);
+      final n = w.notices('cust').single;
+      expect(
+        (n.kind, n.title, n.body, n.route),
+        (
+          NoticeKind.order,
+          'Your receipt',
+          '${sale.number} for ₹120, bought at the counter. It brought you 2 points.',
+          Paths.customerOrder(sale.id),
+        ),
+      );
+      final theirs = onPhone('cust', sale)!;
+      expect((theirs.isCounter, theirs.bill.total), (true, Money.of(120)));
+      expect(onPhone('other', sale), isNull);
+      expect(onPhone('help', sale), isNull);
+
+      await cust.reviewProduct('para', stars: 5);
+      final fault = await w.refuses(
+        'wrong-step',
+        () => cust.rateOrder(sale.id, shopStars: 5, riderStars: 5),
+      );
+      expect(fault.message, contains('at the counter'));
+      await w.refuses('not-found', () => cust.orderChat(sale.id));
+      final back = await w.refuses('wrong-step', () => cust.cancelOrder(sale.id, 'Oops'));
+      expect(back.message, 'You bought ${sale.number} at the counter. Bring it back to the shop.');
+    });
+
+    test('is for whom in the family it was', () async {
+      await cust.savePatient(const Patient(id: '', name: 'Kavya', relation: 'Daughter'));
+      final id = w.user('cust').patients.single.id;
+      const amox = [CartItem(productId: 'amox', qty: 1)];
+      expect((await sell(patient: id, of: amox)).patientName, 'Kavya');
+      expect((await sell(of: amox)).patientName, w.user('cust').name);
+      expect((await sell(patient: id)).patientName, '', reason: 'the register does not need it');
+      await w.refuses('not-found', () => sell(patient: 'pat_gone', of: amox));
+      await w.refuses('not-found', () => sell(to: '', patient: id, of: amox));
+    });
+
+    test('needs an account that is open', () async {
+      w.addUser('shut', Role.customer, '5550100077', status: UserStatus.blocked);
+      for (final id in ['shut', 'shop1', 'made-up']) {
+        final fault = await w.refuses('no-account', () => sell(to: id));
+        expect(fault.message, contains('Take the customer off the bill'));
+      }
+    });
+
+    test('is no first order and brings no reward for an invitation', () async {
+      w.db.put(Col.users, w.user('cust').copyWith(referredBy: () => 'other'));
+      w.addCoupon('HELLO', CouponKind.flat, value: 1000, firstOrderOnly: true);
+      await sell();
+      expect((w.wallet('cust'), w.wallet('other')), (Money.zero, Money.zero));
+      final o = await cust.placeOrder(w.draft({'para': 1}, coupon: 'HELLO'));
+      expect(o.bill.couponOff, Money.of(10));
+      await w.advance(o.id, OrderStatus.delivered);
+      expect((w.wallet('cust'), w.wallet('other')), (Money.of(50), Money.of(50)));
+    });
+
+    test('takes the points along when it is undone, and leaves their phone', () async {
+      final sale = await sell(), other = await sell();
+      expect(w.points('cust'), 4);
+      await shop.cancelOrder(sale.id, 'Rung up for the wrong person');
+      expect(w.points('cust'), 2);
+      expect(onPhone('cust', sale), isNull, reason: 'it may be about somebody else');
+      expect(onPhone('shop1', sale), isNotNull);
+      final news = w.notices('cust');
+      expect(
+        [for (final n in news) (n.title, n.route)],
+        [
+          ('Your receipt', Paths.customerOrder(other.id)),
+          ('The shop took back ${sale.number}', ''),
+        ],
+      );
+      expect(news.last.body, '₹120 went back in cash. Rung up for the wrong person');
+
+      // The same when all of it is refunded later. Points that are spent by then wait.
+      final next = await cust.placeOrder(w.draft({'para': 1}, points: 1));
+      await w.as('boss').refundOrder(other.id, Money.of(120), 'Broken', how: RefundWay.cash);
+      expect(w.points('cust'), 0);
+      await cust.cancelOrder(next.id, 'Changed my mind');
+      expect(w.points('cust'), 0, reason: 'they came with the sale that was refunded');
+    });
+
+    test('shows what they come back for', () async {
+      w
+        ..addProduct('ors', price: 20, mrp: 21, stock: 50)
+        ..addProduct('soap', price: 30, mrp: 30, stock: 50);
+      for (var i = 0; i < 4; i++) {
+        w.addProduct('p$i', price: 10, mrp: 12, stock: 50);
+      }
+      Future<void> buy(Map<String, int> items) async {
+        w.time = w.time.add(const Duration(days: 20));
+        await sell(
+          of: [for (final e in items.entries) CartItem(productId: e.key, qty: e.value)],
+        );
+      }
+
+      await buy({'ors': 10, 'p0': 1});
+      await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 1, 'soap': 1}));
+      await buy({'para': 1, 'p1': 1});
+      await buy({'soap': 1, 'p2': 1, 'p3': 1});
+      await w.orderAt(OrderStatus.cancelled, of: w.draft({'ors': 1}));
+      await sell(
+        to: 'other',
+        of: const [CartItem(productId: 'ors', qty: 1)],
+      );
+      final orders = w.db.all(Col.orders);
+      expect(usualOf(orders, 'cust').take(2), ['soap', 'para'], reason: 'twice, soap was later');
+      expect(usualOf(orders, 'cust'), hasLength(5));
+      expect(usualOf(orders, 'cust'), isNot(contains('ors')), reason: 'ten once, and long ago');
+      expect(usualOf(orders, 'nobody'), isEmpty);
     });
   });
 

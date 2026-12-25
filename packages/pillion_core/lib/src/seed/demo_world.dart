@@ -53,6 +53,7 @@ final class _Plan {
     this.at,
     this.basket, {
     this.to,
+    this.buyer,
     this.pay = PayMethod.upi,
     this.scheduled = false,
     this.end = OrderStatus.delivered,
@@ -70,8 +71,9 @@ final class _Plan {
   /// Packs by product id.
   final Map<String, int> basket;
 
-  /// Null for a sale over the counter.
+  /// Null for a sale over the counter. [buyer] is who it was, if the shopkeeper knows them.
   final Address? to;
+  final String? buyer;
   final PayMethod pay;
   final bool scheduled;
   final OrderStatus end;
@@ -538,7 +540,7 @@ final class _Builder {
         'throat-lozenges-8': 1,
       }, to: db.get(Col.addresses, 'adr_harish')),
     ];
-    return plans
+    plans
       ..addAll(
         _shopping(
           _ago(_days),
@@ -548,6 +550,13 @@ final class _Builder {
         ),
       )
       ..sort((a, b) => a.at.compareTo(b.at));
+    // Ananya looked in on her way home once.
+    final once = plans.lastIndexWhere((p) => p.to == null && p.at.isBefore(_ago(9, 21)));
+    plans[once] = _Plan(plans[once].at, const {
+      'baby-wipes-72': 1,
+      'paracetamol-650': 1,
+    }, buyer: demoCustomerId);
+    return plans;
   }
 
   /// What the neighbours and people who walk in buy from [start] on. The maps say when each
@@ -577,8 +586,16 @@ final class _Builder {
             if (_wants(a.userId, at, lastOrder[a.userId]) && !busyWith(a.userId, at)) a,
         ];
         if (free.isEmpty || _chance(30)) {
-          // Walk-in customers bring their paper prescription, so anything goes.
-          yield _Plan(at, _offTheShelf(at, onPrescription: true), pay: _any(_doorPay));
+          // Walk-in customers bring their paper prescription, so anything goes. Some of them are
+          // neighbours whom the shopkeeper knows.
+          final near = homes[at.minute % homes.length].userId;
+          final isKnown = at.second.isEven && _wants(near, at, lastOrder[near]);
+          yield _Plan(
+            at,
+            _offTheShelf(at, onPrescription: true),
+            buyer: isKnown ? near : null,
+            pay: _any(_doorPay),
+          );
           continue;
         }
         final home = _any(free);
@@ -844,20 +861,22 @@ final class _Builder {
       serial % demoDoctors.length,
     );
     final told = _chance(70) ? null : _any(names);
-    final name = told ?? (needsRx ? names[serial % names.length] : 'Walk-in customer');
+    final who = db.find(Col.users, p.buyer);
+    final name = who?.name ?? told ?? (needsRx ? names[serial % names.length] : 'Walk-in customer');
+    final bill = quote(shop: counter, items: items, now: p.at, slot: SlotKind.scheduled).bill;
     db.put(
       Col.orders,
       Order(
         id: id,
         number: number,
         channel: OrderChannel.counter,
-        customer: Contact(id: '', name: name, phone: ''),
+        customer: Contact(id: who?.id ?? '', name: name, phone: who?.phone ?? ''),
         patientName: needsRx ? name : '',
         doctorName: needsRx ? doctor : '',
         doctorAddress: needsRx ? doctorAddress : '',
         checkedBy: needsRx ? _pharmacist : '',
         lines: [for (final i in items) _line(i, packed: true)],
-        bill: quote(shop: counter, items: items, now: p.at, slot: SlotKind.scheduled).bill,
+        bill: bill,
         payMethod: p.pay,
         payStatus: PayStatus.paid,
         status: OrderStatus.delivered,
@@ -866,6 +885,10 @@ final class _Builder {
         updatedAt: p.at,
       ),
     );
+    if (who != null) {
+      final points = pointsFor(bill.subtotal, shop);
+      _enter(who.id, LedgerKind.points, points, 'Earned on $number', p.at, orderId: id);
+    }
     for (final i in items) {
       _sold.update(i.product.id, (n) => n + i.qty, ifAbsent: () => i.qty);
     }
@@ -945,6 +968,18 @@ final class _Builder {
         customerNote: p.note,
         cancelReason: p.reason,
         refunded: back,
+        refunds: [
+          if (!done && (back.isPositive || bill.pointsUsed > 0))
+            Refund(
+              at: end,
+              amount: back,
+              points: bill.pointsUsed,
+              how: RefundWay.wallet,
+              reason: p.reason,
+              byUserId: events.last.byUserId,
+              byName: db.get(Col.users, events.last.byUserId).name,
+            ),
+        ],
         rating: rating,
         eta: events.where((e) => e.status == OrderStatus.arrived).firstOrNull?.at ?? slot.end,
         createdAt: p.at,
@@ -978,14 +1013,7 @@ final class _Builder {
       orderId: id,
     );
     final goods = bill.subtotal - bill.couponOff - bill.pointsOff;
-    _enter(
-      me,
-      LedgerKind.points,
-      goods.minor ~/ 10000 * shop.pointsPer100,
-      'Earned on $number',
-      end,
-      orderId: id,
-    );
+    _enter(me, LedgerKind.points, pointsFor(goods, shop), 'Earned on $number', end, orderId: id);
     for (final i in items) {
       _sold.update(i.product.id, (n) => n + i.qty, ifAbsent: () => i.qty);
       (_received[i.product.id] ??= {}).putIfAbsent(me, () => end);
@@ -1562,6 +1590,7 @@ final class _Builder {
     }
 
     _tickets(run);
+    _broughtBack(run);
 
     final cropped = samplePrescriptions['sample:3']!;
     final rejected = idOf(
@@ -1649,6 +1678,32 @@ final class _Builder {
     );
   }
 
+  /// Somebody brought back a pack they did not need, three days after they bought it.
+  void _broughtBack(
+    Object? Function(num minutesAgo, String userId, String method, [Json args]) run,
+  ) {
+    final at = _ago(1, 17, 20);
+    bool isSealed(OrderLine l) => !l.needsRx && !l.cold;
+    final sale = db
+        .all(Col.orders)
+        .lastWhere(
+          (o) =>
+              o.isCounter &&
+              o.lines.length > 1 &&
+              o.lines.any(isSealed) &&
+              at.difference(o.createdAt).inDays >= 2,
+        );
+    final items = [CartItem(productId: sale.lines.firstWhere(isSealed).productId, qty: 1)];
+    run(now.difference(at).inSeconds / 60, demoShopkeeperId, 'refundOrder', {
+      'id': sale.id,
+      'amount': refundFor(sale, items, shop: shop).minor,
+      'how': RefundWay.cash.name,
+      'items': [for (final i in items) i.toJson()],
+      'restock': true,
+      'reason': 'Bought one too many, still sealed',
+    });
+  }
+
   /// Questions people asked support, some still open.
   void _tickets(Object? Function(num minutesAgo, String userId, String method, [Json args]) run) {
     const day = 1440;
@@ -1685,7 +1740,9 @@ final class _Builder {
       (o) =>
           o.status == OrderStatus.delivered && o.lines.any((l) => l.productId == 'vitamin-c-500'),
     );
-    final strip = short.lines.firstWhere((l) => l.productId == 'vitamin-c-500');
+    final strip = short.lineOf('vitamin-c-500')!;
+    final items = [CartItem(productId: strip.productId, qty: 1)];
+    final price = refundFor(short, items, shop: shop);
     final mine = open(
       eveningAgo(4, 18, 40),
       demoCustomerId,
@@ -1702,7 +1759,8 @@ final class _Builder {
     );
     run(eveningAgo(4, 18, 58), demoSupportId, 'refundOrder', {
       'id': short.id,
-      'amount': strip.price.minor,
+      'amount': price.minor,
+      'items': [for (final i in items) i.toJson()],
       'reason': 'One strip of ${strip.name} was missing',
     });
     say(
@@ -1710,7 +1768,7 @@ final class _Builder {
       demoSupportId,
       mine,
       'You are right, one strip was still on the counter. '
-      'I have put ${strip.price} in your wallet.',
+      'I have put $price in your wallet.',
     );
     say(eveningAgo(4, 19, 5), demoCustomerId, mine, 'I can see it. Thank you for the quick help.');
     run(eveningAgo(4, 19, 10), demoSupportId, 'updateTicket', {'id': mine, 'status': 'resolved'});

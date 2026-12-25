@@ -151,10 +151,24 @@ Iterable<String> _money(Db db, DateTime now) sync* {
       if (amount != 0) want[(o.id, userId, kind)] = amount;
     }
 
-    if (o.isCounter) continue;
+    if (Money.sum(o.refunds.map((r) => r.amount)) != o.refunded) {
+      yield '${o.number} does not say how ${o.refunded} went back';
+    }
+    for (final r in o.refunds) {
+      final by = db.find(Col.users, r.byUserId);
+      if (by?.name != r.byName) yield '${o.number} was refunded by ${r.byName}';
+      if (r.reason.isEmpty) yield '${o.number} was refunded without a reason';
+      if (r.at.isBefore(o.events.last.at) || r.at.isAfter(now)) {
+        yield '${o.number} was refunded at ${r.at}';
+      }
+    }
     final b = o.bill, me = o.customer.id;
     final goods = b.subtotal - b.couponOff - b.pointsOff;
     final done = o.status == OrderStatus.delivered;
+    if (o.isCounter) {
+      if (me.isNotEmpty && done) add(me, LedgerKind.points, pointsFor(goods, db.shop));
+      continue;
+    }
     add(me, LedgerKind.wallet, (o.refunded - b.walletUsed).minor);
     add(me, LedgerKind.points, switch (o.status) {
       OrderStatus.delivered => pointsFor(goods, db.shop) - b.pointsUsed,
@@ -216,12 +230,14 @@ Iterable<String> _references(Db db, DateTime now) sync* {
     if (!isRole(a.userId, Role.customer)) yield '${a.id} belongs to nobody';
     if (!db.shop.delivers(a.at)) yield '${a.id} is too far away';
   }
-  for (final o in db.all(Col.orders).where((o) => !o.isCounter)) {
+  for (final o in db.all(Col.orders)) {
+    if (o.isCounter && o.customer.id.isEmpty) continue;
     final customer = person(o.customer.id);
     if (customer?.role != Role.customer) yield '${o.number} was placed by nobody';
     if (customer != null && customer.createdAt.isAfter(o.createdAt)) {
       yield '${o.number} was placed before ${customer.name} joined';
     }
+    if (o.isCounter) continue;
     if (db.find(Col.addresses, o.address?.id)?.userId != o.customer.id) {
       yield '${o.number} goes to a strange address';
     }
@@ -421,8 +437,8 @@ Iterable<String> _counts(Db db, DateTime now) sync* {
   for (final p in db.all(Col.products)) {
     var sold = before[p.id]!;
     for (final o in orders.where((o) => o.status == OrderStatus.delivered)) {
-      for (final l in o.lines) {
-        if (l.productId == p.id) sold += l.qty;
+      for (final b in o.lines.where((l) => l.productId == p.id).expand((l) => l.batches)) {
+        sold += b.qty - b.back;
       }
     }
     if (p.sold != sold) yield '${p.name} sold $sold, not ${p.sold}';

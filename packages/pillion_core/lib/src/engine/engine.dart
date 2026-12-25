@@ -30,6 +30,7 @@ part 'account.dart';
 part 'care.dart';
 part 'orders.dart';
 part 'recall.dart';
+part 'refunds.dart';
 part 'shop.dart';
 part 'staff.dart';
 part 'talk.dart';
@@ -116,6 +117,7 @@ final class Engine {
     ..._accountCommands,
     ..._orderCommands,
     ..._recallCommands,
+    ..._refundCommands,
     ..._shopCommands,
     ..._careCommands,
     ..._staffCommands,
@@ -315,6 +317,9 @@ final class Engine {
       _remove(Col.notices, n.id);
     }
   }
+
+  /// "1 pack" or "3 packs".
+  static String _count(int n, String thing) => '$n $thing${n == 1 ? '' : 's'}';
 
   /// Takes back what everybody was sent under one [name].
   void _takeBack(String name) => _dropNotices((n) => n.id == _onceId(name, n.userId));
