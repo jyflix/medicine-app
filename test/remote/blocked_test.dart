@@ -142,7 +142,7 @@ void main() {
     await blocked(phone);
     await phone.away();
     expect(server.links.last.hello.keys, ['token', 'run', 'seq']);
-    expect(server.links.last.opening.keys, ['seq', 'run']);
+    expect(server.links.last.opening.keys, ['seq', 'run', 'protocol']);
     expectBlocked(phone);
     await phone.away(() => server.unblock('cust'));
     await expectLetIn(phone);

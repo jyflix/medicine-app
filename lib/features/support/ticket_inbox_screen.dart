@@ -38,7 +38,11 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
   @override
   Widget build(BuildContext context) {
     final by = ref.watch(ticketsByStatusProvider), words = _search.text.trim();
-    final waiting = by[TicketStatus.open]!.length;
+    final waiting = by[TicketStatus.open]!.length, role = ref.watch(roleProvider);
+    // An admin can answer them, so there they are among the others.
+    final passedOn = role == Role.support
+        ? ref.watch(atThePharmacistProvider)
+        : const <ChatThread>[];
     return AppPage(
       controller: _scroll,
       title: 'Tickets',
@@ -46,7 +50,7 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
           ? 'Nobody is waiting'
           : '${count(waiting, 'person', 'people')} waiting',
       actions: [
-        if (ref.watch(roleProvider) == Role.support)
+        if (role == Role.support)
           RoundButton(
             icon: Icons.notifications_none_rounded,
             label: 'Notifications',
@@ -99,6 +103,23 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
             ),
           ),
           if (by[_tab]!.isEmpty) SliverToBoxAdapter(child: Arrive(child: _nothing(by))),
+          if (_tab == TicketStatus.open && passedOn.isNotEmpty) ...[
+            const PageSliver(
+              top: Gap.xl,
+              bottom: Gap.m,
+              child: SliverToBoxAdapter(child: SectionTitle('With the pharmacist')),
+            ),
+            PageSliver(
+              top: 0,
+              child: MovingList(
+                items: passedOn,
+                idOf: (t) => t.id,
+                // One that was just handed over is still on its way out of the list above, and
+                // a face can only fly from one place.
+                builder: (context, t) => HeroMode(enabled: false, child: TicketCard(t)),
+              ),
+            ),
+          ],
         ],
       ],
     );

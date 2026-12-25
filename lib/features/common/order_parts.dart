@@ -439,7 +439,7 @@ class ContactRow extends StatelessWidget {
 
   final Contact contact;
 
-  /// Who they are to the reader, such as "Your delivery partner".
+  /// Who they are to the reader, such as "Your rider".
   final String what;
   final VoidCallback? onChat;
   final VoidCallback? onTap;

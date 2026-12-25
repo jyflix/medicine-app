@@ -30,7 +30,7 @@ void main() {
     test('from the background only gets what changed', () async {
       final phone = await server.phoneOf('cust', timing: sleepy);
       expect(hello().keys, ['token']);
-      expect(opening().keys, ['seq', 'run', 'delta']);
+      expect(opening().keys, ['seq', 'run', 'protocol', 'delta']);
       expect(gotEverything(), isTrue);
       final order = await phone.app.placeOrder(server.draft());
       final before = server.seq;
@@ -66,13 +66,13 @@ void main() {
       final seen = <Set<Col<Entity>>>[];
       phone.app.changes.listen(seen.add);
       await phone.away();
-      expect(opening(), {'seq': server.seq, 'run': server.run});
+      expect(opening(), {'seq': server.seq, 'run': server.run, 'protocol': 1});
       await phone.away();
       expect(phone.files.all['server/copy.json'], same(written));
 
       // Something that is not for them still counts: they need not ask about it again.
       await phone.away(() => server.as('other').toggleFavourite('p0'));
-      expect(opening(), {'seq': server.seq, 'run': server.run});
+      expect(opening(), {'seq': server.seq, 'run': server.run, 'protocol': 1});
       await phone.away();
       expect(hello()['seq'], server.seq);
       expect(phone.copy, contains('"seq":${server.seq},'));

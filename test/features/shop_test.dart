@@ -989,11 +989,14 @@ void main() {
 
     testWidgets('a question goes to the pharmacist', (tester) async {
       final app = await open(tester, Paths.product(_parol));
+      // The demo has asked something about it before.
+      final before = {for (final t in app.all.all(Col.threads)) t.id};
       await app.see(find.text('Ask the pharmacist about this'));
       await app.tap(find.text('Ask the pharmacist about this'));
       await tester.enterText(find.byType(TextField).last, 'Can I take it with tea?');
       await app.tap(find.text('Send'));
-      final ticket = app.all.all(Col.threads).firstWhere((t) => t.subject == 'Paracetamol 650');
+      final ticket = app.all.all(Col.threads).firstWhere((t) => !before.contains(t.id));
+      expect(ticket.subject, 'Paracetamol 650');
       expect(ticket.messages.first.text, 'Can I take it with tea?');
       expect(app.path, Paths.chat(ticket.id));
     });
@@ -1147,9 +1150,11 @@ void main() {
       expect(matchesIn('Paracetamol 650', 'par'), [(0, 3)]);
       expect(matchesIn('Paracetamol 650', '650mg'), [(12, 15)]);
       expect(matchesIn('Home first aid kit', 'first aid'), [(5, 10), (11, 14)]);
-      expect(matchesIn('Paracetamol', 'cetam'), [(4, 9)]);
-      // Two letters in the middle of a word are chance.
-      expect(matchesIn('Paracetamol', 'ta'), isEmpty);
+      // The middle of a word says something in a name, but not in "For headaches".
+      expect(matchesIn('Paracetamol', 'cetam', inside: true), [(4, 9)]);
+      expect(matchesIn('Paracetamol', 'cetam'), isEmpty);
+      // Two letters there are chance.
+      expect(matchesIn('Paracetamol', 'ta', inside: true), isEmpty);
       expect(matchesIn('Paracetamol', 'para paracet'), [(0, 7)]);
       expect(matchesIn('Paracetamol', ''), isEmpty);
       expect(isExact(product(_parol), 'paracetamol 650mg'), isTrue);

@@ -84,6 +84,9 @@ final class FakeServer {
   int _seq = 0;
   int _given = 0;
 
+  /// Above 1 it is too new for this app.
+  int protocol = 1;
+
   /// Made up anew at every start. The same numbers may stand for other changes then.
   String run = '';
   int _starts = 0;
@@ -213,7 +216,7 @@ final class FakeServer {
     Json json() => asJson(jsonDecode(utf8.decode(body)));
     switch (path) {
       case '/v1/hello':
-        return ok({'app': 'pillion', 'protocol': 1, 'name': db.shop.name, 'open': true});
+        return ok({'app': 'pillion', 'protocol': protocol, 'name': db.shop.name, 'open': true});
       case '/v1/signin':
         final j = json();
         return ok(_begin(engine.signIn(j.str('login'), j.str('password'))));
@@ -329,7 +332,12 @@ final class FakeServer {
     final who = (id: user.id, role: user.role);
     final missed = hello['run'] == run ? _since(hello['seq']) : null;
     final delta = missed == null ? engine.snapshot(who) : engine.delta(who, missed);
-    return {'seq': _seq, 'run': run, if (!delta.isEmpty) 'delta': delta.toJson()};
+    return {
+      'seq': _seq,
+      'run': run,
+      'protocol': protocol,
+      if (!delta.isEmpty) 'delta': delta.toJson(),
+    };
   }
 
   /// What the changes after number [seq] touched. Null when that is too long ago, or when it

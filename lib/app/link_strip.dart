@@ -9,8 +9,8 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/capsule.dart';
 import '../core/widgets/motion.dart';
 
-/// A slim strip above the app while a server cannot be reached. What was last synced
-/// stays on screen underneath, so nobody loses their place.
+/// A slim strip above the app while a server cannot be reached, or is too new for this app. What
+/// was last synced stays on screen underneath, so nobody loses their place.
 class LinkStrip extends ConsumerStatefulWidget {
   const LinkStrip({super.key, required this.child});
 
@@ -74,15 +74,22 @@ class _LinkStripState extends ConsumerState<LinkStrip> {
                           if (link == Link.connecting)
                             CapsuleLoader(size: 20, a: pal.bg, b: pal.accent, label: '')
                           else
-                            Icon(Icons.cloud_off_rounded, size: 18, color: pal.bg),
+                            Icon(
+                              link == Link.outdated
+                                  ? Icons.system_update_rounded
+                                  : Icons.cloud_off_rounded,
+                              size: 18,
+                              color: pal.bg,
+                            ),
                           const SizedBox(width: 8),
                           Flexible(
-                            child: Text(
-                              link == Link.connecting
-                                  ? 'Connecting'
-                                  : 'You are offline. Showing the last update.',
-                              style: context.text.labelMedium!.copyWith(color: pal.bg),
-                            ),
+                            child: Text(switch (link) {
+                              Link.connecting => 'Connecting',
+                              Link.outdated =>
+                                'This app needs an update.\n'
+                                    'Your pharmacy has a newer version. Update the app to go on.',
+                              _ => 'You are offline. Showing the last update.',
+                            }, style: context.text.labelMedium!.copyWith(color: pal.bg)),
                           ),
                         ],
                       ),

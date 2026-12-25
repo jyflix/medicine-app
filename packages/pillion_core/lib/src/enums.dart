@@ -2,7 +2,7 @@
 enum Role {
   customer('Customer'),
   shopkeeper('Shopkeeper'),
-  rider('Delivery partner'),
+  rider('Rider'),
   admin('Admin'),
   support('Support');
 

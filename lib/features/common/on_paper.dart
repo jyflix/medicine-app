@@ -80,17 +80,28 @@ final toRemindProvider = Provider.autoDispose.family<ToRemind, ({String rxId, St
   final rx = ref.row(Col.prescriptions, key.rxId), find = ref.watch(findProductProvider);
   if (rx == null) return (written: const [], others: const []);
   // A paper that is over no longer says what to take today.
-  final isOver = rx.expiredOn(ref.watch(clockProvider)());
+  final now = ref.watch(clockProvider)(), isOver = rx.expiredOn(now);
+  // Checking a paper begins a course, and so does every order on it. What was started after that
+  // has had its turn: nobody is asked to begin once more because it is finished, or paused.
+  final since = [
+    rx.reviewedAt ?? rx.createdAt,
+    for (final o in ref.watch(ordersProvider))
+      if (o.prescriptionId == rx.id && !o.status.isFailed) o.createdAt,
+  ].reduce((a, b) => a.isAfter(b) ? a : b);
   final taken = [
     for (final r in ref.watch(remindersProvider))
       if (r.patientId == key.who)
-        if (r.productId case final id?) (id, find(id)),
+        if (r.active && !r.isOverOn(now) || !r.createdAt.isBefore(since))
+          if (r.productId case final id?) (id, find(id)),
   ];
   final written = <OnPaper>[], others = <PricedItem>[];
   for (final item in ref.watch(rxMedicinesProvider(key.rxId)).found) {
     final p = item.product, d = isOver ? null : rx.directionsFor(p.id, find);
     // From another maker it is the same medicine, and nobody should take it twice.
-    if (taken.any((t) => t.$1 == p.id || (t.$2?.isSameMedicine(p) ?? false))) continue;
+    bool isThis((String, Product?) other) =>
+        other.$1 == p.id || p.strength.isNotEmpty && (other.$2?.isSameMedicine(p) ?? false);
+    if (taken.any(isThis)) continue;
+    taken.add((p.id, p));
     if (d == null) {
       others.add(item);
     } else if (d.hasTimes) {

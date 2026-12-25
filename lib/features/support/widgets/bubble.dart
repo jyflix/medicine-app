@@ -3,14 +3,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
 import '../chats.dart';
 import 'landing.dart';
 import 'linked_text.dart';
+import 'product_card.dart';
 import 'read_mark.dart';
 
 /// The space around the words of a bubble. The field has the same, so the words stay where
@@ -179,8 +182,8 @@ class _Name extends StatelessWidget {
   );
 }
 
-/// The photo and the words.
-class _Content extends StatelessWidget {
+/// The photo, the words and the product.
+class _Content extends ConsumerWidget {
   const _Content({
     required this.message,
     required this.ink,
@@ -199,15 +202,16 @@ class _Content extends StatelessWidget {
   final String? Function(String number) orderOf;
   final ValueChanged<String> onOrder;
 
-  /// A photo and the words below it are equally wide.
+  /// A photo or a product and the words with it are equally wide.
   static const _photo = Size(236, 290), _frame = 5.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final style = context.text.bodyLarge!, before = context.pal.ink;
-    final photo = message.photo;
+    final photo = message.photo, product = ref.row(Col.products, message.productId);
     final photoFrom = mine ? 'Your photo' : 'Photo from ${firstNameOf(message.senderName)}';
-    final words = message.text.isEmpty
+    // Support and riders have no products on their phone, so there the words name it.
+    final words = message.text.isEmpty || message.text == product?.name
         ? null
         : Padding(
             padding: kWordsPadding,
@@ -236,6 +240,11 @@ class _Content extends StatelessWidget {
             ),
           ),
         ?words,
+        if (product != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(_frame, words == null ? _frame : 0, _frame, _frame),
+            child: ProductCard(product),
+          ),
       ],
     );
     return AnimatedBuilder(
@@ -252,12 +261,15 @@ class _Content extends StatelessWidget {
           ),
         );
       },
-      child: photo == null
-          ? content
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: _photo.width + 2 * _frame),
-              child: content,
-            ),
+      child: switch ((photo, product)) {
+        (null, null) => content,
+        (final photo, _) => ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: (photo == null ? ProductCard.width : _photo.width) + 2 * _frame,
+          ),
+          child: content,
+        ),
+      },
     );
   }
 }

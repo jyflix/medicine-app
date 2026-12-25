@@ -200,8 +200,9 @@ class _TicketsState extends State<_Tickets> {
   }
 
   Tag _standing(ChatThread t) => Tag(
-    t.status.atDesk,
+    t.isForPharmacist && t.status == TicketStatus.open ? 'Pharmacist' : t.status.atDesk,
     tone: switch (t.status) {
+      TicketStatus.open when t.isForPharmacist => null,
       TicketStatus.open => Tone.warn,
       TicketStatus.waiting => null,
       TicketStatus.resolved => Tone.good,

@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-/// Whether the app can reach its data right now. Demo mode is always [online].
-enum Link { online, connecting, offline }
+/// Whether the app can reach its data right now. Demo mode is always [online]. An app that is
+/// [outdated] reaches a server that is too new for it, and shows what it had until its update.
+enum Link { online, connecting, offline, outdated }
 
 /// Where the app's data lives: this phone in demo mode, or the pharmacy's server.
 ///

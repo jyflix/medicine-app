@@ -469,7 +469,7 @@ extension PillionApi on Rpc {
     'by': by.name,
   });
 
-  // ── Delivery partner ──────────────────────────────────────────────────────
+  // ── Rider ─────────────────────────────────────────────────────────────────
   Future<void> setOnline(bool online) => call('setOnline', {'online': online});
   Future<void> takeJob(String orderId) => call('takeJob', {'id': orderId});
   Future<void> passJob(String orderId) => call('passJob', {'id': orderId});

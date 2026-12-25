@@ -25,7 +25,7 @@ class TicketCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal, me = ref.watch(sessionProvider.select((s) => s?.userId));
+    final pal = context.pal, person = ref.watch(meProvider), me = person?.id;
     final hand = TicketHand.of(context, ref), role = ref.watch(roleProvider) ?? Role.support;
     final since = ticket.waitingSince, last = ticket.last;
     final said = last == null
@@ -97,7 +97,7 @@ class TicketCard extends ConsumerWidget {
       },
     );
     return SwipeCard(
-      toRight: ticket.agentId == me || _solved
+      toRight: ticket.agentId == me || _solved || person == null || !ticket.isFor(person)
           ? null
           : SwipeAction(
               label: 'Take it',

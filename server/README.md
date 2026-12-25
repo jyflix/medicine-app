@@ -204,7 +204,8 @@ sudo systemctl restart pillion
 ```
 
 The phones lose the connection until the server is open again, and find back by themselves. Update
-the server first, and then the app on the phones of your team: what is new needs both.
+the server first, and then the app on the phones of your team: what is new needs both. An app that
+is too old for the server says so, and shows what it had until it is updated.
 
 ### When the server refuses to start
 
@@ -290,4 +291,4 @@ machine that takes over, so choose one that you can rely on, and keep your backu
 `dart test` runs the tests in about a minute. They only talk to servers on the same machine.
 `test/first_version.json.gz` is what the first version left on the disk and on the phones, and every
 later one has to go on from there. The tests of the app have a stand-in for the server, except
-`test/remote/real_server_test.dart`: it starts this one and needs `dart pub get` in this folder.
+`test/remote/real_server_test.dart`, which starts this one.

@@ -72,7 +72,7 @@ final class Patient {
   );
 }
 
-/// Extra details for delivery partners.
+/// Extra details for riders.
 final class RiderInfo {
   const RiderInfo({
     required this.vehicle,

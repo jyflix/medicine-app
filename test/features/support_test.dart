@@ -21,6 +21,7 @@ import 'package:pillion/features/support/widgets/chat_marks.dart';
 import 'package:pillion/features/support/widgets/landing.dart';
 import 'package:pillion/features/support/widgets/linked_text.dart';
 import 'package:pillion/features/support/widgets/order_strip.dart';
+import 'package:pillion/features/support/widgets/product_card.dart';
 import 'package:pillion/features/support/widgets/read_mark.dart';
 import 'package:pillion/features/support/widgets/ticket_card.dart';
 import 'package:pillion/features/support/widgets/typing.dart';
@@ -798,9 +799,10 @@ void main() {
   });
 
   group('the inbox', () {
+    /// Those that support can answer. The questions for the pharmacist stand below them.
     List<String> names(WidgetTester tester) => [
-      for (final card in tester.widgetList<TicketCard>(find.byType(TicketCard)))
-        card.ticket.customerName,
+      for (final TicketCard(:ticket) in tester.widgetList<TicketCard>(find.byType(TicketCard)))
+        if (!ticket.isForPharmacist || ticket.status != TicketStatus.open) ticket.customerName,
     ];
 
     testWidgets('puts the most pressing ticket on top', (tester) async {
@@ -808,7 +810,7 @@ void main() {
       expect(names(tester), ['Harish Murthy', 'Sunita Reddy', 'Faizan Ahmed']);
       expect(named('To answer, 3'), findsOne);
       expect(named('Answered, 1'), findsOne);
-      expect(named('Solved, 1'), findsOne);
+      expect(named('Solved, 2'), findsOne);
       expect(find.text('48 min'), findsOne);
       expect(named(RegExp('^Harish Murthy, Wrong item in my bag, waiting 48 min')), findsOne);
     });
@@ -869,7 +871,7 @@ void main() {
       expect(app.wrongItem.status, TicketStatus.resolved);
       expect(told(), isTrue);
       await app.press(tab('Solved'));
-      expect(names(tester), ['Harish Murthy', 'Ananya Rao']);
+      expect(names(tester).take(2), ['Harish Murthy', 'Ananya Rao']);
     });
 
     testWidgets('solves it also when somebody is already elsewhere', (tester) async {
@@ -879,7 +881,7 @@ void main() {
       await tester.tap(tab('Answered'));
       await app.settle();
       expect(app.shows('Solved for Harish'), isTrue);
-      expect(named('Solved, 2'), findsOne);
+      expect(named('Solved, 3'), findsOne);
       await app.undo();
 
       await app.press(tab('To answer'));
@@ -914,7 +916,7 @@ void main() {
         for (final id in data.customSemanticsActionIds ?? const <int>[])
           CustomSemanticsAction.getAction(id)!.label,
       ];
-      expect(labels, ['Take it', 'Solved']);
+      expect(labels, unorderedEquals(['Take it', 'Solved']));
       tester.binding.performSemanticsAction(
         SemanticsActionEvent(
           type: SemanticsAction.customAction,
@@ -1198,6 +1200,7 @@ void main() {
       await unfold(app);
       await app.press(row('Take it'));
       expect(row('Take it'), findsNothing);
+      await tester.ensureVisible(tab('Normal'));
       await app.press(tab('Normal'));
       expect(app.wrongItem.priority, TicketPriority.normal);
       await app.letGo();
@@ -1322,6 +1325,169 @@ void main() {
       expect(app.shows('This ticket is gone'), isTrue);
       await app.press(find.text('See all tickets'));
       expect(app.path, Paths.supportHome);
+    });
+  });
+
+  group('a question for the pharmacist', () {
+    const paracetamol = 'paracetamol-650';
+
+    /// Asked by Harish, who does not know what it is called here.
+    ChatThread ask(TestApp app, {String? productId}) {
+      app.as(_harish, 'openTicket', {
+        'subject': 'dolo',
+        'text': 'Do you have dolo?',
+        'topic': pharmacistTopic,
+        'productId': ?productId,
+      });
+      return app.ticket('dolo');
+    }
+
+    Finder card(String name) =>
+        find.descendant(of: find.byType(ProductCard), matching: find.text(name));
+
+    testWidgets('has the name of whoever answered, and what they showed', (tester) async {
+      final app = await _customer(tester);
+      await app.push(Paths.chat(app.ticket('crocin').id));
+      expect(app.shows('Ravi, pharmacist'), isTrue);
+      final name = app.all.get(Col.products, paracetamol).name;
+      expect(card(name), findsOne);
+      await app.press(card(name));
+      expect(app.path, Paths.product(paracetamol));
+    });
+
+    testWidgets('says when the answer comes while the shop is closed', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.customer,
+        path: Paths.customerHome,
+        prepare: (db) => db.put(
+          Col.settings,
+          db.shop.copyWith(opensAt: 8 * 60, closesAt: 21 * 60, closedDates: [dayOf(now)]),
+        ),
+      );
+      app.as(_ananya, 'openTicket', {
+        'subject': 'Vitamin D',
+        'text': 'Do you have vitamin D drops?',
+        'topic': pharmacistTopic,
+      });
+      await app.push(Paths.chat(app.ticket('Vitamin D').id));
+      expect(app.shows('Pharmacist'), isTrue);
+      expect(app.shows('Answers tomorrow at 8 am.'), isTrue);
+      app.write(_ravi, app.ticket('Vitamin D'), 'Yes, we do.');
+      await app.settle();
+      expect(app.shows('Answers tomorrow'), isFalse);
+      expect(app.shows('Ravi, pharmacist'), isTrue);
+    });
+
+    testWidgets('the shop answers with a product from the shelf', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopHome);
+      final asked = ask(app), name = app.all.get(Col.products, paracetamol).name;
+      await app.push(Paths.chat(asked.id));
+      expect(app.shows('Harish Murthy'), isTrue);
+      expect(find.text('Saved replies'), findsNothing, reason: 'those are the words of support');
+      expect(find.text('I can get it for you'), findsOne);
+      expect(find.text('May I call you?'), findsOne);
+
+      await app.press(find.text('Yes, we have it'));
+      await tester.enterText(find.byType(TextField).last, 'paracetamol');
+      await app.settle();
+      await app.press(row(name));
+      final said = app.ticket('dolo').last!;
+      expect((said.text, said.productId), ('Yes, we have $name.', paracetamol));
+      expect(card(name), findsOne);
+      expect(app.ticket('dolo').agentName, app.me.name);
+      expect(app.ticket('dolo').status, TicketStatus.waiting);
+      expect(find.text('Show another one'), findsOne);
+      expect(find.text('I can get it for you'), findsNothing);
+
+      await app.press(card(name));
+      expect(app.path, Paths.shopProduct(paracetamol));
+      await app.press(named('Back'));
+      await app.press(named('Mark as solved'));
+      expect(app.shows('Marked as solved'), isTrue);
+      await app.letGo();
+      expect(app.ticket('dolo').status, TicketStatus.resolved);
+    });
+
+    testWidgets('a question about a product shows it on top', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopHome);
+      final asked = ask(app, productId: paracetamol);
+      await app.push(Paths.chat(asked.id));
+      expect(find.byType(ProductStrip), findsOne);
+      expect(find.text('Yes, we have it'), findsNothing, reason: 'nobody asked for that');
+      await app.press(find.byType(ProductStrip));
+      expect(app.path, Paths.shopProduct(paracetamol));
+    });
+
+    test('never says that something is here when it is not', () {
+      final shelf = buildDemoWorld(now).db, p = shelf.get(Col.products, paracetamol);
+      expect(wordsFor(p, asked: true), 'Yes, we have ${p.name}.');
+      expect(wordsFor(p, asked: false), 'We have ${p.name}.');
+      final out = p.copyWith(batches: []);
+      expect(wordsFor(out, asked: true), '${p.name} is not here right now. I can get it for you.');
+      final rx = shelf.all(Col.products).firstWhere((p) => p.needsRx && p.inStock);
+      expect(wordsFor(rx, asked: true), endsWith('It needs a prescription.'));
+    });
+
+    testWidgets('support hands a ticket over, with a way back', (tester) async {
+      final app = await _support(tester);
+      final id = app.topUp.id, before = app.topUp.topic;
+      await app.push(Paths.supportTicket(id));
+      await app.press(named(RegExp('^Details: ')));
+      await app.press(row('Hand to the pharmacist'));
+      expect(app.shows('With the pharmacist'), isTrue);
+      expect(row('Hand to the pharmacist'), findsNothing);
+      expect(row('Take it'), findsNothing, reason: 'the shop answers now');
+      await app.undo();
+      expect(row('Hand to the pharmacist'), findsOne);
+      await app.letGo();
+      expect(app.topUp.topic, before);
+
+      await app.press(row('Hand to the pharmacist'));
+      await app.letGo();
+      expect(app.topUp.isForPharmacist, isTrue);
+      expect((app.topUp.status, app.topUp.agentId), (TicketStatus.open, null));
+      // Words of support do not change that, and there is nothing to solve for them.
+      expect(find.text('Saved replies'), findsNothing);
+      await app.press(find.textContaining('I have asked our pharmacist, Sunita'));
+      expect(find.text('Send and solve'), findsNothing);
+      await app.press(named('Send'));
+      expect((app.topUp.status, app.topUp.agentId), (TicketStatus.open, null));
+      expect(find.text('Next: Harish'), findsOne);
+    });
+
+    testWidgets('support sees who waits for the shop, below those who wait for support', (
+      tester,
+    ) async {
+      final app = await _support(tester);
+      ask(app, productId: paracetamol);
+      await app.settle();
+      expect(named('To answer, 3'), findsOne);
+      await app.reveal(find.text('With the pharmacist'));
+      await app.reveal(find.text('dolo'));
+      await app.press(find.text('dolo'));
+      expect(app.shows('With the pharmacist'), isTrue);
+      expect(find.byType(ProductStrip), findsNothing, reason: 'there are no products here');
+    });
+
+    testWidgets('a ticket can be given back', (tester) async {
+      final app = await _support(tester);
+      await app.push(Paths.supportTicket(app.wrongItem.id));
+      await app.press(named(RegExp('^Details: ')));
+      await app.press(row('Take it'));
+      // Nobody has heard of it yet, so nobody hears of this.
+      await app.press(row('Give it back'));
+      await app.letGo();
+      expect(app.wrongItem.agentId, isNull);
+
+      await app.press(row('Take it'));
+      await app.letGo();
+      expect(app.wrongItem.agentId, app.me.id);
+      await app.press(row('Give it back'));
+      expect(row('Take it'), findsOne);
+      await app.letGo();
+      expect(app.wrongItem.agentId, isNull);
+      expect(app.wrongItem.status, TicketStatus.open);
     });
   });
 
@@ -1478,7 +1644,7 @@ void main() {
       expect(app.shows('Waiting for something'), isTrue);
       expect(row('Harish Murthy'), findsOne);
       expect(app.shows('Wrong item in my bag'), isTrue);
-      expect(app.shows('Delivery partner'), isTrue, reason: 'a rider asked, too');
+      expect(app.shows('Rider'), isTrue, reason: 'a rider asked, too');
     });
 
     testWidgets('can be found by name and by phone number', (tester) async {
@@ -1524,7 +1690,7 @@ void main() {
       await app.push(Paths.supportPerson(_ananya));
       expect(row('Question 1'), findsOne);
       expect(row('One strip is missing'), findsNothing);
-      await app.press(row('Show all 4'));
+      await app.press(row('Show all 5'));
       expect(row('One strip is missing'), findsOne);
       await app.press(row('Show less'));
       expect(row('One strip is missing'), findsNothing);

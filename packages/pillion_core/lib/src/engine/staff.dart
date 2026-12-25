@@ -285,7 +285,7 @@ extension StaffWork on Engine {
   void _releaseJobs(AppUser rider, AppUser by) {
     for (final o in _openJobsOf(rider.id).toList()) {
       if (o.status.index >= OrderStatus.pickedUp.index) {
-        const reason = 'The delivery partner could not finish the trip.';
+        const reason = 'The rider could not finish the trip.';
         _failDelivery(by, {'id': o.id, 'reason': reason});
         continue;
       }

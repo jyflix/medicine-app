@@ -211,7 +211,7 @@ void main() {
       expect(
         [for (final n in told) (n.title, n.body, n.route)],
         [
-          ('New delivery partner to approve', 'Ravi Kumar', Paths.adminPerson(rider.id)),
+          ('New rider to approve', 'Ravi Kumar', Paths.adminPerson(rider.id)),
           ('New shopkeeper to approve', 'Neha Shah', Paths.adminPerson(keeper.id)),
         ],
       );

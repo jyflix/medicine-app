@@ -9,11 +9,13 @@ import '../staff/desk_views.dart';
 import 'chat_view.dart';
 import 'chats.dart';
 import 'tickets.dart';
+import 'widgets/about_strips.dart';
 import 'widgets/chat_bar.dart';
 import 'widgets/help_panel.dart';
 
 /// One request for help: the conversation, and everything needed to help without leaving it.
-/// Support works here, and so do the admins of a pharmacy that has nobody for support.
+/// Support works here, and so do the admins of a pharmacy that has nobody for support. The
+/// shop answers the questions about medicines here.
 class TicketScreen extends ConsumerWidget {
   const TicketScreen({super.key, required this.id});
 
@@ -30,7 +32,7 @@ class TicketScreen extends ConsumerWidget {
             art: const Spot(SpotKind.messages),
             title: 'This ticket is gone',
             body: 'The customer may have closed the account.',
-            action: me.role == Role.support ? 'See all tickets' : 'Go to the overview',
+            action: me.role == Role.support ? 'See all tickets' : 'Go to the start',
             onAction: () => context.go(Paths.homeOf(me.role)),
           ),
         ],
@@ -44,8 +46,8 @@ class TicketScreen extends ConsumerWidget {
       after: id,
       me: me.id,
     );
-    // Once they have an answer, somebody else waits longer.
-    final done = solved || ticket.last?.senderId != ticket.customerId;
+    // Once they have an answer, or wait for somebody else's, there is somebody who waits longer.
+    final done = solved || !ticket.isFor(me) || ticket.last?.senderId != ticket.customerId;
     return Scaffold(
       backgroundColor: context.pal.bg,
       // The conversation makes room for the keyboard.
@@ -59,7 +61,11 @@ class TicketScreen extends ConsumerWidget {
             child: ChatView(
               key: ValueKey(id),
               threadId: id,
-              header: (suggest) => HelpPanel(ticket, suggest: suggest),
+              header: me.role != Role.shopkeeper
+                  ? (suggest) => HelpPanel(ticket, suggest: suggest)
+                  : AboutStrips.isUseful(ref, ticket)
+                  ? (_) => AboutStrips(ticket, role: me.role)
+                  : null,
               next: !done || next == null
                   ? null
                   : (
@@ -73,7 +79,7 @@ class TicketScreen extends ConsumerWidget {
             short: name,
             subtitle: ticket.subject,
             face: TicketFace(ticket, size: 42),
-            onTitle: asker == null
+            onTitle: asker == null || me.role == Role.shopkeeper
                 ? null
                 : () => context.push<void>(personPath(me.role, asker.id)).ignore(),
             titleHint: 'Opens the account',

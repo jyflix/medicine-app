@@ -270,7 +270,7 @@ final List<RouteBase> _routes = [
   _page(DrawerScreen.path, (_, _) => const DrawerScreen()),
   _page(Paths.rxRegister, (_, _) => const RxRegisterScreen()),
 
-  // ── Delivery partner ──────────────────────────────────────────────────────
+  // ── Rider ─────────────────────────────────────────────────────────────────
   roleShell([
     (
       path: Paths.riderHome,

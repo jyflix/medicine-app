@@ -69,7 +69,7 @@ void main() {
       for (final MapEntry(key: who, value: (phone, live)) in people.entries) {
         final back = await phone.live(before: live);
         openings[who] = await back.opening;
-        expect(openings[who]!.keys, ['seq', 'run', 'delta'], reason: who);
+        expect(openings[who]!.keys, ['seq', 'run', 'protocol', 'delta'], reason: who);
         expect(asJson(openings[who]!['delta']).keys, ['puts', 'removes'], reason: who);
         await expectUpToDate(phone, back);
         people[who] = (phone, back);
@@ -94,13 +94,13 @@ void main() {
       final (other, live) = await connected('other');
       live.drop();
       var back = await other.live(before: live);
-      expect(await back.opening, {'seq': live.seq, 'run': live.run});
+      expect(await back.opening, {'seq': live.seq, 'run': live.run, 'protocol': 1});
 
       back.drop();
       final cust = await server.phone('cust');
       await cust.toggleFavourite('para');
       back = await other.live(before: back);
-      expect(await back.opening, {'seq': cust.seq, 'run': live.run});
+      expect(await back.opening, {'seq': cust.seq, 'run': live.run, 'protocol': 1});
     });
 
     test('sees where the rider is by now', () async {

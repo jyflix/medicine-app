@@ -116,6 +116,10 @@ final class RemoteBackend implements Backend {
        _random = random ?? Random.secure();
 
   static const _protocol = 1;
+  static const _outdated = AppFault(
+    'newer-server',
+    'This shop uses a newer version of $appName. Update the app and try again.',
+  );
   static const _secret = 'server-session';
   static const _copyFile = 'server/copy.json';
   static const _largestPhoto = 6 << 20;
@@ -250,7 +254,7 @@ final class RemoteBackend implements Backend {
       unawaited(_onDisk(() => _secrets.write(_secret, proof)));
       return session;
     }
-    if (identical(stay, _stay)) await _leave();
+    if (identical(stay, _stay)) await _leave(stay.fault);
     unawaited(_endOnServer(session.token));
     throw stay.fault ??
         const AppFault(
@@ -355,7 +359,7 @@ final class RemoteBackend implements Backend {
     _downSince = null;
     if (_stay == null || (_line != null && !slept)) return;
     _hangUp();
-    _link.value = Link.connecting;
+    if (_link.value != Link.outdated) _link.value = Link.connecting;
     _connect();
   }
 
@@ -449,6 +453,12 @@ final class RemoteBackend implements Backend {
     _line = null;
     if (!line.madeSense) stay.copy.place = null;
     if (code == 4401) return unawaited(_leave(const AppFault.signedOut()));
+    if (line.isOutdated) {
+      // The next try would bring the same, so there is none until somebody opens the app again.
+      _link.value = Link.outdated;
+      stay.fault = _outdated;
+      return _finish(stay.settled);
+    }
     if (line.upFor >= _timing.steady) _downSince = null;
     _link.value = line.isUp ? Link.connecting : Link.offline;
     _retry = Timer(_nextPause(), _connect);
@@ -553,6 +563,8 @@ final class RemoteBackend implements Backend {
     Duration? limit,
   }) async {
     if (!identical(stay, _stay)) throw const AppFault.signedOut();
+    // The server might take a command for something else by now, and nobody would see.
+    if (_link.value == Link.outdated) throw _outdated;
     if (!_active) _stayAwake();
     _connect(); // Someone wants something, so the next try need not wait its turn.
     final _Answer answer;
@@ -867,11 +879,7 @@ final class RemoteBackend implements Backend {
       if (answer.isUnavailable) throw answer.fault;
       switch (answer.status == 200 ? answer.json : null) {
         case {'app': 'pillion', 'protocol': final int protocol, 'name': final String name}:
-          if (protocol <= _protocol) return (address: address, name: name);
-          throw const AppFault(
-            'newer-server',
-            'This shop uses a newer version of $appName. Update the app and try again.',
-          );
+          return protocol <= _protocol ? (address: address, name: name) : throw _outdated;
         default:
           throw AppFault(
             'not-pillion',
@@ -1148,21 +1156,31 @@ final class _Line {
   /// then, so the next line has to start from nothing.
   bool madeSense = true;
 
+  /// Whether the server is too new for this app.
+  bool isOutdated = false;
+
   void _read(Object? message) {
     if (message is! String) return _reject();
     if (message.length >= _large) {
       // Read away from the UI thread. Those behind it have to wait, so the order holds.
       final read = compute(_Frame.read, message);
-      return _frames.pause(read.then(_take, onError: (_) => _reject()));
+      return _frames.pause(read.then(_take, onError: _misread));
     }
     final _Frame frame;
     try {
       frame = _Frame.read(message);
     } on Object catch (e) {
-      debugPrint('The server sent something unreadable: ${_gist(e)}');
-      return _reject();
+      return _misread(e);
     }
     _take(frame);
+  }
+
+  void _misread(Object error) {
+    if (_isOver) return;
+    isOutdated = error is AppFault;
+    if (isOutdated) return giveUp();
+    debugPrint('The server sent something unreadable: ${_gist(error)}');
+    _reject();
   }
 
   void _take(_Frame frame) {
@@ -1215,6 +1233,10 @@ final class _Frame {
 
   factory _Frame.read(String text) {
     final j = asJson(jsonDecode(text));
+    // Before all else, because a later version may write everything else in another way.
+    if (j['protocol'] case final int protocol when protocol > RemoteBackend._protocol) {
+      throw RemoteBackend._outdated;
+    }
     final delta = j.objOrNull('delta', Delta.fromJson) ?? const Delta();
     final rows = Db();
     final touched = rows.apply(Delta(reset: delta.reset, puts: delta.puts));

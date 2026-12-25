@@ -128,7 +128,7 @@ void main() {
         expect(live.db.get(Col.users, 'cust').favourites, ['para']);
       }
       expect(first.frames.map((f) => f.keys), [
-        ['seq', 'run', 'delta'],
+        ['seq', 'run', 'protocol', 'delta'],
         ['seq'],
         ['seq', 'delta'],
       ]);

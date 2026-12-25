@@ -80,6 +80,15 @@ void main() {
     expect(find.textContaining('You are offline'), findsNothing);
   });
 
+  testWidgets('asks for an update when the shop is too new for the app', (tester) async {
+    final line = await start(tester, Link.online);
+    line.link.value = Link.outdated;
+    await tester.pump(LinkStrip.patience);
+    await tester.pump();
+    expect(find.textContaining('This app needs an update.'), findsOneWidget);
+    expect(find.text('The shop'), findsOneWidget);
+  });
+
   testWidgets('counts one wait, however often the link tries again', (tester) async {
     final line = await start(tester, Link.connecting);
     for (var i = 0; i < 4; i++) {

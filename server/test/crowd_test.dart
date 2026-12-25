@@ -40,8 +40,10 @@ final class _Crowd {
     final server = await TestServer.start(
       fill: (books) {
         final db = books.db;
-        final home = db.get(Col.addresses, 'home');
-        db.put(Col.addresses, home.copyWith(id: 'home2', userId: 'other'));
+        final home = db.get(Col.addresses, 'home'), para = db.get(Col.products, 'para');
+        db
+          ..put(Col.addresses, home.copyWith(id: 'home2', userId: 'other'))
+          ..put(Col.products, para.copyWith(id: 'balm', name: 'balm', price: Money.of(35)));
         // With so many, it takes more than one go to tell a phone everything.
         final cust = db.get(Col.users, 'cust');
         for (var i = 0; i < 1500; i++) {
@@ -145,9 +147,12 @@ final class _Crowd {
   Future<void> _shopFor(Phone me, Db db) async {
     final order = _pick(db.all(Col.orders))?.id ?? '';
     final address = _pick(db.all(Col.addresses));
+    final asked = db.all(Col.orders).where((o) => o.offer != null).firstOrNull;
+    if (asked != null && _chance(50)) return me.answerOffer(asked.id, yes: _chance(60));
     switch (_random.nextInt(14)) {
       case < 6 when address != null:
-        final draft = me.orderFor({'para': 1 + _random.nextInt(3)}).toJson();
+        final packs = {'para': 1 + _random.nextInt(3), if (_chance(40)) 'balm': 1};
+        final draft = me.orderFor(packs).toJson();
         await me.call('placeOrder', {...draft, 'addressId': address.id});
       case 6:
         await me.cancelOrder(order, 'Changed my mind');
@@ -172,29 +177,94 @@ final class _Crowd {
   }
 
   Future<void> _serve(Phone me, Db db) async {
-    final order = _pick(db.all(Col.orders).where((o) => o.status.isOpen));
+    final order = _pick(db.all(Col.orders).where((o) => o.status.isOpen || o.comingBack));
     final product = _pick(db.all(Col.products))?.id ?? '';
-    switch (_random.nextInt(12)) {
-      case < 7 when order != null:
+    switch (_random.nextInt(20)) {
+      case < 11 when order != null:
+        final first = order.lines.first.productId;
         await switch (order.status) {
-          OrderStatus.placed => _chance(85) ? me.prepare(order) : me.cancelOrder(order.id, 'No'),
+          OrderStatus.placed when _chance(15) => me.cancelOrder(order.id, 'No'),
+          OrderStatus.placed => me.acceptOrder(order.id),
+          OrderStatus.accepted when _chance(20) => me.offerInstead(order.id, first, 'balm', 1),
+          OrderStatus.accepted when _chance(20) => me.swapBatch(order.id, first),
+          OrderStatus.accepted => _pack(me, order),
           OrderStatus.packed when order.rider == null => me.assignRider(order.id, 'ride1'),
+          OrderStatus.packed when _chance(30) => me.reopenBag(order.id),
+          OrderStatus.returned => me.bagIsBack(order.id, waste: [if (_chance(30)) first]),
           _ => me.setShopNote(order.id, 'On its way'),
         };
-      case 7:
+      case 11:
+        await _writeDown(me);
+      case 12:
+        // Rarely, or nothing would leave the shop any more.
+        final batch = _pick(['B1', 'B2'])!;
+        await (_chance(25)
+            ? me.recallBatch(product, batch, 'The label is wrong.')
+            : me.undoRecall(product, batch));
+      case 13:
+        final awaited = _pick(db.all(Col.purchases).where((p) => !p.hasArrived));
+        if (awaited == null) return me.savePurchase({product: 20}).then((_) {});
+        final box = StockBatch(
+          batchNo: 'B2',
+          expiry: DateTime(2028),
+          qty: 20,
+          cost: Money.of(20 + _random.nextInt(5)),
+        );
+        await me.receiveStock([(awaited.lines.first.productId, box)], purchaseId: awaited.id);
+      case 14:
+        await me.closeDay(counted: Money.of(_random.nextInt(900)));
+      case 15:
+        await me.settleRider(
+          'ride1',
+          cash: Money(balanceOf(db, 'ride1', LedgerKind.cash)),
+          pay: Money(balanceOf(db, 'ride1', LedgerKind.earning)),
+          by: _pick([PayMethod.cash, PayMethod.upi])!,
+        );
+      case 16:
         await me.setProductActive(product, _chance(60));
-      case 8:
+      case 17:
         await me.setShopOpen(_chance(90));
-      case 9:
-        const rider = 'ride1';
-        await me.settleCash(rider, Money(balanceOf(db, rider, LedgerKind.cash)));
-        await me.payRider(rider, Money(balanceOf(db, rider, LedgerKind.earning)));
-      case 10:
+      case 18:
         await me.clearNotices();
       default:
         final batch = StockBatch(batchNo: 'B1', expiry: DateTime(2027, 6, 30), qty: 30);
         await me.addStock(product, batch);
     }
+  }
+
+  Future<void> _pack(Phone me, Order order) async {
+    for (final line in order.lines) {
+      await me.setLinePacked(order.id, line.productId, true);
+    }
+    await me.packOrder(order.id);
+  }
+
+  /// An order by phone, for somebody with the app or without, or a sale at the counter.
+  Future<void> _writeDown(Phone me) async {
+    const items = [CartItem(productId: 'para', qty: 1)];
+    if (_chance(30)) return me.counterSale(items: items, method: PayMethod.cash).then((_) {});
+    final isKnown = _chance(60);
+    await me.phoneOrder(
+      items: items,
+      payMethod: PayMethod.cash,
+      slot: me.orderFor(const {}).slot,
+      customerId: isKnown ? 'cust' : '',
+      addressId: isKnown ? 'home' : '',
+      address: isKnown
+          ? null
+          : const Address(
+              id: '',
+              userId: '',
+              label: '',
+              recipient: 'Meenakshi',
+              phone: '5550123456',
+              line1: '4 Temple Road',
+              city: 'Bengaluru',
+              pincode: '560038',
+              at: GeoPoint(12.975, 77.642),
+            ),
+      packed: _chance(50),
+    );
   }
 
   Future<void> _ride(Phone me, Db db) async {
@@ -216,7 +286,12 @@ final class _Crowd {
         GeoPoint(12.97 + _random.nextDouble() / 100, 77.64),
       ),
       OrderStatus.pickedUp => me.arrive(order.id),
-      OrderStatus.arrived when _chance(90) => me.deliver(order.id, code((o) => o.deliveryCode)),
+      OrderStatus.arrived when _chance(80) => me.deliver(
+        order.id,
+        code((o) => o.deliveryCode),
+        // Change goes into the wallet, if they have one.
+        given: _chance(30) ? order.bill.payable + Money.of(10) : null,
+      ),
       _ => me.failDelivery(order.id, 'Nobody was home'),
     };
   }

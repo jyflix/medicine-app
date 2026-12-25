@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/features/admin/admin_paths.dart';
+import 'package:pillion/features/common/on_paper.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -78,7 +79,10 @@ void main() {
         for (final id in [orders(app).first, gone]) Paths.orderPlaced(id),
         Paths.customerPrescriptions,
         Paths.newPrescription,
-        for (final id in [...rx((p) => p.userId == me), gone]) Paths.customerPrescription(id),
+        for (final id in [...rx((p) => p.userId == me), gone]) ...[
+          Paths.customerPrescription(id),
+          startRemindersPath(id),
+        ],
         Paths.reminders,
         Paths.newReminder,
         for (final id in [first(Col.reminders, (r) => r.userId == me), gone]) Paths.reminder(id),

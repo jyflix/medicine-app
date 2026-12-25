@@ -2,6 +2,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../common/help_bag.dart' show isAboutBag;
+import '../staff/desk.dart' show TicketFacts;
 import '../staff/order_steps.dart' show firstNameOf;
 
 export '../staff/order_steps.dart' show firstNameOf;
@@ -158,8 +159,8 @@ ChatFace faceOf(
   if (t.customerId == me.id) {
     return t.kind == ThreadKind.support
         ? (
-            title: t.agentName ?? 'Support',
-            short: firstNameOf(t.agentName ?? 'Support'),
+            title: _helperOf(t),
+            short: firstNameOf(t.agentName ?? _helperOf(t)),
             subtitle: t.subject,
             personId: t.agentId,
             call: reach(pharmacy),
@@ -189,6 +190,17 @@ ChatFace faceOf(
     call: reach(Contact(id: t.customerId, name: t.customerName, phone: phone)),
   );
 }
+
+/// Who answers a question, by name once somebody has. Behind the counter that is the pharmacist.
+String _helperOf(ChatThread t) => switch (t.agentName) {
+  null => t.isForPharmacist ? 'Pharmacist' : 'Support',
+  final name when t.isForPharmacist && _roleOf(t, t.agentId) == Role.shopkeeper =>
+    '${firstNameOf(name)}, pharmacist',
+  final name => name,
+};
+
+Role? _roleOf(ChatThread t, String? person) =>
+    t.messages.where((m) => m.senderId == person).lastOrNull?.senderRole;
 
 /// Whether anybody else has seen what was written [at] that moment.
 bool wasSeen(ChatThread t, String me, DateTime at) =>
@@ -222,9 +234,13 @@ bool wasSeen(ChatThread t, String me, DateTime at) =>
 /// The part whoever answers next plays, as far as the demo is concerned.
 Role writerOf(ChatThread t, {required AppUser me, Order? order}) {
   if (t.kind == ThreadKind.support) {
+    // A question about a medicine waits for the shop, also when support has written last.
+    final open = t.agentId == null && t.status == TicketStatus.open;
+    if (t.isForPharmacist && (t.customerId == me.id || me.role == Role.support && open)) {
+      return Role.shopkeeper;
+    }
     if (t.customerId == me.id) return Role.support;
-    return t.messages.where((m) => m.senderId == t.customerId).firstOrNull?.senderRole ??
-        Role.customer;
+    return _roleOf(t, t.customerId) ?? Role.customer;
   }
   final onRoad = order?.status == OrderStatus.pickedUp || order?.status == OrderStatus.arrived;
   return switch (me.role) {
@@ -240,7 +256,10 @@ Role writerOf(ChatThread t, {required AppUser me, Order? order}) {
 List<String> quickReplies(ChatThread t, {required AppUser me, Order? order}) {
   final mine = t.customerId == me.id;
   if (t.kind == ThreadKind.support) {
-    final answered = t.messages.any((m) => m.senderId != t.customerId);
+    // Words of support are no answer to a question about a medicine.
+    final answered = t.messages.any(
+      (m) => m.senderId != t.customerId && !(t.isForPharmacist && m.senderRole == Role.support),
+    );
     if (mine) {
       return [
         if (answered) 'Thank you',
@@ -250,6 +269,19 @@ List<String> quickReplies(ChatThread t, {required AppUser me, Order? order}) {
       ];
     }
     final name = firstNameOf(t.customerName);
+    if (t.isForPharmacist) {
+      if (!t.isFor(me)) {
+        return ['I have asked our pharmacist, $name. The answer comes right here.'];
+      }
+      return [
+        // Somebody who asks about one of the products knows already that it is here.
+        if (t.productId == null && !answered) 'I can get it for you',
+        'May I call you?',
+        answered
+            ? 'Is there anything else you would like to know?'
+            : 'Hello $name, let me check that for you.',
+      ];
+    }
     final aboutBag = t.topic == 'Order' || t.orderId != null;
     return [
       if (!answered) ...[
@@ -312,6 +344,15 @@ List<String> quickReplies(ChatThread t, {required AppUser me, Order? order}) {
     },
   };
 }
+
+/// What the shop says about a [product] it shows to somebody who [asked] for something like it.
+String wordsFor(Product product, {required bool asked}) => [
+  if (!product.inStock)
+    '${product.name} is not here right now. I can get it for you.'
+  else
+    asked ? 'Yes, we have ${product.name}.' : 'We have ${product.name}.',
+  if (product.needsRx) 'It needs a prescription.',
+].join(' ');
 
 // ── Links in a message ──────────────────────────────────────────────────────
 

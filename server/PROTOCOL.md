@@ -34,7 +34,8 @@ again. The rest is refused with 403.
 
 `protocol` goes up when an older app could no longer cope. That is also so when a field can have a
 value that is new, such as another way to pay, because an app cannot read a record with a name that
-it does not know. An app refuses a number that is higher than the one it knows.
+it does not know. An app refuses a number that is higher than the one it knows: when somebody adds
+the shop, and on every live link.
 
 ## Calls
 
@@ -67,10 +68,13 @@ make them any smaller.
    this server. `seq` is from the last message that it took in, and `run` from the first one of
    that link.
 2. The server answers with everything that this person may see:
-   `{"seq": 120, "run": "…", "delta": {"reset": true, "puts": {"orders": […], …}, "removes": {}}}`
+   `{"seq": 120, "run": "…", "protocol": 1, "delta": {"reset": true, "puts": {…}, "removes": {}}}`
    Or, if it can, only with what changed since 118:
-   `{"seq": 120, "run": "…", "delta": {"puts": {"orders": […]}, "removes": {}}}`
+   `{"seq": 120, "run": "…", "protocol": 1, "delta": {"puts": {"orders": […]}, "removes": {}}}`
    Without `reset` the phone keeps what it has. If nothing changed for it, there is no `delta`.
+   `protocol` is in this message in every version, whatever becomes of the rest. If it is too high,
+   the app takes in nothing, asks for its update, and goes on showing what it has. It does not send
+   any calls, and connects again only when somebody opens it the next time.
 3. From then on, it sends every change that this person may see:
    `{"seq": 123, "delta": {"puts": {"orders": […]}, "removes": {"addresses": ["adr_…"]}}}`
 
@@ -136,8 +140,8 @@ First comes the photo and then the call that uses its id, for example to add a p
 then only the person who sent it can open it, and after a day without use it is deleted. Once it is
 used, it is for everybody who may see that record: a prescription for its owner and the
 shopkeepers, a chat message for whoever can open that chat, and a product for customers and the
-shop. For everybody else it is 404, the same as a photo that does not exist. An id that someone may not
-open is also refused in a call.
+shop. For everybody else it is 404, the same as a photo that does not exist. An id that someone may
+not open is also refused in a call.
 
 ## Errors
 

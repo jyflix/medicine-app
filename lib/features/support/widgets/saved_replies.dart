@@ -99,13 +99,6 @@ List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
       title: 'New password',
       text: 'You can change your password from your account page.',
     ),
-    (
-      topic: 'Medicine',
-      title: 'Ask the pharmacist',
-      text:
-          'The pharmacist can tell you more about that medicine. Please call the pharmacy, the '
-          'number is on the order page.',
-    ),
     (topic: 'Goodbye', title: 'Anything else', text: 'Is there anything else I can help with?'),
     (topic: 'Goodbye', title: 'Say goodbye', text: 'Happy to help, $name. Have a good day.'),
   ];

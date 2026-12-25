@@ -2093,8 +2093,11 @@ void main() {
           .widget<CareRow>(find.ancestor(of: find.text(name), matching: find.byType(CareRow)))
           .subtitle;
       await app.reach(find.text('Azithromycin 500'));
-      expect(about('Telmisartan 40'), startsWith('2 × Strip of 15 tablets'));
-      expect(about('Metformin 500'), startsWith('3 × Strip'), reason: 'As many as last time.');
+      expect(
+        about('Telmisartan 40'),
+        startsWith('1 in the morning, for 30 days\n2 × Strip of 15 tablets'),
+      );
+      expect(about('Metformin 500'), contains('\n3 × Strip'), reason: 'As many as last time.');
       expect(about('Cetirizine 10'), 'Not checked yet, for ${order.number}');
       expect(about('Azithromycin 500'), 'Not on this prescription');
 
@@ -2115,7 +2118,7 @@ void main() {
           }
           db.put(
             Col.prescriptions,
-            db.get(Col.prescriptions, 'rx_ananya').copyWith(onceOnly: true),
+            db.get(Col.prescriptions, 'rx_ananya').copyWith(onceOnly: true, directions: const {}),
           );
         },
       );
@@ -2274,6 +2277,17 @@ void main() {
         expect(made(app), hasLength(3));
       });
 
+      testWidgets('is the next step in the week after an order', (tester) async {
+        final app = await customer(tester, path: lakshmi, prepare: written(paper, alone: true));
+        // The last one is eleven days old, so they come to order again.
+        expect(find.widgetWithText(CapsuleButton, 'Add all to basket'), findsOne);
+        await app.reach(find.widgetWithText(StartRow, 'Start 3 reminders'));
+        app.orderOn('rx_ananya');
+        await app.rest();
+        expect(find.widgetWithText(CapsuleButton, 'Start 3 reminders'), findsOne);
+        expect(find.byType(StartRow), findsNothing);
+      });
+
       testWidgets('leaves out what has a reminder already', (tester) async {
         final app = await customer(tester, path: lakshmi, prepare: written(paper));
         final before = {for (final r in _hers(app.all, Col.reminders)) r.id};
@@ -2282,6 +2296,44 @@ void main() {
         final more = _hers(app.all, Col.reminders).where((r) => !before.contains(r.id));
         expect((more.single.productId, more.single.patientId), ('atorvastatin-10', 'pat_lakshmi'));
         await app.rest(4000);
+      });
+
+      testWidgets('starts again with a new paper, and not because a course is over', (
+        tester,
+      ) async {
+        /// Her Metformin of before, which is over or paused by now.
+        Future<Finder> offers(DateTime madeOn, {bool paused = false}) async {
+          await customer(
+            tester,
+            path: lakshmi,
+            prepare: (db) {
+              final sugar = db.get(Col.reminders, 'rem_sugar');
+              written(paper, alone: true)(db);
+              final yesterday = DateTime(2026, 6, 17);
+              db.put(
+                Col.reminders,
+                paused
+                    ? sugar.copyWith(active: false, createdAt: madeOn)
+                    : sugar.copyWith(endsOn: () => yesterday, createdAt: madeOn),
+              );
+            },
+          );
+          return find.text('Start 3 reminders');
+        }
+
+        final db = (await customer(tester)).all;
+        final latest = db
+            .all(Col.orders)
+            .where((o) => o.prescriptionId == 'rx_ananya' && !o.status.isFailed)
+            .map((o) => o.createdAt)
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+        final before = latest.subtract(const Duration(days: 1));
+        final after = latest.add(const Duration(days: 1));
+        expect(await offers(before), findsOne);
+        expect(await offers(before, paused: true), findsOne);
+        expect(await offers(after), findsNothing);
+        expect(find.text('Start 2 reminders'), findsOne, reason: 'It has had its turn.');
+        expect(await offers(after, paused: true), findsNothing);
       });
 
       testWidgets('is there at once without motion', (tester) async {

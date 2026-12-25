@@ -16,16 +16,26 @@ import 'order_steps.dart' show firstNameOf;
 // ── Changes that can be undone ──────────────────────────────────────────────
 
 /// What somebody has just done with a ticket. It shows everywhere at once and goes out when
-/// the chance to undo it has passed: a ticket cannot be given back, and the message that it
-/// is solved cannot be taken back.
+/// the chance to undo it has passed: nobody can take back the message that it is solved, or
+/// that it waits for somebody else now.
 @immutable
 final class HeldChange {
-  const HeldChange({this.status, this.take = false, required this.after, required this.until});
+  const HeldChange({
+    this.status,
+    this.take = false,
+    this.giveBack = false,
+    this.topic,
+    required this.after,
+    required this.until,
+  });
 
   final TicketStatus? status;
 
-  /// Makes it mine.
-  final bool take;
+  /// Makes it mine, or gives it back to everybody at the desk.
+  final bool take, giveBack;
+
+  /// Another topic, for another team. It begins there as if it had just come in.
+  final String? topic;
 
   /// The last message at that moment.
   final String? after;
@@ -33,11 +43,15 @@ final class HeldChange {
   /// When it goes out.
   final DateTime until;
 
-  ChatThread on(ChatThread t, AppUser me) => t.copyWith(
-    status: status,
-    agentId: take ? () => me.id : null,
-    agentName: take ? () => me.name : null,
-  );
+  ChatThread on(ChatThread t, AppUser me) {
+    final frees = giveBack || topic != null;
+    return t.copyWith(
+      topic: topic,
+      status: status ?? (topic == null ? null : TicketStatus.open),
+      agentId: take || frees ? () => take ? me.id : null : null,
+      agentName: take || frees ? () => take ? me.name : null : null,
+    );
+  }
 }
 
 final heldChangesProvider = NotifierProvider<HeldChanges, Map<String, HeldChange>>(HeldChanges.new);
@@ -71,9 +85,11 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
     OverlayState overlay, {
     TicketStatus? status,
     bool take = false,
+    bool giveBack = false,
+    String? topic,
     Future<bool>? words,
   }) {
-    // Something else was done with it a moment ago. Both count.
+    // Something else was done with it a moment ago. Both count, unless one takes back the other.
     final id = ticket.id, before = state[id];
     _waiting.remove(id)?.timer.cancel();
     _waiting[id] = (timer: Timer(grace, () => _send(id)), overlay: overlay, words: words);
@@ -81,7 +97,9 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
       ...state,
       id: HeldChange(
         status: status ?? before?.status,
-        take: take || (before?.take ?? false),
+        take: take || !giveBack && topic == null && (before?.take ?? false),
+        giveBack: giveBack || !take && (before?.giveBack ?? false),
+        topic: topic ?? before?.topic,
         after: ticket.last?.id,
         until: ref.read(clockProvider)().add(grace),
       ),
@@ -99,6 +117,8 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
   bool _justSolved(String id) =>
       _waiting.containsKey(id) && state[id]?.status == TicketStatus.resolved;
 
+  bool _justTook(String id) => _waiting.containsKey(id) && (state[id]?.take ?? false);
+
   /// Sends everything that waits, for example before signing out.
   Future<void> finish() => Future.wait([..._waiting.keys].map(_send));
 
@@ -112,7 +132,13 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
       if (await (words ?? Future.value(true))) {
         await ref
             .read(apiProvider)
-            .updateTicket(id, status: change.status, assignToMe: change.take);
+            .updateTicket(
+              id,
+              status: change.status,
+              topic: change.topic,
+              assignToMe: change.take,
+              release: change.giveBack,
+            );
       }
     } on Object catch (error) {
       if (overlay.mounted) {
@@ -165,11 +191,21 @@ final class TicketHand {
     IconData icon, {
     TicketStatus? status,
     bool take = false,
+    bool giveBack = false,
+    String? topic,
     bool quiet = false,
     Future<bool>? words,
   }) {
     if (!_overlay.mounted) return;
-    _held._hold(ticket, _overlay, status: status, take: take, words: words);
+    _held._hold(
+      ticket,
+      _overlay,
+      status: status,
+      take: take,
+      giveBack: giveBack,
+      topic: topic,
+      words: words,
+    );
     if (quiet) return;
     Toast.show(
       _overlay.context,
@@ -191,6 +227,17 @@ final class TicketHand {
     take: true,
     quiet: quiet,
   );
+
+  /// Lets go of a ticket, for whoever has time first.
+  void giveBack(ChatThread ticket) {
+    // Nobody has heard yet that it was taken.
+    if (_held._justTook(ticket.id)) return _held.undo(ticket.id);
+    _do(ticket, 'Given back', Icons.move_to_inbox_rounded, giveBack: true);
+  }
+
+  /// Hands a ticket to the shop, because only a pharmacist can say something about a medicine.
+  void toPharmacist(ChatThread ticket) =>
+      _do(ticket, 'Passed on', Icons.medication_rounded, topic: pharmacistTopic);
 
   /// Marks a ticket as solved. The customer hears of it once it cannot be undone any more.
   /// A page that shows it, with the way back, does it [quiet]. When it is solved with [words]
@@ -231,11 +278,12 @@ final threadProvider = Provider.autoDispose.family<ChatThread?, String>((ref, id
   return thread == null || held == null || me == null ? thread : held.on(thread, me);
 });
 
-/// The tickets of each kind, the most pressing one first.
+/// The tickets of each kind, the most pressing one first. The open ones are those that
+/// whoever is signed in can answer.
 final ticketsByStatusProvider = Provider<Map<TicketStatus, List<ChatThread>>>((ref) {
-  final by = {for (final s in TicketStatus.values) s: <ChatThread>[]};
+  final by = {for (final s in TicketStatus.values) s: <ChatThread>[]}, me = ref.watch(meProvider);
   for (final t in ref.watch(deskProvider)) {
-    by[t.status]!.add(t);
+    if (t.status != TicketStatus.open || me != null && t.isFor(me)) by[t.status]!.add(t);
   }
   by[TicketStatus.open]!.sort(mostPressing);
   by[TicketStatus.waiting]!.sort((a, b) {
@@ -245,6 +293,15 @@ final ticketsByStatusProvider = Provider<Map<TicketStatus, List<ChatThread>>>((r
   by[TicketStatus.resolved]!.sort((a, b) => _lastAt(b).compareTo(_lastAt(a)));
   return by;
 });
+
+/// The questions about medicines that wait for an answer of the shop. Support sees them, so that
+/// nobody has to ask twice.
+final atThePharmacistProvider = Provider<List<ChatThread>>(
+  (ref) => [
+    for (final t in ref.watch(deskProvider))
+      if (t.isForPharmacist && t.status == TicketStatus.open) t,
+  ]..sort(mostPressing),
+);
 
 DateTime _lastAt(ChatThread t) => t.last?.at ?? t.createdAt;
 
@@ -269,6 +326,17 @@ extension TicketStatusWords on TicketStatus {
 }
 
 extension TicketFacts on ChatThread {
+  /// Whether [who] is one of those who answer it: the shop when it is about a medicine, support
+  /// everything else, and an admin both.
+  bool isFor(AppUser who) =>
+      customerId != who.id &&
+      switch (who.role) {
+        Role.admin => true,
+        Role.support => !isForPharmacist,
+        Role.shopkeeper => isForPharmacist,
+        Role.customer || Role.rider => false,
+      };
+
   /// When the first question that has no answer yet came in. Null when nobody waits.
   DateTime? get waitingSince {
     DateTime? since;

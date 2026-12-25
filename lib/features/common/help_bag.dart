@@ -43,11 +43,13 @@ bool isAboutBag(ChatThread thread) {
 /// What happens next with a question that nobody has answered yet, for whoever asked it. Null
 /// once somebody has.
 String? whatComesNext(ChatThread thread, ShopSettings shop, DateTime now) {
-  final waits =
-      thread.kind == ThreadKind.support &&
-      thread.status == TicketStatus.open &&
-      thread.messages.every((m) => m.senderId == thread.customerId);
-  if (!waits) return null;
+  if (thread.kind != ThreadKind.support || thread.status != TicketStatus.open) return null;
+  // The pharmacist is there while the shop is open. Whoever asks once more waits just as long.
+  if (thread.isForPharmacist && !shop.openOn(now)) {
+    final moment = opensWhen(shop, now);
+    return moment == null ? 'Answers when we are open again.' : 'Answers $moment.';
+  }
+  if (thread.messages.any((m) => m.senderId != thread.customerId)) return null;
   return [
     lookedAtWhen(shop, now),
     if (isAboutBag(thread)) 'You get the right one or your money back.',

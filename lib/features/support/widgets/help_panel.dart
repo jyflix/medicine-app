@@ -16,6 +16,7 @@ import '../../staff/words.dart';
 import '../chats.dart';
 import '../tickets.dart';
 import 'order_strip.dart';
+import 'product_card.dart';
 import 'saved_replies.dart';
 
 /// A strip above a conversation that can be pulled down. Below it is everything needed to
@@ -80,7 +81,8 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
     if (!mounted) return;
     setState(() => _item = null);
     if (back == null) return;
-    if (ticket.agentId == null) hand.take(ticket, quiet: true);
+    final me = ref.read(meProvider);
+    if (ticket.agentId == null && me != null && ticket.isFor(me)) hand.take(ticket, quiet: true);
     _go(false);
     widget.suggest(sorryFor(back, name: firstNameOf(ticket.customerName)));
   }
@@ -190,7 +192,9 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
       if (t.priority == TicketPriority.low) ('Low priority', Tone.plain),
       // Two people answering the same question looks careless.
       if (t.agentId != null && t.agentId != me)
-        ('With ${firstNameOf(t.agentName ?? '')}', Tone.warn),
+        ('With ${firstNameOf(t.agentName ?? '')}', t.isForPharmacist ? null : Tone.warn)
+      else if (t.agentId == null && t.isForPharmacist && t.status == TicketStatus.open)
+        ('With the pharmacist', null),
     ];
   }
 }
@@ -216,9 +220,11 @@ class _Inside extends ConsumerWidget {
         ? null
         : orders.where((o) => o.status.isOpen).firstOrNull;
     final last = orders.where((o) => o.id != open?.id).take(3).toList();
-    final me = ref.watch(sessionProvider.select((s) => s?.userId));
-    final role = ref.watch(roleProvider) ?? Role.support;
+    final me = ref.watch(meProvider), role = me?.role ?? Role.support;
+    final product = ref.row(Col.products, ticket.productId);
     final canRefund = about != null && about.refundWays(role).isNotEmpty;
+    final hand = TicketHand.of(context, ref), solved = ticket.status == TicketStatus.resolved;
+    final answers = me != null && ticket.isFor(me) && !solved;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.m,
@@ -233,6 +239,7 @@ class _Inside extends ConsumerWidget {
                 : null,
           ),
         if (open != null) OrderStrip(open, role: role),
+        if (product != null) ProductStrip(product),
         PanelGroup(
           children: [
             if (canRefund)
@@ -247,14 +254,28 @@ class _Inside extends ConsumerWidget {
                 onTap: () => onRefund(about),
               ),
             if (asker?.role == Role.customer) _Wallet(asker!),
-            if (ticket.agentId != me && ticket.status != TicketStatus.resolved)
+            if (answers && ticket.agentId != me.id)
               PanelRow(
                 icon: Icons.support_agent_rounded,
                 title: 'Take it',
                 subtitle: ticket.agentId == null
                     ? 'Nobody has it yet'
                     : 'From ${firstNameOf(ticket.agentName ?? '')}',
-                onTap: () => TicketHand.of(context, ref).take(ticket),
+                onTap: () => hand.take(ticket),
+              )
+            else if (answers)
+              PanelRow(
+                icon: Icons.move_to_inbox_rounded,
+                title: 'Give it back',
+                subtitle: 'For whoever has time first',
+                onTap: () => hand.giveBack(ticket),
+              ),
+            if (!ticket.isForPharmacist && !solved)
+              PanelRow(
+                icon: Icons.medication_rounded,
+                title: 'Hand to the pharmacist',
+                subtitle: 'A question about a medicine',
+                onTap: () => hand.toPharmacist(ticket),
               ),
             if (asker != null)
               PanelRow(

@@ -95,7 +95,7 @@ void main() {
     ]);
     await tester.pump(const Duration(seconds: 1));
     await done;
-    expect(find.text('Delivery partner'), findsOneWidget);
+    expect(find.text('Rider'), findsOneWidget);
     expect(host.currentState!.busy, isFalse);
   });
 

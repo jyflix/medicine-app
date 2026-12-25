@@ -13,6 +13,9 @@ import 'photos.dart';
 import 'sessions.dart';
 import 'shop.dart';
 
+/// The version of what PROTOCOL.md describes. It goes up when an older app could no longer cope.
+const protocolVersion = 1;
+
 /// The HTTP side of the server, as described in PROTOCOL.md. Live connections are not here.
 final class Api {
   Api(
@@ -36,8 +39,6 @@ final class Api {
 
   /// The one website whose pages may call this server, such as `https://shop.example.com`.
   final String? webOrigin;
-
-  static const _version = 1;
 
   /// Longest request in bytes, for signing in and up and for calls.
   static const _shortBody = 8 << 10;
@@ -82,7 +83,7 @@ final class Api {
 
   Future<Response> _hello() async => _json({
     'app': 'pillion',
-    'protocol': _version,
+    'protocol': protocolVersion,
     'name': _shop.db.shop.name,
     'open': _shop.db.shop.openOn(_shop.now()),
   });

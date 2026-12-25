@@ -401,8 +401,14 @@ final class _Program {
     _process.stderr.transform(utf8.decoder).listen((text) => _trouble += text);
   }
 
-  static Future<_Program> start() async =>
-      _Program._(await Process.start('dart', ['test/shops.dart'], workingDirectory: 'server'));
+  static Future<_Program> start() async {
+    // The server has packages of its own, which nobody may have fetched yet.
+    if (!File('server/.dart_tool/package_config.json').existsSync()) {
+      final got = await Process.run('dart', ['pub', 'get'], workingDirectory: 'server');
+      if (got.exitCode != 0) fail('${got.stderr}');
+    }
+    return _Program._(await Process.start('dart', ['test/shops.dart'], workingDirectory: 'server'));
+  }
 
   final Process _process;
   String _trouble = '';

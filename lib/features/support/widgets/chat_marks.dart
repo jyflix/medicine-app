@@ -116,7 +116,7 @@ class NextMark extends StatelessWidget {
     index: 2,
     child: Padding(
       padding: const EdgeInsets.only(top: Gap.l),
-      child: Text(words, textAlign: TextAlign.center, style: context.text.bodySmall),
+      child: Text(words, style: context.text.bodySmall),
     ),
   );
 }

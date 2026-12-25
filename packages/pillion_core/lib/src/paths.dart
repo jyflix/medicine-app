@@ -68,7 +68,7 @@ abstract final class Paths {
   /// Which prescription medicines left the shop, month by month.
   static const rxRegister = '/s/register';
 
-  // Delivery partner: tabs
+  // Rider: tabs
   static const riderHome = '/r/home';
   static const riderEarnings = '/r/earnings';
   static const riderTrips = '/r/trips';

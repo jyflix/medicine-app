@@ -11,6 +11,7 @@ class QuickReplies extends StatelessWidget {
     required this.onPick,
     required this.side,
     this.onMore,
+    this.show,
     this.next,
   });
 
@@ -22,6 +23,9 @@ class QuickReplies extends StatelessWidget {
 
   /// Opens the whole collection, for those who have one.
   final VoidCallback? onMore;
+
+  /// Answers with something from the shelf.
+  final ({String label, VoidCallback onTap})? show;
 
   /// Goes on to somebody else. Comes first and stands out.
   final ({String label, VoidCallback onTap})? next;
@@ -46,6 +50,15 @@ class QuickReplies extends StatelessWidget {
             label: 'Saved replies',
             icon: Icons.bookmarks_outlined,
             onTap: onMore!,
+            color: context.pal.soft,
+            ink: context.pal.onSoft,
+          ),
+        if (show case final show?)
+          ReplyChip(
+            label: show.label,
+            hint: 'Opens the shelf',
+            icon: Icons.medication_rounded,
+            onTap: show.onTap,
             color: context.pal.soft,
             ink: context.pal.onSoft,
           ),

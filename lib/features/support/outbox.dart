@@ -16,6 +16,7 @@ final class Outgoing {
     required this.key,
     required this.text,
     required this.photo,
+    required this.productId,
     required this.at,
     required this.after,
     this.why,
@@ -24,7 +25,7 @@ final class Outgoing {
 
   final String key;
   final String text;
-  final String? photo;
+  final String? photo, productId;
   final DateTime at;
 
   /// The last message there was when this one went out.
@@ -38,8 +39,16 @@ final class Outgoing {
 
   bool get failed => why != null;
 
-  Outgoing _now({String? why, bool done = false}) =>
-      Outgoing(key: key, text: text, photo: photo, at: at, after: after, why: why, done: done);
+  Outgoing _now({String? why, bool done = false}) => Outgoing(
+    key: key,
+    text: text,
+    photo: photo,
+    productId: productId,
+    at: at,
+    after: after,
+    why: why,
+    done: done,
+  );
 }
 
 /// The messages this phone has sent to a conversation since the app was opened.
@@ -61,13 +70,15 @@ final class Outbox extends Notifier<List<Outgoing>> {
     return const [];
   }
 
-  /// Completes with whether it got through.
-  Future<bool> send({String text = '', String? photo}) {
+  /// Completes with whether it got through. The words name the product with [productId], because
+  /// not everybody sees its card.
+  Future<bool> send({String text = '', String? photo, String? productId}) {
     final thread = ref.read(backendProvider).db.find(Col.threads, threadId);
     final one = Outgoing(
       key: 'sent ${_count++}',
       text: text.trim(),
       photo: photo,
+      productId: productId,
       at: ref.read(clockProvider)(),
       after: thread?.last?.id,
     );
@@ -87,7 +98,9 @@ final class Outbox extends Notifier<List<Outgoing>> {
     final sent = _lane.then((_) async {
       if (!ref.mounted) return false;
       try {
-        await ref.read(apiProvider).sendMessage(threadId, text: one.text, photo: one.photo);
+        await ref
+            .read(apiProvider)
+            .sendMessage(threadId, text: one.text, photo: one.photo, productId: one.productId);
         _put(one._now(done: true));
         return true;
       } on Object catch (error) {
@@ -140,6 +153,7 @@ final class Outbox extends Notifier<List<Outgoing>> {
             senderRole: me.role,
             text: o.text,
             photo: o.photo,
+            productId: o.productId,
             at: o.at,
           ),
         ),

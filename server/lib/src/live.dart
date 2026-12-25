@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:pillion_core/pillion_core.dart';
 
+import 'api.dart' show protocolVersion;
 import 'pace.dart';
 import 'recent.dart';
 import 'sessions.dart';
@@ -310,7 +311,7 @@ final class _Letter {
       text.write('}');
     }
 
-    if (_run != null) text.write(',"run":"$_run"');
+    if (_run != null) text.write(',"run":"$_run","protocol":$protocolVersion');
     if (_isReset || _puts.isNotEmpty || _removes.isNotEmpty) {
       text.write(',"delta":{${_isReset ? '"reset":true,' : ''}');
       write('puts', _puts);

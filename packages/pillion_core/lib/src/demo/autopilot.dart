@@ -1143,22 +1143,28 @@ final class _Talk {
   );
 
   /// What the shop has of it.
-  late final Product? onTheShelf = () {
+  late final Product? onTheShelf = _find((p) => p.stockOn(now) > 0);
+
+  /// What somebody asks for, among the products that pass the [test].
+  Product? _find(bool Function(Product) test) {
     final name = _wanted;
     if (about != _About.stock || name == null) return null;
-    final here = db.all(Col.products).where((p) => p.active && p.stockOn(now) > 0);
+    final ours = db.all(Col.products).where((p) => p.active && test(p));
     if (!RegExp(r'^(?:it|this|these|them)$', caseSensitive: false).hasMatch(name)) {
-      return searchProducts(here, name).firstOrNull;
+      return searchProducts(ours, name).firstOrNull;
     }
     final meant = _said.map((m) => m.productId).nonNulls.firstOrNull ?? thread.productId;
-    return here.where((p) => p.id == meant).firstOrNull;
-  }();
+    return ours.where((p) => p.id == meant).firstOrNull;
+  }
 
   late final String shelfAnswer = () {
     final name = _wanted, p = onTheShelf;
     if (name == null) return 'Which one is it? Write me its name, and I look on the shelf.';
     if (p == null) {
-      return 'Not at the moment, sorry. I can get it for you and write here when it comes.';
+      return _find((_) => true) == null
+          ? 'We do not have that, sorry.'
+          : 'Not at the moment, sorry. Tap the heart beside it, and the app tells you when it is '
+                'back.';
     }
     final why = whyThese(name, [p]);
     final has = RegExp('^.* in it(?=[.] )').stringMatch(why ?? '');
@@ -1227,19 +1233,16 @@ final class _Talk {
     ],
     _About.where => [_progress(o, ours: true)],
     _About.prescription => [_prescription(o)],
-    _About.code => const ['Keep that code for the delivery partner, who asks for it at the door.'],
+    _About.code => const ['Keep that code for the rider, who asks for it at the door.'],
     _About.money => [_bill(o)],
     _About.invoice => const [_invoice],
     _About.door when _wantsOtherAddress => [
       o.customerCanCancel
           ? 'The address on an order cannot change. Please cancel it and order again with the '
                 'right one.'
-          : 'Please call the delivery partner about that. The number is on your order page.',
+          : 'Please call the rider about that. The number is on your order page.',
     ],
-    _About.door => const [
-      'Thank you. The delivery partner can read that here too.',
-      'Noted, thank you.',
-    ],
+    _About.door => const ['Thank you. The rider can read that here too.', 'Noted, thank you.'],
     _About.cancel => [_cancelling(o)],
     _About.trouble => const [
       'I am sorry about that. Support can check it and refund you. Please write to them from Help.',
@@ -1425,7 +1428,7 @@ final class _Talk {
         'You can pay at the door in cash, by UPI or by card, or from your wallet.',
       ],
       _About.code when isCustomer => const [
-        'That code is for the delivery partner. Please share it only when they are at your door.',
+        'That code is for the rider. Please share it only when they are at your door.',
       ],
       _About.code => const [
         'The shop reads out the pickup code at the counter, and the customer has the one for the '
@@ -1584,7 +1587,7 @@ final class _Talk {
       rxNeedOf(o, db.find(Col.prescriptions, o.prescriptionId), (id) => db.find(Col.products, id));
 
   String _progress(Order o, {bool ours = false}) {
-    final rider = o.rider?.name.split(' ').first ?? 'The delivery partner';
+    final rider = o.rider?.name.split(' ').first ?? 'The rider';
     return switch (o.status) {
       OrderStatus.placed when _rxNeedOf(o) == RxNeed.check =>
         'The prescription for ${o.number} is being checked. Packing starts right after that.',
@@ -1597,7 +1600,7 @@ final class _Talk {
       OrderStatus.accepted =>
         '${o.number} is being packed. ${o.packedCount} of ${o.lines.length} items are in the bag.',
       OrderStatus.packed when o.rider != null => '${o.number} is packed. $rider is collecting it.',
-      OrderStatus.packed => '${o.number} is packed and waiting for a delivery partner.',
+      OrderStatus.packed => '${o.number} is packed and waiting for a rider.',
       OrderStatus.pickedUp => '$rider is on the way with ${o.number}.',
       OrderStatus.arrived => '$rider is at the door with ${o.number}.',
       OrderStatus.delivered =>

@@ -11,6 +11,7 @@ import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/help_bag.dart' show whatComesNext;
+import '../common/pickers.dart' show pickProduct;
 import 'chats.dart';
 import 'outbox.dart';
 import 'tickets.dart';
@@ -197,6 +198,21 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// The last word. Below it stands the way back for a few seconds.
   void _sendAndSolve(ChatThread ticket) =>
       TicketHand.of(context, ref).solve(ticket, quiet: true, words: _send());
+
+  /// Answers with a product from the shelf. It goes out as soon as it is picked.
+  Future<void> _show({required bool asked}) async {
+    final product = await pickProduct(context, title: 'Which one is it?');
+    if (product == null || !mounted) return;
+    Haptics.tap();
+    ref
+        .read(outboxProvider(widget.threadId).notifier)
+        .send(
+          text: wordsFor(product, asked: asked),
+          productId: product.id,
+        )
+        .ignore();
+    if (!_scroll!.atEnd) _scroll!.toEnd(still: true).ignore();
+  }
 
   Rect? _placeOf(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
@@ -408,7 +424,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// The words to start from and the field.
   Widget _writing(ChatThread thread, AppUser me, Order? order, double side) {
-    final helps = thread.kind == ThreadKind.support && thread.customerId != me.id;
+    final helps = thread.kind == ThreadKind.support && thread.isFor(me);
+    final shown = thread.productId != null || thread.messages.any((m) => m.productId != null);
     // Very large letters next to a keyboard leave no room for more than the words.
     final hasRoom = context.roomy || MediaQuery.viewInsetsOf(context).bottom == 0;
     return Column(
@@ -426,7 +443,15 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       replies: quickReplies(thread, me: me, order: order),
                       side: side,
                       onPick: _write,
-                      onMore: helps ? () => _saved(thread, order) : null,
+                      onMore: helps && me.role != Role.shopkeeper
+                          ? () => _saved(thread, order)
+                          : null,
+                      show: helps && thread.isForPharmacist
+                          ? (
+                              label: shown ? 'Show another one' : 'Yes, we have it',
+                              onTap: () => _show(asked: !shown),
+                            )
+                          : null,
                       next: widget.next,
                     ),
                   )

@@ -259,6 +259,95 @@ void main() {
     }
   }
 
+  /// A question about a medicine: as the customer gets it back, as the shop answers it, and as
+  /// support hands one over.
+  for (final (look, dark, text, size) in [
+    ('light', false, 1.0, phone),
+    ('dark', true, 1.0, phone),
+    ('large', false, 2.0, const Size(320, 640)),
+    ('tablet', false, 1.0, const Size(834, 1112)),
+  ]) {
+    Future<TestApp> begin(WidgetTester tester, Role role, [void Function(Db db)? prepare]) =>
+        startApp(
+          tester,
+          role: role,
+          path: Paths.homeOf(role),
+          dark: dark,
+          text: text,
+          size: size,
+          prepare: prepare,
+        );
+
+    testWidgets('an answer of the pharmacist, $look', (tester) async {
+      final app = await begin(tester, Role.customer, (db) {
+        final closed = [DateTime(2026, 6, 18)];
+        db.put(
+          Col.settings,
+          db.shop.copyWith(opensAt: 8 * 60, closesAt: 21 * 60, closedDates: closed),
+        );
+      });
+      await app.push(Paths.chat(ticket(app, 'crocin').id));
+      await shot(tester, 'support_pharmacist_answer_$look');
+      app.as('usr_ananya', 'openTicket', {
+        'subject': 'On an empty stomach',
+        'text': 'I have a question about Paracetamol 650. Can I take it on an empty stomach?',
+        'topic': pharmacistTopic,
+        'productId': 'paracetamol-650',
+      });
+      app.router.pop();
+      await app.settle();
+      await app.push(Paths.chat(ticket(app, 'On an empty stomach').id));
+      await shot(tester, 'support_pharmacist_closed_$look');
+    });
+
+    testWidgets('the shop answers with a product, $look', (tester) async {
+      final app = await begin(tester, Role.shopkeeper);
+      app.as('usr_harish', 'openTicket', {
+        'subject': 'dolo',
+        'text': 'Do you have dolo? My wife has a headache.',
+        'topic': pharmacistTopic,
+      });
+      await app.push(Paths.chat(ticket(app, 'dolo').id));
+      await shot(tester, 'support_pharmacist_question_$look');
+      await tap(app, 'Yes, we have it');
+      await tester.enterText(find.byType(TextField).last, 'paracetamol');
+      await app.settle();
+      await shot(tester, 'support_pharmacist_shelf_$look');
+      await tester.tap(find.byType(PanelRow).hitTestable().first);
+      await filmstrip(tester, 'support_strip_product_$look', const [
+        0,
+        120,
+        240,
+        360,
+        480,
+        620,
+        760,
+        1000,
+      ], columns: 4);
+      await app.settle();
+      await shot(tester, 'support_pharmacist_shown_$look');
+    });
+
+    testWidgets('support hands a question over, $look', (tester) async {
+      final app = await begin(tester, Role.support);
+      await app.push(Paths.supportTicket(ticket(app, 'Top-up not showing').id));
+      await tap(app, RegExp('^Details'));
+      final way = find.text('Hand to the pharmacist');
+      Scrollable.ensureVisible(tester.element(way), alignment: 0.5).ignore();
+      await app.settle(400);
+      await shot(tester, 'support_hand_over_$look');
+      await tester.tap(way);
+      await app.settle();
+      await shot(tester, 'support_handed_over_$look');
+      await app.settle(6000);
+      app.router.pop();
+      await app.settle();
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -900));
+      await app.settle();
+      await shot(tester, 'support_inbox_pharmacist_$look');
+    });
+  }
+
   /// The same order chat as every role sees it.
   for (final role in Role.values) {
     testWidgets('chat of ${role.name}', (tester) async {

@@ -915,7 +915,7 @@ void main() {
       ('Do you have any coupon codes?', 'FREERIDE', 'FREERIDE', 'FREERIDE'),
       ('Can you send me the invoice', 'after delivery', 'after delivery', 'after delivery'),
       ('What are your timings?', 'day and night', 'day and night', 'day and night'),
-      ('Do you have a wheelchair?', 'Not at the moment', 'Not at the moment', 'pass your question'),
+      ('Do you have a wheelchair?', 'do not have that', 'do not have that', 'pass your question'),
       ('I gave the wrong address', 'cannot change', 'Please call me', 'keeps the one it has'),
       ('I forgot my password', 'An admin can', 'An admin can', 'An admin can'),
     ]) {
@@ -991,17 +991,20 @@ void main() {
           'levothyroxine-50',
         ),
         ('Do you have a thermometer?', 'Yes, we have it.', 'digital-thermometer'),
-        (
-          'Do you have a wheelchair?',
-          'Not at the moment, sorry. I can get it for you and write here when it comes.',
-          null,
-        ),
+        ('Do you have a wheelchair?', 'We do not have that, sorry.', null),
       ]) {
         final said = ask(question);
         expect((said.text, said.productId), (answer, product), reason: question);
       }
       final it = ask('Do you have it in stock?', product: 'paracetamol-syrup-60');
       expect((it.text, it.productId), ('Yes, we have it.', 'paracetamol-syrup-60'));
+
+      final soldOut = Stage(
+        Role.customer,
+      ).db.all(Col.products).firstWhere((p) => p.active && p.batches.every((b) => b.qty == 0));
+      final none = ask('Do you have it in stock?', product: soldOut.id);
+      expect(none.text, startsWith('Not at the moment, sorry. Tap the heart beside it'));
+      expect(none.productId, isNull);
     });
 
     test('support passes on what only the pharmacist can say', () {

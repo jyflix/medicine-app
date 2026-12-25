@@ -359,7 +359,7 @@ void main() {
       await boss.setUserStatus('new', UserStatus.active);
       await w.as('new').setOnline(true);
       expect(noticesOf('new').single.title, 'You are approved');
-      expect(audit(), ['Approved an account: Person new, delivery partner']);
+      expect(audit(), ['Approved an account: Person new, rider']);
     });
 
     test('takes someone off the list of every admin once one has decided', () async {
@@ -466,7 +466,7 @@ void main() {
           (next.status, next.payStatus, next.refunded),
           (OrderStatus.returned, PayStatus.refunded, o.bill.total),
         );
-        expect(next.cancelReason, 'The delivery partner could not finish the trip.');
+        expect(next.cancelReason, 'The rider could not finish the trip.');
         expect(next.events.last.byUserId, 'boss');
         expect((next.comingBack, w.product('para').stockOn(w.time)), (true, 18));
         expect(w.wallet('cust'), Money.of(200));
@@ -607,7 +607,7 @@ void main() {
             id: ('Closed on Friday', 'For Independence Day', NoticeKind.system, ''),
         },
       );
-      expect(audit(), ['Sent a message to customer, delivery partner, admin: Closed on Friday']);
+      expect(audit(), ['Sent a message to customer, rider, admin: Closed on Friday']);
     });
 
     test('to an empty role is not passed on to anyone else', () async {

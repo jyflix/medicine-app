@@ -8,11 +8,12 @@ import '../../core/state/reads.dart';
 import 'chat_view.dart';
 import 'chats.dart';
 import 'ticket_screen.dart';
+import 'tickets.dart';
+import 'widgets/about_strips.dart';
 import 'widgets/chat_bar.dart';
-import 'widgets/order_strip.dart';
 
-/// A conversation for every role: with the pharmacy and the rider about an order, or with
-/// support about a request.
+/// A conversation for every role: with the pharmacy and the rider about an order, with support
+/// about a request, or with the pharmacist about a medicine.
 class ChatScreen extends ConsumerWidget {
   const ChatScreen({super.key, required this.id});
 
@@ -24,7 +25,7 @@ class ChatScreen extends ConsumerWidget {
     if (me == null) return Scaffold(backgroundColor: context.pal.bg);
     if (thread == null) return _Closed(me.role);
     // Whoever helps with it has more to do there than to write.
-    final helps = me.role == Role.support || me.role == Role.admin;
+    final helps = me.role == Role.support || thread.isFor(me);
     if (helps && thread.kind == ThreadKind.support) return TicketScreen(id: id);
     final order = ref.row(Col.orders, thread.orderId);
     final customer = ref.row(Col.users, thread.customerId);
@@ -53,21 +54,12 @@ class ChatScreen extends ConsumerWidget {
           Expanded(
             child: ChatView(
               threadId: id,
-              header: order == null
+              header: !AboutStrips.isUseful(ref, thread)
                   ? null
-                  : (_) => LayoutBuilder(
-                      builder: (context, box) {
-                        final side = pageInset(box.maxWidth);
-                        return Padding(
-                          padding: EdgeInsets.fromLTRB(side, Gap.xs, side, Gap.m),
-                          child: OrderStrip(
-                            order,
-                            role: me.role,
-                            numbered:
-                                thread.kind == ThreadKind.support || thread.customerId != me.id,
-                          ),
-                        );
-                      },
+                  : (_) => AboutStrips(
+                      thread,
+                      role: me.role,
+                      numbered: thread.kind == ThreadKind.support || thread.customerId != me.id,
                     ),
             ),
           ),
@@ -123,7 +115,7 @@ class _Face extends StatelessWidget {
           : const RoleIcon(Role.shopkeeper, size: _size);
     }
     return thread.agentName == null
-        ? const RoleIcon(Role.support, size: _size)
+        ? RoleIcon(thread.isForPharmacist ? Role.shopkeeper : Role.support, size: _size)
         : Avatar(name: thread.agentName!, tint: tintOf(thread.agentId!), size: _size);
   }
 }
