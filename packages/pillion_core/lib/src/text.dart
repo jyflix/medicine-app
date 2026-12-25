@@ -20,7 +20,11 @@ String? tidy(String typed, {required int max, bool lines = false, bool code = fa
 }
 
 /// For comparing: small letters, and no marks that some have in a word and others do not.
-String comparable(String text) => text.toLowerCase().replaceAll(_unseen, '');
+String comparable(String text) {
+  final small = text.toLowerCase();
+  // Most text has none, and seeing that is quicker than looking for them.
+  return _latin.hasMatch(small) ? small : small.replaceAll(_unseen, '');
+}
 
 /// How many letters are wrong, missing or too many between [a] and [b]. Two neighbours that
 /// changed places count once.
@@ -45,6 +49,7 @@ int slips(String a, String b) {
   return last[b.length];
 }
 
+final _latin = RegExp(r'^[ -~]*$');
 final _breaks = RegExp(r'\r\n?|[\v\f\x85\u2028\u2029]');
 final _emptyLines = RegExp(r'\n(?:[^\S\n]*\n){2,}');
 final _space = RegExp(r'\s+');

@@ -69,6 +69,18 @@ void main() {
     expect(find('cough'), ['Honey cough syrup']);
   });
 
+  test('a slip in a number is another number', () {
+    final shelf = [
+      item('Alprazolam', strength: '0.5 mg'),
+      item('Vitamin C', strength: '100 mg'),
+      item('Metformin SR', strength: '1000 mg'),
+    ];
+    for (final typed in ['alprazolam 0.25', 'vitamin c 1000', 'metformin 1500', 'metformn 100.0']) {
+      expect(searchProducts(shelf, typed), isEmpty, reason: typed);
+    }
+    expect([for (final p in searchProducts(shelf, 'metformn 1000')) p.name], ['Metformin SR']);
+  });
+
   test('every word has to match', () {
     expect(find('paracetamol syrup'), isEmpty);
     expect(find('zzzz'), isEmpty);

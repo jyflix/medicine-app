@@ -236,23 +236,27 @@ final class _Index {
 
   final Product product;
 
-  /// What it is called and what is in it. A part from the middle of these says something too.
+  /// What it is called and what is in it.
   late final names = [
-    (_words(product.name), 100),
-    for (final name in product.alsoKnownAs) (_words(name), 90),
-    (_words(product.salt), 60),
+    ..._line(product.name, 100, 0),
+    for (final (i, name) in product.alsoKnownAs.indexed) ..._line(name, 90, i + 2),
+    ..._line(product.salt, 60, 1),
   ];
 
-  /// "75 mg, gastro-resistant" is an amount and a remark. Nobody means the remark with "gas".
+  /// And everything else that is written on it.
+  late final all = [
+    ...names,
+    for (final word in amount) _Own(word, 45),
+    for (final word in _words(product.uses.join(' '))) _Own(word, 30),
+    for (final word in _words(product.maker)) _Own(word, 20),
+    _Own(form, 15),
+    // "75 mg, gastro-resistant" is an amount and a remark. Nobody means the remark with "gas".
+    for (final word in _strength)
+      if (!_isAmount.hasMatch(word)) _Own(word, 45, whole: true),
+  ];
+
   late final _strength = _words(product.strength);
   late final amount = {..._strength.where(_isAmount.hasMatch)};
-  late final remarks = {..._strength.where((w) => !_isAmount.hasMatch(w))};
-  late final facts = [
-    (amount.toList(), 45),
-    (_words(product.uses.join(' ')), 30),
-    (_words(product.maker), 20),
-    ([form], 15),
-  ];
   late final form = product.form.label.toLowerCase();
 
   /// The label and every single use, for words that belong together.
@@ -260,7 +264,27 @@ final class _Index {
 
   late final kind = kindOf(product.salt);
 
+  static Iterable<_Own> _line(String text, int weight, int line) =>
+      _words(text).indexed.map((word) => _Own(word.$2, weight, line: line, leads: word.$1 == 0));
+
   static final _isAmount = RegExp(r'^\d|^(?:mcg|mg|ml|gm|g|iu|%)$');
+}
+
+/// A word on a product, and how much it says about it to have it there.
+final class _Own {
+  const _Own(this.text, this.weight, {this.line = -1, this.leads = false, this.whole = false});
+
+  final String text;
+  final int weight;
+
+  /// Which of the names it is from. Below zero when it is from none of them.
+  final int line;
+
+  /// The first word of a name is usually the one people know it by.
+  final bool leads;
+
+  /// Whether half of it does not count.
+  final bool whole;
 }
 
 int _score(_Index index, _Asked asked, _Care care) {
@@ -278,11 +302,11 @@ int _score(_Index index, _Asked asked, _Care care) {
     } else if (want.exact) {
       final word = want.words.single;
       bool fits(String own) => own == word || care == _Care.unfinished && own.startsWith(word);
-      best = index.amount.any(fits) || index.names.any((field) => field.$1.any(fits)) ? 50 : 0;
+      best = index.amount.any(fits) || index.names.any((own) => fits(own.text)) ? 50 : 0;
     } else {
-      best = math.max(best, _literal(index.names, want.words, care, facts: index));
+      best = math.max(best, _literal(index.all, want.words, care));
       for (final (rank, words) in want.others(care).indexed) {
-        final here = _literal(index.names, words, _Care.none, facts: index);
+        final here = _literal(index.all, words, _Care.none);
         // Three words that stand for one are worth as much as the three.
         final worth = here * want.words.length * math.max(9 - 3 * rank, 3);
         best = math.max(best, worth ~/ (10 * words.length));
@@ -295,7 +319,7 @@ int _score(_Index index, _Asked asked, _Care care) {
   final forYoung = _forYoung(index.product, asked.years, named: named);
   if (forYoung == null || total + forYoung == 0) return 0;
   for (final word in asked.soft) {
-    if ([index.form, ...index.names.first.$1].any((own) => own.startsWith(word))) total += 15;
+    if ([index.form, ...index.lines.first].any((own) => own.startsWith(word))) total += 15;
   }
   return total + forYoung;
 }
@@ -313,51 +337,37 @@ int? _forYoung(Product p, int? years, {required bool named}) {
   return (p.fromYears ?? 0) > years ? null : 0;
 }
 
-/// How well [words] fit into [fields], and into the facts of the product as well if they are
-/// given. Zero when one of them does not fit anywhere.
-int _literal(
-  List<(List<String>, int)> fields,
-  List<String> words,
-  _Care care, {
-  _Index? facts,
-  bool first = false,
-}) {
+/// How well [words] fit to what is [there]. Zero when one of them does not fit anywhere.
+int _literal(List<_Own> there, List<String> words, _Care care, {bool first = false}) {
   var total = 0;
   for (final word in words) {
-    var best = 0;
-    void look(List<(List<String>, int)> fields, {required bool names}) {
-      for (final (field, weight) in fields) {
-        var here = 0;
-        for (final (at, own) in field.indexed) {
-          final double match;
-          if (own == word) {
-            match = 1;
-          } else if (own.startsWith(word) || word.length > 4 && word == '${own}s') {
-            match = 0.8;
-          } else if (care == _Care.slips && _isNear(word, own)) {
-            match = 0.4;
-          } else if (names && word.length > 4 && own.contains(word)) {
-            match = 0.3;
-          } else {
-            continue;
-          }
-          // The first word of a name is usually the one people know it by.
-          final lead = first && at == 0 ? 1.2 : 1.0;
-          here = math.max(here, (weight * match * lead).round());
-        }
-        // Diaper pants are more of a diaper than a cream for diaper rash: they also have it in
-        // them.
-        best = names && here > 0 && best > 0 ? math.max(best, here) + 25 : math.max(best, here);
+    final long = word.length > 4;
+    var best = 0, line = -1, twice = false;
+    for (final own in there) {
+      final int percent;
+      if (own.text == word) {
+        percent = 100;
+      } else if (own.whole) {
+        continue;
+      } else if (own.text.startsWith(word) || long && word == '${own.text}s') {
+        percent = 80;
+      } else if (care == _Care.slips && _isAlike(word, own.text)) {
+        percent = 40;
+      } else if (own.line >= 0 && long && own.text.contains(word)) {
+        // A part from the middle of a name says something too.
+        percent = 30;
+      } else {
+        continue;
+      }
+      best = math.max(best, own.weight * percent * (first && own.leads ? 12 : 10) ~/ 1000);
+      if (own.line >= 0) {
+        twice |= line >= 0 && line != own.line;
+        line = own.line;
       }
     }
-
-    look(fields, names: true);
-    if (facts != null) {
-      look(facts.facts, names: false);
-      if (facts.remarks.contains(word)) best = math.max(best, 45);
-    }
     if (best == 0) return 0;
-    total += best;
+    // Diaper pants are more of a diaper than a cream for diaper rash: they also have it in them.
+    total += best + (twice ? 25 : 0);
   }
   return total;
 }
@@ -377,6 +387,7 @@ final _kinds = Expando<Set<String>>();
 /// Somebody can paste a whole page, and this runs on every key press.
 String _short(String query) => query.length > 200 ? query.substring(0, 200) : query;
 
+final _digit = RegExp(r'\d');
 final _unit = RegExp(r'(\d)(mcg|mg|ml|gm|g|iu)\b');
 
 /// "Dolo650" is typed at least as often as "Dolo 650". "D3" and "60K" are names.
@@ -388,14 +399,20 @@ final _dotted = RegExp(r'(?<![\p{L}\p{N}])(\p{L})\.(?=\p{L}(?!\p{L}))', unicode:
 final _dot = RegExp(r'(?<!\d)\.|\.(?!\d)');
 
 List<String> _words(String text) {
-  final spaced = comparable(text)
-      // Has nothing to do with a fever.
-      .replaceAll('hay fever', 'hayfever')
-      .replaceAllMapped(_unit, (m) => '${m[1]} ${m[2]}')
-      .replaceAllMapped(_glued, (m) => '${m[1]} ${m[2]}')
-      .replaceAllMapped(_dotted, (m) => m[1]!)
-      .replaceAll(_dot, ' ');
-  return [...spaced.split(_gap).where((w) => w.isNotEmpty)];
+  var spaced = comparable(text);
+  if (spaced.contains(_digit)) {
+    spaced = spaced
+        .replaceAllMapped(_unit, (m) => '${m[1]} ${m[2]}')
+        .replaceAllMapped(_glued, (m) => '${m[1]} ${m[2]}');
+  }
+  if (spaced.contains('.')) {
+    spaced = spaced.replaceAllMapped(_dotted, (m) => m[1]!).replaceAll(_dot, ' ');
+  }
+  return [
+    // Hay fever has nothing to do with a fever.
+    for (final word in spaced.replaceAll('hay fever', 'hayfever').split(_gap))
+      if (word.isNotEmpty) word,
+  ];
 }
 
 /// "paracetamol, phenylephrine and chlorpheniramine".
@@ -406,10 +423,20 @@ String _listed(String has) {
       : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 }
 
+/// What [_isNear] said about the words that were typed last. The same words stand on many
+/// products.
+final _alike = <String, Map<String, bool>>{};
+
+bool _isAlike(String word, String own) {
+  if (_alike.length > 20) _alike.clear();
+  return (_alike[word] ??= {})[own] ??= _isNear(word, own);
+}
+
 /// One slip in a word of four letters or more, two in a long one if [most] allows it. Swapped
-/// neighbours count as one. Words still being typed are compared with the start of [own].
+/// neighbours count as one. Words still being typed are compared with the start of [own]. A
+/// number is what it is: 0.25 is not nearly 0.5.
 bool _isNear(String word, String own, {int most = 2}) {
-  if (word.length < 4) return false;
+  if (word.length < 4 || word.contains(_digit)) return false;
   final allowed = word.length >= 10 ? most : 1;
   for (final target in {own, own.substring(0, math.min(own.length, word.length))}) {
     if ((target.length - word.length).abs() > allowed || slips(word, target) > allowed) continue;
