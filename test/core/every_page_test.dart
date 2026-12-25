@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/features/admin/admin_paths.dart';
 import 'package:pillion/features/common/on_paper.dart';
+import 'package:pillion/features/counter/drawer_screen.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -58,6 +59,7 @@ void main() {
       Paths.shopCategories,
       Paths.shopRiders,
       Paths.shopReports,
+      DrawerScreen.path,
       Paths.rxRegister,
     ];
     return switch (role) {

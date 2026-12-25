@@ -22,13 +22,49 @@ Tap one of five people to step into their role. The others are played for you, s
 as the customer is accepted, packed and delivered while you watch. Turn that off under Settings,
 "Lively demo", if you would rather play every part yourself.
 
-| Role | What they do |
-| --- | --- |
-| Customer | Orders, follows the scooter, sends prescriptions, keeps medicine reminders |
-| Shopkeeper | Checks prescriptions, packs, sells over the counter, keeps the stock |
-| Rider | Takes jobs, follows the route, hands over with a code, settles the cash |
-| Admin | Sees how the day goes, manages people, prices, coupons, banners and settings |
-| Support | Answers tickets and chats, refunds |
+## What is in it
+
+**Customers** find medicines by brand, by what is in them or by what hurts, also in everyday Hindi
+and other Indian languages. They order for themselves or somebody in the family, now or for a time
+that suits them, and send a photo of the prescription. They watch the scooter come, hand over a code
+at the door and pay there in cash, by UPI or by card, or from their wallet.
+
+- Allergies, ages and doubles are checked before a medicine goes into the basket.
+- What a prescription says becomes reminders with one tap, and the app says when a pack runs out.
+- Questions about a medicine go straight to the pharmacist.
+- If something is missing, the pharmacy offers another one, and the customer says yes or no.
+- What they need every month comes again with one tap.
+- Also: invoices, coupons, points, invitations, reviews, help and chat, and doses in a second
+  language for somebody who is not sure in English.
+
+**The shopkeeper's** phone rings when an order comes in, until somebody looks at it.
+
+- They check a prescription medicine by medicine, and pack from a list that takes the batch that
+  expires first.
+- They see which rider is waiting at the counter, unpack a bag that comes back, and settle up with a
+  rider in one go.
+- They take orders by phone for people without the app.
+- The till works with a barcode scanner, knows what regular customers usually buy and warns of their
+  allergies.
+- They keep batches, expiry dates and buying prices, write the list for the wholesaler and unpack
+  the box when it comes.
+- They call back a bad batch and see everybody who got it.
+- In the evening they count the drawer, and the app says whether it fits.
+- Bills can be printed. The register of prescriptions and all figures can be shared as tables.
+
+**Riders** go online when they want to work. They take a job or leave it, follow the route with one
+or more bags, show the UPI code at the door or work out the change, close the job with the
+customer's code and see what they earned and which cash they carry.
+
+**The owner** sees how the day goes and what is left after buying the goods, approves and blocks
+people, and looks after prices, coupons, banners, the delivery area, opening hours and holidays,
+wallets, reviews and reports. Everything the team changes is written down.
+
+**Support** answers questions with the order beside them, gives money back item by item, and passes
+on what the shop, the rider or the pharmacist has to do.
+
+Everybody gets light and dark colours, large letters, a screen reader that reads it all, and less
+motion if their phone asks for that.
 
 ## Use it for a real pharmacy
 
@@ -44,7 +80,12 @@ Then sign in as the admin and work through this list before the first customer o
 - **Your medicines.** The demo's products are examples. Their prices are estimates, and which of
   them need a prescription is our reading of the Indian rules. A pharmacist has to check names,
   prices, tax, prescription marks and every medical sentence, whether you keep them or enter your
-  own.
+  own. The same goes for what the app knows by itself, all in `packages/pillion_core/lib/src`: which
+  brand names mean which medicine and which words mean which illness (`names.dart`), and what an
+  allergy warns about (`safety.dart`).
+- **Your languages.** The doses in Hindi, Kannada, Tamil and Telugu (`lib/core/dose_languages.dart`)
+  and the search words (`names.dart`) were compared with what hospitals, health services and
+  newspapers print. Ask somebody who grew up with each language to read them all the same.
 - **Your numbers.** The emergency number on the help page is 112. If yours is another one, change it
   in `lib/features/account/help_screen.dart`.
 - **Your papers.** Invoices show the tax for each rate and your licence number. They do not have HSN
@@ -111,8 +152,21 @@ built to prove that it can be, and is not signed.
   Firebase account and an Apple key that belong to you.
 - **Reminders are planned seven days ahead.** Whoever does not open the app for a week is asked to
   come back.
+- **Phone numbers are not confirmed.** Somebody can sign up with a made-up number, and collect the
+  reward for an invitation that way. Keep the reward small, or connect a service that sends codes by
+  SMS.
+- **Only shopkeepers check prescriptions**, not the owner. Whoever runs the shop alone needs an
+  account of each kind.
+- **Some medicines never leave with a rider.** Schedule H1 and X are only handed over at the counter,
+  as we read the Indian rules for delivery. If yours are different, change `counterOnly` in
+  `packages/pillion_core/lib/src/enums.dart`.
+- **The till sells whole packs**, not single tablets.
 - **There is no online payment.** Customers pay at the door in cash, by UPI or by card, or from their
-  wallet. Money in the wallet comes from refunds and rewards.
+  wallet. Money in the wallet comes from refunds, rewards and change left at the door.
+- **The drawer only knows the money that went through the app.** Whoever takes some to the bank says
+  so when they count, by changing what was in it before the first sale.
+- **Buying prices are for one pack and without GST.** What is left of a sale is only as right as they
+  are.
 - **The streets on the map come from OpenStreetMap**, whose servers are run by volunteers. That is
   fine for a small shop. A busy one should use a paid provider: change `MapStyle` in
   `lib/core/map/map_style.dart`. Without a connection the app draws a simple map of its own.

@@ -147,9 +147,15 @@ class _AddressCapsule extends ConsumerWidget {
       builder: (context, hours) {
         final (open, isLastDay) = hours;
         final minutes = open != null && to != null ? aboutMinutesTo(shop, to) : null;
-        final (before, after) = isLastDay
-            ? ('About ', ' min, closed tomorrow')
-            : ('Open now, about ', ' min');
+        // The longest first. On a small phone less has to do.
+        final around = isLastDay
+            ? const [
+                ('About ', ' min, closed tomorrow'),
+                ('', ' min, closed tomorrow'),
+                ('About ', ' min'),
+              ]
+            : const [('Open now, about ', ' min'), ('About ', ' min')];
+        final (before, after) = around.first;
         final soon = minutes == null ? open ?? '' : '$before$minutes$after';
         return Pressable(
           shape: const StadiumBorder(),
@@ -206,8 +212,7 @@ class _AddressCapsule extends ConsumerWidget {
                               : _Soon(
                                   words: soon,
                                   minutes: minutes,
-                                  before: before,
-                                  after: after,
+                                  around: around,
                                   key: const ValueKey('soon'),
                                 ),
                         ),
@@ -227,19 +232,14 @@ class _AddressCapsule extends ConsumerWidget {
 
 /// "Open now, about 30 min". The number rolls when the bag would go somewhere else.
 class _Soon extends StatelessWidget {
-  const _Soon({
-    super.key,
-    required this.words,
-    required this.minutes,
-    required this.before,
-    required this.after,
-  });
+  const _Soon({super.key, required this.words, required this.minutes, required this.around});
 
   final String words;
 
-  /// The number in [words], if there is one, and what stands around it.
+  /// The number in [words], if there is one, and what may stand around it. The first that
+  /// fits is shown.
   final int? minutes;
-  final String before, after;
+  final List<(String, String)> around;
 
   @override
   Widget build(BuildContext context) {
@@ -252,8 +252,11 @@ class _Soon extends StatelessWidget {
     final minutes = this.minutes;
     return LayoutBuilder(
       builder: (context, box) {
-        // On a small phone the number is what counts.
-        final tight = lineWidth(words, style, MediaQuery.textScalerOf(context)) + 2 > box.maxWidth;
+        final scaler = MediaQuery.textScalerOf(context);
+        final (before, after) = around.firstWhere(
+          (w) => lineWidth('${w.$1}$minutes${w.$2}', style, scaler) + 2 <= box.maxWidth,
+          orElse: () => around.last,
+        );
         return Swap(
           alignment: Alignment.centerLeft,
           child: minutes == null
@@ -266,7 +269,7 @@ class _Soon extends StatelessWidget {
                 )
               : Text.rich(
                   TextSpan(
-                    text: tight ? 'About ' : before,
+                    text: before,
                     children: [
                       WidgetSpan(
                         alignment: PlaceholderAlignment.baseline,
@@ -276,10 +279,10 @@ class _Soon extends StatelessWidget {
                           child: RollingNumber(value: minutes, style: style),
                         ),
                       ),
-                      TextSpan(text: tight ? ' min' : after),
+                      TextSpan(text: after),
                     ],
                   ),
-                  key: ValueKey('$tight $before'),
+                  key: ValueKey('$before$after'),
                   maxLines: 1,
                   style: style,
                   strutStyle: line,
