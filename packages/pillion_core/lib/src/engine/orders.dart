@@ -362,7 +362,9 @@ extension Orders on Engine {
     final left = <StockBatch>[];
     for (final b in sorted) {
       final take = b.sellsOn(day) ? min(need, b.qty) : 0;
-      if (take > 0) used.add(BatchUse(batchNo: b.batchNo, expiry: b.expiry, qty: take));
+      if (take > 0) {
+        used.add(BatchUse(batchNo: b.batchNo, expiry: b.expiry, qty: take, cost: b.cost));
+      }
       need -= take;
       // A recalled batch keeps its row, or packs of it that come back would be sold again.
       if (b.qty > take || b.recalled != null) left.add(b.copyWith(qty: b.qty - take));
@@ -411,7 +413,9 @@ extension Orders on Engine {
       final no = use.batchNo.toUpperCase();
       final at = batches.indexWhere((b) => b.batchNo.toUpperCase() == no);
       if (at < 0) {
-        batches.add(StockBatch(batchNo: use.batchNo, expiry: use.expiry, qty: use.qty));
+        batches.add(
+          StockBatch(batchNo: use.batchNo, expiry: use.expiry, qty: use.qty, cost: use.cost),
+        );
       } else {
         batches[at] = batches[at].copyWith(qty: batches[at].qty + use.qty);
       }

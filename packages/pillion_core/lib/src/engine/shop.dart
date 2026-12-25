@@ -120,6 +120,7 @@ extension ShopWork on Engine {
         ratingCount: old?.ratingCount ?? 0,
         sold: old?.sold ?? 0,
         featured: typed.featured && typed.mayPromote,
+        lastCost: () => old == null ? typed.batches.lastOrNull?.cost : old.lastCost,
         createdAt: old?.createdAt ?? now,
       ),
     );
@@ -179,14 +180,33 @@ extension ShopWork on Engine {
     final no = batchNoOf(arrived.batchNo)!;
     final at = shelf.indexWhere((b) => b.batchNo.toUpperCase() == no);
     if (at < 0) {
-      return [...shelf, StockBatch(batchNo: no, expiry: arrived.expiry, qty: arrived.qty)];
+      return [
+        ...shelf,
+        StockBatch(batchNo: no, expiry: arrived.expiry, qty: arrived.qty, cost: arrived.cost),
+      ];
     }
-    return [...shelf]..[at] = shelf[at].copyWith(qty: shelf[at].qty + arrived.qty);
+    final there = shelf[at];
+    return [...shelf]
+      ..[at] = there.copyWith(qty: there.qty + arrived.qty, cost: () => _costOf(there, arrived));
+  }
+
+  /// What a pack cost on average when more of a batch came for another price. Where only one of
+  /// the two is known, that is the best there is.
+  static Money? _costOf(StockBatch there, StockBatch arrived) {
+    final (old, fresh) = (there.cost, arrived.cost);
+    if (old == null || fresh == null || there.qty == 0) return fresh ?? old;
+    final sum = old * there.qty + fresh * arrived.qty;
+    return Money((sum.minor / (there.qty + arrived.qty)).round());
   }
 
   /// Everything that comes into the shop goes through here.
-  void _receive(Product p, StockBatch batch) =>
-      _put(Col.products, p.copyWith(batches: _shelve(p.batches, batch)));
+  void _receive(Product p, StockBatch batch) => _put(
+    Col.products,
+    p.copyWith(
+      batches: _shelve(p.batches, batch),
+      lastCost: batch.cost == null ? null : () => batch.cost,
+    ),
+  );
 
   Object? _addStock(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));

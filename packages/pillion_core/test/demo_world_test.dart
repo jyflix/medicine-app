@@ -844,6 +844,16 @@ void main() {
       expect({for (final s in h1) s.order.doctorAddress}.length, greaterThan(1));
     });
 
+    test('earns something on its goods', () {
+      final all = earnedOn(db.all(Col.orders));
+      expect(all.known, inInclusiveRange(100, all.orders - 50));
+      expect(all.cost.minor / all.sales.minor, inInclusiveRange(0.6, 0.85));
+      for (final p in db.all(Col.products)) {
+        final words = leftWords(p.price, cost: p.lastCost!, gstPercent: p.gstPercent);
+        expect(words, startsWith('Leaves ₹'), reason: p.name);
+      }
+    });
+
     test('has reviews that sound like different people', () {
       final reviews = db.all(Col.reviews).toList();
       expect(reviews.length, inInclusiveRange(50, 75));

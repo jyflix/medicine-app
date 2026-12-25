@@ -119,12 +119,19 @@ Product _onSale(Product p) {
   return p.copyWith(
     batches: [
       for (final b in p.batches)
-        if (b.recalled == null) b.copyWith(qty: min(b.qty, enough)),
+        if (b.recalled == null) b.copyWith(qty: min(b.qty, enough), cost: () => null),
     ],
+    lastCost: () => null,
     lowAt: 0,
     sold: p.sold ~/ tens * tens,
   );
 }
+
+/// Without what the shop paid for the goods.
+List<OrderLine> _withoutCost(Order o) => [
+  for (final l in o.lines)
+    l.copyWith(batches: [for (final b in l.batches) b.copyWith(cost: () => null)]),
+];
 
 Order? _orderFor(Actor who, Order o) {
   // The road matters to the customer, who may look at the map again. Staff have thousands of
@@ -136,6 +143,7 @@ Order? _orderFor(Actor who, Order o) {
       // Nothing was sold in the end. It may even have been somebody else at the counter.
       if (o.isCounter && o.status.isFailed) return null;
       return o.copyWith(
+        lines: _withoutCost(o),
         pickupCode: () => null,
         // What the shop pays its riders is between them, and so is who said no and who waits.
         riderPay: Money.zero,
@@ -156,11 +164,15 @@ Order? _orderFor(Actor who, Order o) {
     case Role.support:
       // At the counter the buyer is the patient, and whatever is wrong is put right there.
       if (o.isCounter) return null;
-      return _withoutRegister(
-        o,
-      ).copyWith(pickupCode: () => null, deliveryCode: () => null, declinedBy: const []);
+      return _withoutRegister(o).copyWith(
+        lines: _withoutCost(o),
+        pickupCode: () => null,
+        deliveryCode: () => null,
+        declinedBy: const [],
+      );
     case Role.rider:
       final hidden = _withoutRegister(o).copyWith(
+        lines: _withoutCost(o),
         pickupCode: () => null,
         deliveryCode: () => null,
         prescriptionId: () => null,

@@ -1,6 +1,7 @@
 import 'fault.dart';
 import 'models/catalog.dart';
 import 'models/supply.dart';
+import 'money.dart';
 import 'rules.dart';
 import 'text.dart';
 
@@ -10,6 +11,9 @@ import 'text.dart';
 /// long to be one.
 String? batchNoOf(String typed) => tidy(typed, max: 40, code: true)?.toUpperCase();
 
+/// More than any pack costs: one crore rupees.
+const maxCost = Money(1000000000);
+
 /// Why [arrived] cannot go on [shelf], the batches that are there of its product. Null when it can.
 AppFault? batchFault(List<StockBatch> shelf, StockBatch arrived, DateTime now) {
   final no = batchNoOf(arrived.batchNo);
@@ -17,6 +21,9 @@ AppFault? batchFault(List<StockBatch> shelf, StockBatch arrived, DateTime now) {
   if (no.isEmpty) return const AppFault('bad-input', 'Enter the batch number.');
   if (arrived.qty < 1 || arrived.qty > 100000) {
     return const AppFault('bad-input', 'Enter how many units arrived.');
+  }
+  if (arrived.cost case final cost? when cost.isNegative || cost > maxCost) {
+    return const AppFault('bad-input', 'Check what a pack cost.');
   }
   if (arrived.expiredOn(now)) return const AppFault('expired', 'This batch has already expired.');
   // A slip such as 2062 for 2026 would keep an expired medicine on sale for decades.

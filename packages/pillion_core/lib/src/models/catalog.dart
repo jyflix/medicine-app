@@ -45,18 +45,29 @@ final class Category implements Entity {
 
 /// One batch of stock. Medicines are sold first-expiring first.
 final class StockBatch {
-  const StockBatch({required this.batchNo, required this.expiry, required this.qty, this.recalled});
+  const StockBatch({
+    required this.batchNo,
+    required this.expiry,
+    required this.qty,
+    this.cost,
+    this.recalled,
+  });
 
   factory StockBatch.fromJson(Json j) => StockBatch(
     batchNo: j.str('batchNo'),
     expiry: j.date('expiry'),
     qty: j.integer('qty'),
+    cost: j.moneyOrNull('cost'),
     recalled: j.objOrNull('recalled', Recall.fromJson),
   );
 
   final String batchNo;
   final DateTime expiry;
   final int qty;
+
+  /// What the shop paid for a pack, without GST. Null when nobody wrote it down. Only the shop and
+  /// its admins see it.
+  final Money? cost;
 
   /// Set while the batch is recalled. Its units are then not for sale, and stay in the shop.
   final Recall? recalled;
@@ -65,6 +76,7 @@ final class StockBatch {
     'batchNo': batchNo,
     'expiry': expiry.millisecondsSinceEpoch,
     'qty': qty,
+    if (cost != null) 'cost': cost!.minor,
     if (recalled != null) 'recalled': recalled!.toJson(),
   };
 
@@ -72,11 +84,13 @@ final class StockBatch {
     String? batchNo,
     DateTime? expiry,
     int? qty,
+    Money? Function()? cost,
     Recall? Function()? recalled,
   }) => StockBatch(
     batchNo: batchNo ?? this.batchNo,
     expiry: expiry ?? this.expiry,
     qty: qty ?? this.qty,
+    cost: cost == null ? this.cost : cost(),
     recalled: recalled == null ? this.recalled : recalled(),
   );
 }
@@ -148,6 +162,7 @@ final class Product implements Entity, Scheduled {
     this.sold = 0,
     this.featured = false,
     this.active = true,
+    this.lastCost,
     required this.createdAt,
   }) : schedule = schedule ?? (needsRx ? Schedule.h : Schedule.none);
 
@@ -186,6 +201,7 @@ final class Product implements Entity, Scheduled {
     sold: j.integer('sold', or: 0),
     featured: j.flag('featured', or: false),
     active: j.flag('active', or: true),
+    lastCost: j.moneyOrNull('lastCost'),
     createdAt: j.date('createdAt'),
   );
 
@@ -256,6 +272,10 @@ final class Product implements Entity, Scheduled {
 
   /// Hidden from customers when false.
   final bool active;
+
+  /// What a pack cost when some came in the last time, without GST. It is still known when the
+  /// shelf is empty.
+  final Money? lastCost;
   final DateTime createdAt;
 
   @override
@@ -295,6 +315,7 @@ final class Product implements Entity, Scheduled {
     'sold': sold,
     'featured': featured,
     'active': active,
+    if (lastCost != null) 'lastCost': lastCost!.minor,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -334,6 +355,7 @@ final class Product implements Entity, Scheduled {
     int? sold,
     bool? featured,
     bool? active,
+    Money? Function()? lastCost,
     DateTime? createdAt,
   }) => Product(
     id: id ?? this.id,
@@ -370,6 +392,7 @@ final class Product implements Entity, Scheduled {
     sold: sold ?? this.sold,
     featured: featured ?? this.featured,
     active: active ?? this.active,
+    lastCost: lastCost == null ? this.lastCost : lastCost(),
     createdAt: createdAt ?? this.createdAt,
   );
 }

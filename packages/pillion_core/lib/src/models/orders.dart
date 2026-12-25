@@ -12,6 +12,7 @@ final class BatchUse {
     required this.expiry,
     required this.qty,
     this.back = 0,
+    this.cost,
     this.recalled = false,
   });
 
@@ -20,6 +21,7 @@ final class BatchUse {
     expiry: j.date('expiry'),
     qty: j.integer('qty'),
     back: j.integer('back', or: 0),
+    cost: j.moneyOrNull('cost'),
     recalled: j.flag('recalled', or: false),
   );
 
@@ -30,6 +32,9 @@ final class BatchUse {
   /// How many of them the customer brought back, and the shop put on the shelf again.
   final int back;
 
+  /// What the shop had paid for each of them, as [StockBatch.cost] says it.
+  final Money? cost;
+
   /// Whether the batch was recalled after its units went into the order. It says so here too,
   /// because customers and riders do not have the shelves on their phones.
   final bool recalled;
@@ -39,17 +44,25 @@ final class BatchUse {
     'expiry': expiry.millisecondsSinceEpoch,
     'qty': qty,
     if (back != 0) 'back': back,
+    if (cost != null) 'cost': cost!.minor,
     if (recalled) 'recalled': true,
   };
 
-  BatchUse copyWith({String? batchNo, DateTime? expiry, int? qty, int? back, bool? recalled}) =>
-      BatchUse(
-        batchNo: batchNo ?? this.batchNo,
-        expiry: expiry ?? this.expiry,
-        qty: qty ?? this.qty,
-        back: back ?? this.back,
-        recalled: recalled ?? this.recalled,
-      );
+  BatchUse copyWith({
+    String? batchNo,
+    DateTime? expiry,
+    int? qty,
+    int? back,
+    Money? Function()? cost,
+    bool? recalled,
+  }) => BatchUse(
+    batchNo: batchNo ?? this.batchNo,
+    expiry: expiry ?? this.expiry,
+    qty: qty ?? this.qty,
+    back: back ?? this.back,
+    cost: cost == null ? this.cost : cost(),
+    recalled: recalled ?? this.recalled,
+  );
 }
 
 /// Somebody who was handed packs of a batch, at the door or over the counter.

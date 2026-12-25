@@ -174,7 +174,7 @@ final class _Builder {
       db.put(Col.categories, c);
     }
     for (final p in demoProducts(now)) {
-      db.put(Col.products, p);
+      db.put(Col.products, _bought(p));
     }
     for (final c in demoCoupons(now)) {
       db.put(Col.coupons, c);
@@ -842,12 +842,30 @@ final class _Builder {
       ..sort((a, b) => a.expiry.compareTo(b.expiry));
     return left.isEmpty
         ? BatchUse(batchNo: 'CP2601', expiry: _ago(-300), qty: 1)
-        : BatchUse(batchNo: left.first.batchNo, expiry: left.first.expiry, qty: 1);
+        : BatchUse(
+            batchNo: left.first.batchNo,
+            expiry: left.first.expiry,
+            qty: 1,
+            cost: left.first.cost,
+          );
   }
 
-  OrderLine _line(PricedItem item, {required bool packed}) {
+  /// [p] with what the wholesaler charges: 62 to 84 percent of the selling price before tax.
+  static Product _bought(Product p) {
+    final share = 62 + p.id.codeUnits.fold(0, (t, c) => t + c) % 23;
+    final net = p.price - gstInside([(total: p.price, percent: p.gstPercent)]);
+    final cost = Money((net.minor * share / 1000).round() * 10);
+    return p.copyWith(
+      batches: [for (final b in p.batches) b.copyWith(cost: () => cost)],
+      lastCost: () => cost,
+    );
+  }
+
+  OrderLine _line(PricedItem item, {required DateTime at, required bool packed}) {
     final p = item.product;
     final batch = _batches[p.id] ??= _batchOf(p);
+    // For the first two weeks nobody wrote down what the goods had cost.
+    final isKnown = at.isAfter(_ago(30));
     return OrderLine(
       productId: p.id,
       name: p.name,
@@ -863,7 +881,7 @@ final class _Builder {
       cold: p.cold,
       gstPercent: p.gstPercent,
       packed: packed,
-      batches: [batch.copyWith(qty: item.qty)],
+      batches: [batch.copyWith(qty: item.qty, cost: isKnown ? null : () => null)],
     );
   }
 
@@ -897,7 +915,7 @@ final class _Builder {
         doctorName: needsRx ? doctor : '',
         doctorAddress: needsRx ? doctorAddress : '',
         checkedBy: needsRx ? _pharmacist : '',
-        lines: [for (final i in items) _line(i, packed: true)],
+        lines: [for (final i in items) _line(i, at: p.at, packed: true)],
         bill: bill,
         payMethod: p.pay,
         payStatus: PayStatus.paid,
@@ -968,7 +986,7 @@ final class _Builder {
         customer: Contact(id: me, name: to.recipient, phone: to.phone),
         lines: [
           for (final i in items)
-            _line(i, packed: events.any((e) => e.status == OrderStatus.packed)),
+            _line(i, at: p.at, packed: events.any((e) => e.status == OrderStatus.packed)),
         ],
         bill: bill,
         payMethod: p.pay,

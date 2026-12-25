@@ -152,7 +152,7 @@ const ranges = <String, Map<String, (int, int?)>>{
     'fromYears': (1, 21),
     'lowAt': (0, null),
   },
-  'addStock': {'batch.qty': (1, 100000)},
+  'addStock': {'batch.qty': (1, 100000), 'batch.cost': (0, 1000000000)},
   'adjustStock': {'qty': (0, 100000)},
   'closeDay': {'counted': (0, 1000000000), 'opening': (0, 1000000000)},
   'reviewPrescription': {'validDays': (1, 365)},

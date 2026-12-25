@@ -645,6 +645,8 @@ final class Crowd {
     batchNo: 'N${random.nextInt(6)}',
     expiry: DateTime(2027, 1 + random.nextInt(12)),
     qty: qty,
+    // Not everybody writes it down.
+    cost: chance(60) ? Money(1000 + random.nextInt(9000)) : null,
   );
 
   int _onShelf(String id) => world.product(id).batches.fold(0, (t, b) => t + b.qty);
