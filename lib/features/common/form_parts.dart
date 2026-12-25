@@ -37,19 +37,19 @@ class Ask extends StatelessWidget {
   );
 }
 
-/// Says what a saved reminder or plan does [next]. The [first] time it asks whether the phone
-/// may notify at all, and without that it says where to look instead.
+/// Says what a saved reminder or plan does [next], unless the page has said so. The [first] time it
+/// asks whether the phone may notify at all, and without that it says where to look instead.
 Future<void> sayWhatIsNext(
   BuildContext context,
   WidgetRef ref, {
   required bool first,
-  required String next,
+  required String? next,
 }) async {
   final alerts = ref.read(alertsProvider);
   final may = !first || await askForAlerts(context, AlertTopic.reminders) == AlertAccess.granted;
   if (!context.mounted) return;
   if (may) {
-    Toast.show(context, next, tone: Tone.good);
+    if (next != null) Toast.show(context, next, tone: Tone.good);
   } else {
     Toast.show(
       context,
@@ -127,5 +127,36 @@ class GonePage extends StatelessWidget {
         ),
       ),
     ],
+  );
+}
+
+/// The photo that goes along, with a way to take it off again.
+class PhotoToSend extends StatelessWidget {
+  const PhotoToSend({super.key, required this.id, required this.onRemove});
+
+  final String id;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 116,
+    height: 140,
+    child: Stack(
+      children: [
+        Positioned(
+          left: 0,
+          bottom: 0,
+          child: Pressable(
+            onTap: () => PhotoViewer.open(context, [id], 0),
+            child: StoredPhoto(id, width: 96, height: 124, label: 'Your photo'),
+          ),
+        ),
+        Positioned(
+          right: 0,
+          top: 0,
+          child: RoundButton(icon: Icons.close_rounded, label: 'Remove photo', onTap: onRemove),
+        ),
+      ],
+    ),
   );
 }

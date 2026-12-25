@@ -50,9 +50,8 @@ class LedgerPanel extends StatelessWidget {
     final into = e.amount >= 0;
     final open = orderPath != null && e.orderId != null;
     // At the largest text the words and a big amount need the whole row. The sign says the same.
-    final hasRoom = MediaQuery.textScalerOf(context).scale(1) < 1.5;
     return PanelRow(
-      leading: !hasRoom
+      leading: !context.roomy
           ? null
           : IconWell(
               into ? Icons.south_west_rounded : Icons.north_east_rounded,

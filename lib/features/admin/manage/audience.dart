@@ -47,12 +47,15 @@ final sentMessagesProvider = Provider.autoDispose<List<SentMessage>>((ref) {
   ]..sort((a, b) => b.at.compareTo(a.at));
 });
 
-/// "Customers and riders" for the roles as the log writes them: "customer, delivery partner".
+/// The role that the log calls [name]. Riders are "delivery partners" in older entries.
+Role? roleCalled(String name) => switch (name.toLowerCase()) {
+  'rider' || 'delivery partner' => Role.rider,
+  final name => Role.values.where((r) => r.label.toLowerCase() == name).firstOrNull,
+};
+
+/// "Customers and riders" for the roles as the log writes them: "customer, rider".
 String receivers(String logged) {
-  final names = [
-    for (final name in logged.split(', '))
-      Role.values.where((r) => r.label.toLowerCase() == name).firstOrNull?.people ?? name,
-  ];
+  final names = [for (final name in logged.split(', ')) roleCalled(name)?.people ?? name];
   final words = joinWords([for (final name in names) name.toLowerCase()]);
   return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
 }

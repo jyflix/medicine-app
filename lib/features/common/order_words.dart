@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import 'layout.dart';
+import 'order_parts.dart' show PayMethodWords;
 
 /// Where an order is, the way a person would say it: "Kiran is 4 min away". The number is
 /// apart, so it can roll while the words around it stay.
@@ -20,25 +21,30 @@ extension StoryWords on Story {
   String get headline => '$before${number ?? ''}$after';
 }
 
-/// Tells where [order] is. [rx] is the prescription behind it, if there is one, and [me] the
-/// id of whoever reads this.
-Story storyOf(Order order, {required DateTime now, required String me, Prescription? rx}) {
+/// Tells where [order] is. [rx] is what has to happen with its prescription, and [me] the id of
+/// whoever reads this.
+Story storyOf(
+  Order order, {
+  required DateTime now,
+  required String me,
+  RxNeed rx = RxNeed.nothing,
+}) {
   Story tell(String key, String headline, [String detail = '']) =>
       (key: key, before: headline, number: null, after: '', detail: detail);
   final rider = order.rider == null ? 'The rider' : firstNameOf(order.rider!.name);
   final arrival = arrivalWords(order, now);
   switch (order.status) {
     case OrderStatus.placed:
-      return switch (order.needsRx ? rx?.status : null) {
-        RxStatus.rejected => tell('rx-no', 'We need another prescription'),
-        RxStatus.pending => tell(
-          'rx-wait',
-          'The pharmacist is checking your prescription',
-          arrival,
-        ),
-        _ => tell('placed', 'The pharmacy has your order', arrival),
+      return switch (rx) {
+        RxNeed.another => tell('rx-no', 'We need another prescription'),
+        RxNeed.check => tell('rx-wait', 'The pharmacist is checking your prescription', arrival),
+        RxNeed.nothing => tell('placed', 'The pharmacy has your order', arrival),
       };
     case OrderStatus.accepted:
+      if (order.offer case final offer?) {
+        final missing = order.lineOf(offer.productId)?.name ?? 'Something';
+        return tell('offer', 'Will something else do?', '$missing is not there.');
+      }
       if (order.packedCount == 0) return tell('accepted', 'Your order is being packed', arrival);
       return (
         key: 'packing',
@@ -57,10 +63,17 @@ Story storyOf(Order order, {required DateTime now, required String me, Prescript
     case OrderStatus.pickedUp:
       final left = minutesLeft(order, now);
       if (left == null || left > 90) return tell('riding', '$rider has your bag', arrival);
-      if (left <= 1) return tell('near', '$rider is nearly there', 'Have your code ready');
-      return (key: 'away', before: '$rider is ', number: left, after: ' min away', detail: arrival);
+      if (left <= 1) return tell('near', '$rider is nearly there', _toHaveReady(order));
+      return (
+        key: 'away',
+        before: '$rider is ',
+        number: left,
+        after: ' min away',
+        // The other door is why it takes that long.
+        detail: [arrival, ?order.stopsLabel].join('. '),
+      );
     case OrderStatus.arrived:
-      return tell('door', '$rider is at your door', 'Give your code to get the bag');
+      return tell('door', '$rider is at your door', _toHandOver(order));
     case OrderStatus.delivered:
       final at = order.timeOf(OrderStatus.delivered) ?? order.updatedAt;
       return tell('delivered', 'Delivered', dayTimeLabel(at, now));
@@ -74,6 +87,34 @@ Story storyOf(Order order, {required DateTime now, required String me, Prescript
     case OrderStatus.returned:
       return tell('returned', 'We could not deliver this order', order.cancelReason);
   }
+}
+
+/// What is still to be paid when the bag is handed over, however it is paid. The rider is asked
+/// for the same amount.
+Money dueAtTheDoor(Order order) =>
+    order.status.isOpen && order.payStatus == PayStatus.due ? order.bill.payable : Money.zero;
+
+/// What they said they would hand over, where the rider has to give something back.
+Money? _noteFor(Order order) => order.changeToBring.isPositive ? order.payWith : null;
+
+String _toHaveReady(Order order) {
+  final due = dueAtTheDoor(order);
+  return !due.isPositive
+      ? 'Have your code ready'
+      : order.payMethod == PayMethod.cash
+      ? 'Have your code and ${_noteFor(order) ?? due} ready'
+      : 'Have your code ready. You pay $due by ${order.payMethod.phrase}.';
+}
+
+String _toHandOver(Order order) {
+  final due = dueAtTheDoor(order), note = _noteFor(order);
+  return !due.isPositive
+      ? 'Give your code to get the bag'
+      : note != null
+      ? 'Give your code and $note to get the bag and ${order.changeToBring} back'
+      : order.payMethod == PayMethod.cash
+      ? 'Give your code and $due to get the bag'
+      : 'Give your code and pay $due by ${order.payMethod.phrase} to get the bag';
 }
 
 /// Whole minutes until the order should be there, at least 1. Null when nobody knows, or
@@ -112,19 +153,36 @@ double rideShare(Order order, GeoPoint shop) {
 
 String firstNameOf(String name) => name.trim().split(RegExp(r'\s+')).first;
 
-/// Where the money of a finished order is now. Empty when there is nothing to say.
+/// Where the money is of an order that did not reach them. Empty for any other.
 String moneyWords(Order order) {
   final Order(:refunded, :bill, :payStatus, :status) = order;
-  final points = status.isFailed && bill.pointsUsed > 0
+  if (!status.isFailed) return '';
+  final points = bill.pointsUsed > 0
       ? ' You have your ${count(bill.pointsUsed, 'point')} back too.'
       : '';
-  if (refunded.isPositive) {
-    final what = status.isFailed || refunded >= bill.total
-        ? '$refunded is'
-        : '$refunded of this order is';
-    return '$what back in your wallet.$points';
-  }
-  return status.isFailed && payStatus != PayStatus.paid ? 'Nothing was charged.$points' : '';
+  if (refunded.isPositive) return '$refunded is back in your wallet.$points';
+  return payStatus == PayStatus.paid ? '' : 'Nothing was charged.$points';
+}
+
+/// What went back of an order they have, the way its owner would say it: "₹40 back in cash".
+String backWords(Refund back) {
+  final Refund(:amount, :points, :how) = back;
+  if (amount.isZero) return '${count(points, 'point')} back';
+  final where = switch (how) {
+    RefundWay.wallet => 'in your wallet',
+    RefundWay.card => 'on your card',
+    RefundWay.cash || RefundWay.upi => how.phrase,
+  };
+  return ['$amount back $where', if (points > 0) 'and ${count(points, 'point')}'].join(', ');
+}
+
+/// When that was, what it was for, and why.
+String backDetail(Order order, Refund back, DateTime now) {
+  final what = [for (final item in back.items) ?order.lineOf(item.productId)?.name];
+  return [
+    [dayLabel(back.at, now), if (what.isNotEmpty) 'for ${joinWords(what)}'].join(', '),
+    if (back.reason.isNotEmpty) back.reason,
+  ].join('. ');
 }
 
 /// A headline that moves on with the order: its number rolls, and when the story changes the
@@ -139,6 +197,7 @@ class StoryHeadline extends StatelessWidget {
   Widget build(BuildContext context) {
     final (:key, :before, :number, :after, :detail) = story;
     final words = Swap(
+      waits: true,
       alignment: Alignment.topLeft,
       child: SizedBox(
         key: ValueKey(key),

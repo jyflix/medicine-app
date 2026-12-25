@@ -143,16 +143,17 @@ class _WaitingRx extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final order = ref.watch(orderHeldUpByProvider(rx.id));
+    final since = ref.watch(rxWaitsSinceProvider(rx.id)) ?? rx.createdAt;
     final large = isLargeText(context);
     return EveryMinute(
-      since: rx.createdAt,
+      since: since,
       builder: (context, now) => Panel(
         padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
         onTap: onTap,
         label: [
           'Check the prescription for ${rx.patientName}',
           ?rx.sender,
-          'waiting for ${spanLabel(now.difference(rx.createdAt))}',
+          'waiting for ${spanLabel(now.difference(since))}',
           if (order != null) '${order.number} waits for it',
         ].join(', '),
         child: Row(
@@ -170,7 +171,7 @@ class _WaitingRx extends ConsumerWidget {
                     runSpacing: 6,
                     children: [
                       Tag(
-                        'Waiting ${spanLabel(now.difference(rx.createdAt))}',
+                        'Waiting ${spanLabel(now.difference(since))}',
                         tone: Tone.warn,
                         icon: large ? null : Icons.hourglass_top_rounded,
                       ),

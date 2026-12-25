@@ -11,12 +11,13 @@ typedef SavedReply = ({String topic, String title, String text});
 
 /// What to write once something has gone back.
 String sorryFor(GivenBack back, {required String name}) {
-  final what = back.points > 0
-      ? 'Your ${count(back.points, 'point')} ${back.points == 1 ? 'is' : 'are'}'
-      : back.what.isEmpty
-      ? '${back.amount} is'
-      : '${back.amount} for ${back.what} is';
-  return 'I am sorry, $name. $what back in your wallet.';
+  final sum = back.what.isEmpty ? '${back.amount}' : '${back.amount} for ${back.what}';
+  final done = back.points > 0
+      ? 'Your ${count(back.points, 'point')} ${back.points == 1 ? 'is' : 'are'} back in your wallet.'
+      : back.how == RefundWay.wallet
+      ? '$sum is back in your wallet.'
+      : 'You get $sum back ${back.how.phrase}.';
+  return 'I am sorry, $name. $done';
 }
 
 /// The saved replies with the name and the order filled in.

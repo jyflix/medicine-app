@@ -8,9 +8,9 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/ask.dart';
 import '../common/pack_photo.dart';
 import '../common/shelf.dart';
-import 'widgets/ask.dart';
 import 'widgets/heart.dart';
 import 'widgets/picture_header.dart';
 import 'widgets/product_facts.dart';
@@ -371,6 +371,7 @@ class _Small extends ConsumerWidget {
           ref,
           subject: product.name,
           text: 'I have a question about ${product.name} (${product.maker}). ',
+          productId: product.id,
         ).ignore(),
       ),
       const SizedBox(height: Gap.s),

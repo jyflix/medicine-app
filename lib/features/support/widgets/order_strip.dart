@@ -77,6 +77,7 @@ class OrderStrip extends ConsumerWidget {
                             status: order.status,
                             ride: rideShare(order, shop),
                             compact: true,
+                            startsHere: true,
                           ),
                       ],
                     ),
@@ -103,7 +104,7 @@ class OrderStrip extends ConsumerWidget {
                       explicitChildNodes: true,
                       label: 'Give something back for one item',
                       child: ChoiceChips<int>(
-                        options: packChoices(context, order),
+                        options: packChoices(context, order, packs: order.packsLeft),
                         value: item,
                         wraps: true,
                         onChanged: onItem,
@@ -121,7 +122,7 @@ class OrderStrip extends ConsumerWidget {
       order,
       now: now,
       me: order.customer.id,
-      rx: ref.row(Col.prescriptions, order.prescriptionId),
+      rx: ref.watch(rxNeedProvider(order.id)),
     ).headline,
     Role.rider => switch (order.status) {
       OrderStatus.pickedUp => 'You have the bag',

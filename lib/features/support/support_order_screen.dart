@@ -12,9 +12,11 @@ import '../staff/desk_views.dart';
 import '../staff/older_orders.dart';
 import '../staff/order_facts.dart' show CustomerNote;
 import '../staff/order_panels.dart';
+import '../staff/order_steps.dart' show customerOf;
 import '../staff/pulse.dart';
 import '../staff/refund_sheet.dart';
 import '../staff/section.dart';
+import '../staff/words.dart' show placedWords;
 import 'tickets.dart';
 
 /// Everything about one order that helps to answer a question about it: where it is, who has
@@ -52,7 +54,7 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
     ];
     return AppPage(
       title: order.number,
-      subtitle: 'Placed ${midSentence(dayTimeLabel(order.createdAt, now))}',
+      subtitle: placedWords(order, now),
       hero: Unfold(child: onRoad && order.address != null ? _Road(order) : null),
       bottom: _Next(order),
       children: [
@@ -86,23 +88,36 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
   }
 }
 
-/// What support does with an order: write to whoever it is for, and give money back.
-class _Next extends StatelessWidget {
+/// What support does with an order: write to whoever it is for, and give money back. Somebody
+/// without an account cannot read a message, so they get a call.
+class _Next extends ConsumerWidget {
   const _Next(this.order);
 
   final Order order;
 
   @override
-  Widget build(BuildContext context) {
-    final write = WriteButton(order);
-    if (!canRefund(order)) return write;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = order.customer.phone;
+    final write = order.hasAccount
+        ? WriteButton(order)
+        : phone.isEmpty
+        ? null
+        : CapsuleButton(
+            label: 'Call ${customerOf(order)}',
+            icon: Icons.call_rounded,
+            celebrate: false,
+            onPressed: () => Launch.call(context, phone),
+          );
+    if (order.refundWays(ref.watch(roleProvider) ?? Role.support).isEmpty) {
+      return write ?? const SizedBox.shrink();
+    }
     final refund = CapsuleButton(
       label: 'Refund',
       icon: Icons.undo_rounded,
       tone: ButtonTone.soft,
       onPressed: () => showRefund(context, order).ignore(),
     );
-    return ButtonRow(buttons: [(2, refund), (3, write)]);
+    return ButtonRow(buttons: [(2, refund), if (write != null) (3, write)]);
   }
 }
 

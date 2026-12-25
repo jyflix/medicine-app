@@ -20,6 +20,8 @@ final class ProductTexts {
       barcode = TextEditingController(text: p.barcode),
       lowAt = TextEditingController(text: '${p.lowAt}'),
       maxPerOrder = TextEditingController(text: '${p.maxPerOrder}'),
+      fromYears = TextEditingController(text: '${p.fromYears ?? ''}'),
+      alsoKnownAs = TextEditingController(text: p.alsoKnownAs.join(', ')),
       about = TextEditingController(text: p.about),
       uses = TextEditingController(text: p.uses.join('\n')),
       howToUse = TextEditingController(text: p.howToUse),
@@ -28,12 +30,13 @@ final class ProductTexts {
       storage = TextEditingController(text: p.storage);
 
   final TextEditingController name, strength, pack, maker, salt, barcode, lowAt, maxPerOrder;
+  final TextEditingController fromYears, alsoKnownAs;
   final TextEditingController about, uses, howToUse, sideEffects, warnings, storage;
 
   void dispose() {
     for (final text in [
       name, strength, pack, maker, salt, barcode, lowAt, maxPerOrder, //
-      about, uses, howToUse, sideEffects, warnings, storage,
+      fromYears, alsoKnownAs, about, uses, howToUse, sideEffects, warnings, storage,
     ]) {
       text.dispose();
     }

@@ -9,9 +9,11 @@ import '../../core/services/launch.dart';
 import '../../core/state/reads.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/avatar.dart';
+import '../../core/widgets/motion.dart';
 import '../../core/widgets/numbers.dart';
 import '../../core/widgets/page.dart';
 import '../../core/widgets/panel.dart';
+import '../../core/widgets/pressable.dart';
 import '../../core/widgets/sheet.dart';
 import '../../core/widgets/toast.dart';
 import 'layout.dart';
@@ -54,7 +56,8 @@ class OrderTile extends StatelessWidget {
         : order.customer.name;
     final what = '${count(order.units, 'item')}, ${order.number}';
     final status = showContents ? order.summary : order.status.labelFor(order, staff: showCustomer);
-    final aloud = '$name, $status, $what, ${order.bill.total}';
+    final byPhone = showCustomer && order.byPhone;
+    final aloud = '$name, $status, $what${byPhone ? ', by phone' : ''}, ${order.bill.total}';
     final total = Text(
       '${order.bill.total}',
       style: numberStyle(16, weight: FontWeight.w700, color: context.pal.ink),
@@ -97,8 +100,24 @@ class OrderTile extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 2),
-              Text(
-                '$what, ${midSentence(agoLabel(order.createdAt, now))}',
+              Text.rich(
+                TextSpan(
+                  children: [
+                    if (byPhone)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 5),
+                          child: Icon(
+                            Icons.phone_in_talk_outlined,
+                            size: 15,
+                            color: context.pal.primaryText,
+                          ),
+                        ),
+                      ),
+                    TextSpan(text: '$what, ${midSentence(agoLabel(order.createdAt, now))}'),
+                  ],
+                ),
                 style: context.text.bodySmall,
               ),
               SizedBox(height: showContents ? 6 : 10),
@@ -200,6 +219,7 @@ class BillPanel extends StatelessWidget {
     this.refunded = Money.zero,
     this.atCounter = false,
     this.live = false,
+    this.brief = false,
   });
 
   final Bill bill;
@@ -213,6 +233,16 @@ class BillPanel extends StatelessWidget {
   /// Amounts roll when they change, for the basket and checkout.
   final bool live;
 
+  /// For customers: bringing it is one amount, and a tap says what it is made of.
+  final bool brief;
+
+  /// What it costs to bring it, part by part.
+  List<(String, Money)> get _bringing => [
+    ('Delivery', bill.deliveryFee),
+    if (bill.expressFee.isPositive) (brief ? 'Right away' : 'Express', bill.expressFee),
+    if (bill.handlingFee.isPositive) ('Packing', bill.handlingFee),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
@@ -225,10 +255,16 @@ class BillPanel extends StatelessWidget {
             _row(context, 'Coupon ${bill.couponCode ?? ''}'.trim(), -bill.couponOff, ink: pal.good),
           if (bill.pointsOff.isPositive)
             _row(context, count(bill.pointsUsed, 'point'), -bill.pointsOff, ink: pal.good),
-          if (!atCounter) _row(context, 'Delivery', bill.deliveryFee, free: true),
-          if (bill.expressFee.isPositive) _row(context, 'Express', bill.expressFee),
-          if (bill.handlingFee.isPositive) _row(context, 'Packing', bill.handlingFee),
+          if (brief && !atCounter)
+            _Bringing(
+              _bringing,
+              line: (total, arrow) => _row(context, 'Delivery', total, free: true, beside: arrow),
+            )
+          else
+            for (final (label, amount) in _bringing.skip(atCounter ? 1 : 0))
+              _row(context, label, amount, free: label == 'Delivery'),
           if (bill.tip.isPositive) _row(context, 'Rider tip', bill.tip),
+          if (!bill.roundOff.isZero) _row(context, 'Round off', bill.roundOff, signed: true),
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider()),
           _row(context, 'Total', bill.total, strong: !wallet),
           if (wallet) ...[
@@ -265,7 +301,9 @@ class BillPanel extends StatelessWidget {
     Money amount, {
     bool strong = false,
     bool free = false,
+    bool signed = false,
     Color? ink,
+    Widget? beside,
   }) {
     final color = ink ?? (strong ? context.pal.ink : null);
     final words = strong
@@ -279,14 +317,79 @@ class BillPanel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: _Ends([
-        Text(label, style: words),
+        if (beside == null)
+          Text(label, style: words)
+        else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: Text(label, style: words)),
+              beside,
+            ],
+          ),
         if (free && amount.isZero)
           Text('Free', style: figures)
-        else if (live)
+        else if (live && !signed)
           RollingMoney(value: amount, style: figures)
         else
-          Text('$amount', style: figures),
+          Text(amount.format(plus: signed), style: figures),
       ]),
+    );
+  }
+}
+
+/// What it costs to bring an order in one line. When that is more than one thing, a tap says
+/// which.
+class _Bringing extends StatefulWidget {
+  const _Bringing(this.parts, {required this.line});
+
+  final List<(String, Money)> parts;
+
+  /// The line itself, with an arrow beside the word when there is more to it.
+  final Widget Function(Money total, Widget? arrow) line;
+
+  @override
+  State<_Bringing> createState() => _BringingState();
+}
+
+class _BringingState extends State<_Bringing> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = Money.sum(widget.parts.map((p) => p.$2));
+    // Free delivery is part of it only as long as there is something else to pay.
+    if (widget.parts.length == 1 || total.isZero) return widget.line(total, null);
+    final words = [
+      for (final (i, (label, amount)) in widget.parts.indexed)
+        '${i == 0 ? label : label.toLowerCase()} ${amount.isZero ? 'free' : amount}',
+    ].join(', ');
+    return Semantics(
+      expanded: _open,
+      child: Pressable(
+        onTap: () => setState(() => _open = !_open),
+        depth: 0.99,
+        label: _open ? 'Delivery, $total. $words' : 'Delivery, $total',
+        shape: const RoundedRectangleBorder(borderRadius: Corner.small),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              widget.line(total, FoldArrow(open: _open, size: 20)),
+              Unfold(
+                child: _open
+                    ? Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(words, style: context.text.bodySmall),
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

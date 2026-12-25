@@ -42,7 +42,7 @@ class _MonthPickerState extends State<MonthPicker> {
         const SizedBox(height: Gap.s),
         LayoutBuilder(
           builder: (context, box) {
-            final perRow = MediaQuery.textScalerOf(context).scale(16) < 23 ? 4 : 3;
+            final perRow = context.roomy ? 4 : 3;
             final width = (box.maxWidth - (perRow - 1) * Gap.s) / perRow;
             return Wrap(
               spacing: Gap.s,

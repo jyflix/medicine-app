@@ -7,6 +7,7 @@ import 'row_parts.dart' show RowsAlike;
 import 'toast.dart' show Tone;
 
 export 'panel_row.dart' show FoldArrow, IconWell, PanelRow;
+export 'row_parts.dart' show RowsAlike;
 export 'toast.dart' show Tone;
 
 /// A white card on the page. The building block of most screens.
@@ -170,11 +171,15 @@ class Tag extends StatelessWidget {
 /// How an order's status looks and reads everywhere in the app.
 extension OrderStatusLook on OrderStatus {
   /// What [order] is called when it has this status. It is not "your" door to [staff], and a
-  /// sale at the counter is not delivered.
-  String labelFor(Order order, {bool staff = false}) => switch (this) {
+  /// sale at the counter is not delivered. A [brief] one stands beside something else.
+  String labelFor(Order order, {bool staff = false, bool brief = false}) => switch (this) {
     OrderStatus.arrived when staff => 'At the door',
     OrderStatus.delivered when order.isCounter =>
-      staff ? 'Sold at the counter' : 'Bought at the counter',
+      staff
+          ? 'Sold at the counter'
+          : brief
+          ? 'At the counter'
+          : 'Bought at the counter',
     OrderStatus.cancelled when order.isCounter => 'Sale undone',
     _ => label,
   };
@@ -210,7 +215,7 @@ class StatusTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = order.status;
     return Tag(
-      status.labelFor(order, staff: staff),
+      status.labelFor(order, staff: staff, brief: true),
       tone: status.tone,
       icon: status.icon,
     );

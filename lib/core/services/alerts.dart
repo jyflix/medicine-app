@@ -12,6 +12,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../art/spot_art.dart';
 import '../brand.dart';
+import '../dose_languages.dart';
 import '../state/reads.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
@@ -49,6 +50,7 @@ final reminderAlertsProvider = Provider<void>((ref) {
         ref.watch(clockProvider)(),
         logs: ref.rows(Col.doses),
         names: {for (final p in me.patients) p.id: p.name},
+        reads: readersOf(me),
         private: ref.watch(settingsProvider.select((s) => s.privateAlerts)),
       )
       .ignore();
@@ -111,6 +113,7 @@ abstract interface class Alerts {
     DateTime now, {
     List<DoseLog> logs = const [],
     Map<String, String> names = const {},
+    Map<String, DoseLanguage> reads = const {},
     bool private = false,
   });
 
@@ -127,13 +130,15 @@ typedef PlannedAlert = ({int id, DateTime at, String title, String body});
 /// [days] days, soonest first, at most [limit] of them, because an iPhone keeps only 64.
 ///
 /// Doses in the same minute share one reminder. [logs] leaves out doses that were already
-/// taken or skipped. [names] maps the ids of family members to their names. With [private]
-/// no medicine and no person is named.
+/// taken or skipped. [names] maps the ids of family members to their names, and [reads] to the
+/// language that their doses are written in once more. With [private] no medicine and no person is
+/// named.
 List<PlannedAlert> planReminders(
   List<Reminder> reminders,
   DateTime now, {
   List<DoseLog> logs = const [],
   Map<String, String> names = const {},
+  Map<String, DoseLanguage> reads = const {},
   bool private = false,
   int days = 7,
   int limit = 60,
@@ -151,6 +156,7 @@ List<PlannedAlert> planReminders(
         at,
         due[at]!,
         names,
+        reads,
         private: private,
         // The phone runs dry after this one, unless the app is opened before.
         last: at == moments.last && due.length > moments.length,
@@ -202,7 +208,8 @@ int _idAt(DateTime at) =>
 PlannedAlert _remind(
   DateTime at,
   List<Reminder> due,
-  Map<String, String> names, {
+  Map<String, String> names,
+  Map<String, DoseLanguage> reads, {
   required bool private,
   required bool last,
 }) {
@@ -211,6 +218,11 @@ PlannedAlert _remind(
     r.dose.trim(),
     if (r.meal != MealTiming.any) r.meal.label.toLowerCase(),
   ].where((s) => s.isNotEmpty).join(', ');
+  // The same once more, for somebody who is not sure in English.
+  String? again(Reminder r) => switch (reads[r.patientId]) {
+    null => null,
+    final language => dueNowIn(language, r),
+  };
   String called(Reminder r) => switch (names[r.patientId]) {
     final name? => '${r.medicine} for $name',
     null => r.medicine,
@@ -221,11 +233,14 @@ PlannedAlert _remind(
       due.length == 1 ? 'Time for your medicine' : 'Time for your medicines',
       ['Open the app to see what to take${last ? ', and to $keep' : ''}.'],
     ),
-    [final r] => ('Time for ${called(r)}', [details(r)]),
+    [final r] => ('Time for ${called(r)}', [details(r), ?again(r)]),
     _ => (
       'Time for ${due.length} medicines',
       [
-        for (final r in due) [called(r), details(r)].where((s) => s.isNotEmpty).join(', '),
+        for (final r in due) ...[
+          [called(r), details(r)].where((s) => s.isNotEmpty).join(', '),
+          ?again(r),
+        ],
       ],
     ),
   };
@@ -261,10 +276,17 @@ PlannedAlert _remind(
 enum _Channel {
   doses(
     'Medicine reminders',
-    'When to take a medicine, and when to order more of it',
+    'When to take a medicine',
     Importance.max,
     AndroidNotificationCategory.reminder,
     InterruptionLevel.timeSensitive,
+  ),
+  refills(
+    'Refills',
+    'When a medicine is running out, and when it is time to order it again',
+    Importance.high,
+    AndroidNotificationCategory.reminder,
+    InterruptionLevel.active,
   ),
 
   /// Apart from the orders below, so that the phone of a customer never rings.
@@ -316,7 +338,8 @@ enum _Channel {
   const _Channel(this.title, this.about, this.importance, this.category, this.level, {this.sound});
 
   factory _Channel.of(NoticeKind kind) => switch (kind) {
-    NoticeKind.reminder => doses,
+    // The doses themselves are no notices, the phone keeps those by itself.
+    NoticeKind.reminder => refills,
     NoticeKind.order || NoticeKind.prescription => orders,
     NoticeKind.chat => messages,
     NoticeKind.stock => stock,
@@ -499,9 +522,17 @@ final class PhoneAlerts implements Alerts {
     DateTime now, {
     List<DoseLog> logs = const [],
     Map<String, String> names = const {},
+    Map<String, DoseLanguage> reads = const {},
     bool private = false,
   }) {
-    final plan = planReminders(reminders, now, logs: logs, names: names, private: private);
+    final plan = planReminders(
+      reminders,
+      now,
+      logs: logs,
+      names: names,
+      reads: reads,
+      private: private,
+    );
     final ringing = ringingReminders(reminders, now, logs: logs);
     final turn = ++_turn;
     bool late() => turn != _turn;
@@ -618,8 +649,16 @@ final class SilentAlerts implements Alerts {
     DateTime now, {
     List<DoseLog> logs = const [],
     Map<String, String> names = const {},
+    Map<String, DoseLanguage> reads = const {},
     bool private = false,
-  }) async => planned = planReminders(reminders, now, logs: logs, names: names, private: private);
+  }) async => planned = planReminders(
+    reminders,
+    now,
+    logs: logs,
+    names: names,
+    reads: reads,
+    private: private,
+  );
   @override
   Future<void> clear() async {
     shown.clear();

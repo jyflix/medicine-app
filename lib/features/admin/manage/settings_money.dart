@@ -292,7 +292,7 @@ class PointsFields extends StatelessWidget {
   }
 }
 
-/// The sign in front of every price.
+/// The sign in front of every price, and whether a bill is a round sum.
 class CurrencyFields extends StatelessWidget {
   const CurrencyFields(this.draft, this.edit, {super.key});
 
@@ -302,38 +302,61 @@ class CurrencyFields extends StatelessWidget {
   /// All of them are in the fonts of the app, so they look right on invoices as well.
   static const _known = ['₹', r'$', '€', '£', '¥', 'Rs', 'RM', 'AED'];
 
+  /// The switch reaches from edge to edge, so the rest keeps its own distance.
+  static const _side = EdgeInsets.symmetric(horizontal: 18);
+
   @override
   Widget build(BuildContext context) {
-    final now = draft.now, sign = now.currency.trim();
-    String price(num amount) => '${Money.of(amount)}'.replaceFirst(Money.symbol, sign);
+    final now = draft.now, sign = now.currency.trim(), example = Money.of(1249.6);
+    String price(Money amount) => '$amount'.replaceFirst(Money.symbol, sign);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChoiceChips<String>(
-          wraps: true,
-          options: [for (final sign in _known) Choice(sign, sign)],
-          value: sign,
-          onChanged: (sign) => edit((s) => s.copyWith(currency: sign)),
-        ),
-        const SizedBox(height: Gap.m),
-        Following(
-          now.currency,
-          builder: (text) => AppField(
-            label: 'Or type your own',
-            controller: text,
-            style: numberStyle(17, weight: FontWeight.w600),
-            inputFormatters: [LengthLimitingTextInputFormatter(5)],
-            validator: SettingsRules.currency,
+        Padding(
+          padding: _side,
+          child: ChoiceChips<String>(
+            wraps: true,
+            options: [for (final sign in _known) Choice(sign, sign)],
+            value: sign,
             onChanged: (sign) => edit((s) => s.copyWith(currency: sign)),
           ),
         ),
-        const SizedBox(height: Gap.l),
-        InWords(
-          [
-            'Prices look like ${price(1249.5)}.',
-            if (sign != draft.saved.currency.trim())
-              'Only the sign changes, not the amounts: ${Money.of(100)} becomes ${price(100)}.',
-          ].join(' '),
+        const SizedBox(height: Gap.m),
+        Padding(
+          padding: _side,
+          child: Following(
+            now.currency,
+            builder: (text) => AppField(
+              label: 'Or type your own',
+              controller: text,
+              style: numberStyle(17, weight: FontWeight.w600),
+              inputFormatters: [LengthLimitingTextInputFormatter(5)],
+              validator: SettingsRules.currency,
+              onChanged: (sign) => edit((s) => s.copyWith(currency: sign)),
+            ),
+          ),
+        ),
+        const SizedBox(height: Gap.s),
+        SwitchRow(
+          title: 'Whole bills',
+          subtitle: sign == '₹'
+              ? 'Round every bill to the nearest rupee'
+              : 'Round every bill to a whole amount',
+          value: now.wholeBills,
+          onChanged: (on) => edit((s) => s.copyWith(wholeBills: on)),
+        ),
+        Padding(
+          padding: _side + const EdgeInsets.only(top: Gap.s),
+          child: InWords(
+            [
+              now.wholeBills
+                  ? 'Goods for ${price(example)} make a bill of ${price(example.round())}.'
+                  : 'Prices look like ${price(example)}.',
+              if (sign != draft.saved.currency.trim())
+                'Only the sign changes, not the amounts: ${Money.of(100)} becomes '
+                    '${price(Money.of(100))}.',
+            ].join(' '),
+          ),
         ),
       ],
     );

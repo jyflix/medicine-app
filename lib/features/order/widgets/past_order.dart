@@ -10,7 +10,8 @@ import '../../common/order_words.dart';
 import 'order_again.dart';
 import 'order_sections.dart';
 
-/// An order from before: what was in it, what it cost, and what can still be done with it.
+/// An order from before, or something bought at the counter: what was in it, what it cost, and
+/// what can still be done with it.
 class PastOrder extends ConsumerWidget {
   const PastOrder(this.order, {super.key, required this.onBack});
 
@@ -36,11 +37,12 @@ class PastOrder extends ConsumerWidget {
         onPressed: () => orderAgain(context, ref, order),
       ),
       children: [
-        Part(arrived && order.rating == null ? HowWasIt(order) : null),
+        Part(arrived && !order.isCounter && order.rating == null ? HowWasIt(order) : null),
         Part(
           orderEnding(
             context,
             order,
+            now: now,
             story: storyOf(order, now: now, me: me),
           ),
         ),
@@ -51,10 +53,13 @@ class PastOrder extends ConsumerWidget {
         Part(orderFacts(context, ref, order)),
         OrderActions(order),
         const SizedBox(height: Gap.l),
-        Panel(
-          child: OrderTimeline(order: order, me: me, now: now),
-        ),
-        const SizedBox(height: Gap.l),
+        // Nothing came to a door, so there is no way it took.
+        if (!order.isCounter)
+          Part(
+            Panel(
+              child: OrderTimeline(order: order, me: me, now: now),
+            ),
+          ),
         Part(order.rating == null ? null : HowWasIt(order)),
       ],
     );

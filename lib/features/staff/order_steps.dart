@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import 'decisions.dart';
 
@@ -59,10 +60,10 @@ final openByStageProvider = Provider<Map<Stage, List<Order>>>((ref) {
   }
   // Whoever has waited longest is first, so that a new order never pushes the others away from
   // under a thumb. Last are those that wait for the customer: nobody here can do anything yet.
-  final role = ref.watch(roleProvider);
+  final role = ref.watch(roleProvider), find = ref.watch(findProductProvider);
   final stuck = {
     for (final o in stages[Stage.fresh]!)
-      if (_isStuck(o, ref.watch(prescriptionNowProvider(o.prescriptionId)), role)) o.id,
+      if (_isStuck(o, ref.watch(prescriptionNowProvider(o.prescriptionId)), role, find)) o.id,
   };
   int later(Order o) => stuck.contains(o.id) ? 1 : 0;
   stages[Stage.fresh]!.sort((a, b) {
@@ -112,9 +113,13 @@ String customerOf(Order order) => firstNameOf(order.customer.name);
 
 /// What the prescription of an order means for packing it.
 enum RxGate {
-  /// Nothing in the order needs one, or it is approved.
+  /// Nothing in the order needs one, or a pharmacist has found all of it there.
   open,
+
+  /// A pharmacist has to look at it: for the first time, or for something new on the order.
   pending,
+
+  /// The customer has to choose another one.
   rejected,
 
   /// The record is gone, for example with the customer's account.
@@ -124,13 +129,13 @@ enum RxGate {
   hidden,
 }
 
-RxGate rxGateOf(Order order, Prescription? rx, Role? role) => switch (rx?.status) {
-  _ when !order.needsRx => RxGate.open,
-  RxStatus.approved => RxGate.open,
-  RxStatus.pending => RxGate.pending,
-  RxStatus.rejected => RxGate.rejected,
-  null => role == Role.admin ? RxGate.hidden : RxGate.missing,
-};
+RxGate rxGateOf(Order order, Prescription? rx, Role? role, FindProduct find) =>
+    switch (rxNeedOf(order, rx, find)) {
+      RxNeed.nothing => RxGate.open,
+      _ when rx == null => role == Role.admin ? RxGate.hidden : RxGate.missing,
+      RxNeed.check => RxGate.pending,
+      RxNeed.another => RxGate.rejected,
+    };
 
 /// The one thing the counter has to do next with an order.
 enum NextStep {
@@ -140,6 +145,9 @@ enum NextStep {
 
   /// Something in it was called back by its maker.
   swap('Swap packs'),
+
+  /// Something in it is only handed over in the shop.
+  takeOff('Take off'),
   give('Give to rider'),
 
   /// Somebody else is at work: the customer, or the rider.
@@ -149,13 +157,16 @@ enum NextStep {
 
   final String label;
 
-  static NextStep of(Order order, RxGate gate) => switch (order.status) {
+  static NextStep of(Order order, RxGate gate, FindProduct find) => switch (order.status) {
+    // Before everything else, or what the others lead to would be refused.
+    OrderStatus.placed when counterOnlyIn(order, find) != null => takeOff,
     OrderStatus.placed => switch (gate) {
       RxGate.pending => check,
       RxGate.rejected || RxGate.missing => wait,
       RxGate.open || RxGate.hidden => accept,
     },
     OrderStatus.accepted || OrderStatus.packed when order.hasRecalled => swap,
+    OrderStatus.accepted when counterOnlyIn(order, find) != null => takeOff,
     OrderStatus.accepted => pack,
     OrderStatus.packed when order.rider == null => give,
     _ => wait,
@@ -164,9 +175,44 @@ enum NextStep {
 
 /// Whether a new order needs another prescription from the customer before anybody at the
 /// counter can go on with it.
-bool _isStuck(Order order, Prescription? rx, Role? role) =>
+bool _isStuck(Order order, Prescription? rx, Role? role, FindProduct find) =>
     order.status == OrderStatus.placed &&
-    NextStep.of(order, rxGateOf(order, rx, role)) == NextStep.wait;
+    NextStep.of(order, rxGateOf(order, rx, role, find), find) == NextStep.wait;
+
+/// What is in [order], but only goes over the counter by the list it is on today.
+Set<String> staysInShop(Order order, FindProduct find) => {
+  for (final l in order.lines)
+    if (counterOnlyIn(order.copyWith(lines: [l]), find) != null) l.productId,
+};
+
+/// What the customer was asked to take for an item that is missing, and until when they can say
+/// so. Null while there is no question.
+({String productId, String words})? askedIn(Order order, FindProduct find) {
+  final offer = order.offer, line = order.lineOf(offer?.productId ?? '');
+  if (offer == null || line == null) return null;
+  final other = find(offer.insteadId);
+  return (
+    productId: line.productId,
+    words:
+        'Asked for ${other == null ? 'another one' : nameBeside(other, line)}, until '
+        '${clockLabel(offer.until)}',
+  );
+}
+
+/// Since when a prescription waits for a pharmacist: since it was sent or, if it was good
+/// already, since an order came with something new to look for on it. Null when it does not.
+DateTime? rxWaitsSince(Prescription rx, Iterable<Order> orders, FindProduct find) {
+  if (rx.status == RxStatus.pending) return rx.createdAt;
+  if (rx.status == RxStatus.rejected) return null;
+  final order = orderWaitingOn(rx, orders, find);
+  return order != null && rxNeedOf(order, rx, find) == RxNeed.check ? order.createdAt : null;
+}
+
+/// The prescriptions that wait for a pharmacist, the longest wait first.
+List<Prescription> rxToCheck(Iterable<Prescription> all, Iterable<Order> orders, FindProduct find) {
+  final since = {for (final rx in all) rx: ?rxWaitsSince(rx, orders, find)};
+  return since.keys.toList()..sort((a, b) => since[a]!.compareTo(since[b]!));
+}
 
 // ── What needs a person ─────────────────────────────────────────────────────
 
@@ -236,6 +282,7 @@ Waiting waitingAt(
   required Iterable<Order> orders,
   required Iterable<Prescription> prescriptions,
   required Iterable<RiderBook> riders,
+  required FindProduct find,
 }) {
   List<Order> pick(bool Function(Order o) test, DateTime Function(Order o) since) =>
       [...orders.where(test)]..sort((a, b) => since(a).compareTo(since(b)));
@@ -243,11 +290,11 @@ Waiting waitingAt(
   return (
     fresh: pick(
       (o) =>
-          o.status == OrderStatus.placed && !_isStuck(o, papers[o.prescriptionId], Role.shopkeeper),
+          o.status == OrderStatus.placed &&
+          !_isStuck(o, papers[o.prescriptionId], Role.shopkeeper, find),
       (o) => o.createdAt,
     ),
-    rx: [...prescriptions.where((p) => p.status == RxStatus.pending)]
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+    rx: rxToCheck(prescriptions, orders, find),
     pack: pick(
       (o) => o.status == OrderStatus.accepted && !now.isBefore(packingStarts(o)),
       packingStarts,
@@ -271,4 +318,5 @@ Waiting watchWaiting(WidgetRef ref, DateTime now) => waitingAt(
   orders: ref.watch(openOrdersNowProvider),
   prescriptions: ref.watch(prescriptionsNowProvider),
   riders: ref.watch(riderBooksProvider),
+  find: ref.watch(findProductProvider),
 );

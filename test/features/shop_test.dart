@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
@@ -128,7 +127,7 @@ void main() {
         tester,
         Paths.customerHome,
         prepare: (db) {
-          final order = db.all(Col.orders).firstWhere((o) => o.number == 'P-1439');
+          final order = db.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
           final rx = db.all(Col.prescriptions).firstWhere((r) => r.userId == order.customer.id);
           db
             ..put(Col.prescriptions, rx.copyWith(status: RxStatus.rejected))
@@ -170,11 +169,13 @@ void main() {
       expect(find.byType(ShelfGrid), findsOne);
       final shown = tester.widget<ShelfGrid>(find.byType(ShelfGrid));
       expect(shown.least, 6);
-      await app.see(find.text(shown.products[5].name).last);
-      expect(find.text(shown.products[6].name), findsNothing, reason: 'six are enough here');
-      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
+      final sixth = shown.products[5], seventh = shown.products[6];
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -3000));
       await app.settle();
-      await app.see(find.text('Popular'));
+      expect(_stepperOf(sixth.id), findsOne);
+      expect(_stepperOf(seventh.id), findsNothing, reason: 'six are enough here');
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 700));
+      await app.settle();
       await app.tap(
         find.descendant(
           of: find.ancestor(of: find.text('Popular'), matching: find.byType(SectionTitle)),
@@ -185,6 +186,26 @@ void main() {
       final all = app.container.read(popularProvider).length;
       expect(find.text('$all products'), findsOne);
       expect(find.text('No prescription'), findsNothing, reason: 'none of them needs one');
+    });
+
+    testWidgets('what a doctor chose comes up again while the prescription is good', (
+      tester,
+    ) async {
+      final app = await open(tester, Paths.customerHome);
+      List<String> again() => [
+        for (final bought in app.container.read(buyAgainProvider))
+          if (!bought.product.mayPromote) bought.product.id,
+      ];
+      expect(again(), contains('metformin-500'));
+      app.as('usr_ravi', 'reviewPrescription', {
+        'id': 'rx_ananya',
+        'approve': false,
+        'found': <String, bool>{},
+        'note': 'The doctor has changed it.',
+      });
+      await app.settle();
+      expect(again(), isEmpty);
+      expect(find.text('Buy again'), findsOne, reason: 'they buy other things too');
     });
 
     testWidgets('the prescription card is there once, before the posters', (tester) async {
@@ -311,6 +332,23 @@ void main() {
       );
       await app.settle();
       expect(find.bySemanticsLabel('Add your address. Open until 10 pm'), findsOne);
+    });
+
+    testWidgets('from noon it says that the shop is closed tomorrow', (tester) async {
+      // It is a Thursday.
+      void off(Db db) => db.put(
+        Col.settings,
+        db.shop.copyWith(closedWeekdays: const [DateTime.friday], closesAt: 22 * 60),
+      );
+      final early = await open(tester, Paths.customerHome, prepare: off);
+      final minutes = aboutMinutesTo(early.all.shop, early.all.get(Col.addresses, 'adr_home'));
+      expect(find.bySemanticsLabel(RegExp('Open now, about $minutes min. Change')), findsOne);
+      final noon = DateTime(2026, 6, 18, 12, 30);
+      await open(tester, Paths.customerHome, prepare: off, now: noon);
+      expect(
+        find.bySemanticsLabel(RegExp('About $minutes min, closed tomorrow. Change')),
+        findsOne,
+      );
     });
 
     testWidgets('an address too far away is only that', (tester) async {
@@ -580,16 +618,16 @@ void main() {
 
     testWidgets('in an emergency it says who to call, before anything else', (tester) async {
       final app = await open(tester, Paths.search);
-      final called = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/url_launcher'),
-        (call) async => true,
-      );
+      final real = Launch.opener, called = <String>[];
+      Launch.opener = (uri, _) async {
+        called.add('$uri');
+        return true;
+      };
+      addTearDown(() => Launch.opener = real);
       await app.type('chest pain');
       expect(find.text('If this is happening now, call 112.'), findsOne);
-      expect(find.text('Call 112').hitTestable(), findsOne);
-      expect(find.text('Ask the pharmacist'), findsNothing, reason: 'one thing to do');
-      expect(called, isEmpty);
+      await app.tap(find.text('Call 112'));
+      expect(called, ['tel:112']);
       await app.type('suicide');
       expect(find.text('Call 14416'), findsOne);
       expect(find.byType(ProductRow), findsNothing);
@@ -795,6 +833,80 @@ void main() {
       expect(find.textContaining('Lakshmi'), findsOneWidget);
       await app.tap(find.text('Needs a prescription'));
       expect(app.path, Paths.newPrescription);
+    });
+
+    testWidgets('says when the prescription for it was good for one order', (tester) async {
+      final app = await open(tester, Paths.customerHome);
+      app.as('usr_ravi', 'reviewPrescription', {
+        'id': 'rx_ananya',
+        'approve': true,
+        'onceOnly': true,
+        'found': {'azithromycin-500': true},
+      });
+      await app.push(Paths.product('azithromycin-500'));
+      await app.see(find.text('Needs a new prescription'));
+      expect(find.textContaining('was good for one order'), findsOneWidget);
+      await app.tap(find.text('Needs a new prescription'));
+      expect(app.path, Paths.newPrescription);
+    });
+
+    testWidgets('on prescription is no offer, and nobody gives it stars', (tester) async {
+      const id = 'amoxicillin-500';
+      final app = await open(
+        tester,
+        Paths.product(id),
+        prepare: (db) =>
+            db.put(Col.products, db.get(Col.products, id).copyWith(rating: 4.5, ratingCount: 12)),
+      );
+      final p = app.all.get(Col.products, id);
+      expect(p.offPercent, greaterThan(0));
+      expect(find.text('MRP ${p.mrp}, you pay ${p.price}'), findsOne);
+      expect(find.byType(StarRating), findsNothing);
+      expect(find.textContaining('% off'), findsNothing);
+      expect(spokenProduct(p), isNot(contains('% off')));
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -4000));
+      await app.settle();
+      expect(find.text('Reviews', skipOffstage: false), findsNothing);
+      // On its shelf the printed price is a fact too, and nothing is struck through.
+      await app.push(Paths.category('antibiotics'));
+      expect(find.text('MRP ${p.mrp}'), findsOne);
+      expect(find.textContaining('% off'), findsNothing);
+    });
+
+    testWidgets('says from which age it is, on the pack and in words', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      expect(app.all.get(Col.products, _parol).fromYears, 12);
+      expect(find.text('For people from 12 years'), findsOne);
+      expect(find.bySemanticsLabel('From 12 years'), findsOne);
+      expect(spokenProduct(app.all.get(Col.products, _parol)), endsWith('from 12 years'));
+      // The first warning can be read without opening the row.
+      final first = app.all.get(Col.products, _parol).warnings.first;
+      await app.see(find.text('Warnings'));
+      expect(find.text(first), findsOne);
+      await app.tap(find.text('Warnings'));
+      expect(find.text(first), findsOne);
+      // Where a doctor decides, the age is not said.
+      await app.push(Paths.product('ibuprofen-400'));
+      expect(find.bySemanticsLabel('Prescription needed'), findsWidgets);
+      expect(find.textContaining('For people from'), findsNothing);
+    });
+
+    testWidgets('that no rider may carry is not for the basket', (tester) async {
+      const id = 'amoxicillin-500';
+      final app = await open(
+        tester,
+        Paths.product(id),
+        prepare: (db) =>
+            db.put(Col.products, db.get(Col.products, id).copyWith(schedule: Schedule.x)),
+      );
+      final p = app.all.get(Col.products, id);
+      expect(p.schedule.counterOnly, isTrue);
+      expect(find.text('Only in the shop'), findsWidgets);
+      expect(find.text('Needs a prescription'), findsNothing);
+      expect(_stepperOf(id), findsNothing);
+      await app.tap(find.text('In the shop'));
+      expect(find.text(p.limitBeside(const [])), findsOne);
+      expect(app.basket, isEmpty);
     });
 
     testWidgets('warns about the same ingredient in the basket', (tester) async {
@@ -1083,11 +1195,29 @@ void main() {
         closedWords(shop.copyWith(open: false), DateTime(2026, 6, 18, 12)),
         'Closed for the moment',
       );
+      // It is a Thursday.
+      final off = shop.copyWith(
+        closedWeekdays: const [DateTime.thursday, DateTime.sunday],
+        closedDates: [DateTime(2026, 6, 19)],
+      );
+      final noon = DateTime(2026, 6, 18, 12);
+      expect(closedWords(off, noon), 'Closed now. We open on Saturday at 8 am');
+      expect(daysOffWords(off, noon), 'Closed on Thursdays, on Sundays and on 19 Jun.');
+      expect(openWords(off, DateTime(2026, 6, 20, 11)), 'Open until 10 pm');
+      expect(openWords(off, DateTime(2026, 6, 20, 15)), 'Open until 10 pm, closed tomorrow');
+      final always = shop.copyWith(
+        opensAt: 0,
+        closesAt: 24 * 60,
+        closedDates: [DateTime(2026, 6, 19)],
+      );
+      expect(openWords(always), 'Open day and night');
+      expect(openWords(always, noon), 'Open until 12 am, closed tomorrow');
+      expect(daysOffWords(shop, noon), isNull);
     });
 
     test('an order on its way, in a few words', () {
       final now = DateTime(2026, 6, 18, 11, 20);
-      final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1439');
+      final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
       expect(homeStory(order, now: now).headline, 'On the way, about 8 min');
       expect(homeStory(order, now: now).detail, 'Kiran has your bag');
       // Nobody can say how long it takes once the promised time has passed.

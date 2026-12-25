@@ -8,20 +8,26 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import 'decisions.dart';
 import 'large_text.dart';
+import 'offer_sheet.dart';
 import 'order_steps.dart';
+import 'row_face.dart';
 
 export 'order_steps.dart' show customerOf;
 
 // ── An item that is not on the shelf ────────────────────────────────────────
 
 /// Takes an item off the order after showing what that does to the bill. [productId] is
-/// the one that was held, if any.
-Future<void> takeOffOrder(BuildContext context, Order order, {String? productId}) =>
-    showAppSheet<void>(
-      context,
-      title: 'What is not available?',
-      builder: (context) => _TakeOff(orderId: order.id, start: productId),
-    );
+/// the one that was held, if any. The [title] is for when it is there, but has to come off.
+Future<void> takeOffOrder(
+  BuildContext context,
+  Order order, {
+  String? productId,
+  String title = 'What is not available?',
+}) => showAppSheet<void>(
+  context,
+  title: title,
+  builder: (context) => _TakeOff(orderId: order.id, start: productId),
+);
 
 class _TakeOff extends ConsumerStatefulWidget {
   const _TakeOff({required this.orderId, required this.start});
@@ -48,18 +54,27 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
     );
   }
 
+  /// Now it is for the customer to say what happens with the item.
+  void _asked(BuildContext context) {
+    if (context.mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final order = ref.watch(orderNowProvider(widget.orderId));
-    if (order == null) return const _MovedOn('This order is no longer here.');
+    if (order == null) return const MovedOn('This order is no longer here.');
     // Recalled packs come out of a bag that is closed already.
     final open =
         order.status == OrderStatus.placed ||
         order.status == OrderStatus.accepted ||
         order.status == OrderStatus.packed && order.hasRecalled;
-    if (!open) return _MovedOn('${order.number} is past packing, so its items stay as they are.');
+    if (!open) return MovedOn('${order.number} is past packing, so its items stay as they are.');
     if (order.lines.length < 2) {
-      return _OnlyItem(order, onCancel: () => askToCancel(context, ref, order));
+      return _OnlyItem(
+        order,
+        onCancel: () => askToCancel(context, ref, order),
+        onAsked: () => _asked(context),
+      );
     }
     final line = order.lines.where((l) => l.productId == _chosen).firstOrNull;
     return Column(
@@ -86,7 +101,11 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
               ? null
               : Padding(
                   padding: const EdgeInsets.only(top: Gap.l),
-                  child: _NewBill(order: order, line: line),
+                  child: NewBill(
+                    order: order,
+                    after: billWithout(order, line.productId, shop: ref.watch(shopProvider)),
+                    tells: true,
+                  ),
                 ),
         ),
         const SizedBox(height: Gap.xl),
@@ -95,28 +114,51 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
           celebrate: false,
           onPressed: line == null ? null : () => _take(order, line),
         ),
+        Unfold(
+          child: line == null
+              ? null
+              : OfferAnother(order: order, line: line, onAsked: () => _asked(context)),
+        ),
       ],
     );
   }
 }
 
 /// The bill as it will be, and where the difference goes.
-class _NewBill extends ConsumerWidget {
-  const _NewBill({required this.order, required this.line});
+class NewBill extends StatelessWidget {
+  const NewBill({
+    super.key,
+    required this.order,
+    required this.after,
+    this.title = 'New total',
+    this.tells = false,
+  });
 
   final Order order;
-  final OrderLine line;
+  final Rebilled after;
+  final String title;
+
+  /// Whether the customer hears of it without being asked.
+  final bool tells;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final after = billWithout(order, line.productId, shop: ref.watch(shopProvider));
+  Widget build(BuildContext context) {
     final pal = context.pal, who = customerOf(order);
     final due = order.payStatus == PayStatus.due;
+    final words = [
+      if (after.back.isPositive) '${after.back} goes back to the wallet of $who straight away.',
+      if (due && after.bill.payable != order.bill.payable)
+        after.bill.payable.isZero
+            ? '$who has nothing left to pay.'
+            : '$who pays ${after.bill.payable} at the door instead of ${order.bill.payable}.',
+      if (after.points > 0) '${count(after.points, 'point')} go back too.',
+      if (tells) '$who gets a message about it.',
+    ].join(' ');
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('New total', style: context.text.labelMedium!.copyWith(color: pal.muted)),
+          Text(title, style: context.text.labelMedium!.copyWith(color: pal.muted)),
           const SizedBox(height: 2),
           Wrap(
             spacing: 10,
@@ -132,18 +174,14 @@ class _NewBill extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: Gap.s),
-          Text(
-            [
-              if (after.back.isPositive)
-                '${after.back} goes back to the wallet of $who straight away.',
-              if (due && after.bill.payable < order.bill.payable)
-                after.bill.payable.isZero
-                    ? '$who has nothing left to pay.'
-                    : '$who pays ${after.bill.payable} at the door instead of ${order.bill.payable}.',
-              if (after.points > 0) '${count(after.points, 'point')} go back too.',
-              '$who gets a message about it.',
-            ].join(' '),
+          Unfold(
+            alignment: Alignment.topLeft,
+            child: words.isEmpty
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: Gap.s),
+                    child: Text(words),
+                  ),
           ),
         ],
       ),
@@ -151,21 +189,26 @@ class _NewBill extends ConsumerWidget {
   }
 }
 
-class _OnlyItem extends StatelessWidget {
-  const _OnlyItem(this.order, {required this.onCancel});
+class _OnlyItem extends ConsumerWidget {
+  const _OnlyItem(this.order, {required this.onCancel, required this.onAsked});
 
   final Order order;
   final Future<bool> Function() onCancel;
+  final VoidCallback onAsked;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        '${order.lines.first.name} is the only item, so without it there is nothing to send. '
-        'Cancel the order instead.',
+      Text('${order.lines.first.name} is the only item, so without it there is nothing to send.'),
+      const SizedBox(height: Gap.l),
+      OfferAnother(
+        order: order,
+        line: order.lines.first,
+        tone: ButtonTone.primary,
+        onAsked: onAsked,
       ),
-      const SizedBox(height: Gap.xl),
+      const SizedBox(height: Gap.s),
       CapsuleButton(
         label: 'Cancel this order',
         tone: ButtonTone.danger,
@@ -178,8 +221,9 @@ class _OnlyItem extends StatelessWidget {
   );
 }
 
-class _MovedOn extends StatelessWidget {
-  const _MovedOn(this.words);
+/// What a sheet says when its order has moved on in the meantime.
+class MovedOn extends StatelessWidget {
+  const MovedOn(this.words, {super.key});
 
   final String words;
 
@@ -240,9 +284,9 @@ class _Riders extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final order = ref.watch(orderNowProvider(orderId));
-    if (order == null) return const _MovedOn('This order is no longer here.');
+    if (order == null) return const MovedOn('This order is no longer here.');
     if (order.status != OrderStatus.accepted && order.status != OrderStatus.packed) {
-      return _MovedOn('${order.number} has already left the shop.');
+      return MovedOn('${order.number} has already left the shop.');
     }
     final shop = ref.watch(shopProvider);
     final riders = ridersFor(order, ref.watch(riderBooksProvider), shop.at);
@@ -320,7 +364,7 @@ class _RiderRow extends StatelessWidget {
     final rider = book.rider;
     final full = book.carrying.length >= maxJobs && !has;
     return PanelRow(
-      leading: Avatar(name: rider.name, tint: rider.tint, online: book.onDuty),
+      leading: rowFace(context, name: rider.name, tint: rider.tint, online: book.onDuty),
       title: rider.name,
       subtitle: [
         words,
@@ -339,25 +383,58 @@ class _RiderRow extends StatelessWidget {
 
 /// Asks how the customer paid and marks the order as paid.
 Future<void> askHowPaid(BuildContext context, WidgetRef ref, Order order) async {
-  final method = await showAppSheet<PayMethod>(
-    context,
-    title: 'How was ${order.bill.payable} paid?',
-    builder: (context) => PanelGroup(
-      children: [
-        for (final method in const [PayMethod.cash, PayMethod.upi, PayMethod.card])
-          PanelRow(
-            icon: method.icon,
-            title: method.label,
-            onTap: () => Navigator.pop(context, method),
-          ),
-      ],
-    ),
-  );
+  final method = await _howPaid(context, order);
   if (method == null || !context.mounted) return;
   await attempt(
     context,
     () => ref.read(apiProvider).markPaid(order.id, method),
     done: '${order.number} is paid',
+  );
+}
+
+Future<PayMethod?> _howPaid(BuildContext context, Order order, {String body = ''}) =>
+    showAppSheet<PayMethod>(
+      context,
+      title: 'How was ${order.bill.payable} paid?',
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (body.isNotEmpty) ...[Text(body), const SizedBox(height: Gap.l)],
+          PanelGroup(
+            children: [
+              for (final method in const [PayMethod.cash, PayMethod.upi, PayMethod.card])
+                PanelRow(
+                  icon: method.icon,
+                  title: method.label,
+                  onTap: () => Navigator.pop(context, method),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+/// Ends the delivery of a bag that the customer took just when something in it was recalled. The
+/// rider cannot, because their page only tells them to bring it back.
+Future<void> askWhetherHandedOver(BuildContext context, WidgetRef ref, Order order) async {
+  final who = customerOf(order);
+  final what = shortList([
+    for (final l in order.lines)
+      if (l.hasRecalled) l.name,
+  ]);
+  final next = 'This ends the delivery. Then call $who and ask for the $what back.';
+  PayMethod? paidBy;
+  if (order.payStatus == PayStatus.due && order.bill.payable.isPositive) {
+    paidBy = await _howPaid(context, order, body: next);
+    if (paidBy == null) return;
+  } else if (!await askFirst(context, title: '$who has the bag?', body: next, confirm: 'Yes')) {
+    return;
+  }
+  if (!context.mounted) return;
+  await attempt(
+    context,
+    () => ref.read(apiProvider).deliver(order.id, '', paidBy: paidBy),
+    done: '${order.number} is delivered',
   );
 }
 
@@ -404,7 +481,12 @@ Future<void> askToUndoSale(BuildContext context, WidgetRef ref, Order order) asy
 }
 
 /// Closes a delivery whose rider cannot be reached.
-Future<void> askToCloseDelivery(BuildContext context, WidgetRef ref, Order order) async {
+Future<void> askToCloseDelivery(
+  BuildContext context,
+  WidgetRef ref,
+  Order order, {
+  bool isRecalled = false,
+}) async {
   final who = customerOf(order);
   final rider = firstNameOf(order.rider?.name ?? '', unknown: 'the rider');
   final paid = order.payStatus == PayStatus.paid ? order.bill.total : order.bill.walletUsed;
@@ -412,12 +494,17 @@ Future<void> askToCloseDelivery(BuildContext context, WidgetRef ref, Order order
     context,
     title: 'Close this delivery',
     body:
-        'Do this when $rider cannot be reached. '
+        '${isRecalled ? '' : 'Do this when $rider cannot be reached. '}'
         '${paid.isPositive ? '$who gets $paid back in the wallet' : '$who has not paid, so nothing has to go back'}, '
-        'and $rider is still paid for the trip. The packs count as back on the shelf.',
+        'and $rider is still paid for the trip. Nobody can buy the packs until the bag is back.',
     hint: 'Reason',
     confirm: 'Close delivery',
-    suggestions: const ['Rider cannot be reached', 'Customer not at home', 'Scooter broke down'],
+    suggestions: [
+      if (isRecalled) 'A pack in it was recalled',
+      'Rider cannot be reached',
+      'Customer not at home',
+      'Scooter broke down',
+    ],
     danger: true,
   );
   if (reason == null || !context.mounted) return;

@@ -237,7 +237,7 @@ class _AboutState extends State<_About> with SingleTickerProviderStateMixin {
     return Row(
       children: [
         // Very large words need the room more than the picture does.
-        if (MediaQuery.textScalerOf(context).scale(1) < 1.4) ...[
+        if (context.roomy) ...[
           AnimatedBuilder(
             animation: _scene,
             builder: (context, _) => Swap(

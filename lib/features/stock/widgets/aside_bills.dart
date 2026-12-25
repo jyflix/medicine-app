@@ -79,6 +79,8 @@ class AsideSlips extends ConsumerWidget {
                   Gap.m,
                 ),
                 child: AnimatedContainer(
+                  // With other letters everything is there in its new size at once.
+                  key: ValueKey(size),
                   duration: Motion.reduced(context) ? Duration.zero : Motion.base,
                   curve: Motion.travel,
                   width: step * bills.length - Gap.s,

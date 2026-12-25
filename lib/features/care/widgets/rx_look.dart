@@ -7,7 +7,7 @@ import '../../common/open_hours.dart';
 
 /// How the state of a prescription looks and reads on every care screen.
 extension RxLook on Prescription {
-  /// Approved, but too old to order on.
+  /// Approved, but too old to order on, or used up.
   bool isOver(DateTime now) => status == RxStatus.approved && !usableOn(now);
 
   Tone tone(DateTime now) => switch (status) {
@@ -18,16 +18,21 @@ extension RxLook on Prescription {
 
   IconData icon(DateTime now) => switch (status) {
     RxStatus.pending => Icons.hourglass_top_rounded,
+    RxStatus.approved when usedOn != null => Icons.done_all_rounded,
     RxStatus.approved => isOver(now) ? Icons.event_busy_rounded : Icons.verified_rounded,
     RxStatus.rejected => Icons.block_rounded,
   };
 
-  String label(DateTime now) => isOver(now) ? 'Expired' : status.label;
+  String label(DateTime now) => switch (usedOn) {
+    final order? => 'Used on $order',
+    null => isOver(now) ? 'Expired' : status.label,
+  };
 
   /// "Valid until 8 Aug", "Sent yesterday".
   String about(DateTime now) => switch (status) {
     RxStatus.pending => 'Sent ${midSentence(agoLabel(createdAt, now))}',
     RxStatus.approved => switch (validUntil) {
+      _ when usedOn != null => 'It was good for one order',
       null => 'Ready to order from',
       final until when isOver(now) => 'Was valid until ${dateLabel(until, now)}',
       final until => 'Valid until ${dateLabel(until, now)}',
@@ -39,10 +44,7 @@ extension RxLook on Prescription {
 /// When somebody looks at a prescription that was sent just now.
 String checkedWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
     ? 'This takes a few minutes. We tell you when it is done.'
-    : switch (opensWhen(shop, now)) {
-        null => 'We look at it when we are open again.',
-        final moment => 'We look at it when we open, $moment.',
-      };
+    : lookedAtWhen(shop, now);
 
 /// The state of a prescription as a small label.
 class RxTag extends StatelessWidget {

@@ -7,6 +7,10 @@ abstract final class AdminPaths {
   static const tickets = '/a/tickets';
   static const wallets = '/a/wallets';
 
+  /// The message that says that the shop is closed on [day].
+  static String closedNews(DateTime day) =>
+      '${Paths.adminBroadcast}?closed=${day.toIso8601String().split('T').first}';
+
   /// The settings of the shop with one group open already.
   static String settings(SettingsGroup group) => '${Paths.adminSettings}?open=${group.name}';
 }

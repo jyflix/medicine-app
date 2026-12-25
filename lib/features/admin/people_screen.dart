@@ -8,9 +8,9 @@ import '../../core/kit.dart';
 import '../staff/people_facts.dart';
 import '../staff/people_views.dart';
 import '../staff/pulse.dart';
+import '../staff/row_face.dart';
 import '../staff/words.dart';
 import 'widgets/approval.dart';
-import 'widgets/layout.dart';
 
 /// Everybody who has an account: customers, riders and the team. Whoever waits for approval
 /// comes first.

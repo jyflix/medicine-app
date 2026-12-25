@@ -129,6 +129,23 @@ final class ShopDetails extends Notifier<ShopSettings> {
 
 final currencyProvider = Provider<String>((ref) => ref.row(Col.settings, 'shop')?.currency ?? '₹');
 
+/// Looks a product up for the rules that compare medicines. Those do not change once they are
+/// for sale, so nothing is worked out again because of a price or a pack that was sold.
+final findProductProvider = Provider<FindProduct>((ref) {
+  final db = ref.watch(backendProvider).db;
+  return (id) => db.find(Col.products, id);
+});
+
+/// What has to happen with the prescription of an order before the shop can go on with it.
+/// Nothing, as far as this phone knows, while the prescription is not here.
+final rxNeedProvider = Provider.family<RxNeed, String>((ref, orderId) {
+  final order = ref.row(Col.orders, orderId);
+  final rx = ref.row(Col.prescriptions, order?.prescriptionId);
+  return order == null || rx == null
+      ? RxNeed.nothing
+      : rxNeedOf(order, rx, ref.watch(findProductProvider));
+});
+
 /// Everything the signed-in person may see, newest first.
 final ordersProvider = Provider<List<Order>>(
   (ref) => ref.rows(Col.orders)..sort((a, b) => b.createdAt.compareTo(a.createdAt)),

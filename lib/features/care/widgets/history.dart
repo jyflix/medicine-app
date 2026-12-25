@@ -77,7 +77,8 @@ class _HistoryState extends ConsumerState<History> {
               ),
               const SizedBox(height: 4),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                // Leaves each of the seven days as wide as a finger needs.
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: HeatGrid.month(
                   label: 'Medicines in ${monthLabel(month)}',
                   month: month,

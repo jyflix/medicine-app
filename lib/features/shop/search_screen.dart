@@ -7,9 +7,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
+import '../common/ask.dart';
 import '../common/shelf.dart';
 import 'kept.dart';
-import 'widgets/ask.dart';
 import 'widgets/search_ideas.dart';
 import 'widgets/search_news.dart';
 import 'widgets/shelf_grid.dart';

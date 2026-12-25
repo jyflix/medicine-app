@@ -498,8 +498,9 @@ final class _Stage {
       ..drawRRect(_pill(36, -58, 74, -50), fill..color = ink.b);
   }
 
-  /// The house with its door [open] from 0 to 1. [time] keeps the cat's tail going.
-  void paintHouse(Canvas canvas, double open, double time) {
+  /// The house with its door [open] from 0 to 1. [time] keeps the cat's tail going. While the
+  /// door is shut the cat can look out of the window in it: [peek] 0 is down, 1 up.
+  void paintHouse(Canvas canvas, double open, double time, {double peek = 0}) {
     canvas.drawPicture(_housePicture ??= _record(_drawHouse));
     final fill = Paint();
     final hole = _arch(-_leaf, _doorTop, _leaf, -30, _leaf);
@@ -538,7 +539,25 @@ final class _Stage {
     final leaf = _arch(-w - 0.6, _doorTop - 0.6, 0.6, -29.4, _leaf + 0.6);
     canvas
       ..drawRRect(leaf, fill..color = ink.a)
-      ..drawRRect(_arch(-w + 9, _doorTop + 9, -9, -122, _leaf - 9), fill..color = ink.lit)
+      ..drawRRect(_pane, fill..color = ink.lit);
+    if (peek > 0) {
+      const at = -46.8;
+      canvas
+        ..save()
+        ..clipRRect(_pane)
+        ..translate(at, 21 * (1 - peek) - 94);
+      _catsHead(canvas, time);
+      canvas.restore();
+      // Its paws come over the edge last.
+      final paws = _ease(peek, 0.55, 1);
+      for (final x in [at - 6, at + 6]) {
+        canvas.drawRRect(
+          _pill(x - 3.2, -122 - 3 * paws, x + 3.2, -122 + 3.4 * paws),
+          fill..color = ink.dark,
+        );
+      }
+    }
+    canvas
       ..drawRect(
         const Rect.fromLTRB(-_leaf - 1.5, _doorTop, -_leaf + 1.5, -122),
         fill..color = ink.a,
@@ -564,6 +583,9 @@ final class _Stage {
     }
     _plant(canvas);
   }
+
+  /// The window in the door, with the hinge at x 0.
+  static final _pane = _arch(-_leaf * 2 + 9, _doorTop + 9, -9, -122, _leaf - 9);
 
   void _cat(Canvas canvas, double time) {
     final fill = Paint()..color = ink.dark;
@@ -597,7 +619,14 @@ final class _Stage {
           bottomRight: const Radius.circular(8),
         ),
         fill,
-      )
+      );
+    _catsHead(canvas, time);
+    canvas.restore();
+  }
+
+  void _catsHead(Canvas canvas, double time) {
+    final fill = Paint()..color = ink.dark;
+    canvas
       ..drawPath(
         Path()
           ..moveTo(-9.6, -36)
@@ -618,7 +647,6 @@ final class _Stage {
         fill..color = ink.lit,
       );
     }
-    canvas.restore();
   }
 }
 
@@ -1069,23 +1097,57 @@ const _pictured = 1.6;
 ///   builder: (context, t, _) => ArrivalScene(t: t),
 /// )
 /// ```
+///
+/// Whoever is looking when the rider gets there sees that as well: run [enter] from 0 to 1.
 class ArrivalScene extends StatefulWidget {
-  const ArrivalScene({super.key, required this.t, this.height = 240, this.label});
+  const ArrivalScene({
+    super.key,
+    this.enter = 1,
+    required this.t,
+    this.height = 240,
+    this.behind = 0,
+    this.label,
+  });
 
+  /// The way to the door. At 0 the rider comes down the street at full speed, then the house
+  /// comes into sight, the brake takes the nose down, and by 1 the scooter stands there.
+  /// Run it evenly over [way], because the scene has a brake of its own.
+  final double enter;
   final double t;
 
   /// Anything from about 120. The picture fits the height and fills the width.
   final double height;
 
+  /// More of the street behind the scooter, in units of which about 356 fit on a phone. For a
+  /// page with a button in that corner, or the bag would fly behind it.
+  final double behind;
+
   /// What a screen reader says. Leave it out when the words beside the picture say it already.
   final String? label;
+
+  static const way = Duration(milliseconds: 1150);
+
+  /// When the rider's foot is on the ground, on [enter].
+  static const footDown = 0.88;
+
+  /// When the box is open with the bag looking out, and when the bag lands on the step, on [t].
+  static const boxOpen = 0.15, bagDown = 0.62;
+
+  /// Where in a scene of this [size] the bag lands.
+  static Offset landing(Size size, {double behind = 0}) {
+    final (:zoom, :middle) = _ArrivalPainter.frame(size, behind);
+    final Offset(:dx, :dy) = _ArrivalPainter.step;
+    return Offset(size.width / 2 + (dx - middle) * zoom, size.height + (dy - Street.depth) * zoom);
+  }
 
   @override
   State<ArrivalScene> createState() => _ArrivalSceneState();
 }
 
 class _ArrivalSceneState extends State<ArrivalScene> with _Staged {
-  /// When the handover was done, so that the wave starts there and not halfway.
+  /// When the scooter came to a stop, if anybody saw that, and when the handover was done, so
+  /// that what follows starts there and not halfway.
+  double? _stopped;
   double _done = 0;
 
   @override
@@ -1098,12 +1160,16 @@ class _ArrivalSceneState extends State<ArrivalScene> with _Staged {
         child: Ambient(
           rest: _pictured,
           builder: (context, seconds, _) {
+            if (widget.enter < 1) _stopped = seconds;
             if (widget.t < 1) _done = seconds;
             return CustomPaint(
               painter: _ArrivalPainter(
                 stage: stage,
+                enter: widget.enter.clamp(0, 1),
                 t: widget.t.clamp(0, 1),
+                behind: widget.behind,
                 time: seconds,
+                waited: seconds - (_stopped ?? -2),
                 after: seconds - _done,
               ),
             );
@@ -1117,25 +1183,104 @@ class _ArrivalSceneState extends State<ArrivalScene> with _Staged {
 class _ArrivalPainter extends CustomPainter {
   const _ArrivalPainter({
     required this.stage,
+    required this.enter,
     required this.t,
+    required this.behind,
     required this.time,
+    required this.waited,
     required this.after,
   });
 
   final _Stage stage;
-  final double t, time;
+  final double enter, t, behind, time;
+
+  /// Seconds since the scooter came to a stop. Somebody who finds it there missed the first two.
+  final double waited;
 
   /// Seconds since the handover was done.
   final double after;
 
-  /// Where the door is, with the scooter at 0.
+  /// Where the door is, with the scooter at 0, and where the bag ends up on the step.
   static const _door = 152.0;
+  static const step = Offset(_door - 42, -26);
+
+  static ({double zoom, double middle}) frame(Size size, double behind) =>
+      (zoom: math.min(size.width / (356 + behind), size.height / 238), middle: 48 - behind / 2);
+
+  // ── The way there ─────────────────────────────────────────────────────────
+
+  /// When the rider brakes, and when the wheels stand still.
+  static const _brake = 0.34, _stop = 0.8;
+
+  /// How far away the scene begins.
+  static const _way = 430.0;
+
+  /// How far the scooter still has to go at [enter]: at one pace first, then evenly slower.
+  static double _left(double enter) {
+    const braking = _stop - _brake, all = _brake + braking / 2;
+    if (enter >= _stop) return 0;
+    return enter < _brake
+        ? _way * (1 - enter / all)
+        : _way * (_stop - enter) * (_stop - enter) / (2 * braking * all);
+  }
+
+  /// 1 on the road, 0 once it stands.
+  double get _speed => 1 - _ramp(enter, _brake, _stop);
+
+  /// Dust from under the back wheel, which stays behind on the road.
+  void _dust(Canvas canvas) {
+    final fill = Paint(), left = _left(enter);
+    for (var i = 0; i < 5; i++) {
+      final born = _brake + 0.1 + i * 0.075, age = (enter - born) / 0.24;
+      if (age <= 0 || age >= 1) continue;
+      canvas.drawCircle(
+        Offset(-62 - (_left(born) - left), -4 - 9 * age),
+        3 + 8 * math.sqrt(age),
+        fill..color = stage.ink.pale.withValues(alpha: (stage.night ? 0.22 : 0.75) * (1 - age)),
+      );
+    }
+  }
+
+  /// Two short toots once it stands. The lamp lights up with each of them.
+  static const _toots = [0.28, 0.6];
+  bool get _tooting => enter == 1 && _toots.any((at) => waited > at && waited < at + 0.2);
+
+  void _toot(Canvas canvas, Offset lamp) {
+    if (enter < 1) return;
+    for (final at in _toots) {
+      final age = (waited - at) / 0.42;
+      if (age <= 0 || age >= 1) continue;
+      for (final (i, wide) in const [(0, 13.0), (1, 21.0)]) {
+        canvas.drawArc(
+          Rect.fromCircle(center: lamp, radius: wide + 10 * Motion.out.transform(age)),
+          -0.62,
+          1.24,
+          false,
+          Paint()
+            ..color = stage.ink.a.withValues(alpha: (1 - age) * (1 - i * 0.35))
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+    }
+  }
+
+  /// How far the cat is up at the window. It comes to see who tooted, and again now and then,
+  /// until the door opens.
+  double get _peek {
+    final beat = waited % 8;
+    return enter < 1
+        ? 0
+        : _ease(beat, 0.9, 1.2) * (1 - _ease(beat, 5.6, 5.9)) * (1 - _ease(t, 0.18, 0.26));
+  }
+
+  // ── Painting ──────────────────────────────────────────────────────────────
 
   @override
   void paint(Canvas canvas, Size size) {
-    const middle = 48.0;
-    final zoom = math.min(size.width / 356, size.height / 238);
-    final half = size.width / 2 / zoom;
+    final (:zoom, :middle) = frame(size, behind);
+    final half = size.width / 2 / zoom, left = _left(enter);
     canvas
       ..save()
       ..translate(size.width / 2, size.height - Street.depth * zoom)
@@ -1144,31 +1289,42 @@ class _ArrivalPainter extends CustomPainter {
       canvas,
       Rect.fromLTRB(-half, Street.depth - size.height / zoom, half, Street.depth),
       // The spot where the tour ends on a phone.
-      travel: _Stage.start + 1522,
+      travel: _Stage.start + 1522 - left,
       time: time,
-      clear: const [(-160, 500)],
+      clear: [(left - 160, left + 500)],
     );
     canvas
       ..translate(_door - middle, 0)
-      ..save();
-    stage.paintHouse(canvas, _ease(t, 0.3, 0.72), time);
+      ..save()
+      ..translate(left, 0);
+    stage.paintHouse(canvas, _ease(t, 0.3, 0.72), time, peek: _peek);
     canvas
       ..restore()
       ..translate(-_door, 0);
+    if (enter < 1) _dust(canvas);
 
     // The bag comes up out of the open box and grows to its real size on the way.
-    const out = 0.24, down = 0.62;
+    const out = 0.24, down = ArrivalScene.bagDown;
     final up = _ease(t, 0.08, out);
     final size0 = lerpDouble(0.42, 0.62, up)!;
     final box = 0.8 * _ease(t, 0.02, 0.18) * (1 - _ease(t, 0.42, 0.58));
     final painter = ScooterPainter(
       look: stage.look,
+      light: _tooting,
       pose: ScooterPose(
-        stand: 1,
-        foot: 1,
+        wheels: -left / ScooterPainter.wheelRadius,
+        wind: _ease(_speed, 0, 0.7),
+        // Nose down in the brake, and up again as it lets go.
+        lean:
+            0.9 * _ease(enter, _brake, _brake + 0.14) * (1 - _ease(enter, _stop - 0.06, _stop)) -
+            0.7 * _ring(enter, _stop - 0.01, 0.05),
+        stand: _ease(enter, 0.84, 0.97),
+        foot: _ease(enter, _stop - 0.08, ArrivalScene.footDown),
         open: box,
         squash:
             math.sin(time * 1.9) * 0.05 +
+            math.sin(time * 21) * 0.12 * _speed +
+            _ring(enter, ArrivalScene.footDown, 0.03) * 0.5 +
             _ring(t, 0.02, 0.1) * 0.5 -
             _ring(t, out, 0.1) * 0.6 +
             _ring(t, 0.58, 0.08) * 0.4,
@@ -1185,11 +1341,12 @@ class _ArrivalPainter extends CustomPainter {
           : null,
     );
     painter.draw(canvas);
+    _toot(canvas, painter.place(const Offset(46, -94.5)));
     if (t >= out) {
       stage.hop(
         canvas,
         from: painter.place(ScooterPainter.pillion.translate(-13, -54)),
-        to: const Offset(_door - 42, -26),
+        to: step,
         turn: (painter.turned, 0),
         height: 86,
         t: _ramp(t, out, down),
@@ -1201,5 +1358,10 @@ class _ArrivalPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ArrivalPainter old) => stage != old.stage || t != old.t || time != old.time;
+  bool shouldRepaint(_ArrivalPainter old) =>
+      stage != old.stage ||
+      enter != old.enter ||
+      t != old.t ||
+      behind != old.behind ||
+      time != old.time;
 }

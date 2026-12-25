@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/ask.dart';
 
 /// What a pharmacist would point out about this basket. It never stands in the way.
 class SafetyBlock extends ConsumerWidget {
@@ -31,14 +32,21 @@ class SafetyBlock extends ConsumerWidget {
             Text(note.text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
             const SizedBox(height: 12),
           ],
-          CapsuleButton(
-            label: 'Call the pharmacist',
-            icon: Icons.call_outlined,
-            tone: ButtonTone.light,
-            small: true,
-            expand: false,
-            celebrate: false,
-            onPressed: () => Launch.call(context, ref.read(shopProvider).phone),
+          Wrap(
+            spacing: Gap.s,
+            runSpacing: Gap.s,
+            children: [
+              AskButton.notes(notes),
+              CapsuleButton(
+                label: 'Call',
+                icon: Icons.call_outlined,
+                tone: ButtonTone.light,
+                small: true,
+                expand: false,
+                celebrate: false,
+                onPressed: () => Launch.call(context, ref.read(shopProvider).phone),
+              ),
+            ],
           ),
         ],
       ),

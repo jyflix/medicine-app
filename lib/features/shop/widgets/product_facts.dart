@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/ask.dart';
 import '../../common/shelf.dart';
 
 /// Says kindly that a prescription is needed, or that the pharmacy already has it.
@@ -20,6 +21,7 @@ class RxNote extends ConsumerWidget {
     final pal = context.pal;
     final now = ref.watch(clockProvider)();
     final sent = ref.watch(onPrescriptionProvider(product.id));
+    final used = ref.watch(usedUpProvider(product.id));
     final here = product.schedule.counterOnly;
     final (icon, title, text) = here
         ? (
@@ -30,9 +32,12 @@ class RxNote extends ConsumerWidget {
         : sent == null
         ? (
             Icons.description_rounded,
-            'Needs a prescription',
-            'Add it now and send a photo before you order. '
-                'The pharmacist checks it before anything is packed.',
+            used == null ? 'Needs a prescription' : 'Needs a new prescription',
+            used == null
+                ? 'Add it now and send a photo before you order. '
+                      'The pharmacist checks it before anything is packed.'
+                : 'The one you sent on ${dateLabel(used.createdAt, now)} was good for one order. '
+                      'Send a photo of a new one before you order again.',
           )
         : (
             Icons.task_rounded,
@@ -100,6 +105,7 @@ class SafetyPanel extends ConsumerWidget {
                 color: pal.warnSoft,
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: Gap.m,
                   children: [
                     for (final note in notes)
@@ -126,6 +132,7 @@ class SafetyPanel extends ConsumerWidget {
                           ),
                         ],
                       ),
+                    AskButton.notes(notes),
                   ],
                 ),
               ),

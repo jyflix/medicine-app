@@ -296,6 +296,27 @@ void main() {
       expect(tester.getTopLeft(card).dy, moreOrLessEquals(top, epsilon: 1));
     });
 
+    testWidgets('lies below a rider who stands at the counter', (tester) async {
+      const rider = 'usr_santhosh';
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final bag = app.all.all(Col.orders).firstWhere((o) => o.status == OrderStatus.packed);
+      app
+        ..as(rider, 'setOnline', {'online': true})
+        ..as(_shop, 'assignRider', {'id': bag.id, 'riderId': rider})
+        ..as(rider, 'atCounter')
+        ..ordered();
+      await app.settle(1500);
+      final here = find.bySemanticsLabel(RegExp('is here for ${bag.number}'));
+      expect(tester.getTopLeft(card).dy, greaterThan(tester.getBottomLeft(here).dy));
+      expect(app.bell.rings, 1);
+      await tester.tap(here);
+      await app.settle();
+      expect(app.path, Paths.shopOrder(bag.id));
+      expect(here, findsNothing, reason: 'His page tells it');
+      await app.wait(const Duration(seconds: 41));
+      expect(app.bell.rings, 1, reason: 'Somebody has touched the phone');
+    });
+
     testWidgets('shows a prescription that came without an order', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
       final photo = app.all.all(Col.prescriptions).firstWhere((rx) => rx.photos.isNotEmpty).photos;

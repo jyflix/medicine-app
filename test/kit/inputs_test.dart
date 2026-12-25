@@ -270,6 +270,19 @@ void main() {
       await tester.longPressAt(minus(tester));
       expect(tester.hasRunningAnimations, isFalse);
     });
+
+    testWidgets('stands out where it is the one thing to do', (tester) async {
+      for (final prominent in [false, true]) {
+        await tester.pumpWidget(
+          host(QuantityStepper(value: 0, prominent: prominent, onChanged: (_) {})),
+        );
+        final pal = tester.element(find.byType(QuantityStepper)).pal;
+        expect(
+          find.byType(QuantityStepper),
+          paints..rrect(color: prominent ? pal.primary : pal.soft),
+        );
+      }
+    });
   });
 
   group('fields', () {

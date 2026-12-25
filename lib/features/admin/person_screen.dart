@@ -6,18 +6,20 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/button_row.dart';
 import '../common/ledger.dart';
 import '../common/order_parts.dart';
 import '../staff/credit_sheet.dart';
 import '../staff/people_facts.dart';
 import '../staff/pulse.dart';
 import '../staff/section.dart';
+import '../staff/settle_up.dart';
 import '../staff/tiles.dart';
 import '../staff/words.dart';
 import 'widgets/activity.dart';
 import 'widgets/approval.dart';
-import 'widgets/layout.dart';
 import 'widgets/new_password.dart';
+import 'widgets/open_money.dart';
 import 'widgets/role_words.dart';
 
 /// One person: who they are, what they do here, and what an admin can do for or about them.
@@ -49,7 +51,6 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
     }
     final isMe = person.id == ref.watch(sessionProvider)?.userId;
     final facts = ref.watch(personFactsProvider((person.id, now)))!;
-    final activity = activityOf(person, ref.rows(Col.audit));
     return AppPage(
       title: person.name,
       actions: [
@@ -80,11 +81,8 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
             ),
           ),
         if (!isMe) _Access(person),
-        if (activity.isNotEmpty)
-          Section(
-            'Recent activity',
-            child: ActivityPanel(entries: activity, now: now, of: person),
-          ),
+        if (ActivityPanel.isUseful(ref, person.id))
+          Section('Recent activity', child: ActivityPanel(person.id, now: now)),
       ],
     );
   }
@@ -93,15 +91,27 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
   Widget _next(AppUser person) => switch (person.status) {
     // Somebody who was turned down has never been let in, so this is not "unblock".
     UserStatus.blocked when person.needsApproval => _approval(person),
-    UserStatus.pending => TwoButtons(
-      quiet: CapsuleButton(
-        label: 'Turn down',
-        tone: ButtonTone.soft,
-        // The answer to the question may be no.
-        celebrate: false,
-        onPressed: () => _turnDown(person),
-      ),
-      main: _approval(person),
+    UserStatus.pending => ButtonRow(
+      least: 236,
+      buttons: [
+        (
+          1,
+          CapsuleButton(
+            label: 'Turn down',
+            tone: ButtonTone.soft,
+            // The answer to the question may be no.
+            celebrate: false,
+            onPressed: () => _turnDown(person),
+          ),
+        ),
+        (1, _approval(person)),
+      ],
+    ),
+    // The money first. Unblocking is a row further down then.
+    UserStatus.blocked when !ref.watch(openMoneyProvider(person.id)).isEven => CapsuleButton(
+      label: 'Settle up with ${person.firstName}',
+      celebrate: false,
+      onPressed: () => settleUp(context, person),
     ),
     UserStatus.blocked => CapsuleButton(
       label: 'Unblock ${person.firstName}',
@@ -109,7 +119,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
       onPressed: () async {
         await ref.read(apiProvider).setUserStatus(person.id, UserStatus.active);
         if (!mounted) return;
-        Toast.show(context, '${person.firstName} can use the app again', tone: Tone.good);
+        Toast.show(context, _backWords(person), tone: Tone.good);
       },
     ),
     UserStatus.active => CapsuleButton(
@@ -148,6 +158,8 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
     );
   }
 }
+
+String _backWords(AppUser person) => '${person.firstName} can use the app again';
 
 /// Face, role and standing. The name is the title of the page.
 class _Header extends StatelessWidget {
@@ -400,11 +412,15 @@ class _Rider extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cash = Money(ref.watch(balanceOfProvider((person.id, LedgerKind.cash))));
-    final owed = Money(ref.watch(balanceOfProvider((person.id, LedgerKind.earning))));
+    final money = ref.watch(openMoneyProvider(person.id));
     final reach = _reach(person, now), onTime = facts.onTime;
     final info = person.rider, ratings = info?.ratingCount ?? 0;
     final jobs = [...facts.orders.where((o) => o.status.isOpen)];
+    LedgerEntry? paid;
+    for (final e in ref.rows(Col.ledger)) {
+      if (e.userId != person.id || e.kind != LedgerKind.earning || e.amount >= 0) continue;
+      if (paid == null || e.at.isAfter(paid.at)) paid = e;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.l,
@@ -458,13 +474,24 @@ class _Rider extends ConsumerWidget {
         ),
         PanelGroup(
           children: [
-            _sum(context, Icons.payments_outlined, 'Cash to hand in', cash),
-            _sum(context, Icons.savings_outlined, 'Earned, not paid out', owed),
+            _sum(context, Icons.payments_outlined, 'Cash to hand in', money.cash),
+            _sum(
+              context,
+              Icons.savings_outlined,
+              'Earned, not paid out',
+              money.pay,
+              paid == null
+                  ? null
+                  : [
+                      'Last paid ${midSentence(dayLabel(paid.at, now))}',
+                      if (paid.paidBy case final by?) by == PayMethod.upi ? 'by UPI' : 'in cash',
+                    ].join(', '),
+            ),
             PanelRow(
-              icon: Icons.swap_horiz_rounded,
-              title: 'Settle with ${person.firstName}',
-              subtitle: 'On the riders page of the counter',
-              onTap: () => context.push<void>(Paths.shopRiders).ignore(),
+              icon: money.isEven ? Icons.check_rounded : Icons.swap_horiz_rounded,
+              title: money.isEven ? 'Nothing to settle' : 'Settle up with ${person.firstName}',
+              subtitle: settleWords(person.firstName, cash: money.cash, pay: money.pay),
+              onTap: money.isEven ? null : () => settleUp(context, person).ignore(),
             ),
           ],
         ),
@@ -474,9 +501,16 @@ class _Rider extends ConsumerWidget {
 
   /// An amount that rolls when it changes, and gets smaller before it pushes the words beside
   /// it off the screen. With very large letters it stands below them.
-  static Widget _sum(BuildContext context, IconData icon, String title, Money amount) => PanelRow(
+  static Widget _sum(
+    BuildContext context,
+    IconData icon,
+    String title,
+    Money amount, [
+    String? note,
+  ]) => PanelRow(
     icon: icon,
     title: title,
+    subtitle: note,
     value: context.roomy ? null : '$amount',
     trailing: !context.roomy
         ? null
@@ -513,7 +547,19 @@ class _Access extends ConsumerWidget {
           icon: Icons.block_rounded,
           tone: Tone.bad,
           title: 'Block ${person.firstName}',
-          onTap: () => _block(context, ref),
+          onTap: () => _block(context, ref).ignore(),
+        )
+      else if (!person.needsApproval &&
+          person.status == UserStatus.blocked &&
+          !ref.watch(openMoneyProvider(person.id)).isEven)
+        PanelRow(
+          icon: Icons.lock_open_rounded,
+          title: 'Unblock ${person.firstName}',
+          onTap: () => attempt(
+            context,
+            () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.active),
+            done: _backWords(person),
+          ),
         ),
     ],
   );
@@ -522,15 +568,32 @@ class _Access extends ConsumerWidget {
     final orders = ref
         .read(openOrdersProvider)
         .where((o) => o.rider?.id == person.id || o.customer.id == person.id);
-    final sure = await askFirst(
-      context,
-      title: 'Block ${person.name}?',
-      body: consequencesOfBlocking(person, orders),
-      confirm: 'Block ${person.firstName}',
-      cancel: 'Keep access',
-      danger: true,
-    );
-    if (!sure || !context.mounted) return;
+    final money = ref.read(openMoneyProvider(person.id));
+    if (!money.isEven) {
+      final first = await askAboutMoney(
+        context,
+        person,
+        money: money,
+        consequences: consequencesOfBlocking(person, orders),
+      );
+      if (first == null || !context.mounted) return;
+      if (first == BeforeBlocking.settle) {
+        await settleUp(context, person);
+        // Once they are even, it goes on with what somebody came for.
+        if (!context.mounted || !ref.read(openMoneyProvider(person.id)).isEven) return;
+        return _block(context, ref);
+      }
+    } else {
+      final sure = await askFirst(
+        context,
+        title: 'Block ${person.name}?',
+        body: consequencesOfBlocking(person, orders),
+        confirm: 'Block ${person.firstName}',
+        cancel: 'Keep access',
+        danger: true,
+      );
+      if (!sure || !context.mounted) return;
+    }
     await attempt(
       context,
       () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.blocked),
@@ -543,29 +606,36 @@ class _Access extends ConsumerWidget {
 /// the jobs a rider has.
 String consequencesOfBlocking(AppUser person, Iterable<Order> orders) {
   final who = person.firstName;
-  final waiting = orders.where((o) => o.status.index < OrderStatus.pickedUp.index).length;
-  final riding = orders.length - waiting;
+  final onTheWay = [...orders.where((o) => o.status.index >= OrderStatus.pickedUp.index)];
+  final waiting = orders.length - onTheWay.length, riding = onTheWay.length;
+  bool hasPaid(Order o) => o.payStatus == PayStatus.paid || o.bill.walletUsed.isPositive;
+  String are(int n) => n == 1 ? 'is' : 'are';
+  final closed = '${count(riding, 'delivery', 'deliveries')} on the way ${are(riding)} closed.';
   if (person.role == Role.customer) {
     return [
       '$who can no longer use the app until you unblock them.',
-      if (waiting > 0)
-        '${count(waiting, 'order')} in the shop ${waiting == 1 ? 'is' : 'are'} cancelled.',
-      if (riding > 0)
-        '${count(riding, 'delivery', 'deliveries')} on the way ${riding == 1 ? 'is' : 'are'} '
-            'closed. The rider brings the bag back and is still paid for the trip.',
-      orders.isEmpty
-          ? 'The wallet keeps its money.'
-          : 'What was paid goes back into the wallet, which keeps its money.',
+      if (waiting > 0) '${count(waiting, 'order')} in the shop ${are(waiting)} cancelled.',
+      if (riding > 0) '$closed The rider brings the bag back and is still paid for the trip.',
+      if (orders.any(hasPaid))
+        'What was paid goes back into the wallet, which keeps its money.'
+      else
+        '${orders.isEmpty ? '' : 'Nothing was paid yet. '}The wallet keeps its money.',
     ].join('\n\n');
   }
+  final paid = onTheWay.where(hasPaid).length;
+  final money = paid == 0
+      ? 'Nothing was paid yet'
+      : paid < riding
+      ? 'Whoever has paid gets the money back'
+      : riding == 1
+      ? 'The customer gets the money back'
+      : 'The customers get the money back';
+  final (bags, trips) = riding == 1 ? ('bag', 'trip') : ('bags', 'trips');
   return [
     '$who can no longer use the app until you unblock them.',
     if (waiting > 0)
-      '${count(waiting, 'order')} not collected yet ${waiting == 1 ? 'is' : 'are'} offered to '
-          'the other riders.',
+      '${count(waiting, 'order')} not collected yet ${are(waiting)} offered to the other riders.',
     if (riding > 0)
-      '${count(riding, 'delivery', 'deliveries')} on the way ${riding == 1 ? 'is' : 'are'} '
-          'closed: ${riding == 1 ? 'the customer gets' : 'the customers get'} the money back, the '
-          'packs count as back on the shelf, and $who is still paid for the trip.',
+      '$closed $money, and $who brings the $bags to the shop and is still paid for the $trips.',
   ].join('\n\n');
 }

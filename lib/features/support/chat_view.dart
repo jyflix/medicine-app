@@ -10,6 +10,7 @@ import '../../core/kit.dart';
 import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
+import '../common/help_bag.dart' show whatComesNext;
 import 'chats.dart';
 import 'outbox.dart';
 import 'tickets.dart';
@@ -281,12 +282,18 @@ class _ChatViewState extends ConsumerState<ChatView> {
       howManyNew: _howManyNew,
       fixed: fixed,
       aboutWhom: faceOf(thread, me: me, shop: ref.watch(shopProvider), order: order).personId,
+      refunds: [
+        if (order != null && says.isNotEmpty && me.role != Role.customer && me.role != Role.rider)
+          for (final r in order.refunds)
+            if (r.at.isAfter(thread.createdAt)) r,
+      ],
     );
     final newest = says.where((s) => s.message.senderId == me.id).lastOrNull?.key;
 
     Widget line(ChatLine line) => switch (line) {
       DayLine(:final day, :final key) => DayMark(day, key: ValueKey(key), arrival: _arrivals[key]),
       NewLine(:final howMany, :final key) => NewsMark(howMany, key: ValueKey(key)),
+      RefundLine(:final refund, :final key) => RefundMark(refund, key: ValueKey(key)),
       final SaidLine said => _bubble(said, thread, me, pending[said.key], newest, writing: writing),
     };
 
@@ -297,6 +304,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
     _solved = solved;
     final held = ref.watch(heldChangesProvider.select((all) => all[widget.threadId]));
+    final next = thread.customerId == me.id
+        ? whatComesNext(thread, ref.watch(shopProvider), ref.watch(clockProvider)())
+        : null;
     final ending = [
       Unfold(
         child: !solved
@@ -311,6 +321,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
               ),
       ),
       if (writing) WritingMark(boxKey: _typingBox, pal: pal) else const SizedBox.shrink(),
+      Unfold(child: next == null ? null : NextMark(next, key: const ValueKey('next'))),
     ];
 
     return ChatFrame(

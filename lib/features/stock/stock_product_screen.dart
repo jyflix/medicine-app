@@ -12,6 +12,7 @@ import '../staff/sales_figures.dart' show salesProvider;
 import '../staff/shelves.dart';
 import 'widgets/batch_sheets.dart';
 import 'widgets/clear_expired.dart';
+import 'widgets/recall_sheets.dart';
 import 'widgets/shelf_gauge.dart';
 import 'widgets/stock_reviews.dart';
 import 'widgets/stock_row.dart';
@@ -54,14 +55,20 @@ class StockProductScreen extends ConsumerWidget {
             const SectionTitle('Batches'),
             const SizedBox(height: Gap.s),
             LivingList(
-              items: batches,
+              // A recall is what somebody has to see to first.
+              items: [...p.calledBack, ...batches],
               idOf: (b) => b.batchNo,
               gap: Gap.s,
-              builder: (context, b) => _Batch(
-                product: p,
-                batch: b,
-                sellsFirst: b == next && batches.length > 1,
-                expired: b.expiredOn(now),
+              builder: (context, b) => Unfold(
+                child: b.recalled != null
+                    ? RecalledBatch(key: const ValueKey('recalled'), product: p, batch: b)
+                    : _Batch(
+                        key: const ValueKey('sold'),
+                        product: p,
+                        batch: b,
+                        sellsFirst: b == next && batches.length > 1,
+                        expired: b.expiredOn(now),
+                      ),
               ),
             ),
             Unfold(
@@ -223,6 +230,7 @@ class _Price extends StatelessWidget {
 /// One delivery on the shelf. Tap it to count it.
 class _Batch extends ConsumerWidget {
   const _Batch({
+    super.key,
     required this.product,
     required this.batch,
     required this.sellsFirst,
@@ -382,6 +390,12 @@ class _Showing extends ConsumerWidget {
                   final latest = ref.read(backendProvider).db.find(Col.products, p.id);
                   return ref.read(apiProvider).saveProduct((latest ?? p).copyWith(featured: on));
                 },
+        ),
+        PanelRow(
+          icon: Icons.front_hand_rounded,
+          title: 'Recall a batch',
+          subtitle: 'When the maker calls it back, also if it is sold out',
+          onTap: () => recallAny(context, p.id),
         ),
       ],
     );

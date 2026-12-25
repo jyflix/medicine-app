@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pillion_core/pillion_core.dart';
 
 /// The groups of the shop's settings, in the order of the page.
@@ -34,6 +34,8 @@ final class SettingsDraft {
     'upiId': (SettingsGroup.shop, 'UPI ID'),
     'opensAt': (SettingsGroup.hours, 'opening hours'),
     'closesAt': (SettingsGroup.hours, 'opening hours'),
+    'closedWeekdays': (SettingsGroup.hours, 'days off'),
+    'closedDates': (SettingsGroup.hours, 'holidays'),
     'at': (SettingsGroup.delivery, 'place on the map'),
     'radiusKm': (SettingsGroup.delivery, 'delivery area'),
     'deliveryFee': (SettingsGroup.delivery, 'delivery fee'),
@@ -47,6 +49,7 @@ final class SettingsDraft {
     'pointValue': (SettingsGroup.points, 'points'),
     'referralReward': (SettingsGroup.points, 'invite reward'),
     'currency': (SettingsGroup.currency, 'currency'),
+    'wholeBills': (SettingsGroup.currency, 'rounding'),
   };
 
   Iterable<(SettingsGroup, String)> get _changed sync* {
@@ -56,8 +59,12 @@ final class SettingsDraft {
     }
   }
 
-  /// The place on the map is made of two numbers, everything else is one value.
-  static bool _same(Object? a, Object? b) => a is Map && b is Map ? mapEquals(a, b) : a == b;
+  /// The place on the map is made of two numbers, and there can be several days off.
+  static bool _same(Object? a, Object? b) => switch ((a, b)) {
+    (final Map<Object?, Object?> a, final Map<Object?, Object?> b) => mapEquals(a, b),
+    (final List<Object?> a, final List<Object?> b) => listEquals(a, b),
+    _ => a == b,
+  };
 
   bool get isEmpty => _changed.isEmpty;
 
@@ -119,6 +126,8 @@ abstract final class SettingsRules {
 
   static String? hours(ShopSettings s) => s.opensAt == s.closesAt
       ? 'It opens and closes at the same time. Choose another time, or open all day.'
+      : s.closedWeekdays.length == 7
+      ? 'The shop has to open on one day of the week. To close it for longer, pull the shutter down.'
       : null;
 
   /// More points for a purchase than it cost would be free money.

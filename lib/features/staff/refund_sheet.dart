@@ -8,38 +8,23 @@ import '../../core/state/reads.dart';
 import 'detail_panels.dart';
 import 'older_orders.dart';
 import 'pack_chips.dart';
-
-/// What can still be given back for an order. Nothing for sales at the counter, which are
-/// undone there, and for orders that were never delivered.
-Money refundLeft(Order order) => order.isCounter || order.status != OrderStatus.delivered
-    ? Money.zero
-    : order.bill.total - order.refunded;
-
-/// The points of an order that was paid with nothing else, as long as they can go back.
-int refundPoints(Order order) =>
-    order.isCounter ||
-        order.status != OrderStatus.delivered ||
-        order.payStatus == PayStatus.refunded ||
-        !order.bill.total.isZero
-    ? 0
-    : order.bill.pointsUsed;
-
-/// Whether there is anything to give back for an order.
-bool canRefund(Order order) => refundLeft(order).isPositive || refundPoints(order) > 0;
+import 'refunds.dart';
 
 /// What went back to a customer, for whoever has to tell them.
 typedef GivenBack = ({
   Money amount,
   int points,
+  RefundWay how,
 
   /// "Zinc 20 and 2 packs of Baby wipes". Empty when it was not about single items.
   String what,
   String reason,
 });
 
-/// Gives money back for a delivered order: what was paid for some of its items, any amount, or
-/// all of it. Opens with the line [item] of the order chosen, if there is one. Completes with
-/// null when nothing went back.
+/// Gives money back for an order or a sale at the counter: what was paid for some of its packs,
+/// any amount, or all of it, and in the way that suits the customer. Whoever may do that is said
+/// by [OrderRules.refundWays]. Opens with the line [item] of the order chosen, if there is one.
+/// Completes with null when nothing went back.
 Future<GivenBack?> showRefund(BuildContext context, Order order, {int? item}) =>
     showAppSheet<GivenBack>(
       context,
@@ -61,15 +46,24 @@ class _RefundState extends ConsumerState<_Refund> {
   /// The last shortcut. The others are the places of the items.
   static const _everything = -1;
 
-  static const _reasons = ['Wrong item', 'Item missing', 'Damaged pack', 'Arrived too late'];
+  static const _afterDelivery = ['Wrong item', 'Item missing', 'Damaged pack', 'Arrived too late'];
+  static const _atCounter = ['Wrong item', 'Damaged pack', 'Not needed', 'Bought too many'];
 
   final _form = GlobalKey<FormState>();
   final _reason = TextEditingController();
   Money? _amount;
   Set<int> _picked = const {};
 
-  /// How many packs of an item, where it is not all of them.
+  /// How many packs of an item, where it is not all that are left.
   final _packs = <int, int>{};
+
+  /// What the refund is for, as it was when that was chosen. It does not follow the order any
+  /// more, so that trying again sends the very same words and nothing is ever paid twice.
+  List<CartItem> _items = const [];
+
+  /// The likeliest way until somebody chooses.
+  RefundWay? _how;
+  bool _onShelf = false;
 
   /// How often a shortcut has filled in the amount. The field starts over each time, because a
   /// form does not take a new text for a field while it is building.
@@ -82,7 +76,8 @@ class _RefundState extends ConsumerState<_Refund> {
   void initState() {
     super.initState();
     final order = ref.read(anyOrderProvider(widget.orderId)), item = widget.item;
-    if (order == null || item == null || !refundLeft(order).isPositive) return;
+    if (order == null || item == null || !order.refundLeft.isPositive) return;
+    if (order.packsLeft(order.lines[item]) == 0) return;
     _picked = {item};
     _fill(order);
   }
@@ -93,74 +88,98 @@ class _RefundState extends ConsumerState<_Refund> {
     super.dispose();
   }
 
-  int _packsOf(Order order, int item) => _packs[item] ?? order.lines[item].qty;
+  int _packsOf(Order order, int item) => _packs[item] ?? order.packsLeft(order.lines[item]);
+
+  bool get _isAll => _picked.contains(_everything);
 
   /// All of it is one thing, single items are another.
   void _pick(Order order, Set<int> picked) => setState(() {
-    final all = picked.contains(_everything) && !_picked.contains(_everything);
+    final all = picked.contains(_everything) && !_isAll;
     _picked = all ? const {_everything} : picked.difference(const {_everything});
     _fill(order);
   });
 
   /// Writes down what was paid for whatever is chosen.
   void _fill(Order order) {
-    final left = refundLeft(order);
     _filled++;
-    _amount = _picked.isEmpty
-        ? null
-        : _picked.contains(_everything)
-        ? left
-        : Money.min(
-            Money.sum([
-              for (final i in _picked) paidFor(order, order.lines[i], _packsOf(order, i)),
-            ]),
-            left,
-          );
+    _items = _isAll
+        ? order.itemsLeft
+        : [
+            for (final i in _picked.toList()..sort())
+              CartItem(productId: order.lines[i].productId, qty: _packsOf(order, i)),
+          ];
+    final worth = _isAll ? order.refundLeft : _paidFor(order);
+    _amount = worth.isPositive ? worth : null;
   }
+
+  Money _paidFor(Order order) => refundFor(order, _items, shop: ref.read(shopProvider));
+
+  /// The names of the chosen packs that nobody should buy after this: what belongs in the fridge,
+  /// and what is out of date.
+  List<String> _spoilt(Order order) => [
+    for (final id in notForShelf(order, ref.read(clockProvider)()))
+      if (_items.any((i) => i.productId == id)) order.lineOf(id)!.name,
+  ];
+
+  /// Whether the packs are sold again. The switch and the request both ask here, because what is
+  /// chosen can change after somebody has turned it on.
+  bool _toShelf(Order order) =>
+      order.isCounter && _onShelf && _items.isNotEmpty && _spoilt(order).isEmpty;
 
   /// Why the amount is not the price on the pack, or how much there is to give back.
   String _helper(Order order) {
-    final bill = order.bill, items = _picked.difference(const {_everything});
-    final price = Money.sum([for (final i in items) order.lines[i].price * _packsOf(order, i)]);
-    final paid = Money.sum([
-      for (final i in items) paidFor(order, order.lines[i], _packsOf(order, i)),
-    ]);
-    if (paid < price && _amount == paid) {
-      final with_ = joinWords([
-        if (bill.couponOff.isPositive) bill.couponCode ?? 'the coupon',
-        if (bill.pointsOff.isPositive) 'points',
+    final bill = order.bill, left = order.refundLeft;
+    if (!_isAll && _items.isNotEmpty && (bill.couponOff + bill.pointsOff).isPositive) {
+      final price = Money.sum([
+        for (final item in _items) order.lineOf(item.productId)!.price * item.qty,
       ]);
-      return 'With $with_ ${items.length == 1 ? 'it' : 'they'} cost $paid instead of $price.';
+      final paid = _paidFor(order);
+      if (paid < price && paid < left && _amount == paid) {
+        final with_ = joinWords([
+          if (bill.couponOff.isPositive) bill.couponCode ?? 'the coupon',
+          if (bill.pointsOff.isPositive) 'points',
+        ]);
+        return 'With $with_ ${_items.length == 1 ? 'it' : 'they'} cost $paid instead of $price.';
+      }
     }
     return order.refunded.isPositive
-        ? 'Up to ${refundLeft(order)}. ${order.refunded} was refunded before.'
-        : 'Up to ${refundLeft(order)}';
+        ? 'Up to $left. ${order.refunded} was refunded before.'
+        : 'Up to $left';
   }
 
-  Future<void> _send(Order order) async {
-    // Trying again sends the very same words, so nothing is ever paid twice.
-    final points = refundPoints(order);
-    final amount = points > 0 ? Money.zero : _amount!, reason = _reason.text.trim();
+  Future<void> _send(Order order, RefundWay how) async {
+    final onlyPoints = order.refundLeft.isZero;
+    final amount = onlyPoints ? Money.zero : _amount!, reason = _reason.text.trim();
+    // All of it is about the whole order, unless its packs come back as well.
+    final toShelf = _toShelf(order), items = _isAll && !toShelf ? const <CartItem>[] : _items;
     _sent = order;
     try {
-      await ref.read(apiProvider).refundOrder(order.id, amount, reason);
+      await ref
+          .read(apiProvider)
+          .refundOrder(order.id, amount, reason, how: how, items: items, restock: toShelf);
     } on Object {
       _sent = null;
       rethrow;
     }
     if (!mounted) return;
+    final points = onlyPoints ? order.refundPoints : 0;
     Toast.show(
       context,
-      points > 0
+      onlyPoints
           ? '${count(points, 'point')} ${points == 1 ? 'is' : 'are'} back'
-          : '$amount is back in the wallet',
+          : how == RefundWay.wallet
+          ? '$amount is back in the wallet'
+          : '$amount refunded ${how.phrase}',
       tone: Tone.good,
     );
-    final items = _picked.difference(const {_everything}).toList()..sort();
     Navigator.pop<GivenBack>(context, (
       amount: amount,
       points: points,
-      what: joinWords([for (final i in items) packsOf(order.lines[i], _packsOf(order, i))]),
+      how: how,
+      what: joinWords([
+        if (!_isAll)
+          for (final item in _items) packsOf(order.lineOf(item.productId)!, item.qty),
+      ]),
       reason: reason,
     ));
   }
@@ -168,54 +187,34 @@ class _RefundState extends ConsumerState<_Refund> {
   @override
   Widget build(BuildContext context) {
     final order = _sent ?? ref.watch(anyOrderProvider(widget.orderId));
-    if (order == null || !canRefund(order)) {
+    final role = ref.watch(roleProvider) ?? Role.support;
+    final ways = order?.refundWays(role) ?? const [];
+    if (order == null || ways.isEmpty) {
       return const EmptyState(
         art: Spot(SpotKind.wallet, size: 140),
         title: 'Nothing left to refund',
-        body: 'All of it has gone back to the wallet.',
+        body: 'All of it has gone back already.',
       );
     }
-    final who = order.customer.name.split(' ').first;
-    final left = refundLeft(order), points = refundPoints(order);
+    final who = order.customer.name.isEmpty ? null : order.customer.name.split(' ').first;
+    final left = order.refundLeft, points = order.hasAccount ? order.refundPoints : 0;
+    final onlyPoints = left.isZero;
     final amount = _amount ?? Money.zero, total = order.bill.total;
     final stays = (left - amount).clamp(Money.zero, left);
+    final how = ways.contains(_how) ? _how! : ways.first;
     return Form(
       key: _form,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            points > 0
-                ? 'This order was paid with ${count(points, 'point')}. All of them go back to $who.'
-                : "It goes into $who's wallet straight away.",
-          ),
-          const SizedBox(height: Gap.l),
-          if (points == 0) ...[
-            ChoiceChips<int>.multi(
-              options: [
-                if (order.lines.length > 1 || order.lines.any((l) => l.qty > 1))
-                  ...packChoices(context, order),
-                const Choice(_everything, 'Full amount'),
-              ],
-              values: _picked,
-              wraps: true,
-              onChanged: (picked) => _pick(order, picked),
+          if (onlyPoints) ...[
+            Text(
+              'This order was paid with ${count(points, 'point')}. All of them go back to '
+              '${who ?? 'the customer'}.',
             ),
-            for (final (i, line) in order.lines.indexed)
-              if (line.qty > 1)
-                Unfold(
-                  key: ValueKey(line.productId),
-                  child: !_picked.contains(i)
-                      ? null
-                      : _HowMany(
-                          of: line,
-                          packs: _packsOf(order, i),
-                          onChanged: (packs) => setState(() {
-                            _packs[i] = packs;
-                            _fill(order);
-                          }),
-                        ),
-                ),
+            const SizedBox(height: Gap.l),
+          ] else ...[
+            ..._what(order),
             const SizedBox(height: Gap.m),
             MoneyField(
               key: ValueKey(_filled),
@@ -229,28 +228,40 @@ class _RefundState extends ConsumerState<_Refund> {
                   : null,
               onChanged: (typed) => setState(() {
                 _amount = typed;
-                _picked = _picked.difference(const {_everything});
+                if (!_isAll) return;
+                _picked = const {};
+                _items = const [];
               }),
+            ),
+            const SizedBox(height: Gap.m),
+            _Ways(
+              ways: ways,
+              how: how,
+              // Support is not in the shop, where the drawer is.
+              words: _todo(how, who: who, isAway: role == Role.support),
+              onChanged: (how) => setState(() => _how = how),
             ),
             const SizedBox(height: Gap.l),
             _Stays(stays: stays, share: total.isZero ? 0 : stays.ratioOf(total)),
             Unfold(
-              child: order.bill.pointsUsed > 0 && amount == left
+              child: points > 0 && amount == left
                   ? Padding(
                       padding: const EdgeInsets.only(top: Gap.m),
                       child: Text(
-                        'The ${count(order.bill.pointsUsed, 'point')} from this order '
-                        '${order.bill.pointsUsed == 1 ? 'goes' : 'go'} back too.',
+                        'The ${count(points, 'point')} from this order '
+                        '${points == 1 ? 'goes' : 'go'} back too.',
                         style: context.text.bodySmall,
                       ),
                     )
                   : null,
             ),
-            const SizedBox(height: Gap.xl),
+            // What was delivered has been at somebody's home. That is never sold again.
+            if (order.isCounter) Unfold(child: _items.isEmpty ? null : _shelf(order)),
+            const SizedBox(height: Gap.l),
           ],
           AppField(
             label: 'Reason',
-            hint: '$who reads this in a message',
+            hint: order.hasAccount && who != null ? '$who reads this in a message' : null,
             controller: _reason,
             maxLength: 200,
             capitalization: TextCapitalization.sentences,
@@ -260,31 +271,131 @@ class _RefundState extends ConsumerState<_Refund> {
           ),
           const SizedBox(height: Gap.m),
           ChoiceChips<String>(
-            options: [for (final r in _reasons) Choice(r, r)],
+            options: [for (final r in order.isCounter ? _atCounter : _afterDelivery) Choice(r, r)],
             value: _reason.text,
             onChanged: (r) => setState(() => _reason.text = r),
           ),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
-            label: points > 0
+            label: onlyPoints
                 ? 'Give ${count(points, 'point')} back'
                 : amount.isPositive
                 ? 'Refund $amount'
                 : 'Refund',
-            onPressed: () => checkForm(_form) ? _send(order) : null,
+            onPressed: () => checkForm(_form) ? _send(order, how) : null,
           ),
         ],
       ),
     );
   }
+
+  /// Which packs it is about, or all of it.
+  List<Widget> _what(Order order) {
+    final several = order.lines.length > 1 || order.lines.any((l) => l.qty > 1);
+    return [
+      ChoiceChips<int>.multi(
+        options: [
+          if (several) ...packChoices(context, order, packs: order.packsLeft),
+          const Choice(_everything, 'Full amount'),
+        ],
+        values: _picked,
+        wraps: true,
+        onChanged: (picked) => _pick(order, picked),
+      ),
+      for (final (i, line) in order.lines.indexed)
+        if (order.packsLeft(line) case final most when most > 1)
+          Unfold(
+            key: ValueKey(line.productId),
+            child: !_picked.contains(i)
+                ? null
+                : _HowMany(
+                    name: line.name,
+                    most: most,
+                    packs: _packsOf(order, i),
+                    onChanged: (packs) => setState(() {
+                      _packs[i] = packs;
+                      _fill(order);
+                    }),
+                  ),
+          ),
+    ];
+  }
+
+  /// Asks whether the packs are sold again, or says why they cannot be.
+  Widget _shelf(Order order) {
+    final spoilt = _spoilt(order);
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.m),
+      child: Panel(
+        color: context.pal.sunken,
+        nested: true,
+        padding: EdgeInsets.zero,
+        child: SwitchRow(
+          title: 'Back on the shelf',
+          subtitle: spoilt.isEmpty
+              ? 'Only packs that are sealed and were never taken home'
+              : '${joinWords(spoilt)} cannot be sold again',
+          value: _toShelf(order),
+          onChanged: spoilt.isEmpty ? (on) => setState(() => _onShelf = on) : null,
+        ),
+      ),
+    );
+  }
+
+  /// What is left to do for whoever gives it back.
+  static String _todo(RefundWay how, {required String? who, required bool isAway}) => switch (how) {
+    RefundWay.wallet => "It is in ${who == null ? 'the' : "$who's"} wallet straight away.",
+    RefundWay.cash when isAway => 'The shop hands it over, and gets a message now.',
+    RefundWay.cash => 'Hand it over, then confirm it here.',
+    RefundWay.upi => 'Send it by UPI, then confirm it here.',
+    RefundWay.card => 'Put it back on the card, then confirm it here.',
+  };
+}
+
+/// How the money goes back. When there is only one way, the words say enough.
+class _Ways extends StatelessWidget {
+  const _Ways({
+    required this.ways,
+    required this.how,
+    required this.words,
+    required this.onChanged,
+  });
+
+  final List<RefundWay> ways;
+  final RefundWay how;
+  final String words;
+  final ValueChanged<RefundWay> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Gap.s,
+    children: [
+      if (ways.length > 1)
+        ChoiceChips<RefundWay>(
+          options: [for (final way in ways) Choice(way, way.label, icon: way.icon)],
+          value: how,
+          onChanged: onChanged,
+        ),
+      Swap(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(words, key: ValueKey(how), style: context.text.bodySmall),
+      ),
+    ],
+  );
 }
 
 /// Usually only one of three is broken.
 class _HowMany extends StatelessWidget {
-  const _HowMany({required this.of, required this.packs, required this.onChanged});
+  const _HowMany({
+    required this.name,
+    required this.most,
+    required this.packs,
+    required this.onChanged,
+  });
 
-  final OrderLine of;
-  final int packs;
+  final String name;
+  final int most, packs;
   final ValueChanged<int> onChanged;
 
   @override
@@ -294,9 +405,9 @@ class _HowMany extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Gap.xs,
       children: [
-        Text('How many packs of ${of.name}?', style: context.text.bodySmall),
+        Text('How many packs of $name?', style: context.text.bodySmall),
         ChoiceChips<int>(
-          options: [for (var n = 1; n <= of.qty; n++) Choice(n, '$n')],
+          options: [for (var n = 1; n <= most; n++) Choice(n, '$n')],
           value: packs,
           onChanged: onChanged,
         ),

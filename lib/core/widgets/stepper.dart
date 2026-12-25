@@ -34,6 +34,7 @@ class QuantityStepper extends StatefulWidget {
     this.max = 99,
     this.addLabel = 'Add',
     this.small = false,
+    this.prominent = false,
     this.enabled = true,
     this.name,
     this.onFull,
@@ -51,6 +52,9 @@ class QuantityStepper extends StatefulWidget {
 
   /// For product tiles. Smaller to look at but just as easy to hit.
   final bool small;
+
+  /// For the one thing to do on a page: "Add" stands on the strong colour.
+  final bool prominent;
   final bool enabled;
 
   /// What is being counted, for screen readers: "Add Paracetamol 650".
@@ -164,13 +168,14 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     final box = QuantityStepper.sizeOf(small: small);
     final height = small ? 40.0 : 48.0;
     final name = widget.name;
+    final (closed, ink) = widget.prominent ? (pal.primary, pal.onPrimary) : (pal.soft, pal.onSoft);
 
     _word?.dispose();
     _word = TextPainter(
       text: TextSpan(
         text: widget.addLabel,
         style: (small ? context.text.titleSmall! : context.text.labelLarge!).copyWith(
-          color: on ? pal.onSoft : pal.muted,
+          color: on ? ink : pal.muted,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -213,6 +218,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
                             press: press,
                             full: full.clamp(0, 1),
                             on: on,
+                            closed: closed,
                             pal: pal,
                             word: _word!,
                           ),
@@ -360,6 +366,7 @@ class _HalvesPainter extends CustomPainter {
     required this.press,
     required this.full,
     required this.on,
+    required this.closed,
     required this.pal,
     required this.word,
   });
@@ -373,6 +380,9 @@ class _HalvesPainter extends CustomPainter {
   /// 1 when there is no more to add.
   final double full;
   final bool on;
+
+  /// The colour of the capsule while it is whole.
+  final Color closed;
   final Pal pal;
   final TextPainter word;
 
@@ -398,8 +408,8 @@ class _HalvesPainter extends CustomPainter {
     final edge = open < meet ? w / 2 - half : lerpDouble(w / 2 - grip, 0, apart)!;
     final more = math.max(press, 0.0), less = math.max(-press, 0.0);
 
-    final (closed, a, b) = on
-        ? (pal.soft, pal.primary, Color.lerp(pal.accent, pal.sunken, full)!)
+    final (whole, a, b) = on
+        ? (closed, pal.primary, Color.lerp(pal.accent, pal.sunken, full)!)
         : (pal.sunken, pal.line, pal.line);
     final (inkA, inkB) = on
         ? (pal.onPrimary, Color.lerp(pal.onAccent, pal.muted, full)!)
@@ -409,7 +419,7 @@ class _HalvesPainter extends CustomPainter {
       final dip = more * 1.6;
       canvas.drawRRect(
         RRect.fromLTRBR(edge + dip, dip, w - edge - dip, h - dip, Radius.circular(h / 2)),
-        Paint()..color = closed,
+        Paint()..color = whole,
       );
     } else {
       final gap = w / 2 - edge - half;
@@ -418,7 +428,7 @@ class _HalvesPainter extends CustomPainter {
         Rect.fromLTRB(edge, 0, edge + half, h),
         gap,
         less,
-        Color.lerp(closed, a, tone)!,
+        Color.lerp(whole, a, tone)!,
         left: true,
       );
       _half(
@@ -426,7 +436,7 @@ class _HalvesPainter extends CustomPainter {
         Rect.fromLTRB(w - edge - half, 0, w - edge, h),
         gap,
         more,
-        Color.lerp(closed, b, tone)!,
+        Color.lerp(whole, b, tone)!,
         left: false,
       );
     }
@@ -504,6 +514,7 @@ class _HalvesPainter extends CustomPainter {
       press != old.press ||
       full != old.full ||
       on != old.on ||
+      closed != old.closed ||
       pal != old.pal ||
       word != old.word;
 }

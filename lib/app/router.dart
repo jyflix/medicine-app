@@ -40,6 +40,7 @@ import '../features/care/prescriptions_screen.dart';
 import '../features/care/refill_edit_screen.dart';
 import '../features/care/reminder_edit_screen.dart';
 import '../features/care/reminders_screen.dart';
+import '../features/counter/drawer_screen.dart';
 import '../features/counter/reports_screen.dart';
 import '../features/counter/riders_screen.dart';
 import '../features/counter/rx_queue_screen.dart';
@@ -110,6 +111,17 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 const _public = {Paths.welcome, Paths.signIn, Paths.signUp};
 
+/// Where whatever leads to a tab of the shop takes an owner. They have tabs of their own: with a
+/// second set on top, one tap on a tab would lead out of their part of the app for good. The
+/// shelves and the till are pages over "Manage" instead.
+const _ownersWay = {
+  Paths.shopHome: Paths.adminHome,
+  Paths.shopOrders: Paths.adminOrders,
+  Paths.shopCounter: '${Paths.adminMore}/counter',
+  Paths.shopStock: '${Paths.adminMore}/stock',
+  Paths.shopMore: Paths.adminMore,
+};
+
 /// Keeps everyone in the part of the app that belongs to their role.
 String? _guard(Ref ref, Uri to) {
   final session = ref.read(sessionProvider);
@@ -119,7 +131,8 @@ String? _guard(Ref ref, Uri to) {
   }
   final status = ref.read(meProvider)?.status ?? UserStatus.active;
   if (status != UserStatus.active) return to.path == Paths.waiting ? null : Paths.waiting;
-  return Paths.allowed(session.role, to.path) ? null : Paths.homeOf(session.role);
+  if (!Paths.allowed(session.role, to.path)) return Paths.homeOf(session.role);
+  return session.role == Role.admin ? _ownersWay[to.path] : null;
 }
 
 GoRoute _page(String path, Widget Function(String id, Uri uri) build, {bool sheet = false}) =>
@@ -251,6 +264,7 @@ final List<RouteBase> _routes = [
   _page(Paths.shopCategories, (_, _) => const CategoriesScreen()),
   _page(Paths.shopRiders, (_, _) => const RidersScreen()),
   _page(Paths.shopReports, (_, _) => const ReportsScreen()),
+  _page(DrawerScreen.path, (_, _) => const DrawerScreen()),
   _page(Paths.rxRegister, (_, _) => const RxRegisterScreen()),
 
   // ── Delivery partner ──────────────────────────────────────────────────────
@@ -291,40 +305,48 @@ final List<RouteBase> _routes = [
   _page(Paths.riderJob(':id'), (id, _) => JobScreen(id: id)),
 
   // ── Admin ─────────────────────────────────────────────────────────────────
-  roleShell([
-    (
-      path: Paths.adminHome,
-      screen: const AdminHomeScreen(),
-      icon: Icons.insights_outlined,
-      active: Icons.insights_rounded,
-      label: 'Overview',
-      badge: null,
-    ),
-    (
-      path: Paths.adminOrders,
-      screen: const AdminOrdersScreen(),
-      icon: Icons.receipt_long_outlined,
-      active: Icons.receipt_long_rounded,
-      label: 'Orders',
-      badge: null,
-    ),
-    (
-      path: Paths.adminPeople,
-      screen: const PeopleScreen(),
-      icon: Icons.group_outlined,
-      active: Icons.group_rounded,
-      label: 'People',
-      badge: approvalsBadge,
-    ),
-    (
-      path: Paths.adminMore,
-      screen: const AdminMoreScreen(),
-      icon: Icons.tune_outlined,
-      active: Icons.tune_rounded,
-      label: 'Manage',
-      badge: null,
-    ),
-  ]),
+  roleShell(
+    [
+      (
+        path: Paths.adminHome,
+        screen: const AdminHomeScreen(),
+        icon: Icons.insights_outlined,
+        active: Icons.insights_rounded,
+        label: 'Overview',
+        badge: null,
+      ),
+      (
+        path: Paths.adminOrders,
+        screen: const AdminOrdersScreen(),
+        icon: Icons.receipt_long_outlined,
+        active: Icons.receipt_long_rounded,
+        label: 'Orders',
+        badge: null,
+      ),
+      (
+        path: Paths.adminPeople,
+        screen: const PeopleScreen(),
+        icon: Icons.group_outlined,
+        active: Icons.group_rounded,
+        label: 'People',
+        badge: approvalsBadge,
+      ),
+      (
+        path: Paths.adminMore,
+        screen: const AdminMoreScreen(),
+        icon: Icons.tune_outlined,
+        active: Icons.tune_rounded,
+        label: 'Manage',
+        badge: null,
+      ),
+    ],
+    over: {
+      Paths.adminMore: [
+        _page('counter', (_, _) => const CounterScreen()),
+        _page('stock', (_, _) => const StockScreen()),
+      ],
+    },
+  ),
   _page(Paths.adminOrder(':id'), (id, _) => AdminOrderScreen(id: id)),
   _page(Paths.adminPerson(':id'), (id, _) => PersonScreen(id: id)),
   _page(Paths.newStaff, (_, _) => const NewStaffScreen(), sheet: true),
@@ -336,7 +358,10 @@ final List<RouteBase> _routes = [
     Paths.adminSettings,
     (_, uri) => ShopSettingsScreen(open: uri.queryParameters['open'] ?? ''),
   ),
-  _page(Paths.adminBroadcast, (_, _) => const BroadcastScreen()),
+  _page(
+    Paths.adminBroadcast,
+    (_, uri) => BroadcastScreen(closedOn: DateTime.tryParse(uri.queryParameters['closed'] ?? '')),
+  ),
   _page(Paths.adminReviews, (_, _) => const ReviewsScreen()),
   _page(Paths.adminAudit, (_, _) => const AuditScreen()),
   _page(AdminPaths.tickets, (_, _) => const TicketInboxScreen()),

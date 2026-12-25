@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/features/admin/admin_paths.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -128,6 +129,9 @@ void main() {
         Paths.adminBroadcast,
         Paths.adminReviews,
         Paths.adminAudit,
+        AdminPaths.tickets,
+        AdminPaths.wallets,
+        AdminPaths.closedNews(DateTime(2026, 6, 26)),
         // Admins use the shop's own screens too.
         '${Paths.adminMore}/counter',
         '${Paths.adminMore}/stock',

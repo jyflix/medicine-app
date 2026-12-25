@@ -16,9 +16,11 @@ import '../staff/order_panels.dart';
 import '../staff/order_sheets.dart';
 import '../staff/pulse.dart';
 import '../staff/refund_sheet.dart';
+import '../staff/row_face.dart';
 import '../staff/section.dart';
+import '../staff/unpack_bag.dart';
+import '../staff/words.dart' show placedWords;
 import 'widgets/activity.dart';
-import 'widgets/layout.dart';
 
 /// Everything about one order: who is involved and how to reach them, what happened and who
 /// did it, the money, and everything an admin can do about it.
@@ -49,14 +51,12 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
       );
     }
     final onRoad = order.status == OrderStatus.pickedUp || order.status == OrderStatus.arrived;
-    final log = activityOn(order, ref.rows(Col.audit));
     final asked = ref.watch(askedAboutProvider)[order.id];
     return AppPage(
       title: order.number,
-      subtitle:
-          '${order.isCounter ? 'Sold' : 'Placed'} ${midSentence(dayTimeLabel(order.createdAt, now))}',
+      subtitle: placedWords(order, now),
       actions: [
-        if (!order.isCounter)
+        if (order.hasAccount && !order.isCounter)
           RoundButton(
             icon: Icons.chat_bubble_outline_rounded,
             label: 'Messages about this order',
@@ -70,7 +70,12 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
       hero: Unfold(child: onRoad && order.address != null ? _Road(order) : null),
       bottom: _next(order),
       children: [
-        if (order.status.isOpen) ProgressPanel(order, now: now) else EndPanel(order, now: now),
+        if (order.status.isOpen)
+          ProgressPanel(order, now: now)
+        else if (order.comingBack)
+          BagComesBack(order)
+        else
+          EndPanel(order, now: now),
         _People(order),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
         Section(
@@ -94,7 +99,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
                   nameOf: (id) => ref.row(Col.users, id)?.name,
                 ),
               ),
-              if (log.isNotEmpty) ActivityPanel(entries: log, now: now),
+              if (ActivityPanel.isUseful(ref, order.id)) ActivityPanel(order.id, now: now),
             ],
           ),
         ),
@@ -128,7 +133,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
 
   /// An order that is over needs nobody any more, unless its customer has asked something.
   Widget? _over(Order order) {
-    final refund = !canRefund(order)
+    final refund = order.refundWays(Role.admin).isEmpty
         ? null
         : CapsuleButton(
             label: 'Refund',

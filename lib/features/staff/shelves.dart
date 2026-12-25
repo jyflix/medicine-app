@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/state/reads.dart';
+import '../common/removals.dart';
 import '../common/sales.dart';
 import 'clearing.dart';
 import 'sales_figures.dart' show daysAfter, expirySoonDays, salesProvider;
@@ -34,9 +35,17 @@ int _byName(Product a, Product b) {
 }
 
 extension ShelfFacts on Product {
-  /// Batches in the order they are sold: whatever expires first goes first.
+  /// Batches in the order they are sold: whatever expires first goes first. One that was
+  /// recalled is not sold at all.
   List<StockBatch> get inSellingOrder =>
-      [...batches.where((b) => b.qty > 0)]..sort((a, b) => a.expiry.compareTo(b.expiry));
+      [...batches.where((b) => b.qty > 0 && b.recalled == null)]
+        ..sort((a, b) => a.expiry.compareTo(b.expiry));
+
+  /// Batches that were called back, the latest first. Also those of which nothing is left: who
+  /// bought them still has to hear of it.
+  List<StockBatch> get calledBack =>
+      [...batches.where((b) => b.recalled != null)]
+        ..sort((a, b) => b.recalled!.at.compareTo(a.recalled!.at));
 
   List<StockBatch> expiredOn(DateTime now) => [...inSellingOrder.where((b) => b.expiredOn(now))];
 
@@ -56,6 +65,7 @@ enum StockFilter {
   out('Out'),
   expiring('Expiring in $expirySoonDays days'),
   expired('Expired'),
+  recalled('Recalled'),
   hidden('Hidden');
 
   const StockFilter(this.label);
@@ -66,14 +76,15 @@ enum StockFilter {
     all => true,
     low => p.active && p.isLowOn(now),
     out => p.active && p.stockOn(now) == 0,
-    expiring => p.active && p.batches.any((b) => b.qty > 0 && b.expiresWithin(now, expirySoonDays)),
-    expired => p.batches.any((b) => b.qty > 0 && b.expiredOn(now)),
+    expiring => p.active && p.inSellingOrder.any((b) => b.expiresWithin(now, expirySoonDays)),
+    expired => p.inSellingOrder.any((b) => b.expiredOn(now)),
+    recalled => p.calledBack.isNotEmpty,
     hidden => !p.active,
   };
 
   /// The order that fits until somebody chooses another one.
   StockSort get sort => switch (this) {
-    all || hidden => StockSort.name,
+    all || recalled || hidden => StockSort.name,
     low || out => StockSort.emptiest,
     expiring || expired => StockSort.expiry,
   };
@@ -217,6 +228,18 @@ typedef BuySum = ({
   int packs,
 });
 
+/// What was ordered from a wholesaler and has not come so far, the oldest first.
+final awaitedProvider = Provider<List<Purchase>>((ref) {
+  final gone = ref.watch(removedProvider);
+  return [
+    for (final p in ref.rows(Col.purchases))
+      if (!p.hasArrived && !gone.contains(p.id)) p,
+  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+});
+
+/// Packs that are on their way to the shop, by product.
+final onTheWayProvider = Provider<Map<String, int>>((ref) => onTheWay(ref.watch(awaitedProvider)));
+
 /// How many packs of [p] to buy, so that they last another [paceDays] days at the pace they
 /// sell now.
 ///
@@ -252,15 +275,20 @@ const howMuchToBuy =
     'Enough for the next $paceDays days: what sold in the last $paceDays, plus your '
     'low-stock level, minus what is on the shelf.';
 
-/// What has to be bought: low, sold out or empty within [runsOutDays] days. What is needed
-/// first comes first.
-List<Product> toBuy(Iterable<Product> products, Map<String, int> sold, DateTime now) {
+/// What has to be bought: low, sold out or empty within [runsOutDays] days, and not [coming]
+/// already. What is needed first comes first.
+List<Product> toBuy(
+  Iterable<Product> products,
+  Map<String, int> sold,
+  DateTime now, {
+  Map<String, int> coming = const {},
+}) {
   int lasts(Product p) =>
       daysLeft(p.stockOn(now), pacePerDay(p, sold[p.id] ?? 0, now)) ??
       (p.stockOn(now) == 0 ? 0 : 1 << 30);
   return [
     for (final p in products)
-      if (p.active && (p.isLowOn(now) || lasts(p) <= runsOutDays)) p,
+      if (p.active && !coming.containsKey(p.id) && (p.isLowOn(now) || lasts(p) <= runsOutDays)) p,
   ]..sort((a, b) {
     final soonest = lasts(a).compareTo(lasts(b));
     return soonest != 0 ? soonest : _byName(a, b);

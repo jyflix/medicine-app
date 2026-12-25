@@ -189,6 +189,8 @@ class PickupPanel extends StatelessWidget {
       code: order.pickupCode!,
       caption: used
           ? '${rider[0].toUpperCase()}${rider.substring(1)} has the bag'
+          : order.riderHereAt != null
+          ? '${rider[0].toUpperCase()}${rider.substring(1)} is here and asks for this code'
           : 'Tell $rider this code at the counter',
       startOpen: open,
       used: used,
@@ -298,7 +300,7 @@ class OverPanel extends ConsumerWidget {
             Text(
               order.isCounter
                   ? '${order.refunded} went back over the counter.'
-                  : '${order.refunded} went back to the wallet.',
+                  : '${order.refunded} went back ${order.backBy.phrase}.',
               style: context.text.bodySmall,
             ),
           ],

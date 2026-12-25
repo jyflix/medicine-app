@@ -90,7 +90,12 @@ class TubeStep extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox.square(dimension: _mark, child: mark),
+          SizedBox(
+            width: _mark,
+            // Leaves enough of the tube to see it fill below a step with one line of words.
+            height: last ? _mark : 60,
+            child: Align(alignment: Alignment.topCenter, child: mark),
+          ),
           const SizedBox(width: 14),
           Expanded(child: words),
         ],

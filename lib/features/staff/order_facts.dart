@@ -8,10 +8,12 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import 'cautions.dart';
 import 'decisions.dart';
+import 'door_code.dart';
 import 'large_text.dart';
 import 'order_sheets.dart';
 import 'order_steps.dart';
 import 'prescriptions.dart';
+import 'refund_sheet.dart';
 import 'rx_look.dart';
 
 /// The blocks of an order's page that stay the same from start to finish: where it goes, the
@@ -69,8 +71,9 @@ class DeliveryGroup extends ConsumerWidget {
           subtitle: _timing(now),
         ),
         if (order.address case final address?) AddressRow(address: address),
-        // Once it is packed, the rider is at the top of the page.
-        if (order.status == OrderStatus.accepted)
+        if (asksForCode(order)) DoorCodeRow(order),
+        // Once it is packed, or they are here, the rider is at the top of the page.
+        if (order.status == OrderStatus.accepted && order.riderHereAt == null)
           RiderLine(order)
         else if (order.rider case final rider? when order.status.isDone)
           ContactRow(contact: rider, what: 'Rider'),
@@ -136,6 +139,7 @@ class RiderLine extends ConsumerWidget {
 
   String get _what =>
       switch ((order.timeOf(OrderStatus.pickedUp), order.timeOf(OrderStatus.arrived))) {
+        _ when order.riderHereAt != null => 'Here since ${clockLabel(order.riderHereAt!)}',
         _ when !_hasLeft => 'Collects it from you',
         (_, final at?) => 'At the door since ${clockLabel(at)}',
         (final at?, _) => 'Left the shop at ${clockLabel(at)}',
@@ -144,7 +148,7 @@ class RiderLine extends ConsumerWidget {
 }
 
 /// Stops the packing until the prescription is approved, and says what has to happen first.
-class RxStop extends StatelessWidget {
+class RxStop extends ConsumerWidget {
   const RxStop({super.key, required this.order, required this.gate, required this.rx});
 
   final Order order;
@@ -152,15 +156,16 @@ class RxStop extends StatelessWidget {
   final Prescription? rx;
 
   @override
-  Widget build(BuildContext context) {
-    final who = customerOf(order);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final who = customerOf(order), find = ref.watch(findProductProvider);
     final names = joinWords([
-      for (final l in order.lines)
+      for (final l in gate == RxGate.pending ? uncovered(order, rx, find) : order.lines)
         if (l.needsRx) l.name,
     ]);
     return switch (gate) {
       RxGate.open => const SizedBox.shrink(),
       RxGate.pending => _RxToCheck(rx!, order: order, names: names),
+      RxGate.rejected when rx?.status == RxStatus.approved => _another(context, rx!, find),
       RxGate.rejected => NoticePanel(
         icon: Icons.front_hand_rounded,
         tone: Tone.bad,
@@ -183,6 +188,32 @@ class RxStop extends StatelessWidget {
       ),
     };
   }
+
+  /// Why this order cannot go on with a prescription that was approved, and the ways out.
+  Widget _another(BuildContext context, Prescription rx, FindProduct find) {
+    final missing = [
+      for (final l in order.lines)
+        if (l.needsRx && rx.misses(l.productId, find)) l,
+    ];
+    final why = switch (rx.usedOn) {
+      final number? when number != order.number =>
+        'This one was good for one order, and that was $number.',
+      _ when rx.expiredOn(order.createdAt) => 'This one was too old on the day of the order.',
+      _ =>
+        '${joinWords([for (final l in missing) l.name])} '
+            '${missing.length == 1 ? 'is' : 'are'} not on this one.',
+    };
+    // Of all that is missing nothing would be left.
+    final canLeave = missing.isNotEmpty && missing.length < order.lines.length;
+    return NoticePanel(
+      icon: Icons.front_hand_rounded,
+      tone: Tone.bad,
+      title: 'It needs another prescription',
+      text: '$why ${customerOf(order)} can add one. It shows here as soon as it is sent.',
+      action: canLeave ? 'Take ${missing.length == 1 ? missing.single.name : 'it'} off' : null,
+      onAction: () => takeOffOrder(context, order, productId: missing.first.productId).ignore(),
+    );
+  }
 }
 
 /// The paper that has to be checked before anything is packed. One that was sent after the
@@ -197,13 +228,11 @@ class _RxToCheck extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final again = rx.createdAt.isAfter(order.createdAt);
-    final title = again
-        ? 'New prescription from ${customerOf(order)}'
-        : 'Check the prescription first';
-    final text = again
-        ? 'Check this one and the order can go on.'
-        : '$names cannot leave the shop without it.';
+    final (title, text) = rx.status == RxStatus.approved
+        ? ('New on this prescription', 'Look for $names on it, and the order can go on.')
+        : rx.createdAt.isAfter(order.createdAt)
+        ? ('New prescription from ${customerOf(order)}', 'Check this one and the order can go on.')
+        : ('Check the prescription first', '$names cannot leave the shop without it.');
     return Panel(
       color: pal.warnSoft,
       padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
@@ -278,9 +307,12 @@ class PaymentBlock extends ConsumerWidget {
                   PayStatus.paid => 'Paid by ${payMethod.phrase}',
                   PayStatus.refunded => 'Money went back',
                 },
-                subtitle: due
-                    ? '${bill.payable} by ${payMethod.phrase} at the door is still to come'
-                    : null,
+                subtitle: !due
+                    ? null
+                    : order.changeToBring.isPositive && status.isOpen
+                    ? '${bill.payable} in cash. They pay with ${order.payWith}, so the rider '
+                          'needs ${order.changeToBring} change.'
+                    : '${bill.payable} by ${payMethod.phrase} at the door is still to come',
                 onTap: due ? () => askHowPaid(context, ref, order) : null,
               ),
             ),
@@ -291,25 +323,66 @@ class PaymentBlock extends ConsumerWidget {
   }
 }
 
-/// Everything else that can be done with an order.
-class MoreActions extends ConsumerWidget {
-  const MoreActions({super.key, required this.order, required this.rx});
+/// Prints what goes into the bag with the medicines.
+class PrintBill extends ConsumerWidget {
+  const PrintBill(this.order, this.rx, {super.key});
 
   final Order order;
   final Prescription? rx;
+
+  /// The bill names the patient, the doctor and the pharmacist. The order itself only gets them
+  /// when the bag is handed over, and by then the bill has to be inside.
+  static Order paper(Order order, Prescription? rx) {
+    if (rx == null || !order.needsRx) return order;
+    String known(String here, String? there) => here.isEmpty ? there ?? '' : here;
+    return order.copyWith(
+      patientName: known(order.patientName, rx.patientName),
+      doctorName: known(order.doctorName, rx.doctorName),
+      doctorAddress: known(order.doctorAddress, rx.doctorAddress),
+      checkedBy: known(order.checkedBy, rx.reviewedBy),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PanelRow(
+    icon: Icons.print_outlined,
+    title: 'Print the bill',
+    subtitle: 'It goes into the bag',
+    onTap: () => attempt(
+      context,
+      () => InvoiceActions.print(context, paper(order, rx), ref.read(shopProvider)),
+    ),
+  );
+}
+
+/// Everything else that can be done with an order.
+class MoreActions extends ConsumerWidget {
+  const MoreActions({super.key, required this.order, required this.rx, this.prints = true});
+
+  final Order order;
+  final Prescription? rx;
+
+  /// Whether the invoice is printed from here, and not from [PrintBill] further up.
+  final bool prints;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider), now = ref.watch(clockProvider)();
     final status = order.status;
-    // The bill in the bag names the doctor, who is only written down when the bag is handed
-    // over.
-    final printed = order.doctorName.isEmpty && rx != null
-        ? order.copyWith(doctorName: rx!.doctorName)
-        : order;
+    final printed = PrintBill.paper(order, rx);
     final undoUntil = order.createdAt.add(undoSaleFor);
     return PanelGroup(
       children: [
+        if (status == OrderStatus.packed)
+          PanelRow(
+            icon: Icons.unarchive_outlined,
+            title: 'Open the bag again',
+            subtitle: 'To look inside or change something',
+            onTap: () => attempt(context, () async {
+              await ref.read(decisionsProvider.notifier).send();
+              await ref.read(apiProvider).reopenBag(order.id);
+            }).ignore(),
+          ),
         if (status.isOpen)
           PanelRow(
             icon: Icons.sticky_note_2_outlined,
@@ -318,17 +391,25 @@ class MoreActions extends ConsumerWidget {
             onTap: () => writeShopNote(context, ref, order),
           ),
         if (status != OrderStatus.placed && !status.isFailed) ...[
-          PanelRow(
-            icon: Icons.print_outlined,
-            title: 'Print invoice',
-            onTap: () => attempt(context, () => InvoiceActions.print(context, printed, shop)),
-          ),
+          if (prints)
+            PanelRow(
+              icon: Icons.print_outlined,
+              title: 'Print invoice',
+              onTap: () => attempt(context, () => InvoiceActions.print(context, printed, shop)),
+            ),
           PanelRow(
             icon: Icons.ios_share_rounded,
             title: 'Share invoice',
             onTap: () => attempt(context, () => InvoiceActions.share(context, printed, shop)),
           ),
         ],
+        if (order.isCounter && order.refundWays(ref.watch(roleProvider)!).isNotEmpty)
+          PanelRow(
+            icon: Icons.currency_exchange_rounded,
+            title: 'Refund',
+            subtitle: 'For some of the packs, or for all of them',
+            onTap: () => showRefund(context, order).ignore(),
+          ),
         if (order.isCounter && !status.isFailed && now.isBefore(undoUntil))
           PanelRow(
             icon: Icons.undo_rounded,
@@ -384,6 +465,7 @@ class SaleReceipt extends StatelessWidget {
             ('Rider tip', bill.tip),
           ])
             if (!amount.isZero) ReceiptLine(what, '$amount'),
+          if (!bill.roundOff.isZero) ReceiptLine('Round off', bill.roundOff.format(plus: true)),
           ReceiptLine('Total', '${bill.total}', strong: true),
           ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
           ReceiptLine(undone ? 'Was paid by' : 'Paid by', order.payMethod.label),

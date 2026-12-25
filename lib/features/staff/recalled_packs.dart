@@ -9,6 +9,7 @@ import '../common/button_row.dart';
 import 'decisions.dart';
 import 'large_text.dart';
 import 'order_sheets.dart';
+import 'order_steps.dart' show firstNameOf;
 
 /// Packs in an order that the maker called back. They cannot leave the shop, and there are two
 /// ways out: other packs from the shelf, or going without them.
@@ -52,35 +53,13 @@ class _Recalled extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!isLargeText(context)) ...[
-                  Icon(Icons.front_hand_rounded, size: 24, color: pal.bad),
-                  const SizedBox(width: 14),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      Text(
-                        packs.length == 1
-                            ? 'Batch $numbers is recalled'
-                            : 'Batches $numbers are recalled',
-                        style: context.text.titleMedium,
-                      ),
-                      Text(
-                        'Put ${qty == 1 ? 'the pack' : 'the $qty packs'} of ${line.name} aside.'
-                        '${why == null || why.isEmpty ? '' : ' The reason: $why'}',
-                        style: context.text.bodySmall!.copyWith(color: pal.ink),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          _Words(
+            title: packs.length == 1
+                ? 'Batch $numbers is recalled'
+                : 'Batches $numbers are recalled',
+            text:
+                'Put ${qty == 1 ? 'the pack' : 'the $qty packs'} of ${line.name} aside.'
+                '${why == null || why.isEmpty ? '' : ' The reason: $why'}',
           ),
           ButtonRow(
             least: 230,
@@ -109,6 +88,89 @@ class _Recalled extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Something in a bag was recalled while it was on the road. The rider was told not to hand it
+/// over. Now it either comes back, or it was too late.
+class RecalledOnRoad extends ConsumerWidget {
+  const RecalledOnRoad(this.order, {super.key});
+
+  final Order order;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.pal, who = customerOf(order);
+    final rider = firstNameOf(order.rider?.name ?? '', unknown: 'The rider');
+    final what = shortList([
+      for (final l in order.lines)
+        if (l.hasRecalled) l.name,
+    ]);
+    return Panel(
+      color: pal.badSoft,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          _Words(title: '$what is recalled', text: '$rider was told to bring the whole bag back.'),
+          ButtonRow(
+            least: 440,
+            buttons: [
+              (
+                1,
+                CapsuleButton(
+                  label: 'It is coming back',
+                  small: true,
+                  tone: ButtonTone.light,
+                  onPressed: () => askToCloseDelivery(context, ref, order, isRecalled: true),
+                ),
+              ),
+              (
+                1,
+                CapsuleButton(
+                  label: '$who has it already',
+                  small: true,
+                  tone: ButtonTone.light,
+                  onPressed: () => askWhetherHandedOver(context, ref, order),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The hand that says stop, and why.
+class _Words extends StatelessWidget {
+  const _Words({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!isLargeText(context)) ...[
+          Icon(Icons.front_hand_rounded, size: 24, color: context.pal.bad),
+          const SizedBox(width: 14),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(title, style: context.text.titleMedium),
+              Text(text, style: context.text.bodySmall!.copyWith(color: context.pal.ink)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Takes packs of another batch for what is recalled in [order], or only in one [line] of it,

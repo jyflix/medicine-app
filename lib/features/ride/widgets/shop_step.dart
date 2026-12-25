@@ -55,6 +55,16 @@ class ShopStep extends ConsumerWidget {
                       ),
                     ),
                   _BagState(order),
+                  if (order.changeWords case final words?) ...[
+                    const SizedBox(height: Gap.s),
+                    JobFact(Icons.payments_rounded, words, strong: true),
+                  ],
+                  // It may ask for something that is easier to get here than at the door.
+                  if (order.customerNote.isNotEmpty) ...[
+                    const SizedBox(height: Gap.s),
+                    JobFact(Icons.format_quote_rounded, order.customerNote, strong: true),
+                  ],
+                  if (order.isCold) ...[const SizedBox(height: Gap.s), const KeepCool()],
                 ],
               ),
               const SizedBox(height: Gap.xl),
@@ -75,7 +85,8 @@ class ShopStep extends ConsumerWidget {
   ).ignore();
 }
 
-/// At the counter before the bag is: the shop ticks off one item after the other.
+/// At the counter before the bag is: the shop ticks off one item after the other, or has to
+/// take something out of the bag again.
 class PackingStep extends StatelessWidget {
   const PackingStep(this.order, {super.key});
 
@@ -89,13 +100,13 @@ class PackingStep extends StatelessWidget {
         const Center(child: Spot(SpotKind.waiting, size: 150)),
         const SizedBox(height: Gap.l),
         Text(
-          'The shop is still packing',
+          order.hasRecalled ? 'One pack is being changed' : 'The shop is still packing',
           textAlign: TextAlign.center,
           style: context.text.headlineMedium,
         ),
         const SizedBox(height: Gap.xs),
         Text(
-          'You can enter the pickup code as soon as the bag is closed.',
+          'They know you are here. You can enter the pickup code as soon as the bag is closed.',
           textAlign: TextAlign.center,
           style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
         ),
@@ -153,7 +164,7 @@ class _Bag extends StatelessWidget {
               PanelRow(
                 leading: MedicineArt.line(line, size: 48),
                 title: line.name,
-                subtitle: line.pack,
+                subtitle: line.cold ? '${line.pack}, from the fridge' : line.pack,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: Gap.s,

@@ -169,6 +169,7 @@ class PrintedBill extends ConsumerWidget {
         const ReceiptRule(),
         for (final line in order.lines) ReceiptLine('${line.qty} x ${line.name}', '${line.total}'),
         const ReceiptRule(),
+        if (!bill.roundOff.isZero) ReceiptLine('Round off', bill.roundOff.format(plus: true)),
         ReceiptLine('Total', '${bill.total}', strong: true),
         ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
         if (given > bill.total) ...[

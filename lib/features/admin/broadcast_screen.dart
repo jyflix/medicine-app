@@ -17,7 +17,10 @@ import 'manage/phones.dart';
 /// Writes a message to everybody at once. While you type, it is already there on the phones
 /// of the people who get it.
 class BroadcastScreen extends ConsumerStatefulWidget {
-  const BroadcastScreen({super.key});
+  const BroadcastScreen({super.key, this.closedOn});
+
+  /// The holiday that the message is about. It is written already then.
+  final DateTime? closedOn;
 
   @override
   ConsumerState<BroadcastScreen> createState() => _BroadcastScreenState();
@@ -40,13 +43,28 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with EveryMin
   bool _gone = false;
 
   @override
+  void initState() {
+    super.initState();
+    final day = widget.closedOn;
+    if (day == null) return;
+    _title.text = 'We are closed on ${weekdayLabel(day.weekday)}, ${dateLabel(day, now)}';
+    _body.text = 'Please order a day earlier, so that you have what you need.';
+    _offered = _words;
+  }
+
+  @override
   void dispose() {
     _title.dispose();
     _body.dispose();
     super.dispose();
   }
 
-  bool get _dirty => !_gone && (_title.text.trim().isNotEmpty || _body.text.trim().isNotEmpty);
+  (String, String) get _words => (_title.text.trim(), _body.text.trim());
+
+  /// What was there when the page opened. Nobody has to be asked before they leave that behind.
+  (String, String) _offered = ('', '');
+
+  bool get _dirty => !_gone && _words != ('', '') && _words != _offered;
 
   /// The chosen roles that still have somebody in them.
   Set<Role> _roles(Map<Role, int> audience) => {

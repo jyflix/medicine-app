@@ -6,6 +6,7 @@ import '../../core/kit.dart';
 
 /// How a prescription looks and reads to the people who check it.
 extension RxWords on Prescription {
+  /// Approved, but no new order can go on it.
   bool isOver(DateTime now) => status == RxStatus.approved && !usableOn(now);
 
   /// "Dr. S. Mehta", however it was typed.
@@ -21,6 +22,7 @@ extension RxWords on Prescription {
 
   String stateLabel(DateTime now) => switch (status) {
     RxStatus.pending => 'To check',
+    RxStatus.approved when usedOn != null => 'Used on $usedOn',
     RxStatus.approved => isOver(now) ? 'Expired' : 'Approved',
     RxStatus.rejected => 'Not accepted',
   };
@@ -30,8 +32,9 @@ extension RxWords on Prescription {
     RxStatus.pending => 'Sent ${midSentence(agoLabel(createdAt, now))}',
     RxStatus.approved => [
       if (reviewedBy case final by? when by.isNotEmpty) 'Checked by ${by.split(' ').first}',
-      if (validUntil case final until?)
-        '${isOver(now) ? 'was valid' : 'valid'} until ${dateLabel(until, now)}',
+      if (onceOnly) 'good for one order',
+      if (validUntil case final until? when usedOn == null)
+        '${expiredOn(now) ? 'was valid' : 'valid'} until ${dateLabel(until, now)}',
     ].join(', '),
     RxStatus.rejected => reviewNote.isEmpty ? 'Not accepted' : reviewNote,
   };
@@ -48,6 +51,7 @@ class RxTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final (tone, icon) = switch (rx.status) {
       RxStatus.pending => (Tone.warn, Icons.hourglass_top_rounded),
+      RxStatus.approved when rx.usedOn != null => (Tone.plain, Icons.done_all_rounded),
       RxStatus.approved when rx.isOver(now) => (Tone.plain, Icons.event_busy_rounded),
       RxStatus.approved => (Tone.good, Icons.verified_rounded),
       RxStatus.rejected => (Tone.bad, Icons.block_rounded),

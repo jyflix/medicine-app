@@ -207,8 +207,7 @@ class _AtThePharmacy extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final name = ref.watch(settingsProvider.select((s) => s.serverName));
     // On a small phone, or with large words, the form needs the room.
-    final roomy =
-        MediaQuery.sizeOf(context).height > 700 && MediaQuery.textScalerOf(context).scale(1) < 1.4;
+    final roomy = context.roomy && MediaQuery.sizeOf(context).height > 700;
     return AppPage(
       title: 'Sign in',
       hero: roomy

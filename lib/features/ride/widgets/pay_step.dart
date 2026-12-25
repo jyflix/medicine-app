@@ -7,14 +7,11 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../common/order_parts.dart';
 import '../rides.dart';
+import 'offer_card.dart';
 
-/// What people hand over for [due]: the round sums above it that a few notes make.
-List<Money> likelyCash(Money due) {
-  final sums = {
-    for (final note in const [10, 50, 100, 500]) (due.minor / (note * 100)).ceil() * note * 100,
-  }..remove(due.minor);
-  return [for (final sum in sums.toList()..sort()) Money(sum)];
-}
+/// The cash a customer holds out, null while nobody knows, and whether what is over goes into
+/// their wallet because the rider cannot give it back.
+typedef CashIn = ({Money? given, bool toWallet});
 
 /// How the customer can pay at the door. Without a UPI ID there is nothing to scan.
 List<PayMethod> waysToPay(ShopSettings? shop) => [
@@ -32,12 +29,17 @@ class PayStep extends StatelessWidget {
     required this.shop,
     required this.method,
     required this.onMethod,
+    required this.cash,
+    required this.onCash,
   });
 
   final Order order;
   final ShopSettings? shop;
   final PayMethod method;
   final ValueChanged<PayMethod> onMethod;
+
+  final CashIn cash;
+  final ValueChanged<CashIn> onCash;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +63,7 @@ class PayStep extends StatelessWidget {
                   due: due,
                 ),
                 PayMethod.card => _Card(due),
-                _ => _Cash(due),
+                _ => _Cash(order, cash: cash, onCash: onCash),
               },
             ),
           ),
@@ -92,50 +94,57 @@ class _Amount extends StatelessWidget {
 }
 
 class _Cash extends StatefulWidget {
-  const _Cash(this.due);
+  const _Cash(this.order, {required this.cash, required this.onCash});
 
-  final Money due;
+  final Order order;
+  final CashIn cash;
+  final ValueChanged<CashIn> onCash;
 
   @override
   State<_Cash> createState() => _CashState();
 }
 
 class _CashState extends State<_Cash> {
-  Money? _given;
+  Money get _due => widget.order.dueAtDoor;
+
+  /// The exact sum, what a few notes make, and the note they said they would have.
+  late final _sums = {_due, ...notesFor(_due), widget.order.likelyGiven}.toList()
+    ..sort((a, b) => a.compareTo(b));
 
   /// Typing an amount that none of the notes has.
-  bool _other = false;
+  late bool _other = !_sums.contains(widget.cash.given);
+
+  void _take(Money? sum, {required bool other}) {
+    setState(() => _other = other);
+    // A new amount is a new question.
+    widget.onCash((given: sum, toWallet: false));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final given = _given;
+    final CashIn(:given, :toWallet) = widget.cash;
+    final change = given == null ? Money.zero : given - _due;
     return SizedBox(
       width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Amount('Collect in cash', widget.due),
+          _Amount('Collect in cash', _due),
           const SizedBox(height: Gap.l),
           Text('What do they give you?', style: context.text.titleMedium),
           const SizedBox(height: Gap.m),
           _Fan(
             children: [
-              for (final sum in likelyCash(widget.due))
+              for (final sum in _sums)
                 _Note(
-                  '$sum',
+                  sum == _due ? 'Exact' : '$sum',
                   chosen: !_other && given == sum,
-                  onTap: () => setState(() {
-                    _other = false;
-                    _given = sum;
-                  }),
+                  onTap: () => _take(sum, other: false),
                 ),
               _Note(
                 'Other',
                 chosen: _other,
-                onTap: () => setState(() {
-                  if (!_other) _given = null;
-                  _other = true;
-                }),
+                onTap: () => _take(_other ? given : null, other: true),
               ),
             ],
           ),
@@ -147,18 +156,25 @@ class _CashState extends State<_Cash> {
                     padding: const EdgeInsets.only(top: Gap.m),
                     child: MoneyField(
                       label: 'They give you',
+                      value: given,
                       autofocus: true,
-                      onChanged: (sum) => setState(() => _given = sum),
+                      onChanged: (sum) => _take(sum, other: true),
                     ),
                   ),
           ),
           Unfold(
-            child: given == null
+            child: change.isZero
                 ? null
                 : Padding(
                     key: const ValueKey('back'),
                     padding: const EdgeInsets.only(top: Gap.l),
-                    child: _Back(given - widget.due),
+                    child: _Back(
+                      widget.order,
+                      change,
+                      typed: _other,
+                      toWallet: toWallet,
+                      onToWallet: (on) => widget.onCash((given: given, toWallet: on)),
+                    ),
                   ),
           ),
         ],
@@ -190,11 +206,24 @@ class _Fan extends StatelessWidget {
   );
 }
 
-/// What to give back, or what is missing.
+/// What to give back, or what is missing. A rider without change can leave it to the shop, which
+/// puts it into the customer's wallet.
 class _Back extends StatefulWidget {
-  const _Back(this.change);
+  const _Back(
+    this.order,
+    this.change, {
+    required this.typed,
+    required this.toWallet,
+    required this.onToWallet,
+  });
 
+  final Order order;
   final Money change;
+
+  /// Whether it comes from a field, which then has to stay in sight.
+  final bool typed;
+  final bool toWallet;
+  final ValueChanged<bool> onToWallet;
 
   @override
   State<_Back> createState() => _BackState();
@@ -207,6 +236,12 @@ class _BackState extends State<_Back> {
     _show().ignore();
   }
 
+  @override
+  void didUpdateWidget(_Back old) {
+    super.didUpdateWidget(old);
+    if (widget.change != old.change && !widget.typed) _show().ignore();
+  }
+
   /// On a small phone the answer unfolds behind the button, so the page moves up for it. It
   /// stays where it is when there is nothing to move for.
   Future<void> _show() async {
@@ -215,7 +250,7 @@ class _BackState extends State<_Back> {
     final box = context.findRenderObject()!, page = Scrollable.of(context).position;
     final button = MediaQuery.paddingOf(context).bottom;
     final needed = RenderAbstractViewport.of(box).getOffsetToReveal(box, 1).offset + button;
-    final to = math.min(needed + Gap.l, page.maxScrollExtent);
+    final to = math.min(AppPage.stopAt(context, needed + Gap.l), page.maxScrollExtent);
     if (to <= page.pixels) return;
     Motion.reduced(context)
         ? page.jumpTo(to)
@@ -224,26 +259,62 @@ class _BackState extends State<_Back> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, change = widget.change;
-    final short = change.isNegative;
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            short ? 'Still missing' : 'Give back',
-            style: context.text.titleMedium!.copyWith(color: short ? pal.bad : pal.good),
+    final _Back(:order, :change, :toWallet) = widget;
+    final pal = context.pal, short = change.isNegative, due = order.dueAtDoor;
+    final name = order.customerFirstName;
+    final words = short
+        ? 'Still missing'
+        : toWallet
+        ? "Goes into $name's wallet"
+        : 'Give back';
+    // Only an account has a wallet, and nobody leaves a fortune in it by mistake.
+    final mayKeep = !short && order.hasAccount && cashProblem(due + change, due) == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          liveRegion: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Swap(
+                alignment: Alignment.centerLeft,
+                waits: true,
+                child: Text(
+                  words,
+                  key: ValueKey(words),
+                  style: context.text.titleMedium!.copyWith(color: short ? pal.bad : pal.good),
+                ),
+              ),
+              RollingMoney(
+                value: short ? -change : change,
+                style: numberStyle(44, color: short ? pal.bad : pal.good),
+              ),
+            ],
           ),
-          if (change.isZero)
-            Text('Nothing', style: numberStyle(44, color: pal.good))
-          else
-            RollingMoney(
-              value: short ? -change : change,
-              style: numberStyle(44, color: short ? pal.bad : pal.good),
-            ),
-        ],
-      ),
+        ),
+        Unfold(
+          child: !mayKeep
+              ? null
+              : Padding(
+                  key: const ValueKey('wallet'),
+                  padding: const EdgeInsets.only(top: Gap.m),
+                  child: CapsuleButton(
+                    // Large letters only have room for what it does.
+                    label: toWallet
+                        ? 'I can give it back'
+                        : context.roomy
+                        ? 'No change? Into their wallet'
+                        : 'Into their wallet',
+                    icon: toWallet ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+                    tone: ButtonTone.soft,
+                    celebrate: false,
+                    onPressed: () => widget.onToWallet(!toWallet),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

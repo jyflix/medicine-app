@@ -90,12 +90,11 @@ final shelvesFoundProvider = Provider.autoDispose.family<List<Category>, String>
 // ── Recommending ────────────────────────────────────────────────────────────
 
 // Prescription medicines may not be advertised to the public, so they are left out of every
-// row that recommends something. They are found by searching, on their shelves and under
-// "Buy again".
+// row that recommends something. They are found by searching, on their shelves, and under
+// "Buy again" for as long as a prescription is good for them.
 
-/// Whether stars, reviews and "% off" may stand beside [p]. What a doctor chooses is not to be
-/// praised by anybody else.
-bool mayPraise(Product p) => !p.needsRx;
+/// Whether stars, reviews and "% off" may stand beside [p].
+bool mayPraise(Product p) => p.mayPromote;
 
 /// The shelves for the front page: the eight with the most that anybody may buy, in the shop's
 /// own order.
@@ -137,11 +136,13 @@ final popularProvider = Provider<List<Product>>((ref) {
 /// Something this person had delivered before.
 typedef Bought = ({Product product, int times, DateTime last});
 
-/// What this person buys, most often first.
+/// What this person buys, most often first, as far as the shop may bring it up by itself.
 final buyAgainProvider = Provider<List<Bought>>((ref) {
+  final orders = ref.watch(ordersProvider), papers = ref.watch(prescriptionsProvider);
+  final find = ref.watch(findProductProvider), now = ref.watch(clockProvider)();
   final times = <String, int>{};
   final last = <String, DateTime>{};
-  for (final order in ref.watch(ordersProvider)) {
+  for (final order in orders) {
     if (order.status != OrderStatus.delivered) continue;
     for (final line in order.lines) {
       times.update(line.productId, (n) => n + 1, ifAbsent: () => 1);
@@ -150,7 +151,8 @@ final buyAgainProvider = Provider<List<Bought>>((ref) {
   }
   return [
     for (final id in times.keys)
-      if (ref.row(Col.products, id) case final p? when p.active)
+      if (ref.row(Col.products, id) case final p?
+          when p.active && mayOfferAgain(p, papers: papers, orders: orders, find: find, now: now))
         (product: p, times: times[id]!, last: last[id]!),
   ]..sort((a, b) => a.times != b.times ? b.times - a.times : b.last.compareTo(a.last));
 });
@@ -231,20 +233,21 @@ final safetyOfProvider = Provider.autoDispose.family<List<SafetyNote>, String>((
   ];
 });
 
-/// The approved prescription a pharmacist found this medicine on, whoever makes it.
-final onPrescriptionProvider = Provider.autoDispose.family<Prescription?, String>((ref, id) {
-  final product = ref.row(Col.products, id);
-  if (product == null) return null;
-  final now = ref.watch(clockProvider)();
-  bool lists(CartItem item) {
-    if (item.productId == id) return true;
-    final other = ref.row(Col.products, item.productId);
-    return other != null && other.isSameMedicine(product);
-  }
-
+/// The latest prescription with this medicine that was good for one order and went with that.
+final usedUpProvider = Provider.autoDispose.family<Prescription?, String>((ref, id) {
+  final now = ref.watch(clockProvider)(), find = ref.watch(findProductProvider);
   return ref
       .watch(prescriptionsProvider)
-      .where((rx) => rx.status == RxStatus.approved && rx.usableOn(now) && rx.suggested.any(lists))
+      .where((rx) => rx.usedOn != null && !rx.expiredOn(now) && rx.lists(id, find))
+      .firstOrNull;
+});
+
+/// The approved prescription a pharmacist found this medicine on, whoever makes it.
+final onPrescriptionProvider = Provider.autoDispose.family<Prescription?, String>((ref, id) {
+  final now = ref.watch(clockProvider)(), find = ref.watch(findProductProvider);
+  return ref
+      .watch(prescriptionsProvider)
+      .where((rx) => rx.status == RxStatus.approved && rx.usableOn(now) && rx.lists(id, find))
       .firstOrNull;
 });
 

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
@@ -8,7 +9,10 @@ import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/common/order_words.dart';
 import 'package:pillion/features/order/order_placed_screen.dart';
 import 'package:pillion/features/order/widgets/basket_facts.dart';
+import 'package:pillion/features/order/widgets/checkout_parts.dart';
+import 'package:pillion/features/order/widgets/other_pack.dart';
 import 'package:pillion/features/order/widgets/placing.dart';
+import 'package:pillion/features/order/widgets/safety_block.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
@@ -53,6 +57,28 @@ final class _Server extends PharmacyServer {
     if (fault != null) throw fault;
     return _answers[key];
   }
+}
+
+/// Everything that is handed to another app from now on.
+List<ShareParams> catchShares() {
+  final sent = <ShareParams>[], before = Share.sender;
+  Share.sender = (params) async {
+    sent.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  };
+  addTearDown(() => Share.sender = before);
+  return sent;
+}
+
+/// What the hand feels from now on.
+List<String> catchHaptics(WidgetTester tester) {
+  final felt = <String>[], phone = tester.binding.defaultBinaryMessenger;
+  phone.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'HapticFeedback.vibrate') felt.add('${call.arguments}'.split('.').last);
+    return null;
+  });
+  addTearDown(() => phone.setMockMethodCallHandler(SystemChannels.platform, null));
+  return felt;
 }
 
 /// A round button, by what it says to a screen reader.
@@ -434,6 +460,72 @@ void main() {
       expect(find.text('Checkout'), findsOne);
     });
 
+    testWidgets('says why the chosen prescription is no good', (tester) async {
+      final app = await customer(tester);
+      app
+        ..as(_shop, 'reviewPrescription', {
+          'id': 'rx_ananya',
+          'approve': false,
+          'found': {'azithromycin-500': false},
+        })
+        ..fill(const {'metformin-500': 2, 'azithromycin-500': 1})
+        ..edit((c) => c.copyWith(prescriptionId: () => 'rx_ananya'));
+      await app.push(Paths.cart);
+      expect(
+        find.text(
+          'Azithromycin 500 is not on that prescription. Order it separately, with another one.',
+        ),
+        findsOne,
+      );
+      expect(find.text('Choose a prescription'), findsOne);
+      app.fill(const {'metformin-500': 2});
+      await app.settle();
+      expect(find.text('Checkout'), findsOne);
+    });
+
+    testWidgets('one that does not list the medicine goes along to be checked', (tester) async {
+      final app = await customer(tester);
+      app
+        ..fill(const {'azithromycin-500': 1})
+        ..edit((c) => c.copyWith(prescriptionId: () => 'rx_ananya'));
+      await app.push(Paths.cart);
+      expect(find.text('Added'), findsNothing);
+      expect(find.widgetWithText(Tag, 'Will be checked'), findsOne);
+      expect(
+        find.text('The pharmacist looks for Azithromycin 500 on it before packing.'),
+        findsOne,
+      );
+      await app.push(Paths.checkout);
+      await app.find_(find.text('Prescription for Lakshmi Rao'));
+      expect(find.text('Will be checked'), findsOne);
+    });
+
+    testWidgets('one that was good for one order stays in sight, but cannot go again', (
+      tester,
+    ) async {
+      final app = await customer(tester);
+      app.as(_shop, 'reviewPrescription', {
+        'id': 'rx_ananya',
+        'approve': true,
+        'onceOnly': true,
+        'found': {'azithromycin-500': true},
+      });
+      final gone = app.all.get(Col.prescriptions, 'rx_ananya').usedOn;
+      expect(gone, isNotNull);
+      app.fill(const {'azithromycin-500': 1});
+      await app.push(Paths.cart);
+      expect(find.text('Choose one'), findsOne);
+      await app.press(find.text('Used on $gone'));
+      expect(app.container.read(basketRxProvider), isNull);
+      expect(find.text('Checkout'), findsNothing);
+      // The news about it leads to a new one, like the last card in the row.
+      await tester.tap(
+        find.descendant(of: find.byType(Overlay), matching: find.text('Add one')).last,
+      );
+      await app.settle();
+      expect(app.path, Paths.newPrescription);
+    });
+
     testWidgets('people without a prescription can leave those items out', (tester) async {
       final app = await customer(tester);
       const items = {'azithromycin-500': 1, 'paracetamol-650': 1};
@@ -450,7 +542,7 @@ void main() {
       final app = await customer(tester);
       app.fill(const {'amoxicillin-500': 1});
       await app.push(Paths.cart);
-      await app.find_(find.text('Call the pharmacist'));
+      await app.find_(find.text('Ask the pharmacist'));
       expect(find.textContaining('Lakshmi'), findsWidgets);
       await app.say('Karthik Rao');
       expect(find.text('Checkout'), findsOne);
@@ -469,13 +561,47 @@ void main() {
         })
         ..fill(const {'paracetamol-650': 1});
       await app.push(Paths.cart);
-      await app.find_(find.text('Call the pharmacist'));
+      await app.find_(find.text('Ask the pharmacist'));
       expect(find.textContaining(app.me.patients.last.name.split(' ').first), findsWidgets);
     });
 
-    testWidgets('offers the best coupon, and says why a code does not work', (tester) async {
+    testWidgets('the best coupon goes on by itself, until somebody takes it off', (tester) async {
       final app = await customer(tester);
       app.fill(_everyday);
+      final before = app.view.bill.total, fee = app.all.shop.deliveryFee;
+      app.router.push<void>(Paths.cart).ignore();
+      await app.settle(700);
+      expect(find.text('Save $fee'), findsOne, reason: 'first they see what it costs without');
+      await app.settle();
+      expect(app.cart.couponCode, 'FREERIDE');
+      expect(app.view.bill.total, before - fee);
+      expect(find.text('FREERIDE applied'), findsOne);
+      expect(find.text('You save $fee'), findsOne);
+      // For more in the basket another one is worth more.
+      app.fill(const {'bp-monitor': 1});
+      await app.settle();
+      final best = app.container.read(bestCouponProvider)!.coupon.code;
+      expect(best, isNot('FREERIDE'));
+      expect(app.cart.couponCode, best);
+      app.fill(_everyday);
+      await app.settle();
+      expect(app.cart.couponCode, 'FREERIDE');
+
+      await app.press(round('Remove coupon'));
+      expect((app.cart.couponCode, app.view.bill.total), (null, before));
+      app.router.pop();
+      await app.settle();
+      await app.push(Paths.cart);
+      await app.settle();
+      expect(app.cart.couponCode, isNull, reason: 'they did not want it');
+      expect(find.text('Save $fee'), findsOne);
+    });
+
+    testWidgets('a coupon can be chosen, and says why a code does not work', (tester) async {
+      final app = await customer(tester);
+      app
+        ..fill(_everyday)
+        ..edit((c) => c.copyWith(couponCode: () => null));
       await app.push(Paths.cart);
       final before = app.view.bill.total;
       await app.say('With FREERIDE');
@@ -498,6 +624,33 @@ void main() {
       await tester.tap(round('Remove coupon'));
       await app.settle();
       expect(app.cart.couponCode, isNull);
+    });
+
+    testWidgets('says what was rounded for an amount without small change', (tester) async {
+      final app = await customer(tester);
+      app.fill(const {'paracetamol-650': 1});
+      await app.push(Paths.cart);
+      final Bill(:roundOff, :total) = app.view.bill;
+      expect((roundOff.isZero, total.minor % 100), (false, 0));
+      await app.find_(find.text('Round off'));
+      expect(find.text(roundOff.format(plus: true)), findsOne);
+    });
+
+    testWidgets('bringing it is one amount, and a tap says what it is made of', (tester) async {
+      final app = await customer(tester);
+      app
+        ..fill(_everyday)
+        ..edit((c) => c.copyWith(couponCode: () => null));
+      await app.push(Paths.cart);
+      final Bill(:deliveryFee, :expressFee, :handlingFee) = app.view.bill;
+      final all = deliveryFee + expressFee + handlingFee;
+      expect(find.text('Express'), findsNothing);
+      await app.press(find.bySemanticsLabel('Delivery, $all'));
+      expect(
+        find.text('Delivery $deliveryFee, right away $expressFee, packing $handlingFee'),
+        findsOne,
+      );
+      expect(find.bySemanticsLabel(RegExp('^Delivery, $all. Delivery')), findsOne);
     });
 
     testWidgets('points pay for a part of it', (tester) async {
@@ -558,7 +711,10 @@ void main() {
       await app.say('Cash at the door');
       await app.say('Card');
       expect(find.text('Card at the door'), findsOne);
+      expect(find.bySemanticsLabel('Tip ₹20'), findsNothing, reason: 'nobody has to look at it');
+      await app.say('Tip your rider');
       await app.press(find.bySemanticsLabel('Tip ₹20'));
+      expect(find.text('₹20, all of it goes to them'), findsOne);
       await app.say('Add a note');
       await tester.enterText(find.byType(EditableText).last, 'The blue gate');
       await app.say('Save the note');
@@ -570,6 +726,80 @@ void main() {
       expect(order.bill.tip, Money.of(20));
       expect(order.customerNote, 'The blue gate');
       expect(find.text('We bring it tomorrow'), findsOne);
+    });
+
+    testWidgets('right away costs more, and says so where it is chosen', (tester) async {
+      final app = await customer(tester);
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      await app.say('As soon as possible');
+      expect(find.text('As soon as possible, +\u2060${app.all.shop.expressFee}'), findsOne);
+      app.as(
+        app.person(Role.admin).id,
+        'saveSettings',
+        app.all.shop.copyWith(expressFee: Money.zero).toJson(),
+      );
+      await app.settle();
+      expect(find.text('As soon as possible'), findsNWidgets(2), reason: 'the row and the chip');
+    });
+
+    testWidgets('a day on which the shop is closed says so', (tester) async {
+      // It is a Thursday.
+      final app = await customer(
+        tester,
+        prepare: (db) => db.put(
+          Col.settings,
+          db.shop.copyWith(
+            closedWeekdays: const [DateTime.friday],
+            closedDates: [DateTime(2026, 6, 21), DateTime(2026, 6, 22)],
+          ),
+        ),
+      );
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      await app.say('As soon as possible');
+      final chips = tester.widget<ChoiceChips<DateTime?>>(find.byType(ChoiceChips<DateTime?>));
+      expect([for (final c in chips.options) c.label].skip(1), [
+        'Today',
+        'Tomorrow, closed',
+        'Saturday',
+        'Sunday to Monday, closed',
+        'Tuesday',
+      ]);
+      await app.say('Tomorrow, closed');
+      expect(app.cart.slot, isNull);
+      await app.say('Saturday');
+      expect(app.cart.slot!.start.day, 20);
+    });
+
+    testWidgets('the rider brings change for the note they pay with', (tester) async {
+      final app = await customer(tester);
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      final due = app.view.bill.payable, note = Money.of(500);
+      await app.say('Cash at the door');
+      expect(find.text('What will you pay with?'), findsOne);
+      await app.say('$note');
+      expect(find.text('You pay with $note and get ${note - due} back'), findsOne);
+      await app.say('UPI');
+      expect(find.text('What will you pay with?'), findsNothing);
+      await app.say('Cash');
+      expect(find.text('You pay with $note and get ${note - due} back'), findsOne);
+      await app.swipe();
+      final order = app.orders.first;
+      expect((order.payWith, order.changeToBring), (note, note - due));
+
+      await app.go(Paths.customerOrder(order.id));
+      await app.find_(find.text('You pay with $note'));
+      expect(find.text('It comes to $due. The rider brings ${note - due} change.'), findsOne);
+      app
+        ..sendOff(order.id)
+        ..as(_rider, 'arrive', {'id': order.id});
+      await app.settle();
+      expect(
+        find.text('Give your code and $note to get the bag and ${note - due} back'),
+        findsWidgets,
+      );
     });
 
     testWidgets('the wallet pays all of it, or the first part', (tester) async {
@@ -816,6 +1046,7 @@ void main() {
         ..arrives = false
         ..faults.add(const AppFault.offline());
       await app.swipe();
+      await app.say('Tip your rider');
       await app.press(find.bySemanticsLabel('Tip ₹10'));
       expect(find.textContaining('did not hear back'), findsNothing);
       await app.swipe();
@@ -869,6 +1100,93 @@ void main() {
       expect(find.text('Tell me when it is close'), findsNothing);
     });
 
+    testWidgets('the steps go on while the page is open', (tester) async {
+      final app = await customer(tester);
+      final id = app.ordered(_everyday);
+      await app.go(Paths.orderPlaced(id));
+      expect(find.text('We pack your bag'), findsOne);
+      expect(find.text('A rider brings it to you'), findsOne);
+      expect(find.text('Give the rider your code at the door'), findsOne);
+      expect(find.byIcon(Icons.check_rounded), findsNothing);
+
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.settle();
+      expect(find.text('We are packing your bag'), findsOne);
+      app.as(_shop, 'setLinePacked', {'id': id, 'productId': 'ors-orange', 'packed': true});
+      await app.settle();
+      expect(find.text('1 of 3 items in it'), findsOne);
+      for (final item in ['paracetamol-650', 'vitamin-c-500']) {
+        app.as(_shop, 'setLinePacked', {'id': id, 'productId': item, 'packed': true});
+      }
+      app.as(_shop, 'packOrder', {'id': id});
+      await app.settle(2000);
+      expect(find.textContaining(RegExp(r'^Packed at 11:2\d am$')), findsOne);
+      expect(find.byIcon(Icons.check_rounded), findsOne);
+      app
+        ..as(_rider, 'setOnline', {'online': true})
+        ..as(_shop, 'assignRider', {'id': id, 'riderId': _rider})
+        ..as(_rider, 'pickUp', {'id': id, 'code': app.order(id).pickupCode});
+      await app.settle(2000);
+      expect(find.text('Santhosh has your bag'), findsOne);
+      expect(find.text('View'), findsNothing);
+
+      app.as(_rider, 'arrive', {'id': id});
+      await app.settle(2000);
+      expect(app.news, 'Santhosh is at your door');
+      expect(find.byIcon(Icons.check_rounded), findsNWidgets(2));
+      expect(find.text('View'), findsNothing, reason: 'the page tells it, so no toast comes');
+      await app.say('Show your code');
+      expect(app.path, Paths.customerOrder(id));
+    });
+
+    testWidgets('the prescription is checked before anything is packed', (tester) async {
+      final app = await customer(tester);
+      final paper = app.all
+          .all(Col.prescriptions)
+          .firstWhere((rx) => rx.userId == _ananya && rx.status == RxStatus.pending);
+      final id = app.ordered(const {'azithromycin-500': 1}, prescriptionId: paper.id);
+      await app.go(Paths.orderPlaced(id));
+      expect(find.text('The pharmacist checks your prescription'), findsOne);
+      expect(find.byIcon(Icons.check_rounded), findsNothing);
+      app.as(_shop, 'reviewPrescription', {
+        'id': paper.id,
+        'approve': true,
+        'found': {'azithromycin-500': true},
+      });
+      await app.settle(2000);
+      expect(find.text('Prescription checked'), findsOne);
+      expect(find.byIcon(Icons.check_rounded), findsOne);
+    });
+
+    testWidgets('it says so when the order cannot come', (tester) async {
+      final app = await customer(tester);
+      final id = app.ordered(_everyday);
+      await app.go(Paths.orderPlaced(id));
+      app.as(_shop, 'cancelOrder', {'id': id, 'reason': 'Out of stock'});
+      await app.settle();
+      expect(find.text('Order placed!'), findsNothing);
+      expect(app.news, 'The pharmacy cancelled this order');
+      expect(find.text('We pack your bag'), findsNothing);
+      await app.say('See what happened');
+      expect(app.path, Paths.customerOrder(id));
+    });
+
+    testWidgets('the guard who takes it in gets the code', (tester) async {
+      final app = await customer(tester);
+      final shared = catchShares();
+      app
+        ..fill(_everyday)
+        ..edit((c) => c.copyWith(note: '$guardNote, please'));
+      await app.push(Paths.checkout);
+      await app.swipe();
+      final order = app.orders.first;
+      await app.say('Send the guard the code');
+      expect(shared.single.text, contains('The code for the rider is ${order.deliveryCode}.'));
+      expect(shared.single.text, contains('${order.bill.payable} is still to pay, cash or UPI.'));
+      await app.go(Paths.orderPlaced(app.ordered(_everyday)));
+      expect(find.text('Send the guard the code'), findsNothing, reason: 'nobody said guard');
+    });
+
     testWidgets('an order that is not there', (tester) async {
       final app = await customer(tester, path: Paths.orderPlaced('gone'));
       await app.say('See your orders');
@@ -913,6 +1231,125 @@ void main() {
       expect(find.text('No orders yet'), findsOne);
       await app.say('Browse the shop');
       expect(app.path, Paths.customerHome);
+    });
+  });
+
+  group('something else', () {
+    const twin = 'paracetamol-650-suryanil';
+
+    /// An order that the shop has accepted, and the question about its paracetamol.
+    Future<(TestApp, String)> asked(
+      WidgetTester tester, {
+      Map<String, int> items = _everyday,
+      bool lessMotion = false,
+      Map<String, Object?> instead = const {'insteadId': twin, 'qty': 2},
+      void Function(TestApp app)? before,
+    }) async {
+      final app = await customer(tester, lessMotion: lessMotion);
+      before?.call(app);
+      final id = app.ordered(items);
+      app
+        ..as(_shop, 'acceptOrder', {'id': id})
+        ..as(_shop, 'offerInstead', {'id': id, 'productId': 'paracetamol-650', ...instead});
+      return (app, id);
+    }
+
+    testWidgets('a yes puts it into the bag, and the capsule clicks shut', (tester) async {
+      final (app, id) = await asked(tester);
+      await app.push(Paths.customerOrder(id));
+      final old = app.order(id), line = old.lineOf('paracetamol-650')!;
+      final other = app.all.get(Col.products, twin);
+      expect(app.news, 'Will something else do?');
+      expect(find.text('Paracetamol 650 is not there.'), findsOne);
+      expect(find.text('Paracetamol 650 by ${other.maker}'), findsOne);
+      expect(find.textContaining('2 packs, '), findsOne);
+      final more = offerPreview(old, line, other, 2, shop: app.all.shop);
+      expect(find.text('${more.bill.total} in all'), findsOne);
+      expect(find.textContaining('Without an answer by'), findsOne);
+
+      await tester.tap(find.text('Yes, take it'));
+      await app.settle(500);
+      expect(app.order(id).lineOf(twin)?.qty, 2);
+      expect(find.byType(OtherPack), findsOne);
+      expect(find.text('Paracetamol 650 by ${other.maker}'), findsWidgets, reason: 'it turns over');
+      await app.settle(2600);
+      expect(app.news, 'Your order is being packed');
+      expect(find.text('Yes, take it'), findsNothing);
+      expect(app.order(id).bill.total, more.bill.total);
+    });
+
+    testWidgets('a no leaves it out, also for whoever wants less motion', (tester) async {
+      for (final lessMotion in [false, true]) {
+        final (app, id) = await asked(tester, lessMotion: lessMotion);
+        await app.push(Paths.customerOrder(id));
+        await app.say('No, leave it out');
+        await app.settle();
+        expect(app.order(id).lineOf('paracetamol-650'), isNull);
+        expect(app.order(id).offer, isNull);
+        expect(find.text('No, leave it out'), findsNothing);
+      }
+    });
+
+    testWidgets('without an answer it goes by itself', (tester) async {
+      final (app, id) = await asked(tester);
+      await app.push(Paths.customerOrder(id));
+      expect(find.text('Yes, take it'), findsOne);
+      app.as(_shop, 'setLinePacked', {'id': id, 'productId': 'paracetamol-650', 'packed': true});
+      await app.settle(2000);
+      expect(app.order(id).offer, isNull);
+      expect(find.text('Yes, take it'), findsNothing, reason: 'the shop has found it after all');
+      expect(app.news, '1 of 3 items packed');
+    });
+
+    testWidgets('when it is all there is, a no means a call', (tester) async {
+      final (app, id) = await asked(tester, items: const {'paracetamol-650': 2});
+      await app.push(Paths.customerOrder(id));
+      expect(find.text('No, leave it out'), findsNothing);
+      expect(find.textContaining('we call you'), findsOne);
+      await app.say('No, thank you');
+      expect(app.order(id).offer, isNull);
+      expect(app.order(id).lines, hasLength(1));
+    });
+
+    testWidgets('an allergy is said here too, and one that is gone cannot be taken', (
+      tester,
+    ) async {
+      final (app, id) = await asked(
+        tester,
+        before: (app) => app.as(_ananya, 'savePatient', {
+          ...app.me.patients.last.toJson(),
+          'allergies': ['Paracetamol'],
+        }),
+      );
+      await app.push(Paths.customerOrder(id));
+      expect(find.text('Paracetamol allergy'), findsOne);
+      expect(find.widgetWithText(SafetyBlock, 'Paracetamol allergy'), findsOne);
+
+      app.as(_shop, 'saveProduct', {...app.all.get(Col.products, twin).toJson(), 'active': false});
+      await app.settle();
+      expect(find.text('Yes, take it'), findsNothing);
+      expect(find.text('What we had in mind instead has gone too.'), findsOne);
+      expect(find.text('No, leave it out'), findsOne);
+      expect(find.text('Call the pharmacy'), findsOne);
+    });
+
+    testWidgets('a yes that comes too late says why, and the question stays', (tester) async {
+      final (app, id) = await asked(tester);
+      await app.push(Paths.customerOrder(id));
+      for (final b in app.all.get(Col.products, twin).batches) {
+        app.as(_shop, 'adjustStock', {
+          'id': twin,
+          'batchNo': b.batchNo,
+          'qty': 0,
+          'reason': 'Counted again',
+        });
+      }
+      await app.settle();
+      await tester.tap(find.text('Yes, take it'));
+      await app.settle(500);
+      expect(find.text('Paracetamol 650 just went out of stock.'), findsOne);
+      expect(app.order(id).offer, isNotNull);
+      expect(find.text('No, leave it out'), findsOne);
     });
   });
 
@@ -971,6 +1408,110 @@ void main() {
       expect(find.text('How was it?'), findsOne);
     });
 
+    testWidgets('whoever looks on sees the rider come to the door', (tester) async {
+      final app = await customer(tester);
+      final id = app.ordered(_everyday);
+      app.sendOff(id);
+      await app.push(Paths.customerOrder(id));
+      final felt = catchHaptics(tester);
+      double enter() => tester.widget<ArrivalScene>(find.byType(ArrivalScene)).enter;
+      CodeBlister code() => tester.widget(find.byType(CodeBlister));
+
+      app.as(_rider, 'arrive', {'id': id});
+      await tester.pump();
+      await tester.pump();
+      expect(app.news, 'Santhosh is at your door');
+      expect(find.byType(LiveMap), findsOne, reason: 'the street opens up in the pin');
+      await app.settle(500);
+      expect(find.byType(LiveMap), findsNothing);
+      expect(enter(), inExclusiveRange(0.3, ArrivalScene.footDown));
+      expect(code().startOpen, isFalse, reason: 'still on the scooter');
+      expect(felt, isEmpty);
+      await app.settle(700);
+      expect((enter(), code().startOpen), (1, true));
+      expect(felt.first, 'successNotification');
+    });
+
+    testWidgets('whoever comes later finds the rider at the door', (tester) async {
+      final app = await customer(tester);
+      final id = app.ordered(_everyday);
+      app
+        ..sendOff(id)
+        ..as(_rider, 'arrive', {'id': id});
+      await app.push(Paths.customerOrder(id));
+      final scene = tester.widget<ArrivalScene>(find.byType(ArrivalScene));
+      expect((scene.enter, scene.t), (1, ArrivalScene.boxOpen));
+      expect(tester.widget<CodeBlister>(find.byType(CodeBlister)).startOpen, isTrue);
+      expect(find.byType(LiveMap), findsNothing);
+    });
+
+    testWidgets('the stars wait until the bag is on the step', (tester) async {
+      final app = await customer(tester);
+      final id = app.ordered(_everyday);
+      app
+        ..sendOff(id)
+        ..as(_rider, 'arrive', {'id': id});
+      await app.push(Paths.customerOrder(id));
+      final felt = catchHaptics(tester);
+      app.as(_rider, 'deliver', {'id': id, 'code': app.order(id).deliveryCode, 'paidBy': 'cash'});
+      await app.settle(700);
+      expect(app.news, 'Delivered');
+      expect(tester.widget<CodeBlister>(find.byType(CodeBlister)).used, isTrue);
+      expect(find.text('How was it?'), findsNothing);
+      expect(felt, isEmpty);
+      expect(find.bySemanticsLabel('Call Santhosh Naik'), findsOne, reason: 'nothing jumps yet');
+      await app.settle(1400);
+      expect(felt.first, 'successNotification');
+      expect(find.text('How was it?'), findsOne);
+      for (final gone in [CodeBlister, OrderTrack]) {
+        expect(find.byType(gone), findsNothing);
+      }
+      // One after another, but each of them all the way.
+      expect(find.byType(StarPicker), findsOne);
+      await app.settle(600);
+      await tester.tap(find.byType(StarPicker));
+      await app.settle(1200);
+      expect(find.text('Send'), findsOne);
+    });
+
+    testWidgets('its track comes along from the card that was tapped', (tester) async {
+      final app = await customer(tester);
+      final flying = find.byWidgetPredicate(
+        (w) => w is OrderTrack && w.heroTag == null,
+        description: 'a track in the air',
+      );
+      for (final path in [Paths.customerOrders, Paths.customerHome]) {
+        await app.go(path);
+        await app.find_(find.byType(OrderTrack));
+        expect(flying, findsNothing);
+        await tester.tap(find.byType(OrderTrack).first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 140));
+        expect(flying, findsOne, reason: path);
+        await app.settle();
+        expect(flying, findsNothing, reason: path);
+        expect(find.byType(OrderTrack), findsOne, reason: path);
+        app.router.pop();
+        await app.settle();
+      }
+    });
+
+    testWidgets('says that somebody else gets theirs first', (tester) async {
+      late Order out;
+      final app = await customer(
+        tester,
+        prepare: (db) {
+          out = db
+              .all(Col.orders)
+              .firstWhere((o) => o.customer.id == _ananya && o.status == OrderStatus.pickedUp);
+          db.put(Col.orders, out.copyWith(stopsBefore: 1));
+        },
+      );
+      expect(find.textContaining('One stop before you'), findsOne);
+      await app.push(Paths.customerOrder(out.id));
+      expect(find.textContaining('One stop before you'), findsOne);
+    });
+
     testWidgets('with less motion the news is the same', (tester) async {
       final app = await customer(tester, lessMotion: true);
       final id = app.ordered(_everyday), other = app.ordered(const {'ors-orange': 10});
@@ -1027,8 +1568,19 @@ void main() {
       expect(find.text('Karthik Rao'), findsNothing, reason: 'that is the one they turned down');
       await app.say('Lakshmi Rao');
       expect(app.order(id).prescriptionId, isNot(waiting.id));
-      expect(app.news, 'The pharmacy has your order');
+      expect(app.news, 'The pharmacist is checking your prescription', reason: 'it is new on hers');
       expect(find.text('Choose another one'), findsNothing);
+      app.as(_shop, 'reviewPrescription', {
+        'id': app.order(id).prescriptionId,
+        'approve': false,
+        'found': {'azithromycin-500': false},
+      });
+      await app.settle();
+      expect(app.news, 'We need another prescription');
+      expect(
+        find.text('Azithromycin 500 is not on that prescription. Please add another one.'),
+        findsOne,
+      );
     });
 
     testWidgets('can be cancelled until it is packed', (tester) async {
@@ -1051,31 +1603,6 @@ void main() {
       await app.push(Paths.customerOrder(other));
       await app.find_(find.text('Get help with this order'));
       expect(find.text('Cancel this order'), findsNothing);
-    });
-
-    testWidgets('help is about this very order', (tester) async {
-      final app = await customer(tester);
-      final past = app.orders.firstWhere((o) => o.status == OrderStatus.delivered);
-      await app.push(Paths.customerOrder(past.id));
-      await app.say('Get help with this order');
-      await app.say('Something is missing');
-      await tester.tap(find.text('Send'));
-      await app.settle();
-      expect(find.text('Write a few words, or add a photo.'), findsOne);
-      await tester.enterText(find.byType(EditableText).last, 'The syrup was not there.');
-      await tester.tap(find.text('Send'));
-      await app.settle();
-      final ticket = app.all
-          .all(Col.threads)
-          .firstWhere((t) => t.subject == 'Something is missing');
-      expect(ticket.orderId, past.id);
-      expect(ticket.topic, 'Order');
-      expect(app.path, Paths.chat(ticket.id));
-      app.router.pop();
-      await app.settle();
-      await app.say('Get help with this order');
-      await app.say('Go on with your question');
-      expect(app.path, Paths.chat(ticket.id));
     });
 
     testWidgets('stars for the pharmacy and the rider, and for what was in it', (tester) async {
@@ -1135,19 +1662,74 @@ void main() {
       expect(app.path, Paths.customerWallet);
     });
 
-    testWidgets('can be shared with whoever takes it in', (tester) async {
+    testWidgets('what went back stands on it, with the day and the reason', (tester) async {
       final app = await customer(tester);
-      ShareParams? shared;
-      final before = Share.sender;
-      Share.sender = (params) async {
-        shared = params;
-        return const ShareResult('', ShareResultStatus.success);
-      };
-      addTearDown(() => Share.sender = before);
+      final past = app.orders.firstWhere((o) => o.status == OrderStatus.delivered);
+      final line = past.lines.first, back = line.price;
+      app.as('usr_farah', 'refundOrder', {
+        'id': past.id,
+        'amount': back.minor,
+        'reason': 'One pack was missing',
+        'how': 'wallet',
+        'items': [CartItem(productId: line.productId, qty: 1).toJson()],
+        'restock': false,
+      });
+      await app.push(Paths.customerOrder(past.id));
+      await app.find_(find.text('$back back in your wallet'));
+      expect(find.text('Today, for ${line.name}. One pack was missing'), findsOne);
+      await app.say('$back back in your wallet');
+      expect(app.path, Paths.customerWallet);
+    });
+
+    testWidgets('one from the counter is kept with the others', (tester) async {
+      final app = await customer(tester);
+      final sold = Order.fromJson(
+        asJson(
+          app.as(_shop, 'counterSale', {
+            'items': [
+              for (final MapEntry(key: id, value: qty) in _everyday.entries)
+                CartItem(productId: id, qty: qty).toJson(),
+            ],
+            'method': 'cash',
+            'customerId': _ananya,
+          }),
+        ),
+      );
+      await app.settle();
+      await app.press(find.text('At the counter'));
+      expect(app.path, Paths.customerOrder(sold.id));
+      expect(find.textContaining('Bought at the counter today'), findsOne);
+      expect(find.byType(StarPicker), findsNothing, reason: 'nobody brought it');
+      await app.find_(find.text('Something wrong with it?'));
+      expect(find.text('What you bought'), findsOne);
+      expect(find.text('Get help'), findsNothing);
+      for (var i = 0; i < 4; i++) {
+        expect(find.text('Delivery'), findsNothing);
+        expect(find.byType(OrderTimeline), findsNothing, reason: 'it took no way');
+        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -400));
+        await app.settle(200);
+      }
+      await app.say('Order again');
+      expect(app.cart.items, _everyday);
+    });
+
+    testWidgets('somebody else can take it in', (tester) async {
+      final app = await customer(tester);
+      final shared = catchShares();
       final open = app.orders.firstWhere((o) => o.status.isOpen);
       await app.push(Paths.customerOrder(open.id));
-      await app.say('Share this order');
-      expect(shared!.text, contains(open.number));
+      expect(find.bySemanticsLabel('Send the code'), findsNothing, reason: 'still sealed');
+      await app.press(find.bySemanticsLabel('Show code'));
+      await app.say('Send the code');
+      await app.say('Someone else takes it in');
+      expect(shared, hasLength(2));
+      for (final sent in shared) {
+        expect(sent.text, contains('Kiran from Copperpod Pharmacy brings a bag for Ananya'));
+        expect(sent.text, contains(open.deliveryCode!));
+        for (final line in open.lines) {
+          expect(sent.text, isNot(contains(line.name)), reason: 'that is nobody else\'s business');
+        }
+      }
     });
 
     testWidgets('one that is gone', (tester) async {

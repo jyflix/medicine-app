@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/common/help_bag.dart';
+import 'package:pillion/features/order/widgets/checkout_parts.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -45,6 +47,46 @@ void main() {
 
   for (final dark in [false, true]) {
     final look = dark ? 'dark' : 'light';
+    testWidgets('something else, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      String asked() {
+        final now = app.container.read(clockProvider)();
+        final draft = OrderDraft(
+          items: [
+            for (final MapEntry(:key, :value) in everyday.entries)
+              CartItem(productId: key, qty: value),
+          ],
+          addressId: 'adr_home',
+          slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+          payMethod: PayMethod.cash,
+        );
+        final id = Order.fromJson(app.as(app.me.id, 'placeOrder', draft.toJson())! as Json).id;
+        app
+          ..as('usr_ravi', 'acceptOrder', {'id': id})
+          ..as('usr_ravi', 'offerInstead', {
+            'id': id,
+            'productId': 'paracetamol-650',
+            'insteadId': 'paracetamol-650-suryanil',
+            'qty': 2,
+          });
+        return id;
+      }
+
+      final yes = asked();
+      await app.push(Paths.customerOrder(yes));
+      await shot(tester, 'order_else_$look');
+      app.as(app.me.id, 'answerOffer', {'id': yes, 'yes': true});
+      await filmstrip(tester, 'order_else_yes_$look', [
+        for (var ms = 0; ms <= 2000; ms += 125) ms,
+      ], columns: 6);
+      final no = asked();
+      await app.push(Paths.customerOrder(no));
+      app.as(app.me.id, 'answerOffer', {'id': no, 'yes': false});
+      await filmstrip(tester, 'order_else_no_$look', [
+        for (var ms = 0; ms <= 1250; ms += 125) ms,
+      ], columns: 6);
+    });
+
     testWidgets('basket, $look', (tester) async {
       final app = await open(tester, dark: dark);
       fill(app, everyday);
@@ -211,6 +253,108 @@ void main() {
       await shot(tester, 'order_packing_$look');
     });
 
+    testWidgets('the page after an order while the shop is at it, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      final paper = app.all
+          .all(Col.prescriptions)
+          .firstWhere((rx) => rx.userId == app.me.id && rx.status == RxStatus.pending);
+      final now = app.container.read(clockProvider)();
+      final draft = OrderDraft(
+        items: const [
+          CartItem(productId: 'azithromycin-500', qty: 1),
+          CartItem(productId: 'ors-orange', qty: 4),
+        ],
+        addressId: 'adr_home',
+        slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+        payMethod: PayMethod.cash,
+        prescriptionId: paper.id,
+        note: guardNote,
+      );
+      final id = Order.fromJson(app.as(app.me.id, 'placeOrder', draft.toJson())! as Json).id;
+      void shop(String command, [Json args = const {}]) =>
+          app.as('usr_ravi', command, {'id': id, ...args});
+      await app.go(Paths.orderPlaced(id));
+      await shot(tester, 'order_steps_check_$look');
+      app.as('usr_ravi', 'reviewPrescription', {
+        'id': paper.id,
+        'approve': true,
+        'found': {'azithromycin-500': true},
+        'doctorName': 'Dr Meera Shetty',
+        'doctorAddress': 'Indiranagar Clinic, Bengaluru',
+      });
+      shop('acceptOrder');
+      shop('setLinePacked', {'productId': 'ors-orange', 'packed': true});
+      await filmstrip(tester, 'order_steps_tube_$look', [
+        for (var ms = 0; ms <= 1400; ms += 200) ms,
+      ], columns: 8);
+      await shot(tester, 'order_steps_packing_$look');
+      shop('setLinePacked', {'productId': 'azithromycin-500', 'packed': true});
+      shop('packOrder');
+      app.as('usr_santhosh', 'setOnline', {'online': true});
+      shop('assignRider', {'riderId': 'usr_santhosh'});
+      app.as('usr_santhosh', 'pickUp', {'id': id, 'code': app.all.get(Col.orders, id).pickupCode});
+      await app.settle(2000);
+      await shot(tester, 'order_steps_road_$look');
+      app.as('usr_santhosh', 'arrive', {'id': id});
+      await app.settle(2000);
+      await shot(tester, 'order_steps_door_$look');
+    });
+
+    testWidgets('papers, change and what came back, $look', (tester) async {
+      final app = await open(tester, dark: dark);
+      fill(app, const {'azithromycin-500': 1});
+      final cart = app.container.read(cartProvider.notifier)
+        ..change((c) => c.copyWith(prescriptionId: () => 'rx_ananya'));
+      await app.push(Paths.cart);
+      await shot(tester, 'order_cart_rx_check_$look');
+      app.as('usr_ravi', 'reviewPrescription', {
+        'id': 'rx_ananya',
+        'approve': true,
+        'onceOnly': true,
+        'found': {'azithromycin-500': true},
+      });
+      cart.change((c) => c.copyWith(prescriptionId: () => null));
+      await app.settle();
+      await shot(tester, 'order_cart_rx_used_$look');
+
+      fill(app, everyday);
+      await app.settle();
+      await scrollTo(app, 500);
+      await tester.tap(find.bySemanticsLabel(RegExp('^Delivery, ')));
+      await app.settle();
+      await shot(tester, 'order_cart_delivery_$look');
+      await app.push(Paths.checkout);
+      await tester.tap(find.text('Cash at the door'));
+      await app.settle();
+      await tester.tap(find.text('₹500'));
+      await app.settle();
+      await shot(tester, 'order_checkout_cash_$look');
+
+      final past = app.container
+          .read(ordersProvider)
+          .firstWhere((o) => o.status == OrderStatus.delivered);
+      app
+        ..as('usr_farah', 'refundOrder', {
+          'id': past.id,
+          'amount': past.lines.first.price.minor,
+          'reason': 'One pack was missing',
+          'items': [CartItem(productId: past.lines.first.productId, qty: 1).toJson()],
+        })
+        ..as('usr_ravi', 'counterSale', {
+          'items': [const CartItem(productId: 'ors-orange', qty: 4).toJson()],
+          'method': 'cash',
+          'customerId': past.customer.id,
+        });
+      await app.go(Paths.customerOrders);
+      await scrollTo(app, 300);
+      await shot(tester, 'order_list_counter_$look');
+      await tester.tap(find.text('At the counter').first);
+      await app.settle();
+      await shot(tester, 'order_counter_$look');
+      await app.push(Paths.customerOrder(past.id));
+      await shot(tester, 'order_refunded_$look');
+    });
+
     testWidgets('a past order, $look', (tester) async {
       final app = await open(tester, dark: dark);
       final past = app.container
@@ -245,6 +389,8 @@ void main() {
     final app = await open(tester);
     fill(app, everyday);
     await app.push(Paths.checkout);
+    await tester.tap(find.text('Tip your rider'));
+    await app.settle();
     await tester.tap(find.bySemanticsLabel('Tip ₹30'));
     await filmstrip(
       tester,
@@ -450,7 +596,22 @@ void main() {
       await shot(tester, 'order_help_$look');
       await tester.tap(find.text('Something is missing'));
       await app.settle();
+      final lines = find.descendant(of: find.byType(BagTicks), matching: find.byType(PanelRow));
+      await tester.tap(lines.first);
+      await app.settle();
       await shot(tester, 'order_help_form_$look');
+      await tester.tap(find.byWidgetPredicate((w) => w is RoundButton && w.label == 'Back').last);
+      await app.settle();
+      await tester.tap(find.text('Something is wrong or damaged'));
+      await app.settle();
+      await tester.tap(lines.last);
+      await app.settle();
+      await tester.tap(find.text('Broken or leaking'));
+      await app.settle();
+      await shot(tester, 'order_help_wrong_$look');
+      await tester.tap(find.text('Send'));
+      await app.settle(1600);
+      await shot(tester, 'order_help_sent_$look');
     });
 
     testWidgets('how orders end, $look', (tester) async {
@@ -548,7 +709,8 @@ void main() {
     await back();
     await tap(find.text('Get help with this order'));
     await shot(tester, 'order_large_help');
-    await tap(find.text('Something is missing'));
+    await tap(find.text('Something is wrong or damaged'));
+    await tap(find.descendant(of: find.byType(BagTicks), matching: find.byType(PanelRow)));
     await shot(tester, 'order_large_help_form');
     await app.go(Paths.customerOrders);
     fill(app, everyday);

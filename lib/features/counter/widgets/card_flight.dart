@@ -9,19 +9,26 @@ import '../../../core/kit.dart';
 /// on the way and slips into its new tab, so that nothing ever just vanishes.
 abstract final class CardFlight {
   /// [card] sets off from [from] and lands in the middle of [to], where [onLanding] counts it.
+  /// Both are places on the screen.
   static void send(
     BuildContext context, {
     required Widget card,
     required Rect from,
     required Rect to,
     required VoidCallback onLanding,
-  }) => Flight.launch(
-    Overlay.of(context, rootOverlay: true),
-    time: const Duration(milliseconds: 640),
-    at: 1,
-    onReach: onLanding,
-    builder: (way) => _Card(way: way, card: card, from: from, to: to, pal: context.pal),
-  );
+  }) {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    // It starts further down while something stands above all pages.
+    final top = (overlay.context.findRenderObject()! as RenderBox).localToGlobal(Offset.zero);
+    Flight.launch(
+      overlay,
+      time: const Duration(milliseconds: 640),
+      at: 1,
+      onReach: onLanding,
+      builder: (way) =>
+          _Card(way: way, card: card, from: from.shift(-top), to: to.shift(-top), pal: context.pal),
+    );
+  }
 }
 
 class _Card extends StatelessWidget {

@@ -23,26 +23,31 @@ typedef ShellTab = ({
 });
 
 /// The tabs of one role: each keeps its own place while you visit another.
-StatefulShellRoute roleShell(List<ShellTab> tabs) => StatefulShellRoute(
-  branches: [
-    for (final tab in tabs)
-      StatefulShellBranch(
-        routes: [
-          GoRoute(
-            path: tab.path,
-            pageBuilder: (context, state) =>
-                NoTransitionPage(key: state.pageKey, child: tab.screen),
+///
+/// Pages in [over] belong to the tab with that path. However somebody gets to one of them, its
+/// tab is below it, so that there is a way back.
+StatefulShellRoute roleShell(List<ShellTab> tabs, {Map<String, List<RouteBase>> over = const {}}) =>
+    StatefulShellRoute(
+      branches: [
+        for (final tab in tabs)
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: tab.path,
+                pageBuilder: (context, state) =>
+                    NoTransitionPage(key: state.pageKey, child: tab.screen),
+                routes: over[tab.path] ?? const [],
+              ),
+            ],
           ),
-        ],
+      ],
+      pageBuilder: (context, state, shell) => NoTransitionPage(
+        key: state.pageKey,
+        child: _RoleShell(tabs: tabs, shell: shell),
       ),
-  ],
-  pageBuilder: (context, state, shell) => NoTransitionPage(
-    key: state.pageKey,
-    child: _RoleShell(tabs: tabs, shell: shell),
-  ),
-  navigatorContainerBuilder: (context, shell, pages) =>
-      _Tabs(index: shell.currentIndex, pages: pages),
-);
+      navigatorContainerBuilder: (context, shell, pages) =>
+          _Tabs(index: shell.currentIndex, pages: pages),
+    );
 
 /// The pages of the tabs. The one before is gone at once, and the new one comes in from the side
 /// that the marker in the bar went to.

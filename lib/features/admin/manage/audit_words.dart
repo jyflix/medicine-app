@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart' show IconData, Icons;
 import 'package:pillion_core/pillion_core.dart';
 
-import 'audience.dart' show receivers;
+import 'audience.dart' show receivers, roleCalled;
 
 /// What an entry of the log is about.
 enum AuditKind {
@@ -48,8 +48,11 @@ _Saying _saying(
   say: (p) => (kind: kind, did: did(p), note: note?.call(p) ?? '', about: about?.call(p)),
 );
 
-/// A name first, whatever comes after the last comma second: "Kiran Gowda, delivery partner".
+/// A name first, whatever comes after the last comma second: "Kiran Gowda, rider".
 const _named = r'(.+), ([^,]+)';
+
+/// Riders are called so in every entry, whatever they were called when it was written.
+String _role(String logged) => roleCalled(logged) == Role.rider ? 'rider' : logged;
 
 final Map<String, _Saying> _sayings = {
   'Took an item off an order': _saying(
@@ -57,6 +60,18 @@ final Map<String, _Saying> _sayings = {
     r'(.+), ([\w-]+)',
     (p) => 'took ${p[0]} off ${p[1]}',
     about: (p) => (AuditSubject.order, p[1]),
+  ),
+  'Offered another item': _saying(
+    AuditKind.orders,
+    r'(.+), ([\w-]+)',
+    (p) => 'offered ${p[0]} on ${p[1]}',
+    about: (p) => (AuditSubject.order, p[1]),
+  ),
+  'Opened a bag again': _saying(
+    AuditKind.orders,
+    r'([\w-]+)',
+    (p) => 'opened the bag of ${p[0]} again',
+    about: (p) => (AuditSubject.order, p[0]),
   ),
   'Marked an order as paid': _saying(
     AuditKind.money,
@@ -68,6 +83,20 @@ final Map<String, _Saying> _sayings = {
     AuditKind.orders,
     r'([\w-]+)\. (.+)',
     (p) => 'closed the delivery of ${p[0]}',
+    note: (p) => p[1],
+    about: (p) => (AuditSubject.order, p[0]),
+  ),
+  'Unpacked a bag that came back': _saying(
+    AuditKind.orders,
+    r'([\w-]+)(?:\. (.+))?',
+    (p) => 'unpacked the bag of ${p[0]}, which came back',
+    note: (p) => p[1],
+    about: (p) => (AuditSubject.order, p[0]),
+  ),
+  'Marked an order as delivered': _saying(
+    AuditKind.orders,
+    r'([\w-]+)\. (.+)',
+    (p) => 'marked ${p[0]} as delivered',
     note: (p) => p[1],
     about: (p) => (AuditSubject.order, p[0]),
   ),
@@ -103,6 +132,25 @@ final Map<String, _Saying> _sayings = {
     '(.+?) to (.+)',
     (p) => 'paid ${p[1]} ${p[0]}',
     about: (p) => (AuditSubject.person, p[1]),
+  ),
+  'Settled up with a rider': _saying(
+    AuditKind.money,
+    '(.+?): (.+)',
+    (p) => 'settled up with ${p[0]}',
+    note: (p) => p[1],
+    about: (p) => (AuditSubject.person, p[0]),
+  ),
+  'Counted the drawer': _saying(
+    AuditKind.money,
+    r'(\S+)\. (.+)',
+    (p) => 'counted ${p[0]} in the drawer',
+    note: (p) => p[1],
+  ),
+  'Unpacked new stock': _saying(
+    AuditKind.products,
+    r'(.+?)(?:\. (Not in the box: .+))?',
+    (p) => 'unpacked ${p[0]}',
+    note: (p) => p[1],
   ),
   'Added a product': _saying(
     AuditKind.products,
@@ -178,6 +226,13 @@ final Map<String, _Saying> _sayings = {
     note: (p) => [p[4], if (p[1].isNotEmpty) 'Batch ${p[1]}'].join('. '),
     about: (p) => (AuditSubject.product, p[0]),
   ),
+  'Corrected what a pack cost': _saying(
+    AuditKind.products,
+    r'(.+), batch (\S*): (\S+) to (\S+)',
+    (p) => 'corrected what a pack of ${p[0]} cost',
+    note: (p) => '${p[2]} to ${p[3]}. Batch ${p[1]}',
+    about: (p) => (AuditSubject.product, p[0]),
+  ),
   for (final did in const ['Created', 'Changed', 'Deleted'])
     '$did a coupon': _saying(
       AuditKind.offers,
@@ -207,13 +262,13 @@ final Map<String, _Saying> _sayings = {
     '$did an account': _saying(
       AuditKind.people,
       _named,
-      (p) => '${did.toLowerCase()} ${p[0]}, ${p[1]}',
+      (p) => '${did.toLowerCase()} ${p[0]}, ${_role(p[1])}',
       about: (p) => (AuditSubject.person, p[0]),
     ),
   'Added a team member': _saying(
     AuditKind.people,
     _named,
-    (p) => 'added ${p[0]} to the team, ${p[1]}',
+    (p) => 'added ${p[0]} to the team, ${_role(p[1])}',
     about: (p) => (AuditSubject.person, p[0]),
   ),
   'Reset a password': _saying(

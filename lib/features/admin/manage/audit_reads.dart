@@ -8,13 +8,22 @@ import 'audit_words.dart';
 typedef Activity = ({AuditEntry entry, AuditLine line, String who});
 
 /// Everything in the log, newest first.
-final activityProvider = Provider.autoDispose<List<Activity>>((ref) {
+final activityProvider = Provider.autoDispose<List<Activity>>(
+  (ref) => _told(ref, ref.rows(Col.audit)),
+);
+
+/// What the log has about a person or an order: what was done to them, and what they did.
+final activityAboutProvider = Provider.autoDispose.family<List<Activity>, String>(
+  (ref, id) => _told(ref, ref.rows(Col.audit).where((e) => e.actorId == id || e.subjectId == id)),
+);
+
+List<Activity> _told(Ref ref, Iterable<AuditEntry> entries) {
   final me = ref.watch(sessionProvider.select((s) => s?.userId));
   return [
-    for (final e in ref.rows(Col.audit))
+    for (final e in entries)
       (entry: e, line: describe(e), who: e.actorId == me ? 'You' : e.actorName),
   ]..sort((a, b) => b.entry.at.compareTo(a.entry.at));
-});
+}
 
 /// Which part of the log is on show. Null means everybody, or everything.
 typedef ActivityFilter = ({String? by, AuditKind? kind, String typed});

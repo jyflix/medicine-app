@@ -8,9 +8,9 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../staff/large_text.dart';
 import '../staff/month_bar.dart';
+import '../staff/row_face.dart';
 import '../staff/staircase.dart';
 import 'manage/wallet_book.dart';
-import 'widgets/layout.dart';
 
 /// What lies in the wallets of the customers. It is money that the shop owes them until they
 /// spend it, so the books need the sum on the last day of every month.

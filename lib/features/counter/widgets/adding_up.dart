@@ -33,7 +33,7 @@ class _AddingUp extends StatelessWidget {
           (label: 'Goods at your prices', amount: goods, sum: true),
           if (!off.isZero) (label: 'Coupons and points', amount: -off, sum: false),
           if (!fees.isZero) (label: 'Delivery and packing', amount: fees, sum: false),
-          if (!rounded.isZero) (label: 'Rounded', amount: rounded, sum: false),
+          if (!rounded.isZero) (label: 'Round off', amount: rounded, sum: false),
           if (!refunds.isZero) (label: 'Refunds', amount: -refunds, sum: false),
           (label: 'Sales', amount: report.sales.total, sum: true),
         ]),

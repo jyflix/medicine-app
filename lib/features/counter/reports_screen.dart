@@ -8,6 +8,8 @@ import '../../core/state/reads.dart';
 import '../staff/month_bar.dart';
 import '../staff/older_orders.dart' show openedProvider;
 import '../staff/rx_register.dart';
+import 'drawer.dart';
+import 'drawer_screen.dart';
 import 'report.dart';
 import 'widgets/adding_up.dart';
 import 'widgets/report_panels.dart';
@@ -48,7 +50,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         RoundButton(
           icon: Icons.ios_share_rounded,
           label: 'Share as a table',
-          onTap: report == null ? null : () => _share(context, report, now).ignore(),
+          onTap: report == null
+              ? null
+              : () => _share(context, report, now, [
+                  for (final c in ref.read(dayClosesProvider))
+                    if (!c.day.isBefore(report.from) && !c.day.isAfter(report.to)) c,
+                ]).ignore(),
         ),
       ],
       children: [
@@ -102,7 +109,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ],
           _ => _parts(report, now),
         },
-        const PanelGroup(children: [RegisterRow()]),
+        const PanelGroup(children: [RegisterRow(), DrawerRow()]),
       ],
     );
   }
@@ -154,57 +161,66 @@ String _spanWords(Report report, DateTime now) =>
     '${dateLabel(report.from, now)} to ${dateLabel(report.to, now)}';
 
 /// Offers the tables behind the figures.
-Future<void> _share(BuildContext context, Report report, DateTime now) => showAppSheet<void>(
-  context,
-  title: 'Share as a table',
-  builder: (context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('${_spanWords(report, now)}, for Excel or Google Sheets.'),
-      const SizedBox(height: Gap.l),
-      PanelGroup(
+Future<void> _share(BuildContext context, Report report, DateTime now, List<DayClose> counts) =>
+    showAppSheet<void>(
+      context,
+      title: 'Share as a table',
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (icon, title, text, file, rows) in [
-            (
-              Icons.calendar_month_rounded,
-              'Day by day',
-              'Orders and sales of each day',
-              'Sales by day',
-              () => report.dayTable,
-            ),
-            (
-              Icons.medication_rounded,
-              'By medicine',
-              'How many were sold, and for how much',
-              'Sales by medicine',
-              () => report.medicineTable,
-            ),
-            (
-              Icons.receipt_long_rounded,
-              'Every bill',
-              'With every number, and without names',
-              'Bills',
-              () => report.billTable,
-            ),
-            (
-              Icons.account_balance_rounded,
-              'GST by rate',
-              'For the tax return',
-              'GST',
-              () => report.gstTable,
-            ),
-          ])
-            Builder(
-              builder: (context) => PanelRow(
-                icon: icon,
-                title: title,
-                subtitle: text,
-                onTap: () =>
-                    Share.csv(context, name: '$file ${report.span}', rows: rows()).ignore(),
-              ),
-            ),
+          Text('${_spanWords(report, now)}, for Excel or Google Sheets.'),
+          const SizedBox(height: Gap.l),
+          PanelGroup(
+            children: [
+              for (final (icon, title, text, file, rows) in [
+                (
+                  Icons.calendar_month_rounded,
+                  'Day by day',
+                  'Orders and sales of each day',
+                  'Sales by day',
+                  () => report.dayTable,
+                ),
+                (
+                  Icons.medication_rounded,
+                  'By medicine',
+                  'How many were sold, and for how much',
+                  'Sales by medicine',
+                  () => report.medicineTable,
+                ),
+                (
+                  Icons.receipt_long_rounded,
+                  'Every bill',
+                  'With every number, and without names',
+                  'Bills',
+                  () => report.billTable,
+                ),
+                (
+                  Icons.account_balance_rounded,
+                  'GST by rate',
+                  'For the tax return',
+                  'GST',
+                  () => report.gstTable,
+                ),
+                if (counts.isNotEmpty)
+                  (
+                    Icons.point_of_sale_rounded,
+                    'The drawer',
+                    'What was counted in the evenings',
+                    'Cash counted',
+                    () => drawerTable(counts),
+                  ),
+              ])
+                Builder(
+                  builder: (context) => PanelRow(
+                    icon: icon,
+                    title: title,
+                    subtitle: text,
+                    onTap: () =>
+                        Share.csv(context, name: '$file ${report.span}', rows: rows()).ignore(),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
-    ],
-  ),
-);
+    );

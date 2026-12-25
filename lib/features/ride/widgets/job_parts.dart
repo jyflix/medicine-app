@@ -147,12 +147,13 @@ class Reach extends ConsumerWidget {
         spacing: Gap.s,
         children: [
           if (phone.isNotEmpty) _Round(Icons.call_rounded, 'Call $who', onTap: call),
-          _Round(
-            Icons.chat_bubble_rounded,
-            'Chat about ${order.number}',
-            unread: unread,
-            onTap: chat,
-          ),
+          if (order.hasAccount)
+            _Round(
+              Icons.chat_bubble_rounded,
+              'Chat about ${order.number}',
+              unread: unread,
+              onTap: chat,
+            ),
         ],
       );
     }
@@ -164,13 +165,14 @@ class Reach extends ConsumerWidget {
           tone: ButtonTone.soft,
           onPressed: call,
         ),
-      CapsuleButton(
-        label: 'Chat',
-        icon: Icons.chat_bubble_rounded,
-        tone: ButtonTone.soft,
-        trailing: unread > 0 ? '$unread' : null,
-        onPressed: chat,
-      ),
+      if (order.hasAccount)
+        CapsuleButton(
+          label: 'Chat',
+          icon: Icons.chat_bubble_rounded,
+          tone: ButtonTone.soft,
+          trailing: unread > 0 ? '$unread' : null,
+          onPressed: chat,
+        ),
     ];
     return context.roomy
         ? Row(

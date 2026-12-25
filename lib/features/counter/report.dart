@@ -216,6 +216,9 @@ final class Report {
   /// The same for the time before. Null without anything fair to compare with.
   late final Sales? before = _before == null ? null : Sales.of(_before!);
 
+  /// What the goods brought in and what they had cost, as far as somebody wrote that down.
+  late final Earned earned = earnedOn(bills);
+
   /// Day by day.
   late final List<SalesDay> steps = () {
     final daily = dailySales(bills, from, days);

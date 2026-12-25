@@ -7,9 +7,18 @@ import '../../core/kit.dart';
 /// It comes down on the paper, gives a little and is felt in the hand. One that is [still] has
 /// been there for a while: it just lies where it is put.
 class RxStamp extends StatefulWidget {
-  const RxStamp({super.key, required this.approved, this.width, this.still = false});
+  const RxStamp({super.key, required this.approved, this.width, this.still = false})
+    : isMissing = false;
+
+  /// For a medicine that is not on a paper which stays good for everything else.
+  const RxStamp.missing({super.key})
+    : approved = false,
+      isMissing = true,
+      width = null,
+      still = false;
 
   final bool approved;
+  final bool isMissing;
 
   /// Leave this out for the large one that comes down in the middle of the screen.
   final double? width;
@@ -57,12 +66,12 @@ class _RxStampState extends State<RxStamp> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final words = widget.approved ? 'Approved' : 'Not accepted';
-    final face = _Face(
-      words,
-      ink: widget.approved ? context.pal.good : context.pal.bad,
-      icon: widget.approved ? Icons.check_rounded : Icons.close_rounded,
-    );
+    final (words, ink, icon) = switch (widget) {
+      RxStamp(approved: true) => ('Approved', context.pal.good, Icons.check_rounded),
+      RxStamp(isMissing: true) => ('Not on it', context.pal.warn, Icons.search_off_rounded),
+      _ => ('Not accepted', context.pal.bad, Icons.close_rounded),
+    };
+    final face = _Face(words, ink: ink, icon: icon);
     return Semantics(
       liveRegion: !widget.still,
       label: words,

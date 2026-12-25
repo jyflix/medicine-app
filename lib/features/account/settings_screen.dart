@@ -15,6 +15,7 @@ import '../common/demo_restart.dart';
 import '../common/look_picker.dart';
 import '../common/sign_out.dart';
 import '../common/text_size_panel.dart';
+import 'widgets/language_row.dart';
 
 /// How the app looks, feels and talks on this phone, and the ways out of the account.
 class SettingsScreen extends ConsumerWidget {
@@ -26,6 +27,7 @@ class SettingsScreen extends ConsumerWidget {
     void change(AppSettings Function(AppSettings now) edit) =>
         ref.read(settingsProvider.notifier).change(edit);
     final isDemo = ref.watch(backendProvider).isDemo;
+    final isCustomer = ref.watch(roleProvider) == Role.customer;
     // Somebody who asked their phone for less motion has already asked this app too.
     final phoneIsCalm = MediaQuery.disableAnimationsOf(context) && !settings.lessMotion;
     return AppPage(
@@ -33,6 +35,7 @@ class SettingsScreen extends ConsumerWidget {
       children: [
         const LookPicker(),
         const TextSizePanel(),
+        if (isCustomer) const PanelGroup(children: [LanguageRow()]),
         PanelGroup(
           children: [
             SwitchRow(
@@ -113,13 +116,15 @@ class SettingsScreen extends ConsumerWidget {
               icon: Icons.lock_rounded,
               onTap: () => context.push(Paths.password),
             ),
-            PanelRow(
-              title: 'Sign out',
-              icon: Icons.logout_rounded,
-              tone: Tone.bad,
-              onTap: () => signOut(context, ref),
-            ),
-            if (ref.watch(roleProvider) == Role.customer)
+            // Customers do that at the end of their account page.
+            if (!isCustomer)
+              PanelRow(
+                title: 'Sign out',
+                icon: Icons.logout_rounded,
+                tone: Tone.bad,
+                onTap: () => signOut(context, ref),
+              )
+            else
               PanelRow(
                 title: 'Delete account',
                 icon: Icons.delete_forever_rounded,

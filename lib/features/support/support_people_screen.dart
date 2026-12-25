@@ -8,6 +8,7 @@ import '../../core/kit.dart';
 import '../staff/people_facts.dart';
 import '../staff/people_views.dart' show matchesPerson;
 import '../staff/pulse.dart';
+import '../staff/row_face.dart';
 import '../staff/words.dart';
 import 'people.dart';
 
@@ -146,7 +147,7 @@ class _People extends ConsumerWidget {
                   : '';
               return PanelRow(
                 key: ValueKey(u.id),
-                leading: roomy ? Avatar(name: u.name, tint: u.tint, online: u.rider?.online) : null,
+                leading: rowFace(context, name: u.name, tint: u.tint, online: u.rider?.online),
                 title: u.name,
                 subtitle: [
                   if (u.role != Role.customer) u.role.label,

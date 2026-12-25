@@ -8,7 +8,6 @@ import 'package:share_plus/share_plus.dart'
 
 import '../brand.dart';
 import '../format.dart';
-import '../widgets/panel.dart' show OrderStatusLook;
 import '../widgets/toast.dart';
 
 /// Hands words and tables to another app through the phone's own share menu.
@@ -35,10 +34,9 @@ abstract final class Share {
     subject: 'An invitation to ${shop.name}',
   );
 
-  /// Sends what is in an order and what it costs, for example to the person who will take
-  /// it in.
-  static Future<bool> order(BuildContext context, Order order, ShopSettings shop) =>
-      text(context, orderText(order, shop), subject: 'Order ${order.number} from ${shop.name}');
+  /// Sends whoever takes an order in at the door what they have to know for that. See [doorText].
+  static Future<bool> door(BuildContext context, Order order, ShopSettings shop) =>
+      text(context, doorText(order, shop), subject: 'A bag from ${shop.name}');
 
   /// Shares any words. Pass the button's own [context], so the menu points at it on an iPad.
   static Future<bool> text(BuildContext context, String words, {String? subject}) => _send(
@@ -106,26 +104,30 @@ String inviteText({required String code, required ShopSettings shop}) {
   ].join(' ');
 }
 
-/// An order in a few lines that read well in any chat.
-String orderText(Order order, ShopSettings shop) {
-  final bill = order.bill;
-  final paid = order.status.isFailed
-      ? ''
-      : switch (order.payStatus) {
-          PayStatus.due when bill.payable.isPositive => ', ${bill.payable} to pay',
-          PayStatus.refunded => ', refunded',
-          _ => ', paid',
-        };
+/// What a neighbour, the guard or somebody at home has to know to take an order in: who comes and
+/// when, the code, and what is left to pay. Neither what is in the bag nor what it cost, because
+/// that is nobody else's business.
+String doorText(Order order, ShopSettings shop) {
+  final Order(:rider, :slot, :eta, :bill) = order;
+  String first(String name) => name.trim().split(RegExp(r'\s+')).first;
+  final who = rider == null ? 'A rider' : first(rider.name);
+  final when = order.isScheduled && slot != null
+      ? 'on ${dateLabel(slot.start, order.createdAt)}, between ${clockLabel(slot.start)} and '
+            '${clockLabel(slot.end)}'
+      : eta == null
+      ? 'soon'
+      : 'at about ${clockLabel(eta)}';
+  final due = order.payStatus == PayStatus.due ? bill.payable : Money.zero;
   return [
-    'Order ${order.number} from ${shop.name}',
-    '${order.status.labelFor(order)}. Placed ${fullDateLabel(order.createdAt)}, '
-        '${clockLabel(order.createdAt)}.',
-    '',
-    for (final line in order.lines) '${line.qty} × ${line.name}, ${line.pack}',
-    '',
-    'Total ${bill.total}$paid',
-    if (shop.phone.isNotEmpty) 'Questions? Call ${shop.name} on ${phoneLabel(shop.phone)}.',
-  ].join('\n');
+    '$who from ${shop.name} brings a bag for ${first(order.customer.name)} $when.',
+    if (order.deliveryCode case final code?) 'The code for the rider is $code.',
+    if (!due.isPositive)
+      'Nothing to pay.'
+    else
+      '$due is still to pay, ${order.payMethod == PayMethod.card ? 'by card' : 'cash or UPI'}.',
+    if (order.changeToBring.isPositive) '$who has change for ${order.payWith}.',
+    if (rider != null && rider.phone.isNotEmpty) '$who is on ${phoneLabel(rider.phone)}.',
+  ].join(' ');
 }
 
 /// A table the way spreadsheets expect it. Amounts and dates become plain ones a sheet can

@@ -5,6 +5,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../staff/refunds.dart';
+import '../../staff/words.dart';
 import '../chats.dart';
 import '../tickets.dart';
 import 'landing.dart';
@@ -65,6 +67,58 @@ class NewsMark extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Money that went back. Whoever takes over the conversation does not have to look for it.
+class RefundMark extends ConsumerWidget {
+  const RefundMark(this.refund, {super.key});
+
+  final Refund refund;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final good = context.pal.good, small = context.text.labelMedium!.copyWith(color: good);
+    final words = [
+      '${refund.sum} refunded ${refund.how.phrase}',
+      if (refund.reason.isNotEmpty) asPart(refund.reason),
+    ].join(', ');
+    final line = Padding(
+      padding: const EdgeInsets.only(top: Gap.l, bottom: Gap.xs),
+      child: Semantics(
+        label: '$words. Only the team sees this',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 6,
+          children: [
+            Icon(refund.how.icon, size: 16, color: good),
+            Flexible(
+              child: Text(words, textAlign: TextAlign.center, style: small),
+            ),
+          ],
+        ),
+      ),
+    );
+    // One that has just gone back comes in. The others are simply there.
+    final age = ref.read(clockProvider)().difference(refund.at);
+    return age < const Duration(seconds: 2) ? Arrive(child: line) : line;
+  }
+}
+
+/// What happens next with a question, for whoever is waiting for the answer.
+class NextMark extends StatelessWidget {
+  const NextMark(this.words, {super.key});
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Arrive(
+    index: 2,
+    child: Padding(
+      padding: const EdgeInsets.only(top: Gap.l),
+      child: Text(words, textAlign: TextAlign.center, style: context.text.bodySmall),
+    ),
+  );
 }
 
 /// Stands below the last message of a ticket that is solved. For a few seconds the way back is

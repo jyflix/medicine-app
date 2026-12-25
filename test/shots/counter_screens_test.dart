@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/features/counter/widgets/packing_list.dart';
 import 'package:pillion/features/staff/rx_register.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -17,6 +18,23 @@ void main() {
 
   String rxOf(TestApp app, bool Function(Prescription) test) =>
       app.all.all(Col.prescriptions).firstWhere(test).id;
+
+  /// Orders something for Ananya on a prescription. Returns the id of the order.
+  String order(TestApp app, Map<String, int> items, String? prescriptionId) {
+    final draft = OrderDraft(
+      items: [for (final e in items.entries) CartItem(productId: e.key, qty: e.value)],
+      addressId: 'adr_home',
+      slot: DeliverySlot(
+        kind: SlotKind.express,
+        start: DateTime(2026, 6, 18),
+        end: DateTime(2026, 6, 18),
+      ),
+      payMethod: PayMethod.cash,
+      prescriptionId: prescriptionId,
+    );
+    app.as('usr_ananya', 'placeOrder', draft.toJson());
+    return latestOf(app, 'usr_ananya').id;
+  }
 
   Order past(TestApp app, bool Function(Order) test) => app.all
       .all(Col.orders)
@@ -90,6 +108,120 @@ void main() {
       (app) => app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil'))),
       2,
     ),
+    // Two medicines on one paper, and one of them is not there.
+    'review_two': (
+      (app) async {
+        final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
+        order(app, {'azithromycin-500': 1, 'pantoprazole-40': 1}, paper);
+        await app.push(Paths.shopPrescription(paper));
+        await tapOn(app, find.text('Pantoprazole 40'));
+      },
+      2,
+    ),
+    'refuse_two': (
+      (app) async {
+        final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
+        order(app, {'azithromycin-500': 1, 'pantoprazole-40': 1}, paper);
+        await app.push(Paths.shopPrescription(paper));
+        await tapOn(app, find.text('Pantoprazole 40'));
+        await app.tester.tap(find.text('Refuse'));
+        await app.settle();
+      },
+      1,
+    ),
+    // One that was approved before, with something new on the order.
+    'review_new': (
+      (app) async {
+        final paper = rxOf(app, (r) => r.patientName == 'Lakshmi Rao');
+        order(app, {'metformin-500': 1, 'pantoprazole-40': 1}, paper);
+        await app.push(Paths.shopPrescription(paper));
+      },
+      1,
+    ),
+    'order_another': (
+      (app) async {
+        final paper = rxOf(app, (r) => r.patientName == 'Lakshmi Rao');
+        final id = order(app, {'metformin-500': 1, 'pantoprazole-40': 1}, paper);
+        app.as('usr_ravi', 'reviewPrescription', {
+          'id': paper,
+          'approve': false,
+          'found': {'pantoprazole-40': false},
+        });
+        await app.push(Paths.shopOrder(id));
+      },
+      1,
+    ),
+    'sale_refunded': (
+      (app) => app.push(Paths.shopOrder(past(app, (o) => o.isCounter && o.refunds.isNotEmpty).id)),
+      2,
+    ),
+    'sale_refund': (
+      (app) async {
+        await app.push(Paths.shopOrder(past(app, (o) => o.isCounter && o.lines.length > 1).id));
+        await tapOn(app, find.text('Refund'));
+      },
+      1,
+    ),
+    'road_recalled': (
+      (app) async {
+        final order = latestOf(app, 'usr_gurpreet'), line = order.lines.first;
+        app.as('usr_ravi', 'recallBatch', {
+          'id': line.productId,
+          'batchNo': line.batches.first.batchNo,
+          'reason': 'The seal may be broken.',
+        });
+        await app.push(Paths.shopOrder(order.id));
+      },
+      2,
+    ),
+    // The answer that it is not there comes down on the paper.
+    'review_missing': (
+      (app) async {
+        final paper = rxOf(app, (r) => r.patientName == 'Lakshmi Rao');
+        order(app, {'metformin-500': 1, 'pantoprazole-40': 1}, paper);
+        await app.push(Paths.shopPrescription(paper));
+        await app.tester.tap(find.text('Not on\u00A0it'));
+        await app.settle(560);
+      },
+      1,
+    ),
+    // Something else for an item that is missing: what to offer, and while they think about it.
+    for (final step in ['offer', 'asked'])
+      'instead_$step': (
+        (app) async {
+          final id = order(app, {'paracetamol-650': 2, 'ors-orange': 1}, null);
+          app.as('usr_ravi', 'acceptOrder', {'id': id});
+          final line = app.all.get(Col.orders, id).lines.first;
+          await app.push(Paths.shopOrder(id));
+          await app.tester.longPress(
+            find.descendant(of: find.byType(PackingList), matching: find.text(line.name)),
+          );
+          await app.settle();
+          await app.tester.tap(find.text('Offer another one'));
+          await app.settle();
+          if (step == 'offer') return;
+          await app.tester.ensureVisible(find.text('Ask Ananya'));
+          await app.tester.tap(find.text('Ask Ananya'));
+          await app.settle(7000);
+        },
+        2,
+      ),
+    // A medicine that went on another list while somebody waited for it.
+    for (final status in ['new', 'packing'])
+      'stays_$status': (
+        (app) async {
+          final paper = rxOf(app, (r) => r.patientName == 'Lakshmi Rao');
+          final id = status == 'packing'
+              ? latestOf(app, 'usr_lalitha').id
+              : order(app, {'metformin-500': 1, 'atorvastatin-10': 1}, paper);
+          app.as('usr_ravi', 'saveProduct', {
+            ...app.all.get(Col.products, 'atorvastatin-10').toJson(),
+            'schedule': 'h1',
+          });
+          await app.push(Paths.shopOrder(id));
+        },
+        2,
+      ),
     'paper_open': (
       (app) async {
         await app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil')));
@@ -118,7 +250,9 @@ void main() {
     'cash': (
       (app) async {
         await app.push(Paths.shopRiders);
-        await tapOn(app, find.text('Cash received').first);
+        await tapOn(app, find.text('Settle up').first);
+        await app.settle();
+        await tapOn(app, find.text('Only the cash'));
       },
       1,
     ),
@@ -263,6 +397,32 @@ void main() {
     ]);
   });
 
+  testWidgets('film something else that comes in place of a missing item', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopHome);
+    final id = order(app, {'paracetamol-650': 2, 'ors-orange': 1}, null);
+    app.as('usr_ravi', 'acceptOrder', {'id': id});
+    final line = app.all.get(Col.orders, id).lines.first;
+    final other = app.all
+        .all(Col.products)
+        .firstWhere(
+          (p) =>
+              p.isSubstituteFor(app.all.get(Col.products, line.productId)) &&
+              p.stockOn(DateTime(2026, 6, 18)) > 1,
+        );
+    await app.push(Paths.shopOrder(id));
+    app.as('usr_ravi', 'offerInstead', {
+      'id': id,
+      'productId': line.productId,
+      'insteadId': other.id,
+      'qty': 2,
+    });
+    await app.settle(1000);
+    app.as('usr_ananya', 'answerOffer', {'id': id, 'yes': true});
+    await filmstrip(tester, 'counter_film_instead', const [
+      0, 60, 120, 180, 240, 300, 380, 460, 560, 700, 900, 1200, //
+    ]);
+  });
+
   for (final (tail, size, down) in [
     ('', phone, 0.0),
     ('_small', const Size(320, 640), 0.0),
@@ -284,6 +444,41 @@ void main() {
         0, 80, 160, 240, 320, 360, 400, 440, 480, 520, 560, 600, 640, 680, 720, 760, 800, 860, //
         920, 980, 1040, 1100, 1160, 1220, 1280, 1340, 1420, 1500, 1600, 1700, 1900, 2200,
       ], columns: 8);
+    });
+  }
+
+  for (final (tail, dark, text, size) in [
+    ('', false, 1.0, phone),
+    ('_dark', true, 1.0, phone),
+    ('_small', false, 1.0, const Size(320, 640)),
+    ('_large', false, 2.0, const Size(320, 640)),
+    ('_tablet', false, 1.0, const Size(834, 1112)),
+  ]) {
+    testWidgets('film a rider who is here$tail', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopHome,
+        dark: dark,
+        text: text,
+        size: size,
+      );
+      final order = latestOf(app, 'usr_meenakshi'), open = latestOf(app, 'usr_lalitha');
+      app
+        ..as('usr_santhosh', 'setOnline', {'online': true})
+        ..as('usr_ravi', 'assignRider', {'id': order.id, 'riderId': 'usr_santhosh'})
+        ..as('usr_ravi', 'assignRider', {'id': open.id, 'riderId': 'usr_santhosh'});
+      await app.settle();
+      app.as('usr_santhosh', 'atCounter');
+      await filmstrip(tester, 'counter_film_here$tail', const [
+        0, 60, 120, 180, 240, 320, 400, 480, 560, 660, 800, 1100, //
+      ]);
+      await shot(tester, 'counter_here${tail.isEmpty ? '_light' : tail}');
+      app.as('usr_santhosh', 'pickUp', {'id': order.id, 'code': order.pickupCode});
+      await filmstrip(tester, 'counter_film_here_gone$tail', const [
+        0, 100, 200, 300, 400, 500, 580, 640, 700, 760, 840, 920, 1000, 1100, 1200, 1320, 1460, //
+        1700,
+      ]);
     });
   }
 

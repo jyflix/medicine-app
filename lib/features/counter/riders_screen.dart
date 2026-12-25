@@ -11,7 +11,8 @@ import '../staff/large_text.dart';
 import '../staff/moving_list.dart';
 import '../staff/order_sheets.dart';
 import '../staff/order_steps.dart';
-import 'widgets/rider_money.dart';
+import '../staff/rider_money.dart';
+import '../staff/settle_up.dart';
 
 /// Everyone who delivers: who is on duty, what they carry, the cash they bring back and
 /// what the shop owes them.
@@ -92,20 +93,8 @@ class _RiderCard extends ConsumerWidget {
     final wheels = [?rider.rider?.vehicle.label, ?rider.rider?.plate];
     final large = isLargeText(context);
     final purses = [
-      _Purse(
-        label: 'Cash in hand',
-        amount: cash,
-        nothing: 'Nothing to hand in',
-        action: 'Cash received',
-        onTap: () => takeCash(context, rider),
-      ),
-      _Purse(
-        label: 'The shop owes',
-        amount: owed,
-        nothing: 'All paid',
-        action: 'Pay',
-        onTap: () => payOut(context, rider),
-      ),
+      _Purse(label: 'Cash in hand', amount: cash, nothing: 'Nothing to hand in'),
+      _Purse(label: 'The shop owes', amount: owed, nothing: 'All paid'),
     ];
     return Panel(
       padding: EdgeInsets.zero,
@@ -169,11 +158,20 @@ class _RiderCard extends ConsumerWidget {
                 : Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: Gap.m,
-                    // "Cash received" needs more room than "Pay".
-                    children: [
-                      for (final (i, purse) in purses.indexed)
-                        Expanded(flex: i == 0 ? 7 : 5, child: purse),
-                    ],
+                    children: [for (final purse in purses) Expanded(child: purse)],
+                  ),
+          ),
+          Unfold(
+            child: cash.isZero && owed.isZero
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: CapsuleButton(
+                      label: 'Settle up',
+                      tone: ButtonTone.soft,
+                      celebrate: false,
+                      onPressed: () => settleUp(context, rider).ignore(),
+                    ),
                   ),
           ),
         ],
@@ -242,17 +240,10 @@ class _Carried extends StatelessWidget {
 /// Money between a rider and the shop. The amount rolls down when it is settled, and the
 /// button leaves with it.
 class _Purse extends StatelessWidget {
-  const _Purse({
-    required this.label,
-    required this.amount,
-    required this.nothing,
-    required this.action,
-    required this.onTap,
-  });
+  const _Purse({required this.label, required this.amount, required this.nothing});
 
-  final String label, nothing, action;
+  final String label, nothing;
   final Money amount;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -275,15 +266,7 @@ class _Purse extends StatelessWidget {
             ],
           ),
         ),
-        Unfold(
-          child: amount.isPositive
-              ? Padding(
-                  key: const ValueKey('act'),
-                  padding: const EdgeInsets.only(top: 10),
-                  child: CapsuleButton(label: action, tone: ButtonTone.soft, onPressed: onTap),
-                )
-              : Text(nothing, key: const ValueKey('done'), style: context.text.bodySmall),
-        ),
+        Unfold(child: amount.isPositive ? null : Text(nothing, style: context.text.bodySmall)),
       ],
     );
   }

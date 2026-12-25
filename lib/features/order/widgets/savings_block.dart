@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,15 +39,63 @@ class SavingsBlock extends ConsumerWidget {
   }
 }
 
+/// Puts the best coupon on the basket, and another one when that saves more. Whoever chooses one
+/// or takes one off has decided for themselves, and nothing goes on by itself any more.
+class BestCoupon extends ConsumerStatefulWidget {
+  const BestCoupon({super.key, this.after = Duration.zero, required this.child});
+
+  /// How long the page stays as it is first, so that people see what it takes off.
+  final Duration after;
+  final Widget child;
+
+  @override
+  ConsumerState<BestCoupon> createState() => _BestCouponState();
+}
+
+class _BestCouponState extends ConsumerState<BestCoupon> {
+  late Timer _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(widget.after, _putOn);
+  }
+
+  @override
+  void dispose() {
+    _wait.cancel();
+    super.dispose();
+  }
+
+  void _putOn() {
+    final Cart(:ownCoupon, :couponCode, :isEmpty) = ref.read(cartProvider);
+    if (ownCoupon || isEmpty) return;
+    final best = ref.read(bestCouponProvider)?.coupon.code;
+    if (best == couponCode) return;
+    ref
+        .read(cartProvider.notifier)
+        .change((c) => c.copyWith(couponCode: () => best, ownCoupon: false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(bestCouponProvider.select((best) => best?.coupon.code), (_, _) {
+      // Not right here: the basket is still being worked out when this is heard.
+      if (!_wait.isActive) _wait = Timer(Duration.zero, _putOn);
+    });
+    return widget.child;
+  }
+}
+
 class _CouponRow extends ConsumerWidget {
   const _CouponRow();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final code = ref.watch(cartProvider.select((c) => c.couponCode));
-    final (:problem, :saves, :known) = ref.watch(
+    final (:problem, :off, :known) = ref.watch(
       cartViewProvider.select(
-        (v) => (problem: v.quote.couponProblem, saves: v.bill.couponOff, known: v.coupon != null),
+        (v) => (problem: v.quote.couponProblem, off: v.bill.couponOff, known: v.coupon != null),
       ),
     );
     final best = ref.watch(bestCouponProvider);
@@ -53,13 +103,24 @@ class _CouponRow extends ConsumerWidget {
     final Widget row;
     if (code != null) {
       final good = known && problem == null;
+      // Free delivery is not an amount that comes off, but it saves one all the same.
+      final saves = off.isPositive
+          ? off
+          : ref
+                .watch(couponOffersProvider)
+                .where((o) => o.coupon.code == code.toUpperCase())
+                .firstOrNull
+                ?.saves;
       row = PanelRow(
         key: ValueKey('$code $good'),
         icon: good ? Icons.check_rounded : Icons.local_offer_rounded,
         title: good ? '$code applied' : '$code is waiting',
         subtitle: !known
             ? 'This code is not running any more.'
-            : problem ?? (saves.isPositive ? 'You save $saves' : 'Delivery is free'),
+            : problem ??
+                  (saves != null && saves.isPositive
+                      ? 'You save $saves'
+                      : 'It changes nothing this time'),
         onTap: open,
         trailing: RoundButton(
           icon: Icons.close_rounded,

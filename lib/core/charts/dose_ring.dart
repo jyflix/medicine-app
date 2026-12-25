@@ -60,7 +60,7 @@ class DoseRing extends StatefulWidget {
 class _DoseRingState extends State<DoseRing> with SingleTickerProviderStateMixin {
   late final _clock = AnimationController(vsync: this, duration: Motion.scene)..addListener(_watch);
   late _Pour _pour;
-  late _Bracelet _shape = _Bracelet(widget.size, _doses);
+  late RingShape _shape = RingShape(widget.size, _doses);
 
   /// What the middle says. Counts up as a dose lands, not as it is tapped.
   late int _count = widget.taken;
@@ -82,7 +82,7 @@ class _DoseRingState extends State<DoseRing> with SingleTickerProviderStateMixin
   void didUpdateWidget(DoseRing old) {
     super.didUpdateWidget(old);
     final resized = old.size != widget.size, cut = _shape.count != _doses;
-    if (resized || cut) _shape = _Bracelet(widget.size, _doses);
+    if (resized || cut) _shape = RingShape(widget.size, _doses);
     if (cut || old.taken != widget.taken || old.skipped != widget.skipped) _play(first: cut);
   }
 
@@ -295,9 +295,10 @@ final class _Pour {
   int get hashCode => Object.hash(count, from, to, thinFrom, thinTo, quiet);
 }
 
-/// The shapes of a [DoseRing], worked out once for its size and number of doses.
-final class _Bracelet {
-  _Bracelet(double size, this.count) : middle = Offset(size / 2, size / 2) {
+/// The capsules of a ring such as [DoseRing], bent round its middle and counted clockwise from
+/// the top. Worked out once for its size and their number.
+final class RingShape {
+  RingShape(this.size, this.count) : middle = Offset(size / 2, size / 2) {
     final edge = size / 2 - math.max(3, size * 0.03);
     final least = math.max(1, count);
     // Many doses make thinner capsules, so each still reads as one.
@@ -307,28 +308,31 @@ final class _Bracelet {
     span = math.pi * 2 / least;
     sweep = span - gap;
     first = -math.pi / 2 + gap / 2;
-    capsules = [for (var i = 0; i < count; i++) _bend(i, thick)];
-    shine = [for (var i = 0; i < count; i++) _shine(i)];
-    under = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(Rect.fromCircle(center: middle, radius: size))
-      ..addOval(Rect.fromCircle(center: _lit(0.18), radius: radius + thick / 2))
-      ..addOval(Rect.fromCircle(center: _lit(0.18), radius: radius - thick / 2));
   }
 
+  final double size;
   final int count;
   final Offset middle;
   late final double thick, radius, span, sweep, first;
-  late final List<Path> capsules;
-  late final List<Path> shine;
+  late final List<Path> capsules = [for (var i = 0; i < count; i++) _bend(i, thick)];
+  late final List<Path> _shines = [for (var i = 0; i < count; i++) _shine(i)];
 
   /// Everything but the ring moved towards the light: what is left of a capsule after
   /// clipping is its soft underside.
-  late final Path under;
+  late final Path _under = Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Rect.fromCircle(center: middle, radius: size))
+    ..addOval(Rect.fromCircle(center: _lit(0.18), radius: radius + thick / 2))
+    ..addOval(Rect.fromCircle(center: _lit(0.18), radius: radius - thick / 2));
 
   double get hole => radius - thick / 2;
   double start(int i) => first + span * i;
   Offset heart(int i) => middle + Offset.fromDirection(start(i) + sweep / 2, radius);
+
+  /// Where the colour pours into capsule [i].
+  Offset mouth(int i) =>
+      middle +
+      Offset.fromDirection(-math.pi / 2 + math.pi * 2 * (i + 0.22) / math.max(1, count), radius);
 
   static const _light = -math.pi * 3 / 4;
 
@@ -336,6 +340,15 @@ final class _Bracelet {
 
   Path _bend(int i, double thick) =>
       bentCapsule(middle, radius: radius, thick: thick, start: start(i), sweep: sweep);
+
+  /// A [share] of capsule [i], on both sides of its middle.
+  Path _short(int i, double share) => bentCapsule(
+    middle,
+    radius: radius,
+    thick: thick,
+    start: start(i) + sweep * (1 - share) / 2,
+    sweep: sweep * share,
+  );
 
   /// The bright line that runs along the side of each capsule facing the light.
   Path _shine(int i) {
@@ -370,13 +383,70 @@ final class _Bracelet {
       ..arcTo(Rect.fromCircle(center: middle, radius: inner), to, from - to, false)
       ..close();
   }
+
+  /// Draws capsule [i] with [full] of it poured in, first one half in its colour, then the other.
+  /// [at] is the time in seconds, which sways the liquid while it runs. Once it is full, [since] is
+  /// how many seconds ago it clicked shut, and [jump] how far it is from its resting size. One that
+  /// is still stretching into its place has [reach] of its length.
+  void paintCapsule(
+    Canvas canvas,
+    int i, {
+    required (Color, Color) halves,
+    double full = 1,
+    double at = 0,
+    double since = 1,
+    double jump = 0,
+    double reach = 1,
+  }) {
+    final from = start(i), heart = this.heart(i);
+    canvas.save();
+    if (jump.abs() > 0.002) {
+      canvas
+        ..translate(heart.dx, heart.dy)
+        ..scale(1 + jump * 0.2)
+        ..translate(-heart.dx, -heart.dy);
+    }
+    canvas
+      ..save()
+      ..clipPath(reach < 1 ? _short(i, reach) : capsules[i]);
+    // Slack while it moves, flat again as it settles.
+    final slack = full < 1 ? math.sin(full * math.pi) : 0.0;
+    final wave = math.sin(at * 17) * thick * 0.42 * slack;
+    final bulge = thick * 0.2 * slack;
+    final front = from + sweep * full, seam = from + sweep / 2;
+    // The first half pours in, then the second.
+    canvas.drawPath(
+      full <= 0.5 ? slice(from, front, wave: wave, bulge: bulge) : slice(from, seam),
+      Paint()..color = halves.$1,
+    );
+    if (full > 0.5) {
+      canvas.drawPath(slice(seam, front, wave: wave, bulge: bulge), Paint()..color = halves.$2);
+    }
+    if (full >= 1) {
+      canvas.drawPath(_under, Paint()..color = Colors.black.withValues(alpha: 0.1));
+    }
+    canvas.restore();
+    // The shine comes on as the capsule clicks shut.
+    final shine = full < 1 ? 0.0 : (since / 0.2).clamp(0.0, 1.0);
+    if (shine > 0) {
+      canvas.drawPath(
+        _shines[i],
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.42 * shine)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = thick * 0.1
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    canvas.restore();
+  }
 }
 
 class _DosePainter extends CustomPainter {
   _DosePainter({required this.shape, required this.pour, required this.clock, required this.pal})
     : super(repaint: clock);
 
-  final _Bracelet shape;
+  final RingShape shape;
   final _Pour pour;
   final AnimationController clock;
   final Pal pal;
@@ -405,57 +475,19 @@ class _DosePainter extends CustomPainter {
           Paint()..color = Color.lerp(pal.track, pal.past, gone)!,
         );
       }
-      if (full > 0) _capsule(canvas, i, full, s);
+      if (full > 0) {
+        shape.paintCapsule(
+          canvas,
+          i,
+          halves: (pal.primary, pal.accent),
+          full: full,
+          at: s,
+          since: s - pour.landing(i),
+          jump: pour.jump(i, s),
+        );
+      }
     }
     if (!pour.quiet && pour.to > pour.from) _sparks(canvas, s);
-  }
-
-  void _capsule(Canvas canvas, int i, double full, double s) {
-    final start = shape.start(i), sweep = shape.sweep;
-    final heart = shape.heart(i), jump = pour.jump(i, s);
-    canvas.save();
-    if (jump.abs() > 0.002) {
-      canvas
-        ..translate(heart.dx, heart.dy)
-        ..scale(1 + jump * 0.2)
-        ..translate(-heart.dx, -heart.dy);
-    }
-    canvas
-      ..save()
-      ..clipPath(shape.capsules[i]);
-    // Slack while it moves, flat again as it settles.
-    final slack = full < 1 ? math.sin(full * math.pi) : 0.0;
-    final wave = math.sin(s * 17) * shape.thick * 0.42 * slack;
-    final bulge = shape.thick * 0.2 * slack;
-    final front = start + sweep * full, seam = start + sweep / 2;
-    // The first half pours in, then the second.
-    canvas.drawPath(
-      full <= 0.5 ? shape.slice(start, front, wave: wave, bulge: bulge) : shape.slice(start, seam),
-      Paint()..color = pal.primary,
-    );
-    if (full > 0.5) {
-      canvas.drawPath(
-        shape.slice(seam, front, wave: wave, bulge: bulge),
-        Paint()..color = pal.accent,
-      );
-    }
-    if (full >= 1) {
-      canvas.drawPath(shape.under, Paint()..color = Colors.black.withValues(alpha: 0.1));
-    }
-    canvas.restore();
-    // The shine comes on as the capsule clicks shut.
-    final since = full < 1 ? 0.0 : ((s - pour.landing(i)) / 0.2).clamp(0.0, 1.0);
-    if (since > 0) {
-      canvas.drawPath(
-        shape.shine[i],
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.42 * since)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = shape.thick * 0.1
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-    canvas.restore();
   }
 
   static final _specks = [

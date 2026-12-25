@@ -8,13 +8,13 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/open_hours.dart';
 import '../../common/promo_pager.dart' show promosProvider;
 import '../../staff/desk.dart';
 import '../admin_paths.dart';
 import 'audience.dart';
 import 'audit_reads.dart';
 import 'coupon_reads.dart';
-import 'hours_strip.dart';
 import 'review_facts.dart';
 import 'tool_glances.dart';
 
@@ -134,12 +134,11 @@ class ToolGrid extends ConsumerWidget {
       fact: !shop.onTheMap
           ? 'Not on the map yet'
           : open
-          ? isAllDay(shop)
-                ? 'Open day and night'
-                : 'Open until ${minuteLabel(shop.closesAt)}'
-          : shop.withinHours(now)
-          ? 'Closed for now'
-          : 'Opens at ${minuteLabel(shop.opensAt)}',
+          ? openWords(shop)
+          : switch (opensWhen(shop, now)) {
+              null => 'Closed for now',
+              final moment => 'Opens $moment',
+            },
       path: Paths.adminSettings,
       glance: DoorSign(open: open),
     );

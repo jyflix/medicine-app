@@ -6,9 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/order_words.dart';
+import 'widgets/checkout_parts.dart';
+import 'widgets/placed_steps.dart';
 import 'widgets/placing.dart';
 
 /// The moment after the swipe: it worked, this is when it comes, and this is what happens
@@ -70,7 +74,7 @@ class _Placed extends StatelessWidget {
             child: AnimatedOpacity(
               opacity: landed ? 1 : 0,
               duration: Motion.base,
-              child: _WhereTo(order.id),
+              child: _WhereTo(order),
             ),
           ),
         ),
@@ -102,14 +106,21 @@ class _Placed extends StatelessWidget {
 }
 
 class _WhereTo extends StatelessWidget {
-  const _WhereTo(this.id);
+  const _WhereTo(this.order);
 
-  final String id;
+  final Order order;
 
   @override
   Widget build(BuildContext context) {
+    final Order(:id, :status) = order;
+    final label = switch (status) {
+      OrderStatus.arrived => 'Show your code',
+      _ when status.isFailed => 'See what happened',
+      _ => 'Follow your order',
+    };
     final follow = CapsuleButton(
-      label: 'Follow your order',
+      label: label,
+      step: label,
       // With the list of orders behind it, so that going back leads there.
       onPressed: () => context
         ..go(Paths.customerOrders)
@@ -177,13 +188,107 @@ class _News extends ConsumerWidget {
 
   final Order order;
 
+  /// Once it is at the door, or not coming at all, there is no time to name any more.
+  bool get _isOver => order.status.index >= OrderStatus.arrived.index;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal;
-    final now = ref.watch(clockProvider)();
-    final rx = ref.row(Col.prescriptions, order.prescriptionId);
+    final now = ref.watch(clockProvider)(), shop = ref.watch(shopProvider);
+    final me = ref.watch(sessionProvider)?.userId ?? '';
+    // The guard cannot take it in without the code.
+    final passOn = order.status.isOpen && order.customerNote.contains(guardNote);
+    return TellsNews(
+      (news) => news.route == Paths.customerOrder(order.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Arrive(
+            child: Semantics(
+              header: true,
+              child: Swap(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  key: ValueKey(order.status.isFailed),
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    order.status.isFailed ? 'Order ${order.number}' : 'Order placed!',
+                    style: context.text.displaySmall,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: Gap.s),
+          Arrive(
+            index: 1,
+            child: Swap(
+              alignment: Alignment.topLeft,
+              child: _isOver
+                  ? StoryHeadline(
+                      storyOf(order, now: now, me: me),
+                      key: const ValueKey('story'),
+                      style: context.text.headlineSmall!,
+                    )
+                  : _When(order, now: now, key: const ValueKey('when')),
+            ),
+          ),
+          const SizedBox(height: Gap.xl),
+          Arrive(
+            index: 2,
+            child: Unfold(
+              child: order.status.isFailed
+                  ? null
+                  : Padding(
+                      key: const ValueKey('steps'),
+                      padding: const EdgeInsets.only(bottom: Gap.l),
+                      child: Panel(
+                        child: PlacedSteps(
+                          order,
+                          now: now,
+                          rx: ref.watch(rxNeedProvider(order.id)),
+                          ride: rideShare(order, shop.at),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+          Unfold(
+            child: !passOn
+                ? null
+                : Padding(
+                    key: const ValueKey('guard'),
+                    padding: const EdgeInsets.only(bottom: Gap.l),
+                    child: PanelGroup(
+                      children: [
+                        Builder(
+                          builder: (context) => PanelRow(
+                            icon: Icons.ios_share_rounded,
+                            title: 'Send the guard the code',
+                            subtitle: 'The rider asks for it at the door',
+                            onTap: () => Share.door(context, order, shop).ignore(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+          const Arrive(index: 3, child: _TellMe()),
+        ],
+      ),
+    );
+  }
+}
+
+/// When it comes.
+class _When extends StatelessWidget {
+  const _When(this.order, {super.key, required this.now});
+
+  final Order order;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
     final slot = order.slot;
-    final waits = order.needsRx && rx?.status == RxStatus.pending;
     final (lead, time) = order.isScheduled && slot != null
         ? (
             'We bring it ${midSentence(dayLabel(slot.start, now))}',
@@ -193,99 +298,16 @@ class _News extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Arrive(
-          child: Semantics(
-            header: true,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text('Order placed!', style: context.text.displaySmall),
-            ),
-          ),
+        Text(lead, style: context.text.bodyLarge),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(time, style: numberStyle(34, color: context.pal.primaryText)),
         ),
-        const SizedBox(height: Gap.s),
-        Arrive(
-          index: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(lead, style: context.text.bodyLarge),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(time, style: numberStyle(34, color: pal.primaryText)),
-              ),
-              const SizedBox(height: 6),
-              Text('Order ${order.number}, ${order.bill.total}', style: context.text.bodySmall),
-            ],
-          ),
-        ),
-        const SizedBox(height: Gap.xl),
-        Arrive(
-          index: 2,
-          child: Panel(
-            child: Column(
-              children: [
-                _Step(
-                  icon: Icons.fact_check_outlined,
-                  words: waits
-                      ? 'The pharmacist checks your prescription and packs the bag'
-                      : 'The pharmacist packs your bag',
-                ),
-                const _Step(icon: Icons.two_wheeler_rounded, words: 'A rider brings it to you'),
-                const _Step(
-                  icon: Icons.pin_outlined,
-                  words: 'Give the rider your code at the door',
-                  last: true,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: Gap.l),
-        const Arrive(index: 3, child: _TellMe()),
+        const SizedBox(height: 6),
+        Text('Order ${order.number}, ${order.bill.total}', style: context.text.bodySmall),
       ],
     );
   }
-}
-
-class _Step extends StatelessWidget {
-  const _Step({required this.icon, required this.words, this.last = false});
-
-  final IconData icon;
-  final String words;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) => IntrinsicHeight(
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Column(
-          children: [
-            IconWell(icon, size: 36),
-            if (!last)
-              Expanded(
-                child: Container(
-                  width: 3,
-                  margin: const EdgeInsets.symmetric(vertical: 4),
-                  constraints: const BoxConstraints(minHeight: 14),
-                  decoration: ShapeDecoration(
-                    shape: const StadiumBorder(),
-                    color: context.pal.line,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(top: 7, bottom: last ? 0 : 14),
-            child: Text(words, style: context.text.bodyMedium),
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 /// Offers a message when the rider is near, to people whose phone would not show one.
@@ -319,7 +341,7 @@ class _TellMeState extends ConsumerState<_TellMe> {
               PanelRow(
                 icon: Icons.notifications_active_outlined,
                 title: 'Tell me when it is close',
-                subtitle: 'Your phone lets you know, even with the app closed',
+                subtitle: 'Leave $appName open in the background, and your phone tells you',
                 onTap: () async {
                   await askForAlerts(context, AlertTopic.orders);
                   await _look();

@@ -11,6 +11,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/credit_sheet.dart';
 import '../../staff/refund_sheet.dart';
+import '../../staff/row_face.dart';
 import '../../staff/words.dart';
 import '../chats.dart';
 import '../tickets.dart';
@@ -217,6 +218,7 @@ class _Inside extends ConsumerWidget {
     final last = orders.where((o) => o.id != open?.id).take(3).toList();
     final me = ref.watch(sessionProvider.select((s) => s?.userId));
     final role = ref.watch(roleProvider) ?? Role.support;
+    final canRefund = about != null && about.refundWays(role).isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.m,
@@ -226,20 +228,22 @@ class _Inside extends ConsumerWidget {
             about,
             role: role,
             item: item,
-            onItem: refundLeft(about).isPositive ? (item) => onRefund(about, item) : null,
+            onItem: canRefund && about.refundLeft.isPositive && about.itemsLeft.isNotEmpty
+                ? (item) => onRefund(about, item)
+                : null,
           ),
         if (open != null) OrderStrip(open, role: role),
         PanelGroup(
           children: [
-            if (about != null && canRefund(about))
+            if (canRefund)
               PanelRow(
                 icon: Icons.undo_rounded,
                 title: 'Refund ${about.number}',
-                subtitle: refundPoints(about) > 0
-                    ? 'Paid with ${count(refundPoints(about), 'point')}'
+                subtitle: about.refundLeft.isZero
+                    ? 'Paid with ${count(about.refundPoints, 'point')}'
                     : about.refunded.isPositive
-                    ? '${about.refunded} refunded, up to ${refundLeft(about)} more'
-                    : 'Up to ${refundLeft(about)}',
+                    ? '${about.refunded} refunded, up to ${about.refundLeft} more'
+                    : 'Up to ${about.refundLeft}',
                 onTap: () => onRefund(about),
               ),
             if (asker?.role == Role.customer) _Wallet(asker!),
@@ -254,9 +258,7 @@ class _Inside extends ConsumerWidget {
               ),
             if (asker != null)
               PanelRow(
-                leading: context.roomy
-                    ? Avatar(name: asker.name, tint: asker.tint, size: 42)
-                    : null,
+                leading: rowFace(context, name: asker.name, tint: asker.tint, size: 42),
                 title: asker.name,
                 subtitle: asker.role == Role.customer ? phoneLabel(asker.phone) : asker.role.label,
                 onTap: () => context.push<void>(personPath(role, asker.id)).ignore(),

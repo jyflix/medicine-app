@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/kit.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
+import '../support/new_shop.dart';
 
 /// Pictures of a pharmacy on its first day: what its owner sees before there is anything.
 
@@ -14,39 +16,6 @@ const _looks = [
 ];
 
 const _door = GeoPoint(12.9352, 77.6245), _address = '12 Church Street, Bengaluru';
-
-/// As a new server hands it over: shelves with names on them, and one admin.
-void newShop(Db db) {
-  _spare = db.all(Col.products).firstWhere((p) => p.inStock);
-  final admin = db.all(Col.users).firstWhere((u) => u.role == Role.admin);
-  for (final col in Col.values) {
-    if (col == Col.categories) continue;
-    for (final row in db.all(col).toList()) {
-      db.remove(col, row.id);
-    }
-  }
-  db
-    ..put(Col.users, admin.copyWith(name: 'Admin'))
-    ..put(
-      Col.settings,
-      ShopSettings(
-        id: 'shop',
-        name: 'Corner Pharmacy',
-        phone: '+91 5550100900',
-        addressLine: '',
-        at: const GeoPoint(0, 0),
-        open: false,
-        deliveryFee: Money.of(30),
-        freeDeliveryAbove: Money.of(500),
-        riderBase: Money.of(25),
-        riderPerKm: Money.of(8),
-        updatedAt: DateTime(2026, 6, 18, 9),
-      ),
-    );
-}
-
-/// The first medicine on its shelves.
-late Product _spare;
 
 extension on TestApp {
   void change(ShopSettings Function(ShopSettings s) to) =>
@@ -91,7 +60,7 @@ void main() {
       await app.say('Yes');
       await shot(tester, 'first_days_medicines_$look');
       app
-        ..as(app.me.id, 'saveProduct', {..._spare.toJson(), 'id': ''})
+        ..as(app.me.id, 'saveProduct', firstMedicine(app.all.all(Col.categories).first.id))
         ..hire('Ravi Kumar', Role.shopkeeper, '5550100901');
       await app.settle();
       await shot(tester, 'first_days_rider_$look');
@@ -103,6 +72,34 @@ void main() {
       await shot(tester, 'first_days_ready_$look');
     });
   }
+
+  testWidgets('the shutter goes up, and the first order comes in', (tester) async {
+    final app = await startApp(tester, role: Role.admin, path: Paths.adminHome, prepare: newShop);
+    app
+      ..change((s) => s.copyWith(at: _door, addressLine: _address, licenceNo: 'KA-B1-10234'))
+      ..change((s) => s.copyWith(opensAt: 0, closesAt: 24 * 60))
+      ..as(app.me.id, 'saveProduct', firstMedicine(app.all.all(Col.categories).first.id))
+      ..hire('Ravi Kumar', Role.shopkeeper, '5550100901')
+      ..hire('Faizan Khan', Role.rider, '5550100902');
+    await app.settle();
+    await tester.ensureVisible(find.byType(ShopShutter));
+    await app.settle(400);
+    await tester.tapAt(tester.getCenter(find.byType(ShopShutter)) + const Offset(0, 50));
+    await filmstrip(tester, 'first_days_shutter_film', const [
+      80, 200, 340, 500, 700, 950, 1300, 1700, 2000, 2150, 2400, 2800, //
+    ], columns: 6);
+    app.as(app.me.id, 'counterSale', {
+      'items': [CartItem(productId: app.all.all(Col.products).single.id, qty: 2).toJson()],
+      'method': 'cash',
+      'customerName': '',
+      'customerPhone': '',
+      'rxChecked': false,
+      'doctorName': '',
+    });
+    await filmstrip(tester, 'first_days_order_film', const [
+      40, 120, 200, 300, 420, 600, 900, 1050, 1200, 1400, 1800, 2400, //
+    ], columns: 6);
+  });
 
   testWidgets('all steps of a new shop', (tester) async {
     final app = await startApp(

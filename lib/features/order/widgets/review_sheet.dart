@@ -14,8 +14,8 @@ final _myReviewsProvider = Provider<Map<String, Review>>((ref) {
   };
 });
 
-/// Lets people say what they think of the products in [order]. A tap on a star is enough.
-Future<void> reviewProducts(BuildContext context, Order order) => showAppSheet<void>(
+/// Lets people say what they think of the [bought] products. A tap on a star is enough.
+Future<void> reviewProducts(BuildContext context, List<OrderLine> bought) => showAppSheet<void>(
   context,
   title: 'Review what you bought',
   builder: (_) => Column(
@@ -23,7 +23,7 @@ Future<void> reviewProducts(BuildContext context, Order order) => showAppSheet<v
     children: [
       Text('It helps your neighbours choose.', style: context.text.bodyMedium),
       const SizedBox(height: Gap.l),
-      for (final line in order.lines)
+      for (final line in bought)
         Padding(
           padding: const EdgeInsets.only(bottom: Gap.xl),
           child: _Product(line),

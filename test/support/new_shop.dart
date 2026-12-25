@@ -38,11 +38,10 @@ Json firstMedicine(String categoryId) => Product(
   strength: '500 mg',
   maker: 'Himsagar',
   categoryId: categoryId,
-  form: MedForm.tablet,
+  form: DosageForm.tablet,
   pack: 'Strip of 15 tablets',
   mrp: Money.of(50),
   price: Money.of(45),
-  batches: [
-    StockBatch(batchNo: 'B1', qty: 40, expiry: DateTime(2027, 6, 30)),
-  ],
+  batches: [StockBatch(batchNo: 'B1', qty: 40, expiry: DateTime(2027, 6, 30))],
+  createdAt: DateTime(2026, 6, 18),
 ).toJson();

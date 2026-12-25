@@ -113,11 +113,13 @@ class RxStory extends StatelessWidget {
         final orders => '${joinWords(orders)} wait for a new photo.',
       };
     }
+    if (rx.usedOn != null) return 'It was good for one order. Ask your doctor for a new one.';
     final until = rx.validUntil;
     if (until == null) return 'You can order from it.';
     if (rx.isOver(now)) {
       return 'It was valid until ${dateLabel(until, now)}. Ask your doctor for a new one.';
     }
+    if (rx.onceOnly) return 'It is good for one order, until ${dateLabel(until, now)}.';
     final days = daysBetween(now, until);
     return days == 0
         ? 'Today is the last day to order from it.'

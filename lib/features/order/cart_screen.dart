@@ -57,7 +57,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       subtitle: empty ? null : count(view.units, 'item'),
       onBack: () => context.canPop() ? context.pop() : context.go(Paths.customerHome),
       gap: 0,
-      bottom: Unfold(child: empty ? null : _NextStep(onChooseRx: _showRx)),
+      bottom: empty ? null : _NextStep(onChooseRx: _showRx),
       children: [
         Part(
           empty
@@ -79,7 +79,19 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         ),
         Part(view.needsRx ? Shaker(key: _rx, child: const RxBlock()) : null),
         Part(notes.isEmpty ? null : SafetyBlock(notes)),
-        Part(empty ? null : const Arrive(index: 2, child: SavingsBlock())),
+        Part(
+          empty
+              ? null
+              : Arrive(
+                  index: 2,
+                  child: BestCoupon(
+                    after: Motion.reduced(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 900),
+                    child: const SavingsBlock(),
+                  ),
+                ),
+        ),
         Part(
           empty
               ? null
@@ -87,7 +99,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   index: 3,
                   child: Column(
                     children: [
-                      BillPanel(bill: view.bill, live: true),
+                      BillPanel(bill: view.bill, live: true, brief: true),
                       if (view.quote.pointsEarned > 0)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
@@ -127,13 +139,11 @@ class _NextStep extends ConsumerWidget {
         : view.needsRx && ref.watch(basketRxProvider) == null
         ? ('rx', 'Choose a prescription', onChooseRx)
         : ('go', 'Checkout', () => context.push<void>(Paths.checkout).ignore());
-    return Swap(
-      child: CapsuleButton(
-        key: ValueKey(key),
-        label: label,
-        trailing: key == 'go' ? '${view.bill.total}' : null,
-        onPressed: act,
-      ),
+    return CapsuleButton(
+      step: key,
+      label: label,
+      trailing: key == 'go' ? '${view.bill.total}' : null,
+      onPressed: act,
     );
   }
 }

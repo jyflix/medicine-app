@@ -1,6 +1,7 @@
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
+import '../common/help_bag.dart' show isAboutBag;
 import '../staff/order_steps.dart' show firstNameOf;
 
 export '../staff/order_steps.dart' show firstNameOf;
@@ -53,6 +54,13 @@ final class SaidLine extends ChatLine {
   final bool named;
 }
 
+/// Money that went back while people were writing. Only the team sees it.
+final class RefundLine extends ChatLine {
+  RefundLine(this.refund) : super('refund ${refund.at.microsecondsSinceEpoch}');
+
+  final Refund refund;
+}
+
 /// A message with the key it has on the screen.
 typedef Say = ({String key, ChatMessage message});
 
@@ -62,7 +70,7 @@ typedef ChatLines = ({List<ChatLine> older, List<ChatLine> newer});
 
 /// [newFrom] is the message that was the first new one, if there was any. The first [fixed]
 /// messages were there from the start: what is added below never changes how they look, so
-/// nobody's reading place moves.
+/// nobody's reading place moves. The [refunds] stand where they happened.
 ChatLines chatLines(
   List<Say> says, {
   required String me,
@@ -70,22 +78,35 @@ ChatLines chatLines(
   int howManyNew = 0,
   int fixed = 0,
   String? aboutWhom,
+  List<Refund> refunds = const [],
 }) {
   Set<String> peopleIn(Iterable<Say> some) => {me, for (final s in some) s.message.senderId};
   final before = peopleIn(says.take(fixed)), people = peopleIn(says);
   bool together(int a, int b) {
     if (a < 0 || b >= says.length || b == fixed) return false;
     final x = says[a].message, y = says[b].message;
-    return x.senderId == y.senderId && y.id != newFrom && _minuteOf(x.at) == _minuteOf(y.at);
+    return x.senderId == y.senderId &&
+        y.id != newFrom &&
+        _minuteOf(x.at) == _minuteOf(y.at) &&
+        !refunds.any((r) => r.at.isAfter(x.at) && !r.at.isAfter(y.at));
   }
 
-  final older = <ChatLine>[], newer = <ChatLine>[];
+  final older = <ChatLine>[], newer = <ChatLine>[], back = [...refunds];
+  DateTime? day;
+  void add(List<ChatLine> to, DateTime at, List<ChatLine> lines) {
+    to.addAll([if (day != dayOf(at)) DayLine(at), ...lines]);
+    day = dayOf(at);
+  }
+
   for (final (i, s) in says.indexed) {
-    final m = s.message, first = !together(i - 1, i);
+    final m = s.message, first = !together(i - 1, i), to = i < fixed ? older : newer;
     // Names are only needed when it could be somebody else.
     final many = (i < fixed ? before : people).length > 2 || m.senderId != aboutWhom;
-    (i < fixed ? older : newer).addAll([
-      if (i == 0 || dayOf(says[i - 1].message.at) != dayOf(m.at)) DayLine(m.at),
+    while (back.isNotEmpty && !back.first.at.isAfter(m.at)) {
+      final refund = back.removeAt(0);
+      add(to, refund.at, [RefundLine(refund)]);
+    }
+    add(to, m.at, [
       if (m.id == newFrom) NewLine(howManyNew),
       SaidLine(
         s.key,
@@ -96,6 +117,9 @@ ChatLines chatLines(
         named: m.senderId != me && first && many,
       ),
     ]);
+  }
+  for (final refund in back) {
+    add(newer, refund.at, [RefundLine(refund)]);
   }
   return (older: older, newer: newer);
 }
@@ -216,9 +240,16 @@ Role writerOf(ChatThread t, {required AppUser me, Order? order}) {
 List<String> quickReplies(ChatThread t, {required AppUser me, Order? order}) {
   final mine = t.customerId == me.id;
   if (t.kind == ThreadKind.support) {
-    if (mine) return const ['Thank you', 'It works now', 'Please call me'];
-    final name = firstNameOf(t.customerName);
     final answered = t.messages.any((m) => m.senderId != t.customerId);
+    if (mine) {
+      return [
+        if (answered) 'Thank you',
+        if (isAboutBag(t)) ...['Please send the right one', 'I would like my money back'],
+        if (t.topic == 'Account') 'It works now',
+        'Please call me',
+      ];
+    }
+    final name = firstNameOf(t.customerName);
     final aboutBag = t.topic == 'Order' || t.orderId != null;
     return [
       if (!answered) ...[

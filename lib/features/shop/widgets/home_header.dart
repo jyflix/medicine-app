@@ -120,6 +120,10 @@ class HomeHeader extends ConsumerWidget {
 class _AddressCapsule extends ConsumerWidget {
   const _AddressCapsule();
 
+  /// Both lines have to fit into the capsule, whatever letters an address is written in.
+  static StrutStyle _line(TextStyle style) =>
+      StrutStyle(fontSize: style.fontSize, height: 1.2, forceStrutHeight: true);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
@@ -135,14 +139,18 @@ class _AddressCapsule extends ConsumerWidget {
         ? to.line1
         : to.label;
     return EveryMinute(
-      read: (now) => shop.onTheMap && !far && shop.openOn(now),
-      builder: (context, open) {
-        final minutes = open && to != null ? aboutMinutesTo(shop, to) : null;
-        final soon = !open
-            ? ''
-            : minutes == null
-            ? openWords(shop)
-            : 'Open now, about $minutes min';
+      read: (now) => (
+        // Null while nobody can say how soon.
+        shop.onTheMap && !far && shop.openOn(now) ? openWords(shop, now) : null,
+        closedTomorrow(shop, now),
+      ),
+      builder: (context, hours) {
+        final (open, isLastDay) = hours;
+        final minutes = open != null && to != null ? aboutMinutesTo(shop, to) : null;
+        final (before, after) = isLastDay
+            ? ('About ', ' min, closed tomorrow')
+            : ('Open now, about ', ' min');
+        final soon = minutes == null ? open ?? '' : '$before$minutes$after';
         return Pressable(
           shape: const StadiumBorder(),
           label: [
@@ -189,12 +197,19 @@ class _AddressCapsule extends ConsumerWidget {
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.text.titleSmall!.copyWith(height: 1.25),
+                          style: context.text.titleSmall,
+                          strutStyle: _line(context.text.bodyMedium!),
                         ),
                         Unfold(
                           child: soon.isEmpty
                               ? null
-                              : _Soon(words: soon, minutes: minutes, key: const ValueKey('soon')),
+                              : _Soon(
+                                  words: soon,
+                                  minutes: minutes,
+                                  before: before,
+                                  after: after,
+                                  key: const ValueKey('soon'),
+                                ),
                         ),
                       ],
                     ),
@@ -212,20 +227,28 @@ class _AddressCapsule extends ConsumerWidget {
 
 /// "Open now, about 30 min". The number rolls when the bag would go somewhere else.
 class _Soon extends StatelessWidget {
-  const _Soon({super.key, required this.words, required this.minutes});
+  const _Soon({
+    super.key,
+    required this.words,
+    required this.minutes,
+    required this.before,
+    required this.after,
+  });
 
   final String words;
 
-  /// The number in [words], if there is one.
+  /// The number in [words], if there is one, and what stands around it.
   final int? minutes;
+  final String before, after;
 
   @override
   Widget build(BuildContext context) {
     final style = context.text.bodySmall!.copyWith(
-      height: 1.25,
+      height: 1.2,
       fontWeight: FontWeight.w600,
       color: context.pal.good,
     );
+    final line = _AddressCapsule._line(style);
     final minutes = this.minutes;
     return LayoutBuilder(
       builder: (context, box) {
@@ -234,10 +257,16 @@ class _Soon extends StatelessWidget {
         return Swap(
           alignment: Alignment.centerLeft,
           child: minutes == null
-              ? Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)
+              ? Text(
+                  words,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                  strutStyle: line,
+                )
               : Text.rich(
                   TextSpan(
-                    text: tight ? 'About ' : 'Open now, about ',
+                    text: tight ? 'About ' : before,
                     children: [
                       WidgetSpan(
                         alignment: PlaceholderAlignment.baseline,
@@ -247,12 +276,13 @@ class _Soon extends StatelessWidget {
                           child: RollingNumber(value: minutes, style: style),
                         ),
                       ),
-                      const TextSpan(text: ' min'),
+                      TextSpan(text: tight ? ' min' : after),
                     ],
                   ),
-                  key: ValueKey(tight),
+                  key: ValueKey('$tight $before'),
                   maxLines: 1,
                   style: style,
+                  strutStyle: line,
                 ),
         );
       },

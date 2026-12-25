@@ -75,6 +75,16 @@ void main() {
       await tester.enterText(find.byType(TextField), 'zzzzzz');
       await app.settle();
       await shot(tester, 'shop_search_${look}_4');
+      for (final (name, words) in const [
+        ('brand', 'crocin'),
+        ('child', 'fever'),
+        ('doctor', 'high sugar'),
+        ('help', 'chest pain'),
+      ]) {
+        await tester.enterText(find.byType(TextField), words);
+        await app.settle();
+        await shot(tester, 'shop_search_${look}_$name');
+      }
     });
 
     testWidgets('category $look', (tester) async {
@@ -192,7 +202,7 @@ void main() {
       tester,
       Paths.customerHome,
       prepare: (db) {
-        final order = db.all(Col.orders).firstWhere((o) => o.number == 'P-1439');
+        final order = db.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
         final rx = db.all(Col.prescriptions).firstWhere((r) => r.userId == order.customer.id);
         db
           ..put(Col.prescriptions, rx.copyWith(status: RxStatus.rejected))

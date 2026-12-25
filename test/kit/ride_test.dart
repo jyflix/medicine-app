@@ -297,6 +297,10 @@ void main() {
       await expectSeamless(tester, to: 1, (t) => ArrivalScene(t: t, height: 240));
     });
 
+    testWidgets('never jumps on the way to the door either', (tester) async {
+      await expectSeamless(tester, to: 1, (way) => ArrivalScene(enter: way, t: 0, height: 240));
+    });
+
     testWidgets('takes a controller that overshoots', (tester) async {
       for (final t in const [-0.2, 0.0, 1.0, 1.3]) {
         await tester.pumpWidget(host(ArrivalScene(t: t)));

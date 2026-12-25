@@ -21,6 +21,9 @@ double lineWidth(String words, TextStyle style, TextScaler scaler) {
   return width;
 }
 
+/// [words] in which a time stays in one piece at the end of a line, never "8:30" above "am".
+String wholeTimes(String words) => words.replaceAll(RegExp(r' (?=[ap]m\b)'), '\u00a0');
+
 /// How wide the longest of [words] is. With less room than this it is torn.
 double longestWord(String words, TextStyle style, TextScaler scaler) =>
     words.split(' ').map((word) => lineWidth(word, style, scaler)).reduce(math.max);

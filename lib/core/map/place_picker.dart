@@ -40,6 +40,7 @@ class PlacePicker extends StatefulWidget {
     required this.radiusKm,
     required this.onChanged,
     this.padding = EdgeInsets.zero,
+    this.findsMe = true,
   });
 
   /// Where the pin stands to begin with. Pass a different place later, such as a search
@@ -56,6 +57,10 @@ class PlacePicker extends StatefulWidget {
   /// The part of the map covered by bars and sheets. The pin stands in the middle of what
   /// is left.
   final EdgeInsets padding;
+
+  /// Offers to fly to where this phone is. Pointless for a door that somebody describes on the
+  /// phone.
+  final bool findsMe;
 
   @override
   State<PlacePicker> createState() => _PlacePickerState();
@@ -360,12 +365,14 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
           MapFooter(
             street: _street,
             padding: widget.padding,
-            button: MapPill(
-              icon: Icons.my_location_rounded,
-              label: 'Use my location',
-              busy: _finding,
-              onTap: _locate,
-            ),
+            button: widget.findsMe
+                ? MapPill(
+                    icon: Icons.my_location_rounded,
+                    label: 'Use my location',
+                    busy: _finding,
+                    onTap: _locate,
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       );

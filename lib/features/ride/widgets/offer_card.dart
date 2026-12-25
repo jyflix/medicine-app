@@ -225,8 +225,19 @@ class JobFact extends StatelessWidget {
   }
 }
 
+/// For a bag with something in it that belongs in the fridge.
+class KeepCool extends StatelessWidget {
+  const KeepCool({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const JobFact(Icons.ac_unit_rounded, 'Keep it cool', strong: true);
+}
+
 /// How a rider talks about a job.
 extension JobWords on Order {
+  bool get isCold => lines.any((l) => l.cold);
+
   /// The neighbourhood. The city is the same for every order, so it says nothing.
   String get areaName => switch (address) {
     null => 'the customer',

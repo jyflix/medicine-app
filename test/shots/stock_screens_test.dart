@@ -59,10 +59,10 @@ void main() {
     await tester.enterText(find.byType(TextField), '8900412498612');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await app.settle();
-    await shot(tester, 'stock_till_rx_$tail');
-    await press(app, find.text('Yes, I have seen it'));
     await shot(tester, 'stock_till_ready_$tail');
     await press(app, find.text('Take payment'));
+    await shot(tester, 'stock_till_rx_$tail');
+    await press(app, find.text('Yes, I have seen it'));
     await shot(tester, 'stock_till_pay_$tail');
     await press(app, find.text('UPI'));
     await shot(tester, 'stock_till_upi_$tail');
@@ -113,9 +113,21 @@ void main() {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
       await app.push(Paths.editProduct('paracetamol-650'));
       await shot(tester, 'stock_edit_$tail');
-      for (final part in ['Basics', 'Price and tax', 'Colours and photo', 'For customers']) {
+      for (final part in [
+        'Basics',
+        'Price and tax',
+        'Colours and photo',
+        'Stock',
+        'Prescription',
+        'For customers',
+      ]) {
         await press(app, find.text(part));
         await shot(tester, 'stock_edit_${part.toLowerCase().split(' ').first}_$tail');
+        if (part == 'Prescription') {
+          await press(app, find.text('Schedule H1'));
+          await shot(tester, 'stock_edit_schedule_$tail');
+          await press(app, find.text('Without prescription'));
+        }
         await press(app, find.text(part));
         await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
         await app.settle();
@@ -373,6 +385,198 @@ void main() {
     await filmstrip(tester, 'stock_film_choose', const [0, 40, 80, 120, 160, 200, 260, 400]);
   });
 
+  /// From the letter of the maker to the last person who has to hear of it.
+  testWidgets('a batch that is called back', (tester) async {
+    for (final (name, size, text, dark) in [
+      ('light', const Size(390, 844), 1.0, false),
+      ('dark', const Size(390, 844), 1.0, true),
+      ('large', _small, 2.0, false),
+      ('wide', _wide, 1.0, false),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopStock,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      for (final (who, phone) in [('Nazia', '55501 23456'), ('Salim Khan', '55501 23457')]) {
+        app.as(app.person(Role.admin).id, 'counterSale', {
+          'items': [const CartItem(productId: 'paracetamol-650', qty: 2).toJson()],
+          'method': PayMethod.cash.name,
+          'customerName': who,
+          'customerPhone': phone,
+        });
+      }
+      await app.push(Paths.shopProduct('paracetamol-650'));
+      await press(app, find.text('KVP9457'));
+      await shot(tester, 'stock_recall_count_$name');
+      await press(app, find.text('Recalled'));
+      await shot(tester, 'stock_recall_ask_$name');
+      await press(app, find.text('It may be too weak'));
+      await tester.ensureVisible(find.text('Recall this batch'));
+      await app.settle(400);
+      await shot(tester, 'stock_recall_ready_$name');
+      await press(app, find.text('Recall this batch'), 1600);
+      await shot(tester, 'stock_recall_page_$name');
+      await app.settle(5000);
+      await press(app, find.text('KVP9457'));
+      await shot(tester, 'stock_recall_left_$name');
+      await press(app, find.text('Nazia'));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -320));
+      await app.settle(800);
+      await shot(tester, 'stock_recall_people_$name');
+      for (var i = 0; i < 6; i++) {
+        await tester.drag(find.byType(ListView).last, const Offset(0, -900));
+        await app.settle(600);
+      }
+      await tester.tap(find.textContaining('left no number'));
+      await app.settle(800);
+      await shot(tester, 'stock_recall_end_$name');
+      await press(app, find.text('It was a mistake'));
+      await shot(tester, 'stock_recall_sure_$name');
+      await press(app, find.text('Yes, it was a mistake'), 1600);
+      await shot(tester, 'stock_recall_freed_$name');
+    }
+  });
+
+  /// Somebody the shop knows: found by three letters, their usual on the bill with one tap.
+  testWidgets('a regular at the till', (tester) async {
+    for (final (name, size, text, dark) in [
+      ('light', const Size(390, 844), 1.0, false),
+      ('dark', const Size(390, 844), 1.0, true),
+      ('small', _small, 1.0, false),
+      ('large', _small, 2.0, false),
+      ('wide', const Size(1024, 768), 1.0, false),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopCounter,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      await shot(tester, 'stock_regular_nobody_$name');
+      await press(app, find.text('Add a customer'));
+      await tester.enterText(find.byType(TextField).last, 'ana');
+      await app.settle(700);
+      await shot(tester, 'stock_regular_find_$name');
+      await tester.tap(find.text('Ananya Rao'));
+      if (name == 'light') {
+        await filmstrip(tester, 'stock_film_regular', const [
+          0, 80, 160, 240, 320, 400, 480, 560, 640, 760, 900, 1100, //
+        ], columns: 6);
+      }
+      await app.settle(1500);
+      await shot(tester, 'stock_regular_known_$name');
+      await press(app, find.text('The usual'), 0);
+      if (name == 'light') {
+        await filmstrip(tester, 'stock_film_usual', const [
+          0, 80, 160, 240, 320, 400, 480, 560, 640, 760, 900, 1100, //
+        ], columns: 6);
+      }
+      await app.settle(1800);
+      await shot(tester, 'stock_regular_usual_$name');
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -460));
+      await app.settle(600);
+      await shot(tester, 'stock_regular_bill_$name');
+      await press(app, find.text('Prescription not seen yet'));
+      await shot(tester, 'stock_regular_whom_$name');
+      await press(app, find.text('Not yet'));
+    }
+  });
+
+  /// What a pack cost: in a delivery, where nothing is left of the price, and put right later.
+  testWidgets('what a pack cost', (tester) async {
+    for (final (name, size, text, dark) in [
+      ('light', const Size(390, 844), 1.0, false),
+      ('dark', const Size(390, 844), 1.0, true),
+      ('small', _small, 1.0, false),
+      ('large', _small, 2.0, false),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopStock,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      await app.push(Paths.shopProduct('paracetamol-650'));
+      await press(app, find.text('Add stock'));
+      final field = find.widgetWithText(MoneyField, 'Bought for, per pack');
+      await tester.ensureVisible(field);
+      await app.settle(400);
+      await shot(tester, 'stock_cost_add_$name');
+      await tester.enterText(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+        '29.50',
+      );
+      await app.settle(600);
+      await shot(tester, 'stock_cost_loses_$name');
+      app.router.pop();
+      await app.settle();
+      await press(app, find.text('KVP8804'));
+      await shot(tester, 'stock_cost_batch_$name');
+      await press(app, find.textContaining('Bought for ₹'));
+      await shot(tester, 'stock_cost_right_$name');
+      app.router.pop();
+      await app.settle();
+      app.router.pop();
+      await app.settle();
+    }
+  });
+
+  testWidgets('film of a batch being recalled', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, scale: 1);
+    await app.push(Paths.shopProduct('paracetamol-650'));
+    await press(app, find.text('KVP8804'));
+    await tester.tap(find.text('Recalled'));
+    await filmstrip(tester, 'stock_film_recall_ask', const [0, 60, 120, 180, 240, 320]);
+    await press(app, find.text('It may be too weak'));
+    await tester.ensureVisible(find.text('Recall this batch'));
+    await app.settle(400);
+    await tester.tap(find.text('Recall this batch'));
+    await filmstrip(tester, 'stock_film_recall', const [
+      0, 80, 160, 240, 320, 400, 480, 560, 640, 720, 800, 900, //
+    ]);
+    await app.settle(5000);
+  });
+
+  /// What the register wants to know about a medicine on a strict list.
+  testWidgets('the doctor of a strict medicine', (tester) async {
+    for (final (name, size, text, dark) in [
+      ('light', const Size(390, 844), 1.0, false),
+      ('dark', const Size(390, 844), 1.0, true),
+      ('large', _small, 2.0, false),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopCounter,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      app.container
+          .read(counterBillProvider.notifier)
+          .restore(const CounterBill(items: {'paracetamol-650': 1, 'cefixime-200': 2}));
+      await app.settle(1000);
+      await shot(tester, 'stock_strict_bill_$name');
+      await tester.tap(find.text('Take payment'));
+      await app.settle(1000);
+      await press(app, find.text('Yes, I have seen it'));
+      await shot(tester, 'stock_strict_$name');
+      await press(app, find.text('Not yet'));
+    }
+  });
+
   /// Bills that wait beside the one at the counter, wherever there is little room for them.
   testWidgets('bills put aside', (tester) async {
     for (final (name, size, text, dark) in [
@@ -398,13 +602,12 @@ void main() {
         app.container.read(counterBillProvider.notifier).restore(bill);
         await app.settle(600);
         if (bill.items.length + bill.items.values.first < 7) {
-          await tester.tap(spoken('Put aside'));
-          await app.settle(900);
+          await press(app, spoken('Put aside'));
         }
       }
       await shot(tester, 'stock_aside_$name');
       if (size == _small) {
-        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
+        await tester.ensureVisible(find.text('Bill'));
         await app.settle();
         await shot(tester, 'stock_aside_${name}_2');
       }

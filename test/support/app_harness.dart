@@ -160,7 +160,8 @@ Future<TestApp> startApp(
     backend.dispose().ignore();
   });
   await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const PillionApp()),
+    // A second start in one test is a new app, and not the first one with another shop in it.
+    UncontrolledProviderScope(key: UniqueKey(), container: container, child: const PillionApp()),
   );
   final app = TestApp(tester, backend, container, alerts, bell);
   if (path != null) app.router.go(path);

@@ -208,5 +208,5 @@ List<({Product product, StockBatch batch})> expiringSoon(
 }) => [
   for (final p in products.where((p) => p.active))
     for (final b in p.batches)
-      if (b.qty > 0 && b.expiresWithin(now, days)) (product: p, batch: b),
+      if (b.qty > 0 && b.recalled == null && b.expiresWithin(now, days)) (product: p, batch: b),
 ]..sort((a, b) => a.batch.expiry.compareTo(b.batch.expiry));

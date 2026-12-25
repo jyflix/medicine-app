@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/state/reads.dart';
 import 'decisions.dart';
+import 'order_steps.dart';
 
 /// Which prescriptions wait for a pharmacist, and what each of them is about.
 
@@ -16,27 +18,39 @@ const _fromOrder = 'order';
 
 bool cameFromOrder(BuildContext context) => GoRouterState.of(context).extra == _fromOrder;
 
-/// Waiting for an answer, the longest wait first.
+/// Waiting for an answer, the longest wait first. Also those that were approved before, while an
+/// order waits with something new on it.
 final rxWaitingProvider = Provider<List<Prescription>>(
-  (ref) =>
-      [...ref.watch(prescriptionsNowProvider).where((rx) => rx.status == RxStatus.pending)]
-        ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+  (ref) => rxToCheck(
+    ref.watch(prescriptionsNowProvider),
+    ref.watch(openOrdersNowProvider),
+    ref.watch(findProductProvider),
+  ),
 );
+
+/// Since when somebody waits for an answer about this one.
+final rxWaitsSinceProvider = Provider.family<DateTime?, String>((ref, id) {
+  final rx = ref.watch(prescriptionNowProvider(id));
+  return rx == null
+      ? null
+      : rxWaitsSince(rx, ref.watch(openOrdersNowProvider), ref.watch(findProductProvider));
+});
 
 /// Approved or not accepted, the latest decision first.
 final rxDecidedProvider = Provider<List<Prescription>>((ref) {
   DateTime at(Prescription rx) => rx.reviewedAt ?? rx.createdAt;
-  return [...ref.watch(prescriptionsNowProvider).where((rx) => rx.status != RxStatus.pending)]
+  final waiting = {for (final rx in ref.watch(rxWaitingProvider)) rx.id};
+  return [...ref.watch(prescriptionsNowProvider).where((rx) => !waiting.contains(rx.id))]
     ..sort((a, b) => at(b).compareTo(at(a)));
 });
 
 /// The new order that cannot be accepted before this prescription is checked.
-final orderHeldUpByProvider = Provider.family<Order?, String>(
-  (ref, id) => ref
-      .watch(openOrdersNowProvider)
-      .where((o) => o.prescriptionId == id && o.status == OrderStatus.placed)
-      .firstOrNull,
-);
+final orderHeldUpByProvider = Provider.family<Order?, String>((ref, id) {
+  final rx = ref.watch(prescriptionNowProvider(id));
+  return rx == null
+      ? null
+      : orderWaitingOn(rx, ref.watch(openOrdersNowProvider), ref.watch(findProductProvider));
+});
 
 /// Prescriptions that match what was typed: a patient, a customer, a doctor or a phone number.
 Iterable<Prescription> findPrescriptions(Iterable<Prescription> all, String typed) {

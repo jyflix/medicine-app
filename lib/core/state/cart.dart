@@ -14,12 +14,14 @@ final class Cart {
   const Cart({
     this.items = const {},
     this.couponCode,
+    this.ownCoupon = false,
     this.usePoints = false,
     this.useWallet = false,
     this.tip = Money.zero,
     this.addressId,
     this.slot,
     this.payMethod = PayMethod.cash,
+    this.payWith,
     this.prescriptionId,
     this.note = '',
   });
@@ -27,6 +29,7 @@ final class Cart {
   factory Cart.fromJson(Json j) => Cart(
     items: j.intMap('items'),
     couponCode: j.strOrNull('couponCode'),
+    ownCoupon: j.flag('ownCoupon', or: j.strOrNull('couponCode') != null),
     usePoints: j.flag('usePoints', or: false),
     useWallet: j.flag('useWallet', or: false),
     addressId: j.strOrNull('addressId'),
@@ -38,6 +41,10 @@ final class Cart {
   /// Units by product id, in the order they were added.
   final Map<String, int> items;
   final String? couponCode;
+
+  /// Whether they decided about the coupon, by choosing one or by taking one off. Until then the
+  /// best one goes on by itself.
+  final bool ownCoupon;
   final bool usePoints;
   final bool useWallet;
   final Money tip;
@@ -48,16 +55,20 @@ final class Cart {
   /// Null means as soon as possible.
   final DeliverySlot? slot;
   final PayMethod payMethod;
+
+  /// The note they hand over in cash. Null means the exact amount.
+  final Money? payWith;
   final String? prescriptionId;
   final String note;
 
   int get units => items.values.fold(0, (t, q) => t + q);
   bool get isEmpty => items.isEmpty;
 
-  /// The slot and tip are left out: both are a choice for today only.
+  /// The slot, the tip and the note in somebody's hand are left out: all are for today only.
   Json toJson() => {
     'items': items,
     if (couponCode != null) 'couponCode': couponCode,
+    'ownCoupon': ownCoupon,
     'usePoints': usePoints,
     'useWallet': useWallet,
     if (addressId != null) 'addressId': addressId,
@@ -66,27 +77,32 @@ final class Cart {
     'note': note,
   };
 
-  /// Nullable fields take a closure so they can be cleared: `copyWith(slot: () => null)`.
+  /// Nullable fields take a closure so they can be cleared: `copyWith(slot: () => null)`. Whoever
+  /// sets a [couponCode] decides about it, unless [ownCoupon] says something else.
   Cart copyWith({
     Map<String, int>? items,
     String? Function()? couponCode,
+    bool? ownCoupon,
     bool? usePoints,
     bool? useWallet,
     Money? tip,
     String? Function()? addressId,
     DeliverySlot? Function()? slot,
     PayMethod? payMethod,
+    Money? Function()? payWith,
     String? Function()? prescriptionId,
     String? note,
   }) => Cart(
     items: items ?? this.items,
     couponCode: couponCode == null ? this.couponCode : couponCode(),
+    ownCoupon: ownCoupon ?? (couponCode != null || this.ownCoupon),
     usePoints: usePoints ?? this.usePoints,
     useWallet: useWallet ?? this.useWallet,
     tip: tip ?? this.tip,
     addressId: addressId == null ? this.addressId : addressId(),
     slot: slot == null ? this.slot : slot(),
     payMethod: payMethod ?? this.payMethod,
+    payWith: payWith == null ? this.payWith : payWith(),
     prescriptionId: prescriptionId == null ? this.prescriptionId : prescriptionId(),
     note: note ?? this.note,
   );

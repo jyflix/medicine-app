@@ -29,12 +29,12 @@ enum JobStep {
     door,
   ];
 
-  /// Where [order] stands, as far as the pharmacy can tell. What the rider does in between,
-  /// such as walking up to the counter, only their own screen knows.
+  /// Where [order] stands, as far as the pharmacy can tell. That the customer has paid, only the
+  /// rider's own screen knows.
   static JobStep at(Order order) => switch (order.status) {
     OrderStatus.pickedUp => ride,
     OrderStatus.arrived => order.dueAtDoor.isPositive ? pay : door,
-    _ => shop,
+    _ => order.riderHereAt == null ? shop : code,
   };
 }
 

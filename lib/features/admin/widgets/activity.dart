@@ -1,68 +1,56 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../staff/section.dart';
+import '../manage/audit_reads.dart';
+import 'log_entry.dart';
 
-/// What [person] did, and what was done to their account, newest first.
-List<AuditEntry> activityOf(AppUser person, Iterable<AuditEntry> log) =>
-    _newestFirst(log.where((e) => e.actorId == person.id || e.subjectId == person.id));
+/// What the log has about a person or an order, latest first: what was done to them, and what
+/// they did themselves. A long list starts with a few.
+class ActivityPanel extends ConsumerStatefulWidget {
+  const ActivityPanel(this.about, {super.key, required this.now});
 
-/// What the log has about an order, newest first.
-List<AuditEntry> activityOn(Order order, Iterable<AuditEntry> log) =>
-    _newestFirst(log.where((e) => e.subjectId == order.id));
-
-List<AuditEntry> _newestFirst(Iterable<AuditEntry> entries) =>
-    [...entries]..sort((a, b) => b.at.compareTo(a.at));
-
-/// Lines from the audit log. A long list starts with the latest ones.
-class ActivityPanel extends StatefulWidget {
-  const ActivityPanel({super.key, required this.entries, required this.now, this.of});
-
-  final List<AuditEntry> entries;
+  /// The id of the person or the order whose page this is.
+  final String about;
   final DateTime now;
 
-  /// Whoever the page is about. Their own lines do not repeat the name.
-  final AppUser? of;
+  /// Whether there is anything to show.
+  static bool isUseful(WidgetRef ref, String about) =>
+      ref.watch(activityAboutProvider(about).select((log) => log.isNotEmpty));
 
   @override
-  State<ActivityPanel> createState() => _ActivityPanelState();
+  ConsumerState<ActivityPanel> createState() => _ActivityPanelState();
 }
 
-class _ActivityPanelState extends State<ActivityPanel> {
+class _ActivityPanelState extends ConsumerState<ActivityPanel> {
   static const _few = 5;
   bool _all = false;
 
   @override
   Widget build(BuildContext context) {
-    final entries = widget.entries;
-    final shown = _all ? entries : entries.take(_few);
+    final log = ref.watch(activityAboutProvider(widget.about));
+    final shown = _all ? log : log.take(_few);
     return Panel(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Stretch(
         child: Column(
           children: [
-            for (final (i, e) in shown.indexed) ...[
+            for (final (i, a) in shown.indexed) ...[
               if (i > 0) const Divider(indent: 18, endIndent: 18),
-              _row(e),
+              LogEntry(
+                a,
+                key: ValueKey(a.entry.id),
+                about: widget.about,
+                when: agoLabel(a.entry.at, widget.now),
+              ),
             ],
-            if (entries.length > shown.length)
-              MoreRow('Show all ${entries.length}', onTap: () => setState(() => _all = true)),
+            if (log.length > shown.length)
+              MoreRow('Show all ${log.length}', onTap: () => setState(() => _all = true)),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _row(AuditEntry e) {
-    final when = agoLabel(e.at, widget.now), own = e.actorId == widget.of?.id;
-    return PanelRow(
-      title: e.action,
-      subtitle: [
-        if (e.details.isNotEmpty) e.details,
-        if (own) when else '${e.actorName}, ${midSentence(when)}',
-      ].join('\n'),
     );
   }
 }

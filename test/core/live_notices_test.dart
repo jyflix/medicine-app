@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/router.dart';
+import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/features/ride/rider_home_screen.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -104,6 +106,56 @@ void main() {
     await app.settle();
     expect(app.path, Paths.riderHome);
     expect(find.byType(RiderHomeScreen), findsOneWidget);
+  });
+
+  group('news of an order', () {
+    /// An order of the customer that the shop has not said yes to.
+    String placed(TestApp app) {
+      final now = app.container.read(clockProvider)();
+      final product = app.all
+          .all(Col.products)
+          .firstWhere((p) => !p.needsRx && p.active && p.stock > 20);
+      final draft = OrderDraft(
+        items: [CartItem(productId: product.id, qty: 1)],
+        addressId: 'adr_home',
+        slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+        payMethod: PayMethod.cash,
+      );
+      return Order.fromJson(asJson(app.as(app.me.id, 'placeOrder', draft.toJson()))).id;
+    }
+
+    testWidgets('feels the way the order goes', (tester) async {
+      final felt = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final app = await startApp(tester, role: Role.customer, path: Paths.customerAccount);
+      final id = placed(app), shop = app.person(Role.shopkeeper).id;
+      felt.clear();
+      app.as(shop, 'acceptOrder', {'id': id});
+      await app.settle(600);
+      expect(felt, ['HapticFeedbackType.mediumImpact']);
+      expect(find.text('View'), findsOneWidget);
+      felt.clear();
+      app.as(shop, 'cancelOrder', {'id': id, 'reason': 'Out of stock'});
+      await app.settle(600);
+      expect(felt, ['HapticFeedbackType.errorNotification']);
+    });
+
+    testWidgets('needs no toast above the list of orders', (tester) async {
+      final app = await startApp(tester, role: Role.customer, path: Paths.customerOrders);
+      final id = placed(app);
+      app.as(app.person(Role.shopkeeper).id, 'acceptOrder', {'id': id});
+      await app.settle(600);
+      expect(find.text('View'), findsNothing);
+      expect(
+        app.all.all(Col.notices).any((n) => n.route == Paths.customerOrder(id) && !n.read),
+        isTrue,
+      );
+    });
   });
 
   testWidgets('each answer in a conversation is news, read or not', (tester) async {

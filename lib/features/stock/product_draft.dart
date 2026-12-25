@@ -52,7 +52,11 @@ final class ProductDraft {
     'gstPercent': ProductPart.price,
     'lowAt': ProductPart.stock,
     'maxPerOrder': ProductPart.stock,
+    'cold': ProductPart.stock,
     'needsRx': ProductPart.prescription,
+    'schedule': ProductPart.prescription,
+    'fromYears': ProductPart.prescription,
+    'alsoKnownAs': ProductPart.customers,
     'about': ProductPart.customers,
     'uses': ProductPart.customers,
     'howToUse': ProductPart.customers,
@@ -77,6 +81,8 @@ final class ProductDraft {
       howToUse: now.howToUse.trim(),
       storage: now.storage.trim(),
       barcode: () => code.isEmpty ? null : code,
+      // With a prescription the doctor decides.
+      fromYears: now.needsRx ? () => null : null,
       // Prescription medicines may not be advertised.
       featured: now.featured && !now.needsRx,
     );
@@ -152,6 +158,19 @@ abstract final class ProductChecks {
 
   static String? maxPerOrder(int? packs) => packs == null || packs < 1 ? 'Allow at least 1.' : null;
 
+  /// Empty is for everybody.
+  static String? fromYears(String typed) => switch (int.tryParse(typed)) {
+    _ when typed.isEmpty => null,
+    final years? when years >= 1 && years <= 21 => null,
+    _ => 'Enter an age from 1 to 21, or leave it empty.',
+  };
+
+  static String? names(List<String> names) => names.length > 20
+      ? 'Keep it to 20 names.'
+      : names.any((n) => n.length > 60)
+      ? 'Keep each name under 60 letters.'
+      : null;
+
   /// For fields with one entry on each line.
   static String? lines(List<String> lines, int longest) => lines.length > 20
       ? 'Keep it to 20 lines.'
@@ -166,6 +185,7 @@ abstract final class ProductChecks {
     required Iterable<Category> categories,
     int? lowAt,
     int? maxPerOrder,
+    String fromYears = '',
   }) {
     if ((name(p.name) ?? pack(p.pack) ?? category(p.categoryId, categories)) != null ||
         barcode(p, products) != null) {
@@ -175,7 +195,12 @@ abstract final class ProductChecks {
     if ((ProductChecks.lowAt(lowAt) ?? ProductChecks.maxPerOrder(maxPerOrder)) != null) {
       return ProductPart.stock;
     }
-    if ((lines(p.uses, 200) ?? lines(p.sideEffects, 200) ?? lines(p.warnings, 300)) != null) {
+    if (!p.needsRx && ProductChecks.fromYears(fromYears) != null) return ProductPart.prescription;
+    if ((names(p.alsoKnownAs) ??
+            lines(p.uses, 200) ??
+            lines(p.sideEffects, 200) ??
+            lines(p.warnings, 300)) !=
+        null) {
       return ProductPart.customers;
     }
     return null;
@@ -186,6 +211,12 @@ abstract final class ProductChecks {
 List<String> linesOf(String text) => [
   for (final line in text.split('\n'))
     if (line.trim().isNotEmpty) line.trim(),
+];
+
+/// The names in a line such as "Crocin, Dolo 650".
+List<String> namesOf(String text) => [
+  for (final name in text.split(','))
+    if (name.trim().isNotEmpty) name.trim(),
 ];
 
 /// The price that is [percent] below [mrp].
@@ -222,10 +253,15 @@ String partInWords(ProductPart part, Product p, {required String category, int o
         if (opening > 0) '$opening to start with',
         'low at ${p.lowAt}',
         'up to ${p.maxPerOrder} per order',
+        if (p.cold) 'in the fridge',
       ].join(', ').capitalised,
-      ProductPart.prescription => p.needsRx ? 'Needs a prescription' : 'Sold without one',
+      ProductPart.prescription => [
+        p.needsRx ? '${p.schedule.label}, needs a prescription' : 'Sold without one',
+        if (p.fromYears != null && !p.needsRx) 'from ${p.fromYears} years',
+      ].join(', '),
       ProductPart.customers => _or(
         joinWords([
+          if (p.alsoKnownAs.isNotEmpty) 'other names',
           if (p.about.trim().isNotEmpty) 'description',
           if (p.uses.isNotEmpty) 'uses',
           if (p.howToUse.trim().isNotEmpty) 'how to use it',

@@ -166,6 +166,7 @@ final class FakeAlerts implements Alerts {
     DateTime now, {
     List<DoseLog> logs = const [],
     Map<String, String> names = const {},
+    Map<String, DoseLanguage> reads = const {},
     bool private = false,
   }) async {
     did.add('sync');
@@ -1100,6 +1101,37 @@ void main() {
       await alerts.show(news.copyWith(id: 'ntc_2', kind: NoticeKind.offer));
       expect(phone.shown, hasLength(2));
       expect(detail(phone.shown.values.last, 'channelId'), 'offers');
+
+      // Somebody can switch these off and still be reminded of every dose.
+      await alerts.show(news.copyWith(id: 'ntc_3', kind: NoticeKind.reminder));
+      expect(detail(phone.shown.values.last, 'channelId'), 'refills');
+    });
+
+    test('ring for new work on a channel of its own, and leave once it was read', () async {
+      final news = Notice(
+        id: 'ntc_1',
+        userId: 'usr_1',
+        kind: NoticeKind.order,
+        title: 'New order P-1',
+        route: '/s/order/1',
+        at: now,
+      );
+      final binding = TestWidgetsFlutterBinding.instance
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      addTearDown(() => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      await alerts.show(news, rings: true);
+      final note = phone.shown.values.single;
+      expect(detail(note, 'channelId'), 'work');
+      expect(detail(note, 'sound'), 'new_work');
+      await alerts.show(news.copyWith(id: 'ntc_2'));
+      expect(detail(phone.shown.values.last, 'channelId'), 'orders');
+      expect(detail(phone.shown.values.last, 'sound'), isNull);
+
+      await alerts.settle(['ntc_1', 'ntc_3']);
+      expect(phone.shown, hasLength(1));
+      expect(detail(phone.shown.values.single, 'channelId'), 'orders');
+      phone.broken = true;
+      await alerts.settle(['ntc_2']);
     });
 
     test('open their page when tapped, also when that starts the app', () async {
@@ -2140,24 +2172,60 @@ void main() {
       );
     });
 
-    test('sums up an order', () {
-      expect(
-        orderText(sampleOrder(paid: PayStatus.due, status: OrderStatus.packed), sampleShop),
-        'Order P-1042 from Copperpod Pharmacy\n'
-        '${OrderStatus.packed.label}. Placed 23 Dec 2026, 6:40 pm.\n'
-        '\n'
-        '3 × Metformin 500, Strip of 20 tablets\n'
-        '2 × Paracetamol 650, Strip of 15 tablets\n'
-        '1 × Antacid syrup, mint, Bottle of 170 ml\n'
-        '\n'
-        'Total ₹321, ₹321 to pay\n'
-        'Questions? Call Copperpod Pharmacy on 90000 00000.',
+    group('tells whoever takes a bag in', () {
+      final order = sampleOrder(paid: PayStatus.due, status: OrderStatus.packed).copyWith(
+        eta: () => DateTime(2026, 12, 23, 19, 26),
+        deliveryCode: () => '2382',
+        rider: () => const Contact(id: 'usr_2', name: 'Kiran Gowda', phone: '9000000015'),
       );
-      expect(orderText(sampleOrder(), sampleShop), contains('Total ₹321, paid\n'));
-      expect(
-        orderText(sampleOrder(paid: PayStatus.refunded, status: OrderStatus.returned), sampleShop),
-        isNot(contains('to pay')),
-      );
+
+      test('who comes, the code and what to pay', () {
+        expect(
+          doorText(order, sampleShop),
+          'Kiran from Copperpod Pharmacy brings a bag for Asha at about 7:26 pm. '
+          'The code for the rider is 2382. ₹321 is still to pay, cash or UPI. '
+          'Kiran is on 90000 00015.',
+        );
+      });
+
+      test('that the rider has change for a note', () {
+        expect(
+          doorText(order.copyWith(payWith: () => Money.of(500)), sampleShop),
+          contains('₹321 is still to pay, cash or UPI. Kiran has change for ₹500.'),
+        );
+      });
+
+      test('and nothing about what is in it', () {
+        for (final line in order.lines) {
+          expect(doorText(order, sampleShop), isNot(contains(line.name)));
+        }
+      });
+
+      test('when it is paid, and before there is a rider', () {
+        final paid = order.copyWith(payStatus: PayStatus.paid, rider: () => null, eta: () => null);
+        expect(
+          doorText(paid, sampleShop),
+          'A rider from Copperpod Pharmacy brings a bag for Asha soon. '
+          'The code for the rider is 2382. Nothing to pay.',
+        );
+      });
+
+      test('on the day it was planned for', () {
+        final from = DateTime(2026, 12, 25, 9);
+        final planned = order.copyWith(
+          slot: () => DeliverySlot(
+            kind: SlotKind.scheduled,
+            start: from,
+            end: from.add(const Duration(hours: 2)),
+          ),
+        );
+        expect(
+          doorText(planned, sampleShop),
+          startsWith(
+            'Kiran from Copperpod Pharmacy brings a bag for Asha on 25 Dec, between 9 am and 11 am.',
+          ),
+        );
+      });
     });
 
     testWidgets('knows a share from a closed menu', (tester) async {
@@ -2168,7 +2236,7 @@ void main() {
       expect(sent.single.sharePositionOrigin, isNotNull, reason: 'an iPad needs it');
       status = ShareResultStatus.dismissed;
       if (!context.mounted) return;
-      expect(await Share.order(context, sampleOrder(), sampleShop), isFalse);
+      expect(await Share.door(context, sampleOrder(), sampleShop), isFalse);
       await settle(tester);
       expect(find.textContaining('copied'), findsNothing);
     });

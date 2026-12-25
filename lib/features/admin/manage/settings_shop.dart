@@ -9,6 +9,7 @@ import '../../../core/state/reads.dart';
 import '../../common/pickers.dart';
 import '../../staff/leads.dart' show FaultNote;
 import '../../staff/settings_parts.dart';
+import 'days_off.dart';
 import 'hours_strip.dart';
 import 'settings_draft.dart';
 
@@ -270,11 +271,19 @@ class HoursFields extends ConsumerWidget {
             SwitchRow(
               title: 'Taking orders for right now',
               subtitle: 'Switch it off for a break or a holiday. This works at once',
-              value: draft.saved.open,
+              value: draft.saved.shutterUpOn(at),
               onChanged: (on) => ref.read(apiProvider).setShopOpen(on),
             ),
           ],
         ),
+        if (problem == null && !allDay)
+          Padding(
+            padding: _side + const EdgeInsets.only(top: Gap.s),
+            child: InWords(
+              '${hoursNote(now)} Outside these hours customers can still order for a later time.',
+            ),
+          ),
+        DaysOffFields(draft, edit, at: at),
         FormField<void>(
           validator: (_) => problem,
           builder: (field) => Padding(
@@ -284,13 +293,6 @@ class HoursFields extends ConsumerWidget {
             ),
           ),
         ),
-        if (problem == null && !allDay)
-          Padding(
-            padding: _side + const EdgeInsets.only(top: Gap.s),
-            child: InWords(
-              '${hoursNote(now)} Outside these hours customers can still order for a later time.',
-            ),
-          ),
       ],
     );
   }

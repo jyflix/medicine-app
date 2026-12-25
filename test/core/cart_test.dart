@@ -161,6 +161,23 @@ void main() {
     expect(view().coupon, isNull);
   });
 
+  test('knows who decided about the coupon, also after a restart', () async {
+    cart().add(pick());
+    bool own() => box.read(cartProvider).ownCoupon;
+    expect(own(), isFalse);
+    cart().change((c) => c.copyWith(couponCode: () => 'SAVE50', ownCoupon: false));
+    expect(own(), isFalse, reason: 'it went on by itself');
+    cart().change((c) => c.copyWith(note: 'The blue gate'));
+    expect(own(), isFalse);
+    cart().change((c) => c.copyWith(couponCode: () => null));
+    expect(own(), isTrue, reason: 'taking it off is a choice too');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    box = open();
+    expect((box.read(cartProvider).couponCode, own()), (null, true));
+    cart().clear();
+    expect(own(), isFalse, reason: 'the next basket starts anew');
+  });
+
   test('wallet and points only when asked for', () {
     cart().add(pick(), 2);
     expect(view().bill.walletUsed, Money.zero);

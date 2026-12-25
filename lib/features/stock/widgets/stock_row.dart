@@ -63,6 +63,7 @@ class _What extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal, p = product;
     final soon = p.inSellingOrder.where((b) => b.expiresWithin(now, expirySoonDays)).firstOrNull;
+    final recalled = p.calledBack.fold(0, (sum, b) => sum + b.qty);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
       child: Row(
@@ -90,7 +91,9 @@ class _What extends StatelessWidget {
                     children: [TextSpan(text: '   ${p.maker}', style: context.text.bodySmall)],
                   ),
                 ),
-                if (!p.active)
+                if (recalled > 0)
+                  _Note(Icons.front_hand_rounded, 'Put $recalled recalled aside', pal.bad)
+                else if (!p.active)
                   _Note(Icons.visibility_off_rounded, 'Hidden from customers', pal.muted)
                 else if (soon != null)
                   _Note(

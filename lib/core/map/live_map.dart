@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui show Image, PointMode;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show Drag, VerticalDragGestureRecognizer;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +65,7 @@ class LiveMap extends ConsumerStatefulWidget {
     super.key,
     required this.shop,
     this.home,
+    this.homeKey,
     this.path = const [],
     this.rider,
     this.heading,
@@ -79,6 +81,10 @@ class LiveMap extends ConsumerStatefulWidget {
 
   /// The customer's door.
   final GeoPoint? home;
+
+  /// Finds the pin of [home] on the screen, for a scene that begins there. The middle of its
+  /// head is at [MapPin.headOf] its size.
+  final Key? homeKey;
 
   /// The road from the shop to the door. Empty draws a straight line.
   final List<GeoPoint> path;
@@ -104,6 +110,8 @@ class LiveMap extends ConsumerStatefulWidget {
   final bool follow;
 
   /// Off for a small preview that sits inside something tappable.
+  ///
+  /// In a page that scrolls, a finger that goes up or down on the map moves the page either way.
   final bool interactive;
 
   @override
@@ -571,7 +579,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                           ),
                           if (widget.home != null)
                             _Pin(
-                              key: const ValueKey('home'),
+                              key: widget.homeKey ?? const ValueKey('home'),
                               icon: Icons.home_rounded,
                               head: pal.accent,
                               ink: pal.onAccent,
@@ -605,6 +613,8 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                 ),
               ),
             ),
+            if (widget.interactive && Scrollable.maybeOf(context, axis: Axis.vertical) != null)
+              const Positioned.fill(child: _PageDrag()),
             MapFooter(
               street: _street,
               padding: widget.padding,
@@ -631,6 +641,46 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
             child: SizedBox(height: widget.height, child: map),
           );
   }
+}
+
+/// Lies over a map in a page that scrolls. A finger that goes up or down there moves the page,
+/// so that nobody gets stuck in the map on the way past it. Taps, pinches and drags to the side
+/// go through to the map, and a mouse keeps all of it, because it has a wheel for the page.
+class _PageDrag extends StatefulWidget {
+  const _PageDrag();
+
+  @override
+  State<_PageDrag> createState() => _PageDragState();
+}
+
+class _PageDragState extends State<_PageDrag> {
+  ScrollHoldController? _hold;
+  Drag? _drag;
+
+  ScrollPosition get _page => Scrollable.of(context, axis: Axis.vertical).position;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    gestures: {
+      VerticalDragGestureRecognizer:
+          GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+            () => VerticalDragGestureRecognizer(
+              supportedDevices: ScrollConfiguration.of(context).dragDevices,
+            ),
+            (finger) => finger
+              ..onDown = ((_) => _hold = _page.hold(() => _hold = null))
+              ..onStart = ((details) => _drag = _page.drag(details, () => _drag = null))
+              ..onUpdate = ((details) => _drag?.update(details))
+              ..onEnd = ((details) => _drag?.end(details))
+              ..onCancel = () {
+                _hold?.cancel();
+                _drag?.cancel();
+              },
+          ),
+    },
+  );
 }
 
 // Movement ---------------------------------------------------------------------------------

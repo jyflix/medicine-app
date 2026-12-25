@@ -76,7 +76,9 @@ class _EditorState extends ConsumerState<_Editor> {
 
   /// A number that was wiped out is not in the draft, but it is not saved either.
   bool get _limitsWrong =>
-      ProductChecks.lowAt(_lowAt) != null || ProductChecks.maxPerOrder(_most) != null;
+      ProductChecks.lowAt(_lowAt) != null ||
+      ProductChecks.maxPerOrder(_most) != null ||
+      ProductChecks.fromYears(_texts.fromYears.text) != null;
 
   int? get _lowAt => int.tryParse(_texts.lowAt.text);
   int? get _most => int.tryParse(_texts.maxPerOrder.text);
@@ -101,6 +103,7 @@ class _EditorState extends ConsumerState<_Editor> {
           categories: db.all(Col.categories),
           lowAt: _lowAt,
           maxPerOrder: _most,
+          fromYears: _texts.fromYears.text,
         ) ??
         (_hasBatch ? ProductPart.stock : null);
     if (wrong == null || _open.contains(wrong)) return;
@@ -185,11 +188,8 @@ class _EditorState extends ConsumerState<_Editor> {
                             changed: changed.contains(part),
                             open: _open.contains(part),
                             onTap: () => _toggle(part),
-                            // These bring rows with margins of their own.
-                            side: switch (part) {
-                              ProductPart.stock || ProductPart.prescription => 0,
-                              _ => 18,
-                            },
+                            // This one brings rows with margins of their own.
+                            side: part == ProductPart.stock ? 0 : 18,
                             child: _fields(part, categories),
                           ),
                         ),
@@ -225,7 +225,7 @@ class _EditorState extends ConsumerState<_Editor> {
       onOpening: (on) => setState(() => _hasBatch = on),
       onStockChanged: () => setState(() {}),
     ),
-    ProductPart.prescription => RxFields(_draft, _edit),
+    ProductPart.prescription => RxFields(_draft, _texts, _edit),
     ProductPart.customers => CustomerFields(_draft.now, _texts, _edit),
   };
 

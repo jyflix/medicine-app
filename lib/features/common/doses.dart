@@ -246,20 +246,31 @@ String whenWords(DateTime at, DateTime now) {
   };
 }
 
-/// Somebody a reminder can be for.
-typedef Person = ({String id, String name, int tint, bool isMe});
+/// Somebody a reminder can be for, and the language their doses are written in once more.
+typedef Person = ({String id, String name, int tint, bool isMe, DoseLanguage? reads});
 
 /// Customers can put themselves on their own list of people.
 bool _isSelf(Patient p) => p.relation.toLowerCase() == 'self';
 
 /// Who a reminder is for. An empty [patientId] is the account holder.
 Person personOf(AppUser me, String patientId) {
-  final p = me.patients.where((p) => p.id == patientId).firstOrNull;
+  final p = patientOf(me, patientId);
   if (patientId.isEmpty || (p != null && _isSelf(p))) {
-    return (id: '', name: me.name, tint: me.tint, isMe: true);
+    return (id: '', name: me.name, tint: me.tint, isMe: true, reads: p?.reads);
   }
-  return (id: patientId, name: p?.name ?? 'Family member', tint: tintOf(patientId), isMe: false);
+  return (
+    id: patientId,
+    name: p?.name ?? 'Family member',
+    tint: tintOf(patientId),
+    isMe: false,
+    reads: p?.reads,
+  );
 }
+
+/// What is written down about the person with [patientId]. An empty one is the account holder,
+/// about whom there may be nothing.
+Patient? patientOf(AppUser me, String patientId) =>
+    me.patients.where((p) => patientId.isEmpty ? _isSelf(p) : p.id == patientId).firstOrNull;
 
 /// Everyone a reminder can be for, the account holder first.
 List<Person> everyoneAt(AppUser me) => [
@@ -313,15 +324,14 @@ final papersProvider = Provider<List<Prescription>>((ref) {
   return [...ref.watch(prescriptionsProvider).where((rx) => !gone.contains(rx.id))];
 });
 
-/// Orders that cannot go on before they have another prescription, because the pharmacist did
-/// not accept the one with this id.
-final stuckOrdersProvider = Provider.autoDispose.family<List<Order>, String>((ref, rxId) {
-  if (ref.row(Col.prescriptions, rxId)?.status != RxStatus.rejected) return const [];
-  return [
+/// Orders that cannot go on before they have another prescription than the one with this id: the
+/// pharmacist did not accept it, or not for them.
+final stuckOrdersProvider = Provider.autoDispose.family<List<Order>, String>(
+  (ref, rxId) => [
     for (final o in ref.watch(ordersProvider))
-      if (o.prescriptionId == rxId && o.status == OrderStatus.placed) o,
-  ];
-});
+      if (o.prescriptionId == rxId && ref.watch(rxNeedProvider(o.id)) == RxNeed.another) o,
+  ],
+);
 
 /// Reminders whose medicine is running out, the most urgent first.
 final runningLowProvider = Provider<List<Reminder>>(

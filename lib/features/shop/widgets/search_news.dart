@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
+import '../../common/layout.dart';
 import '../match.dart';
 
 /// For somebody who types what no pharmacy is fast enough for: who to call, and one button
@@ -34,7 +35,15 @@ class HelpNow extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 40),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(help.words, style: context.text.titleMedium),
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final style = context.text.titleMedium!;
+                          return SizedBox(
+                            width: evenWidth(context, help.words, style, box.maxWidth),
+                            child: Text(help.words, style: style),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),

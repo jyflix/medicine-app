@@ -143,7 +143,7 @@ class _OpenOrder extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(sessionProvider)?.userId ?? '';
-    final rx = ref.row(Col.prescriptions, order.prescriptionId);
+    final rx = ref.watch(rxNeedProvider(order.id));
     final shop = ref.watch(shopProvider);
     return Panel(
       onTap: () => context.push<void>(Paths.customerOrder(order.id)).ignore(),
@@ -157,7 +157,7 @@ class _OpenOrder extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: Gap.l),
-          OrderTrack(status: order.status, ride: rideShare(order, shop.at)),
+          OrderTrack(status: order.status, ride: rideShare(order, shop.at), heroTag: order.id),
           const SizedBox(height: Gap.m),
           Text(
             '${order.summary}\n${order.number}, ${order.bill.total}',
@@ -192,7 +192,7 @@ class _PastOrder extends StatelessWidget {
     final room = wide - 2 * 14 - 70;
     final name = longest(orders.expand((o) => o.summary.split(' ')));
     final amount = longest(orders.map((o) => '${o.bill.total}'));
-    final status = longest(orders.map((o) => o.status.labelFor(o)));
+    final status = longest(orders.map((o) => o.status.labelFor(o, brief: true)));
     return widthOf(name, text.titleMedium!) + 10 + widthOf(amount, numberStyle(16)) < room &&
         // The sign and the margins of the tag, and a gap.
         widthOf(status, text.labelSmall!) + 35 + 12 + widthOf(_again, text.labelLarge!) < room;
@@ -237,13 +237,15 @@ class _PastOrder extends StatelessWidget {
               ),
             ),
           ),
-          // In the next line where it does not fit beside the status.
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          const SizedBox(height: 8),
+          // One below the other where they do not fit side by side. Not a Wrap: with that, Flutter
+          // loses count of what it tells screen readers while this tab is scrolled down behind
+          // another page.
+          OverflowBar(
+            spacing: 12,
             children: [
               ExcludeSemantics(child: StatusTag(order)),
-              _Again(order, inset: 14),
+              _Again(order),
             ],
           ),
         ],

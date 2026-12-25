@@ -14,7 +14,7 @@ class CareRow extends StatelessWidget {
     required this.picture,
     required this.title,
     required this.subtitle,
-    required this.onTap,
+    this.onTap,
     this.control,
     this.room = 0,
     this.alike = '',
@@ -22,7 +22,7 @@ class CareRow extends StatelessWidget {
 
   final Widget picture;
   final String title, subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// Replaces the arrow on the right, and takes about this much [room].
   final Widget? control;

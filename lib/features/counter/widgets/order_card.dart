@@ -13,6 +13,7 @@ import '../../staff/large_text.dart';
 import '../../staff/order_sheets.dart';
 import '../../staff/order_steps.dart';
 import '../../staff/prescriptions.dart';
+import '../../staff/riders_here.dart';
 import 'wait_ring.dart';
 
 /// One order in the shop's lists. Its foot holds the one thing to do with it next, or says
@@ -29,7 +30,8 @@ class OrderCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rx = ref.watch(prescriptionNowProvider(order.prescriptionId));
-    final step = NextStep.of(order, rxGateOf(order, rx, ref.watch(roleProvider)));
+    final find = ref.watch(findProductProvider);
+    final step = NextStep.of(order, rxGateOf(order, rx, ref.watch(roleProvider), find), find);
     void open() => context.push<void>(Paths.shopOrder(order.id)).ignore();
     return EveryMinute(
       since: order.createdAt,
@@ -61,6 +63,45 @@ class OrderCard extends ConsumerWidget {
   }
 }
 
+/// The code the rider asks for, where the button was. It lights up as soon as they are here.
+class _Code extends StatelessWidget {
+  const _Code(this.code, {required this.isAsked});
+
+  final String code;
+  final bool isAsked;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Semantics(
+      label: 'The code is ${code.split('').join(', ')}',
+      excludeSemantics: true,
+      child: AnimatedContainer(
+        duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+        curve: Motion.out,
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        decoration: ShapeDecoration(
+          shape: const StadiumBorder(),
+          color: isAsked ? pal.accent : pal.sunken,
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: MediaQuery.withNoTextScaling(
+            child: Text(
+              code,
+              style: numberStyle(
+                26,
+                color: isAsked ? pal.onAccent : pal.ink,
+              ).copyWith(letterSpacing: 5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Foot extends ConsumerWidget {
   const _Foot({required this.order, required this.step, required this.now, required this.onOpen});
 
@@ -73,6 +114,10 @@ class _Foot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final large = isLargeText(context);
     final button = switch (step) {
+      NextStep.wait when order.status == OrderStatus.packed && order.pickupCode != null => _Code(
+        order.pickupCode!,
+        isAsked: order.riderHereAt != null,
+      ),
       NextStep.wait => null,
       NextStep.accept => CapsuleButton(
         label: step.label,
@@ -86,7 +131,8 @@ class _Foot extends ConsumerWidget {
         onPressed: () => openPrescription(context, order.prescriptionId!, fromOrder: true),
       ),
       NextStep.pack ||
-      NextStep.swap => CapsuleButton(label: step.label, expand: large, onPressed: onOpen),
+      NextStep.swap ||
+      NextStep.takeOff => CapsuleButton(label: step.label, expand: large, onPressed: onOpen),
       NextStep.give => CapsuleButton(
         label: step.label,
         expand: large,
@@ -136,9 +182,12 @@ class _Foot extends ConsumerWidget {
   String _words() {
     final rider = order.rider == null ? null : firstNameOf(order.rider!.name, unknown: 'The rider');
     return switch (order.status) {
+      _ when step == NextStep.takeOff => 'Something in it stays in the shop',
       OrderStatus.placed when step == NextStep.wait => 'Waiting for another prescription',
       OrderStatus.placed => slotLabel(order.slot, now),
       _ when step == NextStep.swap => 'Something in it is recalled',
+      _ when order.riderHereAt != null => hereLabel(order, now),
+      OrderStatus.accepted when order.offer != null => '${customerOf(order)} has not answered yet',
       OrderStatus.accepted when order.packedCount > 0 =>
         '${order.packedCount} of ${order.lines.length} in the bag',
       OrderStatus.accepted when order.isScheduled => slotLabel(order.slot, now),

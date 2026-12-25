@@ -16,7 +16,7 @@ import 'toast.dart';
 /// One option in [CapsuleTabs] or [ChoiceChips].
 @immutable
 final class Choice<T> {
-  const Choice(this.value, this.label, {this.icon, this.art, this.badge});
+  const Choice(this.value, this.label, {this.icon, this.art, this.badge, this.off = false});
 
   final T value;
   final String label;
@@ -27,6 +27,9 @@ final class Choice<T> {
 
   /// A live count, such as orders waiting. Pops when it changes. Zero hides it.
   final int? badge;
+
+  /// A chip that is only there to say why it cannot be chosen, such as "Tomorrow, closed".
+  final bool off;
 
   String get _spoken => (badge ?? 0) == 0 ? label : '$label, $badge';
 }
@@ -578,7 +581,7 @@ class _ChoiceChipsState<T> extends State<ChoiceChips<T>> {
           key: _chips[option.value] ??= GlobalKey(),
           option: option,
           chosen: widget._has(option.value),
-          onTap: on ? () => _tap(option.value) : null,
+          onTap: on && !option.off ? () => _tap(option.value) : null,
         ),
     ];
     if (widget.wraps) return Wrap(spacing: Gap.s, children: chips);
@@ -1088,12 +1091,16 @@ class StarPicker extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.size = 44,
+    this.arrives = false,
     this.label = 'Rating',
   });
 
   /// 0 when nothing is chosen yet, up to 5.
   final int value;
   final ValueChanged<int> onChanged;
+
+  /// Whether the stars pop up one after another when they are first shown.
+  final bool arrives;
 
   /// Of one star. The room around it makes it easy to hit.
   final double size;
@@ -1110,7 +1117,22 @@ class _StarPickerState extends State<StarPicker> {
   late int _lit = widget.value;
   Timer? _next;
 
+  /// How many are there at all.
+  late int _there = widget.arrives ? 0 : 5;
+  Timer? _coming;
+
   double get _slot => math.max(widget.size * 1.18, 48);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.arrives) _coming = Timer(Motion.quick, _come);
+  }
+
+  void _come() {
+    setState(() => _there++);
+    if (_there < 5) _coming = Timer(const Duration(milliseconds: 70), _come);
+  }
 
   @override
   void didUpdateWidget(StarPicker old) {
@@ -1128,6 +1150,7 @@ class _StarPickerState extends State<StarPicker> {
   @override
   void dispose() {
     _next?.cancel();
+    _coming?.cancel();
     super.dispose();
   }
 
@@ -1186,11 +1209,17 @@ class _StarPickerState extends State<StarPicker> {
                     height: _slot,
                     child: Center(
                       child: Springy(
-                        target: i <= _lit ? 1 : 0,
-                        spring: i <= _lit ? Motion.bouncy : Motion.snappy,
-                        builder: (context, t, _) => CustomPaint(
-                          size: Size.square(widget.size),
-                          painter: _BigStarPainter(t: t, on: _litStar(pal), off: _unlitStar(pal)),
+                        target: i <= _there ? 1 : 0,
+                        spring: Motion.bouncy,
+                        builder: (context, t, star) =>
+                            Transform.scale(scale: math.max(t, 0), child: star),
+                        child: Springy(
+                          target: i <= _lit ? 1 : 0,
+                          spring: i <= _lit ? Motion.bouncy : Motion.snappy,
+                          builder: (context, t, _) => CustomPaint(
+                            size: Size.square(widget.size),
+                            painter: _BigStarPainter(t: t, on: _litStar(pal), off: _unlitStar(pal)),
+                          ),
                         ),
                       ),
                     ),

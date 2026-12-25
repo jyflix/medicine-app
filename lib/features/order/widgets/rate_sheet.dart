@@ -1,19 +1,41 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/help_sheet.dart';
 import '../../common/order_words.dart';
 
-/// Asks for stars for the pharmacy and the rider. Both start at [stars], which is what the
-/// person tapped on the way here.
-Future<void> rateOrder(BuildContext context, Order order, {required int stars}) =>
-    showAppSheet<void>(
-      context,
-      title: 'How was it?',
-      builder: (_) => _RateForm(order: order, stars: stars),
+/// So few stars for the pharmacy mean that something is wrong with what came.
+const _unhappy = 2;
+
+/// Asks for stars for the pharmacy and the rider. Both run up to [stars], which is what the
+/// person tapped on the way here. Whoever is not happy with the pharmacy gets to the help from
+/// here. Completes with whether anything was sent.
+Future<bool> rateOrder(BuildContext context, Order order, {required int stars}) async {
+  // The stars that were tapped leave the page as soon as they are given.
+  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+  final given = await showAppSheet<int>(
+    context,
+    title: 'How was it?',
+    builder: (_) => _RateForm(order: order, stars: stars),
+  );
+  if (given == null || !overlay.mounted) return given != null;
+  if (given <= _unhappy) {
+    await askForHelp(overlay.context, order: order, title: 'What went wrong?');
+  } else {
+    Toast.show(
+      overlay.context,
+      'Thank you for telling us',
+      icon: Icons.favorite_rounded,
+      on: overlay,
     );
+  }
+  return true;
+}
 
 class _RateForm extends ConsumerStatefulWidget {
   const _RateForm({required this.order, required this.stars});
@@ -29,8 +51,30 @@ class _RateFormState extends ConsumerState<_RateForm> {
   final _words = TextEditingController();
   late int _shop = widget.stars, _rider = widget.stars;
 
+  /// How many rows have their stars yet. They light up once the sheet is up, one row after the
+  /// other, so that people see their own stars arrive.
+  int _lit = 0;
+  Timer? _next;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_lit > 0 || _next != null) return;
+    if (Motion.reduced(context)) {
+      _lit = 2;
+    } else {
+      _next = Timer(Motion.base, _light);
+    }
+  }
+
+  void _light() {
+    setState(() => _lit++);
+    if (_lit < 2) _next = Timer(const Duration(milliseconds: 120), _light);
+  }
+
   @override
   void dispose() {
+    _next?.cancel();
     _words.dispose();
     super.dispose();
   }
@@ -44,9 +88,7 @@ class _RateFormState extends ConsumerState<_RateForm> {
           riderStars: _rider,
           comment: _words.text.trim(),
         );
-    if (!mounted) return;
-    Navigator.pop(context);
-    Toast.show(context, 'Thank you for telling us', icon: Icons.favorite_rounded);
+    if (mounted) Navigator.pop(context, _shop);
   }
 
   @override
@@ -59,7 +101,7 @@ class _RateFormState extends ConsumerState<_RateForm> {
         _Stars(
           who: 'The pharmacy',
           what: 'What you got and how it was packed',
-          value: _shop,
+          value: _lit < 1 ? 0 : _shop,
           onChanged: (stars) => setState(() => _shop = stars),
         ),
         if (name != null) ...[
@@ -69,13 +111,13 @@ class _RateFormState extends ConsumerState<_RateForm> {
             what: bill.tip.isPositive
                 ? 'Your tip of ${bill.tip} is theirs, whatever you say here'
                 : 'How the bag was brought to you',
-            value: _rider,
+            value: _lit < 2 ? 0 : _rider,
             onChanged: (stars) => setState(() => _rider = stars),
           ),
         ],
         const SizedBox(height: Gap.xl),
         AppField(
-          label: 'Anything to add?',
+          label: 'Anything else?',
           controller: _words,
           maxLines: 4,
           maxLength: 500,

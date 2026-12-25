@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'address_words.dart';
+import '../../common/address_words.dart';
 
 /// Minutes for [km] as the crow flies, in fives. Streets make at most a square of it, so
 /// nobody waits longer than they were told here.

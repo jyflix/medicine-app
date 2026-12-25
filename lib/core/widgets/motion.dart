@@ -97,8 +97,8 @@ class Arrive extends StatefulWidget {
 }
 
 class _ArriveState extends State<Arrive> with SingleTickerProviderStateMixin {
-  // Later neighbours stop waiting longer, so a long list never feels slow.
-  late final _delay = Motion.stagger * math.min(widget.index, 8);
+  // Later neighbours stop waiting longer, so that a full page is there in a third of a second.
+  late final _delay = Motion.stagger * math.min(widget.index, 5);
   late final _run = AnimationController(vsync: this, duration: _delay + Motion.slow);
   late final _t = CurvedAnimation(
     parent: _run,
@@ -138,19 +138,24 @@ class Swap extends StatelessWidget {
     required this.child,
     this.duration = Motion.base,
     this.alignment = Alignment.center,
+    this.waits = false,
   });
 
   final Widget child;
   final Duration duration;
   final AlignmentGeometry alignment;
 
+  /// Whether the new one waits until the old one is as good as gone. For words, which nobody can
+  /// read while they lie over each other.
+  final bool waits;
+
   @override
   Widget build(BuildContext context) {
     final still = Motion.reduced(context);
     return AnimatedSwitcher(
       duration: duration,
-      switchInCurve: Motion.out,
-      switchOutCurve: Motion.exit,
+      switchInCurve: waits ? const Interval(0.38, 1, curve: Motion.out) : Motion.out,
+      switchOutCurve: waits ? const Interval(0.55, 1, curve: Motion.exit) : Motion.exit,
       layoutBuilder: (current, previous) =>
           Stack(alignment: alignment, children: [...previous, ?current]),
       transitionBuilder: (child, animation) => FadeTransition(

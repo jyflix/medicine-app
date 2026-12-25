@@ -16,6 +16,9 @@ final class CounterBill {
     this.items = const {},
     this.rxSeen = false,
     this.doctor = '',
+    this.doctorAddress = '',
+    this.customerId = '',
+    this.patientId = '',
     this.customer = '',
     this.phone = '',
   });
@@ -24,6 +27,9 @@ final class CounterBill {
     items: j.intMap('items'),
     rxSeen: j.flag('rxSeen', or: false),
     doctor: j.str('doctor', or: ''),
+    doctorAddress: j.str('doctorAddress', or: ''),
+    customerId: j.str('customerId', or: ''),
+    patientId: j.str('patientId', or: ''),
     customer: j.str('customer', or: ''),
     phone: j.str('phone', or: ''),
   );
@@ -34,8 +40,15 @@ final class CounterBill {
   /// Somebody looked at the paper prescription for what is on this bill.
   final bool rxSeen;
 
-  /// Who wrote it, and who it is for. Both may be empty.
+  /// Who wrote it, where that doctor is, and who it is for. Any of them may be empty, unless
+  /// something on the bill is on a strict list, see [BillView.missingFor].
   final String doctor;
+  final String doctorAddress;
+
+  /// The account it is for, and who in that family takes it. Both empty for somebody whose name
+  /// is only written on the bill.
+  final String customerId;
+  final String patientId;
   final String customer;
   final String phone;
 
@@ -45,6 +58,9 @@ final class CounterBill {
     'items': items,
     'rxSeen': rxSeen,
     'doctor': doctor,
+    'doctorAddress': doctorAddress,
+    'customerId': customerId,
+    'patientId': patientId,
     'customer': customer,
     'phone': phone,
   };
@@ -53,12 +69,18 @@ final class CounterBill {
     Map<String, int>? items,
     bool? rxSeen,
     String? doctor,
+    String? doctorAddress,
+    String? customerId,
+    String? patientId,
     String? customer,
     String? phone,
   }) => CounterBill(
     items: items ?? this.items,
     rxSeen: rxSeen ?? this.rxSeen,
     doctor: doctor ?? this.doctor,
+    doctorAddress: doctorAddress ?? this.doctorAddress,
+    customerId: customerId ?? this.customerId,
+    patientId: patientId ?? this.patientId,
     customer: customer ?? this.customer,
     phone: phone ?? this.phone,
   );
@@ -82,7 +104,9 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
 
   void _keep(CounterBill bill) {
     state = bill;
-    ref.read(myStoreProvider).write(_key, bill.isEmpty ? null : jsonEncode(bill.toJson()));
+    // A regular customer is often known before the first pack is on the counter.
+    final nothing = bill.isEmpty && bill.customerId.isEmpty;
+    ref.read(myStoreProvider).write(_key, nothing ? null : jsonEncode(bill.toJson()));
   }
 
   /// Puts back a bill that was cleared or undone.
@@ -130,11 +154,36 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
     return setQty(product, before + 1) > before;
   }
 
-  void noteRx({required bool seen, required String doctor, required String customer}) =>
-      _keep(state.copyWith(rxSeen: seen, doctor: doctor.trim(), customer: customer.trim()));
+  /// What the paper says. Whom it is for is a name, or with an account somebody of the family.
+  void noteRx({
+    required bool seen,
+    required String doctor,
+    required String doctorAddress,
+    String? customer,
+    String? patientId,
+  }) => _keep(
+    state.copyWith(
+      rxSeen: seen,
+      doctor: doctor.trim(),
+      doctorAddress: doctorAddress.trim(),
+      customer: customer?.trim(),
+      patientId: patientId,
+    ),
+  );
 
-  void noteCustomer({required String name, required String phone}) =>
-      _keep(state.copyWith(customer: name.trim(), phone: phone.trim()));
+  void noteCustomer({required String name, required String phone}) => _keep(
+    state.copyWith(customerId: '', patientId: '', customer: name.trim(), phone: phone.trim()),
+  );
+
+  /// Makes it the bill of somebody with an account.
+  void chooseCustomer(AppUser person) => _keep(
+    state.copyWith(
+      customerId: person.id,
+      patientId: '',
+      customer: person.name,
+      phone: person.phone,
+    ),
+  );
 
   void clear() => _keep(const CounterBill());
 }
@@ -218,6 +267,19 @@ final class BillView {
   bool get needsRx => lines.any((l) => l.product.needsRx);
   int get units => lines.fold(0, (sum, l) => sum + l.qty);
 
+  /// The first medicine on a list for which the register wants to know everything.
+  Product? get strict => _asAdded.where((p) => p.schedule.namesDoctor).firstOrNull;
+
+  Iterable<Product> get _asAdded => lines.reversed.map((l) => l.product);
+
+  /// What the register still needs to know about [bill] before it is paid. Null when nothing.
+  String? missingFor(CounterBill bill) => missingForRegister(
+    _asAdded,
+    patient: bill.customer,
+    doctor: bill.doctor,
+    doctorAddress: bill.doctorAddress,
+  );
+
   /// Lines with more units than are left on the shelf, for example because an order took some.
   Iterable<BillLine> get short => lines.where((l) => l.qty > l.stock);
 }
@@ -251,11 +313,18 @@ BillView _workOut(Ref ref, Map<String, int> items) {
   return BillView(lines: lines.reversed.toList(), bill: result.bill);
 }
 
-/// Doctors whose prescriptions came over this counter lately, the most frequent first.
-final knownDoctorsProvider = Provider<List<String>>((ref) {
-  final seen = <String, int>{};
+/// Doctors whose prescriptions the shop has had lately, and where each of them is when somebody
+/// wrote that down before. Those of the regular at the counter come first, then the most
+/// frequent.
+final knownDoctorsProvider = Provider<Map<String, String>>((ref) {
+  final customer = ref.watch(counterBillProvider.select((b) => b.customerId));
+  final seen = <String, int>{}, places = <String, String>{};
   for (final o in ref.watch(ordersProvider)) {
-    if (o.doctorName.isNotEmpty) seen.update(o.doctorName, (n) => n + 1, ifAbsent: () => 1);
+    if (o.doctorName.isEmpty) continue;
+    final weight = customer.isNotEmpty && o.customer.id == customer ? 1000 : 1;
+    seen.update(o.doctorName, (n) => n + weight, ifAbsent: () => weight);
+    if (o.doctorAddress.isNotEmpty) places.putIfAbsent(o.doctorName, () => o.doctorAddress);
   }
-  return [...seen.keys]..sort((a, b) => seen[b]!.compareTo(seen[a]!));
+  final names = [...seen.keys]..sort((a, b) => seen[b]!.compareTo(seen[a]!));
+  return {for (final name in names) name: places[name] ?? ''};
 });

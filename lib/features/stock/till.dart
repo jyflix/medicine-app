@@ -47,10 +47,13 @@ final class Sold extends TillStep {
 typedef Sale = ({
   List<CartItem> items,
   PayMethod method,
+  String customerId,
+  String patientId,
   String customer,
   String phone,
   bool rxSeen,
   String doctor,
+  String doctorAddress,
   Money total,
 });
 
@@ -102,10 +105,13 @@ final class Till extends Notifier<TillStep> {
             for (final l in view.lines.reversed) CartItem(productId: l.product.id, qty: l.qty),
           ],
           method: paying.method,
+          customerId: bill.customerId,
+          patientId: view.needsRx ? bill.patientId : '',
           customer: bill.customer,
           phone: bill.phone,
           rxSeen: bill.rxSeen,
           doctor: view.needsRx ? bill.doctor : '',
+          doctorAddress: view.needsRx ? bill.doctorAddress : '',
           total: view.total,
         );
     final Order order;
@@ -115,10 +121,13 @@ final class Till extends Notifier<TillStep> {
           .counterSale(
             items: sale.items,
             method: sale.method,
+            customerId: sale.customerId,
+            patientId: sale.patientId,
             customerName: sale.customer,
             customerPhone: sale.phone,
             rxChecked: sale.rxSeen,
             doctorName: sale.doctor,
+            doctorAddress: sale.doctorAddress,
           );
     } on AppFault catch (fault) {
       if (ref.mounted) {
@@ -182,15 +191,22 @@ final quickPicksProvider = Provider<List<String>>((ref) {
   return [for (final p in all.take(16)) p.id];
 });
 
-/// Names that more than one of the quick tiles has, because several makers make the same thing.
+/// Names that more than one product has, because several makers make the same thing.
+final sharedNamesProvider = Provider<Set<String>>((ref) => _twice(ref.watch(productsProvider)));
+
+/// The same, but only among the quick tiles.
 final quickTwinsProvider = Provider<Set<String>>((ref) {
-  final once = <String>{}, twice = <String>{};
-  final names = {for (final p in ref.watch(productsProvider)) p.id: p.name};
-  for (final id in ref.watch(quickPicksProvider)) {
-    if (names[id] case final name? when !once.add(name)) twice.add(name);
-  }
-  return twice;
+  final picks = ref.watch(quickPicksProvider).toSet();
+  return _twice(ref.watch(productsProvider).where((p) => picks.contains(p.id)));
 });
+
+Set<String> _twice(Iterable<Product> products) {
+  final once = <String>{};
+  return {
+    for (final p in products)
+      if (!once.add(p.name)) p.name,
+  };
+}
 
 /// The last sale over this counter that still stands, for an invoice or a second thought.
 final lastSaleProvider = Provider<Order?>((ref) {

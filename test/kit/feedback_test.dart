@@ -930,6 +930,47 @@ void main() {
       expect(scooter(), greaterThan(before + 20), reason: 'news still moves it');
     });
 
+    for (final still in [false, true]) {
+      testWidgets('goes along from its card to the page, still: $still', (tester) async {
+        Widget track(Alignment at, {bool compact = false}) => Align(
+          alignment: at,
+          child: OrderTrack(
+            status: OrderStatus.pickedUp,
+            ride: 0.5,
+            compact: compact,
+            startsHere: true,
+            heroTag: 'o1',
+          ),
+        );
+        // Once in each of the three colours of one track.
+        final scooters = find.byType(ScooterMark);
+        Rect scooter() => tester.getRect(scooters.first);
+        await show(tester, track(Alignment.topCenter, compact: true), still: still);
+        await pass(tester);
+        final small = scooter();
+
+        final way = MaterialPageRoute<void>(builder: (_) => track(Alignment.bottomCenter));
+        Navigator.push(page, way).ignore();
+        await pass(tester, 160);
+        final going = scooter();
+        expect(scooters, still ? findsAtLeast(3) : findsNWidgets(3), reason: 'one track');
+        await pass(tester);
+        final large = scooter();
+        expect(scooters, findsNWidgets(3));
+        expect(large.height, greaterThan(small.height + 8));
+        if (still) return;
+        expect(going.height, inExclusiveRange(small.height, large.height));
+        expect(going.top, inExclusiveRange(small.top, large.top));
+        // The way back is the same.
+        Navigator.pop(page);
+        await pass(tester, 120);
+        expect(scooters, findsNWidgets(3));
+        expect(scooter().top, inExclusiveRange(small.top, large.top));
+        await pass(tester);
+        expect(scooter(), rectMoreOrLessEquals(small, epsilon: 0.5));
+      });
+    }
+
     testWidgets('fits any width in both sizes', (tester) async {
       for (final width in [120.0, 280.0, 700.0]) {
         await show(

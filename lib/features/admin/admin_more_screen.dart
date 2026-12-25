@@ -11,6 +11,8 @@ import '../common/sign_out.dart';
 import '../staff/large_text.dart';
 import '../staff/order_steps.dart' show RiderBookReads, riderBooksProvider;
 import '../staff/pulse.dart';
+import '../staff/ring_row.dart';
+import '../staff/row_face.dart';
 import '../staff/rx_register.dart' show RegisterRow;
 import '../staff/section.dart';
 import 'admin_paths.dart';
@@ -54,6 +56,12 @@ class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMin
               PanelGroup(
                 children: [
                   PanelRow(
+                    icon: Icons.point_of_sale_outlined,
+                    title: 'Counter',
+                    subtitle: 'Ring up a sale',
+                    onTap: () => _open(Paths.shopCounter),
+                  ),
+                  PanelRow(
                     icon: Icons.inventory_2_outlined,
                     title: 'Stock',
                     subtitle: stock.isEmpty
@@ -78,7 +86,7 @@ class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMin
         PanelGroup(
           children: [
             PanelRow(
-              leading: Avatar(name: me.name, tint: me.tint, size: 42),
+              leading: rowFace(context, name: me.name, tint: me.tint, size: 42),
               title: me.name,
               subtitle: 'Your profile',
               onTap: () => _open(Paths.profile),
@@ -89,6 +97,7 @@ class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMin
               value: unread == 0 ? null : '$unread',
               onTap: () => _open(Paths.notices),
             ),
+            if (RingRow.isUseful(ref)) const RingRow(),
             PanelRow(
               icon: Icons.settings_outlined,
               title: 'Settings',

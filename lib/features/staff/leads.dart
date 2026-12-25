@@ -72,7 +72,11 @@ Lead leadOf(WidgetRef ref, String target, DateTime now) {
       if (product == null) return (place: 'Opens a product', problem: 'The product is gone');
       return (
         place: 'Opens ${product.name}',
-        problem: product.active ? null : '${product.name} is off sale',
+        problem: !product.active
+            ? '${product.name} is off sale'
+            : product.mayPromote
+            ? null
+            : '${product.name} needs a prescription',
       );
     case LeadKind.coupon:
       final coupon = ref.rows(Col.coupons).where((c) => c.code == id).firstOrNull;
@@ -131,7 +135,7 @@ class LeadPicker extends ConsumerWidget {
           validator: (target) => switch (LeadKind.of(target!)) {
             LeadKind.category when target.endsWith(':') => 'Choose which category.',
             LeadKind.coupon when target.endsWith(':') => 'Choose which coupon.',
-            _ => null,
+            _ => whyNotAdvertised(target, ref.read(backendProvider).db.all(Col.products)),
           },
           builder: (field) => Unfold(
             child: field.hasError ? FaultNote(field.errorText!, key: const ValueKey('no')) : null,
@@ -144,12 +148,18 @@ class LeadPicker extends ConsumerWidget {
   Widget? _more(BuildContext context, WidgetRef ref, LeadKind kind, String id) {
     switch (kind) {
       case LeadKind.category:
+        final products = ref.rows(Col.products);
         return Padding(
           key: const ValueKey(LeadKind.category),
           padding: const EdgeInsets.only(top: Gap.s),
           child: ChoiceChips<String>(
             wraps: true,
-            options: [for (final c in ref.watch(categoriesProvider)) Choice(c.id, c.name)],
+            options: [
+              // A shelf with nothing but prescription medicines is not advertised.
+              for (final c in ref.watch(categoriesProvider))
+                if (c.id == id || whyNotAdvertised('category:${c.id}', products) == null)
+                  Choice(c.id, c.name),
+            ],
             value: id,
             onChanged: (id) => onChanged('category:$id'),
           ),

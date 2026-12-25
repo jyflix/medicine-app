@@ -6,10 +6,11 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/button_row.dart';
 import '../../common/living_list.dart';
 import '../../staff/people_views.dart';
+import '../../staff/row_face.dart';
 import '../../staff/section.dart';
-import 'layout.dart';
 import 'remembered.dart';
 
 /// Lets somebody in who asked to join.
@@ -96,27 +97,36 @@ class _Ask extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-            child: TwoButtons(
-              quiet: CapsuleButton(
-                label: 'Not now',
-                tone: ButtonTone.soft,
-                onPressed: () => ref.read(setAsideProvider.notifier).add(person.id),
-              ),
-              main: CapsuleButton(
-                label: 'Approve',
-                onPressed: () async {
-                  final overlay = Overlay.of(context, rootOverlay: true);
-                  await approve(ref, person);
-                  // The card is on its way out by now.
-                  if (!overlay.mounted) return;
-                  Toast.show(
-                    overlay.context,
-                    '${person.firstName} can start now',
-                    tone: Tone.good,
-                    on: overlay,
-                  );
-                },
-              ),
+            child: ButtonRow(
+              least: 236,
+              buttons: [
+                (
+                  1,
+                  CapsuleButton(
+                    label: 'Not now',
+                    tone: ButtonTone.soft,
+                    onPressed: () => ref.read(setAsideProvider.notifier).add(person.id),
+                  ),
+                ),
+                (
+                  1,
+                  CapsuleButton(
+                    label: 'Approve',
+                    onPressed: () async {
+                      final overlay = Overlay.of(context, rootOverlay: true);
+                      await approve(ref, person);
+                      // The card is on its way out by now.
+                      if (!overlay.mounted) return;
+                      Toast.show(
+                        overlay.context,
+                        '${person.firstName} can start now',
+                        tone: Tone.good,
+                        on: overlay,
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],

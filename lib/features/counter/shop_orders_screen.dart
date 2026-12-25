@@ -14,6 +14,7 @@ import '../staff/large_text.dart';
 import '../staff/moving_list.dart';
 import '../staff/notice_bell.dart';
 import '../staff/order_steps.dart';
+import '../staff/ring_row.dart';
 import '../staff/sales_figures.dart';
 import 'widgets/card_flight.dart';
 import 'widgets/order_card.dart';
@@ -204,7 +205,10 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
       Stage.fresh => EmptyState(
         art: const Spot(SpotKind.orders),
         title: 'No new orders',
-        body: 'They appear here by themselves, and the bell rings.',
+        body: [
+          'They appear here by themselves.',
+          if (ref.watch(willRingProvider)) 'Your phone rings while Pillion is open.',
+        ].join(' '),
         action: toPack > 0 ? 'Go to packing' : null,
         onAction: () => _show(Stage.packing),
       ),
@@ -251,6 +255,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
             options: const [
               Choice<OrderChannel?>(null, 'All'),
               Choice(OrderChannel.app, 'From the app'),
+              Choice(OrderChannel.phone, 'By phone'),
               Choice(OrderChannel.counter, 'Over the counter'),
             ],
             value: _channel,

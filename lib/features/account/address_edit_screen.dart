@@ -9,9 +9,9 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
+import '../common/address_words.dart';
 import '../common/leave_guard.dart';
-import 'widgets/address_words.dart';
-import 'widgets/pin_place.dart';
+import '../common/pin_place.dart';
 
 /// Adds an address, or changes one: the map to put the pin on the door, and below it what
 /// the rider needs to find it.

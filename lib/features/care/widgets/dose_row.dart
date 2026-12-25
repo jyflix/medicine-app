@@ -4,11 +4,13 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/dose_languages.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/dose_capsule.dart';
 import '../../common/doses.dart';
 import '../../common/every_minute.dart';
+import '../../common/in_language.dart';
 import 'letters.dart';
 import 'small_button.dart';
 
@@ -236,6 +238,7 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
         ),
       ),
     );
+    final reads = dose.isOpen ? widget.person?.reads : null;
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -257,6 +260,13 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
             key: ValueKey((_armed, dose.isOpen, dose.outcome)),
             style: context.text.bodySmall,
           ),
+        ),
+        Unfold(
+          alignment: Alignment.topLeft,
+          child: switch (reads == null ? null : doseIn(reads, r)) {
+            null => null,
+            final words => InLanguage(reads!, words, key: ValueKey(words)),
+          },
         ),
         if (widget.person case final p? when widget.showPerson)
           Padding(padding: const EdgeInsets.only(top: 5), child: PersonLine(p)),

@@ -277,12 +277,17 @@ class CodeBlister extends StatefulWidget {
     required this.caption,
     this.startOpen = false,
     this.used = false,
+    this.onSend,
   });
 
   final String code;
 
   /// What to do with the code. Printed on the foil.
   final String caption;
+
+  /// Passes the code on to somebody else. The button for it comes up beside the caption once the
+  /// code is open, and gets its own context. The digits hop for as long as this takes.
+  final Future<void> Function(BuildContext context)? onSend;
 
   /// Already open when it appears. Turning it true later pops the capsules.
   final bool startOpen;
@@ -309,6 +314,9 @@ class _CodeBlisterState extends State<CodeBlister> {
   /// The capsule under the finger, and the one that was touched last.
   int? _held;
   int _last = 0;
+
+  /// Whether the code is just being passed on.
+  bool _sending = false;
 
   Iterable<int> get _all => Iterable.generate(widget.code.length);
   bool get _isOpen => _open.length == widget.code.length;
@@ -387,6 +395,16 @@ class _CodeBlisterState extends State<CodeBlister> {
     return (along * widget.code.length).floor().clamp(0, widget.code.length - 1);
   }
 
+  Future<void> _send(BuildContext context) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await widget.onSend!(context);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   void _hold(int? i) {
     if (_held == i) return;
     _last = i ?? _last;
@@ -401,7 +419,14 @@ class _CodeBlisterState extends State<CodeBlister> {
       widget.caption,
       style: context.text.bodyMedium!.copyWith(color: pal.ink, fontWeight: FontWeight.w600),
     );
-    final show = ExcludeSemantics(child: _ShowPill(shown: sealed));
+    final show = Stack(
+      alignment: Alignment.center,
+      children: [
+        ExcludeSemantics(child: _ShowPill(shown: sealed)),
+        if (widget.onSend != null)
+          _SendButton(shown: _isOpen && !widget.used, onTap: (button) => _send(button).ignore()),
+      ],
+    );
     return RepaintBoundary(
       child: Stack(
         children: [
@@ -416,6 +441,7 @@ class _CodeBlisterState extends State<CodeBlister> {
                   lift: _held == i ? -1 : 0,
                   filled: i < _closed,
                   spills: true,
+                  wave: _sending ? i : null,
                 ),
             ],
             caption: context.roomy
@@ -494,6 +520,66 @@ class _ShowPill extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Comes up where the pill was, once there is a code to pass on. Its room is there before that, so
+/// the card does not grow.
+class _SendButton extends StatelessWidget {
+  const _SendButton({required this.shown, required this.onTap});
+
+  final bool shown;
+  final ValueChanged<BuildContext> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: Springy(
+          target: shown ? 1 : 0,
+          spring: Motion.bouncy,
+          builder: (context, t, child) => Opacity(
+            opacity: t.clamp(0, 1),
+            child: Transform.scale(scale: 0.6 + 0.4 * t, child: child),
+          ),
+          child: Builder(
+            builder: (context) => Pressable(
+              shape: const StadiumBorder(),
+              onTap: () => onTap(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.surface),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          Icon(Icons.ios_share_rounded, size: 18, color: pal.primaryText),
+                          Flexible(
+                            child: Text(
+                              'Send the code',
+                              style: context.text.labelMedium!.copyWith(color: pal.primaryText),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The card the capsules sit in, with a tear line between neighbours.

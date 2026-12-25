@@ -41,7 +41,10 @@ void main() {
   DoseLog? log(TestApp app, String reminder) =>
       app.all.find(Col.doses, 'dose_${reminder}_${due.millisecondsSinceEpoch}');
   Finder page(Finder what) => find.descendant(of: find.byType(DueDoses).last, matching: what);
-  double high(WidgetTester tester) => tester.getSize(find.byType(DueDoses).last).height;
+
+  /// Without anything due it takes no room at all, which counts as out of sight.
+  double high(WidgetTester tester) =>
+      tester.getSize(find.byType(DueDoses, skipOffstage: false).last).height;
 
   testWidgets('it is there when something is due, and only then', (tester) async {
     await show(tester, at: DateTime(2026, 6, 18, 20, 28));

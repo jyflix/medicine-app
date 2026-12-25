@@ -38,8 +38,13 @@ class AdminHomeScreen extends ConsumerWidget {
     // Counts from here on, so that the very first order drops into the total as well.
     if (isNew) ref.watch(landedProvider);
     return AnimatedSwitcher(
-      duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
-      child: isNew ? const FirstDays() : const _Pulse(),
+      duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+      // The new page lies below the old one, which clears away. So the map stands still, and
+      // two texts are never read through each other.
+      switchInCurve: const Threshold(0),
+      switchOutCurve: const Interval(0.4, 1),
+      layoutBuilder: (now, before) => Stack(children: [?now, ...before]),
+      child: KeyedSubtree(key: ValueKey(isNew), child: isNew ? const FirstDays() : const _Pulse()),
     );
   }
 }

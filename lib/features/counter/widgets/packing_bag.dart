@@ -21,6 +21,7 @@ class PackingBag extends StatefulWidget {
     required this.order,
     required this.packed,
     required this.spotOf,
+    this.isHeldOpen = false,
     this.onShut,
     this.leaves = false,
     this.onGone,
@@ -33,6 +34,9 @@ class PackingBag extends StatefulWidget {
 
   /// Where an item's picture is in the list, on the screen. Null when it is out of sight.
   final Rect? Function(String productId) spotOf;
+
+  /// Somebody has opened it once more, so it stays that way although everything is inside.
+  final bool isHeldOpen;
 
   /// Called when the bag has folded shut, and with false when it opens again.
   final ValueChanged<bool>? onShut;
@@ -52,7 +56,7 @@ class _PackingBagState extends State<PackingBag> with TickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
   late final _ride = AnimationController(vsync: this, duration: _Ride.length);
   double _rideBefore = 0;
-  late final _World _world = _World(widget.order.lines, widget.packed);
+  late final _World _world = _World(widget.order.lines, widget.packed, held: widget.isHeldOpen);
   Duration _before = Duration.zero;
   bool _told = false;
 
@@ -67,7 +71,9 @@ class _PackingBagState extends State<PackingBag> with TickerProviderStateMixin {
   void didUpdateWidget(PackingBag old) {
     super.didUpdateWidget(old);
     if (widget.leaves && !old.leaves) _ride.forward(from: _rideBefore = 0);
-    _world.follow(widget.order.lines, widget.packed, _spotIn);
+    _world
+      ..held = widget.isHeldOpen
+      ..follow(widget.order.lines, widget.packed, _spotIn);
     if (Motion.reduced(context)) {
       _world.finish();
       _tell();
@@ -351,7 +357,7 @@ final class _Pack {
 
 /// Everything that moves in the scene, on one clock.
 final class _World extends ChangeNotifier {
-  _World(List<OrderLine> lines, Set<String> packed) {
+  _World(List<OrderLine> lines, Set<String> packed, {required this.held}) {
     for (final l in lines.where((l) => packed.contains(l.productId))) {
       packs.add(_Pack(l, seat: _seats++, inside: true));
     }
@@ -359,6 +365,9 @@ final class _World extends ChangeNotifier {
     _settle();
     finish();
   }
+
+  /// Whether it stays open even when it is full.
+  bool held;
 
   final packs = <_Pack>[];
   int _seats = 0;
@@ -382,7 +391,7 @@ final class _World extends ChangeNotifier {
   static const _foldSeconds = 0.95;
 
   int get landed => packs.where((p) => p.inside && p.goingIn).length;
-  bool get _closing => _total > 0 && packs.where((p) => p.goingIn).length == _total;
+  bool get _closing => !held && _total > 0 && packs.where((p) => p.goingIn).length == _total;
   bool get isShut => _closing && fold >= 1;
 
   bool get resting =>

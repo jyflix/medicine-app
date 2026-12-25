@@ -6,6 +6,14 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
 
+const _looks = [
+  ('light', Size(390, 844), 1.0, false),
+  ('dark', Size(390, 844), 1.0, true),
+  ('small', Size(320, 640), 1.0, false),
+  ('large', Size(320, 640), 2.0, false),
+  ('wide', Size(1024, 768), 1.0, false),
+];
+
 /// Pictures of every page of a rider, for looking at them.
 void main() {
   setUpAll(loadFonts);
@@ -142,6 +150,83 @@ void main() {
     ], columns: 7);
   });
 
+  /// Two bags at one counter, and the way from the first to the second and on to the first door.
+  testWidgets('two bags in one go', (tester) async {
+    final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
+    final first = app.start(until: OrderStatus.packed);
+    final second = app.pack(app.startNext().id);
+    await app.push(Paths.riderJob(first.id));
+    await tester.tap(find.text('I am at the counter'));
+    await app.settle(1500);
+    await shot(tester, 'ride_two_first');
+    await tester.enterText(find.byType(TextField), first.pickupCode!);
+    await filmstrip(tester, 'ride_two_next', const [
+      0, 500, 760, 800, 840, 880, 920, 960, 1000, 1060, 1120, 1300, //
+    ], columns: 6);
+    await shot(tester, 'ride_two_second');
+    await tester.enterText(find.byType(TextField), second.pickupCode!);
+    await filmstrip(tester, 'ride_two_off', const [
+      0, 500, 760, 800, 840, 880, 920, 960, 1000, 1060, 1120, 1300, //
+    ], columns: 6);
+    await app.settle(1000);
+    await shot(tester, 'ride_two_ride');
+    app.as(app.me.id, 'arrive', {'id': first.id});
+    await filmstrip(tester, 'ride_two_tag', const [
+      0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 420, 600, //
+    ], columns: 6);
+    await shot(tester, 'ride_two_pay');
+    await tester.tap(find.text('I have the cash'));
+    await app.settle();
+    await shot(tester, 'ride_two_door');
+  });
+
+  /// The same on phones where there is little room for it, and a bag that has to come back.
+  testWidgets('two bags, and one that is called back', (tester) async {
+    for (final (name, size, text, dark) in [
+      ('dark', const Size(390, 844), 1.0, true),
+      ('small', const Size(320, 640), 1.0, false),
+      ('large', const Size(320, 640), 2.0, false),
+      ('wide', const Size(1024, 768), 1.0, false),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.rider,
+        path: Paths.riderHome,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      final first = app.start(until: OrderStatus.packed);
+      final second = app.startNext();
+      await app.push(Paths.riderJob(second.id));
+      await tester.tap(find.text('I am at the counter'));
+      await app.settle(1500);
+      await shot(tester, 'ride_two_ready_$name');
+      app
+        ..as(app.me.id, 'pickUp', {'id': first.id, 'code': first.pickupCode})
+        ..pack(second.id);
+      await app.settle();
+      await shot(tester, 'ride_two_second_$name');
+      app.as(app.me.id, 'pickUp', {
+        'id': second.id,
+        'code': app.all.get(Col.orders, second.id).pickupCode,
+      });
+      await app.go(Paths.riderHome);
+      app.as(app.me.id, 'arrive', {'id': first.id});
+      await app.push(Paths.riderJob(first.id));
+      await shot(tester, 'ride_two_pay_$name');
+      final line = first.lines.first;
+      app.as(app.person(Role.shopkeeper).id, 'recallBatch', {
+        'id': line.productId,
+        'batchNo': line.batches.first.batchNo,
+        'reason': 'The maker found cracked tablets.',
+      });
+      await app.settle(1000);
+      await shot(tester, 'ride_called_back_$name');
+    }
+  });
+
   testWidgets('the money lands', (tester) async {
     final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
     final order = app.start(until: OrderStatus.arrived);
@@ -155,18 +240,84 @@ void main() {
     ], columns: 9);
   });
 
+  /// A note that is too large, and nobody who has change for it.
+  testWidgets('change into the wallet', (tester) async {
+    for (final (name, size, text, dark) in _looks) {
+      final app = await startApp(
+        tester,
+        role: Role.rider,
+        path: Paths.riderHome,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      final order = app.start(until: OrderStatus.packed);
+      Future<void> press(String words) async {
+        Scrollable.ensureVisible(tester.element(find.text(words)), alignment: 0.5).ignore();
+        await app.settle(300);
+        await tester.tap(find.text(words));
+        await app.settle();
+      }
+
+      await app.push(Paths.riderJob(order.id));
+      await shot(tester, 'ride_change_shop_$name');
+      await tester.tap(find.text('I am at the counter'));
+      await app.settle();
+      await shot(tester, 'ride_change_counter_$name');
+      app
+        ..as(app.me.id, 'pickUp', {'id': order.id, 'code': order.pickupCode})
+        ..as(app.me.id, 'arrive', {'id': order.id});
+      await app.settle();
+      await shot(tester, 'ride_change_door_$name');
+      await press('₹500');
+      await shot(tester, 'ride_change_back_$name');
+      await press(text > 1.5 ? 'Into their wallet' : 'No change? Into their wallet');
+      await shot(tester, 'ride_change_wallet_$name');
+      await tester.tap(find.text('I have the cash'));
+      await app.settle();
+      await shot(tester, 'ride_change_code_$name');
+    }
+  });
+
   testWidgets('it goes back', (tester) async {
-    final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
-    final order = app.start(until: OrderStatus.arrived);
-    await app.push(Paths.riderJob(order.id));
-    await tester.tap(find.text('Cannot deliver'));
-    await app.settle();
-    await shot(tester, 'ride_job_cannot');
-    await tester.tap(find.text('Nobody opens the door'));
-    await app.settle();
-    await tester.tap(find.text('Bring it back'));
-    await app.settle(6000);
-    await shot(tester, 'ride_job_returned');
+    for (final (name, size, text, dark) in _looks) {
+      final app = await startApp(
+        tester,
+        role: Role.rider,
+        path: Paths.riderHome,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      final order = app.start(until: OrderStatus.arrived);
+      Future<void> press(String words) async {
+        await tester.ensureVisible(find.text(words));
+        await app.settle(400);
+        await tester.tap(find.text(words));
+        await app.settle();
+      }
+
+      await app.push(Paths.riderJob(order.id));
+      await press('Cannot deliver');
+      await shot(tester, 'ride_job_cannot_$name');
+      await press('Nobody opens the door');
+      await press('Bring it back');
+      await app.settle(5000);
+      await shot(tester, 'ride_job_returned_$name');
+      await app.go(Paths.riderHome);
+      await shot(tester, 'ride_home_back_$name');
+      await app.push(Paths.riderJob(order.id));
+      app.as(app.person(Role.shopkeeper).id, 'bagIsBack', {'id': order.id, 'waste': <String>[]});
+      if (name == 'light') {
+        await filmstrip(tester, 'ride_back_thanks', const [
+          0, 80, 160, 240, 320, 440, 600, 900, 1400, //
+        ], columns: 9);
+      }
+      await app.settle(5000);
+      await shot(tester, 'ride_job_thanks_$name');
+    }
   });
 
   testWidgets('the first day', (tester) async {
@@ -326,6 +477,26 @@ extension on TestApp {
     as(me.id, 'takeJob', {'id': id});
     if (until.index >= OrderStatus.pickedUp.index) as(me.id, 'pickUp', {'id': id, 'code': code});
     if (until.index >= OrderStatus.arrived.index) as(me.id, 'arrive', {'id': id});
+    return all.get(Col.orders, id);
+  }
+
+  /// Another job of theirs, which the shop is still packing.
+  Order startNext() {
+    final id = all
+        .all(Col.orders)
+        .firstWhere((o) => o.status == OrderStatus.accepted && o.rider == null)
+        .id;
+    as(me.id, 'takeJob', {'id': id});
+    return all.get(Col.orders, id);
+  }
+
+  /// Fills the bag of an order and closes it.
+  Order pack(String id) {
+    final shop = person(Role.shopkeeper).id;
+    for (final line in all.get(Col.orders, id).lines) {
+      as(shop, 'setLinePacked', {'id': id, 'productId': line.productId, 'packed': true});
+    }
+    as(shop, 'packOrder', {'id': id});
     return all.get(Col.orders, id);
   }
 

@@ -10,7 +10,9 @@ import '../common/role_switch.dart';
 import '../staff/decisions.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
+import '../staff/ring_row.dart';
 import '../staff/rx_register.dart';
+import 'drawer_screen.dart';
 
 /// Everything at the counter that is not needed every minute, with what waits in it.
 class ShopMoreScreen extends ConsumerWidget {
@@ -80,6 +82,7 @@ class ShopMoreScreen extends ConsumerWidget {
                 value: cash.isZero ? null : '$cash',
                 onTap: () => open(Paths.shopRiders),
               ),
+              const DrawerRow(),
               PanelRow(
                 icon: Icons.insights_rounded,
                 title: 'Reports',
@@ -105,6 +108,7 @@ class ShopMoreScreen extends ConsumerWidget {
                 value: unread == 0 ? null : '$unread',
                 onTap: () => open(Paths.notices),
               ),
+              if (RingRow.isUseful(ref)) const RingRow(),
               PanelRow(
                 icon: Icons.settings_outlined,
                 title: 'Settings',

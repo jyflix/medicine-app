@@ -12,8 +12,10 @@ import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
 import '../staff/notice_bell.dart';
 import '../staff/order_steps.dart';
+import '../staff/riders_here.dart';
 import '../staff/sales_figures.dart';
 import '../staff/shelves.dart';
+import '../staff/unpack_bag.dart';
 import '../staff/when_seen.dart';
 import 'widgets/needs_you.dart';
 
@@ -32,7 +34,14 @@ class ShopHomeScreen extends ConsumerWidget {
       actions: const [NoticeBell()],
       children: [
         Arrive(
-          child: EveryMinute(builder: (_, now) => _Door(waits: watchWaiting(ref, now).rows)),
+          child: EveryMinute(
+            builder: (_, now) => _Door(
+              waits:
+                  watchWaiting(ref, now).rows +
+                  RidersHere.others(context, ref).length +
+                  ref.watch(comingBackProvider).length,
+            ),
+          ),
         ),
         Arrive(
           index: 1,
@@ -110,15 +119,18 @@ class _DoorState extends ConsumerState<_Door> {
           tween: Tween<double>(end: _isBusy && isShort ? _low : _tall),
           duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
           curve: Motion.travel,
-          builder: (context, height, _) => ShopShutter(
-            open: shop.open,
-            name: shop.name,
-            height: height,
-            onChanged: (open) async {
-              await ref.read(apiProvider).setShopOpen(open);
-              // Orders can come in from now on, so this is the moment to ask.
-              if (open && context.mounted) unawaited(askForAlerts(context, AlertTopic.work));
-            },
+          // A day off begins and ends at midnight, also while nobody touches the phone.
+          builder: (context, height, _) => EveryMinute(
+            builder: (context, now) => ShopShutter(
+              open: shop.shutterUpOn(now),
+              name: shop.name,
+              height: height,
+              onChanged: (open) async {
+                await ref.read(apiProvider).setShopOpen(open);
+                // Orders can come in from now on, so this is the moment to ask.
+                if (open && context.mounted) unawaited(askForAlerts(context, AlertTopic.work));
+              },
+            ),
           ),
         ),
         const SizedBox(height: Gap.m),
@@ -154,6 +166,13 @@ class _DoorState extends ConsumerState<_Door> {
   static (String title, String? text) _meaning(ShopSettings shop, DateTime now, int open) {
     final hours = '${minuteLabel(shop.opensAt)} to ${minuteLabel(shop.closesAt)}';
     if (shop.openOn(now)) return ('Open', null);
+    final day = shop.shopDayOf(now);
+    if (!shop.opensOnDay(day)) {
+      return (
+        'Closed today, ${weekdayLabel(day.weekday)}',
+        'Customers can only order for a later day. Pull the shutter up to open for today.',
+      );
+    }
     if (shop.open) {
       return ('Outside your hours', 'Until $hours, customers can only order for a later time.');
     }

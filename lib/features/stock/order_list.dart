@@ -37,6 +37,48 @@ class OrderListScreen extends ConsumerWidget {
     await _askHowMany(context, product.id);
   }
 
+  /// It is on its way now, so it leaves the list, and the next box is another order.
+  Future<void> _ordered(BuildContext context, WidgetRef ref, List<BuyLine> lines) async {
+    final before = [...ref.read(backendProvider).db.all(Col.purchases)]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final known = {
+      for (final p in before)
+        if (p.supplier.isNotEmpty) p.supplier,
+    };
+    final supplier = await askText(
+      context,
+      title: 'Who sends it?',
+      body: 'These products leave the list and wait on the stock page until the box is here.',
+      hint: 'Name of the wholesaler',
+      confirm: 'Save',
+      initial: known.firstOrNull ?? '',
+      suggestions: known.length < 2 ? const [] : [...known.take(4)],
+      required: false,
+      maxLength: 60,
+    );
+    if (supplier == null || !context.mounted) return;
+    final anywhere = Overlay.of(context, rootOverlay: true).context;
+    final api = ref.read(apiProvider), keeper = ref.read(buyChangesProvider.notifier);
+    final changes = ref.read(buyChangesProvider);
+    await attempt(anywhere, () async {
+      final sent = await api.savePurchase({
+        for (final l in lines) l.product.id: l.qty,
+      }, supplier: supplier);
+      keeper.startAgain();
+      if (!anywhere.mounted) return;
+      Toast.show(
+        anywhere,
+        '${sent.number} is on its way',
+        tone: Tone.good,
+        action: 'Undo',
+        onAction: () => attempt(anywhere, () async {
+          await api.deletePurchase(sent.id);
+          keeper.restoreAll(changes);
+        }).ignore(),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lines = ref.watch(buyListProvider);
@@ -61,7 +103,7 @@ class OrderListScreen extends ConsumerWidget {
       ),
     );
     // Two buttons in large letters would leave no room for the list.
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 23;
+    final roomy = context.roomy;
     return AppPage(
       title: 'Order list',
       actions: [
@@ -93,7 +135,15 @@ class OrderListScreen extends ConsumerWidget {
                         '${count(lines.length, 'product')}, ${count(packs, 'pack')}',
                         style: context.text.titleLarge,
                       ),
-                      const SizedBox(height: Gap.xs),
+                      const SizedBox(height: Gap.m),
+                      CapsuleButton(
+                        label: 'I have ordered this',
+                        icon: Icons.local_shipping_outlined,
+                        tone: ButtonTone.soft,
+                        celebrate: false,
+                        onPressed: () => _ordered(context, ref, lines).ignore(),
+                      ),
+                      const SizedBox(height: Gap.s),
                     ],
                   ),
           ),
@@ -153,7 +203,7 @@ class _Line extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = line.product, left = p.stockOn(now);
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 23;
+    final roomy = context.roomy;
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -667,6 +668,51 @@ void main() {
       expect(find.text('Recentre'), findsNothing);
       await tester.tapAt(const Offset(200, 100));
       expect(taps, 1);
+    });
+
+    testWidgets('in a page that scrolls, a drag up or down belongs to the page', (tester) async {
+      usePhone(tester);
+      final page = ScrollController();
+      addTearDown(page.dispose);
+      await tester.pumpWidget(
+        _app(
+          ListView(
+            controller: page,
+            children: [
+              SizedBox(height: 260, child: _order(rider: 0.3, padding: EdgeInsets.zero)),
+              const SizedBox(height: 3000),
+            ],
+          ),
+        ),
+      );
+      await _wait(tester, 2600);
+      final before = _camera(tester).center;
+      const finger = Offset(200, 200);
+      await tester.dragFrom(finger, const Offset(4, -90));
+      await _wait(tester, 400);
+      expect(page.offset, greaterThan(60));
+      expect(_camera(tester).center, before);
+      // A flick rolls on, and the next touch catches it, on the map as well as below it.
+      await tester.flingFrom(const Offset(200, 150), const Offset(0, 60), 300);
+      await _wait(tester, 32);
+      final caught = page.offset;
+      expect(caught, inExclusiveRange(0, 90));
+      final touch = await tester.startGesture(const Offset(200, 100));
+      final held = page.offset;
+      await _wait(tester, 200);
+      expect(page.offset, held);
+      await touch.up();
+      page.jumpTo(0);
+      // Looking around still works: to the side, and with a mouse in every direction.
+      await tester.dragFrom(finger, const Offset(120, 6));
+      await _wait(tester, 400);
+      expect(page.offset, 0);
+      final aside = _camera(tester).center;
+      expect(aside, isNot(before));
+      await tester.dragFrom(finger, const Offset(0, -90), kind: PointerDeviceKind.mouse);
+      await _wait(tester, 400);
+      expect(page.offset, 0);
+      expect(_camera(tester).center, isNot(aside));
     });
 
     testWidgets('shows the end state straight away when motion is reduced', (tester) async {

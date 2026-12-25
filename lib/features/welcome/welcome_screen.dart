@@ -148,7 +148,11 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       ],
                     ),
                     const SizedBox(height: Gap.s),
-                    _NextButton(label: _page == _last ? 'Get started' : 'Next', onPressed: _next),
+                    CapsuleButton(
+                      label: _page == _last ? 'Get started' : 'Next',
+                      step: _page == _last,
+                      onPressed: _next,
+                    ),
                   ],
                 ),
               ),
@@ -261,23 +265,6 @@ class _Words extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The main button. Its words change in place while the capsule itself never flickers.
-class _NextButton extends StatelessWidget {
-  const _NextButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: Motion.base,
-    switchInCurve: Motion.out,
-    // The old one stays whole underneath until the new one covers it.
-    switchOutCurve: const Threshold(0),
-    child: CapsuleButton(key: ValueKey(label), label: label, onPressed: onPressed),
-  );
 }
 
 /// Three small capsules. The front of the one that is lit runs ahead of the finger and its

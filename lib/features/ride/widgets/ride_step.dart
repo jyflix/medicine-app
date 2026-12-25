@@ -84,6 +84,7 @@ class RideStep extends ConsumerWidget {
                     order.dueAtDoor.isZero ? Icons.check_circle_rounded : order.payMethod.icon,
                     order.moneyAtDoor,
                   ),
+                  if (order.isCold) const KeepCool(),
                 ],
               ),
             ],

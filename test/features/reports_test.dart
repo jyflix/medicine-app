@@ -402,7 +402,14 @@ void main() {
       final stairs = tester.widget<Staircase>(find.byType(Staircase)).steps;
       expect(
         [for (final s in stairs) s.label],
-        ['Goods at your prices', 'Coupons and points', 'Delivery and packing', 'Refunds', 'Sales'],
+        [
+          'Goods at your prices',
+          'Coupons and points',
+          'Delivery and packing',
+          'Round off',
+          'Refunds',
+          'Sales',
+        ],
       );
       final week = app.soldIn(daysAfter(dayOf(app.now), -6), app.now);
       final back = Money.sum(week.map((o) => o.refunded));
@@ -412,6 +419,44 @@ void main() {
       final steps = stairs.sublist(0, stairs.length - 1).map((s) => s.amount);
       expect(Money.sum(steps), sales, reason: 'each step begins where the last one ended');
       expect(find.textContaining('belong to the riders'), findsOne);
+    });
+
+    testWidgets('tells what is left, as far as buying prices are known', (tester) async {
+      final app = await reports(tester);
+      Earned earned(DateTime from, DateTime to) =>
+          earnedOn(placedBetween(app.all.all(Col.orders), from, to));
+      await app.say('Month');
+      final june = earned(DateTime(2026, 6), DateTime(2026, 6, 19));
+      expect(june.known, june.orders);
+      final left = app.tiles['What is left']!;
+      expect((left.figure! as RollingMoney).value, june.sales - june.cost);
+      expect(left.note, 'After GST and buying the goods');
+      // In the first weeks nobody wrote them down.
+      await tester.tap(_named('May 2026'));
+      await app.settle();
+      final may = earned(DateTime(2026, 5), DateTime(2026, 6));
+      expect(may.known, inExclusiveRange(0, may.orders));
+      expect(
+        app.tiles['What is left']!.note,
+        endsWith('for ${may.known} of ${may.orders} orders with a buying price'),
+      );
+    });
+
+    testWidgets('does not speak of what is left without a buying price', (tester) async {
+      final app = await reports(
+        tester,
+        prepare: (db) {
+          for (final o in db.all(Col.orders).toList()) {
+            final bare = [
+              for (final l in o.lines)
+                l.copyWith(batches: [for (final b in l.batches) b.copyWith(cost: () => null)]),
+            ];
+            db.put(Col.orders, o.copyWith(lines: bare));
+          }
+        },
+      );
+      expect(app.tiles.keys, containsAll(['Sales', 'Orders']));
+      expect(app.tiles.keys, isNot(contains('What is left')));
     });
 
     testWidgets('leads to the register, and unfolds more best sellers', (tester) async {
@@ -426,7 +471,7 @@ void main() {
     testWidgets('tells the owner what delivery costs, and nobody else', (tester) async {
       final app = await reports(tester, role: Role.admin);
       await app.press(find.text('Delivery prices'));
-      expect(app.path, Paths.adminSettings);
+      expect(app.path, '${Paths.adminSettings}?open=delivery');
       app.router.pop();
       await app.settle();
       final cost = tester.widget<DeliveryPanel>(find.byType(DeliveryPanel)).cost;

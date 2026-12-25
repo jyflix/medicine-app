@@ -232,20 +232,43 @@ void main() {
     await shot(tester, 'admin_order_whole_large');
   });
 
-  testWidgets('a refund', (tester) async {
-    for (final dark in [false, true]) {
-      final app = await admin(tester, dark: dark);
+  for (final (look, dark, text, size) in const [
+    ('light', false, 1.0, phone),
+    ('dark', true, 1.0, phone),
+    ('large', false, 2.0, _narrow),
+  ]) {
+    testWidgets('a refund, $look', (tester) async {
+      final app = await admin(tester, dark: dark, text: text, size: size);
       final order = app.one(
-        (o) => o.status == OrderStatus.delivered && !o.isCounter && o.lines.length == 3,
+        (o) =>
+            o.status == OrderStatus.delivered &&
+            !o.isCounter &&
+            o.refunded.isZero &&
+            o.lines.length == 3 &&
+            o.lines.first.qty == 1,
       );
       await app.push(Paths.adminOrder(order.id));
       await app.say('Refund');
       await app.say(order.lines.first.name);
       await app.say('Damaged pack');
-      await shot(tester, 'admin_refund_${dark ? 'dark' : 'light'}');
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
+      await shot(tester, 'admin_refund_$look');
+      await app.say('Cash');
+      await tester.tap(find.textContaining(RegExp('^Refund ₹')));
+      await app.settle(5000);
+      await app.back();
+      await app.push(Paths.adminOrder(order.id));
+      await shot(tester, 'admin_refunded_$look');
+
+      // Somebody comes back to the counter with it.
+      final sale = app.one((o) => o.isCounter && o.refunded.isZero && o.lines.length > 1);
+      await app.push(Paths.adminOrder(sale.id));
+      await app.say('Refund');
+      await app.say('Full amount');
+      await app.say('Back on the shelf');
+      await app.say('Not needed');
+      await shot(tester, 'admin_refund_sale_$look');
+    });
+  }
 
   testWidgets('people, found and put aside', (tester) async {
     final app = await admin(tester, path: Paths.adminPeople);
@@ -277,9 +300,13 @@ void main() {
     await shot(tester, 'admin_person_whole_large');
   });
 
-  for (final (look, size, text) in const [('light', phone, 1.0), ('large', Size(320, 640), 2.0)]) {
+  for (final (look, size, text, dark) in const [
+    ('light', phone, 1.0, false),
+    ('dark', phone, 1.0, true),
+    ('large', Size(320, 640), 2.0, false),
+  ]) {
     testWidgets('what an admin does for somebody, $look', (tester) async {
-      final app = await admin(tester, size: size, text: text);
+      final app = await admin(tester, size: size, text: text, dark: dark);
       await app.push(Paths.adminPerson('usr_zoya'));
       await app.say('Credit the wallet');
       await app.say('₹100');
@@ -294,8 +321,10 @@ void main() {
       await app.push(Paths.adminPerson('usr_faizan'));
       await app.say('Block Faizan');
       await shot(tester, 'admin_block_$look');
-      await app.say('Block Faizan');
+      await app.say('Block without settling');
       await shot(tester, 'admin_blocked_$look');
+      await app.say('Settle up with Faizan');
+      await shot(tester, 'admin_settle_$look');
     });
   }
 

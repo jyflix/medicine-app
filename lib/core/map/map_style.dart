@@ -264,8 +264,9 @@ class MapPinPainter extends CustomPainter {
   /// Size of the box. The pin itself is 40 wide and 52 tall.
   static const size = Size(64, 60);
 
-  /// Where the icon goes, up from the tip.
+  /// Where the icon goes, up from the tip. It is the middle of the round head.
   static const iconAt = 32.0;
+  static const headRadius = 20.0;
 
   final Color head, tip, shadow;
 
@@ -278,7 +279,7 @@ class MapPinPainter extends CustomPainter {
 
   /// The outline: a wide round head joined to a narrow round foot.
   static final Path _shape = () {
-    const top = 20.0, foot = 5.0, apart = 27.0;
+    const top = headRadius, foot = 5.0, apart = 27.0;
     // Where a straight line touches both circles.
     final lean = math.asin((top - foot) / apart);
     final c = math.cos(lean), s = math.sin(lean);
@@ -368,8 +369,9 @@ class MapPin extends StatelessWidget {
   /// How far the tip is from the lower edge of the widget.
   static const foot = 4.0;
 
-  /// Where on the widget the tip is.
+  /// Where on the widget the tip is, and where the middle of the round head.
   static Offset tipOf(Size size) => Offset(size.width / 2, size.height - foot);
+  static Offset headOf(Size size) => tipOf(size).translate(0, -MapPinPainter.iconAt);
 
   final IconData icon;
   final Color head, ink, tip;

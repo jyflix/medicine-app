@@ -9,10 +9,11 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/account_rules.dart';
+import '../common/button_row.dart';
 import '../common/leave_guard.dart';
 import '../staff/people_views.dart';
 import '../staff/section.dart';
-import 'widgets/layout.dart';
+import 'widgets/joining.dart';
 import 'widgets/new_password.dart';
 import 'widgets/role_words.dart';
 
@@ -84,11 +85,14 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
     final shop = ref.read(shopProvider).name;
     Share.text(
       context,
-      'Welcome to $shop, ${made.name}.\n\n'
-      'You can sign in to the app as ${made.role.label.toLowerCase()} now.\n'
-      'Mobile number: ${phoneLabel(made.phone)}\n'
-      'Password: ${made.password}\n\n'
-      'Please choose a password of your own on your account page.',
+      [
+        'Welcome to $shop, ${made.name}.',
+        ?ref.read(wayInProvider),
+        'You can sign in as ${made.role.label.toLowerCase()} now.\n'
+            'Mobile number: ${phoneLabel(made.phone)}\n'
+            'Password: ${made.password}',
+        'Please choose a password of your own on your account page.',
+      ].join('\n\n'),
       subject: 'Your account at $shop',
     ).ignore();
   }
@@ -100,17 +104,26 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
       return AppPage(
         title: '${made.name.split(' ').first} can start',
         subtitle: 'Hand over what they need to sign in.',
-        bottom: TwoButtons(
-          quiet: CapsuleButton(
-            label: 'Done',
-            tone: ButtonTone.soft,
-            onPressed: () => Navigator.pop(context),
-          ),
-          main: CapsuleButton(
-            label: 'Share',
-            icon: Icons.ios_share_rounded,
-            onPressed: () => _share(made),
-          ),
+        bottom: ButtonRow(
+          least: 236,
+          buttons: [
+            (
+              1,
+              CapsuleButton(
+                label: 'Done',
+                tone: ButtonTone.soft,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+            (
+              1,
+              CapsuleButton(
+                label: 'Share',
+                icon: Icons.ios_share_rounded,
+                onPressed: () => _share(made),
+              ),
+            ),
+          ],
         ),
         children: [
           _Badge(made),

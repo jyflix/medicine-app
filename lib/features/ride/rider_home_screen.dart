@@ -58,7 +58,8 @@ class _Shift extends ConsumerWidget {
     final online = ref.watch(onlineProvider);
     final now = ref.watch(clockProvider)();
     final busy = ref.watch(jobsProvider).any((o) => !o.isForLater(now));
-    final work = busy || ref.watch(shownOffersProvider).isNotEmpty;
+    final work =
+        busy || ref.watch(shownOffersProvider).isNotEmpty || ref.watch(bagsBackProvider).isNotEmpty;
     final tall = (size.height * 0.29).clamp(170.0, 300.0);
     final low = (size.height * 0.106).clamp(88.0, 140.0);
     return TweenAnimationBuilder(
@@ -186,8 +187,8 @@ typedef _Item = ({Order order, WorkPlace place, DateTime? until});
 
 _Item _offered(ShownOffer o) => (order: o.order, place: WorkPlace.offer, until: o.until);
 
-/// Everything there is to do: the delivery to go on with, the ones that wait for their turn, and
-/// the jobs on offer.
+/// Everything there is to do: the delivery to go on with, the bags to bring back, the jobs that
+/// wait for their turn and the ones on offer.
 ///
 /// It is all one list, so an offer that was taken stays the same card. It turns into the delivery
 /// where it lies, under the rider's thumb, and then goes up to its place.
@@ -265,6 +266,7 @@ class _WorkState extends ConsumerState<_Work> {
     return LivingList<_Item>(
       items: [
         if (current != null) (order: current, place: WorkPlace.now, until: null),
+        for (final o in ref.watch(bagsBackProvider)) (order: o, place: WorkPlace.back, until: null),
         for (final o in jobs)
           if (o != current) (order: o, place: WorkPlace.next, until: null),
         ...offers.map(_offered),
@@ -277,6 +279,7 @@ class _WorkState extends ConsumerState<_Work> {
         card: ({required bare}) => switch (item) {
           (:final order, place: WorkPlace.now, until: _) => JobCard(order, bare: bare),
           (:final order, place: WorkPlace.next, until: _) => JobRow(order, now: now, bare: bare),
+          (:final order, place: WorkPlace.back, until: _) => BackRow(order, bare: bare),
           (:final order, place: WorkPlace.offer, :final until) => OfferCard(
             order: order,
             until: until!,

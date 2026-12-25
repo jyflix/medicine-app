@@ -102,6 +102,36 @@ class JobRow extends StatelessWidget {
   }
 }
 
+/// A bag that nobody took. It stays here until the shop has unpacked it, so that it does not
+/// ride around until tomorrow.
+class BackRow extends StatelessWidget {
+  const BackRow(this.order, {super.key, this.bare = false});
+
+  final Order order;
+
+  /// Without a surface of its own, for as long as it is only just turning into this row.
+  final bool bare;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Panel(
+      color: bare ? Colors.transparent : null,
+      padding: EdgeInsets.zero,
+      child: PanelRow(
+        leading: !context.roomy
+            ? null
+            : IconWell(Icons.undo_rounded, color: pal.warnSoft, ink: pal.warn),
+        title: 'Bring ${order.number} back to the shop',
+        subtitle: order.isCold
+            ? 'Soon, it belongs in the fridge'
+            : 'You are done when they have unpacked it',
+        onTap: () => context.push<void>(Paths.riderJob(order.id)).ignore(),
+      ),
+    );
+  }
+}
+
 extension on Order {
   /// What to do now, and the one fact that goes with it.
   (String, String) nextThing(DateTime now) => switch (JobStep.at(this)) {

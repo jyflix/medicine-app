@@ -9,6 +9,7 @@ import '../common/order_parts.dart' show PayMethodWords;
 import '../common/order_words.dart' show rideShare;
 import 'figures.dart';
 import 'order_steps.dart' show customerOf;
+import 'refunds.dart';
 import 'words.dart';
 
 /// How far an open order has come and whether it will be there in time.
@@ -129,12 +130,12 @@ class EndPanel extends StatelessWidget {
             const SizedBox(height: Gap.m),
             Text(order.cancelReason),
           ],
-          if (order.refunded.isPositive) ...[
-            const SizedBox(height: Gap.m),
-            Text(
-              '${order.refunded} went back '
-              '${order.isCounter ? 'over the counter' : 'to the wallet'}.',
+          if (order.refunds.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: Gap.m),
+              child: Divider(),
             ),
+            RefundList(order, now: now),
           ],
           if (order.rating case final rating?) ...[
             const Padding(

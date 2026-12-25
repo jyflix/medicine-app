@@ -15,6 +15,7 @@ import 'till.dart';
 import 'widgets/aside_bills.dart';
 import 'widgets/bill_printer.dart';
 import 'widgets/landing.dart';
+import 'widgets/regular.dart';
 import 'widgets/till_bill.dart';
 import 'widgets/till_done.dart';
 import 'widgets/till_frame.dart';
@@ -235,7 +236,8 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
             : 'Only ${line.stock} of ${line.product.name} left',
       );
     }
-    if (view.needsRx && !ref.read(counterBillProvider).rxSeen) {
+    final bill = ref.read(counterBillProvider);
+    if (view.needsRx && !bill.rxSeen || view.missingFor(bill) != null) {
       _askThenPay().ignore();
     } else {
       ref.read(tillProvider.notifier).takePayment();
@@ -304,8 +306,25 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
           final products = [
             PinnedHeaderSliver(child: _searchBox()),
             if (!searching) SliverToBoxAdapter(child: AsideSlips(onOpen: _backToBill)),
+            // Next to the bill where the tiles are few, and before them where they are many.
+            if (!searching && wide)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: Gap.m),
+                  child: UsualStrip(onAdd: _tap),
+                ),
+              ),
             if (!searching)
-              wide ? _allTiles() : SliverToBoxAdapter(child: QuickTiles(onAdd: _tap))
+              wide
+                  ? _allTiles()
+                  : SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          QuickTiles(onAdd: _tap),
+                          UsualStrip(onAdd: _tap),
+                        ],
+                      ),
+                    )
             else if (found.isEmpty)
               PageSliver(
                 top: Gap.xl,
@@ -369,7 +388,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
           child: SearchPill(
             controller: _typed,
             focusNode: _focus,
-            hint: MediaQuery.textScalerOf(context).scale(10) < 16 ? 'Search or scan' : 'Search',
+            hint: context.roomy ? 'Search or scan' : 'Search',
             heroTag: null,
             onChanged: _search,
             // The keyboard goes away, so that the bill can be seen. The next scan finds its

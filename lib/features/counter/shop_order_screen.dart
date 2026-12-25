@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,14 +12,17 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import '../staff/cautions.dart';
 import '../staff/decisions.dart';
+import '../staff/large_text.dart';
 import '../staff/order_facts.dart';
 import '../staff/order_sheets.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/recalled_packs.dart';
+import '../staff/refunds.dart';
 import '../staff/scanner.dart';
 import '../staff/shelves.dart';
 import '../staff/step_button.dart';
+import '../staff/unpack_bag.dart';
 import 'widgets/order_top.dart';
 import 'widgets/packing_bag.dart';
 import 'widgets/packing_list.dart';
@@ -66,6 +68,9 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
   /// The rider has just typed the code, and the scooter fetches the bag.
   bool _leaving = false;
 
+  /// The bag was closed, and somebody has opened it again.
+  bool _reopened = false;
+
   @override
   void initState() {
     super.initState();
@@ -80,11 +85,18 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     super.dispose();
   }
 
-  /// What lies in the bag. A pack that is recalled has to come out again.
-  Set<String> _packed(Order order) => {
-    for (final l in order.lines)
-      if (!l.hasRecalled && (_ticks[l.productId] ?? l.packed)) l.productId,
-  };
+  /// What lies in the bag. A pack that is recalled has to come out again, and so has one that
+  /// must stay in the shop while the bag is still open.
+  Set<String> _packed(Order order) {
+    final stays = order.status == OrderStatus.accepted
+        ? staysInShop(order, ref.read(findProductProvider))
+        : const <String>{};
+    return {
+      for (final l in order.lines)
+        if (!l.hasRecalled && !stays.contains(l.productId) && (_ticks[l.productId] ?? l.packed))
+          l.productId,
+    };
+  }
 
   GlobalKey _pictureOf(String productId) => _pictures.putIfAbsent(productId, GlobalKey.new);
 
@@ -103,7 +115,11 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       return;
     }
     Haptics.tap();
-    setState(() => _ticks[line.productId] = on);
+    setState(() {
+      _ticks[line.productId] = on;
+      // From now on it closes by itself again, as soon as everything is inside.
+      _reopened = false;
+    });
     if (_packed(order).length == order.lines.length) _toTop();
     late final Future<void> work;
     work = _save(order, line, on)
@@ -188,8 +204,13 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     if (mounted) ref.read(decisionsProvider.notifier).pack(context, order);
   }
 
-  /// Lets the bag be fetched in front of the eyes of whoever packed it.
+  /// Lets the bag be fetched in front of the eyes of whoever packed it, or lets it open again.
   void _onStep(Order? before, Order? now) {
+    final opens = before?.status == OrderStatus.packed && now?.status == OrderStatus.accepted;
+    if (opens || _reopened && now?.status != OrderStatus.accepted) {
+      setState(() => _reopened = opens);
+      _toTop();
+    }
     if (before?.status != OrderStatus.packed || now?.status != OrderStatus.pickedUp) return;
     if (Motion.reduced(context) || !TickerMode.valuesOf(context).enabled) return;
     setState(() => _leaving = true);
@@ -228,6 +249,11 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       children: [
         if (order.status.isFailed) Arrive(child: OverPanel(order)),
         Arrive(index: 1, child: SaleReceipt(order)),
+        if (order.refunds.isNotEmpty)
+          Arrive(
+            index: 2,
+            child: Panel(child: RefundList(order, now: now)),
+          ),
         if (order.needsRx) Arrive(index: 2, child: RegisterFacts(order)),
         Arrive(index: 3, child: MoreActions(order: order, rx: null)),
       ],
@@ -243,7 +269,8 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
   Widget _delivery(Order order) {
     final now = ref.watch(clockProvider)(), me = ref.watch(meProvider);
     final rx = ref.watch(prescriptionNowProvider(order.prescriptionId));
-    final gate = rxGateOf(order, rx, ref.watch(roleProvider));
+    final find = ref.watch(findProductProvider);
+    final gate = rxGateOf(order, rx, ref.watch(roleProvider), find);
     final customer = ref.row(Col.users, order.customer.id);
     final family = customer?.patients ?? const <Patient>[];
     final shelf = {for (final p in ref.rows(Col.products)) p.id: p};
@@ -277,19 +304,36 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
           open: _codeOpen,
           used: _leaving,
         ),
+        _ when order.comingBack => BagComesBack(order, key: const ValueKey('back')),
         _ when status.isDone => OverPanel(order, key: const ValueKey('over')),
         _ => null,
       }),
       _Block(onRoad && !_leaving ? RoadPanel(order) : null),
       _Block(
-        status == OrderStatus.packed || onRoad ? PanelGroup(children: [RiderLine(order)]) : null,
+        // While it is being packed, a rider only matters once they stand there and wait.
+        status == OrderStatus.packed || onRoad || early && order.riderHereAt != null
+            ? PanelGroup(
+                children: [
+                  RiderLine(order),
+                  if (status == OrderStatus.packed) PrintBill(order, rx),
+                ],
+              )
+            : null,
       ),
       _Block(
         inShop && gate != RxGate.open
             ? RxStop(order: order, gate: gate, rx: rx, key: ValueKey((gate, rx?.id)))
             : null,
       ),
-      _Block(inShop && order.hasRecalled ? RecalledPacks(order) : null),
+      _Block(
+        !order.hasRecalled
+            ? null
+            : inShop
+            ? RecalledPacks(order)
+            : onRoad
+            ? RecalledOnRoad(order)
+            : null,
+      ),
       _Block(
         inShop && (cautions.isNotEmpty || familyAllergies(family).isNotEmpty)
             ? CautionList(cautions: cautions, family: family)
@@ -306,6 +350,9 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
           makerOf: (line) => line.maker.isEmpty ? shelf[line.productId]?.maker ?? '' : line.maker,
           batches: status != OrderStatus.placed,
           flagged: {for (final c in cautions) ...c.productIds},
+          stays: early ? staysInShop(order, find) : const {},
+          asked: askedIn(order, find),
+          onTakeOff: (line) => _takeOff(order, line),
           onTick: status == OrderStatus.accepted ? (line, on) => _tick(order, line, on) : null,
           onMissing: (line) => takeOffOrder(context, order, productId: line.productId),
         ),
@@ -331,7 +378,9 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ],
       const _Heading('Payment'),
       _Block(PaymentBlock(order)),
-      _Block(MoreActions(order: order, rx: rx)),
+      if (!status.isFailed && order.refunds.isNotEmpty)
+        _Block(Panel(child: RefundList(order, now: now))),
+      _Block(MoreActions(order: order, rx: rx, prints: status != OrderStatus.packed)),
       const _Heading('What happened'),
       Panel(
         child: OrderTimeline(
@@ -343,10 +392,12 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ),
     ];
 
+    // What is not there takes no turn, or the others would leave a hole while they come in.
+    var turn = 0;
     final page = AppPage(
       controller: _scroll,
       title: order.number,
-      subtitle: '${order.customer.name}, ${_about(order, now)}',
+      subtitle: '${order.customer.name}${order.byPhone ? ' by phone' : ''}, ${_about(order, now)}',
       actions: [
         if (customer != null)
           RoundButton(
@@ -357,7 +408,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
           ),
         if (order.customer.phone.isNotEmpty) _call(order),
       ],
-      bottom: inShop ? _next(order, gate, packed) : null,
+      bottom: inShop ? _next(order, gate, packed, find) : null,
       slivers: [
         BagHeader(
           !hasBag
@@ -366,6 +417,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
                   order: order,
                   packed: packed,
                   spotOf: _spotOf,
+                  isHeldOpen: _reopened,
                   onShut: _onShut,
                   leaves: _leaving,
                   onGone: () => setState(() => _leaving = false),
@@ -376,8 +428,11 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (i, block) in blocks.indexed)
-                  i < 8 ? Arrive(index: math.max(0, i - 2), child: block) : block,
+                for (final block in blocks)
+                  Arrive(
+                    index: block is _Block && block.child == null ? turn : turn++,
+                    child: block,
+                  ),
               ],
             ),
           ),
@@ -396,11 +451,24 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     _ => midSentence(slotLabel(order.slot, now)),
   };
 
+  Future<void> _takeOff(Order order, OrderLine line) =>
+      takeOffOrder(context, order, productId: line.productId, title: 'Take it off the order?');
+
   /// What comes next. The button never moves, only its words change.
-  Widget _next(Order order, RxGate gate, Set<String> packed) {
-    final left = order.lines.length - packed.length;
-    final toTick = order.lines.where((l) => !l.hasRecalled && !packed.contains(l.productId));
-    return switch (NextStep.of(order, gate)) {
+  Widget _next(Order order, RxGate gate, Set<String> packed, FindProduct find) {
+    final left = order.lines.length - packed.length, stays = staysInShop(order, find);
+    // For an item that is missing the customer chooses, not the shop.
+    final asked = packed.contains(order.offer?.productId) ? null : order.offer?.productId;
+    final toTick = order.status == OrderStatus.placed
+        ? const <OrderLine>[]
+        : order.lines.where(
+            (l) =>
+                !l.hasRecalled &&
+                l.productId != asked &&
+                !stays.contains(l.productId) &&
+                !packed.contains(l.productId),
+          );
+    return switch (NextStep.of(order, gate, find)) {
       NextStep.check => StepButton(
         step: NextStep.check,
         label: 'Check prescription',
@@ -412,7 +480,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
         label: 'Accept order',
         onPressed: () => ref.read(decisionsProvider.notifier).accept(context, order),
       ),
-      NextStep.pack || NextStep.swap when toTick.isNotEmpty => StepButton(
+      NextStep.pack || NextStep.swap || NextStep.takeOff when toTick.isNotEmpty => StepButton(
         step: 'ticking',
         label: '${count(left, 'item')} left',
         tone: ButtonTone.soft,
@@ -423,6 +491,19 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
         label: 'Swap the batch',
         icon: Icons.swap_horiz_rounded,
         onPressed: () => swapRecalled(context, ref, order),
+      ),
+      NextStep.takeOff => () {
+        final line = order.lines.firstWhere((l) => stays.contains(l.productId));
+        return StepButton(
+          step: NextStep.takeOff,
+          label: isLargeText(context) ? 'Take it off' : 'Take ${line.name} off',
+          onPressed: () => _takeOff(order, line).ignore(),
+        );
+      }(),
+      NextStep.pack when asked != null => StepButton(
+        step: 'asked',
+        label: 'Waiting for ${customerOf(order)}',
+        onPressed: null,
       ),
       NextStep.pack => StepButton(
         step: NextStep.pack,

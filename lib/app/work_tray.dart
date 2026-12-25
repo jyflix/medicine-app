@@ -249,6 +249,9 @@ class _PileState extends ConsumerState<_Pile> with SingleTickerProviderStateMixi
   /// Was in front until another one came back and falls on top of it.
   _Card? _under;
 
+  /// How softly the page comes back below the card.
+  static const _veil = 56.0;
+
   _Card? get _front => widget.cards.firstOrNull;
 
   @override
@@ -275,70 +278,71 @@ class _PileState extends ConsumerState<_Pile> with SingleTickerProviderStateMixi
     ref.listen(ringsProvider, (_, _) {
       if (_front != null && !Motion.reduced(context)) _hop.forward(from: 0).ignore();
     });
-    final front = _front;
-    final pile = Align(
+    final front = _front, bg = context.pal.bg;
+    return Align(
       alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: AnimatedBuilder(
-          animation: _hop,
-          builder: (context, child) =>
-              Transform.translate(offset: Offset(0, _hopAt(_hop.value)), child: child),
-          child: Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              if (_under case final under?) _Drop(key: ValueKey(under.id), card: under),
-              if (front != null)
-                _Drop(
-                  key: ValueKey(front.id),
-                  card: front,
-                  more: widget.cards.length - 1,
-                  wasBehind: _leaving.isNotEmpty,
-                  onArrived: () {
-                    if (_under != null) setState(() => _under = null);
-                  },
-                ),
-              for (final card in _leaving)
-                _Drop(
-                  key: ValueKey(card.id),
-                  card: card,
-                  here: false,
-                  onArrived: () => setState(() => _leaving.remove(card)),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // The top of the page makes way, so that nothing of it peeks out around the card.
-        IgnorePointer(
-          child: AnimatedOpacity(
-            opacity: front == null ? 0 : 1,
-            duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [context.pal.bg, context.pal.bg, context.pal.bg.withValues(alpha: 0)],
-                    stops: const [0, 0.55, 1],
+      child: Stack(
+        children: [
+          // The page makes way down to the foot of the card, so that nothing peeks out beside it.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: front == null ? 0 : 1,
+                duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+                child: LayoutBuilder(
+                  builder: (context, box) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [bg, bg, bg.withValues(alpha: 0)],
+                        stops: [0, (1 - _veil / box.maxHeight).clamp(0, 1), 1],
+                      ),
+                    ),
                   ),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: MediaQuery.paddingOf(context).top + 150,
                 ),
               ),
             ),
           ),
-        ),
-        pile,
-      ],
+          SizedBox(
+            width: double.infinity,
+            child: Align(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: AnimatedBuilder(
+                  animation: _hop,
+                  builder: (context, child) =>
+                      Transform.translate(offset: Offset(0, _hopAt(_hop.value)), child: child),
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      if (_under case final under?) _Drop(key: ValueKey(under.id), card: under),
+                      if (front != null)
+                        _Drop(
+                          key: ValueKey(front.id),
+                          card: front,
+                          more: widget.cards.length - 1,
+                          wasBehind: _leaving.isNotEmpty,
+                          onArrived: () {
+                            if (_under != null) setState(() => _under = null);
+                          },
+                        ),
+                      for (final card in _leaving)
+                        _Drop(
+                          key: ValueKey(card.id),
+                          card: card,
+                          here: false,
+                          onArrived: () => setState(() => _leaving.remove(card)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

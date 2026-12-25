@@ -4,15 +4,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/dose_languages.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/doses.dart';
 import '../common/form_parts.dart';
+import '../common/in_language.dart';
 import '../common/leave_guard.dart';
 import '../common/pickers.dart';
 import '../common/removals.dart';
 import 'widgets/care_row.dart';
+import 'widgets/how_to.dart';
 import 'widgets/letters.dart';
 import 'widgets/live_capsule.dart';
 import 'widgets/people_chips.dart';
@@ -208,7 +211,9 @@ class _EditorState extends ConsumerState<_Editor> {
 
   @override
   Widget build(BuildContext context) {
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(clockProvider)(), me = ref.watch(meProvider);
+    final who = me == null ? null : patientOf(me, _draft.patientId);
+    final product = ref.row(Col.products, _draft.productId);
     return LeaveGuard(
       fields: [_note],
       dirty: () => _touched || _note.text != widget.start.note,
@@ -244,14 +249,22 @@ class _EditorState extends ConsumerState<_Editor> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Preview(_draft),
+                _Preview(_draft, reads: who?.reads),
                 const SizedBox(height: Gap.xl),
                 ..._medicine(context),
                 Ask(
                   'Who is it for?',
-                  child: PeopleChips(
-                    value: _draft.patientId,
-                    onChanged: (id) => _change(_draft.copyWith(patientId: id)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PeopleChips(
+                        value: _draft.patientId,
+                        onChanged: (id) => _change(_draft.copyWith(patientId: id)),
+                      ),
+                      _TooYoung(
+                        product == null || who == null ? null : ageWarning(product, who, now),
+                      ),
+                    ],
                   ),
                 ),
                 Ask('How much each time?', child: _dose()),
@@ -290,6 +303,7 @@ class _EditorState extends ConsumerState<_Editor> {
                           ],
                         ),
                 ),
+                if (!_isNew && product != null) ...[const SizedBox(height: Gap.m), HowTo(product)],
               ],
             ),
           ],
@@ -601,11 +615,49 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 }
 
+/// Says it when the medicine is not for somebody of this age. The choice stays theirs.
+class _TooYoung extends StatelessWidget {
+  const _TooYoung(this.warning);
+
+  /// Null most of the time.
+  final String? warning;
+
+  @override
+  Widget build(BuildContext context) => Unfold(
+    child: switch (warning) {
+      null => null,
+      final words => Padding(
+        key: ValueKey(words),
+        padding: const EdgeInsets.only(top: Gap.s),
+        child: Panel(
+          color: context.pal.warnSoft,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 14,
+              children: [
+                if (context.roomy) Icon(Icons.health_and_safety_rounded, color: context.pal.warn),
+                Expanded(child: Text(words, style: context.text.bodyMedium)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    },
+  );
+}
+
 /// The reminder as it will be: its capsule and the whole of it in one sentence.
 class _Preview extends StatelessWidget {
-  const _Preview(this.draft);
+  const _Preview(this.draft, {this.reads});
 
   final Reminder draft;
+
+  /// Whoever takes it sees the dose in this language too.
+  final DoseLanguage? reads;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -627,6 +679,12 @@ class _Preview extends StatelessWidget {
           ),
           textAlign: TextAlign.center,
           style: context.text.titleMedium,
+        ),
+        Unfold(
+          child: switch (reads == null ? null : doseIn(reads!, draft)) {
+            null => null,
+            final words => InLanguage(reads!, words, align: TextAlign.center, key: ValueKey(words)),
+          },
         ),
       ],
     ),

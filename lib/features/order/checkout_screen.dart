@@ -13,13 +13,13 @@ import '../common/layout.dart';
 import '../common/open_hours.dart';
 import '../common/order_parts.dart';
 import '../common/pickers.dart';
+import '../common/when_picker.dart';
 import 'widgets/basket_facts.dart';
 import 'widgets/checkout_parts.dart';
 import 'widgets/placing.dart';
 import 'widgets/rx_block.dart';
 import 'widgets/sending.dart';
 import 'widgets/tip_picker.dart';
-import 'widgets/when_picker.dart';
 
 /// Where, when and how to pay, all chosen already. Most people only swipe.
 class CheckoutScreen extends ConsumerStatefulWidget {
@@ -29,7 +29,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
   ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
-enum _Section { rx, when, pay }
+enum _Section { rx, when, pay, tip }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _track = GlobalKey();
@@ -101,6 +101,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         addressId: view.address!.id,
         slot: cart.slot ?? soon,
         payMethod: cart.payMethod,
+        payWith: noteOf(cart, view),
         couponCode: couponCode,
         points: pointsUsed,
         useWallet: cart.useWallet,
@@ -301,31 +302,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               Part(view.needsRx && (rxMissing || _open == _Section.rx) ? const RxBlock() : null),
               Arrive(
                 index: 1,
-                child: Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Tip your rider', style: context.text.titleMedium),
-                      Text('All of it goes to them.', style: context.text.bodySmall),
-                      const SizedBox(height: 8),
-                      TipPicker(
-                        value: cart.tip,
-                        onChanged: (tip) => _change((c) => c.copyWith(tip: tip)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: Gap.l),
-              Arrive(
-                index: 2,
                 child: PanelGroup(
                   children: [
                     if (view.needsRx && rx != null)
                       PanelRow(
                         icon: Icons.description_outlined,
                         title: 'Prescription for ${rx.patientName}',
-                        subtitle: rx.status.label,
+                        subtitle: rx.stateFor(
+                          ref.watch(needingRxProvider).keys,
+                          ref.watch(findProductProvider),
+                        ),
                         onTap: () => _toggle(_Section.rx),
                       ),
                     PanelRow(
@@ -334,13 +320,27 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       subtitle: cart.note.isEmpty ? 'Which bell to ring, for example' : cart.note,
                       onTap: () => _editNote(cart.note),
                     ),
+                    FoldRow(
+                      icon: Icons.volunteer_activism_outlined,
+                      title: 'Tip your rider',
+                      subtitle: tipWords(cart.tip, isOpen: _open == _Section.tip),
+                      open: _open == _Section.tip,
+                      onTap: () => _toggle(_Section.tip),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+                        child: TipPicker(
+                          value: cart.tip,
+                          onChanged: (tip) => _change((c) => c.copyWith(tip: tip)),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
               const SizedBox(height: Gap.l),
               Part(
                 _wholeBill
-                    ? BillPanel(bill: view.bill, live: true)
+                    ? BillPanel(bill: view.bill, live: true, brief: true)
                     : ShortBill(view: view, onTap: () => setState(() => _wholeBill = true)),
               ),
             ],
@@ -364,11 +364,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       initial: note,
       required: false,
       maxLength: 300,
-      suggestions: const [
-        'Please do not ring the bell',
-        'Leave it with the guard',
-        'Call me when you are here',
-      ],
+      suggestions: const ['Please do not ring the bell', guardNote, 'Call me when you are here'],
     );
     if (words != null && mounted) _change((c) => c.copyWith(note: words));
   }

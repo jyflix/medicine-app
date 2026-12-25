@@ -11,26 +11,51 @@ import '../../core/state/reads.dart';
 
 // ── Jobs under way ──────────────────────────────────────────────────────────
 
-/// The rider's own open deliveries, the one to work on first. A bag on the scooter goes
-/// before one that is still on the counter.
+/// The rider's own open deliveries, the one to work on first. Bags on the scooter come in the
+/// order of their doors, before anything that is still on the counter.
 final jobsProvider = Provider<List<Order>>((ref) {
   final me = ref.watch(sessionProvider.select((s) => s?.userId));
-  return [
+  final mine = [
     for (final o in ref.watch(openOrdersProvider))
       if (o.rider != null && o.rider!.id == me) o,
-  ]..sort(_byTurn);
+  ];
+  return [
+    ...stopsOf(mine),
+    ...mine.where((o) => !o.isCollected).toList()
+      ..sort((a, b) => a._startsAt.compareTo(b._startsAt)),
+  ];
 });
 
-int _byTurn(Order a, Order b) {
-  int stage(Order o) => o.isCollected ? o.status.index : 0;
-  final further = stage(b).compareTo(stage(a));
-  return further != 0 ? further : a._startsAt.compareTo(b._startsAt);
+/// Bags that nobody took, until the shop has unpacked them. They are no job any more, but the
+/// rider still has them in the box.
+final bagsBackProvider = Provider<List<Order>>((ref) {
+  final me = ref.watch(sessionProvider.select((s) => s?.userId));
+  return [
+    for (final o in ref.watch(ordersProvider))
+      if (o.comingBack && o.rider?.id == me) o,
+  ];
+});
+
+/// What goes along on one trip: the [bags] on the scooter in the order of their doors, and the
+/// ones the rider stands [waiting] for at the counter, those that are packed first.
+typedef Load = ({List<Order> bags, List<Order> waiting});
+
+Load loadOf(List<Order> jobs, DateTime now) {
+  final waiting = [
+    for (final o in jobs)
+      if (!o.isCollected && o.riderHereAt != null && !o.isForLater(now)) o,
+  ];
+  bool ready(Order o) => o.status == OrderStatus.packed && !o.hasRecalled;
+  return (
+    bags: stopsOf(jobs),
+    waiting: [...waiting.where(ready), ...waiting.where((o) => !ready(o))],
+  );
 }
 
 extension JobRules on Order {
   bool get isCollected => status.index >= OrderStatus.pickedUp.index;
 
-  DateTime get _startsAt => timeOf(OrderStatus.pickedUp) ?? (isScheduled ? slot!.start : createdAt);
+  DateTime get _startsAt => isScheduled ? slot!.start : createdAt;
 
   /// Taken, but for a slot that is still a while off. It keeps nobody at work, just as the
   /// engine lets people go offline with it.
@@ -44,6 +69,10 @@ extension JobRules on Order {
   Money get dueAtDoor => status.isOpen && payStatus == PayStatus.due && bill.payable.isPositive
       ? bill.payable
       : Money.zero;
+
+  /// What the customer most likely holds out: the note they told the shop about, as long as it
+  /// is more than they owe, or else exactly that.
+  Money get likelyGiven => changeToBring.isPositive ? payWith! : dueAtDoor;
 
   /// Road still ahead of the rider, in kilometres.
   double get kmLeft {

@@ -11,7 +11,11 @@ extension SettingsWords on ShopSettings {
   /// One line for each group, shown while it is closed.
   String summaryOf(SettingsGroup group) => switch (group) {
     SettingsGroup.shop => [name, phoneLabel(phone)].where((s) => s.isNotEmpty).join('\n'),
-    SettingsGroup.hours => open ? hoursWords(this) : 'Closed for now, usually ${_inside(hours)}',
+    SettingsGroup.hours => [
+      open ? hours : 'Closed for now, usually ${_inside(hours)}',
+      if (closedWeekdays.isNotEmpty)
+        'closed on ${joinWords([for (final d in closedWeekdays) '${weekdayLabel(d)}s'])}',
+    ].join(', '),
     SettingsGroup.delivery when !onTheMap => 'Not on the map yet',
     SettingsGroup.delivery => [
       'Up to ${kmWords(radiusKm)}',
@@ -28,7 +32,7 @@ extension SettingsWords on ShopSettings {
       if (referralReward.isPositive) '$referralReward for an invite',
       if (pointsPer100 == 0 && !referralReward.isPositive) 'Switched off',
     ].join(', '),
-    SettingsGroup.currency => currency,
+    SettingsGroup.currency => wholeBills ? '$currency, bills are rounded' : currency,
   };
 
   String get hours => hoursWords(this);

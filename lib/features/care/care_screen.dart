@@ -132,7 +132,7 @@ class _CareViewState extends ConsumerState<_CareView> {
   Offset _mouth(DateTime day, int seat, int total) {
     final box = _rings[day]?.currentContext?.findRenderObject();
     return box is RenderBox && box.attached && box.hasSize
-        ? box.localToGlobal(ringMouth(seat, total, box.size.shortestSide))
+        ? box.localToGlobal(RingShape(box.size.shortestSide, total).mouth(seat))
         : Offset(MediaQuery.sizeOf(context).width / 2, -30);
   }
 

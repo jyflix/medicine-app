@@ -13,6 +13,9 @@ enum WorkPlace {
   /// One that waits for its turn: a row with an icon.
   next,
 
+  /// A bag that nobody took and that goes back to the shop: a row that warns.
+  back,
+
   /// A job they could take, with a swipe at its foot.
   offer,
 }
@@ -65,7 +68,11 @@ class _WorkCardState extends State<WorkCard> with SingleTickerProviderStateMixin
     final pal = context.pal, was = _was;
     _Heart heart(WorkPlace place) => (
       place: place,
-      ink: place == WorkPlace.next ? pal.soft : pal.primary,
+      ink: switch (place) {
+        WorkPlace.next => pal.soft,
+        WorkPlace.back => pal.warnSoft,
+        WorkPlace.now || WorkPlace.offer => pal.primary,
+      },
       // A row leaves its icon out when the words need the room.
       icon: context.roomy,
     );
@@ -215,11 +222,11 @@ class _RenderTurn extends RenderBox with ContainerRenderObjectMixin<RenderBox, _
         size.height - margin,
         const Radius.circular(track / 2),
       ),
-      WorkPlace.next when heart.icon => RRect.fromRectAndRadius(
+      WorkPlace.next || WorkPlace.back when heart.icon => RRect.fromRectAndRadius(
         Rect.fromLTWH(margin, (size.height - icon) / 2, icon, icon),
         const Radius.circular(icon / 2),
       ),
-      WorkPlace.next => RRect.fromRectAndRadius(
+      WorkPlace.next || WorkPlace.back => RRect.fromRectAndRadius(
         Offset(margin, size.height / 2) & Size.zero,
         Radius.zero,
       ),

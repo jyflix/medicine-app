@@ -24,22 +24,11 @@ class RemindersScreen extends ConsumerWidget {
     final named = groups.length > 1 || groups.keys.any((p) => !p.isMe);
     final longest = CareRow.longestWord(reminders.map((r) => r.medicine));
     void add() => context.push<void>(Paths.newReminder).ignore();
-    void share(BuildContext context) => shareReminders(context, ref).ignore();
 
     return EveryMinute<DateTime>(
       read: dayOf,
       builder: (context, today) => AppPage(
         title: 'Reminders',
-        actions: [
-          if (reminders.isNotEmpty)
-            Builder(
-              builder: (context) => RoundButton(
-                icon: Icons.ios_share_rounded,
-                label: 'Share this list',
-                onTap: () => share(context),
-              ),
-            ),
-        ],
         bottom: reminders.isEmpty
             ? null
             : CapsuleButton(label: 'Add a reminder', icon: Icons.add_rounded, onPressed: add),
@@ -103,7 +92,7 @@ class RemindersScreen extends ConsumerWidget {
                             title: 'Share this list',
                             subtitle:
                                 'Medicines, doses and times as text, for a doctor or a relative.',
-                            onTap: () => share(context),
+                            onTap: () => shareReminders(context, ref).ignore(),
                           ),
                         ),
                       ],

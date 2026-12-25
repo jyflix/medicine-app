@@ -222,7 +222,7 @@ class KindPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final large = MediaQuery.textScalerOf(context).scale(16) >= 23;
+      final large = !context.roomy;
       final perRow = ((box.maxWidth + Gap.s) / (large ? 112 : 78)).floor().clamp(2, 11);
       final width = (box.maxWidth - (perRow - 1) * Gap.s) / perRow;
       return Wrap(

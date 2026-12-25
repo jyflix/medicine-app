@@ -196,6 +196,8 @@ class ReviewCard extends ConsumerWidget {
     final r = review, pal = context.pal;
     final product = ref.row(Col.products, r.productId);
     final quiet = r.hidden ? pal.muted : null;
+    // It has come to need a prescription since, and what a doctor chooses is not rated.
+    final stays = r.hidden && !(product?.mayPromote ?? true);
     final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
     return Panel(
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 14),
@@ -257,7 +259,9 @@ class ReviewCard extends ConsumerWidget {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Only ${r.userName.split(' ').first} still sees it',
+                                stays
+                                    ? 'Hidden, because it needs a prescription now'
+                                    : 'Only ${r.userName.split(' ').first} still sees it',
                                 style: context.text.bodySmall,
                               ),
                             ),
@@ -266,15 +270,17 @@ class ReviewCard extends ConsumerWidget {
                       : const SizedBox(key: ValueKey(false), width: double.infinity),
                 ),
               ),
-              const SizedBox(width: Gap.s),
-              CapsuleButton(
-                label: r.hidden ? 'Show again' : 'Hide',
-                tone: ButtonTone.soft,
-                small: true,
-                expand: false,
-                celebrate: false,
-                onPressed: () => ref.read(apiProvider).setReviewHidden(r.id, !r.hidden),
-              ),
+              if (!stays) ...[
+                const SizedBox(width: Gap.s),
+                CapsuleButton(
+                  label: r.hidden ? 'Show again' : 'Hide',
+                  tone: ButtonTone.soft,
+                  small: true,
+                  expand: false,
+                  celebrate: false,
+                  onPressed: () => ref.read(apiProvider).setReviewHidden(r.id, !r.hidden),
+                ),
+              ],
             ],
           ),
         ],

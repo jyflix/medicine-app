@@ -78,7 +78,11 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
     // Nothing counts this trip before its money has landed.
     final earned = _landed ? today.earned : Money.max(today.earned - order.earned, Money.zero);
     final trips = today.trips.length - (_landed || today.trips.isEmpty ? 0 : 1);
-    final took = order.payMethod == PayMethod.cash ? order.bill.payable : Money.zero;
+    // More than was due when the rest went into the customer's wallet.
+    final took = Money.sum([
+      for (final e in ref.rows(Col.ledger))
+        if (e.orderId == order.id && e.kind == LedgerKind.cash) Money(e.amount),
+    ]);
     final cash = Money(ref.watch(balanceProvider(LedgerKind.cash))) - (_landed ? Money.zero : took);
     return Stack(
       key: _all,

@@ -9,6 +9,10 @@ import '../../common/open_hours.dart';
 import '../../common/order_parts.dart';
 import '../../common/pickers.dart';
 
+/// One of the notes for the rider that a tap fills in. The guard then needs the code, so the page
+/// after the order offers to send it.
+const guardNote = 'Leave it with the guard';
+
 /// The delivery at a glance: the road from the shop to the door, and below it where, when
 /// and how it is paid.
 class DeliveryPlan extends StatelessWidget {
@@ -108,7 +112,8 @@ class FoldRow extends StatelessWidget {
   );
 }
 
-/// How to pay: the chips, and the wallet for a first part when it does not cover all of it.
+/// How to pay: the chips, the wallet for a first part when it does not cover all of it, and for
+/// cash the note, so that the rider has change for it.
 class PayChoice extends StatelessWidget {
   const PayChoice({super.key, required this.cart, required this.view, required this.onChanged});
 
@@ -119,6 +124,7 @@ class PayChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final covers = view.wallet >= view.bill.total;
+    final notes = cart.payMethod == PayMethod.cash ? notesFor(view.bill.payable) : const <Money>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -141,10 +147,40 @@ class PayChoice extends StatelessWidget {
             value: cart.useWallet,
             onChanged: (on) => onChanged((c) => c.copyWith(useWallet: on)),
           ),
+        Unfold(
+          child: notes.isEmpty
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('What will you pay with?', style: context.text.titleSmall),
+                      const SizedBox(height: 8),
+                      ChoiceChips<Money?>(
+                        wraps: true,
+                        options: [
+                          const Choice(null, 'The exact amount'),
+                          for (final note in notes) Choice(note, '$note'),
+                        ],
+                        value: noteOf(cart, view),
+                        onChanged: (note) => onChanged((c) => c.copyWith(payWith: () => note)),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
       ],
     );
   }
 }
+
+/// What they hand over in cash, as long as it is still one of the notes for what is to be paid.
+/// Null for the exact amount.
+Money? noteOf(Cart cart, CartView view) =>
+    cart.payMethod == PayMethod.cash && notesFor(view.bill.payable).contains(cart.payWith)
+    ? cart.payWith
+    : null;
 
 /// What it comes to, in one line. A tap shows how it adds up.
 class ShortBill extends StatelessWidget {
@@ -261,6 +297,13 @@ String whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTi
   return 'About $minutes min, around ${clockLabel(now.add(Duration(minutes: minutes)))}';
 }
 
+/// What the rider gets on top, and that it really is for them.
+String tipWords(Money tip, {required bool isOpen}) => tip.isPositive
+    ? '$tip, all of it goes to them'
+    : isOpen
+    ? 'All of it goes to them'
+    : 'None';
+
 /// How the order is paid, in a few words.
 String payTitle(Cart cart, CartView view) => view.bill.payable.isZero
     ? 'Paid from your wallet'
@@ -275,7 +318,9 @@ String payTitle(Cart cart, CartView view) => view.bill.payable.isZero
 String payWords(Cart cart, CartView view) {
   final Bill(:payable, :walletUsed) = view.bill;
   if (payable.isZero) return 'Leaves you ${view.wallet - walletUsed}';
+  final note = noteOf(cart, view);
   final door = switch (cart.payMethod) {
+    PayMethod.cash when note != null => 'You pay with $note and get ${note - payable} back',
     PayMethod.cash => 'Keep $payable ready',
     PayMethod.upi => 'The rider shows a QR code for $payable',
     PayMethod.card => 'The rider brings the card machine',

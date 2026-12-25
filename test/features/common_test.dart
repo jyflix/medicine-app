@@ -157,7 +157,7 @@ void main() {
       BillPanel(bill: sold.bill, atCounter: true),
     ]);
     expect(find.text('Sold at the counter'), findsOne);
-    expect(find.text('Bought at the counter'), findsOne);
+    expect(find.text('At the counter'), findsOne);
     expect(find.textContaining('Deliver'), findsNothing);
   });
 

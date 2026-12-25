@@ -1,14 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
-import '../../core/state/reads.dart';
 import '../staff/pulse.dart';
 import 'manage/audit_reads.dart';
 import 'manage/audit_words.dart';
+import 'widgets/log_entry.dart';
 
 /// Who did what and when, in plain sentences, day by day. New entries come in at the top
 /// while somebody reads.
@@ -144,7 +142,7 @@ class _AuditScreenState extends ConsumerState<AuditScreen> with EveryMinute {
                         child: Column(
                           children: [
                             if (i > 0) const Divider(height: 1, indent: 18, endIndent: 18),
-                            _Entry(activity),
+                            LogEntry(activity, face: true, when: clockLabel(activity.entry.at)),
                           ],
                         ),
                       );
@@ -193,68 +191,4 @@ class _FreshState extends State<_Fresh> {
           child: _open ? KeyedSubtree(key: const ValueKey('open'), child: widget.child) : null,
         )
       : widget.child;
-}
-
-class _Entry extends ConsumerWidget {
-  const _Entry(this.activity);
-
-  final Activity activity;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final (:entry, :line, :who) = activity;
-    final pal = context.pal, page = pageOf(ref, line.about);
-    final person = ref.row(Col.users, entry.actorId);
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
-    final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
-        child: Row(
-          children: [
-            if (roomy) ...[
-              Avatar(name: entry.actorName, tint: person?.tint ?? tintOf(entry.actorId), size: 38),
-              const SizedBox(width: 13),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: who,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontFamily: context.text.titleSmall!.fontFamily,
-                          ),
-                        ),
-                        TextSpan(text: ' ${line.did}'),
-                      ],
-                    ),
-                    style: context.text.bodyMedium!.copyWith(color: pal.ink),
-                  ),
-                  Text(
-                    [if (line.note.isNotEmpty) line.note, clockLabel(entry.at)].join('\n'),
-                    style: context.text.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            if (page == null)
-              const SizedBox(width: 6)
-            else ...[
-              const SizedBox(width: 6),
-              Icon(Icons.chevron_right_rounded, color: pal.muted, size: 22),
-            ],
-          ],
-        ),
-      ),
-    );
-    return page == null
-        ? MergeSemantics(child: row)
-        : Pressable(onTap: () => context.push<void>(page).ignore(), depth: 0.985, child: row);
-  }
 }

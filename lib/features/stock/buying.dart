@@ -75,16 +75,21 @@ final class BuyChanges extends Notifier<Map<String, BuyChange>> {
 
   /// Back to the suggestions.
   void startAgain() => _keep(const {});
+
+  /// Everything as it was [before], for "Undo".
+  void restoreAll(Map<String, BuyChange> before) => _keep(before);
 }
 
-/// The list as it stands. What was changed by hand counts until the packs have come in.
+/// The list as it stands. What was changed by hand counts until the packs have come in, and what
+/// is [coming] is no longer suggested.
 List<BuyLine> buyList(
   List<Product> products,
   Map<String, int> sold,
   Map<String, BuyChange> changes,
-  DateTime now,
-) {
-  final wanted = toBuy(products, sold, now), ids = {for (final p in wanted) p.id};
+  DateTime now, {
+  Map<String, int> coming = const {},
+}) {
+  final wanted = toBuy(products, sold, now, coming: coming), ids = {for (final p in wanted) p.id};
   final added = [
     for (final p in products)
       if (p.active && !ids.contains(p.id) && changes.containsKey(p.id)) p,
@@ -113,6 +118,7 @@ final buyListProvider = Provider<List<BuyLine>>(
     ref.watch(unitsSoldProvider),
     ref.watch(buyChangesProvider),
     ref.watch(clockProvider)(),
+    coming: ref.watch(onTheWayProvider),
   ),
 );
 

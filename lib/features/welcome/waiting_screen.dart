@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -9,8 +7,10 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
+import '../common/layout.dart' show wholeTimes;
 import '../common/role_switch.dart';
 import '../common/sign_out.dart';
+import '../common/tube_steps.dart';
 
 /// For people who have an account but may not use the pharmacy: an admin still has to approve
 /// them, or has blocked them. The router moves them on the moment that changes.
@@ -31,7 +31,6 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
     final status = me?.status ?? UserStatus.pending;
     final shop = ref.row(Col.settings, 'shop');
     final isDemo = ref.watch(backendProvider).isDemo;
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
     return AppPage(
       title: switch (status) {
         UserStatus.pending => 'Almost there',
@@ -62,7 +61,7 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
               UserStatus.pending => SpotKind.waiting,
               UserStatus.blocked => SpotKind.messages,
               UserStatus.active => SpotKind.allDone,
-            }, size: large ? 120 : 180),
+            }, size: context.roomy ? 180 : 120),
           ),
         ),
         if (status == UserStatus.blocked)
@@ -130,150 +129,58 @@ class _NextSteps extends ConsumerWidget {
   final bool isDemo;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Panel(
-    child: Column(
-      children: [
-        _Step(
-          _Stage.done,
-          title: me.role == Role.rider ? 'You signed up as a rider' : 'You signed up as shop staff',
-          body: dayTimeLabel(me.createdAt, ref.watch(clockProvider)()),
-        ),
-        _Step(
-          _Stage.now,
-          title: 'An admin looks at your details',
-          body: !isDemo
-              ? 'They may call you on ${phoneLabel(me.phone)}.'
-              : ref.watch(settingsProvider.select((s) => s.lively))
-              ? 'In the demo one says yes within a few seconds. You can also step in and do it '
-                    'yourself.'
-              : 'In the demo that can be you. Step in and say yes.',
-        ),
-        const _Step(
-          _Stage.ahead,
-          title: 'You can start',
-          body: 'This page moves on by itself as soon as they say yes.',
-        ),
-      ],
-    ),
-  );
-}
-
-enum _Stage {
-  done('Done'),
-  now('Now'),
-  ahead('Next');
-
-  const _Stage(this.word);
-  final String word;
-}
-
-class _Step extends StatelessWidget {
-  const _Step(this.stage, {required this.title, required this.body});
-
-  final _Stage stage;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final last = stage == _Stage.ahead;
-    CustomPaint mark(double seconds) => CustomPaint(
-      painter: _StepPainter(stage, seconds: seconds, pal: pal),
-    );
-    return MergeSemantics(
-      child: Semantics(
-        label: stage.word,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: 28,
-                child: stage == _Stage.now
-                    ? Ambient(builder: (context, seconds, _) => mark(seconds))
-                    : mark(0),
-              ),
-              const SizedBox(width: Gap.l),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(top: 3, bottom: last ? 0 : 22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: context.text.titleMedium!.copyWith(color: last ? pal.muted : null),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(body, style: context.text.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final approved = me.status == UserStatus.active;
+    return Panel(
+      child: Column(
+        children: [
+          _said(
+            'Done',
+            TubeStep(
+              mark: const StepMark(Icons.check_rounded),
+              title: me.role == Role.rider
+                  ? 'You signed up as a rider'
+                  : 'You signed up as shop staff',
+              body: wholeTimes(dayTimeLabel(me.createdAt, ref.watch(clockProvider)())),
+              fill: 1,
+            ),
           ),
-        ),
+          _said(
+            approved ? 'Done' : 'Now',
+            TubeStep(
+              mark: StepMark(
+                approved ? Icons.check_rounded : Icons.badge_rounded,
+                waits: !approved,
+              ),
+              title: 'An admin looks at your details',
+              body: !isDemo
+                  ? 'They may call you on ${phoneLabel(me.phone)}.'
+                  : ref.watch(settingsProvider.select((s) => s.lively))
+                  ? 'In the demo one says yes within a few seconds. You can also step in and do it '
+                        'yourself.'
+                  : 'In the demo that can be you. Step in and say yes.',
+              fill: approved ? 1 : 0,
+            ),
+          ),
+          _said(
+            approved ? 'Now' : 'Next',
+            TubeStep(
+              mark: StepMark(approved ? Icons.check_rounded : null),
+              title: 'You can start',
+              body: 'This page moves on by itself as soon as they say yes.',
+              ahead: !approved,
+              last: true,
+            ),
+          ),
+        ],
       ),
     );
   }
-}
 
-/// A dot for one step and the line down to the next one.
-class _StepPainter extends CustomPainter {
-  const _StepPainter(this.stage, {required this.seconds, required this.pal});
-
-  final _Stage stage;
-  final double seconds;
-  final Pal pal;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const r = 14.0;
-    const at = Offset(r, r);
-    if (stage != _Stage.ahead) {
-      canvas.drawLine(
-        const Offset(r, r * 2 + 4),
-        Offset(r, size.height - 4),
-        Paint()
-          ..color = stage == _Stage.done ? pal.primary : pal.line
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = stage == _Stage.now ? pal.primary : pal.line;
-    switch (stage) {
-      case _Stage.done:
-        canvas
-          ..drawCircle(at, r, Paint()..color = pal.primary)
-          ..drawPath(
-            Path()
-              ..moveTo(8.5, 14.5)
-              ..lineTo(12.5, 18.5)
-              ..lineTo(19.5, 10.5),
-            ring
-              ..color = pal.onPrimary
-              ..strokeCap = StrokeCap.round
-              ..strokeJoin = StrokeJoin.round,
-          );
-      case _Stage.now:
-        // One slow breath every two seconds.
-        final breath = 0.5 - 0.5 * math.cos(seconds * math.pi);
-        canvas
-          ..drawCircle(at, r, Paint()..color = pal.soft)
-          ..drawCircle(at, r - 1.5, ring)
-          ..drawCircle(at, 4 + 2.5 * breath, Paint()..color = pal.primary);
-      case _Stage.ahead:
-        canvas.drawCircle(at, r - 1.5, ring);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StepPainter old) =>
-      stage != old.stage || seconds != old.seconds || pal != old.pal;
+  /// What the picture beside a step shows, for those who hear the page.
+  static Widget _said(String word, Widget step) => MergeSemantics(
+    child: Semantics(label: word, child: step),
+  );
 }
 
 /// Every way to reach the pharmacy. [withCall] is false where a button does that.

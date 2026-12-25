@@ -129,6 +129,12 @@ extension on TestApp {
 
   Future<void> undo() => press(find.text('Undo'));
 
+  /// What goes back for all packs of the item [name] of an order.
+  Money worthOf(Order o, String name) => refundFor(o, [
+    for (final l in o.lines)
+      if (l.name == name) CartItem(productId: l.productId, qty: l.qty),
+  ], shop: container.read(shopProvider));
+
   /// Until what was done cannot be undone any more.
   Future<void> letGo() => settle(6000);
 
@@ -280,6 +286,39 @@ void main() {
       final groups = [for (final l in older.whereType<SaidLine>()) (l.first, l.last)];
       expect(groups, [(true, true), (true, false), (false, true), (true, true)]);
       expect(older.whereType<SaidLine>().any((l) => l.named), isFalse, reason: 'only two people');
+    });
+
+    test('money that went back stands where it happened', () {
+      Refund back(DateTime at) =>
+          Refund(at: at, amount: Money.of(31), how: RefundWay.wallet, reason: 'Missing item');
+      final morning = now.subtract(const Duration(days: 1));
+      final (:older, :newer) = chatLines(
+        says([
+          said('1', 'a', morning),
+          said('2', 'me', now),
+          said('3', 'me', now.add(const Duration(seconds: 20))),
+        ]),
+        me: 'me',
+        aboutWhom: 'a',
+        fixed: 3,
+        refunds: [
+          back(now.add(const Duration(seconds: 10))),
+          back(now.add(const Duration(days: 1))),
+        ],
+      );
+      // It parts what one person wrote in one minute, and a day has its name for it as well.
+      expect(
+        [for (final l in older) l.runtimeType],
+        [DayLine, SaidLine, DayLine, SaidLine, RefundLine, SaidLine],
+      );
+      expect(
+        [for (final l in older.whereType<SaidLine>()) (l.first, l.last)],
+        [(true, true), (true, true), (true, true)],
+      );
+      expect([for (final l in newer) l.runtimeType], [DayLine, RefundLine]);
+      expect({
+        for (final l in [...older, ...newer]) l.key,
+      }, hasLength(8));
     });
 
     test('a third person gives everybody a name', () {
@@ -652,7 +691,7 @@ void main() {
       await app.push(Paths.chat(app.orderChat.id));
       expect(app.shows('Ravi Shenoy, pharmacy'), isTrue);
       expect(app.shows('Kiran Gowda, rider'), isTrue);
-      expect(app.shows('Order P-1439'), isTrue);
+      expect(app.shows('Order P-1440'), isTrue);
       expect(find.byType(OrderStrip), findsOne);
       await app.press(find.byType(OrderStrip));
       expect(app.path, Paths.customerOrder(app.orderChat.orderId!));
@@ -1027,7 +1066,7 @@ void main() {
     testWidgets('gives back what an item cost, and never more than is left', (tester) async {
       final app = await open(tester, 'Wrong item in my bag');
       Order order() => app.all.get(Col.orders, app.wrongItem.orderId!);
-      final total = order().bill.total;
+      final total = order().bill.total, zinc = app.worthOf(order(), 'Zinc 20');
       await unfold(app);
       expect(app.shows('Up to $total'), isTrue);
       await app.press(row('Refund P-1435'));
@@ -1042,9 +1081,9 @@ void main() {
         find.descendant(of: find.byType(ChoiceChips<int>).last, matching: find.text('Zinc 20')),
       );
       await app.press(find.textContaining(RegExp('^Refund ₹')));
-      final zinc = paidFor(order(), order().lines.firstWhere((l) => l.name == 'Zinc 20'));
       expect(order().refunded, zinc);
       expect(Money(balanceOf(app.all, _harish, LedgerKind.wallet)), zinc);
+      await app.letGo();
       await unfold(app);
       expect(app.shows('$zinc refunded, up to ${total - zinc} more'), isTrue);
     });
@@ -1062,11 +1101,11 @@ void main() {
       await tap(find.bySemanticsLabel(RegExp('^Harish Murthy')).first);
       await tap(named(RegExp('^Details: ')));
       expect(find.byType(OrderTrack), findsNothing, reason: 'that road is at its end');
+      final back = app.worthOf(app.all.get(Col.orders, app.wrongItem.orderId!), 'Zinc 20');
       await tap(find.text('Zinc 20'));
       await tap(find.text('Wrong item'));
       await tap(find.textContaining(RegExp('^Refund ₹')));
-      final order = app.all.get(Col.orders, app.wrongItem.orderId!), back = order.refunded;
-      expect(back, paidFor(order, order.lines.firstWhere((l) => l.name == 'Zinc 20')));
+      expect(app.all.get(Col.orders, app.wrongItem.orderId!).refunded, back);
 
       // The panel has made room, and the words are there.
       expect(row('Refund P-1435'), findsNothing);
@@ -1082,6 +1121,35 @@ void main() {
       await app.letGo();
       expect(app.wrongItem.status, TicketStatus.resolved);
       expect(app.wrongItem.agentId, app.me.id);
+    });
+
+    testWidgets('money goes back in cash, and the shop hears of it', (tester) async {
+      final app = await open(tester, 'Wrong item in my bag');
+      final back = app.worthOf(app.all.get(Col.orders, app.wrongItem.orderId!), 'Zinc 20');
+      await unfold(app);
+      await app.press(find.text('Zinc 20'));
+      // Support is not where the drawer is.
+      expect(app.shows("It is in Harish's wallet straight away."), isTrue);
+      await app.press(find.text('Cash'));
+      expect(app.shows('The shop hands it over, and gets a message now.'), isTrue);
+      await app.press(find.text('Wrong item'));
+      await app.press(find.textContaining(RegExp('^Refund ₹')));
+      expect(balanceOf(app.all, _harish, LedgerKind.wallet), 0);
+      expect(app.field.text, 'I am sorry, Harish. You get $back for Zinc 20 back in cash.');
+      expect(
+        app.all.all(Col.notices).where((n) => n.title.endsWith('refunded P-1435')).single.body,
+        contains('$back went back in cash'),
+      );
+
+      // That pack is done with. The others are still there.
+      await app.letGo();
+      await unfold(app);
+      expect(
+        find.descendant(of: find.byType(OrderStrip), matching: find.text('Zinc 20')),
+        findsNothing,
+      );
+      await app.press(row('Refund P-1435'));
+      expect(find.text('Zinc 20'), findsNothing);
     });
 
     testWidgets('leaves words alone that were typed already', (tester) async {
@@ -1174,9 +1242,7 @@ void main() {
       final app = await open(tester, 'Wrong item in my bag');
       final threads = app.all.all(Col.threads).length;
       await unfold(app);
-      await app.press(
-        find.descendant(of: find.byType(OrderStrip), matching: find.text('P-1435')),
-      );
+      await app.press(find.descendant(of: find.byType(OrderStrip), matching: find.text('P-1435')));
       expect(app.path, Paths.supportOrder(app.wrongItem.orderId!));
       expect(find.text('Write to Harish'), findsNothing);
       expect(
@@ -1328,14 +1394,14 @@ void main() {
         await app.settle();
       }
 
-      await look('1439');
-      expect(numbers(tester), ['P-1439']);
+      await look('1440');
+      expect(numbers(tester), ['P-1440']);
       await look('lalitha');
       final first = tester.widgetList<OrderTile>(find.byType(OrderTile)).first.order;
       expect(first.customer.id, 'usr_lalitha');
       expect(first.status.isOpen, isTrue, reason: 'the open one is what it is about');
       await look(app.all.get(Col.users, _ananya).phone);
-      expect(numbers(tester).first, 'P-1439');
+      expect(numbers(tester).first, 'P-1440');
       await look('xyzzy');
       expect(app.shows('No order matches that'), isTrue);
     });

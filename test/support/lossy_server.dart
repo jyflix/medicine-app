@@ -19,7 +19,7 @@ final class LossyServer extends PharmacyServer {
 
   @override
   Future<Object?> call(String method, [Json args = const {}]) async {
-    if (!const {'counterSale', 'saveProduct', 'addStock'}.contains(method)) {
+    if (!const {'counterSale', 'phoneOrder', 'saveProduct', 'addStock'}.contains(method)) {
       return inner.call(method, args);
     }
     final key = jsonEncode([method, args]);

@@ -95,13 +95,3 @@ class _GrainPainter extends CustomPainter {
   @override
   bool shouldRepaint(_GrainPainter old) => false;
 }
-
-/// Where dose [i] of [total] starts to fill in a [DoseRing] of this [size], measured from its
-/// top left corner. Grains land here, because this is where the colour pours in.
-Offset ringMouth(int i, int total, double size) {
-  // The same measures as the ring itself.
-  final edge = size / 2 - math.max(3, size * 0.03), least = math.max(1, total);
-  final thick = math.min(size * 0.135, math.pi * 2 * edge * 0.86 / least * 0.62);
-  return Offset(size / 2, size / 2) +
-      Offset.fromDirection(-math.pi / 2 + math.pi * 2 * (i + 0.22) / least, edge - thick / 2);
-}

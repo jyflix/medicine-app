@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,9 +7,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/help_sheet.dart';
 import '../../common/order_parts.dart';
 import '../../common/order_words.dart';
-import 'help_sheet.dart';
 import 'rate_sheet.dart';
 import 'review_sheet.dart';
 import 'rx_block.dart';
@@ -15,13 +17,12 @@ import 'rx_block.dart';
 /// The pharmacist could not use the prescription behind a waiting order: what they said, and
 /// a way to send another one.
 class AnotherRx extends ConsumerWidget {
-  const AnotherRx({super.key, required this.order, required this.rx});
+  const AnotherRx(this.order, {super.key});
 
   final Order order;
-  final Prescription rx;
 
   Future<void> _swap(BuildContext context, WidgetRef ref) async {
-    final other = await pickRx(context);
+    final other = await pickRx(context, needing: order.onRx.keys);
     if (other == null || !context.mounted) return;
     await attempt(
       context,
@@ -30,31 +31,39 @@ class AnotherRx extends ConsumerWidget {
     );
   }
 
+  /// What the pharmacist wrote about the whole of [rx], or else what is wrong with it for this
+  /// order.
+  String _why(Prescription? rx, FindProduct find) => switch (rx) {
+    Prescription(status: RxStatus.rejected, :final reviewNote) when reviewNote.isNotEmpty =>
+      reviewNote,
+    Prescription(status: RxStatus.approved) =>
+      rx.whyNotFor(order.onRx, find, now: order.createdAt, order: order.number) ?? '',
+    _ => 'I cannot use this one. Please send one that is clear and still valid.',
+  };
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Panel(
-    color: context.pal.warnSoft,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('The pharmacist says', style: context.text.titleMedium),
-        const SizedBox(height: 4),
-        Text(
-          rx.reviewNote.isEmpty
-              ? 'I cannot use this one. Please send one that is clear and still valid.'
-              : rx.reviewNote,
-          style: context.text.bodyMedium,
-        ),
-        const SizedBox(height: Gap.l),
-        CapsuleButton(
-          label: 'Choose another one',
-          icon: Icons.description_rounded,
-          onPressed: () {
-            _swap(context, ref).ignore();
-          },
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rx = ref.row(Col.prescriptions, order.prescriptionId);
+    return Panel(
+      color: context.pal.warnSoft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('The pharmacist says', style: context.text.titleMedium),
+          const SizedBox(height: 4),
+          Text(_why(rx, ref.watch(findProductProvider)), style: context.text.bodyMedium),
+          const SizedBox(height: Gap.l),
+          CapsuleButton(
+            label: 'Choose another one',
+            icon: Icons.description_rounded,
+            onPressed: () {
+              _swap(context, ref).ignore();
+            },
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Who to talk to while an order is on its way, and what to have ready at the door.
@@ -68,8 +77,14 @@ class AtTheDoor extends ConsumerWidget {
     if (payStatus == PayStatus.paid || bill.payable.isZero) {
       return (Icons.check_circle_outline_rounded, 'Paid', 'Nothing to pay at the door');
     }
-    final amount = bill.payable;
+    final amount = bill.payable, change = order.changeToBring;
+    final rider = order.rider == null ? 'The rider' : firstNameOf(order.rider!.name);
     return switch (payMethod) {
+      PayMethod.cash when change.isPositive => (
+        payMethod.icon,
+        'You pay with ${order.payWith}',
+        'It comes to $amount. $rider brings $change change.',
+      ),
       PayMethod.upi => (
         payMethod.icon,
         'Pay $amount by UPI',
@@ -151,7 +166,13 @@ class InTheBag extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SectionTitle(order.status.isFailed ? 'What you ordered' : 'In the bag'),
+      SectionTitle(
+        order.status.isFailed
+            ? 'What you ordered'
+            : order.isCounter
+            ? 'What you bought'
+            : 'In the bag',
+      ),
       const SizedBox(height: Gap.m),
       OrderLinesPanel(
         lines: order.lines,
@@ -203,14 +224,19 @@ class OrderBill extends StatelessWidget {
       method: over ? order.payMethod : null,
       status: over ? order.payStatus : null,
       refunded: order.refunded,
+      atCounter: order.isCounter,
+      // Something in the bag can still be left out, or be something else.
+      live: !over,
+      brief: true,
     );
   }
 }
 
-/// Where the money of a finished order is, and why it did not happen if it did not: [story]
-/// says that, for pages that do not have it as their headline. Null when all is well.
-Widget? orderEnding(BuildContext context, Order order, {Story? story}) {
+/// What went back of a finished order, and why it did not happen if it did not: [story] says
+/// that, for pages that do not have it as their headline. Null when all is well.
+Widget? orderEnding(BuildContext context, Order order, {required DateTime now, Story? story}) {
   final money = moneyWords(order);
+  void wallet() => context.push<void>(Paths.customerWallet).ignore();
   final rows = [
     if (story != null && order.status.isFailed)
       PanelRow(
@@ -222,23 +248,71 @@ Widget? orderEnding(BuildContext context, Order order, {Story? story}) {
       PanelRow(
         icon: Icons.account_balance_wallet_outlined,
         title: money,
-        onTap: order.refunded.isPositive
-            ? () => context.push<void>(Paths.customerWallet).ignore()
-            : null,
+        onTap: order.refunded.isPositive ? wallet : null,
       ),
+    if (!order.status.isFailed)
+      for (final back in order.refunds.reversed)
+        PanelRow(
+          icon: Icons.currency_exchange_rounded,
+          title: backWords(back),
+          subtitle: backDetail(order, back, now),
+          onTap: back.how == RefundWay.wallet && back.amount.isPositive ? wallet : null,
+        ),
   ];
   return rows.isEmpty ? null : PanelGroup(children: rows);
 }
 
-/// Stars for an order that has arrived: to give, or as they were given.
-class HowWasIt extends StatelessWidget {
-  const HowWasIt(this.order, {super.key});
+/// Stars for an order that has arrived: to give, or as they were given. Whoever is not happy
+/// finds the way to help right here.
+class HowWasIt extends StatefulWidget {
+  const HowWasIt(this.order, {super.key, this.arrives = false});
 
   final Order order;
 
+  /// Whether the bag has landed this very moment. Then the stars come up one after another.
+  final bool arrives;
+
+  @override
+  State<HowWasIt> createState() => _HowWasItState();
+}
+
+class _HowWasItState extends State<HowWasIt> {
+  int _stars = 0;
+
+  /// While a finger runs across the stars it has not made up its mind.
+  bool _held = false;
+  Timer? _soon;
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    super.dispose();
+  }
+
+  void _choose(int stars) {
+    setState(() => _stars = stars);
+    if (!_held) _askSoon();
+  }
+
+  void _letGo() {
+    _held = false;
+    if (_stars > 0) _askSoon();
+  }
+
+  /// Gives the stars the time to light up under the finger.
+  void _askSoon() {
+    _soon?.cancel();
+    _soon = Timer(Motion.base, () => _ask().ignore());
+  }
+
+  Future<void> _ask() async {
+    final sent = await rateOrder(context, widget.order, stars: _stars);
+    if (mounted && !sent) setState(() => _stars = 0);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rating = order.rating;
+    final order = widget.order, rating = order.rating;
     return Panel(
       child: Unfold(
         child: rating == null
@@ -249,10 +323,32 @@ class HowWasIt extends StatelessWidget {
                   const SizedBox(width: double.infinity),
                   Text('How was it?', style: context.text.titleLarge),
                   const SizedBox(height: 6),
-                  StarPicker(
-                    value: 0,
-                    label: 'Rating for this order',
-                    onChanged: (stars) => rateOrder(context, order, stars: stars).ignore(),
+                  Listener(
+                    onPointerDown: (_) {
+                      _held = true;
+                      _soon?.cancel();
+                    },
+                    onPointerUp: (_) => _letGo(),
+                    onPointerCancel: (_) => _letGo(),
+                    child: StarPicker(
+                      value: _stars,
+                      arrives: widget.arrives,
+                      label: 'Rating for this order',
+                      onChanged: _choose,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Pressable(
+                    shape: const StadiumBorder(),
+                    onTap: () => askForHelp(context, order: order).ignore(),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+                      child: Text(
+                        'Something wrong with it?',
+                        textAlign: TextAlign.center,
+                        style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+                      ),
+                    ),
                   ),
                 ],
               )
@@ -297,14 +393,16 @@ class OrderActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider);
     final arrived = order.status == OrderStatus.delivered;
+    final rated = ratable(order, ref.watch(findProductProvider));
     return PanelGroup(
       children: [
         if (arrived) ...[
-          PanelRow(
-            icon: Icons.star_outline_rounded,
-            title: 'Review what you bought',
-            onTap: () => reviewProducts(context, order).ignore(),
-          ),
+          if (rated.isNotEmpty)
+            PanelRow(
+              icon: Icons.star_outline_rounded,
+              title: 'Review what you bought',
+              onTap: () => reviewProducts(context, rated).ignore(),
+            ),
           Builder(
             builder: (context) => PanelRow(
               icon: Icons.ios_share_rounded,
@@ -322,16 +420,27 @@ class OrderActions extends ConsumerWidget {
           Builder(
             builder: (context) => PanelRow(
               icon: Icons.ios_share_rounded,
-              title: 'Share this order',
-              subtitle: 'With whoever will take it in',
-              onTap: () => Share.order(context, order, shop).ignore(),
+              title: 'Someone else takes it in',
+              subtitle: 'Send them the code and who is coming',
+              onTap: () => Share.door(context, order, shop).ignore(),
             ),
           ),
-        PanelRow(
-          icon: Icons.help_outline_rounded,
-          title: 'Get help with this order',
-          onTap: () => askForHelp(context, order).ignore(),
-        ),
+        if (order.isCounter)
+          // Whatever is wrong with it is put right where it was bought.
+          PanelRow(
+            icon: Icons.storefront_rounded,
+            title: 'Something wrong with it?',
+            subtitle: shop.phone.isEmpty
+                ? 'Bring it back to the counter.'
+                : 'Bring it back to the counter, or call us.',
+            onTap: shop.phone.isEmpty ? null : () => Launch.call(context, shop.phone),
+          )
+        else
+          PanelRow(
+            icon: Icons.help_outline_rounded,
+            title: 'Get help with this order',
+            onTap: () => askForHelp(context, order: order).ignore(),
+          ),
         if (order.customerCanCancel)
           PanelRow(
             icon: Icons.close_rounded,

@@ -8,10 +8,10 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/ride/ride_tracker.dart';
 import 'package:pillion/features/ride/rides.dart';
+import 'package:pillion/features/ride/widgets/bag_tag.dart';
 import 'package:pillion/features/ride/widgets/job_card.dart';
 import 'package:pillion/features/ride/widgets/job_strip.dart';
 import 'package:pillion/features/ride/widgets/offer_card.dart';
-import 'package:pillion/features/ride/widgets/pay_step.dart';
 import 'package:pillion/features/ride/widgets/rider_street.dart';
 import 'package:pillion/features/ride/widgets/trip_row.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -143,6 +143,12 @@ extension on TestApp {
       (e.widget as RichText).text.toPlainText(includePlaceholders: false),
   ].join('\n');
 
+  /// What the rider has done today so far.
+  List<Order> get tripsToday => [
+    for (final o in all.all(Col.orders))
+      if (o.rider?.id == _me && o.isTrip && dayOf(o.endedAt) == DateTime(2026, 6, 18)) o,
+  ];
+
   bool shows(String text) => find.text(text).evaluate().isNotEmpty;
 
   /// Scrolls until [what] is there, and to the middle of the page.
@@ -179,9 +185,24 @@ extension on TestApp {
     if (rest > 0) await settle(rest);
   }
 
+  /// Whether the button with these [words] can be pressed.
+  bool wakes(String words) =>
+      tester.widget<CapsuleButton>(find.widgetWithText(CapsuleButton, words)).onPressed != null;
+
   Future<void> type(String code) async {
     await tester.enterText(find.byType(TextField), code);
     await settle(1800);
+  }
+
+  /// Calls back what is in the bag of an order. Says which medicine that is.
+  String recall(String id) {
+    final line = order(id).lines.first;
+    as(_shop, 'recallBatch', {
+      'id': line.productId,
+      'batchNo': line.batches.first.batchNo,
+      'reason': 'The maker found cracked tablets.',
+    });
+    return line.name;
   }
 
   /// Writes in the chat of an order.
@@ -209,7 +230,7 @@ extension on TestApp {
   }
 
   /// A new order from Ananya, accepted by the shop and offered to the riders.
-  Order place({PayMethod pay = PayMethod.cash, int tip = 0, DeliverySlot? slot}) {
+  Order place({PayMethod pay = PayMethod.cash, int tip = 0, int? payWith, DeliverySlot? slot}) {
     final now = container.read(clockProvider)();
     final draft = OrderDraft(
       items: const [
@@ -219,6 +240,7 @@ extension on TestApp {
       addressId: all.all(Col.addresses).firstWhere((a) => a.userId == _ananya).id,
       slot: slot ?? DeliverySlot(kind: SlotKind.express, start: now, end: now),
       payMethod: pay,
+      payWith: payWith == null ? null : Money.of(payWith),
       tip: Money.of(tip),
     );
     final id = Order.fromJson(asJson(as(_ananya, 'placeOrder', draft.toJson()))).id;
@@ -512,6 +534,7 @@ void main() {
       final app = await _ride(tester);
       final job = app.take(app.cashJob), earned = app.balance(LedgerKind.earning);
       final cash = app.balance(LedgerKind.cash);
+      final before = Money.sum([for (final o in app.tripsToday) o.earned]);
       await app.settle();
       expect(app.shows('Collect ${job.number}'), isTrue);
       await app.say('Collect ${job.number}');
@@ -553,7 +576,7 @@ void main() {
       expect(find.byType(ArrivalScene), findsOneWidget);
       expect(
         tester.widget<RollingMoney>(find.byType(RollingMoney)).value,
-        Money.of(117) + job.riderPay,
+        before + job.riderPay,
         reason: 'the total of the day after the money has landed',
       );
       await app.say('Done');
@@ -578,10 +601,10 @@ void main() {
 
     testWidgets('the customer changes their mind about how to pay', (tester) async {
       final app = await _ride(tester);
-      final job = app.take(app.cashJob, OrderStatus.arrived);
+      final job = app.take(app.cashJob, OrderStatus.arrived), cash = app.balance(LedgerKind.cash);
       await app.push(Paths.riderJob(job.id));
       await app.say('I have the cash');
-      await app.say('Change');
+      await app.say('Edit');
       expect(app.shows('What do they give you?'), isTrue);
       await app.press(find.text('Card'));
       expect(app.shows('Type into the card machine'), isTrue);
@@ -589,12 +612,73 @@ void main() {
       await app.type(job.deliveryCode!);
       await app.settle(5000);
       expect(app.order(job.id).payMethod, PayMethod.card);
-      expect(app.balance(LedgerKind.cash), Money.of(628));
+      expect(app.balance(LedgerKind.cash), cash);
+    });
+
+    testWidgets('with a note that is too large', (tester) async {
+      final app = await _ride(tester);
+      final order = app.place(payWith: 500), change = Money.of(500) - order.bill.payable;
+      app.take(order);
+      final cash = app.balance(LedgerKind.cash);
+      final wallet = balanceOf(app.all, _ananya, LedgerKind.wallet);
+      await app.push(Paths.riderJob(order.id));
+      final words = 'Take $change change with you. They pay with ₹500.';
+      expect(app.shows(words), isTrue);
+      await app.say('I am at the counter');
+      expect(app.shows(words), isTrue, reason: 'there is change to be had at the counter');
+      await app.type(app.order(order.id).pickupCode!);
+      app.as(_me, 'arrive', {'id': order.id});
+      await app.settle();
+
+      // They said what they would pay with, so nobody has to choose it again.
+      expect(app.shows('Give back'), isTrue);
+      expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, change);
+      await app.say('No change? Into their wallet');
+      expect(app.shows("Goes into Ananya's wallet"), isTrue);
+      await app.say('I can give it back');
+      expect(app.shows('Give back'), isTrue);
+      await app.say('No change? Into their wallet');
+      await app.say('I have the cash');
+      expect(app.shows('₹500 in cash'), isTrue);
+      expect(app.shows('$change of it goes into their wallet'), isTrue);
+      await app.say('Edit');
+      expect(app.shows("Goes into Ananya's wallet"), isTrue, reason: 'nothing was forgotten');
+      await app.say('I have the cash');
+      await app.type(app.order(order.id).deliveryCode!);
+      await app.settle(5000);
+      expect(app.order(order.id).status, OrderStatus.delivered);
+      expect(balanceOf(app.all, _ananya, LedgerKind.wallet), wallet + change.minor);
+      expect(app.balance(LedgerKind.cash), cash + Money.of(500));
+    });
+
+    testWidgets('by phone, for somebody without an account', (tester) async {
+      final app = await _ride(tester);
+      final now = app.container.read(clockProvider)();
+      final home = app.all.all(Col.addresses).firstWhere((a) => a.userId == _ananya);
+      final sold = app.as(_shop, 'phoneOrder', {
+        'items': [const CartItem(productId: 'paracetamol-650', qty: 2).toJson()],
+        'payMethod': PayMethod.cash.name,
+        'payWith': Money.of(500).minor,
+        'slot': DeliverySlot(kind: SlotKind.express, start: now, end: now).toJson(),
+        'address': {...home.toJson(), 'recipient': 'Joseph Mathew', 'phone': '55501 23456'},
+        'packed': true,
+      });
+      final job = app.take(app.order(Order.fromJson(asJson(sold)).id), OrderStatus.arrived);
+      await app.push(Paths.riderJob(job.id));
+      expect(app.shows('Call'), isTrue);
+      expect(app.shows('Chat'), isFalse, reason: 'there is nobody to read it');
+      expect(app.shows('Give back'), isTrue);
+      expect(app.shows('No change? Into their wallet'), isFalse, reason: 'they have none');
+      await app.say('I have the cash');
+      expect(find.textContaining('they got on the phone'), findsOneWidget);
+      await app.type(app.order(job.id).deliveryCode!);
+      await app.settle(5000);
+      expect(app.order(job.id).status, OrderStatus.delivered);
     });
 
     testWidgets('that is paid already goes straight to the code', (tester) async {
       final app = await _ride(tester);
-      final job = app.take(app.cashJob, OrderStatus.arrived);
+      final job = app.take(app.cashJob, OrderStatus.arrived), cash = app.balance(LedgerKind.cash);
       await app.push(Paths.riderJob(job.id));
       expect(tester.widget<JobStrip>(find.byType(JobStrip)).steps, hasLength(5));
       // The customer paid the shop while the rider stood at the door.
@@ -606,7 +690,7 @@ void main() {
       await app.type(job.deliveryCode!);
       await app.settle(5000);
       expect(app.order(job.id).status, OrderStatus.delivered);
-      expect(app.balance(LedgerKind.cash), Money.of(628));
+      expect(app.balance(LedgerKind.cash), cash);
     });
 
     testWidgets('a code from the chat goes in with one tap', (tester) async {
@@ -771,6 +855,23 @@ void main() {
       await app.settle(4000);
     });
 
+    testWidgets('that came back stays on the first page until it is unpacked', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.arrived);
+      app.as(_me, 'failDelivery', {'id': job.id, 'reason': 'Nobody opens the door'});
+      await app.settle();
+      final words = 'Bring ${job.number} back to the shop';
+      await app.say(words);
+      expect(app.shows('Give the closed bag to the shopkeeper'), isTrue);
+      app.as(_shop, 'bagIsBack', {'id': job.id, 'waste': <String>[]});
+      await app.settle();
+      expect(app.shows('Thank you, all here'), isTrue);
+      await app.say('Done');
+      expect(app.path, Paths.riderHome);
+      expect(app.shows(words), isFalse);
+      await app.settle(4000);
+    });
+
     testWidgets('that the shop cancels says so', (tester) async {
       final app = await _ride(tester);
       final job = app.take(app.cashJob);
@@ -867,6 +968,161 @@ void main() {
       expect(app.order(job.id).status, OrderStatus.delivered);
       await app.say('Done');
       expect(app.path, Paths.riderHome);
+    });
+
+    testWidgets('two bags are collected in one go, and ridden to the first door', (tester) async {
+      final app = await _ride(tester);
+      final first = app.take(app.cashJob), second = app.take(app.upiJob);
+      await app.push(Paths.riderJob(first.id));
+      await app.say('I am at the counter');
+      expect(app.order(first.id).riderHereAt, isNotNull);
+      expect(app.order(second.id).riderHereAt, isNotNull, reason: 'they are there for both');
+      expect(find.textContaining('They know you are here.'), findsOne);
+      expect(find.textContaining(', bag 1 of 2'), findsOne);
+
+      await app.type(first.pickupCode!);
+      expect(app.path, Paths.riderJob(second.id));
+      expect(app.shows('One more bag'), isTrue);
+      expect(find.textContaining('${second.number}, '), findsWidgets);
+      expect(find.textContaining(', bag 2 of 2'), findsOne);
+      expect(find.byType(CodeInput), findsOneWidget);
+
+      await app.type(second.pickupCode!);
+      expect(app.path, Paths.riderJob(first.id));
+      expect(app.shows('Ride to Meenakshi'), isTrue);
+      expect(find.textContaining(', stop 1 of 2'), findsOne);
+      expect(find.byType(BagTag), findsNothing);
+
+      // Whoever carries two has to find the right one at the door.
+      await app.say('I am already there');
+      await app.swipe();
+      Finder tag(String words) =>
+          find.descendant(of: find.byType(BagTag), matching: find.text(words));
+      expect(tag(first.number), findsOne);
+      expect(tag('${first.units} items'), findsOne);
+      await app.say('I have the cash');
+      expect(tag(first.number), findsOne);
+      await app.type(first.deliveryCode!);
+      await app.settle(5000);
+      await app.say('Next: ride to ${second.customer.name.split(' ').first}');
+      expect(app.path, Paths.riderJob(second.id));
+      expect(find.textContaining('stop 1 of'), findsNothing, reason: 'it is the only one now');
+      app.router.pop();
+      await app.settle();
+      expect(app.path, Paths.riderHome);
+    });
+
+    testWidgets('a bag that takes too long stays behind', (tester) async {
+      final app = await _ride(tester);
+      final first = app.take(app.cashJob), slow = app.upiJob;
+      app.as(_me, 'takeJob', {'id': slow.id});
+      await app.push(Paths.riderJob(slow.id));
+      await app.say('I am at the counter');
+      expect(app.shows('Nearly ready'), isTrue);
+      // The other one is on the counter already.
+      await app.say('Take ${first.number} first');
+      expect(app.path, Paths.riderJob(first.id));
+      await app.type(first.pickupCode!);
+      expect(app.path, Paths.riderJob(slow.id));
+      expect(app.shows('Nearly ready'), isTrue);
+      await app.say('Ride without it');
+      expect(app.path, Paths.riderJob(first.id));
+      expect(app.shows('Ride to Meenakshi'), isTrue);
+      expect(app.order(slow.id).rider!.id, _me);
+    });
+
+    testWidgets('that is for tonight does not come along this morning', (tester) async {
+      final app = await _ride(tester);
+      final now = app.container.read(clockProvider)();
+      final evening = DateTime(now.year, now.month, now.day, 18);
+      final job = app.take(app.cashJob);
+      final late = app.place(
+        slot: DeliverySlot(
+          kind: SlotKind.scheduled,
+          start: evening,
+          end: evening.add(const Duration(hours: 2)),
+        ),
+      );
+      app
+        ..pack(late.id)
+        ..take(app.order(late.id));
+      await app.push(Paths.riderJob(job.id));
+      await app.say('I am at the counter');
+      expect(app.order(late.id).riderHereAt, isNotNull);
+      expect(find.textContaining('bag 1 of'), findsNothing);
+      await app.type(job.pickupCode!);
+      expect(app.path, Paths.riderJob(job.id));
+      expect(app.shows('Ride to Meenakshi'), isTrue);
+    });
+
+    testWidgets('with a recalled pack comes back, whatever is in the way', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.arrived);
+      await app.push(Paths.riderJob(job.id));
+      await app.say('I have the cash');
+      final what = app.recall(job.id);
+      await app.settle();
+      expect(app.shows('Do not hand it over'), isTrue);
+      expect(find.textContaining('The $what in it was recalled.'), findsOne);
+      expect(find.byType(CodeInput), findsNothing);
+      await app.say('Bring it back');
+      final back = app.order(job.id);
+      expect((back.status, back.cancelReason), (OrderStatus.returned, 'The shop called it back'));
+      await app.settle(1000);
+      expect(app.shows('Directions to the pharmacy'), isTrue);
+    });
+
+    testWidgets('with a recalled pack is not handed out before it is swapped', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      app.recall(job.id);
+      await app.say('I am at the counter');
+      expect(app.shows('One pack is being changed'), isTrue);
+      expect(find.byType(CodeInput), findsNothing);
+      app.as(_shop, 'swapBatch', {'id': job.id, 'productId': job.lines.first.productId});
+      await app.settle();
+      expect(app.shows('Enter the pickup code'), isTrue);
+      expect(find.byType(CodeInput), findsOneWidget);
+    });
+
+    testWidgets('is not paid while something is missing', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob, OrderStatus.arrived);
+      await app.push(Paths.riderJob(job.id));
+      expect(app.wakes('I have the cash'), isTrue);
+      await app.say('Other');
+      await tester.enterText(find.byType(TextField), '300');
+      await app.settle();
+      expect(app.shows('Still missing'), isTrue);
+      expect(app.wakes('I have the cash'), isFalse);
+      await tester.enterText(find.byType(TextField), '350');
+      await app.settle();
+      expect(app.wakes('I have the cash'), isTrue);
+      await tester.enterText(find.byType(TextField), '300');
+      await app.settle();
+      await app.say('UPI');
+      expect(app.wakes('They paid by UPI'), isTrue);
+    });
+
+    testWidgets('says when something belongs in the fridge', (tester) async {
+      final app = await _ride(
+        tester,
+        prepare: (db) {
+          final job = db
+              .all(Col.orders)
+              .firstWhere((o) => o.status == OrderStatus.packed && o.rider == null);
+          final [first, ...rest] = job.lines;
+          db.put(Col.orders, job.copyWith(lines: [first.copyWith(cold: true), ...rest]));
+        },
+      );
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      expect(app.shows('Keep it cool'), isTrue);
+      await app.reveal(find.textContaining(', from the fridge'));
+      app.as(_me, 'pickUp', {'id': job.id, 'code': job.pickupCode});
+      await app.settle();
+      await app.reveal(find.text('Keep it cool'));
     });
 
     testWidgets('leads on to the next bag', (tester) async {
@@ -1165,7 +1421,9 @@ void main() {
         await check('nearly there');
         await app.swipe();
         await check('cash');
-        await app.say('₹400');
+        // Without scrolling to it first, which would leave the title halfway into the bar.
+        await tester.tap(find.text('₹400'));
+        await app.settle();
         await check('the change');
         await app.press(find.text('UPI'));
         await check('UPI');
@@ -1212,9 +1470,11 @@ void main() {
       await app.press(round('The week after'));
       expect(tester.widget<RoundButton>(round('The week after')).onTap, isNull);
 
+      final today = app.tripsToday;
+      expect(today, isNotEmpty);
       await app.press(row('Today'));
-      expect(find.byType(TripRow), findsNWidgets(2));
-      expect(app.shows('Kaggadasapura'), isTrue);
+      expect(find.byType(TripRow), findsNWidgets(today.length));
+      expect(find.widgetWithText(TripRow, today.first.areaName), findsWidgets);
     });
 
     testWidgets('change while the page is open', (tester) async {
@@ -1247,13 +1507,19 @@ void main() {
   });
 
   group('trips', () {
+    /// The newest one that a customer gave stars for.
+    Order rated(TestApp app) => app.all
+        .all(Col.orders)
+        .where((o) => o.rider?.id == _me && o.rating != null)
+        .reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b);
+
     testWidgets('are kept by day, without who they were for', (tester) async {
       final app = await _ride(tester, path: Paths.riderTrips);
-      final trip = app.all.all(Col.orders).firstWhere((o) => o.number == 'P-1431');
+      final trip = rated(app);
       expect(app.shows('Today'), isTrue);
       expect(app.shows('Yesterday'), isTrue);
-      await app.say('Ejipura');
-      expect(app.shows('Trip P-1431'), isTrue);
+      await app.say(trip.areaName);
+      expect(app.shows('Trip ${trip.number}'), isTrue);
       expect(find.byType(StarRating), findsOneWidget);
       final page = app.words;
       for (final secret in [
@@ -1278,9 +1544,9 @@ void main() {
 
     testWidgets('open as a page from a message', (tester) async {
       final app = await _ride(tester);
-      final trip = app.all.all(Col.orders).firstWhere((o) => o.number == 'P-1431');
+      final trip = rated(app);
       await app.push(Paths.riderJob(trip.id));
-      expect(app.shows('Trip P-1431'), isTrue);
+      expect(app.shows('Trip ${trip.number}'), isTrue);
       expect(app.shows('${trip.riderPay}'), isTrue);
     });
   });
@@ -1370,14 +1636,6 @@ void main() {
       // Beside the road the way back to it counts too.
       const beside = GeoPoint(12.971, 77.61);
       expect(roadLeft(const [a, b, c], beside), hasLength(4));
-    });
-
-    test('what people hand over', () {
-      List<num> sums(num due) => [for (final m in likelyCash(Money.of(due))) m.major];
-      expect(sums(340.80), [350, 400, 500]);
-      expect(sums(96), [100, 500]);
-      expect(sums(500), isEmpty);
-      expect(sums(1076.70), [1080, 1100, 1500]);
     });
 
     test('weeks to look back on', () {

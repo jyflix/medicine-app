@@ -167,14 +167,13 @@ class _NoticeRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
     final fresh = !notice.read;
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
     final leads = _leadsSomewhere(context, ref.watch(roleProvider));
     final row = Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (roomy) ...[
+          if (context.roomy) ...[
             IconWell(
               notice.kind.icon,
               color: fresh ? pal.soft : pal.sunken,

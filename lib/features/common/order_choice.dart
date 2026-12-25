@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../../core/format.dart';
-import '../../../core/kit.dart';
-import '../../../core/state/reads.dart';
+import '../../core/format.dart';
+import '../../core/kit.dart';
+import '../../core/state/reads.dart';
 
 /// Asks which of the customer's orders something is about, newest first.
 Future<Order?> pickOrder(BuildContext context) => showAppSheet<Order>(

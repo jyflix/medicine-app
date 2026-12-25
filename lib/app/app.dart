@@ -12,6 +12,7 @@ import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/theme/app_theme.dart';
 import '../features/ride/ride_tracker.dart';
+import '../features/staff/riders_here.dart';
 import 'link_strip.dart';
 import 'live_notices.dart';
 import 'new_work.dart';
@@ -92,7 +93,12 @@ class _PillionAppState extends ConsumerState<PillionApp> {
             style: Theme.of(context).textTheme.bodyMedium!,
             child: RevealHost(
               child: LinkStrip(
-                child: WorkBell(child: LiveNotices(child: child!)),
+                child: WorkBell(
+                  child: RidersHere(
+                    router: ref.read(routerProvider),
+                    child: LiveNotices(child: child!),
+                  ),
+                ),
               ),
             ),
           ),

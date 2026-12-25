@@ -1,0 +1,64 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
+
+/// What is open between the shop and a rider: the cash from the doors, and the pay for the trips.
+typedef OpenMoney = ({Money cash, Money pay});
+
+extension OpenMoneyReads on OpenMoney {
+  bool get isEven => !cash.isPositive && !pay.isPositive;
+}
+
+final openMoneyProvider = Provider.autoDispose.family<OpenMoney, String>(
+  (ref, riderId) => (
+    cash: Money(ref.watch(balanceOfProvider((riderId, LedgerKind.cash)))),
+    pay: Money(ref.watch(balanceOfProvider((riderId, LedgerKind.earning)))),
+  ),
+);
+
+/// What somebody chose who was about to block a rider with [OpenMoney].
+enum BeforeBlocking { settle, block }
+
+/// Asks before [rider] is blocked. Once they cannot use the app any more, nobody gets the money
+/// back so easily, so settling up comes first. [consequences] says what else happens.
+Future<BeforeBlocking?> askAboutMoney(
+  BuildContext context,
+  AppUser rider, {
+  required OpenMoney money,
+  required String consequences,
+}) => showAppSheet<BeforeBlocking>(
+  context,
+  title: 'Block ${rider.name}?',
+  builder: (context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(color: context.pal.warnSoft, borderRadius: Corner.medium),
+        child: Text(
+          [
+            if (money.cash.isPositive) '${rider.firstName} still has ${money.cash} from the doors.',
+            if (money.pay.isPositive) 'You owe ${rider.firstName} ${money.pay} for the trips.',
+          ].join('\n'),
+          style: context.text.titleMedium!.copyWith(color: context.pal.warn),
+        ),
+      ),
+      const SizedBox(height: Gap.l),
+      Text(consequences, style: context.text.bodyLarge!.copyWith(color: context.pal.muted)),
+      const SizedBox(height: Gap.xl),
+      CapsuleButton(
+        label: 'Settle up first',
+        onPressed: () => Navigator.pop(context, BeforeBlocking.settle),
+      ),
+      const SizedBox(height: 10),
+      CapsuleButton(
+        label: 'Block without settling',
+        tone: ButtonTone.danger,
+        onPressed: () => Navigator.pop(context, BeforeBlocking.block),
+      ),
+    ],
+  ),
+);

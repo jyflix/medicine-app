@@ -18,6 +18,14 @@ final getsWorkProvider = Provider<bool>(
   },
 );
 
+/// Whether the phone rings when something new comes in while the app is open.
+final willRingProvider = Provider<bool>(
+  (ref) =>
+      Bell.exists &&
+      ref.watch(getsWorkProvider) &&
+      ref.watch(settingsProvider.select((s) => s.ringForWork)),
+);
+
 /// Switches the bell for new work on and off, and rings it once to try it. For a `PanelGroup`,
 /// and only when [isUseful]:
 ///

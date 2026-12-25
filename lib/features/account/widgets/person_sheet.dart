@@ -5,9 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/dose_languages.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/doses.dart' show doseWords;
+import '../../common/form_parts.dart';
+import '../../common/in_language.dart';
 import '../../common/leave_guard.dart';
 import 'label_picker.dart';
 import 'person_words.dart';
@@ -51,6 +55,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
   late String? _blood = widget.start?.bloodGroup;
   late List<String> _allergies = [...?widget.start?.allergies];
   late List<String> _conditions = [...?widget.start?.conditions];
+  late DoseLanguage? _reads = widget.start?.reads;
   bool _touched = false;
 
   static const _relations = [
@@ -118,6 +123,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
             bloodGroup: _blood,
             allergies: LabelPicker.withTyped(_allergies, _allergy.text),
             conditions: LabelPicker.withTyped(_conditions, _condition.text),
+            reads: _reads,
           ),
         );
     if (mounted) Navigator.pop(context);
@@ -206,15 +212,23 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
                       typed: _condition,
                       onChanged: (all) => _change(() => _conditions = all),
                     ),
+                    const _Heading(
+                      'Also show doses in',
+                      'Under the English words, in Care and when the phone reminds.',
+                    ),
+                    ChoiceChips<DoseLanguage?>(
+                      value: _reads,
+                      wraps: true,
+                      onChanged: (language) => _change(() => _reads = language),
+                      options: [
+                        const Choice(null, 'Only English'),
+                        for (final l in DoseLanguage.values) Choice(l, '${l.label} ${l.english}'),
+                      ],
+                    ),
+                    _Example(_reads),
                     if (!widget.isNew) ...[
-                      const SizedBox(height: Gap.xl),
-                      CapsuleButton(
-                        label: 'Remove ${widget.start!.firstName}',
-                        icon: Icons.person_remove_rounded,
-                        tone: ButtonTone.danger,
-                        celebrate: false,
-                        onPressed: _remove,
-                      ),
+                      const SizedBox(height: Gap.l),
+                      RemoveRow('Remove ${widget.start!.firstName}', onTap: _remove),
                     ],
                   ],
                 ),
@@ -266,30 +280,67 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
       );
       if (!sure || !mounted) return;
     }
-    final overlay = Overlay.of(context, rootOverlay: true);
+    // The sheet is gone by the time somebody wants them back.
+    final anywhere = Overlay.of(context, rootOverlay: true).context;
     final api = ref.read(apiProvider);
-    await api.deletePatient(who.id);
-    if (!mounted) return;
+    if (!await attempt(context, () => api.deletePatient(who.id)) || !mounted) return;
     Navigator.pop(context);
-    Future<void> undo() async {
-      try {
-        await api.savePatient(who.copyWith(id: ''));
-      } on Object catch (error) {
-        if (overlay.mounted) showFault(overlay.context, error);
-      }
-    }
-
+    if (!anywhere.mounted) return;
     Toast.show(
-      overlay.context,
+      anywhere,
       '${who.firstName} is removed.',
-      on: overlay,
       icon: Icons.person_remove_rounded,
       // Reminders cannot be brought back, so then the question came first.
       action: theirs.isEmpty ? 'Undo' : null,
-      onAction: () => unawaited(undo()),
+      onAction: () => attempt(anywhere, () => api.savePatient(who.copyWith(id: ''))).ignore(),
       stay: Duration(seconds: theirs.isEmpty ? 6 : 3),
     );
   }
+}
+
+/// What a dose will look like in both languages, for whoever chooses it for somebody else.
+class _Example extends StatelessWidget {
+  const _Example(this.reads);
+
+  final DoseLanguage? reads;
+
+  /// The most common dose there is.
+  static final _dose = Reminder(
+    id: '',
+    userId: '',
+    patientId: '',
+    medicine: '',
+    form: DosageForm.tablet,
+    dose: '1 tablet',
+    meal: MealTiming.after,
+    times: const [8 * 60],
+    startsOn: DateTime(2026),
+    colorA: 0,
+    colorB: 0,
+    createdAt: DateTime(2026),
+  );
+
+  @override
+  Widget build(BuildContext context) => Unfold(
+    child: switch (reads) {
+      null => null,
+      final language => Padding(
+        key: ValueKey(language),
+        padding: const EdgeInsets.only(top: Gap.s),
+        child: Panel(
+          color: context.pal.soft,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(doseWords(_dose), style: context.text.bodySmall),
+              InLanguage(language, doseIn(language, _dose)!),
+            ],
+          ),
+        ),
+      ),
+    },
+  );
 }
 
 class _Heading extends StatelessWidget {

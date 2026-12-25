@@ -12,9 +12,19 @@ const notReadyBody = 'Please order in a few days.';
 /// Whether the shop never closes.
 bool isAllDay(ShopSettings shop) => shop.opensAt == 0 && shop.closesAt == 24 * 60;
 
-/// "Open day and night", "Open until 10 pm". For a shop that is open.
-String openWords(ShopSettings shop) =>
-    isAllDay(shop) ? 'Open day and night' : 'Open until ${minuteLabel(shop.closesAt)}';
+/// Whether tomorrow is a day off. Nobody has to know before the afternoon.
+bool closedTomorrow(ShopSettings shop, DateTime now) =>
+    now.hour >= 12 && !shop.opensOnDay(DateTime(now.year, now.month, now.day + 1));
+
+/// "Open day and night", "Open until 10 pm", and with [now] also "Open until 10 pm, closed
+/// tomorrow". For a shop that is open.
+String openWords(ShopSettings shop, [DateTime? now]) {
+  final tomorrowOff = now != null && closedTomorrow(shop, now);
+  final words = isAllDay(shop) && shop.closedWeekdays.isEmpty && !tomorrowOff
+      ? 'Open day and night'
+      : 'Open until ${minuteLabel(shop.closesAt)}';
+  return tomorrowOff ? '$words, closed tomorrow' : words;
+}
 
 /// "Closed now. We open at 8 am", as exact as the shop's own settings allow.
 String closedWords(ShopSettings shop, DateTime now) => switch (opensWhen(shop, now)) {
@@ -22,13 +32,38 @@ String closedWords(ShopSettings shop, DateTime now) => switch (opensWhen(shop, n
   final moment => 'Closed now. We open $moment',
 };
 
-/// "at 8 am", "tomorrow at 8 am". Null while the shutter is down during opening hours, because
-/// only the shopkeeper knows for how long.
+/// "at 8 am", "tomorrow at 8 am", "on Monday at 8 am". Null while the shutter is down during
+/// opening hours, because only the shopkeeper knows for how long.
 String? opensWhen(ShopSettings shop, DateTime now) {
-  if (shop.withinHours(now)) return null;
-  final later = now.hour * 60 + now.minute >= shop.opensAt;
-  return '${later ? 'tomorrow ' : ''}at ${minuteLabel(shop.opensAt)}';
+  final next = shop.nextOpening(now);
+  if (next == null) return null;
+  final day = switch (dayLabel(next, now)) {
+    'Today' => '',
+    'Tomorrow' => 'tomorrow ',
+    final day => 'on $day ',
+  };
+  return '${day}at ${minuteLabel(shop.opensAt)}';
 }
+
+/// "Closed on Sundays and on 1 Jan." Null for a shop without days off.
+String? daysOffWords(ShopSettings shop, DateTime now) {
+  final days = [
+    for (final d in shop.closedWeekdays) 'on ${weekdayLabel(d)}s',
+    for (final d in shop.closedDates)
+      if (!d.isBefore(dayOf(now))) 'on ${dateLabel(d, now)}',
+  ];
+  if (days.isEmpty) return null;
+  final last = days.removeLast();
+  return 'Closed ${days.isEmpty ? '' : '${days.join(', ')} and '}$last.';
+}
+
+/// When somebody looks at a question that has just been sent.
+String lookedAtWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
+    ? 'We look at it now.'
+    : switch (opensWhen(shop, now)) {
+        null => 'We look at it when we are open again.',
+        final moment => 'We look at it when we open, $moment.',
+      };
 
 /// Minutes until an order leaves the shop and reaches [address], as the shop plans it. Roads
 /// are about a third longer than a straight line.

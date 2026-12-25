@@ -11,6 +11,7 @@ import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/care/widgets/care_row.dart';
 import 'package:pillion/features/care/widgets/care_sections.dart';
 import 'package:pillion/features/care/widgets/dose_row.dart';
 import 'package:pillion/features/care/widgets/letters.dart';
@@ -218,13 +219,13 @@ extension on TestApp {
       });
 
   /// Orders something on the prescription with this [id], as if from another phone.
-  Order orderOn(String id) {
+  Order orderOn(String id, [Map<String, int> packs = const {'metformin-500': 1}]) {
     final now = container.read(clockProvider)();
     final made = as(
       _ananya,
       'placeOrder',
       OrderDraft(
-        items: const [CartItem(productId: 'metformin-500', qty: 1)],
+        items: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
         addressId: 'adr_home',
         slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
         payMethod: PayMethod.cash,
@@ -1263,7 +1264,7 @@ void main() {
 
     testWidgets('a doctor gets one list, a relative all of them', (tester) async {
       final app = await customer(tester, path: Paths.reminders);
-      await app.press(named('Share this list'));
+      await app.pressText('Share this list');
       expect(find.text('Whose medicines?'), findsOne);
       await app.press(find.widgetWithText(PanelRow, 'Lakshmi Rao').last);
       expect(
@@ -1280,13 +1281,13 @@ void main() {
         '\n'
         'As of 18 Jun 2026',
       );
-      await app.press(named('Share this list'));
+      await app.pressText('Share this list');
       await app.pressText('Share all of them');
       expect(shared.last.text, contains('Medicines for Ananya Rao\n\nLevothyroxine 50'));
       expect(shared.last.text, contains('Note: With water, before tea.'));
       expect(shared.last.text, contains('Medicines for Lakshmi Rao'));
 
-      await app.press(named('Share this list'));
+      await app.pressText('Share this list');
       await app.press(named('Close'));
       expect(shared, hasLength(2), reason: 'Closing the question shares nothing.');
     });
@@ -1301,7 +1302,7 @@ void main() {
           }
         },
       );
-      await app.press(named('Share this list'));
+      await app.pressText('Share this list');
       expect(shared, isEmpty);
       expect(find.text('Every reminder is paused, so there is nothing to share.'), findsOne);
       await app.rest(4000);
@@ -1749,6 +1750,32 @@ void main() {
       await app.reach(find.text('For my mother. Same tablets every month.'));
     });
 
+    testWidgets('a page can be opened and moved without seeing it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await customer(tester, path: Paths.newPrescription);
+      await addSample(app, 1);
+      await addSample(app, 2);
+      await app.reach(spoken('Page 1 of 2'));
+      SemanticsData said(String label) =>
+          tester.getSemantics(find.bySemanticsLabel(label)).getSemanticsData();
+      final first = said('Page 1 of 2');
+      expect(first.hasAction(SemanticsAction.tap), isTrue);
+      expect(said('Remove page 1').hasAction(SemanticsAction.tap), isTrue);
+      final ways = {
+        for (final id in first.customSemanticsActionIds ?? const <int>[])
+          CustomSemanticsAction.getAction(id)?.label: id,
+      };
+      expect(ways.keys, contains('Move to the right'));
+      tester.semantics.customAction(
+        find.semantics.byLabel('Page 1 of 2'),
+        CustomSemanticsAction.getAction(ways['Move to the right']!)!,
+      );
+      await app.rest();
+      await app.pressText('Send to the pharmacist');
+      expect(newest(app).photos, ['sample:2', 'sample:1']);
+      semantics.dispose();
+    });
+
     testWidgets('one is sent with its pages in order', (tester) async {
       final app = await customer(tester, path: Paths.customerPrescriptions);
       await app.pressText('Add a prescription');
@@ -1759,13 +1786,13 @@ void main() {
       await app.rest(4000);
       await addSample(app, 2);
       await addSample(app, 3);
-      expect(named('Page 3 of 3'), findsOne);
+      expect(spoken('Page 3 of 3'), findsOne);
       await app.press(named('Remove page 3'));
-      expect(named('Page 2 of 2'), findsOne);
+      expect(spoken('Page 2 of 2'), findsOne);
 
       // Hold the first page and carry it behind the second.
-      await app.reach(named('Page 1 of 2'));
-      final finger = await tester.startGesture(tester.getCenter(named('Page 1 of 2')));
+      await app.reach(spoken('Page 1 of 2'));
+      final finger = await tester.startGesture(tester.getCenter(spoken('Page 1 of 2')));
       await app.rest(700);
       for (var i = 0; i < 6; i++) {
         await finger.moveBy(const Offset(35, 0));
@@ -1853,7 +1880,7 @@ void main() {
         await tester.drag(find.byType(ReorderableListView), const Offset(-900, 0));
         await app.rest(500);
       }
-      expect(named('Page 5 of 5'), findsOne);
+      expect(spoken('Page 5 of 5'), findsOne);
       expect(find.text('Add a page'), findsNothing);
       await app.pressText('Send to the pharmacist');
       await app.rest(1500);
@@ -1878,7 +1905,7 @@ void main() {
         find.text('We are still checking 10 of yours. Please wait for those first.'),
         findsOne,
       );
-      expect(named('Photo of the prescription'), findsOne);
+      expect(spoken('Photo of the prescription'), findsOne);
       expect(hers(app.all).where((rx) => rx.status == RxStatus.pending), hasLength(10));
       await app.rest(6000);
     });
@@ -1921,6 +1948,13 @@ void main() {
       expect(step('Approved'), findsOne);
       expect(find.byType(RxStamp), findsOne);
       expect(felt, hasLength(1), reason: 'Once, when the stamp comes down.');
+      final news = _hers(app.all, Col.notices).where((n) => n.kind == NoticeKind.prescription);
+      expect(news.map((n) => n.route), contains(Paths.customerPrescription(id)));
+      expect(
+        find.byWidgetPredicate((w) => w is Text && news.any((n) => n.title == w.data)),
+        findsNothing,
+        reason: 'The page tells it itself. A message would only cover the stamp.',
+      );
       expect(find.text('Add all to basket').hitTestable(), findsOne);
       await app.reach(find.text('Your medicines'));
       await app.pressText('Add all to basket');
@@ -1962,12 +1996,15 @@ void main() {
       );
       final app = await customer(tester, now: _at(21), prepare: hours);
       await app.push(Paths.customerPrescription(waiting(app).id));
-      expect(step('We look at it when we open, at 8 am.'.replaceAll(' am', '\u00a0am')), findsOne);
+      expect(
+        step('We look at it when we open, tomorrow at 8 am.'.replaceAll(' am', '\u00a0am')),
+        findsOne,
+      );
     });
 
     testWidgets('the stamp lies beside what is written, on the screen', (tester) async {
       await customer(tester, path: lakshmi);
-      final paper = tester.getRect(named('Photo of the prescription'));
+      final paper = tester.getRect(spoken('Photo of the prescription'));
       final stamp = tester.getRect(find.byType(RxStamp));
       expect(stamp.center.dx, closeTo(paper.left, 3));
       expect(stamp.left, greaterThan(0));
@@ -2012,11 +2049,7 @@ void main() {
       app.router.push<void>(Paths.customerPrescription(id)).ignore();
       await app.rest();
       expect(step('${order.number} goes on after that.'), findsOne);
-      await app.reach(
-        find.text(
-          'The pharmacy keeps this prescription, because ${order.number} was ordered on it.',
-        ),
-      );
+      await app.reach(find.text('The pharmacy has to keep this prescription.'));
       app.review(id, approve: false);
       await app.rest(1600);
       await app.reach(find.text('${order.number} waits for a new photo.'));
@@ -2037,6 +2070,63 @@ void main() {
       await app.rest();
       expect(find.text('Send a new photo, and we look again.'), findsOne);
       await app.reach(find.text('Delete prescription'));
+    });
+
+    testWidgets('says of every medicine whether it is there', (tester) async {
+      final app = await customer(
+        tester,
+        prepare: (db) => db.put(
+          Col.prescriptions,
+          db
+              .get(Col.prescriptions, 'rx_ananya')
+              .copyWith(
+                suggested: const [CartItem(productId: 'telmisartan-40', qty: 2)],
+                covers: ['telmisartan-40', 'metformin-500'],
+                lacks: ['azithromycin-500'],
+              ),
+        ),
+      );
+      final order = app.orderOn('rx_ananya', {'metformin-500': 3, 'cetirizine-10': 1});
+      await app.push(lakshmi);
+      String about(String name) => tester
+          .widget<CareRow>(find.ancestor(of: find.text(name), matching: find.byType(CareRow)))
+          .subtitle;
+      await app.reach(find.text('Azithromycin 500'));
+      expect(about('Telmisartan 40'), startsWith('2 × Strip of 15 tablets'));
+      expect(about('Metformin 500'), startsWith('3 × Strip'), reason: 'As many as last time.');
+      expect(about('Cetirizine 10'), 'Not checked yet, for ${order.number}');
+      expect(about('Azithromycin 500'), 'Not on this prescription');
+
+      await app.pressText('Add all to basket');
+      expect(app.basket, {'telmisartan-40': 2, 'metformin-500': 3});
+      await app.rest(4000);
+      await app.press(find.textContaining('${order.number}, '));
+      expect(app.path, Paths.customerOrder(order.id));
+    });
+
+    testWidgets('one for a single order says where it went', (tester) async {
+      final app = await customer(
+        tester,
+        prepare: (db) {
+          for (final o
+              in db.all(Col.orders).where((o) => o.prescriptionId == 'rx_ananya').toList()) {
+            db.put(Col.orders, o.copyWith(prescriptionId: () => null));
+          }
+          db.put(
+            Col.prescriptions,
+            db.get(Col.prescriptions, 'rx_ananya').copyWith(onceOnly: true),
+          );
+        },
+      );
+      await app.push(lakshmi);
+      expect(step('It is good for one order, until 5 Aug.'), findsOne);
+      final order = app.orderOn('rx_ananya');
+      await app.rest();
+      expect(step('Used on ${order.number}'), findsOne);
+      expect(find.text('Add all to basket'), findsNothing);
+      expect(find.byType(RxStamp), findsNothing);
+      await app.pressText('Add a new prescription');
+      expect(app.path, Paths.newPrescription);
     });
 
     testWidgets('one that is over can no longer be ordered from', (tester) async {
@@ -2075,7 +2165,7 @@ void main() {
         path: lakshmi,
         prepare: (db) => db.put(
           Col.prescriptions,
-          db.get(Col.prescriptions, 'rx_ananya').copyWith(suggested: const []),
+          db.get(Col.prescriptions, 'rx_ananya').copyWith(suggested: const [], covers: const []),
         ),
       );
       await app.pressText('Add its medicines');
@@ -2085,7 +2175,7 @@ void main() {
 
     testWidgets('a photo opens large', (tester) async {
       final app = await customer(tester, path: lakshmi);
-      await app.press(named('Photo of the prescription'));
+      await app.press(spoken('Photo of the prescription'));
       expect(app.path, lakshmi);
       expect(find.text('Lakshmi Rao').hitTestable(), findsNothing);
       await app.press(named('Close'));
@@ -2178,7 +2268,7 @@ void main() {
       await app.rest(6000);
 
       await app.go(lakshmi);
-      await app.reach(find.textContaining('The pharmacy keeps this prescription, because P-'));
+      await app.reach(find.text('The pharmacy has to keep this prescription.'));
       expect(find.text('Delete prescription'), findsNothing);
     });
 
@@ -2240,6 +2330,18 @@ void main() {
       await app.press(find.text('Take now'));
       expect(app.ring, (3, 0, 4));
       await app.rest(4000);
+    });
+
+    testWidgets('an Undo that does not get through says why', (tester) async {
+      final app = await customer(tester, prepare: _delivered);
+      final line = await open(app, Paths.customerCare, 'nothing yet');
+      await app.pressText('Count them');
+      expect(app.reminder('rem_sugar').stockLeft, 34);
+      line.lost.add('saveReminder');
+      await app.pressText('Undo');
+      expect(find.text(reason), findsOne);
+      expect(app.reminder('rem_sugar').stockLeft, 34);
+      await app.rest(6000);
     });
 
     testWidgets('a reminder keeps what was typed for the next try', (tester) async {
@@ -2432,7 +2534,7 @@ void main() {
         await app.rest();
       }
 
-      await asks(Paths.reminders, named('Share this list'));
+      await asks(Paths.reminders, find.text('Share this list'));
       await asks(Paths.newReminder, named('Someone else'));
       await asks(Paths.newReminder, named('Add a time'));
       await asks(Paths.reminder('rem_sugar'), named('Other'));
@@ -2450,11 +2552,9 @@ void main() {
         now: _at(20, 25),
         lessMotion: true,
       );
-      // Everything is 48 by 48, except that seven days share the width of the calendar.
-      const touch = MinimumTapTargetGuideline(size: Size(46, 48), link: '');
       for (final path in pages(app)) {
         await app.go(path);
-        await expectLater(tester, meetsGuideline(touch), reason: path);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: path);
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: path);
       }
     });

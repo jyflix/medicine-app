@@ -154,46 +154,52 @@ class _Page extends StatelessWidget {
   static final _figures = numberStyle(13, weight: FontWeight.w700, color: Colors.white);
 
   @override
-  Widget build(BuildContext context) => SizedBox.fromSize(
-    size: size,
-    child: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Pressable(
+  Widget build(BuildContext context) => Semantics(
+    // The list puts its ways to move a page here, so this is what has to have the name.
+    button: true,
+    label: of == 1 ? 'Photo of the prescription' : 'Page $number of $of',
+    hint: 'Opens it large',
+    onTap: onOpen,
+    child: SizedBox.fromSize(size: size, child: _paper()),
+  );
+
+  Widget _paper() => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      ExcludeSemantics(
+        child: Pressable(
           onTap: onOpen,
-          label: of == 1 ? 'Photo of the prescription' : 'Page $number of $of',
-          hint: 'Opens it large',
           shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
           child: KeyedSubtree(
             key: paperKey,
             child: StoredPhoto(photo, width: size.width, height: size.height, radius: Corner.m),
           ),
         ),
-        if (of > 1)
-          Positioned(
-            left: 8,
-            bottom: 8,
-            child: ExcludeSemantics(
-              child: _Badge(child: Text('$number', style: _figures)),
-            ),
-          ),
+      ),
+      if (of > 1)
         Positioned(
-          right: -8,
-          top: -12,
-          child: Pressable(
-            onTap: onRemove,
-            label: of == 1 ? 'Remove the photo' : 'Remove page $number',
-            shape: const CircleBorder(),
-            child: const SizedBox.square(
-              dimension: 48,
-              child: Center(
-                child: _Badge(child: Icon(Icons.close_rounded, size: 17, color: Colors.white)),
-              ),
+          left: 8,
+          bottom: 8,
+          child: ExcludeSemantics(
+            child: _Badge(child: Text('$number', style: _figures)),
+          ),
+        ),
+      Positioned(
+        right: -8,
+        top: -12,
+        child: Pressable(
+          onTap: onRemove,
+          label: of == 1 ? 'Remove the photo' : 'Remove page $number',
+          shape: const CircleBorder(),
+          child: const SizedBox.square(
+            dimension: 48,
+            child: Center(
+              child: _Badge(child: Icon(Icons.close_rounded, size: 17, color: Colors.white)),
             ),
           ),
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 

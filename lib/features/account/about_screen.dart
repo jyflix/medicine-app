@@ -18,14 +18,13 @@ class AboutScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDemo = ref.watch(backendProvider).isDemo;
     final settings = ref.watch(settingsProvider);
-    // Very large words need the room more than the capsule does.
-    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
     return AppPage(
       title: 'About',
       children: [
         Center(
           child: SizedBox.square(
-            dimension: large ? 130 : _PullApartState._size,
+            // Very large words need the room more than the capsule does.
+            dimension: context.roomy ? _PullApartState._size : 130,
             child: const FittedBox(child: _PullApart()),
           ),
         ),

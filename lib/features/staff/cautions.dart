@@ -12,12 +12,13 @@ String _first(String name) => name.trim().split(RegExp(r'\s+')).first;
 /// What the pharmacist should look at twice in [products]: an allergy in the [family] of the
 /// customer, or the same ingredient in two of them. [patient] is the name on the
 /// prescription, when there is one. The [catalogue] knows what is in a brand that somebody is
-/// allergic to.
+/// allergic to. [place] is where the products are.
 List<Caution> cautionsFor(
   Iterable<Product> products, {
   Iterable<Patient> family = const [],
   String patient = '',
   Iterable<Product> catalogue = const [],
+  String place = 'in this basket',
 }) {
   final names = {for (final p in products) p.id: nameAmong(products, p)};
   String list(SafetyNote note) => joinWords([for (final id in note.productIds) ?names[id]]);
@@ -37,14 +38,14 @@ List<Caution> cautionsFor(
               text: patient.trim().toLowerCase() == p.name.trim().toLowerCase()
                   ? 'The prescription for ${list(note)} is for ${_first(p.name)}. Call before '
                         'you pack it.'
-                  : '${list(note)} ${note.productIds.length == 1 ? 'is' : 'are'} in this basket. '
+                  : '${list(note)} ${note.productIds.length == 1 ? 'is' : 'are'} $place. '
                         'Ask who will take it.',
               productIds: {...note.productIds},
             ),
     for (final note in safetyNotes(products))
       (
         title: note.title,
-        text: '${list(note)} are in this basket. Ask whether both are meant.',
+        text: '${list(note)} are $place. Ask whether both are meant.',
         productIds: {...note.productIds},
       ),
   ];
@@ -65,12 +66,18 @@ class NoticePanel extends StatelessWidget {
     required this.title,
     this.text = '',
     this.tone = Tone.warn,
+    this.action,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String text;
   final Tone tone;
+
+  /// What can be done about it, on a button below the words.
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -81,33 +88,48 @@ class NoticePanel extends StatelessWidget {
       Tone.bad => (pal.badSoft, pal.bad),
       Tone.plain => (pal.surface, pal.primaryText),
     };
+    final words = MergeSemantics(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 24, color: ink),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: context.text.titleMedium),
+                if (text.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
     return Panel(
       color: back,
       padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
-      child: MergeSemantics(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(icon, size: 24, color: ink),
+      child: action == null
+          ? words
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                words,
+                CapsuleButton(
+                  label: action!,
+                  small: true,
+                  tone: ButtonTone.light,
+                  onPressed: onAction,
+                ),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: context.text.titleMedium),
-                  if (text.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

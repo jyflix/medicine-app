@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/rendering.dart'
+    show RenderSliverPersistentHeader, RenderViewport, ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -115,6 +116,14 @@ class AppPage extends StatelessWidget {
         },
       ),
     );
+  }
+
+  /// Where a page that scrolls by itself stops when it has to go as far as [offset]: with its
+  /// title open or in the bar, never halfway.
+  static double stopAt(BuildContext context, double offset) {
+    final bar = context.findAncestorRenderObjectOfType<RenderViewport>()?.firstChild;
+    final fold = bar is RenderSliverPersistentHeader ? bar.maxExtent - bar.minExtent : 0.0;
+    return offset > 0 ? math.max(offset, fold) : offset;
   }
 
   /// A title that was let go halfway into the bar goes on to the nearer end by itself.

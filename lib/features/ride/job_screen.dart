@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -12,6 +13,7 @@ import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import 'ride_tracker.dart';
 import 'rides.dart';
+import 'widgets/bag_tag.dart';
 import 'widgets/code_step.dart';
 import 'widgets/job_ends.dart';
 import 'widgets/job_parts.dart';
@@ -22,38 +24,47 @@ import 'widgets/ride_step.dart';
 import 'widgets/shop_step.dart';
 
 /// One delivery from the counter to the door, one thing to do at a time.
-class JobScreen extends StatelessWidget {
+///
+/// Whoever takes two bags along collects them on one page: it goes from the first bag to the
+/// second and then on to the first door, as if they were steps of one job.
+class JobScreen extends ConsumerStatefulWidget {
   const JobScreen({super.key, required this.id});
 
   final String id;
 
-  /// Another job starts from the beginning.
   @override
-  Widget build(BuildContext context) => _Job(id, key: ValueKey(id));
+  ConsumerState<JobScreen> createState() => _JobScreenState();
 }
 
-class _Job extends ConsumerStatefulWidget {
-  const _Job(this.id, {super.key});
-
-  final String id;
-
-  @override
-  ConsumerState<_Job> createState() => _JobState();
-}
-
-class _JobState extends ConsumerState<_Job> {
-  /// What only the person holding the phone can know: that they stand at the counter, that
-  /// they are there although the map disagrees, how the customer pays, and that they paid.
-  bool _atCounter = false, _thereAlready = false, _paid = false, _skipsSharing = false;
+class _JobScreenState extends ConsumerState<JobScreen> {
+  /// What only the person holding the phone can know: that they are there although the map
+  /// disagrees, how the customer pays, what they give, and that they paid.
+  bool _thereAlready = false, _paid = false, _skipsSharing = false;
   PayMethod? _method;
 
-  /// The job as it was when a step was finished. It stays on the screen until the capsules
-  /// have clicked shut; the pharmacy is a step ahead by then.
+  /// Null until they said something else than the customer told the shop.
+  CashIn? _cash;
+
+  /// The job and its trip as they were when a step was finished. They stay on the screen until
+  /// the capsules have clicked shut; the pharmacy is a step ahead by then.
   Order? _held;
+  Load? _heldLoad;
   Timer? _onward;
 
   /// Handed over on this very screen, which is worth more than a summary.
   bool _celebrates = false;
+
+  /// Another job starts from the beginning.
+  @override
+  void didUpdateWidget(JobScreen old) {
+    super.didUpdateWidget(old);
+    if (old.id == widget.id) return;
+    _onward?.cancel();
+    _thereAlready = _paid = _celebrates = false;
+    _method = null;
+    _cash = null;
+    _held = null;
+  }
 
   @override
   void dispose() {
@@ -65,10 +76,17 @@ class _JobState extends ConsumerState<_Job> {
   final _strip = GlobalKey();
   Offset _door = Offset.zero;
 
-  /// Does the [work] of a step and then rides on to the next one.
-  Future<void> _finish(Order order, Future<void> Function() work, {bool last = false}) async {
+  /// Does the [work] of a step and then rides on to the next one, which is on the page of
+  /// another job if [then] says so.
+  Future<void> _finish(
+    Order order,
+    Future<void> Function() work, {
+    bool last = false,
+    Order? Function()? then,
+  }) async {
     setState(() {
       _held = order;
+      _heldLoad = _load;
       // Even without an answer it may have worked, which the page finds out a moment later.
       _celebrates = last;
     });
@@ -79,10 +97,14 @@ class _JobState extends ConsumerState<_Job> {
       rethrow;
     }
     // Whoever went back in the meantime does not need the next step.
-    if (mounted) _onward = Timer(_rest, _goOn);
+    if (mounted) _onward = Timer(_rest, () => _goOn(then?.call()));
   }
 
-  void _goOn() {
+  void _goOn(Order? to) {
+    // Unless they are reading the chat, which is another page on top of this one.
+    if (to != null && to.id != widget.id && (ModalRoute.isCurrentOf(context) ?? false)) {
+      return _turnTo(to);
+    }
     if (_strip.currentContext?.findRenderObject() case final RenderBox strip when strip.hasSize) {
       final all = context.findRenderObject();
       _door = strip.localToGlobal(
@@ -96,8 +118,15 @@ class _JobState extends ConsumerState<_Job> {
   /// Long enough to see it click shut, and not a moment longer.
   static const _rest = Duration(milliseconds: 750);
 
+  /// Goes on with another job on this very page.
+  void _turnTo(Order job) => context.replace(Paths.riderJob(job.id));
+
+  Load get _load => loadOf(ref.read(jobsProvider), ref.read(clockProvider)());
+
+  /// With a bag in hand: the next one at the counter, or else the first door.
+  Order? _afterCollecting() => _load.waiting.firstOrNull ?? _load.bags.firstOrNull;
+
   JobStep _stepOf(Order order) => switch (JobStep.at(order)) {
-    JobStep.shop when _atCounter => JobStep.code,
     JobStep.pay when _paid => JobStep.door,
     final step => step,
   };
@@ -117,6 +146,14 @@ class _JobState extends ConsumerState<_Job> {
       Order(status: OrderStatus.delivered) when _celebrates => JobFinished(order),
       Order(status: OrderStatus.returned) => JobReturned(order),
       Order(status: OrderStatus.delivered || OrderStatus.cancelled) => JobPast(order),
+      _ when order.isCollected && order.hasRecalled => JobCalledBack(
+        order,
+        onBringBack: () => _finish(
+          order,
+          // The customer reads it too.
+          () => ref.read(apiProvider).failDelivery(order.id, 'The shop called it back'),
+        ),
+      ),
       _ => _guide(order),
     };
     // Whatever happens to the job, the page turns softly. The old one stays solid below, or the
@@ -140,45 +177,84 @@ class _JobState extends ConsumerState<_Job> {
   Widget _guide(Order order) {
     final shop = ref.row(Col.settings, 'shop');
     final step = _stepOf(order), share = ref.watch(rideTrackerProvider);
-    final name = order.customerFirstName, packed = order.status != OrderStatus.accepted;
+    final name = order.customerFirstName;
+    final live = loadOf(ref.watch(jobsProvider), ref.watch(clockProvider)());
+    final load = _held == null ? live : _heldLoad ?? live;
+    // While the shop still has something to do with it there is no code to enter.
+    final packed = order.status != OrderStatus.accepted && !order.hasRecalled;
+    final others = [...load.bags.where((o) => o.id != order.id)];
+    final more = step == JobStep.code && others.isNotEmpty;
+    final ready = load.waiting.where((o) => o.id != order.id && o.status == OrderStatus.packed);
     final arriving = _thereAlready || order.isNearDoor;
     final method = _methodFor(order, shop);
+    final due = order.dueAtDoor, cash = _cash ?? (given: order.likelyGiven, toWallet: false);
+    final given = method == PayMethod.cash ? cash.given ?? due : due;
+    final short = given < due;
+    // What the rider keeps for the shop, because the rest goes into the customer's wallet.
+    final kept = cash.toWallet && given > due ? given : null;
     return AppPage(
       title: switch (step) {
         JobStep.shop => 'Go to the pharmacy',
-        JobStep.code => packed ? 'Enter the pickup code' : 'Nearly ready',
+        JobStep.code when !packed => 'Nearly ready',
+        JobStep.code => more ? 'One more bag' : 'Enter the pickup code',
         JobStep.ride => 'Ride to $name',
-        JobStep.pay => 'Collect ${order.dueAtDoor}',
+        JobStep.pay => 'Collect $due',
         JobStep.door => 'Enter the door code',
       },
-      subtitle: '${order.number}, ${count(order.units, 'item')}',
-      hero: Padding(
-        padding: EdgeInsets.fromLTRB(
-          pageInset(MediaQuery.sizeOf(context).width),
-          Gap.xs,
-          pageInset(MediaQuery.sizeOf(context).width),
-          Gap.l,
+      subtitle: [order.number, count(order.units, 'item'), ?_placeOf(order, load, step)].join(', '),
+      hero: JobInset(
+        top: Gap.xs,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            JourneyStrip(key: _strip, order, step: step),
+            Unfold(
+              child: others.isEmpty || (step != JobStep.pay && step != JobStep.door)
+                  ? null
+                  : Padding(
+                      key: const ValueKey('tag'),
+                      padding: const EdgeInsets.only(top: Gap.l),
+                      child: BagTag(order),
+                    ),
+            ),
+            const SizedBox(height: Gap.l),
+          ],
         ),
-        child: JourneyStrip(key: _strip, order, step: step),
       ),
       slivers: [
         SliverToBoxAdapter(
           child: _Onward(
             child: KeyedSubtree(
-              key: ValueKey((step, packed || step != JobStep.code)),
+              key: ValueKey((order.id, step, packed || step != JobStep.code)),
               child: switch (step) {
                 JobStep.shop => ShopStep(order),
                 JobStep.code when !packed => PackingStep(order),
                 JobStep.code => JobInset(
-                  child: CodeStep(
-                    order: order,
-                    label: 'Pickup code',
-                    hint: 'Say ${order.number} at the counter. They read you four digits.',
-                    from: const {Role.shopkeeper, Role.admin},
-                    who: shop?.name ?? 'the pharmacy',
-                    phone: shop?.phone ?? '',
-                    onCode: (code) =>
-                        _finish(order, () => ref.read(apiProvider).pickUp(order.id, code)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CodeStep(
+                        order: order,
+                        label: 'Pickup code',
+                        hint:
+                            '${more ? '' : 'They know you are here. '}Say ${order.number}, and '
+                            'they read you four digits.',
+                        from: const {Role.shopkeeper, Role.admin},
+                        who: shop?.name ?? 'the pharmacy',
+                        phone: shop?.phone ?? '',
+                        onCode: (code) => _finish(
+                          order,
+                          () => ref.read(apiProvider).pickUp(order.id, code),
+                          then: _afterCollecting,
+                        ),
+                      ),
+                      // The counter is the last place where there is change to be had.
+                      if (order.changeWords case final words?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: Gap.l),
+                          child: Panel(child: JobFact(Icons.payments_rounded, words, strong: true)),
+                        ),
+                    ],
                   ),
                 ),
                 JobStep.ride => RideStep(
@@ -195,7 +271,12 @@ class _JobState extends ConsumerState<_Job> {
                         order: order,
                         shop: shop,
                         method: method,
-                        onMethod: (m) => setState(() => _method = m),
+                        onMethod: (m) => setState(() {
+                          _method = m;
+                          _cash = null;
+                        }),
+                        cash: cash,
+                        onCash: (cash) => setState(() => _cash = cash),
                       ),
                       // Before there is money there has to be somebody who opens the door.
                       Reach(order: order, who: order.customer.name, phone: order.doorPhone),
@@ -209,7 +290,10 @@ class _JobState extends ConsumerState<_Job> {
                       CodeStep(
                         order: order,
                         label: 'Door code',
-                        hint: 'Ask $name for the four digits and hand over the bag.',
+                        hint: order.hasAccount
+                            ? 'Ask $name for the four digits and hand over the bag.'
+                            : 'Ask $name for the four digits they got on the phone, and hand '
+                                  'over the bag.',
                         from: const {Role.customer},
                         who: order.customer.name,
                         phone: order.doorPhone,
@@ -220,16 +304,18 @@ class _JobState extends ConsumerState<_Job> {
                               .deliver(
                                 order.id,
                                 code,
-                                paidBy: order.dueAtDoor.isPositive ? method : null,
+                                paidBy: due.isPositive ? method : null,
+                                given: kept,
                               ),
                           last: true,
                         ),
                       ),
                       const SizedBox(height: Gap.l),
                       _PaidRow(
-                        order: order,
+                        due: due,
+                        kept: kept,
                         method: method,
-                        onChange: () => setState(() => _paid = false),
+                        onEdit: () => setState(() => _paid = false),
                       ),
                     ],
                   ),
@@ -241,9 +327,21 @@ class _JobState extends ConsumerState<_Job> {
         PageSliver(
           top: Gap.xl,
           child: SliverToBoxAdapter(
-            child: order.isCollected
-                ? _WayOut('Cannot deliver', () => _giveUp(order).ignore())
-                : _WayOut('Give this job back', () => _handBack(order).ignore()),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: Gap.s,
+              children: [
+                if (more)
+                  _WayOut(
+                    'Ride without it',
+                    icon: Icons.two_wheeler_rounded,
+                    () => _turnTo(others.first),
+                  ),
+                order.isCollected
+                    ? _WayOut('Cannot deliver', () => _giveUp(order).ignore())
+                    : _WayOut('Give this job back', () => _handBack(order).ignore()),
+              ],
+            ),
           ),
         ),
       ],
@@ -251,7 +349,7 @@ class _JobState extends ConsumerState<_Job> {
         JobStep.shop => CapsuleButton(
           label: 'I am at the counter',
           icon: Icons.storefront_rounded,
-          onPressed: () => setState(() => _atCounter = true),
+          onPressed: () => _finish(order, ref.read(apiProvider).atCounter),
         ),
         JobStep.ride => RideDock(
           order: order,
@@ -268,14 +366,34 @@ class _JobState extends ConsumerState<_Job> {
             _ => 'I have the cash',
           },
           icon: Icons.check_rounded,
-          onPressed: () => setState(() {
-            _method = method;
-            _paid = true;
-          }),
+          onPressed: short
+              ? null
+              : () => setState(() {
+                  _method = method;
+                  _paid = true;
+                }),
+        ),
+        JobStep.code when !packed && ready.isNotEmpty => CapsuleButton(
+          label: 'Take ${ready.first.number} first',
+          icon: Icons.shopping_bag_rounded,
+          onPressed: () => _turnTo(ready.first),
         ),
         JobStep.code || JobStep.door => null,
       },
     );
+  }
+
+  /// "Bag 2 of 2" at the counter, and "stop 1 of 2" on the road. Nothing for a single one.
+  static String? _placeOf(Order order, Load load, JobStep step) {
+    final Load(:bags, :waiting) = load;
+    final all = bags.length + waiting.length;
+    return switch (step) {
+      JobStep.code when all > 1 && waiting.any((o) => o.id == order.id) =>
+        'bag ${bags.length + 1} of $all',
+      JobStep.ride when bags.length > 1 =>
+        'stop ${bags.indexWhere((o) => o.id == order.id) + 1} of ${bags.length}',
+      _ => null,
+    };
   }
 
   Future<void> _giveUp(Order order) async {
@@ -334,7 +452,7 @@ class _Onward extends StatelessWidget {
     return ClipRect(
       child: AnimatedSwitcher(
         duration: Motion.slow,
-        switchInCurve: const Interval(0.1, 1, curve: Motion.out),
+        switchInCurve: const Interval(0.24, 1, curve: Motion.out),
         // Gone before the next one is there, or nobody could read either of them.
         switchOutCurve: const Interval(0.7, 1),
         layoutBuilder: (current, previous) => Stack(
@@ -422,46 +540,55 @@ class _Circle extends CustomClipper<Rect> {
 
 /// How to get rid of a job. Quiet, but no smaller than a glove can hit.
 class _WayOut extends StatelessWidget {
-  const _WayOut(this.label, this.onTap);
+  const _WayOut(this.label, this.onTap, {this.icon = Icons.undo_rounded});
 
   final String label;
   final VoidCallback onTap;
+  final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: CapsuleButton(
-        label: label,
-        icon: Icons.undo_rounded,
-        tone: ButtonTone.soft,
-        small: true,
-        expand: false,
-        onPressed: onTap,
-      ),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: CapsuleButton(
+      label: label,
+      icon: icon,
+      tone: ButtonTone.soft,
+      small: true,
+      expand: false,
+      onPressed: onTap,
     ),
   );
 }
 
 /// What happened about the money, and the way back when it was something else.
 class _PaidRow extends StatelessWidget {
-  const _PaidRow({required this.order, required this.method, required this.onChange});
+  const _PaidRow({
+    required this.due,
+    required this.kept,
+    required this.method,
+    required this.onEdit,
+  });
 
-  final Order order;
+  final Money due;
+
+  /// More than was due, because the rest goes into their wallet. Null otherwise.
+  final Money? kept;
   final PayMethod method;
-  final VoidCallback onChange;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) => Panel(
     padding: EdgeInsets.zero,
-    child: order.dueAtDoor.isPositive
+    child: due.isPositive
         ? PanelRow(
             icon: method.icon,
-            title:
-                '${order.dueAtDoor} ${method == PayMethod.cash ? 'in cash' : 'by ${method.phrase}'}',
-            subtitle: 'You collected it',
-            value: 'Change',
-            onTap: onChange,
+            title: '${kept ?? due} ${method == PayMethod.cash ? 'in cash' : 'by ${method.phrase}'}',
+            subtitle: switch (kept) {
+              final kept? => '${kept - due} of it goes into their wallet',
+              null => 'You collected it',
+            },
+            value: 'Edit',
+            onTap: onEdit,
           )
         : const PanelRow(
             icon: Icons.check_circle_rounded,

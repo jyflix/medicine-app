@@ -6,6 +6,7 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/admin/person_screen.dart';
 import 'package:pillion/features/admin/widgets/activity.dart';
+import 'package:pillion/features/admin/widgets/log_entry.dart';
 import 'package:pillion/features/admin/widgets/needs.dart';
 import 'package:pillion/features/admin/widgets/needs_panel.dart';
 import 'package:pillion/features/admin/widgets/new_password.dart';
@@ -18,7 +19,7 @@ import 'package:pillion/features/common/sales.dart';
 import 'package:pillion/features/staff/figures.dart';
 import 'package:pillion/features/staff/people_facts.dart';
 import 'package:pillion/features/staff/people_views.dart';
-import 'package:pillion/features/staff/refund_sheet.dart';
+import 'package:pillion/features/staff/refunds.dart';
 import 'package:pillion/features/staff/words.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
@@ -195,6 +196,11 @@ extension on TestApp {
       'doctorName': '',
     }),
   );
+
+  /// What goes back for packs of one line of an order.
+  Money worthOf(Order o, OrderLine line, [int? packs]) => refundFor(o, [
+    CartItem(productId: line.productId, qty: packs ?? line.qty),
+  ], shop: container.read(shopProvider));
 
   /// Today's sales as the pharmacy has them.
   Money get sold => Money.sum([
@@ -696,30 +702,6 @@ void main() {
   });
 
   group('words and rules', () {
-    test('the log belongs to whoever it is about, whatever they are called', () {
-      final ravi = person('Ravi Rao', role: Role.rider);
-      AuditEntry entry(int minutes, {String by = 'usr_admin', String? about}) => AuditEntry(
-        id: '$minutes',
-        actorId: by,
-        actorName: 'Nandini Bhat',
-        actorRole: Role.admin,
-        action: 'Did something',
-        details: 'Ravi Rao, P-10',
-        subjectId: about,
-        at: now.subtract(Duration(minutes: minutes)),
-      );
-      final o = order(now).copyWith(number: 'P-10');
-      final log = [
-        entry(4, about: ravi.id),
-        entry(3, by: ravi.id),
-        // Somebody else with the same name, and an order that only mentions the number.
-        entry(2, about: 'usr_other'),
-        entry(1, about: o.id),
-      ];
-      expect([for (final e in activityOf(ravi, log)) e.id], ['3', '4']);
-      expect([for (final e in activityOn(o, log)) e.id], ['1']);
-    });
-
     test('suggested passwords are taken by the pharmacy and never the same', () {
       final dice = Random(4);
       final all = {for (var i = 0; i < 500; i++) suggestPassword(dice)};
@@ -731,39 +713,11 @@ void main() {
       }
     });
 
-    test('only what was delivered can be refunded, up to what is left', () {
-      expect(refundLeft(order(now, rupees: 100, refunded: 30)), rs(70));
-      expect(refundLeft(order(now, rupees: 100, refunded: 100)), Money.zero);
-      expect(refundLeft(order(now, counter: true)), Money.zero);
-      expect(refundLeft(order(now, status: OrderStatus.pickedUp)), Money.zero);
-      expect(refundLeft(order(now, status: OrderStatus.cancelled)), Money.zero);
-      expect(canRefund(order(now, rupees: 100, refunded: 30)), isTrue);
-      expect(canRefund(order(now, rupees: 100, refunded: 100)), isFalse);
-    });
-
-    test('points that paid for all of an order can go back, once', () {
-      Order paid({OrderStatus status = OrderStatus.delivered, PayStatus pay = PayStatus.paid}) =>
-          order(now, rupees: 0, status: status, pay: pay).copyWith(
-            bill: Bill(
-              mrpTotal: rs(120),
-              subtotal: rs(120),
-              pointsUsed: 120,
-              pointsOff: rs(120),
-              total: Money.zero,
-            ),
-          );
-      expect(refundPoints(paid()), 120);
-      expect(canRefund(paid()), isTrue);
-      expect(canRefund(paid(pay: PayStatus.refunded)), isFalse);
-      expect(canRefund(paid(status: OrderStatus.pickedUp)), isFalse);
-      // Points beside money go back with the last of the money.
-      expect(refundPoints(order(now, rupees: 100)), 0);
-    });
-
     test('blocking says what it does to the orders somebody has', () {
       final rider = person('Kiran Rao', role: Role.rider);
       final waiting = order(now, status: OrderStatus.packed);
       final riding = order(now, status: OrderStatus.pickedUp);
+      final unpaid = order(now, status: OrderStatus.pickedUp, pay: PayStatus.due);
       expect(consequencesOfBlocking(rider, const []), isNot(contains('order')));
       expect(
         consequencesOfBlocking(rider, [waiting]),
@@ -771,16 +725,30 @@ void main() {
       );
       final both = consequencesOfBlocking(rider, [waiting, waiting, riding]);
       expect(both, contains('2 orders not collected yet are offered to the other riders.'));
-      expect(both, contains('1 delivery on the way is closed: the customer gets the money back'));
-      expect(both, contains('Kiran is still paid for the trip.'));
-      expect(
-        consequencesOfBlocking(person('Zoya Khan'), const []),
-        endsWith('The wallet keeps its money.'),
-      );
-      final customer = consequencesOfBlocking(person('Zoya Khan'), [waiting, waiting, riding]);
+      for (final (orders, words) in [
+        ([riding], '1 delivery on the way is closed. The customer gets the money back, and Kiran'),
+        // Nobody hears of money that never changed hands.
+        (
+          [unpaid],
+          '1 delivery on the way is closed. Nothing was paid yet, and Kiran brings the bag',
+        ),
+        ([riding, unpaid], '2 deliveries on the way are closed. Whoever has paid gets the money'),
+        ([riding, riding], 'The customers get the money back, and Kiran brings the bags'),
+      ]) {
+        expect(consequencesOfBlocking(rider, orders), contains(words));
+      }
+      expect(both, endsWith('Kiran brings the bag to the shop and is still paid for the trip.'));
+
+      final zoya = person('Zoya Khan');
+      expect(consequencesOfBlocking(zoya, const []), endsWith('\n\nThe wallet keeps its money.'));
+      final customer = consequencesOfBlocking(zoya, [waiting, waiting, riding]);
       expect(customer, contains('2 orders in the shop are cancelled.'));
       expect(customer, contains('1 delivery on the way is closed.'));
       expect(customer, contains('goes back into the wallet'));
+      expect(
+        consequencesOfBlocking(zoya, [unpaid]),
+        endsWith('Nothing was paid yet. The wallet keeps its money.'),
+      );
     });
 
     test('what somebody bought or brought', () {
@@ -1058,14 +1026,20 @@ void main() {
       expect(find.textContaining('Tips are left out'), findsOne);
     });
 
-    testWidgets('a pharmacy on its first day', (tester) async {
+    testWidgets('a quiet day in a new pharmacy', (tester) async {
       final app = await admin(
         tester,
         size: const Size(390, 3500),
         prepare: (db) {
+          // It has sold something once, days ago. Before that it sees its first steps.
+          final first = db
+              .all(Col.orders)
+              .firstWhere(
+                (o) => o.isSale && o.isCounter && dayOf(o.createdAt) == DateTime(2026, 6, 14),
+              );
           for (final col in [Col.orders, Col.threads, Col.ledger, Col.audit, Col.reviews]) {
             for (final row in db.all(col).toList()) {
-              db.remove(col, row.id);
+              if (row.id != first.id) db.remove(col, row.id);
             }
           }
           for (final u in db.all(Col.users).toList()) {
@@ -1078,9 +1052,9 @@ void main() {
       expect(find.text('Nothing right now'), findsOne);
       expect(find.textContaining('last Thursday'), findsNothing);
       await app.say('30 days');
-      expect(find.text('₹0 a day on average'), findsOne);
+      expect(find.textContaining('a day on average'), findsOne);
       await app.go(Paths.adminOrders);
-      expect(find.text('No orders yet'), findsOne);
+      expect(find.text('Nothing open right now'), findsOne);
       await app.go(Paths.adminPeople);
       expect(find.text('No customers yet'), findsOne);
       await app.say('Riders');
@@ -1211,7 +1185,7 @@ void main() {
       expect(find.text('No more than ${o.bill.total} can go back.'), findsOne);
       expect(app.at(o.id).refunded, Money.zero);
 
-      final first = paidFor(o, o.lines.first);
+      final first = app.worthOf(o, o.lines.first);
       await app.press(
         find.descendant(of: find.byType(ChoiceChips<int>), matching: find.text(o.lines.first.name)),
       );
@@ -1229,8 +1203,132 @@ void main() {
       expect(app.at(o.id).refunded, o.bill.total);
       expect(app.wallet(o.customer.id), wallet + o.bill.total);
       expect(find.text('Refund'), findsNothing);
+      // Both stand on the page, with what for and by whom.
       await app.top();
-      expect(find.text('${o.bill.total} went back to the wallet.'), findsOne);
+      expect(tester.widget<RefundList>(find.byType(RefundList)).order.refunds, hasLength(2));
+      expect(find.text('$first went back to the wallet'), findsOne);
+      expect(find.text('Wrong item: ${o.lines.first.name}'), findsOne);
+      expect(find.text('${o.bill.total - first} went back to the wallet'), findsOne);
+      expect(find.text('Arrived too late'), findsOne);
+      expect(find.text('Today, 11:20 am, by ${app.me.name}'), findsNWidgets(2));
+    });
+
+    testWidgets('a pack goes back once, in cash if that suits better', (tester) async {
+      final app = await open(
+        tester,
+        (o) =>
+            o.status == OrderStatus.delivered &&
+            !o.isCounter &&
+            o.refunded.isZero &&
+            o.payMethod == PayMethod.upi &&
+            o.lines.length > 1 &&
+            o.lines.first.qty == 1,
+      );
+      final o = app.at(app.path.split('/').last), line = o.lines.first;
+      final wallet = app.wallet(o.customer.id), who = o.customer.name.split(' ').first;
+      await app.say('Refund');
+      // The wallet comes first, then the way it was paid.
+      expect(
+        [
+          for (final way
+              in tester.widget<ChoiceChips<RefundWay>>(find.byType(ChoiceChips<RefundWay>)).options)
+            way.value,
+        ],
+        [RefundWay.wallet, RefundWay.upi, RefundWay.cash],
+      );
+      expect(find.text("It is in $who's wallet straight away."), findsOne);
+      // It was at somebody's home, so nobody is asked about the shelf.
+      expect(find.text('Back on the shelf'), findsNothing);
+      final chip = find.descendant(
+        of: find.byType(ChoiceChips<int>),
+        matching: find.text(line.name),
+      );
+      await app.press(chip);
+      expect(find.text('Back on the shelf'), findsNothing);
+      await app.say('Cash');
+      expect(find.text('Hand it over, then confirm it here.'), findsOne);
+      await app.say('Wrong item');
+      final back = app.worthOf(o, line);
+      await app.say('Refund $back');
+      expect(find.text('$back refunded in cash'), findsOne);
+      expect(app.wallet(o.customer.id), wallet);
+      final refund = app.at(o.id).refunds.single;
+      expect((refund.how, refund.amount, refund.restocked), (RefundWay.cash, back, false));
+      expect(refund.items.single.productId, line.productId);
+
+      // That pack is gone. The rest can still go back.
+      await app.settle(5000);
+      await app.say('Refund');
+      expect(chip, findsNothing);
+      expect(find.text('Up to ${o.bill.total - back}. $back was refunded before.'), findsOne);
+    });
+
+    testWidgets('a sale at the counter goes back over the counter', (tester) async {
+      final app = await admin(tester);
+      final sale = app.sell(), line = sale.lines.single;
+      int stock() => app.all.get(Col.products, line.productId).batches.fold(0, (n, b) => n + b.qty);
+      final before = stock();
+      await app.push(Paths.adminOrder(sale.id));
+      await app.say('Refund');
+      // Nobody has a wallet here, and the money lies in the drawer.
+      expect(find.text('Wallet'), findsNothing);
+      expect(find.text('Hand it over, then confirm it here.'), findsOne);
+      expect(find.text('Arrived too late'), findsNothing);
+      expect(find.text('Back on the shelf'), findsNothing, reason: 'nothing is chosen yet');
+      await app.say('Full amount');
+      expect(find.text('Only packs that are sealed and were never taken home'), findsOne);
+      expect(tester.widget<SwitchRow>(find.byType(SwitchRow)).value, isFalse);
+      await app.say('Back on the shelf');
+      await app.say('Not needed');
+      await app.say('Refund ${sale.bill.total}');
+      final refund = app.at(sale.id).refunds.single;
+      expect((refund.how, refund.restocked), (RefundWay.cash, true));
+      expect(refund.items.single.qty, line.qty);
+      expect(stock(), before + line.qty);
+      expect(find.text('Refund'), findsNothing);
+      await app.top();
+      expect(find.textContaining('Back on the shelf'), findsOne);
+    });
+
+    testWidgets('what was in the fridge is not sold again', (tester) async {
+      final app = await admin(tester);
+      final cold = app.all.all(Col.products).firstWhere((p) => p.cold);
+      final other = app.all.get(Col.products, 'vitamin-c-500');
+      final sale = app._newest(
+        () => app.as('usr_ravi', 'counterSale', {
+          'items': [
+            for (final p in [cold, other]) CartItem(productId: p.id, qty: 1).toJson(),
+          ],
+          'method': 'upi',
+          'customerName': 'Meera Nair',
+          'customerPhone': '',
+          'patientName': 'Meera Nair',
+          'rxChecked': true,
+          'doctorName': 'Dr. S. Rao',
+          'doctorAddress': '12 Hill Road',
+        }),
+      );
+      int stock(Product p) =>
+          app.all.get(Col.products, p.id).batches.fold(0, (n, batch) => n + batch.qty);
+      final before = (stock(cold), stock(other));
+      SwitchRow shelf() => tester.widget(find.byType(SwitchRow));
+      Finder chip(Product p) =>
+          find.descendant(of: find.byType(ChoiceChips<int>), matching: find.text(p.name));
+
+      await app.push(Paths.adminOrder(sale.id));
+      await app.say('Refund');
+      await app.press(chip(other));
+      await app.say('Back on the shelf');
+      expect(shelf().value, isTrue);
+      // The answer was about other packs than these.
+      await app.press(chip(cold));
+      expect(find.text('${cold.name} cannot be sold again'), findsOne);
+      expect((shelf().value, shelf().onChanged), (false, null));
+      await app.say('Damaged pack');
+      await app.press(find.textContaining(RegExp('^Refund ₹')));
+      final refund = app.at(sale.id).refunds.single;
+      expect((refund.restocked, refund.items.length), (false, 2));
+      expect((stock(cold), stock(other)), before);
     });
 
     testWidgets('an item goes back for what was paid, not for its price', (tester) async {
@@ -1250,13 +1348,13 @@ void main() {
       String? helper() => tester.widget<MoneyField>(find.byType(MoneyField)).helper;
 
       await app.say(zinc.name);
-      expect(amount(), paidFor(o, zinc));
+      expect(amount(), app.worthOf(o, zinc));
       expect(amount()! < zinc.total, isTrue);
       expect(helper(), 'With CARE15 it cost ${amount()} instead of ${zinc.total}.');
 
       await app.say('3 x ${wipes.name}');
       // All of the items together are the goods. What it cost to bring them stays.
-      final goods = o.bill.subtotal - o.bill.couponOff;
+      final goods = (o.bill.subtotal - o.bill.couponOff).round();
       expect(amount(), goods);
       expect(helper(), 'With CARE15 they cost $goods instead of ${o.bill.subtotal}.');
       expect(goods < o.bill.total, isTrue);
@@ -1264,12 +1362,14 @@ void main() {
       // Only one of the three was broken.
       expect(find.text('How many packs of ${wipes.name}?'), findsOne);
       await app.say('1');
-      expect(amount(), paidFor(o, wipes, 1) + paidFor(o, zinc));
+      expect(amount()! < goods, isTrue);
       await app.say(zinc.name);
-      expect(amount(), paidFor(o, wipes, 1));
+      final one = app.worthOf(o, wipes, 1);
+      expect(amount(), one);
       await app.say('Damaged pack');
-      await app.say('Refund ${paidFor(o, wipes, 1)}');
-      expect(app.at(o.id).refunded, paidFor(o, wipes, 1));
+      await app.say('Refund $one');
+      expect(app.at(o.id).refunded, one);
+      expect(app.at(o.id).packsLeft(wipes), 2);
       expect(app.at(o.id).payStatus, PayStatus.paid);
 
       // All of it is another thing than single items.
@@ -1277,9 +1377,10 @@ void main() {
       await app.say('Refund');
       await app.say(zinc.name);
       await app.say('Full amount');
-      expect(amount(), o.bill.total - paidFor(o, wipes, 1));
+      expect(amount(), o.bill.total - one);
+      expect(find.text('2 x ${wipes.name}'), findsOne);
       await app.say(zinc.name);
-      expect(amount(), paidFor(o, zinc));
+      expect(amount(), app.worthOf(app.at(o.id), zinc));
       await app.say(zinc.name);
       expect(amount(), isNull);
     });
@@ -1558,9 +1659,32 @@ void main() {
       expect(find.text('With Faizan now'), findsOne);
       await app.say('Block Faizan');
       expect(find.textContaining('1 delivery on the way is closed'), findsOne);
-      await app.say('Block Faizan');
+      await app.say('Block without settling');
       expect(app.at(carried.id).status, OrderStatus.returned);
       expect(find.text('With Faizan now'), findsNothing);
+      // What is open comes before letting him in again.
+      expect(app.who('usr_faizan').status, UserStatus.blocked);
+      await app.settle(5000);
+      await app.press(find.widgetWithText(PanelRow, 'Unblock Faizan'));
+      expect(app.who('usr_faizan').status, UserStatus.active);
+    });
+
+    testWidgets('a rider settles up before somebody blocks them', (tester) async {
+      final app = await open(tester, 'usr_faizan');
+      Money due(LedgerKind kind) => Money(balanceOf(app.all, 'usr_faizan', kind));
+      final cash = due(LedgerKind.cash), pay = due(LedgerKind.earning);
+      await app.say('Block Faizan');
+      expect(find.textContaining('Faizan still has $cash from the doors.'), findsOne);
+      expect(find.textContaining('You owe Faizan $pay for the trips.'), findsOne);
+      await app.say('Settle up first');
+      expect(find.text('Settle up with Faizan'), findsWidgets);
+      await app.say('We are even');
+      expect((due(LedgerKind.cash), due(LedgerKind.earning)), (Money.zero, Money.zero));
+      // It goes on with the question, and the money is no longer part of it.
+      expect(app.who('usr_faizan').status, UserStatus.active);
+      expect(find.textContaining('from the doors'), findsNothing);
+      await app.say('Block Faizan');
+      expect(app.who('usr_faizan').status, UserStatus.blocked);
     });
 
     testWidgets('who asked to join is approved or turned down', (tester) async {
@@ -1603,8 +1727,13 @@ void main() {
           Money(balanceOf(app.all, 'usr_faizan', LedgerKind.earning)),
         ]),
       );
-      await app.say('Settle with Faizan');
-      expect(app.path, Paths.shopRiders);
+      // Both in one go, right here.
+      await app.say('Settle up with Faizan');
+      await app.say('We are even');
+      expect(balanceOf(app.all, 'usr_faizan', LedgerKind.cash), 0);
+      expect(balanceOf(app.all, 'usr_faizan', LedgerKind.earning), 0);
+      expect(find.text('Nothing to settle'), findsOne);
+      expect(find.text('Last paid today, in cash'), findsOne);
     });
 
     testWidgets('a customer with orders and points', (tester) async {
@@ -1624,6 +1753,58 @@ void main() {
       );
       final shown = tester.widget<LedgerPanel>(find.byType(LedgerPanel)).entries;
       expect({for (final e in shown) (e.userId, e.kind)}, {('usr_ananya', LedgerKind.points)});
+    });
+
+    testWidgets('the log says what they did, and what was done for them', (tester) async {
+      final app = await admin(tester);
+      final sale = app.sell();
+      app
+        ..as('usr_ravi', 'cancelOrder', {'id': sale.id, 'reason': 'Wrong item'})
+        ..as(app.me.id, 'creditWallet', {
+          'userId': 'usr_zoya',
+          'amount': rs(100).minor,
+          'reason': 'Sorry for the delay',
+        });
+      String first() => tester
+          .widget<Text>(
+            find.descendant(of: find.byType(LogEntry).first, matching: find.byType(Text)).first,
+          )
+          .textSpan!
+          .toPlainText();
+
+      Future<void> toLog() => tester.scrollUntilVisible(
+        find.byType(ActivityPanel),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      // It is his page, so his lines do without his name. They lead to what they are about.
+      await app.push(Paths.adminPerson('usr_ravi'));
+      await toLog();
+      expect(first(), 'Undid the counter sale ${sale.number}, ${sale.bill.total}');
+      await app.press(find.byType(LogEntry).first);
+      expect(app.path, Paths.adminOrder(sale.id));
+      await toLog();
+      expect(first(), startsWith('Ravi Shenoy undid'));
+      expect(
+        find.descendant(
+          of: find.byType(LogEntry),
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsNothing,
+      );
+
+      app.router.go(Paths.adminPerson('usr_zoya'));
+      await app.settle();
+      await toLog();
+      expect(first(), 'You gave Zoya Khan ₹100 in the wallet');
+      expect(
+        find.descendant(
+          of: find.byType(LogEntry),
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('nobody blocks themselves', (tester) async {

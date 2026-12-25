@@ -330,6 +330,36 @@ void main() {
     }
   });
 
+  testWidgets('the way to the door', (tester) async {
+    for (final mode in Brightness.values.reversed) {
+      const size = Size(390, 270);
+      await scrub(tester, 'ride_arrival_way_${mode.name}', mode: mode, size: size, [
+        for (var i = 0; i < 24; i++) ArrivalScene(enter: i / 23, t: 0, behind: 28, height: 270),
+      ]);
+      // Then it toots, and the cat has a look.
+      usePhone(tester, size: size);
+      Widget at(double enter) =>
+          host(mode: mode, ArrivalScene(enter: enter, t: 0.15, behind: 28, height: 270));
+      await tester.pumpWidget(at(0.9));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pumpWidget(at(1));
+      await filmstrip(tester, 'ride_arrival_toot_${mode.name}', columns: 4, const [
+        0,
+        300,
+        380,
+        460,
+        640,
+        720,
+        900,
+        980,
+        1060,
+        1140,
+        1500,
+        3000,
+      ]);
+    }
+  });
+
   testWidgets('sizes', (tester) async {
     for (final (name, size) in const [
       ('small', Size(320, 150)),

@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/format.dart' show weekdayLabel;
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/admin/admin_paths.dart';
@@ -220,6 +221,9 @@ Future<TestApp> _admin(
   if (path != Paths.adminMore) await app.push(path);
   return app;
 }
+
+/// A phone so tall that a whole page is on it.
+const tall = Size(390, 3600);
 
 void main() {
   group('coupon words', () {
@@ -832,6 +836,79 @@ void main() {
       expect(app.log.first.action, 'Closed the shop');
     });
 
+    testWidgets('days off are little shutters, and holidays are dates', (tester) async {
+      final app = await _admin(tester, Paths.adminSettings, size: tall);
+      // Somebody was promised the Friday of next week.
+      final slot = slotsFrom(
+        shop(app),
+        DateTime(2026, 6, 25, 9),
+      ).firstWhere((s) => s.start.day == 26);
+      final order = app.all
+          .all(Col.orders)
+          .firstWhere((o) => o.status == OrderStatus.accepted)
+          .copyWith(slot: () => slot);
+      app.all.put(Col.orders, order);
+      app.as(app.me.id, 'setShopOpen', {'open': false});
+      app.as(app.me.id, 'setShopOpen', {'open': true});
+
+      await app.press(find.text('Hours'));
+      expect(app.page('Closed on'), isFalse);
+      await app.press(find.bySemanticsLabel('Open on Sundays'));
+      expect(app.page('Closed on Sundays.'), isTrue);
+      expect(app.page('Days off changed'), isTrue);
+      // Closed again, the group says it in one line.
+      await app.press(find.text('Hours'));
+      expect(app.page('Day and night, closed on Sundays'), isTrue);
+      await app.press(find.text('Hours'));
+
+      await app.press(find.text('Add a holiday'));
+      await tester.tap(find.text('26'));
+      await tester.tap(find.text('OK'));
+      await app.rest();
+      expect(find.text('Friday, 26 Jun'), findsOne);
+      expect(app.page('Closed on Sundays and on 26 Jun.'), isTrue);
+      expect(find.text('${order.number} is promised for Friday'), findsOne);
+      // Nobody hears of a day before it is certain.
+      expect(find.text('Tell customers'), findsNothing);
+
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).closedWeekdays, [DateTime.sunday]);
+      expect(shop(app).closedDates, [DateTime(2026, 6, 26)]);
+      expect(shop(app).opensOnDay(DateTime(2026, 6, 21)), isFalse);
+
+      await app.press(find.text('Tell customers'));
+      expect(app.path, startsWith(Paths.adminBroadcast));
+      expect(app.written('Title'), 'We are closed on Friday, 26 Jun');
+      expect(app.written('Message'), contains('a day earlier'));
+      // Nobody wrote anything, so nothing is asked on the way back.
+      await app.back();
+      expect(app.path, startsWith(Paths.adminSettings));
+      await app.press(named('Open on Friday, 26 Jun'));
+      await app.press(find.bySemanticsLabel('Open on Sundays'));
+      expect(app.page('Closed on'), isFalse);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect((shop(app).closedWeekdays, shop(app).closedDates), (isEmpty, isEmpty));
+    });
+
+    testWidgets('a week needs one day on which the shop is open', (tester) async {
+      final app = await _admin(tester, Paths.adminSettings, size: tall);
+      await app.press(find.text('Hours'));
+      for (var d = 1; d <= 7; d++) {
+        await app.press(find.bySemanticsLabel('Open on ${weekdayLabel(d)}s'));
+      }
+      expect(app.page('The shop has to open on one day of the week.'), isTrue);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).closedWeekdays, isEmpty);
+      await app.press(find.bySemanticsLabel('Open on Mondays'));
+      expect(app.page('The shop has to open on one day of the week.'), isFalse);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).closedWeekdays, [2, 3, 4, 5, 6, 7]);
+    });
+
     testWidgets('the delivery area and its cost follow the slider', (tester) async {
       final app = await _admin(tester, Paths.adminSettings);
       await app.press(find.text('Delivery'));
@@ -865,16 +942,28 @@ void main() {
     testWidgets('another currency shows everywhere', (tester) async {
       addTearDown(() => Money.symbol = '₹');
       final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Currency'));
-      expect(app.page('Prices look like ₹1,249.50'), isTrue);
+      await app.press(find.text('Currency and rounding'));
+      expect(app.page('Goods for ₹1,249.60 make a bill of ₹1,250.'), isTrue);
       expect(app.page('Only the sign changes'), isFalse);
       await app.press(find.text('€'));
-      expect(app.page('Prices look like €1,249.50'), isTrue);
+      expect(app.page('Prices look like €1,249.60'), isTrue, reason: 'cents are paid there');
       expect(app.page('₹100 becomes €100'), isTrue);
       await tester.tap(button('Save changes'));
       await app.rest();
       expect(shop(app).currency, '€');
       expect(app.page('Up to 8 km, €25, free from €299'), isTrue);
+    });
+
+    testWidgets('bills are rounded unless the shop does not want that', (tester) async {
+      final app = await _admin(tester, Paths.adminSettings);
+      await app.press(find.text('Currency and rounding'));
+      expect(app.page('Round every bill to the nearest rupee'), isTrue);
+      await app.press(find.text('Whole bills'));
+      expect(app.page('Prices look like ₹1,249.60'), isTrue);
+      await tester.tap(button('Save changes'));
+      await app.rest();
+      expect(shop(app).wholeBills, isFalse);
+      expect(app.page('Rounding saved'), isTrue);
     });
 
     test('a draft only carries what was touched', () {
@@ -1432,6 +1521,7 @@ void main() {
     test('says who got it in plain words', () {
       expect(receivers('customer'), 'Customers');
       expect(receivers('customer, delivery partner'), 'Customers and riders');
+      expect(receivers('customer, rider'), 'Customers and riders');
       expect(receivers('something new'), 'Something new');
     });
   });
@@ -1570,6 +1660,8 @@ void main() {
           'The coupon was deleted',
         ),
         ('Blocked an account', 'Zoya Khan, customer', 'blocked Zoya Khan, customer', ''),
+        ('Approved an account', 'Kiran Gowda, delivery partner', 'approved Kiran Gowda, rider', ''),
+        ('Opened a bag again', 'PL-1042', 'opened the bag of PL-1042 again', ''),
         (
           'Recalled a batch',
           'Crocin 650, batch PC2611. Some strips have the wrong label',
@@ -1587,6 +1679,45 @@ void main() {
           '2 × Crocin 650, PL-1042: PC2611 for PC2702',
           'swapped 2 × Crocin 650 in PL-1042',
           'Batch PC2611 for PC2702',
+        ),
+        (
+          'Unpacked a bag that came back',
+          'PL-1042. Thrown away: 1 × Insulin 30/70',
+          'unpacked the bag of PL-1042, which came back',
+          'Thrown away: 1 × Insulin 30/70',
+        ),
+        (
+          'Unpacked a bag that came back',
+          'PL-1042',
+          'unpacked the bag of PL-1042, which came back',
+          '',
+        ),
+        (
+          'Unpacked new stock',
+          'S-117 from S. K. Traders, 3 products, 130 packs. Not in the box: 12 × Diaper rash cream',
+          'unpacked S-117 from S. K. Traders, 3 products, 130 packs',
+          'Not in the box: 12 × Diaper rash cream',
+        ),
+        ('Unpacked new stock', '1 product, 1 pack', 'unpacked 1 product, 1 pack', ''),
+        ('Counted the drawer', '₹4,320. It fits', 'counted ₹4,320 in the drawer', 'It fits'),
+        (
+          'Corrected what a pack cost',
+          'Paracetamol 650, batch KVP9457: ₹20 to ₹22',
+          'corrected what a pack of Paracetamol 650 cost',
+          '₹20 to ₹22. Batch KVP9457',
+        ),
+        (
+          'Counted the drawer',
+          '₹600.50. ₹20 short. Wrong change',
+          'counted ₹600.50 in the drawer',
+          '₹20 short. Wrong change',
+        ),
+        ('Paid a rider', '₹120 by UPI to Faizan Ahmed', 'paid Faizan Ahmed ₹120 by UPI', ''),
+        (
+          'Settled up with a rider',
+          'Faizan Ahmed: received ₹769, paid ₹542 in cash',
+          'settled up with Faizan Ahmed',
+          'received ₹769, paid ₹542 in cash',
         ),
         // Details that look different, and something nobody thought of, are still readable.
         ('Changed a price', 'Everything', 'changed a price', 'Everything'),
@@ -1734,7 +1865,6 @@ void main() {
 
   group('for a screen reader', () {
     /// Tall enough to have everything on it at once.
-    const tall = Size(390, 3600);
 
     for (final (page, path) in [
       ('manage', Paths.adminMore),
@@ -1751,7 +1881,7 @@ void main() {
       testWidgets('everything has a name: $page', (tester) async {
         final handle = tester.ensureSemantics();
         final app = await _admin(tester, path, size: tall);
-        if (page == 'a banner') await app.pressText('Send us your prescription');
+        if (page == 'a banner') await app.pressText('Vitamins for every day');
         if (page == 'shop settings') {
           for (final group in [
             'Shop',
@@ -1759,11 +1889,11 @@ void main() {
             'Delivery',
             'Rider pay',
             'Points and invites',
-            'Currency',
+            'Currency and rounding',
           ]) {
             await app.pressText(group);
           }
-          expect(app.page('Prices look like'), isTrue, reason: 'all of them are open');
+          expect(app.page('make a bill of'), isTrue, reason: 'all of them are open');
         }
         expect(_nameless, findsNothing);
         handle.dispose();
@@ -1803,7 +1933,7 @@ void main() {
       final handle = tester.ensureSemantics();
       final app = await _admin(tester, Paths.newCoupon, size: tall);
       expect(
-        find.semantics.byLabel('Words on the ticket'),
+        find.semantics.byLabel('What customers should know'),
         isSemantics(isTextField: true, value: '10% off any order.'),
       );
       await app.rest(100);
@@ -1965,7 +2095,7 @@ void main() {
 
     testWidgets('a banner has its new colour, and the settings their button', (tester) async {
       final app = await _admin(tester, Paths.adminPromos, lessMotion: true);
-      await app.pressText('Send us your prescription');
+      await app.pressText('Vitamins for every day');
       await app.reach(named('Background: Pink'));
       await tester.tap(named('Background: Pink'));
       await app.rest(300);
@@ -1990,9 +2120,9 @@ void main() {
 
   group('manage', () {
     testWidgets('every tool says what is going on in it, live', (tester) async {
-      final app = await _admin(tester, Paths.adminMore);
+      final app = await _admin(tester, Paths.adminMore, size: tall);
       expect(app.page('4 running'), isTrue);
-      expect(app.page('4 showing'), isTrue);
+      expect(app.page('3 showing'), isTrue);
       expect(app.page('Open day and night'), isTrue);
       final since = _at(12);
       final fresh = app.all.all(Col.reviews).where((r) => !r.createdAt.isBefore(since)).length;
@@ -2004,7 +2134,7 @@ void main() {
         ..as(app.me.id, 'setShopOpen', {'open': false});
       await app.rest();
       expect(app.page('3 running'), isTrue);
-      expect(app.page('3 showing'), isTrue);
+      expect(app.page('2 showing'), isTrue);
       expect(app.page('Closed for now'), isTrue);
       expect(app.page('You, just now'), isTrue);
     });
@@ -2036,6 +2166,8 @@ void main() {
     testWidgets('every tool and every screen of the shop opens', (tester) async {
       final app = await _admin(tester, Paths.adminMore);
       for (final (title, path) in [
+        ('Reports', Paths.shopReports),
+        ('Riders and cash', Paths.shopRiders),
         ('Customer wallets', AdminPaths.wallets),
         ('Tickets', AdminPaths.tickets),
         ('Coupons', Paths.adminCoupons),
@@ -2044,9 +2176,9 @@ void main() {
         ('Message everyone', Paths.adminBroadcast),
         ('Reviews', Paths.adminReviews),
         ('Activity log', Paths.adminAudit),
-        ('Stock', Paths.shopStock),
-        ('Riders and cash', Paths.shopRiders),
-        ('Reports', Paths.shopReports),
+        // The shop's own tabs would lead an owner out of their part of the app.
+        ('Counter', '${Paths.adminMore}/counter'),
+        ('Stock', '${Paths.adminMore}/stock'),
         ('Categories', Paths.shopCategories),
         ('Your profile', Paths.profile),
         ('Notifications', Paths.notices),

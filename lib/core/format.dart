@@ -57,6 +57,9 @@ String fullDateLabel(DateTime t) => '${t.day} ${_months[t.month - 1]} ${t.year}'
 /// "Mar 2027", for expiry dates.
 String monthLabel(DateTime t) => '${_months[t.month - 1]} ${t.year}';
 
+/// "Monday" for 1 to "Sunday" for 7.
+String weekdayLabel(int weekday) => _days[weekday - 1];
+
 /// "Mon" for 1 to "Sun" for 7.
 String weekdayShort(int weekday) => _days[weekday - 1].substring(0, 3);
 

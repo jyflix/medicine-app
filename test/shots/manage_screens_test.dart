@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/features/admin/manage/capsule_slider.dart';
+import 'package:pillion/features/admin/manage/days_off.dart';
 import 'package:pillion/features/staff/settings_parts.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -143,7 +144,7 @@ void main() {
       'Delivery',
       'Rider pay',
       'Points and invites',
-      'Currency',
+      'Currency and rounding',
     ].indexed) {
       final card = find.widgetWithText(SettingsCard, title);
       await app.tap(find.descendant(of: card, matching: find.text(title)));
@@ -153,6 +154,41 @@ void main() {
       await app.tap(find.descendant(of: card, matching: find.text(title)));
     }
   });
+
+  for (final (look, dark, text, size) in const [
+    ('light', false, 1.0, phone),
+    ('dark', true, 1.0, phone),
+    ('large', false, 2.0, _small),
+    ('small', false, 1.0, _small),
+    ('tablet', false, 1.0, _tablet),
+  ]) {
+    testWidgets('days off, $look', (tester) async {
+      final app = await _open(tester, Paths.adminSettings, dark: dark, text: text, size: size);
+      await app.tap(find.text('Hours'));
+      await app.tap(find.bySemanticsLabel('Open on Saturdays'));
+      final sunday = find.bySemanticsLabel('Open on Sundays');
+      if (look == 'light' || look == 'dark') {
+        final week = tester.getRect(find.byType(WeekShutters));
+        await tester.tap(sunday);
+        await filmstrip(
+          tester,
+          'manage_days_off_film_$look',
+          [16, 64, 112, 160, 224, 288, 368, 480, 640],
+          columns: 1,
+          crop: week.inflate(6),
+        );
+      } else {
+        await app.tap(sunday);
+      }
+      await app.tap(find.text('Add a holiday'));
+      await app.tap(find.text('26'));
+      await app.tap(find.text('OK'));
+      await app.settle();
+      await Scrollable.ensureVisible(tester.element(find.byType(WeekShutters)), alignment: 0.1);
+      await app.settle();
+      await shot(tester, 'manage_days_off_$look');
+    });
+  }
 
   testWidgets('the banner editor', (tester) async {
     final app = await _open(tester, Paths.adminPromos);

@@ -11,6 +11,7 @@ import '../staff/moving_list.dart';
 import '../staff/notice_bell.dart';
 import '../staff/shelves.dart';
 import 'order_list.dart';
+import 'receive_screen.dart';
 import 'widgets/clear_expired.dart';
 import 'widgets/stock_row.dart';
 
@@ -124,7 +125,12 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         if (!searching && all.isNotEmpty)
           PageSliver(
             child: SliverToBoxAdapter(
-              child: _ToDo(filter: view.filter, toBuy: toBuy(all, sold, now).length),
+              child: _ToDo(
+                filter: view.filter,
+                toBuy: toBuy(all, sold, now, coming: ref.watch(onTheWayProvider)).length,
+                awaited: ref.watch(awaitedProvider),
+                now: now,
+              ),
             ),
           ),
         if (shown.isNotEmpty)
@@ -225,6 +231,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         'Every batch is good for more than 60 days.',
       ),
       StockFilter.expired => ('Nothing is expired', 'Every batch on the shelves can be sold.'),
+      StockFilter.recalled => ('Nothing is recalled', 'No batch on the shelves was called back.'),
       StockFilter.hidden => (
         'Nothing is hidden',
         'Products you take off sale wait here. Customers do not see them.',
@@ -272,7 +279,12 @@ class _Finder extends StatelessWidget {
             ChoiceChips(
               value: filter,
               onChanged: onFilter,
-              options: [for (final f in StockFilter.values) Choice(f, f.label, badge: counts[f])],
+              options: [
+                for (final f in StockFilter.values)
+                  // A recall is rare, so there is nothing to choose until there is one.
+                  if (f != StockFilter.recalled || f == filter || counts[f] != 0)
+                    Choice(f, f.label, badge: counts[f]),
+              ],
             ),
           ],
         ),
@@ -283,10 +295,19 @@ class _Finder extends StatelessWidget {
 
 /// The ways from the shelves to what they need.
 class _ToDo extends StatelessWidget {
-  const _ToDo({required this.filter, required this.toBuy});
+  const _ToDo({
+    required this.filter,
+    required this.toBuy,
+    required this.awaited,
+    required this.now,
+  });
 
   final StockFilter filter;
   final int toBuy;
+
+  /// Boxes that have yet to come.
+  final List<Purchase> awaited;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +329,16 @@ class _ToDo extends StatelessWidget {
                       : '${count(toBuy, 'product')} to buy',
                   onTap: () => openOrderList(context),
                 ),
+                for (final p in awaited)
+                  PanelRow(
+                    key: ValueKey(p.id),
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Unpack the box',
+                    subtitle:
+                        '${p.number} is on its way, ${count(p.lines.length, 'product')}, '
+                        'ordered ${midSentence(dayLabel(p.createdAt, now))}',
+                    onTap: () => openBox(context, p.id),
+                  ),
                 if (filter == StockFilter.all)
                   PanelRow(
                     icon: Icons.grid_view_rounded,

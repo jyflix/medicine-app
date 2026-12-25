@@ -18,9 +18,9 @@ import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_look.dart';
 import '../staff/rx_register.dart';
-import '../staff/shelves.dart';
 import 'widgets/rx_paper.dart';
 import 'widgets/suggested_basket.dart';
+import 'widgets/tick_ring.dart';
 
 /// Checks one prescription after another. When an order waits for it, the paper and what was
 /// ordered on it are on show together. A decision comes down as a stamp, and the next one that
@@ -35,7 +35,14 @@ class RxReviewScreen extends ConsumerStatefulWidget {
 }
 
 /// What the pharmacist filled in for a paper.
-typedef _Draft = ({String doctor, String address, List<CartItem> items, String note, int days});
+typedef _Draft = ({
+  String doctor,
+  List<CartItem> items,
+  String note,
+  bool once,
+  int? days,
+  Set<String> absent,
+});
 
 class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
   late String _id = widget.id;
@@ -142,13 +149,21 @@ class _RxPage extends ConsumerStatefulWidget {
 
 class _RxPageState extends ConsumerState<_RxPage> {
   final _scroll = ScrollController();
-  final _doctor = TextEditingController(), _address = TextEditingController();
-  final _doctorField = FocusNode(), _addressField = FocusNode();
+  final _doctor = TextEditingController();
   List<CartItem> _items = const [];
   String _note = '';
 
   static const _choices = [30, 90, 180];
-  int _days = 90;
+
+  /// Good for one order. Unless the doctor wrote something else, that is what a paper is for.
+  bool _once = true;
+
+  /// How long it is good from today. Null leaves that as it was: a second look for one more
+  /// medicine makes no paper younger.
+  int? _days;
+
+  /// What was ordered on it, but is not on the paper.
+  Set<String> _absent = const {};
 
   /// A decision that was made before is being changed.
   bool _again = false;
@@ -158,7 +173,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
 
   /// The decision has come down on the paper. Until the page goes away it shows what was
   /// decided about, even though that has moved on.
-  bool? _stamp;
+  RxStamp? _stamp;
   ({Prescription rx, Order? order})? _under;
 
   bool _filled = false;
@@ -166,6 +181,9 @@ class _RxPageState extends ConsumerState<_RxPage> {
   /// Nothing is decided by a tap that was meant for the paper before.
   late bool _awake = !widget.followed;
   Timer? _wake;
+
+  /// Takes the paper away once its stamp was seen.
+  Timer? _leave;
 
   @override
   void initState() {
@@ -183,50 +201,33 @@ class _RxPageState extends ConsumerState<_RxPage> {
     _filled = true;
     if (widget.draft case final draft? when !_again) {
       _doctor.text = draft.doctor;
-      _address.text = draft.address;
       _items = draft.items;
       _note = draft.note;
+      _once = draft.once;
       _days = draft.days;
+      _absent = draft.absent;
       return;
     }
     _doctor.text = rx.doctorName;
-    _address.text = rx.doctorAddress;
-    _findAddress();
     _items = rx.suggested;
     // Whoever changes one thing about an approval keeps the rest of it.
-    _note = rx.status == RxStatus.approved ? rx.reviewNote : '';
-    _days = switch ((rx.reviewedAt, rx.validUntil)) {
-      (final from?, final until?) => _nearest(until.difference(from).inDays),
-      _ => 90,
+    final wasGood = rx.status == RxStatus.approved;
+    _note = wasGood ? rx.reviewNote : '';
+    _once = !wasGood || rx.onceOnly;
+    _days = null;
+    final order = ref.read(orderHeldUpByProvider(rx.id)), find = ref.read(findProductProvider);
+    _absent = {
+      for (final id in order?.onRx.keys ?? const <String>[])
+        if (rx.misses(id, find)) id,
     };
   }
-
-  static int _nearest(int days) =>
-      _choices.reduce((a, b) => (days - a).abs() <= (days - b).abs() ? a : b);
-
-  /// Where a doctor is has to be written down only once.
-  void _findAddress() {
-    final doctor = _doctor.text.trim().toLowerCase();
-    if (doctor.isEmpty || _address.text.isNotEmpty) return;
-    for (final rx in ref.read(backendProvider).db.all(Col.prescriptions)) {
-      if (rx.doctorAddress.isEmpty || rx.doctorName.trim().toLowerCase() != doctor) continue;
-      _address.text = rx.doctorAddress;
-      return;
-    }
-  }
-
-  /// The medicines this paper is for: what was ordered on it, or what goes into the basket.
-  List<Scheduled> _forWhat(Order? order) =>
-      order?.lines ?? [for (final i in _items) ?ref.read(onShelfProvider(i.productId))];
 
   @override
   void dispose() {
     _wake?.cancel();
+    _leave?.cancel();
     _scroll.dispose();
     _doctor.dispose();
-    _address.dispose();
-    _doctorField.dispose();
-    _addressField.dispose();
     super.dispose();
   }
 
@@ -236,67 +237,79 @@ class _RxPageState extends ConsumerState<_RxPage> {
     return now.isEmpty || now == before ? null : now;
   }
 
-  /// Says yes, to the paper and to the [order] that waits for it.
+  _Draft get _draft =>
+      (doctor: _doctor.text, items: _items, note: _note, once: _once, days: _days, absent: _absent);
+
+  /// Whether [order] can go on with a yes to all of the paper. What only goes over the counter has
+  /// to come off first.
+  bool _goesOn(Order? order) =>
+      order != null && counterOnlyIn(order, ref.read(findProductProvider)) == null;
+
+  /// Says yes to the paper, and to the [order] that waits for it when all of that is there.
+  /// What is approved is what this page shows, even when another order came in meanwhile.
   void _approve(Prescription rx, Order? order) {
-    final missing = missingForRegister(
-      _forWhat(order),
-      patient: rx.patientName,
-      doctor: _doctor.text,
-      doctorAddress: _address.text,
-    );
-    if (missing != null) {
-      (_doctor.text.trim().isEmpty ? _doctorField : _addressField).requestFocus();
-      throw AppFault('needs-doctor', missing);
-    }
-    final now = ref.read(clockProvider)();
-    final doctor = _changed(_doctor, rx.doctorName), address = _changed(_address, rx.doctorAddress);
-    final (items, note, days) = (_items, _note, _days);
-    final draft = (
-      doctor: _doctor.text,
-      address: _address.text,
-      items: items,
-      note: note,
-      days: days,
-    );
+    final now = ref.read(clockProvider)(), doctor = _changed(_doctor, rx.doctorName);
+    final draft = _draft;
+    final (doctor: _, :items, :note, :once, :days, :absent) = draft;
+    final found = {for (final id in order?.onRx.keys ?? const <String>[]) id: !absent.contains(id)};
     ref
         .read(decisionsProvider.notifier)
         .approve(
           context,
-          rx.copyWith(
-            status: RxStatus.approved,
-            doctorName: doctor,
-            doctorAddress: address,
-            reviewNote: note,
-            reviewedBy: () => ref.read(meProvider)?.name,
-            reviewedAt: () => now,
-            validUntil: () => _until(now),
-            suggested: items,
-          ),
-          accepts: order,
+          rx
+              .copyWith(
+                status: RxStatus.approved,
+                doctorName: doctor,
+                reviewNote: note,
+                reviewedBy: () => ref.read(meProvider)?.name,
+                reviewedAt: () => now,
+                validUntil: () => _until(rx, now),
+                suggested: items,
+                onceOnly: once,
+                usedOn: () => once ? order?.number ?? rx.usedOn : null,
+              )
+              .withFound(found, ref.read(findProductProvider)),
+          accepts: absent.isEmpty && _goesOn(order) ? order : null,
           pause: RxStamp.stay,
           review: (api) => api.reviewPrescription(
             rx.id,
             approve: true,
             note: note,
             doctorName: doctor,
-            doctorAddress: address,
             suggested: items,
             validDays: days,
+            onceOnly: once,
+            found: found,
           ),
           onUndo: () => widget.onUndo(rx.id, draft),
         );
-    _bringDown(rx, order, approved: true);
+    _bringDown(rx, order, const RxStamp(approved: true));
   }
 
-  /// Lets the stamp fall and be seen. Nobody waits for it.
-  void _bringDown(Prescription rx, Order? order, {required bool approved}) {
+  /// Says that [missing] is not on a paper that stays good for everything else.
+  void _leaveOut(Prescription rx, Order order, Set<String> missing) {
+    final found = {for (final id in missing) id: false}, draft = _draft;
+    ref
+        .read(decisionsProvider.notifier)
+        .misses(
+          context,
+          rx.withFound(found, ref.read(findProductProvider)),
+          pause: RxStamp.stay,
+          review: (api) => api.reviewPrescription(rx.id, approve: false, found: found),
+          onUndo: () => widget.onUndo(rx.id, draft),
+        );
+    _absent = missing;
+    _bringDown(rx, order, const RxStamp.missing());
+  }
+
+  /// Lets the [stamp] fall and be seen. Nobody waits for it.
+  void _bringDown(Prescription rx, Order? order, RxStamp stamp) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _stamp = approved;
+      _stamp = stamp;
       _under = (rx: rx, order: order);
     });
-    Timer(RxStamp.stay, () {
-      if (!mounted) return;
+    _leave = Timer(RxStamp.stay, () {
       if (!_again) return widget.onDone();
       setState(() {
         _again = _sending = false;
@@ -306,14 +319,17 @@ class _RxPageState extends ConsumerState<_RxPage> {
     });
   }
 
-  Future<void> _refuse(Prescription rx) async {
+  /// Says no to the paper. [absent] are names of what was looked for on it in vain.
+  Future<void> _refuse(Prescription rx, List<String> absent) async {
     final reason = await askText(
       context,
       title: 'What is wrong with it?',
       body: '${firstNameOf(rx.customerName)} reads this and can send another one.',
       hint: 'Reason',
       confirm: 'Do not accept',
-      suggestions: const [
+      suggestions: [
+        if (absent.isNotEmpty)
+          '${joinWords(absent)} ${absent.length == 1 ? 'is' : 'are'} not on it.',
         'The photo is not sharp enough to read.',
         'The date is missing.',
         'The doctor’s stamp or signature is missing.',
@@ -334,10 +350,13 @@ class _RxPageState extends ConsumerState<_RxPage> {
             approve: false,
             note: reason,
             doctorName: _changed(_doctor, rx.doctorName),
+            // The whole paper, also when it was good before.
+            found: const {},
           );
     });
     if (!mounted) return;
-    sent ? _bringDown(rx, order, approved: false) : setState(() => _sending = false);
+    if (!sent) return setState(() => _sending = false);
+    _bringDown(rx, order, const RxStamp(approved: false));
   }
 
   Future<void> _writeNote(Prescription rx) async {
@@ -367,7 +386,20 @@ class _RxPageState extends ConsumerState<_RxPage> {
     if (rx == null) return const _Gone();
     if (!_filled) _fill(rx);
     final order = _under == null ? ref.watch(orderHeldUpByProvider(rx.id)) : _under!.order;
-    final deciding = rx.status == RxStatus.pending || _again || _sending || _under != null;
+    final missing = {
+      if (order != null && rx.status == RxStatus.approved)
+        for (final l in uncovered(order, rx, ref.watch(findProductProvider))) l.productId,
+    };
+    final deciding =
+        rx.status == RxStatus.pending || missing.isNotEmpty || _again || _sending || _under != null;
+    // On a paper that was approved before, only what is new on it is a question. It has one
+    // answer for all of it.
+    final isSecondLook = missing.isNotEmpty && !_again;
+    final open = isSecondLook ? missing : {...?order?.onRx.keys};
+    final absent = [
+      for (final l in order?.lines ?? const <OrderLine>[])
+        if (!isSecondLook && _absent.contains(l.productId)) l.name,
+    ];
     final page = EveryMinute(
       since: rx.createdAt,
       builder: (context, now) => AppPage(
@@ -388,9 +420,22 @@ class _RxPageState extends ConsumerState<_RxPage> {
         bottom: deciding
             ? _Verdict(
                 awake: _awake,
-                accepts: order != null,
-                onApprove: () => _approve(rx, order),
-                onRefuse: () => _refuse(rx).ignore(),
+                yes: absent.isNotEmpty
+                    ? 'Approve the rest'
+                    : _goesOn(order)
+                    ? 'Approve and accept'
+                    : 'Approve',
+                no: !isSecondLook
+                    ? 'Refuse'
+                    : missing.length == 1
+                    ? 'Not on\u00A0it'
+                    : 'None is on\u00A0it',
+                onApprove: absent.isNotEmpty && open.every(_absent.contains)
+                    ? null
+                    : () => _approve(rx, order),
+                onRefuse: isSecondLook
+                    ? () => _leaveOut(rx, order!, missing)
+                    : () => _refuse(rx, absent).ignore(),
               )
             : _nextOne(),
         children: [
@@ -398,29 +443,30 @@ class _RxPageState extends ConsumerState<_RxPage> {
             child: RxPhotos(
               rx.photos,
               share: _shareOf(deciding ? order : null),
-              beside: order == null ? '' : _namesIn(order),
+              beside: order == null ? '' : _namesIn(order, open),
               approved: deciding ? null : rx.status == RxStatus.approved,
             ),
           ),
-          ...deciding ? _form(rx, order, now) : _outcome(rx, now),
+          ...!deciding
+              ? _outcome(rx, now)
+              : isSecondLook
+              ? _secondLook(rx, order!, missing, now)
+              : _form(rx, order, now),
         ],
       ),
     );
     return Stack(
       children: [
-        IgnorePointer(ignoring: _stamp != null, child: page),
-        if (_stamp case final approved?)
-          Positioned.fill(
-            child: Center(child: RxStamp(approved: approved)),
-          ),
+        IgnorePointer(ignoring: _under != null, child: page),
+        if (_stamp case final stamp?) Positioned.fill(child: Center(child: stamp)),
       ],
     );
   }
 
-  /// What has to be on the paper: "Azithromycin 500 x 1, Cetirizine 10 x 1".
-  static String _namesIn(Order order) => [
+  /// What to look for on the paper: "Azithromycin 500 x 1, Cetirizine 10 x 1".
+  static String _namesIn(Order order, Set<String> open) => [
     for (final l in order.lines)
-      if (l.needsRx) '${l.name} x ${l.qty}',
+      if (open.contains(l.productId)) '${l.name} x ${l.qty}',
   ].join(', ');
 
   /// Somebody else was faster, or this is an old one. The queue is still there.
@@ -435,48 +481,50 @@ class _RxPageState extends ConsumerState<_RxPage> {
           );
   }
 
+  /// What was ordered on the paper, and what to know before saying yes to it.
+  List<Widget> _orderedOn(Prescription rx, Order? order, {Set<String> isNew = const {}}) {
+    if (order == null) return const [];
+    final family = ref.row(Col.users, rx.userId)?.patients ?? const <Patient>[];
+    final cautions = _cautionsIn(order, rx, family);
+    return [
+      if (cautions.isNotEmpty) Arrive(index: 1, child: CautionList(cautions: cautions)),
+      Arrive(
+        index: 1,
+        child: _Ordered(
+          order,
+          isNew: isNew,
+          absent: _absent,
+          onMark: (id) => setState(
+            () => _absent = _absent.contains(id) ? _absent.difference({id}) : {..._absent, id},
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// A paper that is good already only has to be searched for what is new.
+  List<Widget> _secondLook(Prescription rx, Order order, Set<String> missing, DateTime now) => [
+    ..._orderedOn(rx, order, isNew: missing),
+    Arrive(index: 2, child: _Hint('The rest is approved. ${rx.story(now)}.')),
+    if (_AboutPatient.of(rx, ref.row(Col.users, rx.userId)) case final facts when facts.isNotEmpty)
+      Arrive(index: 2, child: _AboutPatient(facts)),
+  ];
+
   List<Widget> _form(Prescription rx, Order? order, DateTime now) {
     final customer = ref.row(Col.users, rx.userId);
     final family = customer?.patients ?? const <Patient>[];
-    final cautions = order == null ? const <Caution>[] : _cautionsIn(order, rx, family);
     final who = firstNameOf(rx.customerName);
     return [
-      if (cautions.isNotEmpty) Arrive(index: 1, child: CautionList(cautions: cautions)),
-      if (order != null) Arrive(index: 1, child: _Ordered(order)),
+      ..._orderedOn(rx, order),
       Arrive(
         index: 2,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppField(
-              label: 'Doctor',
-              icon: Icons.medical_information_outlined,
-              controller: _doctor,
-              focusNode: _doctorField,
-              onChanged: (_) => _findAddress(),
-              capitalization: TextCapitalization.words,
-              textInputAction: TextInputAction.done,
-              maxLength: 60,
-            ),
-            Unfold(
-              child: switch (_forWhat(order).where((m) => m.schedule.namesDoctor).firstOrNull) {
-                null => null,
-                final strict => Padding(
-                  padding: const EdgeInsets.only(top: Gap.m),
-                  child: AppField(
-                    label: 'Where the doctor is',
-                    icon: Icons.place_outlined,
-                    controller: _address,
-                    focusNode: _addressField,
-                    helper: 'The register needs it. ${strict.name} is on ${strict.schedule.label}.',
-                    capitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.done,
-                    maxLength: 200,
-                  ),
-                ),
-              },
-            ),
-          ],
+        child: AppField(
+          label: 'Doctor',
+          icon: Icons.medical_information_outlined,
+          controller: _doctor,
+          capitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          maxLength: 60,
         ),
       ),
       if (_AboutPatient.of(rx, customer) case final facts when facts.isNotEmpty)
@@ -495,12 +543,22 @@ class _RxPageState extends ConsumerState<_RxPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ChoiceChips(
-            options: [for (final days in _choices) Choice(days, '$days days')],
-            value: _days,
-            onChanged: (days) => setState(() => _days = days),
+            options: [
+              Choice(0, order == null ? 'One order only' : 'This order only'),
+              for (final days in _choices) Choice(days, '$days days'),
+            ],
+            value: _once ? 0 : _days,
+            onChanged: (days) => setState(() {
+              _once = days == 0;
+              _days = _once ? null : days;
+            }),
           ),
           const SizedBox(height: Gap.s),
-          _Hint('$who can order on it until ${dateLabel(_until(now), now)}.'),
+          _Hint(switch (order?.number ?? rx.usedOn) {
+            _ when !_once => '$who can order on it until ${dateLabel(_until(rx, now), now)}.',
+            null => '$who can order on it once.',
+            final number => 'It is used up with $number.',
+          }),
         ],
       ),
       PanelGroup(
@@ -516,7 +574,10 @@ class _RxPageState extends ConsumerState<_RxPage> {
     ];
   }
 
-  DateTime _until(DateTime now) => DateTime(now.year, now.month, now.day + _days);
+  DateTime _until(Prescription rx, DateTime now) => switch ((_days, rx.validUntil)) {
+    (null, final until?) when !rx.expiredOn(now) => until,
+    (final days, _) => DateTime(now.year, now.month, now.day + (days ?? 90)),
+  };
 
   List<Caution> _cautionsIn(Order order, Prescription rx, List<Patient> family) => cautionsFor(
     [for (final l in order.lines) ?ref.row(Col.products, l.productId)],
@@ -592,80 +653,160 @@ class _RxPageState extends ConsumerState<_RxPage> {
   }
 }
 
-/// What the customer ordered on this paper, close together and right below it.
+/// What the customer ordered on this paper, close together and right below it. Of several
+/// medicines each can be marked as not being there.
 class _Ordered extends StatelessWidget {
-  const _Ordered(this.order);
+  const _Ordered(this.order, {required this.isNew, required this.absent, required this.onMark});
 
   final Order order;
 
+  /// The products nobody has looked for on it yet, on a paper that was approved before. The
+  /// others were found then.
+  final Set<String> isNew;
+
+  /// What is not on the paper.
+  final Set<String> absent;
+
+  /// Turns the answer for one product round.
+  final ValueChanged<String> onMark;
+
   @override
-  Widget build(BuildContext context) => Panel(
-    padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Ordered on it',
-                  style: context.text.labelMedium!.copyWith(color: context.pal.muted),
+  Widget build(BuildContext context) {
+    final lines = [...order.lines.where((l) => l.needsRx)];
+    bool isOpen(OrderLine l) => isNew.isEmpty || isNew.contains(l.productId);
+    // For a single one the two buttons say it all.
+    final canMark = lines.where(isOpen).length > 1;
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Ordered on it',
+                    style: context.text.labelMedium!.copyWith(color: context.pal.muted),
+                  ),
                 ),
               ),
-            ),
-            Pressable(
-              shape: const StadiumBorder(),
-              label: 'Open order ${order.number}',
-              onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                child: Text(
-                  order.number,
-                  style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+              Pressable(
+                shape: const StadiumBorder(),
+                label: 'Open order ${order.number}',
+                onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  child: Text(
+                    order.number,
+                    style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+                  ),
                 ),
               ),
+            ],
+          ),
+          for (final line in lines) ...[
+            const Divider(),
+            _OrderedLine(
+              line,
+              isNew: isNew.contains(line.productId),
+              isThere: !absent.contains(line.productId),
+              onMark: canMark && isOpen(line) ? () => onMark(line.productId) : null,
             ),
           ],
-        ),
-        for (final line in order.lines)
-          if (line.needsRx) ...[const Divider(), _OrderedLine(line)],
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _OrderedLine extends StatelessWidget {
-  const _OrderedLine(this.line);
+  const _OrderedLine(this.line, {required this.isNew, required this.isThere, required this.onMark});
 
   final OrderLine line;
 
+  /// Nobody has looked for it on this paper yet, though that was approved.
+  final bool isNew;
+  final bool isThere;
+
+  /// Null when there is nothing to choose.
+  final VoidCallback? onMark;
+
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 44),
+  Widget build(BuildContext context) {
+    final amount = [
+      if (line.schedule.namesDoctor) line.schedule.label,
+      '${line.qty} x ${line.pack}',
+    ].join(', ');
+    final row = Container(
+      constraints: BoxConstraints(minHeight: onMark == null ? 44 : 52),
       padding: const EdgeInsets.symmetric(vertical: 6),
-      alignment: Alignment.center,
-      // How much stands at the right, or below a name that needs the whole line.
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Gap.m,
-          children: [
-            Text(line.name, style: context.text.titleMedium),
-            Text(
-              [
-                if (line.schedule.namesDoctor) line.schedule.label,
-                '${line.qty} x ${line.pack}',
-              ].join(', '),
-              style: context.text.bodySmall,
+      child: Row(
+        children: [
+          // How much stands at the right, or below a name that needs the whole line.
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Gap.m,
+                  children: [
+                    Text(line.name, style: context.text.titleMedium),
+                    Text(amount, style: context.text.bodySmall),
+                  ],
+                ),
+                Unfold(
+                  alignment: Alignment.topLeft,
+                  child: switch ((isThere, isNew)) {
+                    (false, _) => _Mark('Not on the paper', tone: Tone.bad),
+                    (_, true) => _Mark('New on this paper', tone: Tone.warn),
+                    _ => null,
+                  },
+                ),
+              ],
             ),
+          ),
+          if (onMark != null) ...[
+            const SizedBox(width: Gap.m),
+            TickRing(isThere, size: 30, crossed: true),
           ],
-        ),
+        ],
       ),
+    );
+    return switch (onMark) {
+      null => MergeSemantics(child: row),
+      final onMark => Pressable(
+        onTap: onMark,
+        depth: 0.985,
+        selected: isThere,
+        label: [
+          line.name,
+          amount,
+          if (isNew) 'New on this paper',
+          isThere ? 'On the paper' : 'Not on the paper',
+        ].join(', '),
+        child: row,
+      ),
+    };
+  }
+}
+
+/// A word about a line of the order.
+class _Mark extends StatelessWidget {
+  _Mark(this.words, {required this.tone}) : super(key: ValueKey(words));
+
+  final String words;
+  final Tone tone;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 4, bottom: 2),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Tag(words, tone: tone),
     ),
   );
 }
@@ -675,26 +816,33 @@ class _OrderedLine extends StatelessWidget {
 class _Verdict extends StatelessWidget {
   const _Verdict({
     required this.awake,
-    required this.accepts,
+    required this.yes,
+    required this.no,
     required this.onApprove,
     required this.onRefuse,
   });
 
   final bool awake;
+  final String yes, no;
 
-  /// An order waits for this paper, and goes on with the same tap.
-  final bool accepts;
-  final VoidCallback onApprove;
+  /// Null when there is nothing on the paper to say yes to.
+  final VoidCallback? onApprove;
   final VoidCallback onRefuse;
 
   @override
   Widget build(BuildContext context) {
     final approve = CapsuleButton(
-      label: accepts ? 'Approve and accept' : 'Approve',
-      icon: accepts ? null : Icons.check_rounded,
+      label: yes,
+      icon: yes == 'Approve' ? Icons.check_rounded : null,
       onPressed: onApprove,
     );
-    final refuse = CapsuleButton(label: 'Refuse', tone: ButtonTone.soft, onPressed: onRefuse);
+    final refuse = CapsuleButton(label: no, tone: ButtonTone.soft, onPressed: onRefuse);
+    // The good answer stays on one line, also on a narrow phone.
+    final (small, large) = switch (MediaQuery.sizeOf(context).width) {
+      _ when yes == 'Approve' => (1, 1),
+      >= 380 when no.length > 6 => (3, 5),
+      _ => (1, 2),
+    };
     return Springy(
       target: awake ? 1 : 0,
       spring: Motion.bouncy,
@@ -709,8 +857,8 @@ class _Verdict extends StatelessWidget {
             : Row(
                 spacing: 10,
                 children: [
-                  Expanded(child: refuse),
-                  Expanded(flex: accepts ? 2 : 1, child: approve),
+                  Expanded(flex: small, child: refuse),
+                  Expanded(flex: large, child: approve),
                 ],
               ),
       ),

@@ -20,9 +20,7 @@ class LiveOrders extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     int rank(Order order) => switch (order.status) {
       OrderStatus.arrived => 0,
-      OrderStatus.placed
-          when ref.row(Col.prescriptions, order.prescriptionId)?.status == RxStatus.rejected =>
-        1,
+      OrderStatus.placed when ref.watch(rxNeedProvider(order.id)) == RxNeed.another => 1,
       final status => 1 + OrderStatus.arrived.index - status.index,
     };
     final open = [...ref.watch(openOrdersProvider)]
@@ -68,7 +66,7 @@ class _Card extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rx = ref.row(Col.prescriptions, order.prescriptionId);
+    final rx = ref.watch(rxNeedProvider(order.id));
     final shop = ref.watch(shopProvider);
     return Ticking(
       builder: (context, now) {
@@ -92,7 +90,12 @@ class _Card extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              OrderTrack(status: order.status, ride: rideShare(order, shop.at), compact: true),
+              OrderTrack(
+                status: order.status,
+                ride: rideShare(order, shop.at),
+                compact: true,
+                heroTag: order.id,
+              ),
             ],
           ),
         );
@@ -103,7 +106,7 @@ class _Card extends ConsumerWidget {
 
 /// The story of the order's own page, short enough for a glance: the last stretch is told in
 /// minutes, and at the door the code is already here.
-Story homeStory(Order order, {required DateTime now, Prescription? rx}) {
+Story homeStory(Order order, {required DateTime now, RxNeed rx = RxNeed.nothing}) {
   final story = storyOf(order, now: now, me: order.customer.id, rx: rx);
   final rider = order.rider == null ? 'the rider' : firstNameOf(order.rider!.name);
   final Story(:key, :before, :number, :after) = story;

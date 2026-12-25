@@ -749,7 +749,14 @@ class OrderTrack extends StatefulWidget {
     this.ride = 0,
     this.compact = false,
     this.startsHere = false,
-  });
+    this.heroTag,
+  }) : _height = compact ? 36 : 56;
+
+  /// Between two pages, on its way from one size to the other.
+  const OrderTrack._flying({required this.status, required this.ride, required this._height})
+    : compact = false,
+      startsHere = true,
+      heroTag = null;
 
   final OrderStatus status;
 
@@ -763,6 +770,11 @@ class OrderTrack extends StatefulWidget {
   /// Whether the page before showed this track already. Then everything is where it was from the
   /// start, and only news moves it. Otherwise the scooter sets off from the shop to its place.
   final bool startsHere;
+
+  /// The id of the order, on both of two pages that show its track. Then it goes along from one
+  /// to the other while everything around it changes. The page above also [startsHere].
+  final Object? heroTag;
+  final double _height;
 
   @override
   State<OrderTrack> createState() => _OrderTrackState();
@@ -835,7 +847,7 @@ class _OrderTrackState extends State<OrderTrack> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final status = widget.status;
-    final road = _Road(widget.compact ? 36 : 56);
+    final road = _Road(widget._height);
 
     /// [child] on the part of the way between two places.
     Widget between(
@@ -852,7 +864,7 @@ class _OrderTrackState extends State<OrderTrack> with TickerProviderStateMixin {
       child: child,
     );
 
-    return Semantics(
+    final track = Semantics(
       label: _riding
           ? '${status.label}, ${(widget.ride.clamp(0, 1) * 100).round()} percent there'
           : status.label,
@@ -915,6 +927,16 @@ class _OrderTrackState extends State<OrderTrack> with TickerProviderStateMixin {
           ),
         ),
       ),
+    );
+    if (widget.heroTag == null || Motion.reduced(context)) return track;
+    return Hero(
+      tag: ('track', widget.heroTag),
+      createRectTween: (from, to) => RectTween(begin: from, end: to),
+      flightShuttleBuilder: (_, _, _, _, _) => LayoutBuilder(
+        builder: (context, box) =>
+            OrderTrack._flying(status: status, ride: widget.ride, height: box.maxHeight),
+      ),
+      child: track,
     );
   }
 

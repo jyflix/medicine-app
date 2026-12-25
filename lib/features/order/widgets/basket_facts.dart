@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/shelf.dart' as shelf;
 
 /// What the basket and the checkout both have to know, worked out from the same live data
 /// so that they never disagree.
@@ -96,25 +97,55 @@ final usableRxProvider = Provider<List<Prescription>>((ref) {
   return [...ref.watch(prescriptionsProvider).where((rx) => rx.usableOn(now))];
 });
 
+/// Prescriptions that were good for one order and went with it, the latest first. They stay in
+/// sight, or somebody who looks for one would only wonder where it is.
+final usedRxProvider = Provider<List<Prescription>>((ref) {
+  final now = ref.watch(clockProvider)();
+  return [
+    ...ref.watch(prescriptionsProvider).where((rx) => rx.usedOn != null && !rx.expiredOn(now)),
+  ];
+});
+
+/// What has to be on a prescription, by product id.
+final needingRxProvider = Provider<Map<String, String>>(
+  (ref) => {
+    for (final l in ref.watch(cartViewProvider).lines)
+      if (l.product.needsRx) l.product.id: l.product.name,
+  },
+);
+
+/// The prescription that was chosen, and why it is no good for what is in the basket, if it is
+/// not.
+final chosenRxProvider = Provider<({Prescription rx, String? problem})?>((ref) {
+  final id = ref.watch(cartProvider.select((c) => c.prescriptionId));
+  final rx = ref.watch(usableRxProvider).where((rx) => rx.id == id).firstOrNull;
+  if (rx == null) return null;
+  final now = ref.watch(clockProvider)(), find = ref.watch(findProductProvider);
+  return (rx: rx, problem: rx.whyNotFor(ref.watch(needingRxProvider), find, now: now));
+});
+
 /// The prescription that goes with this order: the one that was chosen, or else an approved
 /// one that lists these very medicines. Null when there is none, or none is needed.
 final basketRxProvider = Provider<Prescription?>((ref) {
-  final view = ref.watch(cartViewProvider);
-  if (!view.needsRx) return null;
-  final usable = ref.watch(usableRxProvider);
-  final chosen = ref.watch(cartProvider.select((c) => c.prescriptionId));
-  final needed = {
-    for (final l in view.lines)
-      if (l.product.needsRx) l.product.id,
-  };
-  return usable.where((rx) => rx.id == chosen).firstOrNull ??
-      usable.where((rx) => listsAll(rx, needed)).firstOrNull;
+  final needed = ref.watch(needingRxProvider).keys;
+  if (needed.isEmpty) return null;
+  final chosen = ref.watch(chosenRxProvider), find = ref.watch(findProductProvider);
+  if (chosen != null && chosen.problem == null) return chosen.rx;
+  return ref.watch(usableRxProvider).where((rx) => rx.listsAll(needed, find)).firstOrNull;
 });
 
-/// Whether the pharmacist has found all of [productIds] on [rx].
-bool listsAll(Prescription rx, Set<String> productIds) =>
-    rx.status == RxStatus.approved &&
-    {for (final i in rx.suggested) i.productId}.containsAll(productIds);
+extension RxForBasket on Prescription {
+  /// Whether the pharmacist has found all of [productIds] on it.
+  bool listsAll(Iterable<String> productIds, FindProduct find) =>
+      status == RxStatus.approved && productIds.every((id) => lists(id, find));
+
+  /// How things stand with it for an order of [productIds], in two words.
+  String stateFor(Iterable<String> productIds, FindProduct find) => usedOn != null
+      ? 'Used on $usedOn'
+      : status != RxStatus.approved || listsAll(productIds, find)
+      ? status.label
+      : 'Will be checked';
+}
 
 /// What a pharmacist would point out, for everyone this account orders for.
 final basketNotesProvider = Provider<List<SafetyNote>>((ref) {
@@ -184,16 +215,8 @@ int pointsToUse(CartView view) => math.min(view.points, view.quote.maxPoints);
 /// What this person has ordered most often and could order again now.
 final buyAgainProvider = Provider<List<Product>>((ref) {
   final now = ref.watch(clockProvider)();
-  final times = <String, int>{};
-  for (final order in ref.watch(ordersProvider)) {
-    if (order.status != OrderStatus.delivered) continue;
-    for (final line in order.lines) {
-      times.update(line.productId, (n) => n + 1, ifAbsent: () => 1);
-    }
-  }
-  final often = [
-    for (final p in ref.watch(productsProvider))
-      if (times.containsKey(p.id) && p.stockOn(now) > 0) p,
+  return [
+    for (final (:product, times: _, last: _) in ref.watch(shelf.buyAgainProvider))
+      if (product.stockOn(now) > 0) product,
   ];
-  return often..sort((a, b) => times[b.id]!.compareTo(times[a.id]!));
 });

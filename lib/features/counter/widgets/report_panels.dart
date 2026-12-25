@@ -50,7 +50,7 @@ class ReportPanel extends StatelessWidget {
   );
 }
 
-/// What was sold, in how many orders, and what one of them brings in.
+/// What was sold, what is left of it, in how many orders, and what one of them brings in.
 class SalesTiles extends StatelessWidget {
   const SalesTiles(this.report, {super.key, required this.now, required this.onExplain});
 
@@ -62,7 +62,8 @@ class SalesTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Report(:sales, :before) = report;
+    final Report(:sales, :before, :earned) = report;
+    final left = earned.sales - earned.cost;
     final change = before == null ? null : changes(before, sales);
     final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
     return Column(
@@ -78,6 +79,20 @@ class SalesTiles extends StatelessWidget {
           arrow: true,
           onTap: onExplain,
         ),
+        // Only for those who write down what a pack cost.
+        if (earned.known > 0)
+          StatTile(
+            label: 'What is left',
+            figure: RollingMoney(
+              value: left,
+              style: left.isNegative ? style.copyWith(color: context.pal.warn) : style,
+            ),
+            note: [
+              'After GST and buying the goods',
+              if (earned.known < earned.orders)
+                'for ${earned.known} of ${count(earned.orders, 'order')} with a buying price',
+            ].join(', '),
+          ),
         TileRow(
           tiles: [
             StatTile(

@@ -4,15 +4,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/dose_languages.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/doses.dart';
 import '../../common/every_minute.dart';
+import '../../common/in_language.dart';
 import 'letters.dart';
 
-/// What the words beside the ring say: a small line, the main one, when, and the details.
-typedef _Words = ({String over, String main, String soon, String more});
+/// What the words beside the ring say: a small line, the main one, when, the details, those once
+/// more in the language of whoever takes it, and who that is.
+typedef _Words = ({
+  String over,
+  String main,
+  String soon,
+  String more,
+  (DoseLanguage, String)? again,
+  String whom,
+});
 
 /// The day in words. For today that is what to take next and how soon, minute by minute, and
 /// once the time has come the button to take it.
@@ -80,8 +90,8 @@ class DayWords extends StatelessWidget {
   _Words _today(DateTime now, List<Dose> next, AppUser? me) {
     final first = next.firstOrNull;
     if (first != null && dayOf(first.dueAt) == today) {
-      final r = first.reminder, wait = first.dueAt.difference(now);
-      final whom = forWhom(me, r);
+      final r = first.reminder, wait = first.dueAt.difference(now), one = next.length == 1;
+      final reads = me == null || !one ? null : personOf(me, r.patientId).reads;
       return (
         over: first.isNow(now) ? 'Time for' : 'Next',
         main: _named(next),
@@ -91,7 +101,16 @@ class DayWords extends StatelessWidget {
             : wait < const Duration(hours: 3)
             ? 'in ${spanLabel(wait)}'
             : 'at ${clockLabel(first.dueAt)}',
-        more: next.length > 1 ? '' : [doseWords(r), if (whom.isNotEmpty) whom].join('\n'),
+        more: one ? doseWords(r) : '',
+        again: switch (reads == null
+            ? null
+            : first.isNow(now)
+            ? dueNowIn(reads, r)
+            : doseIn(reads, r)) {
+          null => null,
+          final words => (reads!, words),
+        },
+        whom: one ? forWhom(me, r) : '',
       );
     }
     final after = first == null ? '' : 'Next: ${_named(next)} ${whenWords(first.dueAt, now)}';
@@ -107,6 +126,8 @@ class DayWords extends StatelessWidget {
           : 'Done for today',
       soon: '',
       more: open > 0 ? '${count(open, 'dose has', 'doses have')} no answer yet.' : after,
+      again: null,
+      whom: '',
     );
   }
 
@@ -120,6 +141,8 @@ class DayWords extends StatelessWidget {
         more: doses.isEmpty
             ? ''
             : 'From ${clockLabel(doses.first.dueAt)}. You can tick them off on the day.',
+        again: null,
+        whom: '',
       );
     }
     // How many were taken is in the ring.
@@ -140,6 +163,8 @@ class DayWords extends StatelessWidget {
               if (day.skipped > 0) '${day.skipped} skipped.',
               'You can still tick ${open == 1 ? 'it' : 'them'} off.',
             ].join('\n'),
+      again: null,
+      whom: '',
     );
   }
 
@@ -202,7 +227,7 @@ class _Lines extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final align = centred ? TextAlign.center : TextAlign.start;
-    final (:over, :main, :soon, :more) = words;
+    final (:over, :main, :soon, :more, :again, :whom) = words;
     return Semantics(
       container: true,
       child: AnimatedSwitcher(
@@ -223,7 +248,7 @@ class _Lines extends StatelessWidget {
         ),
         child: Column(
           // Minutes tick in place. Anything else is news and slides in.
-          key: ValueKey((over, main, more)),
+          key: ValueKey((over, main, more, again, whom)),
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: centred ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
@@ -246,6 +271,8 @@ class _Lines extends StatelessWidget {
               const SizedBox(height: 6),
               Text(wholeTimes(more), textAlign: align, style: context.text.bodySmall),
             ],
+            if (again case (final language, final words)) InLanguage(language, words, align: align),
+            if (whom.isNotEmpty) Text(whom, textAlign: align, style: context.text.bodySmall),
             if (onToday case final back?)
               Padding(
                 padding: const EdgeInsets.only(top: 2),

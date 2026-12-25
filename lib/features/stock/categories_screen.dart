@@ -129,42 +129,46 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, c = category;
-    return Pressable(
-      onTap: () => editCategory(context, c).ignore(),
-      depth: 0.985,
-      shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.medium),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-          child: Row(
-            children: [
-              if (context.roomy) ...[
-                CategoryArt(c.art, size: 52, tint: Color(c.tint)),
-                const SizedBox(width: 14),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(c.name, style: context.text.titleMedium),
-                    Text(
-                      products == 0 ? 'Empty' : count(products, 'product'),
-                      style: context.text.bodySmall,
-                    ),
-                  ],
+    final inside = products == 0 ? 'Empty' : count(products, 'product');
+    void open() => editCategory(context, c).ignore();
+    // One name for the whole row, so that a screen reader finds the ways to move it there too.
+    return Semantics(
+      button: true,
+      label: '${c.name}\n$inside',
+      onTap: open,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: open,
+        depth: 0.985,
+        shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.medium),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+            child: Row(
+              children: [
+                if (context.roomy) ...[
+                  CategoryArt(c.art, size: 52, tint: Color(c.tint)),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(c.name, style: context.text.titleMedium),
+                      Text(inside, style: context.text.bodySmall),
+                    ],
+                  ),
                 ),
-              ),
-              ReorderableDragStartListener(
-                index: index,
-                child: ExcludeSemantics(
+                ReorderableDragStartListener(
+                  index: index,
                   child: SizedBox.square(
                     dimension: 52,
                     child: Icon(Icons.drag_indicator_rounded, color: pal.muted),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

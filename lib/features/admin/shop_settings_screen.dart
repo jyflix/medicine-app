@@ -37,9 +37,6 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
         (_draft.now.onTheMap ? null : SettingsGroup.delivery),
   };
 
-  /// Whether the bar with the button is on the page. It stays until it has gone down.
-  bool _barIsUp = false;
-
   void _edit(ShopSettings Function(ShopSettings now) change) => setState(() => _draft.edit(change));
 
   void _toggle(SettingsGroup group) =>
@@ -80,7 +77,6 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
   Widget build(BuildContext context) {
     if (ref.row(Col.settings, 'shop') case final live?) _draft.follow(live);
     final shop = _draft.now, changed = _draft.groups;
-    if (changed.isNotEmpty) _barIsUp = true;
     return LeaveGuard(
       fields: const [],
       dirty: () => !_draft.isEmpty,
@@ -88,14 +84,9 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
         key: _form,
         child: AppPage(
           title: 'Shop settings',
-          bottom: !_barIsUp
+          bottom: changed.isEmpty
               ? null
-              : SaveBar(
-                  words: _draft.words,
-                  onSave: _save,
-                  onReset: () => setState(_draft.reset),
-                  onGone: () => setState(() => _barIsUp = false),
-                ),
+              : SaveBar(words: _draft.words, onSave: _save, onReset: () => setState(_draft.reset)),
           children: [
             // One column, so that every field stays alive while it is out of sight.
             Column(
@@ -113,7 +104,10 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
                         changed: changed.contains(group),
                         open: _open.contains(group),
                         onTap: () => _toggle(group),
-                        side: group == SettingsGroup.hours ? 0 : 18,
+                        side: switch (group) {
+                          SettingsGroup.hours || SettingsGroup.currency => 0,
+                          _ => 18,
+                        },
                         child: _fields(group),
                       ),
                     ),
@@ -141,7 +135,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
     SettingsGroup.delivery => 'Delivery',
     SettingsGroup.riders => 'Rider pay',
     SettingsGroup.points => 'Points and invites',
-    SettingsGroup.currency => 'Currency',
+    SettingsGroup.currency => 'Currency and rounding',
   };
 
   Widget _fields(SettingsGroup group) => switch (group) {

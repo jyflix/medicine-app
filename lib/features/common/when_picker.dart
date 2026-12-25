@@ -3,8 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../../core/format.dart';
-import '../../../core/kit.dart';
+import '../../core/format.dart';
+import '../../core/kit.dart';
 
 /// Chooses between delivery right away and a two-hour window: a day first, then a pill out
 /// of a strip with the start on its upper half and the end on its lower half.
@@ -15,6 +15,7 @@ class WhenPicker extends StatelessWidget {
     required this.now,
     required this.slot,
     required this.onChanged,
+    this.anytime = false,
   });
 
   final ShopSettings shop;
@@ -24,9 +25,13 @@ class WhenPicker extends StatelessWidget {
   final DeliverySlot? slot;
   final ValueChanged<DeliverySlot?> onChanged;
 
+  /// Whether right away is possible while the shop is closed as well, because somebody who is
+  /// there takes the order.
+  final bool anytime;
+
   @override
   Widget build(BuildContext context) {
-    final slots = slotsFrom(shop, now);
+    final slots = slotsFrom(shop, now), extra = shop.expressFee;
     final days = {for (final s in slots) dayOf(s.start)};
     final day = slot == null ? null : dayOf(slot!.start);
     final windows = [
@@ -41,9 +46,17 @@ class WhenPicker extends StatelessWidget {
           child: ChoiceChips<DateTime?>(
             wraps: true,
             options: [
-              if (shop.openOn(now))
-                const Choice(null, 'As soon as possible', icon: Icons.bolt_rounded),
-              for (final d in days) Choice(d, dayLabel(d, now)),
+              if (anytime || shop.openOn(now))
+                Choice(
+                  null,
+                  // What it costs stands where it is chosen, not only on the bill.
+                  extra.isPositive ? 'As soon as possible, +\u2060$extra' : 'As soon as possible',
+                  icon: Icons.bolt_rounded,
+                ),
+              for (final (:day, :until) in _inARow(days))
+                until == null
+                    ? Choice(day, dayLabel(day, now))
+                    : Choice(day, _closed(day, until), off: true),
             ],
             value: day,
             onChanged: (d) => onChanged(d == null ? null : _firstOn(slots, d)),
@@ -63,6 +76,27 @@ class WhenPicker extends StatelessWidget {
       ],
     );
   }
+
+  /// The [days] with a window, and between them those on which the shop stays closed, so that
+  /// nobody thinks one was forgotten. Several of these in a row are one, with the last as `until`.
+  List<({DateTime day, DateTime? until})> _inARow(Iterable<DateTime> days) {
+    DateTime near(DateTime day, int by) => DateTime(day.year, day.month, day.day + by);
+    final all = <({DateTime day, DateTime? until})>[];
+    // Whoever can have it right away looks for tomorrow next.
+    var before = anytime || shop.openOn(now) ? dayOf(now) : null;
+    for (final day in days) {
+      if (before != null && near(before, 1).isBefore(day)) {
+        all.add((day: near(before, 1), until: near(day, -1)));
+      }
+      all.add((day: day, until: null));
+      before = day;
+    }
+    return all;
+  }
+
+  String _closed(DateTime from, DateTime until) => from == until
+      ? '${dayLabel(from, now)}, closed'
+      : '${dayLabel(from, now)} to ${midSentence(dayLabel(until, now))}, closed';
 
   /// The first window of [day] that is not in the middle of the night, if there is one.
   static DeliverySlot _firstOn(List<DeliverySlot> slots, DateTime day) {

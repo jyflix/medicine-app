@@ -13,7 +13,7 @@ import '../../core/state/reads.dart';
 final class Decision {
   const Decision._({required this.words, required this.tell, this.orderId, this.step, this.paper});
 
-  /// Stands beside "Undo": "P-1439 accepted".
+  /// Stands beside "Undo": "P-1440 accepted".
   final String words;
 
   /// The order that goes on with it, and what happened to it.
@@ -85,16 +85,21 @@ final class Decisions extends Notifier<List<Decision>> {
     );
   }
 
-  /// Closes the bag of [order]. From then on riders are asked to collect it.
-  void pack(BuildContext context, Order order) => _decide(
-    context,
-    Decision._(
-      words: '${order.number} packed',
-      orderId: order.id,
-      step: _step(OrderStatus.packed),
-      tell: () => _move(order.id, OrderStatus.packed),
-    ),
-  );
+  /// Closes the bag of [order]. From then on riders are asked to collect it. For one who stands
+  /// at the counter already it is closed at once, and taking that back opens it again.
+  void pack(BuildContext context, Order order) {
+    final isAwaited = order.riderHereAt != null, api = ref.read(apiProvider);
+    _decide(
+      context,
+      Decision._(
+        words: '${order.number} packed',
+        orderId: order.id,
+        step: _step(OrderStatus.packed),
+        tell: () => _move(order.id, OrderStatus.packed),
+      ),
+      takeBack: isAwaited ? () => api.reopenBag(order.id) : null,
+    );
+  }
 
   /// Approves a prescription, which looks like [paper] from now on, by sending [review]. With
   /// [accepts] the order that waits for it is taken on in the same breath. "Undo" comes after a
@@ -122,22 +127,55 @@ final class Decisions extends Notifier<List<Decision>> {
     onUndo: onUndo,
   );
 
+  /// Notes that something ordered on a prescription is not on it, by sending [review]. The paper
+  /// looks like [paper] from now on, and stays good for all the rest.
+  void misses(
+    BuildContext context,
+    Prescription paper, {
+    required Future<void> Function(Rpc api) review,
+    Duration pause = Duration.zero,
+    VoidCallback? onUndo,
+  }) => _decide(
+    context,
+    Decision._(
+      words: 'Not on the prescription',
+      paper: paper,
+      tell: () => review(ref.read(apiProvider)),
+    ),
+    pause: pause,
+    onUndo: onUndo,
+  );
+
   OrderEvent _step(OrderStatus status) => OrderEvent(
     status: status,
     at: ref.read(clockProvider)(),
     byUserId: ref.read(sessionProvider)?.userId ?? '',
   );
 
+  /// With a way to [takeBack] something that the shop knows of, it is told at once.
   void _decide(
     BuildContext context,
     Decision decision, {
     Duration pause = Duration.zero,
+    Future<void> Function()? takeBack,
     VoidCallback? onUndo,
   }) {
     send().ignore();
-    _overlay = Overlay.of(context, rootOverlay: true);
-    _open = decision;
+    final overlay = _overlay = Overlay.of(context, rootOverlay: true);
     state = [...state, decision];
+    if (takeBack != null) {
+      _telling = _telling.then((_) => _tell(decision));
+      return Toast.show(
+        overlay.context,
+        decision.words,
+        tone: Tone.good,
+        action: 'Undo',
+        onAction: () => attempt(overlay.context, () => _telling.then((_) => takeBack())).ignore(),
+        stay: regret,
+        on: overlay,
+      );
+    }
+    _open = decision;
     pause == Duration.zero
         ? _offer(decision, onUndo)
         : _timer = Timer(pause, () => _offer(decision, onUndo));

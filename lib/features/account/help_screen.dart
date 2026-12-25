@@ -7,10 +7,9 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/button_row.dart';
+import '../common/help_sheet.dart';
 import '../common/open_hours.dart';
-import '../common/order_parts.dart';
 import '../common/tickets.dart';
-import 'widgets/new_ticket.dart';
 import 'widgets/questions.dart';
 
 /// Ways to reach the pharmacy, what has been asked before, and answers to common questions.
@@ -28,7 +27,7 @@ class HelpScreen extends ConsumerWidget {
         label: 'Write to us',
         icon: Icons.edit_rounded,
         celebrate: false,
-        onPressed: () => writeToUs(context).ignore(),
+        onPressed: () => askForHelp(context).ignore(),
       ),
       children: [
         const _Emergency(),
@@ -90,20 +89,20 @@ class _Emergency extends StatelessWidget {
 }
 
 /// The orders that are on their way, each with its own way to ask.
-class _Orders extends ConsumerWidget {
+class _Orders extends StatelessWidget {
   const _Orders(this.open);
 
   final List<Order> open;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => PanelGroup(
+  Widget build(BuildContext context) => PanelGroup(
     children: [
       for (final order in open)
         PanelRow(
           leading: order.lines.isEmpty ? null : MedicineArt.line(order.lines.first, size: 46),
           title: 'Help with ${order.number}',
           subtitle: order.summary,
-          onTap: () => openOrderChat(context, ref, order.id).ignore(),
+          onTap: () => askForHelp(context, order: order).ignore(),
         ),
     ],
   );
@@ -141,6 +140,10 @@ class _Pharmacy extends StatelessWidget {
               ),
             ],
           ),
+          if (daysOffWords(shop, now) case final words?) ...[
+            const SizedBox(height: Gap.xs),
+            Text(words, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+          ],
           const SizedBox(height: Gap.l),
           ButtonRow(
             buttons: [

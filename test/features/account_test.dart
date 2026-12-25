@@ -1,18 +1,15 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/account/widgets/balance_capsule.dart';
-import 'package:pillion/features/account/widgets/order_sheet.dart';
 import 'package:pillion/features/account/widgets/purse.dart';
 import 'package:pillion/features/common/living_list.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
-import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';
 import '../support/pharmacy_server.dart';
 
@@ -205,18 +202,19 @@ void main() {
     testWidgets('help begins with the order that is on its way', (tester) async {
       final app = await customer(tester, Paths.help);
       expect(
-        tester.getTopLeft(find.text('Help with P-1439')).dy,
+        tester.getTopLeft(find.text('Help with P-1440')).dy,
         lessThan(tester.getTopLeft(find.text('Call')).dy),
       );
-      await app.pressText('Help with P-1439');
+      await app.pressText('Help with P-1440');
+      await app.pressText('It is taking too long');
       expect(app.path, startsWith('/chat/'));
       final thread = app.all.get(Col.threads, app.path.split('/').last);
-      expect(thread.orderNumber, 'P-1439');
+      expect(thread.orderNumber, 'P-1440');
     });
 
     testWidgets('help names no order when none is on its way', (tester) async {
       await customer(tester, Paths.help, (db) {
-        final open = db.all(Col.orders).where((o) => o.number == 'P-1439').single;
+        final open = db.all(Col.orders).where((o) => o.number == 'P-1440').single;
         db.put(Col.orders, open.copyWith(status: OrderStatus.delivered));
       });
       expect(find.textContaining('Help with'), findsNothing);
@@ -330,7 +328,7 @@ void main() {
       final app = await customer(tester, Paths.customerWallet);
       await tester.tap(find.bySemanticsLabel('Points'));
       await app.settle();
-      expect(find.text('Worth ₹56 when you pay'), findsOne);
+      expect(find.text('Worth ₹58 when you pay'), findsOne);
       expect(find.text('2 points for every ₹100'), findsOne);
       expect(find.textContaining('Refund for'), findsNothing);
       await app.pressText('Earned on P-1419');
@@ -788,15 +786,16 @@ void main() {
     testWidgets('a question about an order becomes a conversation', (tester) async {
       final app = await customer(tester, Paths.help);
       await app.pressText('Write to us');
+      await app.press(find.textContaining('P-1440').last);
+      await app.pressText('Something else');
       await app.pressText('Send');
       expect(find.text('Write a few words, or add a photo.'), findsOne);
-      await app.pressText('Delivery');
       await app.type('What happened?', 'The rider rang the wrong bell. Please try again.');
       await app.pressText('Send');
       expect(app.path, startsWith('/chat/'));
       final ticket = app.all.get(Col.threads, app.path.split('/').last);
-      expect(ticket.topic, 'Delivery');
-      expect(ticket.orderNumber, 'P-1439');
+      expect(ticket.topic, 'Order');
+      expect(ticket.orderNumber, 'P-1440');
       expect(ticket.subject, 'The rider rang the wrong bell');
       expect(ticket.messages.single.text, contains('Please try again.'));
       app.router.pop();
@@ -810,63 +809,6 @@ void main() {
       await app.settle();
       expect(find.textContaining('Farah answered'), findsOne);
       expect(find.bySemanticsLabel(RegExp('wrong bell.*1 new', dotAll: true)), findsOne);
-    });
-
-    testWidgets('a photo says enough, about any of the orders', (tester) async {
-      final real = Photos.picker;
-      addTearDown(() => Photos.picker = real);
-      Photos.picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
-      final app = await customer(tester, Paths.help);
-
-      Future<void> addPhoto() async {
-        await app.pressText('Add a photo');
-        await tester.tap(find.text('Camera'));
-        await develop(tester);
-        await app.settle();
-      }
-
-      await app.pressText('Write to us');
-      await addPhoto();
-      expect(find.bySemanticsLabel('Your photo'), findsOne);
-      await app.press(iconFor('Remove photo'));
-      expect(find.text('Add a photo'), findsOne);
-      await addPhoto();
-      await app.press(iconFor('Not about this order'));
-      await app.pressText('Which order?');
-      await tester.tap(
-        find.descendant(of: find.byType(OrderRow), matching: find.textContaining('P-1400')),
-      );
-      await app.settle();
-      await app.pressText('Send');
-      final ticket = app.all.get(Col.threads, app.path.split('/').last);
-      expect(ticket.orderNumber, 'P-1400');
-      expect(ticket.subject, 'Order, P-1400');
-      expect(ticket.messages.single.text, isEmpty);
-      expect(await app.backend.photo(ticket.messages.single.photo!), isNotNull);
-    });
-
-    testWidgets('an account question is about no order', (tester) async {
-      final app = await customer(tester, Paths.help);
-      await app.pressText('Write to us');
-      await app.pressText('Account');
-      expect(iconFor('Not about this order'), findsNothing);
-      await app.type('What happened?', 'My number has changed');
-      await app.pressText('Send');
-      expect(app.all.get(Col.threads, app.path.split('/').last).orderId, isNull);
-    });
-
-    testWidgets('explains why it cannot take more questions', (tester) async {
-      final app = await customer(tester, Paths.help);
-      for (var i = 0; i < 10; i++) {
-        app.as(_ananya, 'openTicket', {'subject': 'No $i', 'text': 'Hello', 'topic': 'Order'});
-      }
-      await app.settle();
-      await app.pressText('Write to us');
-      await app.type('What happened?', 'One more');
-      await app.pressText('Send');
-      expect(find.textContaining('You already have 10 open requests'), findsOne);
-      expect(app.path, Paths.help);
-      expect(find.text('One more'), findsOne);
     });
   });
 

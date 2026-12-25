@@ -8,6 +8,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
 import '../common/tickets.dart';
+import '../staff/ring_row.dart';
 import 'rides.dart';
 import 'widgets/rider_help.dart';
 import 'widgets/vehicle_card.dart';
@@ -46,6 +47,8 @@ class RiderAccountScreen extends ConsumerWidget {
                 unread: news,
                 onTap: () => context.push<void>(Paths.notices).ignore(),
               ),
+              // A ride can be offered while the phone lies on the counter.
+              if (RingRow.isUseful(ref)) const RingRow(),
               PanelRow(
                 icon: Icons.tune_rounded,
                 title: 'Settings',
