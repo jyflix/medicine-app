@@ -5,6 +5,7 @@ import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/shop.dart';
 import 'money.dart';
+import 'rules.dart';
 
 typedef PricedItem = ({Product product, int qty});
 
@@ -223,6 +224,73 @@ Dropped billWithout(Order order, String productId) {
     back: order.payStatus == PayStatus.paid ? old.total - total : old.walletUsed - walletUsed,
     points: old.pointsUsed - pointsUsed,
   );
+}
+
+/// What was paid for [packs] of [line], or for all of it: its share of the goods after coupon
+/// and points. All lines of an order together come to exactly what its goods cost.
+Money paidFor(Order o, OrderLine line, [int? packs]) {
+  final at = o.lines.indexWhere((l) => l.productId == line.productId);
+  if (at < 0) return Money.zero;
+  final paid = Money(_settle(_afterDiscounts(o, [for (final l in o.lines) l.total.minor]))[at]);
+  return packs == null ? paid : paid * (packs / line.qty);
+}
+
+/// One line of the GST table. Central and state GST are half of the tax each.
+typedef GstRow = ({int percent, Money taxable, Money cgst, Money sgst});
+
+/// The GST that is already inside an order's prices, rate by rate, after its discounts.
+///
+/// The rows add up exactly: tax to `bill.gstIncluded`, tax and value together to what was
+/// paid for the goods.
+List<GstRow> gstByRate(Order order) {
+  final gross = <int, int>{};
+  for (final line in order.lines) {
+    gross.update(line.gstPercent, (t) => t + line.total.minor, ifAbsent: () => line.total.minor);
+  }
+  final rates = gross.keys.toList()..sort();
+  final paid = _afterDiscounts(order, [for (final r in rates) gross[r]!]);
+  final values = _settle(paid);
+  final taxes = _settle([
+    for (final (i, r) in rates.indexed) paid[i] * r / (100 + r),
+  ], order.bill.gstIncluded.minor);
+  var before = 0;
+  return [
+    for (final (i, r) in rates.indexed)
+      () {
+        // Halves of the running total, so an odd paisa goes to each side in turn.
+        final central = (before + taxes[i]) ~/ 2 - before ~/ 2;
+        before += taxes[i];
+        return (
+          percent: r,
+          taxable: Money(values[i] - taxes[i]),
+          cgst: Money(central),
+          sgst: Money(taxes[i] - central),
+        );
+      }(),
+  ];
+}
+
+/// Spreads the coupon and the points of [order] by value over [parts], which make up the price
+/// of all its goods.
+List<double> _afterDiscounts(Order order, List<int> parts) {
+  final all = parts.fold(0, (t, p) => t + p);
+  if (all <= 0) return [for (final _ in parts) 0];
+  final goods = (all - (order.bill.couponOff + order.bill.pointsOff).minor).clamp(0, all);
+  return [for (final p in parts) p * goods / all];
+}
+
+/// Rounds [parts] to whole paise that add up to [sum], giving the odd ones to the parts that
+/// lost most by rounding down.
+List<int> _settle(List<double> parts, [int? sum]) {
+  sum ??= parts.fold(0.0, (t, p) => t + p).round();
+  final whole = [for (final p in parts) p.floor()];
+  final byLoss = List.generate(parts.length, (i) => i)
+    ..sort((a, b) => (parts[b] - whole[b]).compareTo(parts[a] - whole[a]));
+  final left = sum - whole.fold(0, (t, v) => t + v);
+  for (var i = 0; i < left; i++) {
+    whole[byLoss[i % byLoss.length]]++;
+  }
+  return whole;
 }
 
 /// GST contained in tax-inclusive [lines] after a discount spread across them.

@@ -66,6 +66,32 @@ void main() {
     tip: tip,
   );
 
+  /// What becomes of [items] when they are ordered.
+  Order ordered(List<PricedItem> items, {Coupon? coupon, int points = 0}) => Order(
+    id: 'ord_1',
+    number: 'P-1001',
+    customer: const Contact(id: 'cust', name: 'Meenakshi Iyer', phone: ''),
+    lines: [
+      for (final i in items)
+        OrderLine(
+          productId: i.product.id,
+          name: i.product.name,
+          pack: i.product.pack,
+          form: i.product.form,
+          colorA: 0,
+          colorB: 0,
+          qty: i.qty,
+          price: i.product.price,
+          mrp: i.product.mrp,
+          gstPercent: i.product.gstPercent,
+        ),
+    ],
+    bill: quote(shop: shop, items: items, now: now, coupon: coupon, points: points).bill,
+    payMethod: PayMethod.cash,
+    createdAt: now,
+    updatedAt: now,
+  );
+
   test('a plain basket is goods, delivery, express and handling', () {
     final bill = quote(
       shop: shop,
@@ -314,6 +340,83 @@ void main() {
     test('does not include fees or the tip', () {
       expect(price(112, tip: Money.of(100)).bill.gstIncluded, Money.of(12));
     });
+  });
+
+  group('what was paid for one item', () {
+    test('is its share of the goods after coupon and points', () {
+      final zinc = (product: item(30.6, id: 'zinc'), qty: 1);
+      final wipes = (product: item(50, id: 'wipes'), qty: 2);
+      final care15 = coupon(CouponKind.percent, value: 15);
+      final o = ordered([zinc, wipes], coupon: care15);
+      expect([for (final l in o.lines) paidFor(o, l)], [Money.of(26.01), Money.of(85)]);
+      final more = ordered([zinc, wipes], coupon: care15, points: 11);
+      expect([for (final l in more.lines) paidFor(more, l)], [Money.of(23.43), Money.of(76.58)]);
+      final plain = ordered([zinc, wipes]);
+      expect([for (final l in plain.lines) paidFor(plain, l)], [Money.of(30.6), Money.of(100)]);
+    });
+
+    test('for some of its packs is their part of that', () {
+      final o = ordered([
+        (product: item(100), qty: 3),
+      ], coupon: coupon(CouponKind.flat, value: 5000));
+      final line = o.lines.single;
+      expect(
+        [
+          for (final packs in [1, 2, 3, null]) paidFor(o, line, packs),
+        ],
+        [Money.of(83.33), Money.of(166.67), Money.of(250), Money.of(250)],
+      );
+    });
+
+    test('is nothing for one that was a gift, or is not on the order', () {
+      final gift = ordered([
+        (product: item(40), qty: 1),
+      ], coupon: coupon(CouponKind.flat, value: 5000));
+      expect(paidFor(gift, gift.lines.single), Money.zero);
+      final other = ordered([(product: item(40, id: 'other'), qty: 1)]);
+      expect(paidFor(other, gift.lines.single), Money.zero);
+    });
+  });
+
+  test('items and GST rates add up to what the goods cost, to the last paisa', () {
+    final random = Random(3);
+    for (var i = 0; i < 2000; i++) {
+      final o = ordered(
+        [
+          for (var n = 0; n <= random.nextInt(6); n++)
+            (
+              product: item(
+                (random.nextInt(90000) + 1) / 100,
+                id: 'p$n',
+                gst: const [0, 5, 12, 18][random.nextInt(4)],
+              ),
+              qty: 1 + random.nextInt(4),
+            ),
+        ],
+        coupon: random.nextBool()
+            ? coupon(CouponKind.flat, value: random.nextInt(9000))
+            : coupon(CouponKind.percent, value: random.nextInt(60)),
+        points: random.nextInt(80),
+      );
+      final bill = o.bill, goods = bill.subtotal - bill.couponOff - bill.pointsOff;
+      final paid = [for (final l in o.lines) paidFor(o, l)];
+      expect(Money.sum(paid), goods);
+      for (final (n, l) in o.lines.indexed) {
+        expect(paid[n].minor, closeTo(l.total.minor * goods.minor / bill.subtotal.minor, 1));
+      }
+      final rows = gstByRate(o);
+      final central = Money.sum(rows.map((r) => r.cgst)),
+          state = Money.sum(rows.map((r) => r.sgst));
+      expect(central + state, bill.gstIncluded);
+      expect(central + state + Money.sum(rows.map((r) => r.taxable)), goods);
+      expect((central - state).minor.abs(), lessThan(2));
+      for (final r in rows) {
+        expect((r.cgst - r.sgst).minor.abs(), lessThan(2));
+        final tax = r.taxable.minor * r.percent / 100;
+        expect((r.cgst + r.sgst).minor, closeTo(tax, 1.6), reason: '$r');
+      }
+    }
+    expect(gstByRate(ordered(const [])), isEmpty);
   });
 
   test('every bill adds up, on 20,000 random baskets', () {

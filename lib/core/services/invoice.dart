@@ -137,57 +137,6 @@ const _tens = [
   '', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', //
 ];
 
-/// One line of the GST table. Central and state GST are half of the tax each.
-typedef GstRow = ({int percent, Money taxable, Money cgst, Money sgst});
-
-/// The GST that is already inside an order's prices, rate by rate, after its discounts.
-///
-/// The rows add up exactly: tax to `bill.gstIncluded`, tax and value together to what was
-/// paid for the goods.
-List<GstRow> gstByRate(Order order) {
-  final gross = <int, int>{};
-  for (final line in order.lines) {
-    gross.update(line.gstPercent, (t) => t + line.total.minor, ifAbsent: () => line.total.minor);
-  }
-  final all = gross.values.fold(0, (t, v) => t + v);
-  if (all <= 0) return const [];
-  final rates = gross.keys.toList()..sort();
-  final goods = (all - (order.bill.couponOff + order.bill.pointsOff).minor).clamp(0, all);
-  final paid = [for (final r in rates) gross[r]! * goods / all];
-  final values = _settle(paid, goods);
-  final taxes = _settle([
-    for (final (i, r) in rates.indexed) paid[i] * r / (100 + r),
-  ], order.bill.gstIncluded.minor);
-  var before = 0;
-  return [
-    for (final (i, r) in rates.indexed)
-      () {
-        // Halves of the running total, so an odd paisa goes to each side in turn.
-        final central = (before + taxes[i]) ~/ 2 - before ~/ 2;
-        before += taxes[i];
-        return (
-          percent: r,
-          taxable: Money(values[i] - taxes[i]),
-          cgst: Money(central),
-          sgst: Money(taxes[i] - central),
-        );
-      }(),
-  ];
-}
-
-/// Rounds [parts] to whole paise that add up to [sum], giving the odd ones to the parts
-/// that lost most by rounding down.
-List<int> _settle(List<double> parts, int sum) {
-  final whole = [for (final p in parts) p.floor()];
-  final byLoss = List.generate(parts.length, (i) => i)
-    ..sort((a, b) => (parts[b] - whole[b]).compareTo(parts[a] - whole[a]));
-  final left = sum - whole.fold(0, (t, v) => t + v);
-  for (var i = 0; i < left; i++) {
-    whole[byLoss[i % byLoss.length]]++;
-  }
-  return whole;
-}
-
 final class _Invoice {
   _Invoice(_Job job) : order = job.order, shop = job.shop {
     final [body, bold, label, title] = [for (final f in job.fonts) pw.Font.ttf(f)];

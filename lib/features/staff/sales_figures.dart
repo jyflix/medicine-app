@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
-import '../../core/services/invoice.dart' show gstByRate;
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
 
