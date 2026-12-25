@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/state/reads.dart';
+import '../../common/sales.dart';
 import 'figures.dart';
 import 'older_orders.dart';
 
@@ -28,11 +29,13 @@ enum OrderView {
     counter => o.isCounter,
   };
 
-  /// What an order adds to the total of its day.
+  /// What an order adds to the total of its day. For everything together that is what was
+  /// sold, the same as on the overview. A selection adds up what its orders show.
   Money amount(Order o) => switch (this) {
-    cancelled => o.bill.total - o.bill.tip,
+    all => o.sale,
     refunded => o.refunded,
-    _ => o.sale,
+    counter => o.sale,
+    open || late || cancelled => o.bill.total,
   };
 }
 

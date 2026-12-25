@@ -9,9 +9,12 @@ import 'words.dart';
 
 /// How the overview speaks about the time it looks at and the one before.
 extension FiguresWords on Figures {
-  /// "last Thursday", "the 7 days before".
-  String get then =>
-      period == Period.today ? 'last ${weekdayName(now)}' : 'the ${period.days} days before';
+  /// "last Thursday", "the week before".
+  String get then => switch (period) {
+    Period.today => 'last ${weekdayName(now)}',
+    Period.week => 'the week before',
+    Period.month => 'the month before',
+  };
 
   /// How much more or less was sold than before: "₹1,340 more than by this time last
   /// Thursday". Without anything to compare with it is what a day brings on average.
@@ -19,11 +22,11 @@ extension FiguresWords on Figures {
     final before = this.before;
     if (before == null) {
       return period == Period.today
-          ? 'Compared with last week after the first 7 days'
+          ? 'Comparisons start after the first 7 days'
           : '${whole(Money(total.sales.minor ~/ period.days))} a day on average';
     }
     final by = whole(total.sales) - whole(before.sales);
-    final that = period == Period.today ? 'by this time $then' : 'in $then';
+    final that = period == Period.today ? 'by this time $then' : then;
     if (before.sales.isZero) return 'Nothing was sold $that';
     if (by.isZero) return 'As much as $that';
     return '${by.isNegative ? -by : by} ${by.isNegative ? 'less' : 'more'} than $that';
@@ -219,8 +222,8 @@ class SalesPanel extends StatelessWidget {
             ],
             before: f.runningBefore?.map((sum) => sum.minor).toList(),
             series: today
-                ? ('Today', 'Last ${weekdayName(f.now)}')
-                : ('These ${f.period.days} days', 'The ${f.period.days} before'),
+                ? ('Today', asLine(f.then))
+                : ('These ${f.period.days} days', asLine(f.then)),
             format: ChartFormat.money,
             height: 190,
             empty: empty,

@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../account/widgets/living_list.dart';
+import '../../common/living_list.dart';
 import 'needs.dart';
 import 'remembered.dart';
+import 'section.dart';
 
 /// What waits for a person, the most pressing first. Each row opens the place where it can
 /// be dealt with, and folds away once it is.
@@ -33,39 +34,38 @@ class _NeedsPanelState extends ConsumerState<NeedsPanel> {
   Widget build(BuildContext context) {
     final needs = ref.watch(needsProvider(widget.now));
     final more = needs.length - _few;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionTitle(
-          'Needs you',
-          action: more > 0 ? (_all ? 'Show less' : 'Show all ${needs.length}') : null,
-          onAction: () => setState(() => _all = !_all),
+    return Section(
+      'Needs you',
+      child: Panel(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          children: [
+            LivingList(
+              items: _all || more <= 0 ? needs : needs.sublist(0, _few),
+              idOf: (need) => '${need.kind.name} ${need.id}',
+              gap: 0,
+              builder: (context, need) => _NeedRow(need, onTap: () => _open(need)),
+            ),
+            Unfold(
+              child: needs.isEmpty
+                  ? const PanelRow(
+                      key: ValueKey('nothing'),
+                      icon: Icons.check_rounded,
+                      title: 'Nothing right now',
+                      subtitle: 'Late orders, open questions and people to approve show up here.',
+                    )
+                  : more > 0
+                  ? MoreRow(
+                      key: const ValueKey('more'),
+                      _all ? 'Show less' : 'Show all ${needs.length}',
+                      open: _all,
+                      onTap: () => setState(() => _all = !_all),
+                    )
+                  : null,
+            ),
+          ],
         ),
-        const SizedBox(height: Gap.m),
-        Panel(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              LivingList(
-                items: _all || more <= 0 ? needs : needs.sublist(0, _few),
-                idOf: (need) => '${need.kind.name} ${need.id}',
-                gap: 0,
-                builder: (context, need) => _NeedRow(need, onTap: () => _open(need)),
-              ),
-              Unfold(
-                child: needs.isNotEmpty
-                    ? null
-                    : const PanelRow(
-                        key: ValueKey('nothing'),
-                        icon: Icons.check_rounded,
-                        title: 'Nothing right now',
-                        subtitle: 'Late orders, open questions and people to approve show up here.',
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -86,9 +86,8 @@ class _NeedRow extends StatelessWidget {
       NeedKind.approval => (Icons.person_add_alt_1_rounded, pal.soft, pal.onSoft),
       NeedKind.rating => (Icons.star_half_rounded, pal.soft, pal.onSoft),
     };
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
     return PanelRow(
-      leading: roomy ? IconWell(icon, color: back, ink: ink) : null,
+      leading: context.roomy ? IconWell(icon, color: back, ink: ink) : null,
       title: need.title,
       subtitle: need.note,
       onTap: onTap,
@@ -96,8 +95,8 @@ class _NeedRow extends StatelessWidget {
   }
 }
 
-/// "3 orders open, 2 things need you", for the line under the title.
+/// "3 open orders, 2 to do", for the line under the title.
 String pulseWords({required int open, required int needs}) => [
   open == 0 ? 'No open orders' : count(open, 'open order'),
-  if (needs > 0) '${count(needs, 'thing')} need${needs == 1 ? 's' : ''} you',
+  if (needs > 0) '$needs to do',
 ].join(', ');

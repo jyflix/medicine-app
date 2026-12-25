@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'widgets/detail_panels.dart';
@@ -60,8 +61,8 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMin
         AppPage(
           title: 'Overview',
           subtitle: pulseWords(
-            open: ref.watch(openOrdersProvider).length,
-            needs: ref.watch(needsProvider(now)).length,
+            open: ref.watch(openOrdersProvider.select((orders) => orders.length)),
+            needs: ref.watch(needsProvider(now).select((needs) => needs.length)),
           ),
           actions: [
             RoundButton(
@@ -171,7 +172,7 @@ class _Tiles extends StatelessWidget {
         label: 'Rating',
         icon: Icons.star_rounded,
         value: rating?.toStringAsFixed(1) ?? 'None yet',
-        note: now.ratings == 0 ? null : 'From ${now.ratings} of ${now.orders} orders',
+        note: now.orders == 0 ? null : 'From ${now.ratings} of ${count(now.orders, 'order')}',
         trend: trail((t) => t.rating),
       ),
       StatTile(

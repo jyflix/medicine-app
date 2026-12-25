@@ -8,7 +8,7 @@ import '../../../core/state/reads.dart';
 /// Puts money of the pharmacy into a customer's wallet, for example to make up for a mistake.
 Future<void> showCredit(BuildContext context, AppUser customer) => showAppSheet<void>(
   context,
-  title: 'Credit the wallet of ${customer.firstName}',
+  title: "Credit ${customer.firstName}'s wallet",
   builder: (context) => _Credit(customer),
 );
 
@@ -31,6 +31,10 @@ class _CreditState extends ConsumerState<_Credit> {
   final _reason = TextEditingController();
   Money? _amount;
 
+  /// How often a shortcut has filled in the amount. The field starts over each time, because a
+  /// form does not take a new text for a field while it is building.
+  int _filled = 0;
+
   /// The balance from before the money went in. The sheet shows that until it is gone.
   Money? _before;
 
@@ -52,11 +56,7 @@ class _CreditState extends ConsumerState<_Credit> {
       rethrow;
     }
     if (!mounted) return;
-    Toast.show(
-      context,
-      '$amount is in the wallet of ${widget.customer.firstName}',
-      tone: Tone.good,
-    );
+    Toast.show(context, "$amount is in ${widget.customer.firstName}'s wallet", tone: Tone.good);
     Navigator.pop(context);
   }
 
@@ -76,7 +76,7 @@ class _CreditState extends ConsumerState<_Credit> {
               children: [
                 Expanded(
                   child: Text(
-                    'In the wallet then',
+                    'The wallet will hold',
                     style: context.text.bodyMedium!.copyWith(color: pal.muted),
                   ),
                 ),
@@ -90,6 +90,7 @@ class _CreditState extends ConsumerState<_Credit> {
           ),
           const SizedBox(height: Gap.l),
           MoneyField(
+            key: ValueKey(_filled),
             label: 'Amount',
             value: _amount,
             helper: 'Up to $_most at once',
@@ -104,7 +105,10 @@ class _CreditState extends ConsumerState<_Credit> {
           ChoiceChips<Money>(
             options: [for (final a in _amounts) Choice(a, '$a')],
             value: _amount,
-            onChanged: (a) => setState(() => _amount = a),
+            onChanged: (a) => setState(() {
+              _amount = a;
+              _filled++;
+            }),
           ),
           const SizedBox(height: Gap.xl),
           AppField(

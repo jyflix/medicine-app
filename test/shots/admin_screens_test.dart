@@ -1,49 +1,163 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/kit.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
 
-/// Plays a customer who orders something for their home.
-void placeOrder(
-  TestApp app, {
-  String by = 'usr_zoya',
-  Map<String, int> items = const {'vitamin-c-500': 2, 'digital-thermometer': 1},
-}) {
-  final now = app.backend.engine.now;
-  app.as(
-    by,
-    'placeOrder',
-    OrderDraft(
-      items: [for (final e in items.entries) CartItem(productId: e.key, qty: e.value)],
-      addressId: by.replaceFirst('usr', 'adr'),
-      slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
-      payMethod: PayMethod.upi,
-    ).toJson(),
-  );
-}
-
 /// Tall enough for a page to show all of itself.
-const whole = Size(390, 2600);
+const _tall = Size(390, 2300), _narrow = Size(320, 3400), _tablet = Size(834, 1112);
 
 extension on TestApp {
-  Order order(bool Function(Order o) test) => all.all(Col.orders).firstWhere(test);
+  Order one(bool Function(Order o) test) => all.all(Col.orders).firstWhere(test);
+
+  /// Plays a customer who orders something for their home.
+  void placeOrder({
+    String by = 'usr_zoya',
+    Map<String, int> items = const {'vitamin-c-500': 2, 'digital-thermometer': 1},
+  }) {
+    final now = backend.engine.now;
+    as(
+      by,
+      'placeOrder',
+      OrderDraft(
+        items: [for (final e in items.entries) CartItem(productId: e.key, qty: e.value)],
+        addressId: by.replaceFirst('usr', 'adr'),
+        slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+        payMethod: PayMethod.upi,
+      ).toJson(),
+    );
+  }
+
+  /// Taps on [words], further down on the page if need be.
+  Future<void> say(String words) async {
+    for (var i = 0; i < 12 && find.text(words).evaluate().isEmpty; i++) {
+      await tester.drag(
+        find.byType(CustomScrollView).last,
+        const Offset(0, -300),
+        warnIfMissed: false,
+      );
+      await settle(200);
+    }
+    final target = find.text(words).last;
+    if (Scrollable.maybeOf(tester.element(target)) != null) {
+      Scrollable.ensureVisible(tester.element(target), alignment: 0.5).ignore();
+      await settle(200);
+    }
+    await tester.tap(target, warnIfMissed: false);
+    await settle();
+  }
+
+  Future<void> back() async {
+    router.pop();
+    await settle();
+  }
 }
 
 void main() {
-  testWidgets('overview', (tester) async {
-    await startApp(tester, role: Role.admin);
-    await shot(tester, 'admin_home_light');
-  });
+  Future<TestApp> admin(
+    WidgetTester tester, {
+    String path = Paths.adminHome,
+    bool dark = false,
+    double text = 1,
+    Size size = phone,
+    void Function(Db db)? prepare,
+  }) => startApp(
+    tester,
+    role: Role.admin,
+    path: path,
+    dark: dark,
+    text: text,
+    size: size,
+    prepare: prepare,
+  );
 
-  testWidgets('overview, all of it', (tester) async {
-    await startApp(tester, role: Role.admin, size: const Size(390, 3300));
+  /// Each page as people see it: by day, by night, on a tablet, and on a small phone with
+  /// large letters.
+  const looks = [
+    ('light', phone, false, 1.0),
+    ('dark', phone, true, 1.0),
+    ('tablet', _tablet, false, 1.0),
+    ('large', Size(320, 640), false, 2.0),
+  ];
+  for (final (look, size, dark, text) in looks) {
+    testWidgets('every page, $look', (tester) async {
+      final app = await admin(tester, dark: dark, text: text, size: size);
+      await shot(tester, 'admin_home_$look');
+      await app.go(Paths.adminOrders);
+      await shot(tester, 'admin_orders_$look');
+      await app.go(Paths.adminPeople);
+      await shot(tester, 'admin_people_$look');
+      await app.push(Paths.adminOrder(app.one((o) => o.status == OrderStatus.pickedUp).id));
+      await app.settle();
+      await shot(tester, 'admin_order_$look');
+      await app.back();
+      await app.push(Paths.adminPerson('usr_faizan'));
+      await shot(tester, 'admin_person_$look');
+      await app.back();
+      await app.push(Paths.newStaff);
+      await shot(tester, 'admin_new_staff_$look');
+    });
+  }
+
+  testWidgets('the overview, all of it', (tester) async {
+    await admin(tester, size: const Size(390, 3600));
     await shot(tester, 'admin_home_whole_light');
   });
 
+  testWidgets('the overview, all of it, over 7 days in the dark', (tester) async {
+    final app = await admin(tester, dark: true, size: const Size(390, 3600));
+    await app.say('7 days');
+    await app.settle();
+    await shot(tester, 'admin_home_whole_dark');
+  });
+
+  testWidgets('the overview, all of it, large', (tester) async {
+    await admin(tester, text: 2, size: const Size(320, 6800));
+    await shot(tester, 'admin_home_whole_large');
+  });
+
+  testWidgets('the first day of a pharmacy', (tester) async {
+    final app = await admin(
+      tester,
+      size: const Size(390, 2900),
+      prepare: (db) {
+        for (final col in [Col.orders, Col.threads, Col.ledger, Col.audit, Col.reviews]) {
+          for (final row in db.all(col).toList()) {
+            db.remove(col, row.id);
+          }
+        }
+        for (final u in db.all(Col.users).toList()) {
+          if (u.role != Role.admin) db.remove(Col.users, u.id);
+        }
+      },
+    );
+    await shot(tester, 'admin_home_first_day_light');
+    usePhone(tester);
+    await app.go(Paths.adminOrders);
+    await shot(tester, 'admin_orders_first_day_light');
+    await app.go(Paths.adminPeople);
+    await app.say('Riders');
+    await shot(tester, 'admin_people_first_day_light');
+  });
+
+  testWidgets('a very good day', (tester) async {
+    await admin(
+      tester,
+      size: const Size(320, 640),
+      prepare: (db) {
+        for (final o in db.all(Col.orders).toList()) {
+          final bill = o.bill;
+          db.put(Col.orders, o.copyWith(bill: bill.copyWith(total: bill.total * 390)));
+        }
+      },
+    );
+    await shot(tester, 'admin_home_huge_light');
+  });
+
   testWidgets('a new order drops into the total', (tester) async {
-    final app = await startApp(tester, role: Role.admin);
-    placeOrder(app);
+    final app = await admin(tester);
+    app.placeOrder();
     await filmstrip(tester, 'admin_pulse_film', const [
       60,
       200,
@@ -64,36 +178,70 @@ void main() {
     ], columns: 8);
   });
 
-  testWidgets('orders', (tester) async {
-    final app = await startApp(tester, role: Role.admin);
-    await app.go(Paths.adminOrders);
-    await shot(tester, 'admin_orders_light');
+  testWidgets('orders that stand out', (tester) async {
+    final app = await admin(tester, path: Paths.adminOrders);
+    await tester.pump(const Duration(minutes: 14));
+    await app.say('Late');
+    await shot(tester, 'admin_orders_late_light');
+    await app.say('Refunded');
+    await shot(tester, 'admin_orders_refunded_light');
+    await app.say('Cancelled');
+    await shot(tester, 'admin_orders_cancelled_light');
+    await tester.enterText(find.byType(EditableText).first, 'zebra');
+    await app.settle();
+    await shot(tester, 'admin_orders_none_light');
   });
 
-  testWidgets('one order', (tester) async {
-    final app = await startApp(tester, role: Role.admin, size: whole);
+  testWidgets('one order, all of it', (tester) async {
+    final app = await admin(tester, size: _tall);
     for (final (name, order) in [
-      ('packed', app.order((o) => o.status == OrderStatus.packed)),
-      ('road', app.order((o) => o.status == OrderStatus.pickedUp)),
-      ('done', app.order((o) => o.status == OrderStatus.delivered && o.rating != null)),
-      ('counter', app.order((o) => o.isCounter)),
+      ('packed', app.one((o) => o.status == OrderStatus.packed)),
+      ('road', app.one((o) => o.status == OrderStatus.pickedUp)),
+      ('done', app.one((o) => o.status == OrderStatus.delivered && o.rating != null)),
+      ('cancelled', app.one((o) => o.status == OrderStatus.cancelled && !o.isCounter)),
+      ('counter', app.one((o) => o.isCounter)),
     ]) {
       await app.push(Paths.adminOrder(order.id));
       await app.settle();
       await shot(tester, 'admin_order_${name}_light');
-      app.router.pop();
-      await app.settle();
+      await app.back();
     }
   });
 
-  testWidgets('people', (tester) async {
-    final app = await startApp(tester, role: Role.admin);
-    await app.go(Paths.adminPeople);
-    await shot(tester, 'admin_people_light');
+  testWidgets('one order, all of it, large', (tester) async {
+    final app = await admin(tester, text: 2, size: _narrow);
+    await app.push(Paths.adminOrder(app.one((o) => o.status == OrderStatus.pickedUp).id));
+    await app.settle();
+    await shot(tester, 'admin_order_whole_large');
   });
 
-  testWidgets('one person', (tester) async {
-    final app = await startApp(tester, role: Role.admin, size: whole);
+  testWidgets('a refund', (tester) async {
+    for (final dark in [false, true]) {
+      final app = await admin(tester, dark: dark);
+      final order = app.one(
+        (o) => o.status == OrderStatus.delivered && !o.isCounter && o.lines.length == 3,
+      );
+      await app.push(Paths.adminOrder(order.id));
+      await app.say('Refund');
+      await app.say(order.lines.first.name);
+      await app.say('Damaged pack');
+      await shot(tester, 'admin_refund_${dark ? 'dark' : 'light'}');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('people, found and put aside', (tester) async {
+    final app = await admin(tester, path: Paths.adminPeople);
+    await tester.tap(find.text('Not now').first);
+    await app.settle();
+    await shot(tester, 'admin_people_aside_light');
+    await tester.enterText(find.byType(EditableText).first, 'sh');
+    await app.settle();
+    await shot(tester, 'admin_people_found_light');
+  });
+
+  testWidgets('one person, all of it', (tester) async {
+    final app = await admin(tester, size: _tall);
     for (final (name, id) in const [
       ('customer', 'usr_ananya'),
       ('rider', 'usr_faizan'),
@@ -102,14 +250,65 @@ void main() {
     ]) {
       await app.push(Paths.adminPerson(id));
       await shot(tester, 'admin_person_${name}_light');
-      app.router.pop();
-      await app.settle();
+      await app.back();
     }
   });
 
-  testWidgets('a new team member', (tester) async {
-    final app = await startApp(tester, role: Role.admin);
-    await app.push(Paths.newStaff);
-    await shot(tester, 'admin_new_staff_light');
+  testWidgets('one person, all of it, large', (tester) async {
+    final app = await admin(tester, text: 2, size: _narrow);
+    await app.push(Paths.adminPerson('usr_faizan'));
+    await shot(tester, 'admin_person_whole_large');
   });
+
+  for (final (look, size, text) in const [('light', phone, 1.0), ('large', Size(320, 640), 2.0)]) {
+    testWidgets('what an admin does for somebody, $look', (tester) async {
+      final app = await admin(tester, size: size, text: text);
+      await app.push(Paths.adminPerson('usr_zoya'));
+      await app.say('Credit the wallet');
+      await app.say('₹100');
+      await shot(tester, 'admin_credit_$look');
+      await app.back();
+      await app.say('Reset password');
+      await shot(tester, 'admin_password_$look');
+      await app.say('Set this password');
+      await shot(tester, 'admin_password_set_$look');
+      await app.back();
+      await app.back();
+      await app.push(Paths.adminPerson('usr_faizan'));
+      await app.say('Block Faizan');
+      await shot(tester, 'admin_block_$look');
+      await app.say('Block Faizan');
+      await shot(tester, 'admin_blocked_$look');
+    });
+  }
+
+  for (final dark in [false, true]) {
+    testWidgets('a new team member, ${dark ? 'dark' : 'light'}', (tester) async {
+      final look = dark ? 'dark' : 'light';
+      final app = await admin(tester, dark: dark);
+      await app.push(Paths.newStaff);
+      await app.say('Support');
+      Finder field(String label) => find.descendant(
+        of: find.widgetWithText(AppField, label),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field('Full name'), 'Leela Nair');
+      await tester.enterText(field('Mobile number'), '5550177777');
+      await app.settle();
+      await shot(tester, 'admin_new_staff_filled_$look');
+      await tester.tap(find.text('Create account'));
+      await filmstrip(tester, 'admin_new_staff_film_$look', const [
+        100,
+        500,
+        700,
+        800,
+        900,
+        1000,
+        1200,
+        1600,
+      ], columns: 8);
+      await app.settle();
+      await shot(tester, 'admin_new_staff_done_$look');
+    });
+  }
 }

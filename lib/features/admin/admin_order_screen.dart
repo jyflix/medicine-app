@@ -11,12 +11,12 @@ import '../counter/orders.dart' show customerOf, undoWithin;
 import '../counter/widgets/order_facts.dart' show CustomerNote, RiderLine;
 import '../counter/widgets/order_sheets.dart';
 import 'widgets/activity.dart';
+import 'widgets/layout.dart';
 import 'widgets/older_orders.dart';
 import 'widgets/order_panels.dart';
 import 'widgets/pulse.dart';
 import 'widgets/refund_sheet.dart';
 import 'widgets/section.dart';
-import 'widgets/words.dart';
 
 /// Everything about one order: who is involved and how to reach them, what happened and who
 /// did it, the money, and everything an admin can do about it.
@@ -51,7 +51,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
     return AppPage(
       title: order.number,
       subtitle:
-          '${order.isCounter ? 'Sold' : 'Placed'} ${inside(dayTimeLabel(order.createdAt, now))}',
+          '${order.isCounter ? 'Sold' : 'Placed'} ${midSentence(dayTimeLabel(order.createdAt, now))}',
       actions: [
         if (!order.isCounter)
           RoundButton(
@@ -73,12 +73,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
             onTap: (line) => context.push<void>(Paths.shopProduct(line.productId)).ignore(),
           ),
         ),
-        BillPanel(
-          bill: order.bill,
-          method: order.payMethod,
-          status: order.payStatus,
-          refunded: order.refunded,
-        ),
+        BillPanel(bill: order.bill, refunded: order.refunded, atCounter: order.isCounter),
         Section(
           'What happened',
           child: Column(
@@ -86,9 +81,10 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
             children: [
               Panel(
                 child: OrderTimeline(
-                  order: _named(order),
+                  order: order,
                   me: ref.watch(sessionProvider)?.userId,
                   now: now,
+                  nameOf: (id) => ref.row(Col.users, id)?.name,
                 ),
               ),
               if (log.isNotEmpty) ActivityPanel(entries: log, now: now),
@@ -99,18 +95,6 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
       ],
     );
   }
-
-  /// The timeline speaks of "The pharmacy". Here it matters who that was.
-  Order _named(Order order) => order.copyWith(
-    events: [
-      for (final e in order.events)
-        if (ref.row(Col.users, e.byUserId) case final person?
-            when person.role != Role.customer && person.role != Role.rider)
-          e.copyWith(note: e.note.isEmpty ? person.name : '${person.name}. ${e.note}')
-        else
-          e,
-    ],
-  );
 
   /// What there is to do about this order right now.
   Widget? _next(Order order) {
@@ -183,7 +167,7 @@ class _People extends ConsumerWidget {
             icon: Icons.person_rounded,
             title: customer.name.isEmpty ? 'Walk-in customer' : customer.name,
             subtitle: customer.phone.isEmpty ? 'Bought at the counter' : phoneLabel(customer.phone),
-            trailing: customer.phone.isEmpty ? null : _call(context, customer),
+            trailing: customer.phone.isEmpty ? null : _call(context, customer.name, customer.phone),
           )
         else
           _person(context, ref, customer, 'Customer'),
@@ -196,24 +180,25 @@ class _People extends ConsumerWidget {
     );
   }
 
-  Widget _person(BuildContext context, WidgetRef ref, Contact contact, String what) {
-    // The order keeps no phone numbers once it is over, but the account has them.
+  static Widget _person(BuildContext context, WidgetRef ref, Contact contact, String what) {
     final account = ref.row(Col.users, contact.id);
-    return ContactRow(
-      contact: contact.phone.isEmpty && account != null
-          ? contact.copyWith(phone: account.phone)
-          : contact,
-      what: what,
+    // The order keeps no phone numbers once it is over, but the account has them.
+    final phone = contact.phone.isEmpty ? account?.phone ?? '' : contact.phone;
+    return PanelRow(
+      leading: rowFace(context, name: contact.name, tint: tintOf(contact.id)),
+      title: contact.name,
+      subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
+      trailing: phone.isEmpty ? null : _call(context, contact.name, phone),
       onTap: account == null
           ? null
           : () => context.push<void>(Paths.adminPerson(contact.id)).ignore(),
     );
   }
 
-  static Widget _call(BuildContext context, Contact contact) => RoundButton(
+  static Widget _call(BuildContext context, String name, String phone) => RoundButton(
     icon: Icons.call_outlined,
-    label: 'Call ${contact.name}',
-    onTap: () => Launch.call(context, contact.phone),
+    label: 'Call $name',
+    onTap: () => Launch.call(context, phone),
   );
 
   static String _riderSince(Order order) => switch (order.status) {
@@ -277,7 +262,7 @@ class _More extends ConsumerWidget {
           icon: Icons.undo_rounded,
           tone: Tone.bad,
           title: 'Undo this sale',
-          subtitle: 'Until ${inside(dayTimeLabel(undoUntil, now))}',
+          subtitle: 'Until ${midSentence(dayTimeLabel(undoUntil, now))}',
           onTap: () => askToUndoSale(context, ref, order),
         ),
       if (inShop)

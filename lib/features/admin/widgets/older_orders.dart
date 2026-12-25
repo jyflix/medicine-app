@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/state/reads.dart';
+import 'quiet.dart';
 
 /// Orders that phones no longer carry, as far back as somebody has asked for them.
 typedef OlderOrders = ({List<Order> found, DateTime reached});
@@ -53,7 +54,7 @@ final hasOlderOrdersProvider = Provider<bool>((ref) {
 
 /// Every order this phone knows of, newest first.
 final everyOrderProvider = Provider<List<Order>>((ref) {
-  final own = ref.watch(ordersProvider), older = ref.watch(olderOrdersProvider).found;
+  final own = ref.watch(quietOrdersProvider), older = ref.watch(olderOrdersProvider).found;
   if (older.isEmpty) return own;
   // One that was changed lately is on the phone again, and that is the one to go by.
   final ids = {for (final o in own) o.id};

@@ -4,7 +4,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
+import '../../counter/orders.dart' show answerWithin, riderWithin;
 import 'figures.dart';
+import 'quiet.dart';
 import 'remembered.dart';
 import 'words.dart';
 
@@ -30,10 +32,6 @@ final class Need {
   /// Where it can be dealt with.
   final String path;
 }
-
-/// How long the pharmacy may take to accept an order, and how long a packed one may wait for
-/// a rider. The shop is reminded after the same times.
-const _acceptWithin = Duration(minutes: 5), _riderWithin = Duration(minutes: 10);
 
 /// A packed order for a later slot needs a rider this long before the slot begins.
 const _aheadOfSlot = Duration(minutes: 30);
@@ -98,7 +96,7 @@ List<Need> needsAt(
         title: t.subject,
         note:
             '${_pressing(t) > 0 ? 'Urgent. ' : ''}${t.customerName}, '
-            '${inside(agoLabel(t.updatedAt, now))}',
+            '${midSentence(agoLabel(t.updatedAt, now))}',
         path: Paths.chat(t.id),
       ),
     for (final u in asking)
@@ -106,7 +104,7 @@ List<Need> needsAt(
         id: u.id,
         kind: NeedKind.approval,
         title: '${u.name} wants to join',
-        note: '${u.role.label}, ${inside(agoLabel(u.createdAt, now))}',
+        note: '${u.role.label}, ${midSentence(agoLabel(u.createdAt, now))}',
         path: Paths.adminPerson(u.id),
       ),
     for (final (:order, :rating) in unhappy)
@@ -115,7 +113,7 @@ List<Need> needsAt(
         kind: NeedKind.rating,
         title: _verdict(order, rating),
         note: rating.comment.isEmpty
-            ? '${order.customer.name}, ${inside(agoLabel(rating.at, now))}'
+            ? '${order.customer.name}, ${midSentence(agoLabel(rating.at, now))}'
             : '${order.customer.name}: ${rating.comment}',
         path: Paths.adminOrder(order.id),
       ),
@@ -129,8 +127,8 @@ int _pressing(ChatThread t) => t.priority == TicketPriority.high ? 1 : 0;
   final waited = now.difference(o.timeOf(o.status) ?? o.createdAt);
   final soon = !o.isScheduled || !now.isBefore(o.slot!.start.subtract(_aheadOfSlot));
   return switch (o.status) {
-    OrderStatus.placed when waited >= _acceptWithin => ('${o.number} is not accepted yet', waited),
-    OrderStatus.packed when o.rider == null && soon && waited >= _riderWithin => (
+    OrderStatus.placed when waited >= answerWithin => ('${o.number} is not accepted yet', waited),
+    OrderStatus.packed when o.rider == null && soon && waited >= riderWithin => (
       '${o.number} has no rider yet',
       waited,
     ),
@@ -146,9 +144,9 @@ String _verdict(Order order, OrderRating rating) => rating.shopStars <= rating.r
 final needsProvider = Provider.autoDispose.family<List<Need>, DateTime>(
   (ref, now) => needsAt(
     now,
-    orders: ref.watch(ordersProvider),
+    orders: ref.watch(quietOrdersProvider),
     threads: ref.watch(threadsProvider),
-    people: ref.rows(Col.users),
+    people: ref.watch(quietPeopleProvider),
     seen: ref.watch(seenRatingsProvider),
     aside: ref.watch(setAsideProvider),
   ),

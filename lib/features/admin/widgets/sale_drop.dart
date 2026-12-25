@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'figures.dart';
+import '../../common/sales.dart';
 import 'pulse.dart';
 import 'words.dart';
 

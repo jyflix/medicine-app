@@ -8,14 +8,11 @@ Money whole(Money amount) => Money((amount.minor / 100).round() * 100);
 /// "Thursday". The words come from [dayLabel], which names the days that are close by.
 String weekdayName(DateTime day) => dayLabel(day, DateTime(day.year, day.month, day.day - 3));
 
-/// What a function of format.dart says about a time, for the middle of a sentence: "just now",
-/// "yesterday, 4 pm", but "Monday, 4 pm".
-String inside(String time) => RegExp('^(Just|Today|Tomorrow|Yesterday|As soon)').hasMatch(time)
-    ? time[0].toLowerCase() + time.substring(1)
-    : time;
-
 /// The same words at the beginning of a line.
 String asLine(String words) => words[0].toUpperCase() + words.substring(1);
+
+/// The same words further on in a line: "Last order 14 Jun" becomes "last order 14 Jun".
+String asPart(String line) => line[0].toLowerCase() + line.substring(1);
 
 /// Where an order is, to go after somebody's name: "on the way with Kiran".
 String whereabouts(Order o) {

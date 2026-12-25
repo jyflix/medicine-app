@@ -3,7 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import 'words.dart';
+import 'section.dart';
 
 /// What [person] did, and what was done to their account, newest first. The log knows other
 /// people by name only, so a name has to stand there the way the pharmacy writes it.
@@ -48,24 +48,15 @@ class _ActivityPanelState extends State<ActivityPanel> {
     final shown = _all ? entries : entries.take(_few);
     return Panel(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: AnimatedSize(
-        duration: Motion.reduced(context) ? const Duration(milliseconds: 1) : Motion.base,
-        curve: Motion.out,
-        alignment: Alignment.topCenter,
+      child: Stretch(
         child: Column(
           children: [
             for (final (i, e) in shown.indexed) ...[
               if (i > 0) const Divider(indent: 18, endIndent: 18),
               _row(e),
             ],
-            if (entries.length > shown.length) ...[
-              const Divider(indent: 18, endIndent: 18),
-              PanelRow(
-                title: 'Show all ${entries.length}',
-                trailing: const Icon(Icons.expand_more_rounded),
-                onTap: () => setState(() => _all = true),
-              ),
-            ],
+            if (entries.length > shown.length)
+              MoreRow('Show all ${entries.length}', onTap: () => setState(() => _all = true)),
           ],
         ),
       ),
@@ -78,7 +69,7 @@ class _ActivityPanelState extends State<ActivityPanel> {
       title: e.action,
       subtitle: [
         if (e.details.isNotEmpty) e.details,
-        if (own) when else '${e.actorName}, ${inside(when)}',
+        if (own) when else '${e.actorName}, ${midSentence(when)}',
       ].join('\n'),
     );
   }

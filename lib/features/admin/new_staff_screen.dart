@@ -8,8 +8,9 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../account/widgets/leave_guard.dart';
+import '../common/leave_guard.dart';
 import '../welcome/widgets/account_rules.dart';
+import 'widgets/layout.dart';
 import 'widgets/new_password.dart';
 import 'widgets/people_views.dart';
 import 'widgets/role_words.dart';
@@ -100,24 +101,17 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
       return AppPage(
         title: '${made.name.split(' ').first} can start',
         subtitle: 'Hand over what they need to sign in.',
-        bottom: Row(
-          spacing: Gap.m,
-          children: [
-            Expanded(
-              child: CapsuleButton(
-                label: 'Done',
-                tone: ButtonTone.soft,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-            Expanded(
-              child: CapsuleButton(
-                label: 'Share',
-                icon: Icons.ios_share_rounded,
-                onPressed: () => _share(made),
-              ),
-            ),
-          ],
+        bottom: TwoButtons(
+          quiet: CapsuleButton(
+            label: 'Done',
+            tone: ButtonTone.soft,
+            onPressed: () => Navigator.pop(context),
+          ),
+          main: CapsuleButton(
+            label: 'Share',
+            icon: Icons.ios_share_rounded,
+            onPressed: () => _share(made),
+          ),
         ),
         children: [
           _Badge(made),
@@ -290,14 +284,20 @@ class _Badge extends StatelessWidget {
           child: Opacity(opacity: t.clamp(0, 1), child: child),
         ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(Corner.sheet),
-        child: ColoredBox(
-          color: own.primary,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.pal.surface,
+          borderRadius: BorderRadius.circular(Corner.sheet),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: own.primary,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(Corner.sheet)),
+              ),
+              child: Padding(
                 padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
                 child: Row(
                   children: [
@@ -319,37 +319,30 @@ class _Badge extends StatelessWidget {
                   ],
                 ),
               ),
-              ColoredBox(
-                color: context.pal.surface,
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      MergeSemantics(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Signs in with', style: context.text.bodySmall),
-                            Text(
-                              phoneLabel(made.phone),
-                              style: numberStyle(
-                                22,
-                                weight: FontWeight.w600,
-                                color: context.pal.ink,
-                              ),
-                            ),
-                          ],
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Signs in with', style: context.text.bodySmall),
+                        Text(
+                          phoneLabel(made.phone),
+                          style: numberStyle(22, weight: FontWeight.w600, color: context.pal.ink),
                         ),
-                      ),
-                      const SizedBox(height: Gap.m),
-                      PasswordWords(made.password),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: Gap.m),
+                  PasswordWords(made.password),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

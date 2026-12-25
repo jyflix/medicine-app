@@ -11,6 +11,7 @@ import '../common/order_parts.dart';
 import 'widgets/activity.dart';
 import 'widgets/approval.dart';
 import 'widgets/credit_sheet.dart';
+import 'widgets/layout.dart';
 import 'widgets/new_password.dart';
 import 'widgets/people_facts.dart';
 import 'widgets/pulse.dart';
@@ -50,7 +51,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
     final facts = ref.watch(personFactsProvider((person.id, now)))!;
     final activity = activityOf(person, ref.rows(Col.audit));
     return AppPage(
-      title: person.role.label,
+      title: person.name,
       actions: [
         // Below, calling makes way for what has to be decided first.
         if (!isMe && person.status != UserStatus.active)
@@ -90,27 +91,20 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
 
   /// What to do next, always in the same place.
   Widget _next(AppUser person) => switch (person.status) {
-    UserStatus.pending => Row(
-      spacing: Gap.m,
-      children: [
-        Expanded(
-          child: CapsuleButton(
-            label: 'Turn down',
-            tone: ButtonTone.soft,
-            onPressed: () => _turnDown(person),
-          ),
-        ),
-        Expanded(
-          child: CapsuleButton(
-            label: 'Approve',
-            onPressed: () async {
-              await approve(ref, person);
-              if (!mounted) return;
-              Toast.show(context, '${person.firstName} can start now', tone: Tone.good);
-            },
-          ),
-        ),
-      ],
+    UserStatus.pending => TwoButtons(
+      quiet: CapsuleButton(
+        label: 'Turn down',
+        tone: ButtonTone.soft,
+        onPressed: () => _turnDown(person),
+      ),
+      main: CapsuleButton(
+        label: 'Approve',
+        onPressed: () async {
+          await approve(ref, person);
+          if (!mounted) return;
+          Toast.show(context, '${person.firstName} can start now', tone: Tone.good);
+        },
+      ),
     ),
     UserStatus.blocked => CapsuleButton(
       label: 'Unblock ${person.firstName}',
@@ -149,7 +143,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
   }
 }
 
-/// Face, name and standing.
+/// Face, role and standing. The name is the title of the page.
 class _Header extends StatelessWidget {
   const _Header(this.person, {required this.isMe});
 
@@ -158,68 +152,76 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final quiet = context.text.bodyMedium!.copyWith(color: context.pal.muted);
     final rider = person.rider;
-    return Row(
+    final quiet = context.text.bodyMedium!.copyWith(color: context.pal.muted);
+    final face = Springy(
+      from: 0.7,
+      target: 1,
+      spring: Motion.bouncy,
+      builder: (context, t, child) => Transform.scale(scale: t, child: child),
+      child: ExcludeSemantics(
+        child: Avatar(
+          name: person.name,
+          tint: person.tint,
+          size: 84,
+          online: person.isActive ? rider?.online : null,
+        ),
+      ),
+    );
+    final facts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Springy(
-          from: 0.7,
-          target: 1,
-          spring: Motion.bouncy,
-          builder: (context, t, child) => Transform.scale(scale: t, child: child),
-          child: Avatar(
-            name: person.name,
-            tint: person.tint,
-            size: 84,
-            online: person.isActive ? rider?.online : null,
-          ),
-        ),
-        const SizedBox(width: Gap.l),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(person.name, style: context.text.headlineSmall),
-              const SizedBox(height: 2),
-              Text(phoneLabel(person.phone), style: quiet),
-              if (person.email case final email? when email.isNotEmpty) Text(email, style: quiet),
-              Text(sinceOf(person), style: quiet),
-              const SizedBox(height: Gap.s),
-              Wrap(
-                spacing: Gap.s,
-                runSpacing: Gap.xs,
-                children: [
-                  switch (person.status) {
-                    UserStatus.active => const Tag(
-                      'Active',
-                      tone: Tone.good,
-                      icon: Icons.check_rounded,
-                    ),
-                    UserStatus.pending => const Tag(
-                      'Waiting for approval',
-                      tone: Tone.warn,
-                      icon: Icons.hourglass_top_rounded,
-                    ),
-                    UserStatus.blocked => const Tag(
-                      'Blocked',
-                      tone: Tone.bad,
-                      icon: Icons.block_rounded,
-                    ),
-                  },
-                  if (isMe) const Tag('You'),
-                  if (rider != null && person.isActive)
-                    Tag(rider.online ? 'On duty' : 'Off duty', tone: Tone.plain),
-                  if (rider != null) Tag(vehicleOf(rider), tone: Tone.plain),
-                ],
+        Text(person.role.label, style: context.text.titleLarge),
+        const SizedBox(height: Gap.s),
+        Wrap(
+          spacing: Gap.s,
+          runSpacing: Gap.xs,
+          children: [
+            switch (person.status) {
+              UserStatus.active => const Tag('Active', tone: Tone.good, icon: Icons.check_rounded),
+              UserStatus.pending => const Tag(
+                'Waiting for approval',
+                tone: Tone.warn,
+                icon: Icons.hourglass_top_rounded,
               ),
-              if (rider != null && rider.licenceNo.isNotEmpty) ...[
-                const SizedBox(height: Gap.xs),
-                Text('Licence ${rider.licenceNo}', style: quiet),
-              ],
-            ],
-          ),
+              UserStatus.blocked => const Tag('Blocked', tone: Tone.bad, icon: Icons.block_rounded),
+            },
+            if (isMe) const Tag('You'),
+            if (rider != null && person.isActive)
+              Tag(rider.online ? 'On duty' : 'Off duty', tone: Tone.plain),
+          ],
         ),
+        const SizedBox(height: Gap.s),
+        Text(phoneLabel(person.phone), style: quiet),
+        if (person.email case final email? when email.isNotEmpty)
+          // Broken over two lines it could not be read out.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(email, style: quiet),
+          ),
+        Text(
+          [
+            sinceOf(person),
+            if (rider != null) vehicleOf(rider),
+            if (rider != null && rider.licenceNo.isNotEmpty) 'Licence ${rider.licenceNo}',
+          ].join('\n'),
+          style: quiet,
+        ),
+      ],
+    );
+    if (!context.roomy) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Gap.m,
+        children: [face, facts],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Gap.l,
+      children: [
+        face,
+        Expanded(child: facts),
       ],
     );
   }
@@ -450,16 +452,8 @@ class _Rider extends ConsumerWidget {
         ),
         PanelGroup(
           children: [
-            PanelRow(
-              icon: Icons.payments_outlined,
-              title: 'Cash to hand in',
-              trailing: _amount(context, cash),
-            ),
-            PanelRow(
-              icon: Icons.savings_outlined,
-              title: 'Earned, not paid out',
-              trailing: _amount(context, owed),
-            ),
+            _sum(context, Icons.payments_outlined, 'Cash to hand in', cash),
+            _sum(context, Icons.savings_outlined, 'Earned, not paid out', owed),
             PanelRow(
               icon: Icons.swap_horiz_rounded,
               title: 'Settle with ${person.firstName}',
@@ -472,9 +466,24 @@ class _Rider extends ConsumerWidget {
     );
   }
 
-  static Widget _amount(BuildContext context, Money value) => RollingMoney(
-    value: value,
-    style: numberStyle(18, weight: FontWeight.w700, color: context.pal.ink),
+  /// An amount that rolls when it changes, and gets smaller before it pushes the words beside
+  /// it off the screen. With very large letters it stands below them.
+  static Widget _sum(BuildContext context, IconData icon, String title, Money amount) => PanelRow(
+    icon: icon,
+    title: title,
+    value: context.roomy ? null : '$amount',
+    trailing: !context.roomy
+        ? null
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: RollingMoney(
+                value: amount,
+                style: numberStyle(18, weight: FontWeight.w700, color: context.pal.ink),
+              ),
+            ),
+          ),
   );
 }
 

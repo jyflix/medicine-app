@@ -92,7 +92,12 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Ever
         if (rows.isEmpty)
           PageSliver(
             child: SliverToBoxAdapter(
-              child: _Nothing(view, typed: _typed, onClear: _clear),
+              child: _Nothing(
+                view,
+                typed: _typed,
+                onClear: _clear,
+                onAll: () => ref.read(orderViewProvider.notifier).show(OrderView.all),
+              ),
             ),
           )
         else
@@ -171,7 +176,7 @@ class _DayHead extends StatelessWidget {
           ),
           const SizedBox(width: Gap.m),
           RollingMoney(
-            value: whole(day.total),
+            value: view == OrderView.all ? whole(day.total) : day.total,
             style: numberStyle(18, weight: FontWeight.w700, color: context.pal.ink),
           ),
         ],
@@ -256,8 +261,12 @@ class _OrderRowState extends State<_OrderRow> {
     );
   }
 
-  static Widget _line(Widget child) =>
-      Align(alignment: AlignmentDirectional.centerStart, child: child);
+  /// In line with the words of the tile, which begin after its picture.
+  Widget _line(Widget child) => Container(
+    alignment: AlignmentDirectional.centerStart,
+    padding: EdgeInsetsDirectional.only(start: context.roomy ? 70 : 0),
+    child: child,
+  );
 }
 
 /// The end of the list: the way to orders that are not on this phone any more.
@@ -276,7 +285,7 @@ class _Older extends ConsumerWidget {
         spacing: Gap.m,
         children: [
           Text(
-            'This list goes back to ${inside(dayLabel(older.reached, now))}.',
+            'This list goes back to ${midSentence(dayLabel(older.reached, now))}.',
             textAlign: TextAlign.center,
             style: context.text.bodySmall!.copyWith(color: context.pal.muted),
           ),
@@ -292,23 +301,23 @@ class _Older extends ConsumerWidget {
   }
 }
 
-/// An empty list says what would be in it.
+/// An empty list says what would be in it. A search that found nothing goes on in all orders.
 class _Nothing extends StatelessWidget {
-  const _Nothing(this.view, {required this.typed, required this.onClear});
+  const _Nothing(this.view, {required this.typed, required this.onClear, required this.onAll});
 
   final OrderView view;
   final String typed;
-  final VoidCallback onClear;
+  final VoidCallback onClear, onAll;
 
   @override
   Widget build(BuildContext context) {
-    final searching = typed.isNotEmpty;
+    final searching = typed.isNotEmpty, narrow = view != OrderView.all;
     final (title, body) = switch (view) {
       _ when searching => (
         'No order matches "$typed"',
-        view == OrderView.all
-            ? 'Try a name, a phone number, an order number or a product.'
-            : 'Only ${view.label.toLowerCase()} orders were searched.',
+        narrow
+            ? 'Only ${view.label.toLowerCase()} orders were searched.'
+            : 'Try a name, a phone number, an order number or a product.',
       ),
       OrderView.all => ('No orders yet', 'Orders from the app and sales at the counter show here.'),
       OrderView.open => ('Nothing open', 'Every order is delivered or closed.'),
@@ -327,8 +336,12 @@ class _Nothing extends StatelessWidget {
       ),
       title: title,
       body: body,
-      action: searching ? 'Clear search' : null,
-      onAction: searching ? onClear : null,
+      action: !searching
+          ? null
+          : narrow
+          ? 'Search all orders'
+          : 'Clear search',
+      onAction: narrow ? onAll : onClear,
     );
   }
 }

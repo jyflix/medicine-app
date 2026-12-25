@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../common/sales.dart';
+
 /// How far back the overview looks. Each one ends now and has whole days before today.
 enum Period {
   today('Today', 1),
@@ -22,16 +24,9 @@ enum Period {
   int get trail => this == month ? 30 : 7;
 }
 
-/// What one order counts for. Every number on the overview follows from these rules, and
-/// [figureNotes] says the same in plain words.
+/// How an order kept its promise. With [OrderSale] this is what every number on the overview
+/// follows from, and [figureNotes] says the same in plain words.
 extension OrderFigures on Order {
-  /// Not when it was cancelled, brought back or undone, and not when all of the money went
-  /// back: then nothing was bought.
-  bool get isSale => !status.isFailed && payStatus != PayStatus.refunded;
-
-  /// The bill with delivery and GST, less the tip, which is the rider's, and less refunds.
-  Money get sale => isSale ? Money.max(bill.total - bill.tip - refunded, Money.zero) : Money.zero;
-
   /// When the rider stood at the door. Null for counter sales and until then.
   DateTime? get reachedDoorAt =>
       isCounter ? null : timeOf(OrderStatus.arrived) ?? timeOf(OrderStatus.delivered);
@@ -158,13 +153,14 @@ final class Figures {
     required Iterable<Order> orders,
     Iterable<AppUser> people = const [],
   }) {
-    final days = period.days;
+    final days = period.days, today = _dayNumber(now);
+    int daysAgo(DateTime at) => math.max(0, today - _dayNumber(at));
     final byDay = List.filled(period.trail + days, Tally.none);
 
     /// The same days, each only up to the time of day it is now.
     final byNow = [...byDay];
     void add(DateTime at, Tally tally) {
-      final ago = _daysAgo(at, now);
+      final ago = daysAgo(at);
       if (ago >= byDay.length) return;
       byDay[ago] += tally;
       // Everything of today has happened, even when a clock runs a little ahead.
@@ -174,8 +170,9 @@ final class Figures {
     var oldest = 0;
     final recent = <Order>[];
     for (final order in orders) {
-      final ago = _daysAgo(order.createdAt, now);
+      final ago = daysAgo(order.createdAt);
       oldest = math.max(oldest, ago);
+      if (ago >= byDay.length) continue;
       add(order.createdAt, Tally.of(order, now));
       if (ago < days) recent.add(order);
     }
@@ -189,21 +186,37 @@ final class Figures {
     bool covers(int ago) => oldest >= ago + days;
 
     final before = covers(period.back) ? ending(period.back) : null;
-    final hours = _dayHours(orders, now);
+    final List<Slice> slices;
+    final List<Money> then;
+    final int reached;
+    if (period == Period.today) {
+      final hours = _dayHours(orders, now, daysAgo);
+      final sameDay = [
+        for (final o in orders)
+          if (daysAgo(o.createdAt) == period.back && _minuteOf(o.createdAt) <= _minuteOf(now)) o,
+      ];
+      reached = now.hour - hours.first + 1;
+      slices = _byHour(recent, hours, now);
+      then = [for (final s in _byHour(sameDay, hours, now).take(reached)) s.app + s.counter];
+    } else {
+      final ofDay = List.generate(days, (_) => <Order>[]);
+      for (final o in recent) {
+        ofDay[daysAgo(o.createdAt)].add(o);
+      }
+      reached = days;
+      slices = [
+        for (var ago = days - 1; ago >= 0; ago--)
+          _slice(DateTime(now.year, now.month, now.day - ago), ofDay[ago]),
+      ];
+      then = [
+        for (var ago = period.back + days - 1; ago > period.back; ago--) byDay[ago].sales,
+        byNow[period.back].sales,
+      ];
+    }
     final weeks = period == Period.month ? 4 : 1;
     final start = DateTime(now.year, now.month, now.day - weeks * 7, now.hour, now.minute);
     final late = [...orders.where((o) => o.createdAt.isAfter(start))];
     final busyHours = _atLeastEight(late.map((o) => o.createdAt.hour).followedBy([now.hour]));
-    final slices = period == Period.today
-        ? _byHour(recent, hours, now)
-        : [
-            for (var ago = days - 1; ago >= 0; ago--)
-              _slice(
-                DateTime(now.year, now.month, now.day - ago),
-                recent.where((o) => _daysAgo(o.createdAt, now) == ago),
-              ),
-          ];
-    final reached = period == Period.today ? now.hour - hours.first + 1 : days;
     return Figures._(
       period: period,
       now: now,
@@ -216,25 +229,7 @@ final class Figures {
       slices: slices,
       current: reached - 1,
       running: _addUp(slices.take(reached).map((s) => s.app + s.counter)),
-      runningBefore: before == null
-          ? null
-          : _addUp(
-              period == Period.today
-                  ? _byHour(
-                      orders.where(
-                        (o) =>
-                            _daysAgo(o.createdAt, now) == period.back &&
-                            _minuteOf(o.createdAt) <= _minuteOf(now),
-                      ),
-                      hours,
-                      now,
-                    ).take(reached).map((s) => s.app + s.counter)
-                  : [
-                      for (var ago = period.back + days - 1; ago > period.back; ago--)
-                        byDay[ago].sales,
-                      byNow[period.back].sales,
-                    ],
-            ),
+      runningBefore: before == null ? null : _addUp(then),
       steps: _steps(recent),
       sellers: _sellers(recent),
       firstHour: busyHours.first,
@@ -277,15 +272,9 @@ final class Figures {
   final List<List<int>> busy;
 }
 
-/// Whole days between [t] and [now] on the calendar. A day can have 23 or 25 hours.
-int _daysAgo(DateTime t, DateTime now) => math.max(
-  0,
-  DateTime.utc(
-    now.year,
-    now.month,
-    now.day,
-  ).difference(DateTime.utc(t.year, t.month, t.day)).inDays,
-);
+/// Counts the days of the calendar, whatever their length: one can have 23 or 25 hours.
+int _dayNumber(DateTime t) =>
+    DateTime.utc(t.year, t.month, t.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
 
 int _minuteOf(DateTime t) => t.hour * 60 + t.minute;
 
@@ -304,10 +293,10 @@ _Hours _atLeastEight(Iterable<int> hours) {
 /// The hours of today's chart: those in which nearly all orders came in lately. The one that
 /// came in at three at night two weeks ago would only make the rest smaller. Everything of
 /// today, and of the day it is compared with, always fits in.
-_Hours _dayHours(Iterable<Order> orders, DateTime now) {
+_Hours _dayHours(Iterable<Order> orders, DateTime now, int Function(DateTime at) daysAgo) {
   final hours = [now.hour], lately = <int>[];
   for (final o in orders) {
-    final ago = _daysAgo(o.createdAt, now);
+    final ago = daysAgo(o.createdAt);
     if (ago == 0 || ago == Period.today.back) hours.add(o.createdAt.hour);
     if (ago <= 28) lately.add(o.createdAt.hour);
   }
@@ -452,8 +441,9 @@ const figureNotes = <({String name, String note})>[
   (
     name: 'What it is compared with',
     note:
-        'Today with the same weekday last week, up to this time of day. 7 and 30 days with as '
-        'many days before them. The arrows only show when there is enough to compare with.',
+        'Today with the same weekday last week, up to this time of day. The last 7 days with the '
+        '7 before them, the last 30 with the 30 before them. The arrows only show when there is '
+        'enough to compare with.',
   ),
   (
     name: 'Order steps',
@@ -468,5 +458,12 @@ const figureNotes = <({String name, String note})>[
   (
     name: 'Busy hours',
     note: 'Every order that came in, cancelled ones too, because each one is work.',
+  ),
+  (
+    name: 'On the map',
+    note:
+        'Riders on duty. Grey ones are free. A line leads to the door somebody is riding to. '
+        'Rings are the doors of orders that are still in the shop, and the newest one has a '
+        'house and its road.',
   ),
 ];

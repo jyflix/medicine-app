@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../../core/state/reads.dart';
+import 'quiet.dart';
 
 /// The tabs of the people screen.
 enum PeopleView {
@@ -44,13 +44,13 @@ bool matchesPerson(AppUser u, String typed) {
 /// [askingProvider].
 final peopleProvider = Provider<List<AppUser>>(
   (ref) =>
-      ref.rows(Col.users).where((u) => u.status != UserStatus.pending).toList()
+      ref.watch(quietPeopleProvider).where((u) => u.status != UserStatus.pending).toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
 );
 
 /// People who asked to join, the longest wait first.
 final askingProvider = Provider<List<AppUser>>(
   (ref) =>
-      ref.rows(Col.users).where((u) => u.status == UserStatus.pending).toList()
+      ref.watch(quietPeopleProvider).where((u) => u.status == UserStatus.pending).toList()
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
 );

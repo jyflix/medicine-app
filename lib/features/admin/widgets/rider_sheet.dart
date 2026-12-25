@@ -44,7 +44,9 @@ class _RiderSheet extends ConsumerWidget {
       children: [
         Row(
           children: [
-            Avatar(name: rider.name, tint: rider.tint, size: 60, online: info?.online),
+            ExcludeSemantics(
+              child: Avatar(name: rider.name, tint: rider.tint, size: 60, online: info?.online),
+            ),
             const SizedBox(width: Gap.l),
             Expanded(
               child: Column(

@@ -4,7 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../account/widgets/living_list.dart';
+import '../../common/living_list.dart';
 import 'figures.dart';
 
 /// How far orders from the app got, and how long each step usually takes. Shows at a glance
@@ -186,24 +186,35 @@ class _SellerRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: Row(
         children: [
-          MedicineArt.line(seller.line, size: 48),
-          const SizedBox(width: 14),
+          if (context.roomy) ...[
+            MedicineArt.line(seller.line, size: 48),
+            const SizedBox(width: 14),
+          ],
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(seller.line.name, style: context.text.titleSmall),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: Gap.m,
+                  children: [
+                    Text(seller.line.name, style: context.text.titleSmall),
+                    Text(
+                      seller.sales.format(decimals: false),
+                      style: numberStyle(15, weight: FontWeight.w600, color: context.pal.ink),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 ShareBar(share: share, height: 8),
                 const SizedBox(height: 4),
-                Text('${seller.units} sold', style: context.text.bodySmall!.copyWith(fontSize: 13)),
+                Text(
+                  '${Money.group(seller.units)} sold',
+                  style: context.text.bodySmall!.copyWith(fontSize: 13),
+                ),
               ],
             ),
-          ),
-          const SizedBox(width: Gap.l),
-          Text(
-            seller.sales.format(decimals: false),
-            style: numberStyle(15, weight: FontWeight.w600, color: context.pal.ink),
           ),
         ],
       ),

@@ -40,6 +40,10 @@ class _RefundState extends ConsumerState<_Refund> {
   Money? _amount;
   int? _picked;
 
+  /// How often a shortcut has filled in the amount. The field starts over each time, because a
+  /// form does not take a new text for a field while it is building.
+  int _filled = 0;
+
   /// The order as it was when the money went out. The sheet shows that until it is gone.
   Order? _sent;
 
@@ -84,9 +88,10 @@ class _RefundState extends ConsumerState<_Refund> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('It goes into the wallet of $who straight away.'),
+          Text("It goes into $who's wallet straight away."),
           const SizedBox(height: Gap.l),
           MoneyField(
+            key: ValueKey(_filled),
             label: 'Amount',
             value: _amount,
             helper: order.refunded.isPositive
@@ -113,6 +118,7 @@ class _RefundState extends ConsumerState<_Refund> {
             onChanged: (i) => setState(() {
               _picked = i;
               _amount = i == _everything ? left : Money.min(order.lines[i].total, left);
+              _filled++;
             }),
           ),
           const SizedBox(height: Gap.l),

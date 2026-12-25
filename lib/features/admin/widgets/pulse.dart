@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/state/reads.dart';
+import '../../common/sales.dart';
 import 'figures.dart';
+import 'quiet.dart';
 
 /// For pages whose words and figures depend on the time. Builds again at the start of every
 /// minute, and when the phone wakes up.
@@ -69,7 +71,7 @@ final arrivingProvider = Provider.autoDispose<List<Order>>((ref) {
   final landed = ref.watch(landedProvider);
   final news = ref.watch(clockProvider)().subtract(const Duration(minutes: 10));
   return [
-    for (final o in ref.watch(ordersProvider).reversed)
+    for (final o in ref.watch(quietOrdersProvider).reversed)
       if (!landed.contains(o.id) && o.isSale && o.createdAt.isAfter(news)) o,
   ];
 });
@@ -82,10 +84,10 @@ final figuresProvider = Provider.autoDispose.family<Figures, (Period, DateTime)>
     period: period,
     now: now,
     orders: [
-      for (final o in ref.watch(ordersProvider))
+      for (final o in ref.watch(quietOrdersProvider))
         if (!arriving.contains(o.id)) o,
     ],
-    people: ref.rows(Col.users),
+    people: ref.watch(quietPeopleProvider),
   );
 });
 
@@ -120,10 +122,14 @@ final ridersOnDutyProvider = Provider<List<RiderOnDuty>>((ref) {
   ]..sort((a, b) => a.rider.name.compareTo(b.rider.name));
 });
 
-/// The newest order from the app that has not left the shop. The map draws the road to it.
-final newestWaitingProvider = Provider<Order?>(
-  (ref) => ref
-      .watch(openOrdersProvider)
-      .where((o) => o.address != null && o.status.index < OrderStatus.pickedUp.index)
-      .firstOrNull,
+/// Orders from the app that have not left the shop, newest first.
+final waitingProvider = Provider<List<Order>>(
+  (ref) => [
+    ...ref
+        .watch(openOrdersProvider)
+        .where((o) => o.address != null && o.status.index < OrderStatus.pickedUp.index),
+  ],
 );
+
+/// The newest of them. The map draws the road to it.
+final newestWaitingProvider = Provider<Order?>((ref) => ref.watch(waitingProvider).firstOrNull);

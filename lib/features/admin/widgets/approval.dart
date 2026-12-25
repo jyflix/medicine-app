@@ -6,11 +6,11 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../account/widgets/living_list.dart';
+import '../../common/living_list.dart';
+import 'layout.dart';
 import 'people_views.dart';
 import 'remembered.dart';
 import 'section.dart';
-import 'words.dart';
 
 /// Lets somebody in who asked to join.
 Future<void> approve(WidgetRef ref, AppUser person) async {
@@ -86,46 +86,37 @@ class _Ask extends ConsumerWidget {
       child: Column(
         children: [
           PanelRow(
-            leading: Avatar(name: person.name, tint: person.tint),
+            leading: rowFace(context, name: person.name, tint: person.tint),
             title: person.name,
             subtitle: [
-              '${person.role.label}, asked ${inside(dayLabel(person.createdAt, now))}',
+              '${person.role.label}, asked ${midSentence(dayLabel(person.createdAt, now))}',
               if (person.rider case final rider?) vehicleOf(rider),
             ].join('\n'),
             onTap: () => context.push<void>(Paths.adminPerson(person.id)).ignore(),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-            child: Row(
-              spacing: Gap.m,
-              children: [
-                Expanded(
-                  child: CapsuleButton(
-                    label: 'Not now',
-                    small: true,
-                    tone: ButtonTone.soft,
-                    onPressed: () => ref.read(setAsideProvider.notifier).add(person.id),
-                  ),
-                ),
-                Expanded(
-                  child: CapsuleButton(
-                    label: 'Approve',
-                    small: true,
-                    onPressed: () async {
-                      final overlay = Overlay.of(context, rootOverlay: true);
-                      await approve(ref, person);
-                      // The card is on its way out by now.
-                      if (!overlay.mounted) return;
-                      Toast.show(
-                        overlay.context,
-                        '${person.firstName} can start now',
-                        tone: Tone.good,
-                        on: overlay,
-                      );
-                    },
-                  ),
-                ),
-              ],
+            child: TwoButtons(
+              quiet: CapsuleButton(
+                label: 'Not now',
+                tone: ButtonTone.soft,
+                onPressed: () => ref.read(setAsideProvider.notifier).add(person.id),
+              ),
+              main: CapsuleButton(
+                label: 'Approve',
+                onPressed: () async {
+                  final overlay = Overlay.of(context, rootOverlay: true);
+                  await approve(ref, person);
+                  // The card is on its way out by now.
+                  if (!overlay.mounted) return;
+                  Toast.show(
+                    overlay.context,
+                    '${person.firstName} can start now',
+                    tone: Tone.good,
+                    on: overlay,
+                  );
+                },
+              ),
             ),
           ),
         ],

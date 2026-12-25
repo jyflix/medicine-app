@@ -63,6 +63,8 @@ class PasswordWords extends StatelessWidget {
                     // Breaks after a dash, never inside a word.
                     password.replaceAll('-', '-\u200B'),
                     key: ValueKey(password),
+                    // Large as it is, it only grows until its longest word fills a small phone.
+                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
                     style: numberStyle(24, weight: FontWeight.w700, color: pal.onSoft),
                   ),
                 ),

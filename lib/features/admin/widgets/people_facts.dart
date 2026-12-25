@@ -3,8 +3,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
+import '../../common/sales.dart';
 import 'figures.dart';
-import 'words.dart';
+import 'quiet.dart';
 
 /// What the orders of the last [Engine.daysOnPhones] days say about somebody, as a customer or
 /// as the rider who brought them. [orders] are newest first.
@@ -47,13 +48,13 @@ final personFactsProvider = Provider.autoDispose.family<PersonFacts?, (String, D
 ) {
   final (id, now) = key;
   final person = ref.row(Col.users, id);
-  return person == null ? null : factsOf(person, ref.watch(ordersProvider), now);
+  return person == null ? null : factsOf(person, ref.watch(quietOrdersProvider), now);
 });
 
 /// The latest order of each customer on this phone.
 final lastOrdersProvider = Provider<Map<String, Order>>((ref) {
   final last = <String, Order>{};
-  for (final o in ref.watch(ordersProvider)) {
+  for (final o in ref.watch(quietOrdersProvider)) {
     if (o.customer.id.isNotEmpty) last.putIfAbsent(o.customer.id, () => o);
   }
   return last;
@@ -66,9 +67,10 @@ String glanceOf(
   required Order? last,
   required Iterable<Order> jobs,
 }) => switch (person.role) {
-  _ when person.status == UserStatus.pending => 'Asked ${inside(agoLabel(person.createdAt, now))}',
+  _ when person.status == UserStatus.pending =>
+    'Asked ${midSentence(agoLabel(person.createdAt, now))}',
   Role.customer =>
-    last == null ? 'No order lately' : 'Last order ${inside(agoLabel(last.createdAt, now))}',
+    last == null ? 'No order lately' : 'Last order ${midSentence(agoLabel(last.createdAt, now))}',
   Role.rider when jobs.isNotEmpty => 'Has ${count(jobs.length, 'order')}',
   Role.rider => person.rider?.online ?? false ? 'Free' : 'Off duty',
   final role => role.label,

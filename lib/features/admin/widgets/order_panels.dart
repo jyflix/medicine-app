@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/order_parts.dart' show PayMethodWords;
 import '../../counter/orders.dart' show customerOf;
 import '../../order/widgets/order_words.dart' show rideShare;
 import 'figures.dart';
@@ -31,19 +32,16 @@ class ProgressPanel extends ConsumerWidget {
           ),
           const SizedBox(height: 2),
           Text(_promise, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
-          Unfold(
-            child: !late
-                ? null
-                : Padding(
-                    key: const ValueKey('late'),
-                    padding: const EdgeInsets.only(top: Gap.s),
-                    child: Tag(
-                      '${spanLabel(now.difference(order.slot!.end))} late',
-                      tone: Tone.bad,
-                      icon: Icons.schedule_rounded,
-                    ),
-                  ),
-          ),
+          const SizedBox(height: Gap.m),
+          _Tags([
+            if (late)
+              Tag(
+                '${spanLabel(now.difference(order.slot!.end))} late',
+                tone: Tone.bad,
+                icon: Icons.schedule_rounded,
+              ),
+            _paid(order),
+          ]),
           const SizedBox(height: Gap.l),
           OrderTrack(status: order.status, ride: rideShare(order, shop)),
         ],
@@ -55,7 +53,7 @@ class ProgressPanel extends ConsumerWidget {
     final far = '${distanceLabel(order.distanceKm)} away', slot = order.slot;
     if (slot == null) return asLine(far);
     return order.isScheduled
-        ? 'Wanted ${inside(slotLabel(slot, now))}, $far'
+        ? 'Wanted ${midSentence(slotLabel(slot, now))}, $far'
         : 'Promised by ${clockLabel(slot.end)}, $far';
   }
 }
@@ -112,21 +110,21 @@ class EndPanel extends StatelessWidget {
                       dayTimeLabel(at, now),
                       style: context.text.bodyMedium!.copyWith(color: pal.muted),
                     ),
-                    if (late != null) ...[
-                      const SizedBox(height: Gap.s),
-                      late > Duration.zero
-                          ? Tag(
-                              '${spanLabel(late)} late',
-                              tone: Tone.bad,
-                              icon: Icons.schedule_rounded,
-                            )
-                          : const Tag('On time', tone: Tone.good, icon: Icons.schedule_rounded),
-                    ],
                   ],
                 ),
               ),
             ],
           ),
+          if (good) ...[
+            const SizedBox(height: Gap.m),
+            _Tags([
+              if (late != null)
+                late > Duration.zero
+                    ? Tag('${spanLabel(late)} late', tone: Tone.bad, icon: Icons.schedule_rounded)
+                    : const Tag('On time', tone: Tone.good, icon: Icons.schedule_rounded),
+              _paid(order),
+            ]),
+          ],
           if (order.cancelReason.isNotEmpty) ...[
             const SizedBox(height: Gap.m),
             Text(order.cancelReason),
@@ -170,4 +168,28 @@ class EndPanel extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Whether the money is in, and how it came or will come.
+Tag _paid(Order order) => switch (order.payStatus) {
+  PayStatus.paid => Tag(
+    'Paid by ${order.payMethod.phrase}',
+    tone: Tone.good,
+    icon: order.payMethod.icon,
+  ),
+  PayStatus.due => Tag(
+    '${order.bill.payable} by ${order.payMethod.phrase} at the door',
+    tone: Tone.warn,
+    icon: order.payMethod.icon,
+  ),
+  PayStatus.refunded => Tag('Refunded', icon: order.payMethod.icon),
+};
+
+class _Tags extends StatelessWidget {
+  const _Tags(this.tags);
+
+  final List<Tag> tags;
+
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: Gap.s, runSpacing: Gap.xs, children: tags);
 }

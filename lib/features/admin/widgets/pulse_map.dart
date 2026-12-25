@@ -64,6 +64,7 @@ class _PulseMapState extends ConsumerState<PulseMap> with SingleTickerProviderSt
               home: order?.address?.at,
               path: order?.path ?? const [],
               rider: _scooter,
+              doors: [for (final o in ref.watch(waitingProvider).skip(1)) ?o.address?.at],
               follow: false,
               padding: const EdgeInsets.only(bottom: MapHero.lip),
               others: [

@@ -6,9 +6,11 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import 'widgets/approval.dart';
+import 'widgets/layout.dart';
 import 'widgets/people_facts.dart';
 import 'widgets/people_views.dart';
 import 'widgets/pulse.dart';
+import 'widgets/words.dart';
 
 /// Everybody who has an account: customers, riders and the team. Whoever waits for approval
 /// comes first.
@@ -142,19 +144,20 @@ class _People extends ConsumerWidget {
             );
             return PanelRow(
               key: ValueKey(u.id),
-              leading: Avatar(name: u.name, tint: u.tint, online: u.rider?.online),
+              leading: rowFace(context, name: u.name, tint: u.tint, online: u.rider?.online),
               title: u.name,
               subtitle: [
                 phoneLabel(u.phone),
                 if (mixed && u.role.label != glance)
-                  '${u.role.label}, ${glance.toLowerCase()}'
+                  '${u.role.label}, ${asPart(glance)}'
                 else
                   glance,
+                if (u.status == UserStatus.blocked && !context.roomy) 'Blocked',
               ].join('\n'),
               trailing: switch (u.status) {
-                UserStatus.blocked => const Tag('Blocked', tone: Tone.bad),
-                UserStatus.pending => const Tag('Waiting', tone: Tone.warn),
-                UserStatus.active => null,
+                UserStatus.blocked when context.roomy => const Tag('Blocked', tone: Tone.bad),
+                UserStatus.pending when context.roomy => const Tag('Waiting', tone: Tone.warn),
+                _ => null,
               },
               onTap: () => context.push<void>(Paths.adminPerson(u.id)).ignore(),
             );
