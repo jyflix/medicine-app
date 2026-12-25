@@ -583,7 +583,7 @@ final class _Invoice {
         if (!order.isCounter)
           row('Delivery', b.deliveryFee.isZero ? 'Free' : _money(b.deliveryFee)),
         ?extra('Express delivery', b.expressFee),
-        ?extra('Handling', b.handlingFee),
+        ?extra('Packing', b.handlingFee),
         ?extra('Tip for the rider', b.tip),
         if (!b.roundOff.isZero) row('Round off', b.roundOff.format(decimals: true, plus: true)),
         pw.SizedBox(height: 8),

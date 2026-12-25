@@ -115,7 +115,7 @@ class DeliveryFields extends ConsumerWidget {
             onChanged: (fee) => edit((s) => s.copyWith(expressFee: fee)),
           ),
           Amount(
-            label: 'Handling',
+            label: 'Packing',
             value: now.handlingFee,
             onChanged: (fee) => edit((s) => s.copyWith(handlingFee: fee)),
           ),

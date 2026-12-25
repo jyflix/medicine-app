@@ -134,7 +134,7 @@ class _Pharmacy extends StatelessWidget {
                   style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                 ),
               Tag(
-                open ? openWords(shop) : closedWords(shop, now),
+                open ? openWords(shop, now) : closedWords(shop, now),
                 tone: open ? Tone.good : Tone.warn,
                 icon: open ? Icons.schedule_rounded : Icons.bedtime_rounded,
               ),

@@ -134,7 +134,7 @@ class ToolGrid extends ConsumerWidget {
       fact: !shop.onTheMap
           ? 'Not on the map yet'
           : open
-          ? openWords(shop)
+          ? openWords(shop, now)
           : switch (opensWhen(shop, now)) {
               null => 'Closed for now',
               final moment => 'Opens $moment',
