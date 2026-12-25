@@ -471,10 +471,12 @@ final class RudePhone {
   RudePhone._(this._socket) {
     _reading = _socket.listen(
       (bytes) => received += bytes.length,
-      onError: (_) {},
+      onError: (_) => _gone.complete(),
       onDone: _gone.complete,
       cancelOnError: true,
     );
+    // Whoever is cut off in the middle of a sentence hears that twice: here, and above.
+    _socket.done.ignore();
   }
 
   /// Connects and sends [text], such as half a request.
