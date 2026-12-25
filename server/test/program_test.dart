@@ -152,8 +152,13 @@ void main() {
         }
       }
 
+      final before = confirmed.length;
       final working = Future.wait(phones.map(work));
-      await Future<void>.delayed(Duration(milliseconds: 20 + random.nextInt(60)));
+      // On a busy computer it takes a while until there is something to lose.
+      while (confirmed.length < before + 6) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      await Future<void>.delayed(Duration(milliseconds: random.nextInt(60)));
       await program.stop(ProcessSignal.sigkill);
       isKilled = true;
       await working;
