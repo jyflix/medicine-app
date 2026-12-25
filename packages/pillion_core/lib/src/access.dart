@@ -9,6 +9,7 @@ import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/shop.dart';
+import 'models/supply.dart';
 import 'models/talk.dart';
 import 'money.dart';
 import 'rules.dart';
@@ -91,6 +92,8 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
       return row;
     case AuditEntry():
       return isAdmin ? row : null;
+    case Purchase():
+      return isShop || isAdmin ? row : null;
 
     // The rest belongs to one person.
     case Address(:final userId) ||
@@ -273,6 +276,7 @@ final class FirstLoad {
       final Order o => !o.status.isOpen && !o.comingBack && o.updatedAt.isBefore(from),
       final LedgerEntry e => e.at.isBefore(from),
       final AuditEntry a => a.at.isBefore(from),
+      final Purchase p => p.arrivedAt?.isBefore(from) ?? false,
       final ChatThread t =>
         t.updatedAt.isBefore(from) &&
             (t.kind == ThreadKind.order || t.status == TicketStatus.resolved),

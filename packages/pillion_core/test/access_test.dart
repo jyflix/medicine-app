@@ -129,6 +129,10 @@ void main() {
             action: 'Did it',
             at: w.time,
           ),
+        )
+        ..put(
+          Col.purchases,
+          Purchase(id: 'awaited', number: 'S-101', lines: const [], createdAt: w.time),
         );
       for (final (user, kind) in [
         ('cust', LedgerKind.wallet),
@@ -209,6 +213,7 @@ void main() {
           Col.notices: {'ntc-shop1'},
           Col.threads: {'chat'},
           Col.ledger: {'ride1-earning', 'ride1-cash'},
+          Col.purchases: {'awaited'},
         },
         'ride1': {
           Col.settings: {'shop'},
@@ -233,6 +238,7 @@ void main() {
           Col.threads: {'chat', 'ticket', 'riders'},
           Col.ledger: {'cust-wallet', 'cust-points', 'ride1-earning', 'ride1-cash'},
           Col.audit: {'log'},
+          Col.purchases: {'awaited'},
         },
         'help': {
           Col.settings: {'shop'},

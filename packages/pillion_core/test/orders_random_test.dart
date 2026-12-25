@@ -51,6 +51,8 @@ void main() {
       'settleCash',
       'payRider',
       'settleRider',
+      'savePurchase',
+      'receiveStock',
     ]) {
       expect(done[command] ?? 0, greaterThan(_stories), reason: '$command hardly happened');
     }

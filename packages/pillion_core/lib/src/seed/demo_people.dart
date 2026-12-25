@@ -51,6 +51,9 @@ final List<String> demoNeighbours = [
 /// Neighbours who pay with a big note, for which the rider does not always have change.
 const demoBigNotes = {'usr_meenakshi', 'usr_sunita'};
 
+/// Where the shop buys. No such firm exists.
+const demoWholesaler = 'Peepul Tree Distributors';
+
 /// On 100 Feet Road, Indiranagar.
 const demoShopAt = GeoPoint(12.9719, 77.6412);
 

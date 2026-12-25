@@ -346,7 +346,7 @@ final class Crowd {
     _everything = [
       for (var i = 0; i < 40; i++) _moveAnOrder,
       for (var i = 0; i < 3; i++) ...[_shop, _order, _talk],
-      for (var i = 0; i < 2; i++) ...[_recall, _unpack],
+      for (var i = 0; i < 2; i++) ...[_recall, _unpack, _supply],
       ..._customer,
       ..._staff,
       ..._rider,
@@ -591,14 +591,41 @@ final class Crowd {
   }
 
   Future<void> _restock(String id) async {
-    final batch = StockBatch(
-      batchNo: 'N${random.nextInt(6)}',
-      expiry: DateTime(2027, 1 + random.nextInt(12)),
-      qty: 1 + random.nextInt(20),
-    );
+    final batch = _batch(1 + random.nextInt(20));
     await _counter.addStock(id, batch);
     shelf.update(id, (n) => n + batch.qty, ifAbsent: () => batch.qty);
   }
+
+  /// Somebody orders from a wholesaler, or unpacks what came, which is not always what was ordered.
+  Future<void> _supply() async {
+    final awaited = _db.all(Col.purchases).where((p) => !p.hasArrived || chance(3));
+    final order = pickOrNull(awaited);
+    Iterable<Product> some() => [
+      for (var n = 1 + random.nextInt(3); n > 0; n--) pick(_db.all(Col.products)),
+    ];
+    if (order == null || awaited.length < 3 && chance(50)) {
+      final packs = {for (final p in some()) p.id: 1 + random.nextInt(9)};
+      final id = chance(20) ? order?.id : null;
+      await _counter.savePurchase(packs, supplier: pick(['', 'Peepul Tree']), id: id);
+      return;
+    }
+    if (chance(10)) return _counter.deletePurchase(order.id);
+    final items = [
+      for (final l in order.lines)
+        if (chance(85)) (l.productId, _batch(chance(80) ? l.qty : random.nextInt(9))),
+      if (chance(20)) (pick(_db.all(Col.products)).id, _batch(2)),
+    ];
+    await _counter.receiveStock(items, purchaseId: chance(90) ? order.id : null);
+    for (final (id, batch) in items) {
+      shelf.update(id, (n) => n + batch.qty, ifAbsent: () => batch.qty);
+    }
+  }
+
+  StockBatch _batch(int qty) => StockBatch(
+    batchNo: 'N${random.nextInt(6)}',
+    expiry: DateTime(2027, 1 + random.nextInt(12)),
+    qty: qty,
+  );
 
   int _onShelf(String id) => world.product(id).batches.fold(0, (t, b) => t + b.qty);
 

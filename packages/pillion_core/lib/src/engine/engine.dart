@@ -17,12 +17,14 @@ import '../models/catalog.dart';
 import '../models/orders.dart';
 import '../models/people.dart';
 import '../models/shop.dart';
+import '../models/supply.dart';
 import '../models/talk.dart';
 import '../money.dart';
 import '../paths.dart';
 import '../pricing.dart';
 import '../rules.dart';
 import '../session.dart';
+import '../supply.dart';
 import '../text.dart';
 import 'passwords.dart';
 
@@ -33,6 +35,7 @@ part 'recall.dart';
 part 'refunds.dart';
 part 'shop.dart';
 part 'staff.dart';
+part 'supply.dart';
 part 'talk.dart';
 
 /// Which records a command changed.
@@ -119,6 +122,7 @@ final class Engine {
     ..._recallCommands,
     ..._refundCommands,
     ..._shopCommands,
+    ..._supplyCommands,
     ..._careCommands,
     ..._staffCommands,
     ..._talkCommands,
@@ -372,6 +376,7 @@ final class Engine {
   /// old news. Call it at start-up and every minute. It costs nothing when nothing is due.
   void tick() => transact(() {
     _readOldPapers();
+    _dropPraise();
     _remindRefills();
     _dropOldNews(still: _remindShop());
   });

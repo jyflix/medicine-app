@@ -9,6 +9,7 @@ import 'models/people.dart';
 import 'models/shop.dart';
 import 'models/talk.dart';
 import 'money.dart';
+import 'paths.dart';
 import 'pricing.dart';
 
 /// Small derived facts about the models, kept beside the data so the app and the
@@ -107,6 +108,28 @@ const tooManyProducts =
     'You can order up to $maxProducts different products at once. '
     'Put the rest in a second order.';
 
+/// Why a banner or a message to everybody may not lead to [target], which is written like
+/// `product:<id>` or as the path of a page. Null when it may. What only a doctor chooses is not
+/// advertised, neither alone nor as a shelf with nothing else on it.
+String? whyNotAdvertised(String target, Iterable<Product> products) {
+  final shown = products.where(
+    (p) =>
+        target == 'product:${p.id}' ||
+        target == 'category:${p.categoryId}' ||
+        target == Paths.product(p.id) ||
+        target == Paths.category(p.categoryId),
+  );
+  return shown.isEmpty || shown.any((p) => p.mayPromote)
+      ? null
+      : 'Prescription medicines may not be advertised. Choose something else.';
+}
+
+/// What of [o] can be rated: nobody rates what a doctor chose.
+List<OrderLine> ratable(Order o, FindProduct find) => [
+  for (final l in o.lines)
+    if (!(find(l.productId) ?? l).schedule.needsRx) l,
+];
+
 extension ProductRules on Product {
   /// Units that can be sold on [now]. Expired and recalled batches never count.
   int stockOn(DateTime now) => batches.fold(0, (t, b) => b.sellsOn(now) ? t + b.qty : t);
@@ -119,6 +142,10 @@ extension ProductRules on Product {
   int get stock => stockOn(clock());
   bool get inStock => stock > 0;
   bool get isLow => isLowOn(clock());
+
+  /// Whether stars, a cut price or a banner may stand beside it. What only a doctor chooses is not
+  /// advertised to the public.
+  bool get mayPromote => !needsRx;
 
   /// Whole percent below the printed price.
   int get offPercent => mrp.minor <= price.minor ? 0 : (mrp.minor - price.minor) * 100 ~/ mrp.minor;
@@ -512,6 +539,24 @@ extension PrescriptionRules on Prescription {
         : 'Add one with everything on it, or ask us to take $them off the order.';
     return '${shortList(missing)} $are not on that prescription. $advice';
   }
+}
+
+/// Whether the shop may bring up [p] by itself to somebody who had it before. What a doctor chose
+/// needs one of their [papers] that is good for it today, or one that waits for the pharmacist
+/// with one of their [orders] of it. A finished course of antibiotics never comes up again.
+bool mayOfferAgain(
+  Product p, {
+  required Iterable<Prescription> papers,
+  required Iterable<Order> orders,
+  required FindProduct find,
+  required DateTime now,
+}) {
+  if (p.mayPromote) return true;
+  if (p.schedule.counterOnly) return false;
+  bool isWaiting(Prescription rx) =>
+      rx.status == RxStatus.pending &&
+      orders.any((o) => o.prescriptionId == rx.id && o.onRx.containsKey(p.id));
+  return papers.any((rx) => rx.usableOn(now) && (rx.lists(p.id, find) || isWaiting(rx)));
 }
 
 /// What in [order] a pharmacist still has to find on its prescription [rx]. As long as there is

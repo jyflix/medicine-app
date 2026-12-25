@@ -109,13 +109,20 @@ extension ShopWork on Engine {
         rating: old?.rating ?? 0,
         ratingCount: old?.ratingCount ?? 0,
         sold: old?.sold ?? 0,
+        featured: typed.featured && typed.mayPromote,
         createdAt: old?.createdAt ?? now,
       ),
     );
     if (old == null) {
       _log(me, 'Added a product', '${saved.name}, ${saved.price}');
-      return saved.toJson();
+    } else {
+      _logChanges(me, old, saved);
     }
+    if (!saved.mayPromote) _dropPraise(me);
+    return db.get(Col.products, saved.id).toJson();
+  }
+
+  void _logChanges(AppUser me, Product old, Product saved) {
     if (old.price != saved.price) {
       _log(me, 'Changed a price', '${saved.name}: ${old.price} to ${saved.price}');
     }
@@ -130,7 +137,6 @@ extension ShopWork on Engine {
       _log(me, 'Changed a prescription rule', change);
     }
     if (old.active != saved.active) _logOnSale(me, saved);
-    return saved.toJson();
   }
 
   Object? _setProductActive(AppUser me, Json args) {
@@ -157,51 +163,32 @@ extension ShopWork on Engine {
   }
 
   /// A batch number the way it is kept. Null when it is too long to be one.
-  static String? _batchNo(String typed) => tidy(typed, max: 40, code: true)?.toUpperCase();
-
   /// [shelf] with a delivery added, joined to the same batch if some is left.
   List<StockBatch> _shelve(List<StockBatch> shelf, StockBatch arrived) {
-    final no = _batchNo(arrived.batchNo);
-    if (no == null) Engine._refuse('bad-input', 'That batch number is too long.');
-    if (no.isEmpty) Engine._refuse('bad-input', 'Enter the batch number.');
-    if (arrived.qty < 1 || arrived.qty > 100000) {
-      Engine._refuse('bad-input', 'Enter how many units arrived.');
-    }
-    if (arrived.expiredOn(now)) Engine._refuse('expired', 'This batch has already expired.');
-    // A slip such as 2062 for 2026 would keep an expired medicine on sale for decades.
-    if (arrived.expiry.year > now.year + 15) {
-      Engine._refuse('bad-input', 'Check the expiry date. It is more than 15 years away.');
-    }
+    if (batchFault(shelf, arrived, now) case final fault?) throw fault;
+    final no = batchNoOf(arrived.batchNo)!;
     final at = shelf.indexWhere((b) => b.batchNo.toUpperCase() == no);
-    if (at >= 0 && shelf[at].recalled != null) {
-      Engine._refuse('recalled', 'Batch $no is recalled, so it cannot go on the shelf.');
-    }
-    if (at < 0 && shelf.length >= 100) {
-      Engine._refuse(
-        'too-many',
-        'This product already has 100 batches. Take an old one off the shelf first.',
-      );
-    }
     if (at < 0) {
       return [...shelf, StockBatch(batchNo: no, expiry: arrived.expiry, qty: arrived.qty)];
-    }
-    if (dayOf(shelf[at].expiry) != dayOf(arrived.expiry)) {
-      Engine._refuse('bad-input', 'Batch $no is already on the shelf with a different expiry.');
     }
     return [...shelf]..[at] = shelf[at].copyWith(qty: shelf[at].qty + arrived.qty);
   }
 
+  /// Everything that comes into the shop goes through here.
+  void _receive(Product p, StockBatch batch) =>
+      _put(Col.products, p.copyWith(batches: _shelve(p.batches, batch)));
+
   Object? _addStock(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
     final batch = args.obj('batch', StockBatch.fromJson);
-    _put(Col.products, p.copyWith(batches: _shelve(p.batches, batch)));
-    _log(me, 'Added stock', '${batch.qty} × ${p.name}, batch ${_batchNo(batch.batchNo)}');
+    _receive(p, batch);
+    _log(me, 'Added stock', '${batch.qty} × ${p.name}, batch ${batchNoOf(batch.batchNo)}');
     return null;
   }
 
   Object? _adjustStock(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
-    final no = _batchNo(args.str('batchNo'));
+    final no = batchNoOf(args.str('batchNo'));
     final qty = args.integer('qty');
     if (qty < 0 || qty > 100000) Engine._refuse('bad-input', 'Enter a count of zero or more.');
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please say why.');
@@ -344,6 +331,14 @@ extension ShopWork on Engine {
     return null;
   }
 
+  /// Reads which medicines are on a prescription, and which are not.
+  Map<String, bool> _foundIn(Json found) {
+    if (found.length > maxProducts) {
+      Engine._refuse('too-many', 'You can answer for up to $maxProducts medicines at once.');
+    }
+    return {for (final id in found.keys) db.get(Col.products, id).id: found.flag(id)};
+  }
+
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
     final approve = args.flag('approve');
@@ -358,10 +353,7 @@ extension ShopWork on Engine {
     bool isNew(String id) => !rx.lists(id, _product) && !rx.misses(id, _product);
     // When nothing is said about each of them, the answer is for all that the order needs.
     final found =
-        args.objOrNull(
-          'found',
-          (j) => {for (final id in j.keys) db.get(Col.products, id).id: j.flag(id)},
-        ) ??
+        args.objOrNull('found', _foundIn) ??
         {
           for (final id in waiting?.onRx.keys ?? const <String>[])
             if (approve || isNew(id)) id: approve,

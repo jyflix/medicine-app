@@ -13,6 +13,7 @@ import '../models/catalog.dart';
 import '../models/orders.dart';
 import '../models/people.dart';
 import '../models/shop.dart';
+import '../models/supply.dart';
 import '../models/talk.dart';
 import '../money.dart';
 import '../paths.dart';
@@ -192,6 +193,7 @@ final class _Builder {
     _tally();
     _care();
     _auditTrail();
+    _supplies();
     _live();
     _notices();
     db.counters[_ids] = _serial;
@@ -1195,36 +1197,6 @@ final class _Builder {
         (4, 'Same tablets I usually buy, a little cheaper here.'),
         (5, 'Ordered at eleven at night and had it before midnight.'),
       ],
-      'ibuprofen-400': [
-        (4, 'Sealed strip, clearly labelled.'),
-        (3, 'Fine, but I would have liked a smaller pack.'),
-      ],
-      'cetirizine-10': [
-        (5, 'My usual every pollen season.'),
-        (4, 'Good price for the strip. It does make me a bit sleepy.'),
-      ],
-      'amlodipine-5': [
-        (5, 'I order this every month for my father. Never a mix-up.'),
-        (4, 'Correct strength, correct brand.'),
-      ],
-      'telmisartan-40': [
-        (5, 'Exactly what the doctor wrote. Good expiry date.'),
-        (4, 'Regular refill, no trouble at all.'),
-      ],
-      'metformin-500': [
-        (5, 'The monthly refill reminder is a blessing for my parents.'),
-        (4, 'Strips are easy to tell apart from my other tablets.'),
-        (5, 'They checked with me before sending a different pack size.'),
-      ],
-      'glimepiride-1': [(4, 'Packed separately with the name written on the cover.')],
-      'atorvastatin-10': [
-        (4, 'Cheaper than the big chains.'),
-        (5, 'Two months of tablets in one go, all from the same batch.'),
-      ],
-      'levothyroxine-50': [
-        (5, 'My prescription was checked in ten minutes.'),
-        (3, 'Good, but the print on the label is very small.'),
-      ],
       'vitamin-d3-60k': [
         (4, 'Once a week is easy to remember.'),
         (4, 'The strip lasts a month. Reordering took two taps.'),
@@ -1236,9 +1208,6 @@ final class _Builder {
         (5, 'Not too salty. Mixes in seconds.'),
         (3, 'One sachet had a small tear. The rest were fine.'),
       ],
-      'amoxicillin-500': [(4, 'The full course came together, with the times on the cover.')],
-      'pantoprazole-40': [(4, 'Same as my prescription. No waiting at the counter.')],
-      'salbutamol-inhaler': [(5, 'The dose counter is easy to read. Came in twenty minutes.')],
       'cough-syrup-100': [
         (3, 'Far too sweet for me, but my son likes it.'),
         (4, 'A measuring cup is included, which helps.'),
@@ -1300,6 +1269,27 @@ final class _Builder {
         (4, 'Dissolves quickly in a spoon of water.'),
         (5, 'The doctor asked for this with ORS. Found both here.'),
       ],
+      'throat-lozenges-8': [
+        (4, 'You can taste the honey and the lemon.'),
+        (3, 'Eight in a pack is not many for a family.'),
+      ],
+      'ors-orange-vellaroy': [(4, 'The same orange taste as the other one, for less.')],
+      'sanitary-pads-xl-14': [
+        (5, 'Came in a plain bag, which I was glad about.'),
+        (4, 'Thin, and the wings hold.'),
+      ],
+      'saline-nasal-drops-10': [
+        (5, 'The small tip is easy with a baby who wriggles.'),
+        (4, 'Fits in the diaper bag.'),
+      ],
+      'calamine-lotion-100': [(4, 'The pink one my mother used. The cap closes well.')],
+      'adhesive-bandages-20': [(5, 'They stay on through a bath.')],
+      'vapour-rub-25': [(4, 'A tube is cleaner than the old jar.')],
+      'calcium-d3-500': [
+        (4, 'Big tablets, but they go down easily.'),
+        (5, 'They bring it up to the third floor. My knees thank them.'),
+      ],
+      'isabgol-husk-100': [(4, 'The pack closes again, so it stays dry.')],
     };
     texts.forEach((productId, lines) {
       final buyers = [...?_received[productId]?.entries]..shuffle(random);
@@ -1546,6 +1536,55 @@ final class _Builder {
       '${ors.name}, batch ${_batchOf(ors).batchNo}: 82 to 80. Two sachets were torn',
       _ago(3, 9, 50),
     );
+  }
+
+  /// The wholesaler forgot something last week, and brings it with the next box.
+  void _supplies() {
+    PurchaseLine line(String id, int qty, {int came = 0}) {
+      final p = db.get(Col.products, id);
+      return PurchaseLine(productId: id, name: p.name, pack: p.pack, qty: qty, came: came);
+    }
+
+    final shopkeeper = db.get(Col.users, demoShopkeeperId).name;
+    final arrived = Purchase(
+      id: _id('pur'),
+      number: 'S-117',
+      supplier: demoWholesaler,
+      lines: [
+        line('paracetamol-650-quillbark', 60, came: 60),
+        line('ibuprofen-400', 40, came: 40),
+        line('cold-relief-tablets-10', 30, came: 30),
+        line('diaper-rash-cream-50', 12),
+      ],
+      createdAt: _ago(8, 18, 35),
+      byName: shopkeeper,
+      arrivedAt: _ago(7, 11, 5),
+      arrivedBy: shopkeeper,
+    );
+    _log(
+      demoShopkeeperId,
+      'Unpacked new stock',
+      '${arrived.number} from $demoWholesaler, 3 products, 130 packs. '
+          'Not in the box: 12 × ${arrived.missing.single.name}',
+      arrived.arrivedAt!,
+      arrived.id,
+    );
+    final awaited = Purchase(
+      id: _id('pur'),
+      number: 'S-118',
+      supplier: demoWholesaler,
+      lines: [
+        line('calcium-d3-500', 40),
+        line('diaper-rash-cream-50', 12),
+        line('insulin-30-70', 10),
+      ],
+      createdAt: _ago(1, 18, 20),
+      byName: shopkeeper,
+    );
+    db
+      ..put(Col.purchases, arrived)
+      ..put(Col.purchases, awaited);
+    db.counters['purchase'] = 118;
   }
 
   /// What is going on this minute. These go through the real engine on a clock set in the

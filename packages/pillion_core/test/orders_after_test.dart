@@ -346,6 +346,8 @@ void main() {
   });
 
   group('reviewing a product', () {
+    setUp(() => w.addProduct('soap', price: 40, mrp: 50, stock: 20));
+
     test('needs a delivered order with that product in it', () async {
       Future<void> review([String id = 'para']) => cust.reviewProduct(id, stars: 5);
       await w.refuses('not-bought', review);
@@ -354,7 +356,7 @@ void main() {
       await w.orderAt(OrderStatus.returned);
       await w.refuses('not-bought', review);
       final o = await w.orderAt(OrderStatus.delivered);
-      await w.refuses('not-bought', () => review('amox'));
+      await w.refuses('not-bought', () => review('soap'));
       await w.refuses('not-bought', () => w.as('other').reviewProduct('para', stars: 5));
       await w.refuses('not-found', () => review('gone'));
       await review();
@@ -362,10 +364,18 @@ void main() {
     });
 
     test('is not possible for an item that was taken off the order', () async {
-      final o = await cust.placeOrder(w.draft({'para': 1, 'amox': 1}, rx: await w.prescription()));
-      await shop.dropLine(o.id, 'amox');
+      final o = await cust.placeOrder(w.draft({'para': 1, 'soap': 1}));
+      await shop.dropLine(o.id, 'soap');
       await w.advance(o.id, OrderStatus.delivered);
-      await w.refuses('not-bought', () => cust.reviewProduct('amox', stars: 1));
+      await w.refuses('not-bought', () => cust.reviewProduct('soap', stars: 1));
+    });
+
+    test('is not possible for a medicine that a doctor chooses', () async {
+      final rx = await w.prescription();
+      await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 1, 'amox': 1}, rx: rx));
+      final fault = await w.refuses('not-rated', () => cust.reviewProduct('amox', stars: 5));
+      expect(fault.message, 'Prescription medicines are not rated here.');
+      await cust.reviewProduct('para', stars: 5);
     });
 
     test('shows the average of what everyone says', () async {

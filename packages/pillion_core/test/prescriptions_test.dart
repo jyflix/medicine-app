@@ -268,6 +268,36 @@ void main() {
     });
   });
 
+  test('the shop brings a medicine up again only while one is good for it', () async {
+    bool again(String id) => mayOfferAgain(
+      find(id)!,
+      papers: w.db.all(Col.prescriptions),
+      orders: w.db.all(Col.orders),
+      find: find,
+      now: w.time,
+    );
+    w.addProduct('cefi', price: 90, mrp: 100, stock: 50, schedule: Schedule.h1);
+    expect([again('para'), again('amox'), again('cefi')], [true, false, false]);
+
+    final rx = await w.prescription(approve: null);
+    expect(again('amox'), isFalse, reason: 'nobody knows what is on it');
+    final o = await order(rx, ['amox']);
+    expect([again('amox'), again('metfo')], [true, false], reason: 'it waits with an order of it');
+    await shop.reviewPrescription(
+      rx,
+      approve: true,
+      onceOnly: true,
+      found: const {'amox': true, 'cefi': true},
+    );
+    expect(again('amox'), isFalse, reason: 'that course was all of it');
+    await shop.cancelOrder(o.id, 'No rider today');
+    expect(again('amox'), isTrue);
+    expect(again('cefi'), isFalse, reason: 'it is only handed over in the shop');
+
+    w.time = w.time.add(const Duration(days: 400));
+    expect(again('amox'), isFalse);
+  });
+
   test('a second look changes nothing that it does not mention', () async {
     final rx = await w.prescription(approve: null);
     const basket = [CartItem(productId: 'amox', qty: 2)];

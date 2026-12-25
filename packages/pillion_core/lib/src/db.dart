@@ -5,6 +5,7 @@ import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/shop.dart';
+import 'models/supply.dart';
 import 'models/talk.dart';
 
 /// Every kind of record the app keeps.
@@ -25,7 +26,8 @@ enum Col<T extends Entity> {
   notices<Notice>(Notice.fromJson),
   threads<ChatThread>(ChatThread.fromJson),
   ledger<LedgerEntry>(LedgerEntry.fromJson),
-  audit<AuditEntry>(AuditEntry.fromJson);
+  audit<AuditEntry>(AuditEntry.fromJson),
+  purchases<Purchase>(Purchase.fromJson);
 
   const Col(this.read);
 

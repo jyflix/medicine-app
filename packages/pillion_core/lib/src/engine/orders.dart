@@ -1548,6 +1548,7 @@ extension Orders on Engine {
 
   Object? _reviewProduct(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
+    _requireRatable(p);
     final bought = db
         .all(Col.orders)
         .any(
@@ -1577,6 +1578,28 @@ extension Orders on Engine {
     );
     _refreshRating(p.id);
     return null;
+  }
+
+  static void _requireRatable(Product? p) {
+    if (p?.mayPromote ?? true) return;
+    Engine._refuse('not-rated', 'Prescription medicines are not rated here.');
+  }
+
+  /// Hides what people said about medicines that only a doctor chooses, and takes down banners to
+  /// them. A product can come onto a list later, and older books have some of both. Give [me] when
+  /// somebody has just caused it.
+  void _dropPraise([AppUser? me]) {
+    for (final r in db.all(Col.reviews).where((r) => !r.hidden).toList()) {
+      if (_product(r.productId)?.mayPromote ?? true) continue;
+      _put(Col.reviews, r.copyWith(hidden: true));
+      _refreshRating(r.productId);
+    }
+    for (final b in db.all(Col.promos).where((b) => b.active).toList()) {
+      if (whyNotAdvertised(b.target, db.all(Col.products)) == null) continue;
+      _put(Col.promos, b.copyWith(active: false));
+      if (me == null) continue;
+      _log(me, 'Took down a banner', '${b.title}. What it leads to needs a prescription');
+    }
   }
 
   void _refreshRating(String productId) {

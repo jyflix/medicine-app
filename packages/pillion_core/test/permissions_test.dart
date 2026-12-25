@@ -36,6 +36,9 @@ const Map<String, Set<Role>> allowed = {
   'settleCash': staff,
   'payRider': staff,
   'settleRider': staff,
+  'savePurchase': staff,
+  'deletePurchase': staff,
+  'receiveStock': staff,
   'addPrescription': {Role.customer},
   'deletePrescription': {Role.customer},
   'reviewPrescription': {Role.shopkeeper},
@@ -110,6 +113,7 @@ const longest = <String, Map<String, int>>{
   'adjustStock': {'reason': 200},
   'recallBatch': {'reason': 200},
   'saveCategory': {'name': 40, 'art': 40},
+  'savePurchase': {'supplier': 60},
   'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
   'reviewPrescription': {'note': 500, 'doctorName': 60, 'doctorAddress': 200},
   'saveReminder': {'medicine': 80, 'dose': 40, 'note': 300},
@@ -270,6 +274,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
   w.addProduct('balm', price: 70, mrp: 80, stock: 5);
   final recalled = (await w.orderAt(OrderStatus.delivered, of: w.draft({'balm': 1}))).id;
   await w.as('shop1').recallBatch('balm', 'B1', 'Wrong label');
+  final awaited = (await w.as('shop1').savePurchase({'para': 10}, supplier: 'Peepul Tree')).id;
   w.db
     ..put(Col.categories, const Category(id: 'empty', name: 'Empty'))
     ..put(Col.promos, const Promo(id: 'promo', title: 'Hello', body: '', target: 'product:para'))
@@ -362,6 +367,33 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
         'cash': balanceOf(w.db, 'ride1', LedgerKind.cash),
         'pay': balanceOf(w.db, 'ride1', LedgerKind.earning),
         'by': 'cash',
+      },
+    ),
+    'savePurchase': (
+      'shop1',
+      {
+        'id': awaited,
+        'supplier': 'City Pharma',
+        'lines': [
+          {'productId': 'para', 'qty': 5},
+        ],
+      },
+    ),
+    'deletePurchase': ('shop1', {'id': awaited}),
+    'receiveStock': (
+      'shop1',
+      {
+        'purchaseId': awaited,
+        'items': [
+          {
+            'productId': 'para',
+            'batch': {
+              'batchNo': 'B2',
+              'expiry': DateTime(2027, 12, 31).millisecondsSinceEpoch,
+              'qty': 5,
+            },
+          },
+        ],
       },
     ),
     'addPrescription': (

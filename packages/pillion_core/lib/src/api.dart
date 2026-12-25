@@ -6,6 +6,7 @@ import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/shop.dart';
+import 'models/supply.dart';
 import 'models/talk.dart';
 import 'money.dart';
 
@@ -296,6 +297,32 @@ extension PillionApi on Rpc {
   /// Sets a batch to a counted quantity. Zero removes it.
   Future<void> adjustStock(String productId, String batchNo, int qty, String reason) =>
       call('adjustStock', {'id': productId, 'batchNo': batchNo, 'qty': qty, 'reason': reason});
+
+  /// Keeps what was ordered from a wholesaler, packs by product, so that a colleague can unpack
+  /// it. With an [id] it changes an order that has not come yet.
+  Future<Purchase> savePurchase(Map<String, int> packs, {String supplier = '', String? id}) =>
+      _one('savePurchase', {
+        'id': ?id,
+        'supplier': supplier,
+        'lines': [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value).toJson()],
+      }, Purchase.fromJson);
+
+  /// For an order that is not coming. One that has arrived stays.
+  Future<void> deletePurchase(String id) => call('deletePurchase', {'id': id});
+
+  /// Puts everything that was in a box on the shelves, or nothing when something is wrong with
+  /// one of the [items]. A product can come in several batches. [purchaseId] is the order it
+  /// belongs to: what is missing is no longer on its way then. Ask [batchFault] about each batch
+  /// first.
+  Future<void> receiveStock(
+    List<(String productId, StockBatch batch)> items, {
+    String? purchaseId,
+  }) => call('receiveStock', {
+    'purchaseId': ?purchaseId,
+    'items': [
+      for (final (id, batch) in items) {'productId': id, 'batch': batch.toJson()},
+    ],
+  });
 
   /// Takes a batch out of the sale for good, also one that is sold out. Everybody with an account
   /// who got packs of it is told [reason] as it stands here.

@@ -231,6 +231,29 @@ void main() {
       expect(w.db.all(Col.promos).first.title, 'Monsoon care');
     });
 
+    test('and messages do not advertise prescription medicines', () async {
+      w.db.put(Col.categories, const Category(id: 'heart', name: 'Heart'));
+      w.db.put(Col.products, w.product('amox').copyWith(categoryId: 'heart'));
+      Future<void> tell(String route) =>
+          boss.broadcast(title: 'This week', body: '', roles: {Role.customer}, route: route);
+      for (final ask in [
+        () => boss.savePromo(promo('product:amox')),
+        () => boss.savePromo(promo('category:heart')),
+        () => tell(Paths.product('amox')),
+        () => tell(Paths.category('heart')),
+      ]) {
+        final fault = await w.refuses('bad-input', ask);
+        expect(
+          fault.message,
+          'Prescription medicines may not be advertised. Choose something else.',
+        );
+      }
+      await boss.savePromo(promo('category:cat'));
+      await tell(Paths.category('cat'));
+      // A banner that was up before can still be switched off.
+      await boss.savePromo(promo('product:amox').copyWith(active: false));
+    });
+
     test('can be changed and removed', () async {
       await boss.savePromo(promo(''));
       final made = w.db.all(Col.promos).single;

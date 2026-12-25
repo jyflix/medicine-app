@@ -110,6 +110,46 @@ void main() {
     });
   });
 
+  group('a medicine that a doctor chooses', () {
+    Future<Review> praised() async {
+      await w.orderAt(OrderStatus.delivered);
+      await w.as('cust').reviewProduct('para', stars: 4, text: 'Works');
+      await w
+          .as('boss')
+          .savePromo(const Promo(id: '', title: 'Fever', body: '', target: 'product:para'));
+      return w.db.all(Col.reviews).single;
+    }
+
+    test('has no stars, no banner and no place on the front page', () async {
+      final boss = w.as('boss'), review = await praised();
+      final saved = await shop.saveProduct(
+        w.product('para').copyWith(schedule: Schedule.h, featured: true),
+      );
+      expect((saved.rating, saved.ratingCount, saved.featured), (0, 0, false));
+      expect(w.db.get(Col.reviews, review.id).hidden, isTrue);
+      expect(w.db.all(Col.promos).single.active, isFalse);
+      expect(audit(), [
+        'Changed a prescription rule: para now needs a prescription',
+        'Took down a banner: Fever. What it leads to needs a prescription',
+      ]);
+      await w.refuses('not-rated', () => boss.setReviewHidden(review.id, false));
+
+      // Somebody had only tapped the wrong list.
+      await shop.saveProduct(saved.copyWith(schedule: Schedule.none));
+      await boss.setReviewHidden(review.id, false);
+      expect((w.product('para').rating, w.product('para').ratingCount), (4, 1));
+    });
+
+    test('loses the praise that older books have for it', () async {
+      final review = await praised();
+      w.db.put(Col.products, w.product('para').copyWith(schedule: Schedule.h));
+      w.engine.tick();
+      expect((w.product('para').rating, w.product('para').ratingCount), (0, 0));
+      expect(w.db.get(Col.reviews, review.id).hidden, isTrue);
+      expect(w.db.all(Col.promos).single.active, isFalse);
+    });
+  });
+
   group('editing a product', () {
     test('never touches stock, sales or ratings', () async {
       await w.orderAt(OrderStatus.delivered);

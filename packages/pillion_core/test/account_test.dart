@@ -804,7 +804,6 @@ void main() {
       final bill = w.order(order.id);
       await w.as(me).rateOrder(order.id, shopStars: 5, riderStars: 4, comment: 'Love, Asha Rao');
       await w.as(me).reviewProduct('para', stars: 5, text: 'Asha says it works. asha rao');
-      await w.as(me).reviewProduct('amox', stars: 4, text: 'Works');
       final failed = await w.as(me).placeOrder(w.draft({'amox': 1}, address: home.id, rx: rx.id));
       await w.as('shop1').cancelOrder(failed.id, 'Asha Rao asked us to');
       final ticket = await w
@@ -935,10 +934,7 @@ void main() {
       }
       expect(
         [for (final r in w.db.all(Col.reviews)) (r.userName, r.stars, r.text)],
-        [
-          ('Former customer', 5, 'Former customer says it works. Former customer'),
-          ('Former customer', 4, 'Works'),
-        ],
+        [('Former customer', 5, 'Former customer says it works. Former customer')],
       );
 
       // The books are closed and still show why.

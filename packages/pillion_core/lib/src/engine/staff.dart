@@ -165,6 +165,7 @@ extension StaffWork on Engine {
     if (!_leadsSomewhere(target)) {
       Engine._refuse('bad-input', 'Choose where the banner leads. That link does not exist.');
     }
+    if (p.active) _requireAdvertisable(target);
     _put(
       Col.promos,
       p.copyWith(
@@ -192,6 +193,11 @@ extension StaffWork on Engine {
       'route' => Paths.allowed(Role.customer, to),
       _ => false,
     };
+  }
+
+  void _requireAdvertisable(String target) {
+    final problem = whyNotAdvertised(target, db.all(Col.products));
+    if (problem != null) Engine._refuse('bad-input', problem);
   }
 
   /// Hides the banners that lead to [target], which is gone for good.
@@ -310,6 +316,7 @@ extension StaffWork on Engine {
     final r = db.get(Col.reviews, args.str('id'));
     final hidden = args.flag('hidden');
     if (r.hidden == hidden) return null;
+    if (!hidden) Orders._requireRatable(_product(r.productId));
     _put(Col.reviews, r.copyWith(hidden: hidden));
     _refreshRating(r.productId);
     final about = db.find(Col.products, r.productId)?.name ?? 'a product';
@@ -321,6 +328,7 @@ extension StaffWork on Engine {
     final title = Engine._text(args, 'title', max: 80, need: 'Write a title.');
     final body = Engine._text(args, 'body', or: '', max: 300, lines: true);
     final route = Engine._text(args, 'route', or: '', max: 200);
+    _requireAdvertisable(route);
     final names = args.strings('roles').toSet();
     final roles = Role.values.where((r) => names.contains(r.name)).toSet();
     if (roles.isEmpty || roles.length < names.length) {

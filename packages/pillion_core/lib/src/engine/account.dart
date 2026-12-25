@@ -540,6 +540,7 @@ final class _Eraser {
     _ledger();
     _audit();
     _recalls();
+    _purchases();
   }
 
   /// Contact details only mean this person, so they go wherever somebody typed them.
@@ -811,6 +812,22 @@ final class _Eraser {
         recalled: () => b.recalled?.copyWith(reason: _hideContact(b.recalled!.reason)),
       );
       _engine._put(Col.products, p.copyWith(batches: [...p.batches.map(edit)]));
+    }
+  }
+
+  /// These say which colleague it was. Customers have nothing to do with them, so one who has the
+  /// same name changes nothing here.
+  String _nameOnly(String name) => !_isCustomer && _names.contains(name) ? _alias : name;
+
+  void _purchases() {
+    for (final p in _db.all(Col.purchases).toList()) {
+      final next = p.copyWith(
+        supplier: _hideContact(p.supplier),
+        byName: _nameOnly(p.byName),
+        arrivedBy: _nameOnly(p.arrivedBy),
+      );
+      final before = (p.supplier, p.byName, p.arrivedBy);
+      if ((next.supplier, next.byName, next.arrivedBy) != before) _engine._put(Col.purchases, next);
     }
   }
 

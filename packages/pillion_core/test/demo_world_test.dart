@@ -325,6 +325,15 @@ Iterable<String> _references(Db db, DateTime now) sync* {
     if (who?.role != a.actorRole || who?.name != a.actorName) yield '${a.action} was nobody';
     if (a.at.isAfter(now)) yield '${a.action} is from the future';
   }
+  for (final p in db.all(Col.purchases)) {
+    if (p.createdAt.isAfter(now) || (p.arrivedAt?.isAfter(now) ?? false)) {
+      yield '${p.number} is from the future';
+    }
+    for (final l in p.lines) {
+      final product = db.find(Col.products, l.productId);
+      if (product?.name != l.name || product?.pack != l.pack) yield '${p.number} has no ${l.name}';
+    }
+  }
 }
 
 Iterable<String> _prescriptions(Db db, DateTime now) sync* {
@@ -560,6 +569,16 @@ void main() {
         expect({for (final u in waiting) u.role}, {Role.rider, Role.shopkeeper});
         final tickets = db.all(Col.threads).where((t) => t.kind == ThreadKind.support);
         expect(tickets.where((t) => t.status == TicketStatus.open), isNotEmpty);
+
+        final coming = onTheWay(db.all(Col.purchases)).keys;
+        final low = [
+          for (final p in db.all(Col.products))
+            if (p.isLowOn(now)) p.id,
+        ];
+        expect(low, containsAll(coming), reason: 'ordered without need');
+        expect(low.length, greaterThan(coming.length), reason: 'there is something left to buy');
+        final boxes = db.all(Col.purchases);
+        expect(boxes.where((p) => p.missing.isNotEmpty), hasLength(1));
       });
 
       test('an order can be placed and delivered right away', () {
@@ -793,6 +812,10 @@ void main() {
       expect({for (final r in reviews) r.stars}, {1, 2, 3, 4, 5});
       expect(reviews.map((r) => r.text.length).reduce(max), lessThan(90));
       expect(reviews.where((r) => r.hidden), hasLength(1));
+      expect([
+        for (final r in reviews)
+          if (!db.get(Col.products, r.productId).mayPromote) r.text,
+      ], isEmpty);
     });
 
     test('is written in plain words', () {
@@ -820,6 +843,11 @@ void main() {
       for (final r in db.all(Col.refills).toList()) {
         e.run(r.userId, 'saveRefill', r.toJson());
       }
+      final awaited = db.all(Col.purchases).singleWhere((p) => !p.hasArrived);
+      e.run(demoShopkeeperId, 'savePurchase', awaited.toJson());
+      expect(db.get(Col.purchases, awaited.id).toJson(), awaited.toJson());
+      final next = e.run(demoShopkeeperId, 'savePurchase', {...awaited.toJson(), 'id': ''});
+      expect(asJson(next)['number'], 'S-119');
     });
   });
 

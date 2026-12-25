@@ -339,13 +339,21 @@ void main() {
         'placeOrder': (items) => ('cust', {...w.draft({}).toJson(), 'items': items}),
         'saveRefill': (items) => ('cust', {...plan().toJson(), 'items': items}),
         'reviewPrescription': (items) => ('shop1', {'id': rx, 'approve': true, 'suggested': items}),
+        'reviewPrescription, found': (items) => (
+          'shop1',
+          {
+            'id': rx,
+            'approve': true,
+            'found': {for (final i in items) i.str('productId'): true},
+          },
+        ),
         'counterSale': (items) => ('shop1', {'items': items, 'method': 'cash'}),
       };
       String? codeFor(String method, int size) {
         final (user, args) = asks[method]!([
           for (var i = 0; i < size; i++) {'productId': 'p$i', 'qty': 1},
         ]);
-        return tried(user, method, args);
+        return tried(user, method.split(',').first, args);
       }
 
       for (final method in asks.keys) {
