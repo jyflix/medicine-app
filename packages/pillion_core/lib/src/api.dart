@@ -230,6 +230,48 @@ extension PillionApi on Rpc {
     'doctorAddress': doctorAddress,
   }, Order.fromJson);
 
+  /// Takes an order for somebody who rang up, or who is at the counter and wants it brought home.
+  /// It is accepted at once, and with [packed] the bag is closed already, so riders hear of it.
+  ///
+  /// It is for the account [customerId], or for the name and number on [address]. It goes to a
+  /// place that the account has saved ([addressId], see [addressesOf]) or to [address]. The price
+  /// is that of an order from the app, `quote(shop: ..., slot: slot.kind)`, without a smallest
+  /// order. What is `counterOnly` cannot go. The reply has the code that the customer has to
+  /// know at the door: tell them.
+  Future<Order> phoneOrder({
+    required List<CartItem> items,
+    required PayMethod payMethod,
+    required DeliverySlot slot,
+    String customerId = '',
+    String addressId = '',
+    Address? address,
+    bool rxChecked = false,
+    String patientName = '',
+    String doctorName = '',
+    String note = '',
+    Money? payWith,
+    bool packed = false,
+  }) => _one('phoneOrder', {
+    'items': [for (final i in items) i.toJson()],
+    'payMethod': payMethod.name,
+    'payWith': ?payWith?.minor,
+    'slot': slot.toJson(),
+    'customerId': customerId,
+    'addressId': addressId,
+    'address': ?address?.toJson(),
+    'rxChecked': rxChecked,
+    'patientName': patientName,
+    'doctorName': doctorName,
+    'note': note,
+    'packed': packed,
+  }, Order.fromJson);
+
+  /// The places that a customer has saved, the usual one first.
+  Future<List<Address>> addressesOf(String customerId) async {
+    final found = await call('addressesOf', {'customerId': customerId});
+    return {'found': found}.list('found', Address.fromJson);
+  }
+
   /// The orders that were finished from [from] until just before [to], a month at most. The
   /// phones of staff only have those of the last hundred days. With [onlyRx] it is only the
   /// ones for the prescription register, and with [refunds] also older ones that money went back

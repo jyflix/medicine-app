@@ -109,8 +109,13 @@ final class _Books {
   void _moved(Order? from, Order to, String when) {
     final why = '${to.number} ${from?.status.name} to ${to.status.name}, $when';
     if (from == null) {
-      expect(to.status, to.isCounter ? OrderStatus.delivered : OrderStatus.placed, reason: why);
-      expect(to.events, hasLength(1), reason: why);
+      final first = switch (to.channel) {
+        OrderChannel.app => const [OrderStatus.placed],
+        OrderChannel.counter => const [OrderStatus.delivered],
+        OrderChannel.phone => const [OrderStatus.accepted, OrderStatus.packed],
+      };
+      expect(first, contains(to.status), reason: why);
+      expect(to.events, hasLength(to.isCounter ? 1 : to.status.index + 1), reason: why);
       expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
       final strict = to.lines.any((l) => l.schedule == Schedule.h1 || l.schedule == Schedule.x);
       expect(strict && !to.isCounter, isFalse, reason: why);
@@ -139,7 +144,7 @@ final class _Books {
       }
       if (to.status == OrderStatus.packed && to.needsRx) {
         final rx = _db.find(Col.prescriptions, to.prescriptionId);
-        expect(rx?.status, RxStatus.approved, reason: why);
+        expect(to.byPhone ? to.checkedBy.isNotEmpty : rx?.status == RxStatus.approved, isTrue);
       }
       if (to.status case OrderStatus.packed || OrderStatus.pickedUp || OrderStatus.delivered) {
         // Only the shop can say that a customer has such a bag already.
@@ -216,8 +221,8 @@ final class _Books {
     expect(back((_) => true), o.refunded, reason: '$why does not say how money went back');
     final byHand = back((r) => r.how != RefundWay.wallet);
     if (o.customer.id.isEmpty) {
-      expect(_db.all(Col.ledger).where((e) => e.orderId == o.id), isEmpty, reason: why);
-      return;
+      expect(byHand, o.refunded, reason: '$why gave money to nobody');
+      expect(_db.all(Col.ledger).where((e) => e.userId.isEmpty), isEmpty, reason: why);
     }
 
     // What the customer is really out of pocket: money from outside, less what the wallet

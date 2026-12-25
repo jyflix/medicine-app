@@ -385,6 +385,40 @@ final class Crowd {
     return all.isEmpty ? null : pick(all);
   }
 
+  /// Somebody rings, with an account or without, and the shop writes it down.
+  Future<void> _call() async {
+    final home = pickOrNull(_db.all(Col.addresses)), isKnown = home != null && chance(50);
+    final slots = slotsFrom(_db.shop, world.time);
+    await _counter.phoneOrder(
+      items: [
+        for (var n = 1 + random.nextInt(2); n > 0; n--)
+          CartItem(productId: pick(_db.all(Col.products)).id, qty: 1 + random.nextInt(4)),
+      ],
+      payMethod: pick(PayMethod.values),
+      slot: chance(30) ? pick(slots) : world.express,
+      customerId: isKnown ? home.userId : '',
+      addressId: isKnown && chance(80) ? home.id : '',
+      address: _newDoor(),
+      rxChecked: chance(80),
+      doctorName: 'Dr. Mehta',
+      packed: chance(50),
+    );
+  }
+
+  Address _newDoor() => Address(
+    id: '',
+    userId: '',
+    label: 'Home',
+    recipient: 'Asha',
+    phone: '9000000099',
+    line1: '${random.nextInt(99)} New Road',
+    line2: 'Indiranagar',
+    city: 'Bengaluru',
+    pincode: '560038',
+    at: GeoPoint(12.95 + random.nextDouble() / 20, 77.62 + random.nextDouble() / 20),
+    isDefault: chance(30),
+  );
+
   Rpc _as(String id) => _Tallied(world.as(id), done);
   Rpc _any(Role role) => _as(
     pickOrNull(_db.all(Col.users).where((u) => u.role == role && (u.isActive || chance(5))))?.id ??
@@ -552,21 +586,7 @@ final class Crowd {
   }
 
   /// Somebody new writes down where they live.
-  Future<void> _moveIn() => _any(Role.customer).saveAddress(
-    Address(
-      id: '',
-      userId: '',
-      label: 'Home',
-      recipient: 'Asha',
-      phone: '9000000099',
-      line1: '${random.nextInt(99)} New Road',
-      line2: 'Indiranagar',
-      city: 'Bengaluru',
-      pincode: '560038',
-      at: GeoPoint(12.95 + random.nextDouble() / 20, 77.62 + random.nextDouble() / 20),
-      isDefault: chance(30),
-    ),
-  );
+  Future<void> _moveIn() => _any(Role.customer).saveAddress(_newDoor());
 
   Future<void> _shop() async {
     final p = pick(_db.all(Col.products));
@@ -806,6 +826,8 @@ final class Crowd {
       doctorName: 'Dr. Mehta',
       doctorAddress: chance(70) ? '4 Lake Road' : '',
     ),
+    _call,
+    () => _counter.addressesOf(pick(_db.all(Col.users)).id),
     () async => _counter.cancelOrder(_someOrder((o) => o.status.isOpen)?.id ?? '', 'We ran out'),
     () async => _counter.cancelOrder(_someOrder((o) => o.isCounter)?.id ?? '', 'Rung up wrongly'),
     () async => _counter.markPaid(

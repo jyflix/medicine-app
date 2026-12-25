@@ -65,6 +65,7 @@ final class _Plan {
     this.coupon = false,
     this.points = 0,
     this.tip = Money.zero,
+    this.byPhone = false,
     this.noChange = false,
   });
 
@@ -90,6 +91,9 @@ final class _Plan {
   final bool coupon;
   final int points;
   final Money tip;
+
+  /// They rang and the shop wrote it down, unless it is one that only works in the app.
+  final bool byPhone;
 
   /// Paid in cash with a big note, and the rider could not give the rest back.
   final bool noChange;
@@ -684,6 +688,7 @@ final class _Builder {
       note: _chance(14) ? _any(demoOrderNotes) : '',
       coupon: _chance(18),
       tip: _chance(16) ? Money.of(_any(const [10, 20, 20, 30])) : Money.zero,
+      byPhone: at.second % 6 == 1,
       noChange: demoBigNotes.contains(home.userId) && at.minute % 7 == 0,
     );
   }
@@ -925,8 +930,9 @@ final class _Builder {
       db.put(Col.prescriptions, rx.copyWith(usedOn: () => number));
     }
 
+    final byPhone = p.byPhone && code == null && rx == null && p.tip.isZero;
     final riderId = _any(_riders);
-    final events = _events(p, slot, km, riderId);
+    final events = _events(p, slot, km, riderId, byPhone: byPhone);
     final collected = events.any((e) => e.status == OrderStatus.pickedUp);
     final end = events.last.at;
 
@@ -954,6 +960,7 @@ final class _Builder {
       Order(
         id: id,
         number: number,
+        channel: byPhone ? OrderChannel.phone : OrderChannel.app,
         customer: Contact(id: me, name: to.recipient, phone: to.phone),
         lines: [
           for (final i in items)
@@ -1112,10 +1119,17 @@ final class _Builder {
     );
   }
 
-  List<OrderEvent> _events(_Plan p, DeliverySlot slot, double km, String riderId) {
+  List<OrderEvent> _events(
+    _Plan p,
+    DeliverySlot slot,
+    double km,
+    String riderId, {
+    required bool byPhone,
+  }) {
     final me = p.to!.userId;
     var t = p.at;
-    final events = [OrderEvent(status: OrderStatus.placed, at: t, byUserId: me)];
+    final by = byPhone ? demoShopkeeperId : me;
+    final events = [OrderEvent(status: OrderStatus.placed, at: t, byUserId: by)];
     void then(OrderStatus status, int from, int to, String by, [String note = '']) {
       t = _after(t, from, to);
       events.add(OrderEvent(status: status, at: t, byUserId: by, note: note));
@@ -1123,7 +1137,7 @@ final class _Builder {
 
     if (p.end == OrderStatus.cancelled) {
       final byShop = p.reason == _cancelReasons.last;
-      if (byShop) then(OrderStatus.accepted, 1, 4, demoShopkeeperId);
+      if (byShop || byPhone) then(OrderStatus.accepted, 1, 4, demoShopkeeperId);
       then(OrderStatus.cancelled, 2, 7, byShop ? demoShopkeeperId : me, p.reason);
       return events;
     }
@@ -1608,6 +1622,7 @@ final class _Builder {
       String? rx,
       String note = '',
       num tip = 0,
+      bool byPhone = false,
     }) {
       final at = now.subtract(Duration(seconds: (minutesAgo * 60).round()));
       final home = db.all(Col.addresses).firstWhere((a) => a.userId == userId && a.isDefault);
@@ -1625,12 +1640,21 @@ final class _Builder {
         note: note,
         tip: Money.of(tip),
       );
-      return idOf(run(minutesAgo, userId, 'placeOrder', draft.toJson()));
+      return idOf(
+        byPhone
+            ? run(minutesAgo, demoShopkeeperId, 'phoneOrder', {
+                ...draft.toJson(),
+                'customerId': userId,
+              })
+            : run(minutesAgo, userId, 'placeOrder', draft.toJson()),
+      );
     }
 
     /// Accepts, ticks off [ticks] items (all when null) and seals the bag when all are in.
     void pack(String id, num accepted, num done, {int? ticks}) {
-      run(accepted, demoShopkeeperId, 'acceptOrder', {'id': id});
+      if (db.get(Col.orders, id).status == OrderStatus.placed) {
+        run(accepted, demoShopkeeperId, 'acceptOrder', {'id': id});
+      }
       final lines = db.get(Col.orders, id).lines;
       final last = ticks ?? lines.length;
       for (final (i, l) in lines.take(last).indexed) {
@@ -1741,11 +1765,13 @@ final class _Builder {
     say(14, demoCustomerId, 'Thank you.');
     say(5, demoOtherRiders[1], 'I have your order and I am on my way. I will ring just once.');
 
+    // She rang the shop for this one.
     final waiting = place(
       17,
       'usr_meenakshi',
       const {'paracetamol-650': 2, 'ors-orange': 4, 'digital-thermometer': 1},
       pay: PayMethod.cash,
+      byPhone: true,
       payWith: 500,
     );
     pack(waiting, 15, 6);

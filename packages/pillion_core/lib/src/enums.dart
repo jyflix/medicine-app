@@ -105,7 +105,10 @@ enum OrderChannel {
   app('App'),
 
   /// Billed over the counter to a walk-in customer.
-  counter('Counter');
+  counter('Counter'),
+
+  /// Somebody rang up, or stood at the counter and wanted it brought home.
+  phone('Phone');
 
   const OrderChannel(this.label);
   final String label;

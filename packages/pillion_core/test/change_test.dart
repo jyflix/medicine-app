@@ -214,7 +214,7 @@ void main() {
         'no-wallet',
         () => rider.deliver(o.id, o.deliveryCode!, given: Money.of(500)),
       );
-      expect(fault.message, 'Dev has no wallet with us. Give ₹390 back in cash.');
+      expect(fault.message, 'Dev Anand has no wallet with us. Give ₹390 back in cash.');
       await rider.deliver(o.id, o.deliveryCode!, given: Money.of(110));
       expect(cash(), 11000);
     });

@@ -612,6 +612,7 @@ final class _Books {
 
   /// Points that were used come back, and what is owed goes with them.
   void _pointsBack(String who, int points, {int owed = 0}) {
+    if (who.isEmpty) return;
     _add(who, LedgerKind.points, points);
     final due = owed + (_owed[who] ?? 0);
     final gone = min(due, _balances[(who, LedgerKind.points)]!);
@@ -661,8 +662,10 @@ final class _Books {
     if (_db.shop.wholeBills && b.total != from?.bill.total) {
       _same(b.payable, b.payable.round(), '${to.number} in coins');
     }
-    void wallet(Money amount) => _add(who, LedgerKind.wallet, amount.minor);
-    void points(int n) => _add(who, LedgerKind.points, n);
+    // Whoever has no account gets what is theirs over the counter.
+    void book(LedgerKind kind, int n) => who.isEmpty ? null : _add(who, kind, n);
+    void wallet(Money amount) => book(LedgerKind.wallet, amount.minor);
+    void points(int n) => book(LedgerKind.points, n);
     if (to.isCounter) {
       // Points, and what an admin puts in the wallet, are all that reaches an account.
       if (who.isEmpty) return;
@@ -709,6 +712,7 @@ final class _Books {
           wallet(over);
         }
         points(_earned[to.id] = _hundreds(b) * _db.shop.pointsPer100);
+        if (who.isEmpty) return;
         final inviter = _db.get(Col.users, who).referredBy;
         final reward = _db.shop.referralReward;
         if (!_served.add(who) || inviter == null || reward.isZero) return;

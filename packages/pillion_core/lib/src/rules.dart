@@ -314,12 +314,14 @@ const Map<OrderStatus, Set<OrderStatus>> nextStatuses = {
 
 extension OrderRules on Order {
   bool get isCounter => channel == OrderChannel.counter;
+  bool get byPhone => channel == OrderChannel.phone;
   bool get needsRx => lines.any((l) => l.needsRx);
 
   /// The names of what has to be on its prescription, by product id. Nothing once somebody put
-  /// their name to it: whoever sells over the counter has the paper in their hands.
+  /// their name to it: whoever sells over the counter or takes an order by phone has seen the
+  /// paper.
   Map<String, String> get onRx => {
-    if (checkedBy.isEmpty)
+    if (checkedBy.isEmpty && !byPhone)
       for (final l in lines)
         if (l.needsRx) l.productId: l.name,
   };
@@ -374,7 +376,8 @@ extension OrderRules on Order {
   List<RefundWay> refundWays(Role by) {
     final isTheirs = switch (by) {
       Role.admin => true,
-      Role.shopkeeper => isCounter,
+      // Whoever has no account comes to the counter when something is wrong.
+      Role.shopkeeper => isCounter || customer.id.isEmpty,
       Role.support => !isCounter,
       Role.customer || Role.rider => false,
     };
@@ -389,6 +392,9 @@ extension OrderRules on Order {
 
   /// With the rider, on the road or at the door.
   bool get isOut => status == OrderStatus.pickedUp || status == OrderStatus.arrived;
+
+  /// How what was paid goes back when it is cancelled or cannot be delivered.
+  RefundWay get backBy => hasAccount ? RefundWay.wallet : RefundWay.of(payMethod);
 
   /// "One stop before you", for a customer whose rider goes to another door first. Null when
   /// they come straight here.

@@ -107,6 +107,7 @@ Iterable<String> _timelines(Db db, DateTime now) sync* {
         continue;
       }
       final right = switch (e.status) {
+        OrderStatus.placed when o.byPhone => roleOf(e.byUserId) == Role.shopkeeper,
         OrderStatus.placed => e.byUserId == o.customer.id,
         OrderStatus.accepted || OrderStatus.packed => roleOf(e.byUserId) == Role.shopkeeper,
         OrderStatus.cancelled =>
@@ -355,7 +356,12 @@ Iterable<String> _prescriptions(Db db, DateTime now) sync* {
     if (rx.createdAt.isAfter(o.createdAt)) yield '${o.number} came before its prescription';
     final accepted = o.timeOf(OrderStatus.accepted);
     if (accepted == null) continue;
-    if (rx.status != RxStatus.approved || rx.reviewedAt!.isAfter(accepted)) {
+    // A second look, for a later order, moves the time. Only the latest order can tell.
+    final isLatest = db
+        .all(Col.orders)
+        .where((x) => x.prescriptionId == rx.id)
+        .every((x) => !x.createdAt.isAfter(o.createdAt));
+    if (rx.status != RxStatus.approved || isLatest && rx.reviewedAt!.isAfter(accepted)) {
       yield '${o.number} was accepted before the prescription was';
     }
     if (rx.validUntil!.isBefore(o.createdAt)) yield '${o.number} has an old prescription';
@@ -545,7 +551,7 @@ void main() {
         expect(accepted.packedCount, inExclusiveRange(0, accepted.lines.length));
 
         final packed = at(OrderStatus.packed).single;
-        expect(packed.rider, isNull);
+        expect((packed.rider, packed.byPhone), (null, true));
 
         final riding = at(OrderStatus.pickedUp);
         expect(riding, hasLength(2));
@@ -780,6 +786,7 @@ void main() {
 
       int count(bool Function(Order) test) => all.where(test).length;
       expect(count((o) => o.isCounter) / all.length, inInclusiveRange(0.15, 0.45));
+      expect(count((o) => o.byPhone) / all.length, inInclusiveRange(0.02, 0.2));
       expect(count((o) => o.status == OrderStatus.cancelled), inInclusiveRange(4, 20));
       expect(count((o) => o.status == OrderStatus.returned), inInclusiveRange(2, 3));
       expect(count((o) => o.rating != null) / count((o) => !o.isCounter), greaterThan(0.4));

@@ -88,6 +88,25 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
         'doctorName': 'Dr. Mehta',
       },
     ),
+    'phoneOrder': (
+      'shop1',
+      {
+        'items': [
+          {'productId': 'syrup', 'qty': 1},
+        ],
+        'payMethod': 'cash',
+        'slot': w.express.toJson(),
+        'customerId': 'cust',
+        'addressId': '',
+        'address': w.db.get(Col.addresses, 'home').toJson(),
+        'rxChecked': true,
+        'patientName': 'Dev Rao',
+        'doctorName': 'Dr. Mehta',
+        'note': 'Ring twice',
+        'packed': false,
+      },
+    ),
+    'addressesOf': ('shop1', {'customerId': 'cust'}),
     'pastOrders': ('shop1', {'from': now - 86400000, 'to': now, 'onlyRx': false}),
     'setOnline': ('ride1', {'online': false}),
     'updateVehicle': ('ride1', {'vehicle': 'scooter', 'plate': 'KA 01', 'licenceNo': 'DL 7'}),
@@ -348,6 +367,15 @@ void main() {
           },
         ),
         'counterSale': (items) => ('shop1', {'items': items, 'method': 'cash'}),
+        'phoneOrder': (items) => (
+          'shop1',
+          {
+            'items': items,
+            'payMethod': 'cash',
+            'slot': w.express.toJson(),
+            'address': w.db.get(Col.addresses, 'home').toJson(),
+          },
+        ),
       };
       String? codeFor(String method, int size) {
         final (user, args) = asks[method]!([
@@ -459,6 +487,7 @@ void main() {
         'rateOrder': (one: [], more: ['comment']),
         'reviewProduct': (one: [], more: ['text']),
         'counterSale': (one: ['customerName', 'doctorName', 'doctorAddress'], more: []),
+        'phoneOrder': (one: ['patientName', 'doctorName'], more: ['note']),
         'saveProduct': (one: ['name', 'pack'], more: ['about', 'howToUse', 'storage']),
         'saveSettings': (one: ['name'], more: ['tagline', 'addressLine']),
         'saveCoupon': (one: ['title'], more: ['details']),

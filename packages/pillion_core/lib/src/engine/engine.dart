@@ -130,7 +130,7 @@ final class Engine {
 
   /// Commands that only look things up. Running one twice does no harm, and the answer may be
   /// too long to keep.
-  static const lookups = {'pastOrders', 'whoGotBatch'};
+  static const lookups = {'pastOrders', 'whoGotBatch', 'addressesOf'};
 
   /// Every command name with the roles that may use it.
   Map<String, Set<Role>> get permissions => {

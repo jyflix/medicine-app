@@ -10,7 +10,7 @@ extension Refunds on Engine {
     final o = _order(args), n = o.number;
     // Support does not have the sales over the counter.
     if (me.role == Role.support && o.isCounter) throw const AppFault.notFound();
-    if (me.role == Role.shopkeeper && !o.isCounter) {
+    if (me.role == Role.shopkeeper && !o.isCounter && o.customer.id.isNotEmpty) {
       Engine._refuse('wrong-step', 'Only support and admins can refund $n. Ask one of them.');
     }
     if (o.status != OrderStatus.delivered) {

@@ -614,7 +614,14 @@ final class DemoAutopilot {
       note: _random.nextInt(4) == 0 ? _any(demoOrderNotes)! : '',
       tip: tip,
     );
-    final reply = _do(home.userId, 'placeOrder', draft.toJson());
+    // Some of them would rather ring the shop. At the counter the person takes the calls.
+    final rings = rxId == null && _role != Role.shopkeeper && _random.nextInt(5) == 0;
+    final reply = rings
+        ? _do(_someone(Role.shopkeeper, demoShopkeeperId), 'phoneOrder', {
+            ...draft.toJson(),
+            'customerId': home.userId,
+          })
+        : _do(home.userId, 'placeOrder', draft.toJson());
     return reply == null ? null : Order.fromJson(asJson(reply));
   }
 

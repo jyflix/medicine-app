@@ -148,8 +148,9 @@ Order? _orderFor(Actor who, Order o) {
         refunds: [for (final r in o.refunds) r.copyWith(byUserId: '', byName: '')],
       );
     case Role.shopkeeper || Role.admin:
-      // Admins can run the counter too, and the rider needs this code from whoever does.
-      return o.copyWith(deliveryCode: () => null);
+      // Admins can run the counter too, and the rider needs this code from whoever does. The
+      // other one is for the customer, whom the shop has to tell if they ordered by phone.
+      return o.byPhone ? o : o.copyWith(deliveryCode: () => null);
     case Role.support:
       // At the counter the buyer is the patient, and whatever is wrong is put right there.
       if (o.isCounter) return null;

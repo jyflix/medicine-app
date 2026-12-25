@@ -1,5 +1,8 @@
 part of 'engine.dart';
 
+/// The road to a door, and when somebody gets there.
+typedef _Way = ({List<GeoPoint> path, double km, DateTime eta});
+
 extension Orders on Engine {
   Map<String, _Command> get _orderCommands => {
     'placeOrder': _Command(const {Role.customer}, _placeOrder),
@@ -19,6 +22,8 @@ extension Orders on Engine {
     'markPaid': _Command(_staff, _markPaid),
     'setShopNote': _Command(_staff, _setShopNote),
     'counterSale': _Command(_staff, _counterSale),
+    'phoneOrder': _Command(_staff, _phoneOrder),
+    'addressesOf': _Command(_staff, _addressesOf),
     'pastOrders': _Command(const {..._staff, Role.support}, _pastOrders),
     'setOnline': _Command(const {Role.rider}, _setOnline),
     'updateVehicle': _Command(const {Role.rider}, _updateVehicle, whilePending: true),
@@ -56,20 +61,12 @@ extension Orders on Engine {
     if (address == null || address.userId != me.id) {
       Engine._refuse('no-address', 'Choose a delivery address.');
     }
-    if (!shop.delivers(address.at)) {
-      final radius = shop.radiusKm.toStringAsFixed(shop.radiusKm % 1 == 0 ? 0 : 1);
-      Engine._refuse('too-far', 'That address is outside our $radius km delivery area.');
-    }
+    final way = _wayTo(address, draft.slot, answerIn: 10);
     if (draft.tip.isNegative || draft.tip > maxTip) {
       Engine._refuse('bad-input', 'Tips can be up to $maxTip.');
     }
-
-    final path = _planner(shop.at, address.at);
-    final km = pathKm(path);
-    final scheduled = draft.slot.kind == SlotKind.scheduled;
-    final eta = scheduled ? draft.slot.end : now.add(Duration(minutes: 10 + etaMinutes(km)));
     // Packs that expire before they arrive must not be promised.
-    final items = _pricedItems(draft.items, day: eta);
+    final items = _pricedItems(draft.items, day: way.eta);
 
     final rxId = _prescriptionFor(me, {
       for (final i in items)
@@ -113,34 +110,22 @@ extension Orders on Engine {
     if (draft.payMethod == PayMethod.wallet && bill.payable.isPositive) {
       Engine._refuse('wallet-low', 'Your wallet is ${bill.total - wallet} short for this order.');
     }
-    final inCash = draft.payMethod == PayMethod.cash && bill.payable.isPositive;
-    final payWith = inCash ? draft.payWith : null;
-    if (payWith != null) _requireCovered(payWith, bill.payable);
-
     final order = _put(
       Col.orders,
-      Order(
-        id: _newId('ord'),
-        number: 'P-${_next('order', 1001)}',
-        customer: Contact(id: me.id, name: address.recipient, phone: address.phone),
-        lines: [for (final i in items) _takeFromShelf(i, day: eta)],
+      _newDelivery(
+        me,
+        steps: const [OrderStatus.placed],
+        customerId: me.id,
+        address: address,
+        slot: draft.slot,
+        way: way,
+        lines: [for (final i in items) _takeFromShelf(i, day: way.eta)],
         bill: bill,
         payMethod: draft.payMethod,
-        payStatus: bill.payable.isZero ? PayStatus.paid : PayStatus.due,
-        payWith: payWith,
-        address: address,
-        slot: scheduled ? draft.slot : DeliverySlot(kind: SlotKind.express, start: now, end: eta),
-        events: [OrderEvent(status: OrderStatus.placed, at: now, byUserId: me.id)],
-        prescriptionId: rxId,
-        pickupCode: _newCode(),
-        deliveryCode: _newCode(),
-        path: path,
-        distanceKm: km,
-        riderPay: riderPayFor(shop, km),
+        payWith: draft.payWith,
+      ).copyWith(
+        prescriptionId: () => rxId,
         customerNote: Engine._text({'n': draft.note}, 'n', max: 300, lines: true),
-        eta: eta,
-        createdAt: now,
-        updatedAt: now,
       ),
     );
     _enter(
@@ -167,6 +152,64 @@ extension Orders on Engine {
       route: Paths.shopOrder(order.id),
     );
     return _asSeenBy(me, order);
+  }
+
+  /// The way to [address], and when somebody who wants it in [slot] has it if the shop says yes
+  /// in [answerIn] minutes.
+  _Way _wayTo(Address address, DeliverySlot slot, {int answerIn = 0}) {
+    final shop = db.shop;
+    if (!shop.delivers(address.at)) {
+      final radius = shop.radiusKm.toStringAsFixed(shop.radiusKm % 1 == 0 ? 0 : 1);
+      Engine._refuse('too-far', 'That address is outside our $radius km delivery area.');
+    }
+    final path = _planner(shop.at, address.at), km = pathKm(path);
+    final eta = slot.kind == SlotKind.scheduled
+        ? slot.end
+        : now.add(Duration(minutes: answerIn + etaMinutes(km)));
+    return (path: path, km: km, eta: eta);
+  }
+
+  /// An order that a rider will bring to [address]. [by] has taken it through all [steps].
+  Order _newDelivery(
+    AppUser by, {
+    required List<OrderStatus> steps,
+    required String customerId,
+    required Address address,
+    required DeliverySlot slot,
+    required _Way way,
+    required List<OrderLine> lines,
+    required Bill bill,
+    required PayMethod payMethod,
+    Money? payWith,
+    OrderChannel channel = OrderChannel.app,
+  }) {
+    final inCash = payMethod == PayMethod.cash && bill.payable.isPositive;
+    if (inCash && payWith != null) _requireCovered(payWith, bill.payable);
+    return Order(
+      id: _newId('ord'),
+      number: 'P-${_next('order', 1001)}',
+      channel: channel,
+      customer: Contact(id: customerId, name: address.recipient, phone: address.phone),
+      lines: lines,
+      bill: bill,
+      payMethod: payMethod,
+      payStatus: bill.payable.isZero ? PayStatus.paid : PayStatus.due,
+      payWith: inCash ? payWith : null,
+      address: address,
+      slot: slot.kind == SlotKind.scheduled
+          ? slot
+          : DeliverySlot(kind: SlotKind.express, start: now, end: way.eta),
+      status: steps.last,
+      events: [for (final s in steps) OrderEvent(status: s, at: now, byUserId: by.id)],
+      pickupCode: _newCode(),
+      deliveryCode: _newCode(),
+      path: way.path,
+      distanceKm: way.km,
+      riderPay: riderPayFor(db.shop, way.km),
+      eta: way.eta,
+      createdAt: now,
+      updatedAt: now,
+    );
   }
 
   static void _requireCovered(Money given, Money due) {
@@ -593,6 +636,13 @@ extension Orders on Engine {
     final isForShop = counterOnlyIn(o.copyWith(lines: [line]), _product) != null;
     if (isForShop || line.batches.any(_mustStay(o))) _returnToShelf(line);
     final (:bill, :back, :points) = billWithout(o, id, shop: db.shop);
+    if (back.isPositive && !o.hasAccount) {
+      Engine._refuse(
+        'wrong-step',
+        '${o.number} is paid already, and there is no wallet for the $back that go back. Cancel '
+            'it, return the money and take the order again.',
+      );
+    }
     final rx = db.find(Col.prescriptions, o.prescriptionId);
     final isMissing = line.needsRx && (rx?.misses(id, _product) ?? false);
     final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'unavailable'}';
@@ -826,14 +876,7 @@ extension Orders on Engine {
     o.lines.forEach(_returnToShelf);
     final back = _undo(next.copyWith(cancelReason: reason), me);
     _takeBack(_offer(o));
-    _notifyRole(
-      Role.shopkeeper,
-      NoticeKind.order,
-      '${o.number} was cancelled',
-      body: reason,
-      route: Paths.shopOrder(o.id),
-      except: me.id,
-    );
+    _tellShop(o, '${o.number} was cancelled', reason, back, me);
     if (!byCustomer) {
       _notify(
         o.customer.id,
@@ -852,9 +895,26 @@ extension Orders on Engine {
   static String _withRefund(String reason, Money back) =>
       back.isPositive ? '$back is back in your wallet. $reason' : reason;
 
+  /// Tells the shop that [by] has ended [o]. Whoever paid for it and has no account gets [back]
+  /// by hand, so then somebody has to do that.
+  void _tellShop(Order o, String title, String reason, Money back, AppUser by, {String? instead}) {
+    final byHand = back.isPositive && !o.hasAccount;
+    _notifyRole(
+      Role.shopkeeper,
+      NoticeKind.order,
+      title,
+      body: byHand
+          ? '${o.customer.name} has paid and gets $back back ${o.backBy.phrase}. $reason'
+          : reason,
+      route: Paths.shopOrder(o.id),
+      except: byHand ? '' : by.id,
+      instead: instead,
+    );
+  }
+
   /// Puts stock, wallet, points and coupon back the way they were before the order that [by] has
   /// ended. Returns what the customer got back, tip included. It goes to their wallet however
-  /// they paid.
+  /// they paid, if they have one.
   Money _undo(Order o, AppUser by) {
     if (o.hasRecalled) _dropRecallNews(o);
     _refreshChat(o);
@@ -863,10 +923,10 @@ extension Orders on Engine {
     }
     final paid = o.payStatus == PayStatus.paid ? o.bill.total : o.bill.walletUsed;
     _giveBack(
-      o,
+      _offTheRegister(o),
       paid,
       by: by,
-      how: RefundWay.wallet,
+      how: o.backBy,
       reason: o.cancelReason,
       points: o.bill.pointsUsed,
     );
@@ -875,6 +935,10 @@ extension Orders on Engine {
     _dropRxNews(o);
     return paid;
   }
+
+  /// No medicine was sold in the end, so the register has no use for who it was for.
+  static Order _offTheRegister(Order o) =>
+      o.copyWith(patientName: '', doctorName: '', doctorAddress: '', checkedBy: '');
 
   /// Gives back [points] that were used on [o]. Some of them may have come with an order that was
   /// refunded in full while they were spent. Those go now.
@@ -1203,7 +1267,8 @@ extension Orders on Engine {
     for (final o in stopsOf(_openJobsOf(riderId))) {
       final door = o.address?.at ?? at;
       // Two bags for one house are one stop.
-      if (doors == 0 || o.customer.id != whose || door.kmTo(at) > 0.05) {
+      final person = o.customer.id.isEmpty ? o.customer.phone : o.customer.id;
+      if (doors == 0 || person != whose || door.kmTo(at) > 0.05) {
         // Only the road from the shop is known. Others run about a third longer than the
         // straight line.
         final km = doors == 0 && from == null ? o.distanceKm : at.kmTo(door) * 1.35;
@@ -1218,7 +1283,7 @@ extension Orders on Engine {
       } else {
         _put(Col.orders, o.copyWith(eta: () => there, stopsBefore: doors - 1));
       }
-      (at, whose) = (door, o.customer.id);
+      (at, whose) = (door, person);
     }
   }
 
@@ -1364,7 +1429,7 @@ extension Orders on Engine {
     if (change.isPositive && db.find(Col.users, o.customer.id) == null) {
       Engine._refuse(
         'no-wallet',
-        '${givenNameOf(o.customer.name)} has no wallet with us. Give $change back in cash.',
+        '${o.customer.name} has no wallet with us. Give $change back in cash.',
       );
     }
     return change;
@@ -1442,15 +1507,7 @@ extension Orders on Engine {
       body: _withRefund(reason, back),
       route: Paths.customerOrder(o.id),
     );
-    _notifyRole(
-      Role.shopkeeper,
-      NoticeKind.order,
-      '${o.number} is coming back',
-      body: reason,
-      route: Paths.shopOrder(o.id),
-      except: me.id,
-      instead: _back(o),
-    );
+    _tellShop(o, '${o.number} is coming back', reason, back, me, instead: _back(o));
     if (!byRider) {
       _notify(
         riderId,
@@ -1631,10 +1688,7 @@ extension Orders on Engine {
     final items = _pricedItems(args.list('items', CartItem.fromJson), day: now, counter: true);
     final method = args.pick('method', PayMethod.values);
     if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose cash, UPI or card.');
-    final needsRx = items.any((i) => i.product.needsRx);
-    if (needsRx && !args.flag('rxChecked', or: false)) {
-      Engine._refuse('needs-rx', 'Confirm that you checked the paper prescription.');
-    }
+    final needsRx = _sawPaper(items, args);
     final plain = db.shop.copyWith(
       deliveryFee: Money.zero,
       expressFee: Money.zero,
@@ -1696,6 +1750,113 @@ extension Orders on Engine {
 
   static String _receipt(Order sale) => '${sale.id}_receipt';
 
+  /// Whether something in [items] is on prescription. Then whoever sells them has to say that
+  /// they saw it.
+  static bool _sawPaper(List<PricedItem> items, Json args) {
+    final needsRx = items.any((i) => i.product.needsRx);
+    if (needsRx && !args.flag('rxChecked', or: false)) {
+      Engine._refuse('needs-rx', 'Confirm that you checked the paper prescription.');
+    }
+    return needsRx;
+  }
+
+  /// An order that somebody gives by phone, or at the counter to have it brought home. Whoever
+  /// takes it has said yes, and may have the packs in the bag already.
+  Object? _phoneOrder(AppUser me, Json args) {
+    final shop = db.shop;
+    if (!shop.onTheMap) {
+      Engine._refuse('not-ready', 'First an admin has to say where the shop is, in its settings.');
+    }
+    final slot = args.obj('slot', DeliverySlot.fromJson);
+    // Somebody is there to take the call, whatever the opening hours say.
+    if (slot.kind == SlotKind.scheduled) _checkSlot(shop, slot);
+    final method = args.pick('payMethod', PayMethod.values);
+    if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose cash, UPI or card.');
+    final account = _accountFor(args);
+    final address = _whereTo(account, args);
+    final way = _wayTo(address, slot);
+    // How much is sensible is for the pharmacist to say, as at the counter.
+    final items = _pricedItems(args.list('items', CartItem.fromJson), day: way.eta, counter: true);
+    if (items.where((i) => i.product.schedule.counterOnly).firstOrNull case final own?) {
+      Engine._refuse(
+        'counter-only',
+        '${own.product.name} is only handed over in the shop. Take it off the bill.',
+      );
+    }
+    final needsRx = _sawPaper(items, args);
+    final patient = Engine._text(args, 'patientName', or: '', max: 60);
+    final doctor = Engine._text(args, 'doctorName', or: '', max: 60);
+    final packed = args.flag('packed', or: false);
+    final order = _put(
+      Col.orders,
+      _newDelivery(
+        me,
+        steps: [OrderStatus.placed, OrderStatus.accepted, if (packed) OrderStatus.packed],
+        customerId: account?.id ?? '',
+        address: address,
+        slot: slot,
+        way: way,
+        lines: [for (final i in items) _takeFromShelf(i, day: way.eta, packed: packed)],
+        bill: quote(shop: shop, items: items, now: now, slot: slot.kind).bill,
+        payMethod: method,
+        payWith: args.moneyOrNull('payWith'),
+        channel: OrderChannel.phone,
+      ).copyWith(
+        patientName: needsRx ? (patient.isEmpty ? address.recipient : patient) : '',
+        doctorName: needsRx ? doctor : '',
+        checkedBy: needsRx ? me.name : '',
+        customerNote: Engine._text(args, 'note', or: '', max: 300, lines: true),
+      ),
+    );
+    if (!packed) {
+      _notifyRole(
+        Role.shopkeeper,
+        NoticeKind.order,
+        'New order ${order.number}',
+        body:
+            '${me.firstName} took it by phone. ${Engine._count(order.units, 'item')} for '
+            '${order.bill.total}. ${order.summary}',
+        route: Paths.shopOrder(order.id),
+        except: me.id,
+      );
+    }
+    _offerToRiders(order);
+    _notify(
+      order.customer.id,
+      NoticeKind.order,
+      'We have your order ${order.number}',
+      body: 'We wrote it down for you. It comes to ${order.bill.total}.',
+      route: Paths.customerOrder(order.id),
+    );
+    return _asSeenBy(me, order);
+  }
+
+  /// Where an order by phone goes: to a door that [account] has saved, or to one that was typed.
+  Address _whereTo(AppUser? account, Json args) {
+    final id = args.str('addressId', or: '');
+    if (id.isEmpty) {
+      return args.objOrNull(
+            'address',
+            (typed) => Accounts._addressFrom(typed, account?.name ?? ''),
+          ) ??
+          Engine._refuse('no-address', 'Choose where it goes.');
+    }
+    final saved = db.find(Col.addresses, id);
+    if (saved != null && saved.userId == account?.id) return saved;
+    Engine._refuse('no-address', 'That address is no longer on the list. Choose again.');
+  }
+
+  /// The doors that an account has saved, for whoever is on the phone with them.
+  Object? _addressesOf(AppUser me, Json args) {
+    final who = _accountFor(args) ?? (throw const AppFault.notFound());
+    final theirs = db.all(Col.addresses).where((a) => a.userId == who.id);
+    return [
+      for (final isFirst in const [true, false])
+        for (final a in theirs)
+          if (a.isDefault == isFirst) a.toJson(),
+    ];
+  }
+
   /// The account that a sale is for, if it is for one. Never found by a typed number: a slip
   /// would put one person's medicines into the hands of another.
   AppUser? _accountFor(Json args) {
@@ -1735,14 +1896,7 @@ extension Orders on Engine {
     final left = o.refundLeft, items = o.itemsLeft, how = RefundWay.of(o.payMethod);
     final next = _restock(_move(o, OrderStatus.cancelled, me, note: reason), items);
     final undone = _giveBack(
-      next.copyWith(
-        cancelReason: reason,
-        // No medicine was sold, so the register has no use for these.
-        patientName: '',
-        doctorName: '',
-        doctorAddress: '',
-        checkedBy: '',
-      ),
+      _offTheRegister(next).copyWith(cancelReason: reason),
       left,
       by: me,
       how: how,

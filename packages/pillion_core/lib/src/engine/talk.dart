@@ -72,7 +72,12 @@ extension Talk on Engine {
       Engine._refuse('closed', 'This delivery is over, so its chat is closed.');
     }
     if (db.find(Col.users, o.customer.id) == null) {
-      Engine._refuse('no-account', 'This customer has closed their account.');
+      Engine._refuse(
+        'no-account',
+        o.customer.id.isEmpty
+            ? '${o.customer.name} ordered by phone and has no account. Please call them.'
+            : 'This customer has closed their account.',
+      );
     }
     if (_chatOf(o) case final old?) {
       return viewOf((id: me.id, role: me.role), Col.threads, old)!.toJson();

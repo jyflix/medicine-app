@@ -304,10 +304,14 @@ extension Accounts on Engine {
     if (!_passwords.matches(args.str('password'), vault[me.id] ?? '')) {
       Engine._refuse('bad-login', 'That password is not right.');
     }
-    final busy = db
-        .all(Col.orders)
-        .any((o) => o.status.isOpen && (o.customer.id == me.id || o.rider?.id == me.id));
-    if (busy) Engine._refuse('busy', 'Please wait until your open orders are finished.');
+    final number = phoneKey(me.phone);
+    bool isMine(Order o) =>
+        o.customer.id == me.id ||
+        o.rider?.id == me.id ||
+        o.customer.id.isEmpty && phoneKey(o.customer.phone) == number;
+    if (db.all(Col.orders).any((o) => o.status.isOpen && isMine(o))) {
+      Engine._refuse('busy', 'Please wait until your open orders are finished.');
+    }
     if (me.role == Role.rider) {
       final bag = db.all(Col.orders).where((o) => o.comingBack && o.rider?.id == me.id);
       if (bag.firstOrNull case final o?) {
@@ -366,26 +370,11 @@ extension Accounts on Engine {
       Engine._refuse('too-many', 'You can save up to 10 addresses.');
     }
     final others = mine.where((a) => a.id != old?.id);
-    final label = Engine._text(args, 'label', max: 30);
-    final recipient = Engine._text(args, 'recipient', max: 60);
     final saved = _put(
       Col.addresses,
-      typed.copyWith(
+      _addressFrom(args, me.name).copyWith(
         id: old?.id ?? _newId('adr'),
         userId: me.id,
-        label: label.isEmpty ? 'Home' : label,
-        recipient: recipient.isEmpty ? me.name : recipient,
-        phone: _dialable(typed.phone, 'Add a phone number the rider can call.'),
-        line1: Engine._text(
-          args,
-          'line1',
-          max: 120,
-          need: 'Add a house or flat number and street.',
-        ),
-        line2: Engine._text(args, 'line2', or: '', max: 120),
-        landmark: Engine._text(args, 'landmark', or: '', max: 120),
-        city: Engine._text(args, 'city', max: 60, need: 'Add the city.'),
-        pincode: Engine._text(args, 'pincode', max: 12),
         // Someone with addresses always has exactly one default.
         isDefault: typed.isDefault || others.every((a) => !a.isDefault),
       ),
@@ -396,6 +385,26 @@ extension Accounts on Engine {
       }
     }
     return saved.toJson();
+  }
+
+  /// An address as it was typed, checked and tidied up. It is for [name] if it names nobody.
+  static Address _addressFrom(Json args, String name) {
+    final label = Engine._text(args, 'label', max: 30);
+    final recipient = Engine._text(args, 'recipient', max: 60);
+    if (recipient.isEmpty && name.isEmpty) Engine._refuse('bad-input', 'Add who it is for.');
+    return Address(
+      id: '',
+      userId: '',
+      label: label.isEmpty ? 'Home' : label,
+      recipient: recipient.isEmpty ? name : recipient,
+      phone: _dialable(args.str('phone'), 'Add a phone number the rider can call.'),
+      line1: Engine._text(args, 'line1', max: 120, need: 'Add a house or flat number and street.'),
+      line2: Engine._text(args, 'line2', or: '', max: 120),
+      landmark: Engine._text(args, 'landmark', or: '', max: 120),
+      city: Engine._text(args, 'city', max: 60, need: 'Add the city.'),
+      pincode: Engine._text(args, 'pincode', max: 12),
+      at: args.obj('at', GeoPoint.fromJson),
+    );
   }
 
   Object? _deleteAddress(AppUser me, Json args) {
@@ -639,10 +648,12 @@ final class _Eraser {
     }
   }
 
-  /// Whether [o] is a sale over the counter to them. Nobody checks whose number somebody gives as
-  /// theirs, so only sales from the time when this account had it count.
+  /// Whether [o] was sold to them over the counter, or by phone, without their account. Nobody
+  /// checks whose number somebody gives as theirs, so only sales from the time when this account
+  /// had it count.
   bool _soldToThem(Order o) {
-    if (!o.isCounter || o.createdAt.isBefore(_me.createdAt)) return false;
+    if (o.customer.id.isNotEmpty || o.status.isOpen) return false;
+    if (o.createdAt.isBefore(_me.createdAt)) return false;
     final phone = _me.past.where((p) => p.until.isAfter(o.createdAt)).firstOrNull?.phone;
     final key = phoneKey(o.customer.phone);
     return _numbers.contains(key) && key == phoneKey(phone ?? _me.phone);
