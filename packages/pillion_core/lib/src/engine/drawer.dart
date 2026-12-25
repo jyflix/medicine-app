@@ -31,7 +31,13 @@ extension DrawerWork on Engine {
         'Money came or went while you counted. It should be ${due.expected} now. Count again.',
       );
     }
-    final close = _put(Col.dayCloses, due.copyWith(counted: counted, note: note, byName: me.name));
+    final close = due.copyWith(counted: counted, note: note, byName: me.name);
+    // The same count once more, from a phone that did not hear the answer.
+    if (db.find(Col.dayCloses, close.id) case final first?
+        when '${first.copyWith(at: close.at).toJson()}' == '${close.toJson()}') {
+      return first.toJson();
+    }
+    _put(Col.dayCloses, close);
     _log(
       me,
       'Counted the drawer',

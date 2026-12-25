@@ -18,12 +18,16 @@ DateTime drawerDay(ShopSettings shop, DateTime now) {
 /// It goes on from the last count of an earlier day. After a month without one nobody knows any
 /// more what was in it, so then it begins with the day itself. [opening] is for when somebody took
 /// money to the bank after that count, or put some in.
+///
+/// Everything newer than that count is in it, whatever the clock of this phone says. [until] is for
+/// looking back at an evening in the past.
 DayClose drawerSince(
   Iterable<DayClose> closes, {
   required ShopSettings shop,
   required Iterable<Order> orders,
   required Iterable<LedgerEntry> ledger,
   required DateTime now,
+  DateTime? until,
   Money? opening,
 }) {
   final day = drawerDay(shop, now);
@@ -35,7 +39,7 @@ DayClose drawerSince(
     if (last == null || c.day.isAfter(last.day)) last = c;
   }
   final since = last?.at ?? day;
-  bool counts(DateTime at) => at.isAfter(since) && !at.isAfter(now);
+  bool counts(DateTime at) => at.isAfter(since) && !(until != null && at.isAfter(until));
 
   var sales = Money.zero, back = Money.zero, fromRiders = 0, toRiders = 0;
   for (final o in orders) {

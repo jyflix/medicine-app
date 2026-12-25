@@ -252,10 +252,13 @@ final class Live {
     final puts = <Col<Entity>, List<Json>>{};
     final removes = <Col<Entity>, List<String>>{};
     for (final (:col, :id, :was, :now) in news.touches) {
-      if ((now == null ? null : seenBy(who, col, now)) case final seen?) {
-        (puts[col] ??= []).add(seen.toJson());
-      } else if (was != null && seenBy(who, col, was) != null) {
-        (removes[col] ??= []).add(id);
+      final before = was == null ? null : seenBy(who, col, was)?.toJson();
+      final after = now == null ? null : seenBy(who, col, now)?.toJson();
+      if (after == null) {
+        if (before != null) (removes[col] ??= []).add(id);
+        // What changed may be hidden from them, such as what the shop paid for something.
+      } else if (before == null || jsonEncode(before) != jsonEncode(after)) {
+        (puts[col] ??= []).add(after);
       }
     }
     final delta = Delta(puts: puts, removes: removes);

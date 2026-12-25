@@ -349,6 +349,7 @@ Iterable<String> _references(Db db, DateTime now) sync* {
       orders: db.all(Col.orders),
       ledger: db.all(Col.ledger),
       now: c.at,
+      until: c.at,
       opening: c.opening,
     );
     if (due.expected != c.expected) yield '$day should hold ${due.expected}, not ${c.expected}';

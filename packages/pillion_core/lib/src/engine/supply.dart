@@ -12,7 +12,7 @@ extension Supplies on Engine {
   Purchase _awaited(String id) {
     final order = db.get(Col.purchases, id);
     if (!order.hasArrived) return order;
-    final by = order.arrivedBy.isEmpty ? 'somebody' : order.arrivedBy;
+    final by = order.arrivedBy.isEmpty ? 'Somebody' : order.arrivedBy;
     Engine._refuse('wrong-step', '${order.number} is on the shelves already. $by unpacked it.');
   }
 

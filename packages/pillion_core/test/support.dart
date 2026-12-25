@@ -613,6 +613,9 @@ final class Crowd {
         final b = pick(p.batches), left = max(0, b.qty - random.nextInt(4));
         await _counter.adjustStock(p.id, b.batchNo, left, 'Counted');
         shelf.update(p.id, (n) => n + left - b.qty, ifAbsent: () => left - b.qty);
+      case 1 when p.batches.isNotEmpty && chance(50):
+        final cost = chance(80) ? Money(1000 + random.nextInt(9000)) : null;
+        await _counter.setCost(p.id, pick(p.batches).batchNo, cost);
       case 1:
         await _counter.setProductActive(p.id, chance(85));
       case 2:

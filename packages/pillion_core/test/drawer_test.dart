@@ -141,6 +141,22 @@ void main() {
     expect(audit(), ['₹480. ₹20 short', '₹565. ₹5 too much']);
   });
 
+  test('sent again because the answer got lost is one line in the log', () async {
+    await sell(4);
+    final first = await shop.closeDay(counted: Money.of(700), note: 'A note got wet');
+    later();
+    final again = await shop.closeDay(counted: Money.of(700), note: 'A note got wet');
+    expect(again.toJson(), first.toJson());
+    expect((audit().length, w.db.all(Col.dayCloses).length), (1, 1));
+
+    // A colleague who counts after them is somebody else, and so is a new count after a sale.
+    await w.as('boss').closeDay(counted: Money.of(700), note: 'A note got wet');
+    expect((audit().length, w.db.all(Col.dayCloses).single.byName), (2, w.user('boss').name));
+    await sell(1);
+    await w.as('boss').closeDay(counted: Money.of(700), note: 'A note got wet');
+    expect((audit().length, w.db.all(Col.dayCloses).length), (3, 1));
+  });
+
   test('after midnight belongs to the evening before', () async {
     w.setShop((s) => s.copyWith(opensAt: 480, closesAt: 1320));
     await sell(1);
@@ -181,6 +197,22 @@ void main() {
     );
     expect(w.db.all(Col.dayCloses), isEmpty);
     await shop.closeDay(counted: Money.of(120), expected: drawer().expected);
+  });
+
+  test('fits on a phone whose clock is behind', () async {
+    await sell(1);
+    DayClose at(DateTime now, {DateTime? until}) => drawerSince(
+      const [],
+      shop: w.db.shop,
+      orders: w.db.all(Col.orders),
+      ledger: const [],
+      now: now,
+      until: until,
+    );
+    final early = w.time.subtract(const Duration(minutes: 5));
+    expect(at(early).sales, Money.of(60));
+    expect(at(w.time, until: early).sales, Money.zero, reason: 'as it was five minutes ago');
+    await shop.closeDay(counted: Money.of(60), expected: at(early).expected);
   });
 
   test('can be empty, but never hold less than nothing', () async {

@@ -357,6 +357,11 @@ extension PillionApi on Rpc {
   Future<void> adjustStock(String productId, String batchNo, int qty, String reason) =>
       call('adjustStock', {'id': productId, 'batchNo': batchNo, 'qty': qty, 'reason': reason});
 
+  /// Puts right what a pack of a batch cost, without GST. Null when nobody knows. Orders with packs
+  /// for the wrong price get the right one too, so that [earnedOn] is right afterwards.
+  Future<void> setCost(String productId, String batchNo, Money? cost) =>
+      call('setCost', {'id': productId, 'batchNo': batchNo, 'cost': cost?.minor});
+
   /// Keeps what was ordered from a wholesaler, packs by product, so that a colleague can unpack
   /// it. With an [id] it changes an order that has not come yet.
   Future<Purchase> savePurchase(Map<String, int> packs, {String supplier = '', String? id}) =>

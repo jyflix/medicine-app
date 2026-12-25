@@ -10,6 +10,7 @@ extension ShopWork on Engine {
     'setProductActive': _Command(_staff, _setProductActive),
     'addStock': _Command(_staff, _addStock),
     'adjustStock': _Command(_staff, _adjustStock),
+    'setCost': _Command(_staff, _setCost),
     'saveCategory': _Command(_staff, _saveCategory),
     'deleteCategory': _Command(_staff, _deleteCategory),
     'addPrescription': _Command(const {Role.customer}, _addPrescription),
@@ -121,6 +122,7 @@ extension ShopWork on Engine {
         sold: old?.sold ?? 0,
         featured: typed.featured && typed.mayPromote,
         lastCost: () => old == null ? typed.batches.lastOrNull?.cost : old.lastCost,
+        lastCostBatch: old == null ? '' : old.lastCostBatch,
         createdAt: old?.createdAt ?? now,
       ),
     );
@@ -205,6 +207,7 @@ extension ShopWork on Engine {
     p.copyWith(
       batches: _shelve(p.batches, batch),
       lastCost: batch.cost == null ? null : () => batch.cost,
+      lastCostBatch: batch.cost == null ? null : batchNoOf(batch.batchNo),
     ),
   );
 
@@ -234,6 +237,62 @@ extension ShopWork on Engine {
     }
     _put(Col.products, p.copyWith(batches: batches));
     _log(me, 'Corrected stock', '${p.name}, batch $no: ${row.qty} to $qty. $reason');
+    return null;
+  }
+
+  /// Puts right what a pack of a batch cost, on the shelf and on the orders that packs of it went
+  /// out with for the wrong price.
+  Object? _setCost(AppUser me, Json args) {
+    final p = db.get(Col.products, args.str('id'));
+    final no = batchNoOf(args.str('batchNo')), cost = args.moneyOrNull('cost');
+    if (costFault(cost) case final fault?) throw fault;
+    bool isIt(BatchUse b) => b.batchNo.toUpperCase() == no;
+    final sold = [
+      for (final o in db.all(Col.orders))
+        if (o.lineOf(p.id)?.batches.any(isIt) ?? false) o,
+    ];
+    final at = p.batches.indexWhere((b) => b.batchNo.toUpperCase() == no);
+    if (no == null || at < 0 && sold.isEmpty) {
+      throw const AppFault.notFound('That batch is no longer on the shelf.');
+    }
+    // Once it is sold out, the last packs of it still say what it cost.
+    final old = at < 0 ? sold.last.lineOf(p.id)!.batches.lastWhere(isIt).cost : p.batches[at].cost;
+    if (old == cost) return null;
+
+    // A price that nobody had written down before is the latest one there is.
+    final isLatest =
+        old == null || (p.lastCostBatch.isEmpty ? p.lastCost == old : p.lastCostBatch == no);
+    final batches = [...p.batches];
+    if (at >= 0) batches[at] = batches[at].copyWith(cost: () => cost);
+    _put(
+      Col.products,
+      p.copyWith(
+        batches: batches,
+        lastCost: isLatest ? () => cost : null,
+        lastCostBatch: isLatest ? no : null,
+      ),
+    );
+    BatchUse right(BatchUse b) => isIt(b) && b.cost == old ? b.copyWith(cost: () => cost) : b;
+    for (final o in sold) {
+      if (!o.lineOf(p.id)!.batches.any((b) => isIt(b) && b.cost == old)) continue;
+      // Not an edit: nothing happened to the order, so it stays where it is in every list.
+      _put(
+        Col.orders,
+        o.copyWith(
+          lines: [
+            for (final l in o.lines)
+              l.productId == p.id ? l.copyWith(batches: [...l.batches.map(right)]) : l,
+          ],
+        ),
+      );
+    }
+    String said(Money? cost) => cost == null ? 'unknown' : '$cost';
+    _log(
+      me,
+      'Corrected what a pack cost',
+      '${p.name}, batch $no: ${said(old)} to ${said(cost)}',
+      p.id,
+    );
     return null;
   }
 

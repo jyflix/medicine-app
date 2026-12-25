@@ -74,6 +74,47 @@ void main() {
       expect(await orders(), hasLength(2));
     });
 
+    // Nothing in what they say tells a second box, or a second payment, from the first one.
+    test('brings in goods, orders them and pays riders only once', () async {
+      final shop1 = await server.phone('shop1');
+      final box = {
+        'items': [
+          {
+            'productId': 'para',
+            'batch': {
+              'batchNo': 'B7',
+              'expiry': DateTime(2027, 6, 30).millisecondsSinceEpoch,
+              'qty': 5,
+              'cost': 2000,
+            },
+          },
+        ],
+      };
+      final wanted = {
+        'lines': [
+          {'productId': 'para', 'qty': 9},
+        ],
+      };
+      for (final restart in [false, true]) {
+        if (restart) await server.restart();
+        for (var i = 0; i < 2; i++) {
+          expect((await shop1.tryCall('receiveStock', box, 'k1')).outcome, '200');
+          expect((await shop1.tryCall('savePurchase', wanted, 'k2')).outcome, '200');
+        }
+      }
+      final live = await shop1.live();
+      await live.reach(0);
+      final para = live.db.get(Col.products, 'para');
+      expect(
+        [
+          for (final b in para.batches)
+            if (b.batchNo == 'B7') b.qty,
+        ],
+        [5],
+      );
+      expect(live.db.all(Col.purchases), hasLength(1));
+    });
+
     test('may be tried again when it did not get as far as the rules', () async {
       final phone = await server.phone('cust');
       await phone.send('POST', '/v1/signout');

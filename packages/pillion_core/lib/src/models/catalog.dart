@@ -163,6 +163,7 @@ final class Product implements Entity, Scheduled {
     this.featured = false,
     this.active = true,
     this.lastCost,
+    this.lastCostBatch = '',
     required this.createdAt,
   }) : schedule = schedule ?? (needsRx ? Schedule.h : Schedule.none);
 
@@ -202,6 +203,7 @@ final class Product implements Entity, Scheduled {
     featured: j.flag('featured', or: false),
     active: j.flag('active', or: true),
     lastCost: j.moneyOrNull('lastCost'),
+    lastCostBatch: j.str('lastCostBatch', or: ''),
     createdAt: j.date('createdAt'),
   );
 
@@ -276,6 +278,9 @@ final class Product implements Entity, Scheduled {
   /// What a pack cost when some came in the last time, without GST. It is still known when the
   /// shelf is empty.
   final Money? lastCost;
+
+  /// The batch that [lastCost] was written down for.
+  final String lastCostBatch;
   final DateTime createdAt;
 
   @override
@@ -316,6 +321,7 @@ final class Product implements Entity, Scheduled {
     'featured': featured,
     'active': active,
     if (lastCost != null) 'lastCost': lastCost!.minor,
+    if (lastCostBatch.isNotEmpty) 'lastCostBatch': lastCostBatch,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -356,6 +362,7 @@ final class Product implements Entity, Scheduled {
     bool? featured,
     bool? active,
     Money? Function()? lastCost,
+    String? lastCostBatch,
     DateTime? createdAt,
   }) => Product(
     id: id ?? this.id,
@@ -393,6 +400,7 @@ final class Product implements Entity, Scheduled {
     featured: featured ?? this.featured,
     active: active ?? this.active,
     lastCost: lastCost == null ? this.lastCost : lastCost(),
+    lastCostBatch: lastCostBatch ?? this.lastCostBatch,
     createdAt: createdAt ?? this.createdAt,
   );
 }

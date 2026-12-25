@@ -120,6 +120,101 @@ void main() {
     });
   });
 
+  group('a wrong buying price', () {
+    List<String> audit() => [
+      for (final a in w.db.all(Col.audit))
+        if (a.action == 'Corrected what a pack cost') a.details,
+    ];
+    Map<String, String> phone(String id) {
+      final seen = Db()..apply(w.engine.snapshot((id: id, role: w.user(id).role)));
+      return {for (final o in seen.all(Col.orders)) o.id: jsonEncode(o.toJson())};
+    }
+
+    test('is put right on the shelf and on what was sold for it', () async {
+      await shop.addStock('soap', batch('N1', 9, 300));
+      await shop.addStock('cream', batch('N1', 5, 300));
+      final done = await w.orderAt(OrderStatus.delivered, of: w.draft({'soap': 2, 'cream': 1}));
+      final open = await w.orderAt(OrderStatus.accepted, of: w.draft({'soap': 1}));
+      final before = {
+        for (final id in ['cust', 'ride1']) id: phone(id),
+      };
+      w.time = w.time.add(const Duration(hours: 1));
+
+      await shop.setCost('soap', ' n1', Money.of(30));
+      expect((row('N1').cost, row('N1').qty), (Money.of(30), 6));
+      expect((w.product('soap').lastCost, row('N1', 'cream').cost), (Money.of(30), Money.of(300)));
+      expect(costs(w.order(open.id)), [Money.of(30)]);
+      final line = w.order(done.id).lineOf('soap')!;
+      expect([for (final b in line.batches) b.cost], [Money.of(30)]);
+      expect(audit(), ['soap, batch N1: ₹300 to ₹30']);
+      // Nothing happened to the orders, and nobody else sees a difference.
+      expect(w.order(done.id).updatedAt, done.updatedAt);
+      for (final id in ['cust', 'ride1']) {
+        expect(phone(id), before[id], reason: id);
+      }
+
+      // The answer got lost, or a colleague was at it too.
+      await shop.setCost('soap', 'N1', Money.of(30));
+      await w.as('boss').setCost('soap', 'N1', Money.of(30));
+      expect(audit(), hasLength(1));
+    });
+
+    test('is only put right where it stands', () async {
+      await shop.addStock('soap', batch('N1', 3, 30));
+      final early = await w.orderAt(OrderStatus.packed, of: w.draft({'soap': 1}));
+      await shop.addStock('soap', batch('N1', 2, 340));
+      expect((row('N1').cost, w.product('soap').lastCost), (Money.of(185), Money.of(340)));
+      final late = await w.orderAt(OrderStatus.packed, of: w.draft({'soap': 1}));
+      await shop.setCost('soap', 'N1', Money.of(32));
+      expect((costs(w.order(early.id)), costs(w.order(late.id))).toString(), '([₹30], [₹32])');
+      expect(w.product('soap').lastCost, Money.of(32), reason: 'It came from this batch');
+
+      await shop.addStock('soap', batch('N2', 2, 28));
+      await shop.setCost('soap', 'N1', Money.of(33));
+      expect(w.product('soap').lastCost, Money.of(28), reason: 'That is the newer batch');
+    });
+
+    test('can be written down later, or taken away', () async {
+      await shop.addStock('soap', batch('N1', 2));
+      final sale = await shop.counterSale(
+        items: const [CartItem(productId: 'soap', qty: 1)],
+        method: PayMethod.cash,
+      );
+      expect(earnedOn([w.order(sale.id)]).known, 0);
+      await shop.setCost('soap', 'N1', Money.of(30));
+      expect(earnedOn([w.order(sale.id)]).known, 1);
+      expect(w.product('soap').lastCost, Money.of(30));
+      await shop.setCost('soap', 'N1', null);
+      expect((row('N1').cost, w.product('soap').lastCost), (null, null));
+      expect(earnedOn([w.order(sale.id)]).known, 0);
+      expect(audit(), ['soap, batch N1: unknown to ₹30', 'soap, batch N1: ₹30 to unknown']);
+    });
+
+    test('is put right when the batch is sold out, too', () async {
+      await shop.addStock('soap', batch('N1', 1, 300));
+      final o = await w.orderAt(OrderStatus.packed, of: w.draft({'soap': 1}));
+      expect(w.product('soap').batches.where((b) => b.batchNo == 'N1'), isEmpty);
+      await shop.setCost('soap', 'N1', Money.of(30));
+      expect(
+        (costs(w.order(o.id)).single, w.product('soap').lastCost),
+        (Money.of(30), Money.of(30)),
+      );
+      await shop.cancelOrder(o.id, 'Changed their mind');
+      expect(row('N1').cost, Money.of(30));
+    });
+
+    test('has to be one, of a batch that was here', () async {
+      await w.refuses('bad-input', () => shop.setCost('para', 'B1', Money(-1)));
+      await w.refuses('bad-input', () => shop.setCost('para', 'B1', Money(1000000001)));
+      await w.refuses('not-found', () => shop.setCost('para', 'B7', Money.of(1)));
+      await w.refuses('not-found', () => shop.setCost('para', 'B' * 41, Money.of(1)));
+      await w.refuses('not-found', () => shop.setCost('made-up', 'B1', Money.of(1)));
+      for (final id in ['cust', 'ride1', 'help']) {
+        await w.refuses('denied', () => w.as(id).setCost('para', 'B1', Money.of(1)));
+      }
+    });
+  });
+
   group('what is earned on goods', () {
     Future<Order> sell(Map<String, int> packs) => shop.counterSale(
       items: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],

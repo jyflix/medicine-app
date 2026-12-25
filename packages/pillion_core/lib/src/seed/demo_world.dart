@@ -858,6 +858,7 @@ final class _Builder {
     return p.copyWith(
       batches: [for (final b in p.batches) b.copyWith(cost: () => cost)],
       lastCost: () => cost,
+      lastCostBatch: p.batches.lastOrNull?.batchNo,
     );
   }
 
@@ -1577,6 +1578,7 @@ final class _Builder {
         orders: db.all(Col.orders),
         ledger: db.all(Col.ledger),
         now: at,
+        until: at,
         opening: before - bank,
       );
       final isShort = alwaysFits && days <= 12 && due.sales.isPositive;

@@ -122,6 +122,7 @@ Product _onSale(Product p) {
         if (b.recalled == null) b.copyWith(qty: min(b.qty, enough), cost: () => null),
     ],
     lastCost: () => null,
+    lastCostBatch: '',
     lowAt: 0,
     sold: p.sold ~/ tens * tens,
   );
