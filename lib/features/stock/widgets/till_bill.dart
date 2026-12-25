@@ -1,0 +1,350 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../../core/format.dart';
+import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
+import '../../common/living_list.dart';
+import '../../order/widgets/swipe_away.dart';
+import '../bill.dart';
+import '../till.dart';
+import 'till_sheets.dart';
+
+/// The running total. Everything that is put on the bill flies here.
+class BillTotal extends ConsumerWidget {
+  const BillTotal({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.pal;
+    final view = ref.watch(billViewProvider);
+    return MergeSemantics(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Bill', style: context.text.titleLarge),
+                Text(
+                  view.isEmpty ? 'Nothing on it yet' : count(view.units, 'item'),
+                  style: context.text.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Gap.m),
+          CartTarget(
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.4,
+              child: RollingMoney(
+                value: view.total,
+                style: numberStyle(34, color: view.isEmpty ? pal.muted : pal.ink),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bill as it grows: a slip of paper with a line for everything on it, and underneath who
+/// it is for.
+class BillSlip extends ConsumerWidget {
+  const BillSlip({super.key});
+
+  void _clear(BuildContext context, WidgetRef ref) {
+    final keeper = ref.read(counterBillProvider.notifier);
+    final before = ref.read(counterBillProvider);
+    keeper.clear();
+    Haptics.snap();
+    Toast.show(
+      context,
+      'Bill cleared',
+      icon: Icons.delete_outline_rounded,
+      action: 'Undo',
+      onAction: () => keeper.restore(
+        before.copyWith(items: {...before.items, ...ref.read(counterBillProvider).items}),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(billViewProvider);
+    final bill = ref.watch(counterBillProvider);
+    final lines = view.lines;
+    return Unfold(
+      child: view.isEmpty
+          ? const _Waiting(key: ValueKey('empty'))
+          : Column(
+              key: const ValueKey('bill'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ReceiptPaper(
+                  padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
+                  child: ClipRect(
+                    child: LivingList(
+                      items: lines,
+                      idOf: (l) => l.product.id,
+                      gap: 0,
+                      builder: (context, l) => Column(
+                        children: [
+                          if (l != lines.first) const Divider(indent: 18, endIndent: 18),
+                          _Line(l),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Gap.m),
+                PanelGroup(
+                  children: [
+                    if (view.needsRx)
+                      PanelRow(
+                        leading: Swap(
+                          child: IconWell(
+                            key: ValueKey(bill.rxSeen),
+                            bill.rxSeen ? Icons.verified_rounded : Icons.front_hand_rounded,
+                            color: bill.rxSeen ? context.pal.goodSoft : context.pal.warnSoft,
+                            ink: bill.rxSeen ? context.pal.good : context.pal.warn,
+                          ),
+                        ),
+                        title: bill.rxSeen ? 'Prescription seen' : 'Prescription not seen yet',
+                        subtitle: bill.rxSeen && bill.doctor.isNotEmpty ? bill.doctor : null,
+                        onTap: () => askForPrescription(context),
+                      ),
+                    PanelRow(
+                      icon: Icons.person_rounded,
+                      title: bill.customer.isEmpty ? 'Customer' : bill.customer,
+                      subtitle: bill.phone.isNotEmpty
+                          ? phoneLabel(bill.phone)
+                          : bill.customer.isEmpty
+                          ? 'A name for the invoice'
+                          : null,
+                      onTap: () => askForCustomer(context),
+                    ),
+                    PanelRow(
+                      icon: Icons.delete_outline_rounded,
+                      tone: Tone.bad,
+                      title: 'Clear the bill',
+                      onTap: () => _clear(context, ref),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// One product on the bill.
+class _Line extends ConsumerWidget {
+  const _Line(this.line);
+
+  final BillLine line;
+
+  void _remove(BuildContext context, WidgetRef ref) {
+    final keeper = ref.read(counterBillProvider.notifier);
+    final before = ref.read(counterBillProvider).items;
+    final id = line.product.id;
+    keeper.setQty(line.product, 0);
+    Toast.show(
+      context,
+      '${line.product.name} removed',
+      icon: Icons.delete_outline_rounded,
+      action: 'Undo',
+      onAction: () => keeper.putBack(id, before),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:product, :qty, :stock) = line;
+    final roomy = MediaQuery.textScalerOf(context).scale(16) < 23;
+    final stepper = QuantityStepper(
+      small: true,
+      name: product.name,
+      value: qty,
+      max: stock,
+      onChanged: (q) => q == 0
+          ? _remove(context, ref)
+          : ref.read(counterBillProvider.notifier).setQty(product, q),
+      onFull: () => sayNoMore(context, product, ref.read(clockProvider)()),
+    );
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(product.name, style: context.text.titleMedium),
+        const SizedBox(height: 1),
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            RollingMoney(
+              value: product.price * qty,
+              style: numberStyle(17, color: context.pal.ink),
+            ),
+            if (qty > 1) Text('${product.price} each', style: context.text.bodySmall),
+            if (product.needsRx) const RxBadge(height: 18),
+          ],
+        ),
+      ],
+    );
+    return SwipeAway(
+      label: 'Remove ${product.name}',
+      onAway: () => _remove(context, ref),
+      child: _Glow(
+        trigger: qty,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+          child: Column(
+            children: [
+              if (roomy)
+                Row(
+                  children: [
+                    MedicineArt.product(product, size: 46),
+                    const SizedBox(width: 12),
+                    Expanded(child: words),
+                    const SizedBox(width: 8),
+                    stepper,
+                  ],
+                )
+              else ...[
+                SizedBox(width: double.infinity, child: words),
+                const SizedBox(height: 6),
+                Align(alignment: Alignment.centerRight, child: stepper),
+              ],
+              Unfold(child: qty <= stock ? null : _TooMany(line, key: const ValueKey('short'))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Somebody else took some of them while the bill was open.
+class _TooMany extends ConsumerWidget {
+  const _TooMany(this.line, {super.key});
+
+  final BillLine line;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.pal, left = line.stock;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: pal.warnSoft, borderRadius: Corner.small),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  left == 0 ? 'Just sold out' : 'Only $left left now',
+                  style: context.text.labelMedium!.copyWith(color: pal.warn),
+                ),
+              ),
+              Pressable(
+                onTap: () => ref.read(counterBillProvider.notifier).setQty(line.product, left),
+                shape: const StadiumBorder(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                  child: Text(
+                    left == 0 ? 'Remove' : 'Make it $left',
+                    style: context.text.labelMedium!.copyWith(
+                      color: pal.ink,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lights up behind a line whose count has just changed, so that the eye finds it after a scan.
+class _Glow extends StatefulWidget {
+  const _Glow({required this.trigger, required this.child});
+
+  final Object trigger;
+  final Widget child;
+
+  @override
+  State<_Glow> createState() => _GlowState();
+}
+
+class _GlowState extends State<_Glow> with SingleTickerProviderStateMixin {
+  late final _light = AnimationController(vsync: this, duration: Motion.scene);
+
+  @override
+  void didUpdateWidget(_Glow old) {
+    super.didUpdateWidget(old);
+    if (old.trigger != widget.trigger) _light.reverse(from: 1);
+  }
+
+  @override
+  void dispose() {
+    _light.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => DecoratedBoxTransition(
+    decoration: _light
+        .drive(CurveTween(curve: Curves.easeIn))
+        .drive(
+          DecorationTween(
+            begin: BoxDecoration(color: context.pal.soft.withValues(alpha: 0)),
+            end: BoxDecoration(color: context.pal.soft.withValues(alpha: 0.75)),
+          ),
+        ),
+    child: widget.child,
+  );
+}
+
+/// Nothing on the bill: says how to begin, and keeps the last sale at hand.
+class _Waiting extends ConsumerWidget {
+  const _Waiting({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last = ref.watch(lastSaleProvider);
+    final now = ref.watch(clockProvider)();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Center(child: Spot(SpotKind.basket, size: 92)),
+        const SizedBox(height: Gap.s),
+        Text(
+          'Tap a product, search for one or scan its barcode.',
+          textAlign: TextAlign.center,
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
+        if (last != null) ...[
+          const SizedBox(height: Gap.l),
+          PanelGroup(
+            children: [
+              PanelRow(
+                icon: Icons.receipt_long_rounded,
+                title: 'Last sale',
+                subtitle: dayTimeLabel(last.createdAt, now),
+                value: '${last.bill.total}',
+                onTap: () => context.push<void>(Paths.shopOrder(last.id)).ignore(),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}

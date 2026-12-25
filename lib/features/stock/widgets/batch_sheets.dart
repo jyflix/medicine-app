@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../admin/manage/leads.dart' show FaultNote;
 import '../shelves.dart';
 import 'count_field.dart';
 import 'month_picker.dart';
@@ -241,29 +242,8 @@ class _Missing extends StatelessWidget {
   final String? words;
 
   @override
-  Widget build(BuildContext context) => Unfold(
-    child: words == null
-        ? null
-        : Padding(
-            key: const ValueKey('missing'),
-            padding: const EdgeInsets.only(top: Gap.s, left: Gap.xs),
-            child: Row(
-              children: [
-                Icon(Icons.error_rounded, size: 17, color: context.pal.bad),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      words!,
-                      style: context.text.bodySmall!.copyWith(color: context.pal.bad),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-  );
+  Widget build(BuildContext context) =>
+      Unfold(child: words == null ? null : FaultNote(words!, key: const ValueKey('missing')));
 }
 
 /// Batch numbers are kept in capitals, so they are typed that way too.

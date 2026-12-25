@@ -1,8 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/stock/bill.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../features/stock_test.dart' show LossyServer;
 import '../support/app_harness.dart';
+
+const _small = Size(320, 640), _tablet = Size(834, 1112), _wide = Size(1112, 834);
 
 void main() {
   setUpAll(loadFonts);
@@ -12,9 +19,60 @@ void main() {
     await shot(tester, name);
     for (var i = 2; i <= screens; i++) {
       await tester.drag(find.byType(CustomScrollView).last, Offset(0, -by));
-      await tester.pump(const Duration(milliseconds: 600));
+      for (var step = 0; step < 6; step++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await shot(tester, '${name}_$i');
     }
+  }
+
+  /// Brings [what] on the screen and taps it.
+  Future<void> press(TestApp app, Finder what, [int ms = 1200]) async {
+    final tester = app.tester;
+    for (var i = 0; i < 20 && what.evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -200));
+      await app.settle(200);
+    }
+    if (Scrollable.maybeOf(tester.element(what.first)) != null) {
+      await tester.ensureVisible(what.first);
+      await app.settle(400);
+    }
+    await tester.tap(what.first);
+    await app.settle(ms);
+  }
+
+  Finder spoken(String start) => find.bySemanticsLabel(RegExp('^${RegExp.escape(start)}'));
+
+  /// Everything the counter goes through, as pictures.
+  Future<void> sale(TestApp app, String tail) async {
+    final tester = app.tester;
+    await shot(tester, 'stock_till_empty_$tail');
+    for (final name in ['Paracetamol 650', 'ORS orange', 'Vitamin C 500']) {
+      final tile = spoken('Add $name');
+      if (tile.evaluate().isNotEmpty) await press(app, tile, 400);
+    }
+    await app.settle();
+    await shot(tester, 'stock_till_bill_$tail');
+    await tester.enterText(find.byType(TextField), 'para');
+    await app.settle();
+    await shot(tester, 'stock_till_search_$tail');
+    await tester.enterText(find.byType(TextField), '8900412498612');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await app.settle();
+    await shot(tester, 'stock_till_rx_$tail');
+    await press(app, find.text('Yes, I have seen it'));
+    await shot(tester, 'stock_till_ready_$tail');
+    await press(app, find.text('Take payment'));
+    await shot(tester, 'stock_till_pay_$tail');
+    await press(app, find.text('UPI'));
+    await shot(tester, 'stock_till_upi_$tail');
+    await press(app, find.text('Cash'));
+    await press(app, find.text('₹200'));
+    await shot(tester, 'stock_till_change_$tail');
+    await press(app, find.text('Finish sale'), 2600);
+    await shot(tester, 'stock_till_done_$tail');
+    await press(app, find.text('Next customer'), 1600);
+    await shot(tester, 'stock_till_next_$tail');
   }
 
   for (final dark in [false, true]) {
@@ -23,11 +81,7 @@ void main() {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
       await scrolled(tester, 'stock_list_$tail', 2);
       for (final (label, name) in [('Low', 'low'), ('Expired', 'expired'), ('Hidden', 'hidden')]) {
-        final chip = find.bySemanticsLabel(RegExp('^$label(, [0-9]+)?\$')).first;
-        await tester.ensureVisible(chip);
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.tap(chip);
-        await app.settle();
+        await press(app, find.bySemanticsLabel(RegExp('^$label(, [0-9]+)?\$')));
         await shot(tester, 'stock_${name}_$tail');
       }
     });
@@ -46,5 +100,264 @@ void main() {
       await app.settle();
       await shot(tester, 'stock_count_$tail');
     });
+    testWidgets('buying $tail', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
+      await press(app, find.text('Make an order list'));
+      await scrolled(tester, 'stock_order_$tail', 2);
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
+      await app.settle();
+      await press(app, find.text('Diaper rash cream'));
+      await shot(tester, 'stock_order_many_$tail');
+    });
+    testWidgets('edit $tail', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
+      await app.push(Paths.editProduct('paracetamol-650'));
+      await shot(tester, 'stock_edit_$tail');
+      for (final part in ['Basics', 'Price and tax', 'Colours and photo', 'For customers']) {
+        await press(app, find.text(part));
+        await shot(tester, 'stock_edit_${part.toLowerCase().split(' ').first}_$tail');
+        await press(app, find.text(part));
+        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
+        await app.settle();
+      }
+      app.router.pop();
+      await app.settle();
+      await app.push(Paths.newProduct);
+      await scrolled(tester, 'stock_new_$tail', 3);
+    });
+    testWidgets('categories $tail', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
+      await app.push(Paths.shopCategories);
+      await shot(tester, 'stock_categories_$tail');
+      await tester.tap(find.text('Stomach'));
+      await app.settle();
+      await shot(tester, 'stock_category_$tail');
+    });
+    testWidgets('counter $tail', (tester) async {
+      await sale(
+        await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter, dark: dark),
+        tail,
+      );
+    });
   }
+
+  /// What does not happen every day, but has to look right when it does.
+  Future<void> rarely(TestApp app, String tail) async {
+    final tester = app.tester;
+    final bill = app.container.read(counterBillProvider.notifier);
+    Future<void> type(String label, String words) async {
+      final field = find.byWidgetPredicate((w) => w is AppField && w.label == label);
+      await tester.ensureVisible(field);
+      await app.settle(300);
+      await tester.enterText(field, words);
+      await app.settle();
+    }
+
+    // The other till sells some of what is on this bill.
+    final para = app.all.get(Col.products, 'paracetamol-650');
+    bill.restore(CounterBill(items: {para.id: para.stock, 'ors-orange': 2}));
+    app.as(app.person(Role.admin).id, 'counterSale', {
+      'items': [CartItem(productId: para.id, qty: 3).toJson()],
+      'method': PayMethod.cash.name,
+    });
+    await app.settle();
+    await shot(tester, 'stock_state_short_$tail');
+    // The connection goes just when the sale is rung up.
+    bill.restore(const CounterBill(items: {'ors-orange': 2, 'paracetamol-650': 1}));
+    await app.settle();
+    await press(app, find.text('Take payment'));
+    final engine = app.backend.engine;
+    final inner = LocalBackend.inMemory(
+      engine.db,
+      engine.vault,
+      clock: app.container.read(clockProvider),
+    );
+    await inner.signIn(demoLogins[Role.shopkeeper]!, demoPassword);
+    final server = LossyServer(inner)..faults.add(const AppFault('no-answer', 'No answer came.'));
+    app.container.read(backendProvider.notifier).use(server).ignore();
+    await app.settle();
+    if (find.text('Take payment').evaluate().isNotEmpty) {
+      await press(app, find.text('Take payment'));
+    }
+    await press(app, find.text('Finish sale'), 5200);
+    await shot(tester, 'stock_state_unsure_$tail');
+    await press(app, find.text('Try again'), 2600);
+    await press(app, find.text('Undo this sale'));
+    await press(app, find.text('Wrong item'));
+    await press(app, find.widgetWithText(CapsuleButton, 'Undo this sale'), 5200);
+    await shot(tester, 'stock_state_undone_$tail');
+    // Products that need a second look.
+    await app.go(Paths.shopStock);
+    await app.push(Paths.editProduct(para.id));
+    await press(app, find.text('Price and tax'));
+    await type('Your price', '35');
+    await shot(tester, 'stock_state_over_$tail');
+    app.router.go(Paths.shopStock);
+    await app.settle();
+    await app.push(Paths.newProduct);
+    await type('Name', 'Paracetamol 650');
+    await shot(tester, 'stock_state_twin_$tail');
+    await press(app, find.text('Stock').last);
+    await press(app, find.text('It is on the shelf already'));
+    await shot(tester, 'stock_state_opening_$tail');
+    await press(app, find.text('Add product'));
+    await shot(tester, 'stock_state_missing_$tail');
+  }
+
+  for (final dark in [false, true]) {
+    final tail = dark ? 'dark' : 'light';
+    testWidgets('rare moments $tail', (tester) async {
+      await rarely(
+        await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter, dark: dark),
+        tail,
+      );
+    });
+  }
+
+  testWidgets('the counter on a small phone with large letters', (tester) async {
+    await sale(
+      await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopCounter,
+        size: _small,
+        text: 2,
+        lessMotion: true,
+      ),
+      'small',
+    );
+  });
+
+  testWidgets('the shelves on a small phone with large letters', (tester) async {
+    final app = await startApp(
+      tester,
+      role: Role.shopkeeper,
+      path: Paths.shopStock,
+      size: _small,
+      text: 2,
+      lessMotion: true,
+    );
+    await scrolled(tester, 'stock_list_small', 2, by: 420);
+    await app.push(Paths.shopProduct('paracetamol-650'));
+    await scrolled(tester, 'stock_product_small', 4, by: 420);
+    app.router.pop();
+    await app.settle();
+    await app.push(Paths.editProduct('paracetamol-650'));
+    await shot(tester, 'stock_edit_small');
+    await press(app, find.text('Price and tax'));
+    await shot(tester, 'stock_edit_small_2');
+    app.router.pop();
+    await app.settle();
+    await app.push(Paths.shopCategories);
+    await shot(tester, 'stock_categories_small');
+    app.router.pop();
+    await app.settle();
+    await press(app, find.text('Make an order list'));
+    await scrolled(tester, 'stock_order_small', 3, by: 420);
+  });
+
+  testWidgets('on a tablet', (tester) async {
+    final app = await startApp(
+      tester,
+      role: Role.shopkeeper,
+      path: Paths.shopStock,
+      size: _tablet,
+      scale: 1,
+    );
+    await shot(tester, 'stock_list_tablet');
+    await app.push(Paths.shopProduct('paracetamol-650'));
+    await shot(tester, 'stock_product_tablet');
+    app.router.pop();
+    await app.settle();
+    await app.push(Paths.newProduct);
+    await shot(tester, 'stock_new_tablet');
+  });
+
+  for (final (name, size) in [('tablet', _tablet), ('wide', _wide)]) {
+    testWidgets('the counter on a $name', (tester) async {
+      await sale(
+        await startApp(
+          tester,
+          role: Role.shopkeeper,
+          path: Paths.shopCounter,
+          size: size,
+          scale: 1,
+        ),
+        name,
+      );
+    });
+  }
+
+  /// A sale that is paid and waits for "Finish sale".
+  Future<TestApp> paid(WidgetTester tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
+    for (final code in ['8900412569091', '8900412569091']) {
+      await tester.enterText(find.byType(TextField), code);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await app.settle(500);
+    }
+    await tester.tap(spoken('Add ORS').first);
+    await app.settle();
+    await press(app, find.text('Take payment'));
+    await press(app, find.text('₹100'));
+    return app;
+  }
+
+  testWidgets('film of the bill printing', (tester) async {
+    await paid(tester);
+    await tester.tap(find.text('Finish sale'));
+    await tester.pump();
+    await filmstrip(tester, 'stock_film_print', const [
+      100, 300, 500, 700, 900, 1100, 1300, 1500, 1700, 2000, 2400, 3000, //
+    ]);
+  });
+
+  testWidgets('film of the bill tearing off', (tester) async {
+    final app = await paid(tester);
+    await press(app, find.text('Finish sale'), 3200);
+    await tester.tap(find.text('Next customer'));
+    await tester.pump();
+    await filmstrip(tester, 'stock_film_tear', const [
+      50, 120, 180, 240, 300, 360, 420, 500, 600, 700, 850, 1200, //
+    ]);
+  });
+
+  testWidgets('film of pulling the bill', (tester) async {
+    final app = await paid(tester);
+    await press(app, find.text('Finish sale'), 3200);
+    final hand = await tester.startGesture(const Offset(195, 330));
+    for (var i = 0; i < 4; i++) {
+      await hand.moveBy(const Offset(4, 30));
+      await tester.pump(const Duration(milliseconds: 32));
+      await shot(tester, 'stock_film_pull_$i');
+    }
+    await hand.up();
+    await tester.pump();
+    await filmstrip(tester, 'stock_film_pulled', const [60, 120, 200, 300, 450, 700]);
+  });
+
+  testWidgets('film of a pack opening its page', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
+    await app.settle();
+    await tester.tap(find.text('Amlodipine 5').first);
+    await tester.pump();
+    await filmstrip(tester, 'stock_film_open', const [40, 100, 160, 220, 280, 340, 420, 700]);
+  });
+
+  testWidgets('film of a pack being repainted', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+    await app.push(Paths.editProduct('paracetamol-650'));
+    await press(app, find.text('Colours and photo'));
+    await tester.tap(find.bySemanticsLabel('Red').first);
+    await tester.pump();
+    await filmstrip(tester, 'stock_film_paint', const [40, 120, 200, 300, 420, 700]);
+  });
+
+  testWidgets('film of a tile landing on the bill', (tester) async {
+    await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
+    await tester.tap(spoken('Add Paracetamol 650').first);
+    await tester.pump();
+    await filmstrip(tester, 'stock_film_add', const [60, 140, 220, 300, 400, 500, 650, 900]);
+  });
 }

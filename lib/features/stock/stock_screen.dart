@@ -272,10 +272,7 @@ class _Finder extends StatelessWidget {
             ChoiceChips(
               value: filter,
               onChanged: onFilter,
-              options: [
-                for (final f in StockFilter.values)
-                  Choice(f, f.label, badge: f == StockFilter.all ? null : counts[f]),
-              ],
+              options: [for (final f in StockFilter.values) Choice(f, f.label, badge: counts[f])],
             ),
           ],
         ),
@@ -381,7 +378,7 @@ class _SortCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    label: 'Sorted by ${by.label.toLowerCase()}. Change',
+    label: 'Sorted by ${by.label}. Change',
     depth: 0.94,
     shape: const StadiumBorder(),
     child: CapsuleFace(
@@ -392,9 +389,9 @@ class _SortCapsule extends StatelessWidget {
           spacing: 7,
           children: [
             Icon(Icons.swap_vert_rounded, size: 19, color: context.pal.primaryText),
-            AnimatedSize(
-              duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-              curve: Motion.out,
+            Stretch(
+              duration: Motion.quick,
+              alignment: Alignment.center,
               child: Text(by.label, style: context.text.titleSmall),
             ),
           ],

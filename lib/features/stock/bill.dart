@@ -102,6 +102,20 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
     return units;
   }
 
+  /// Puts a line back where it was in [before], whatever else has changed since.
+  void putBack(String productId, Map<String, int> before) {
+    final now = state.items;
+    _keep(
+      state.copyWith(
+        items: {
+          for (final MapEntry(key: id, value: qty) in before.entries)
+            if (id == productId || now.containsKey(id)) id: qty,
+          ...now,
+        },
+      ),
+    );
+  }
+
   /// One more of [product]. False when the shelf has no more.
   bool add(Product product) {
     final before = state.items[product.id] ?? 0;

@@ -62,13 +62,12 @@ class _What extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, p = product;
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
     final soon = p.inSellingOrder.where((b) => b.expiresWithin(now, expirySoonDays)).firstOrNull;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
       child: Row(
         children: [
-          if (roomy) ...[
+          if (context.roomy) ...[
             Opacity(opacity: p.active ? 1 : 0.45, child: PackHero(p, size: 52)),
             const SizedBox(width: 12),
           ],

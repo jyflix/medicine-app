@@ -67,16 +67,21 @@ class _CountFieldState extends State<CountField> {
     setState(() {});
   }
 
-  void _step(int by) {
+  /// False when it cannot go any further.
+  bool _step(int by) {
     final to = (widget.value + by).clamp(0, widget.max).toInt();
-    if (to == widget.value) return Haptics.snap();
+    if (to == widget.value) {
+      Haptics.snap();
+      return false;
+    }
     Haptics.tick();
     widget.onChanged(to);
+    return true;
   }
 
   /// Goes on counting, a little faster each time, until the finger lifts.
   void _hold(int by, [int wait = 210]) {
-    _step(by);
+    if (!_step(by)) return;
     _again = Timer(Duration(milliseconds: wait), () {
       if (mounted) _hold(by, math.max(45, (wait * 0.88).round()));
     });

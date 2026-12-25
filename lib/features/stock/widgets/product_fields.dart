@@ -1,0 +1,253 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../../core/kit.dart';
+import '../../admin/manage/leads.dart' show FaultNote;
+import '../product_draft.dart';
+import 'product_look.dart';
+
+/// Changes the product on the page.
+typedef EditProduct = void Function(Product Function(Product p) change);
+
+/// The text fields of the page. They keep what was typed while their part is folded up.
+final class ProductTexts {
+  ProductTexts(Product p)
+    : name = TextEditingController(text: p.name),
+      strength = TextEditingController(text: p.strength),
+      pack = TextEditingController(text: p.pack),
+      maker = TextEditingController(text: p.maker),
+      salt = TextEditingController(text: p.salt),
+      barcode = TextEditingController(text: p.barcode),
+      lowAt = TextEditingController(text: '${p.lowAt}'),
+      maxPerOrder = TextEditingController(text: '${p.maxPerOrder}'),
+      about = TextEditingController(text: p.about),
+      uses = TextEditingController(text: p.uses.join('\n')),
+      howToUse = TextEditingController(text: p.howToUse),
+      sideEffects = TextEditingController(text: p.sideEffects.join('\n')),
+      warnings = TextEditingController(text: p.warnings.join('\n')),
+      storage = TextEditingController(text: p.storage);
+
+  final TextEditingController name, strength, pack, maker, salt, barcode, lowAt, maxPerOrder;
+  final TextEditingController about, uses, howToUse, sideEffects, warnings, storage;
+
+  void dispose() {
+    for (final text in [
+      name, strength, pack, maker, salt, barcode, lowAt, maxPerOrder, //
+      about, uses, howToUse, sideEffects, warnings, storage,
+    ]) {
+      text.dispose();
+    }
+  }
+}
+
+/// What it is, and where customers find it.
+class BasicFields extends StatelessWidget {
+  const BasicFields(
+    this.draft,
+    this.texts,
+    this.edit, {
+    super.key,
+    required this.products,
+    required this.categories,
+    required this.onNewCategory,
+    required this.onOpen,
+  });
+
+  final ProductDraft draft;
+  final ProductTexts texts;
+  final EditProduct edit;
+  final List<Product> products;
+  final List<Category> categories;
+  final VoidCallback onNewCategory;
+
+  /// Opens a product that is on the shelves already.
+  final ValueChanged<Product> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = draft.now, twin = draft.twinIn(products);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppField(
+          label: 'Name',
+          hint: 'Paracetamol 650',
+          controller: texts.name,
+          capitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.next,
+          maxLength: 80,
+          validator: (name) => ProductChecks.name(name!),
+          onChanged: (name) => edit((p) => p.copyWith(name: name)),
+        ),
+        Unfold(
+          child: twin == null
+              ? null
+              : Padding(
+                  key: const ValueKey('twin'),
+                  padding: const EdgeInsets.only(top: Gap.s),
+                  child: Panel(
+                    color: context.pal.warnSoft,
+                    padding: EdgeInsets.zero,
+                    radius: Corner.m,
+                    child: PanelRow(
+                      leading: MedicineArt.product(twin, size: 44),
+                      title: 'You have this already',
+                      subtitle: '${twin.name}, ${twin.pack}, ${twin.maker}',
+                      onTap: () => onOpen(twin),
+                    ),
+                  ),
+                ),
+        ),
+        const SizedBox(height: Gap.l),
+        Text('What kind is it?', style: context.text.titleMedium),
+        const SizedBox(height: Gap.s),
+        KindPicker(p, onChanged: (form) => edit((p) => p.copyWith(form: form))),
+        const SizedBox(height: Gap.l),
+        // One under the other, so that "Strip of 15 tablets" can be read in full.
+        AppField(
+          label: 'One pack',
+          hint: 'Strip of 15 tablets',
+          controller: texts.pack,
+          capitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.next,
+          maxLength: 80,
+          validator: (pack) => ProductChecks.pack(pack!),
+          onChanged: (pack) => edit((p) => p.copyWith(pack: pack)),
+        ),
+        const SizedBox(height: Gap.m),
+        AppField(
+          label: 'Strength',
+          hint: '650 mg',
+          controller: texts.strength,
+          textInputAction: TextInputAction.next,
+          maxLength: 60,
+          onChanged: (strength) => edit((p) => p.copyWith(strength: strength)),
+        ),
+        const SizedBox(height: Gap.m),
+        AppField(
+          label: 'Maker',
+          controller: texts.maker,
+          capitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          maxLength: 80,
+          onChanged: (maker) => edit((p) => p.copyWith(maker: maker)),
+        ),
+        _Known(
+          typed: p.maker,
+          all: products.map((p) => p.maker),
+          onPick: (maker) {
+            texts.maker.text = maker;
+            edit((p) => p.copyWith(maker: maker));
+          },
+        ),
+        // A device has nothing in it, but its field comes back with what was typed.
+        Unfold(
+          child: p.form == DosageForm.device
+              ? null
+              : Column(
+                  key: const ValueKey('salt'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: Gap.m),
+                    AppField(
+                      label: p.form == DosageForm.care ? 'What is in it' : 'Active ingredients',
+                      helper: 'Same ingredients and strength are shown as a substitute',
+                      controller: texts.salt,
+                      capitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      maxLength: 300,
+                      onChanged: (salt) => edit((p) => p.copyWith(salt: salt)),
+                    ),
+                    _Known(
+                      typed: p.salt,
+                      all: products.map((p) => p.salt),
+                      onPick: (salt) {
+                        texts.salt.text = salt;
+                        edit((p) => p.copyWith(salt: salt));
+                      },
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: Gap.l),
+        Text('Category', style: context.text.titleMedium),
+        const SizedBox(height: Gap.xs),
+        ChoiceChips<String>(
+          wraps: true,
+          options: [
+            for (final c in categories) Choice(c.id, c.name),
+            const Choice('new', 'New category', icon: Icons.add_rounded),
+          ],
+          value: p.categoryId,
+          onChanged: (id) =>
+              id == 'new' ? onNewCategory() : edit((p) => p.copyWith(categoryId: id)),
+        ),
+        FormField<String>(
+          // Starts afresh with every choice, so a complaint is gone once it is answered.
+          key: ValueKey(p.categoryId),
+          initialValue: p.categoryId,
+          validator: (id) => ProductChecks.category(id!, categories),
+          builder: (field) => Unfold(
+            child: field.hasError ? FaultNote(field.errorText!, key: const ValueKey('no')) : null,
+          ),
+        ),
+        const SizedBox(height: Gap.l),
+        AppField(
+          label: 'Barcode',
+          helper: 'Scan it into this field, or type it',
+          icon: Icons.qr_code_scanner_rounded,
+          controller: texts.barcode,
+          keyboardType: TextInputType.visiblePassword,
+          textInputAction: TextInputAction.done,
+          maxLength: 60,
+          validator: (_) => ProductChecks.barcode(draft.now, products),
+          onChanged: (code) => edit((p) => p.copyWith(barcode: () => code)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Words the shop has used before, offered while they are typed. Spelling one maker in two
+/// ways, or one ingredient, would keep things apart that belong together.
+class _Known extends StatelessWidget {
+  const _Known({required this.typed, required this.all, required this.onPick});
+
+  final String typed;
+  final Iterable<String> all;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = typed.trim().toLowerCase();
+    final known = start.length < 2
+        ? const <String>[]
+        : ({
+            for (final words in all)
+              if (words.length <= 60 &&
+                  words.toLowerCase() != start &&
+                  words.toLowerCase().contains(start))
+                words,
+          }.toList()..sort((a, b) {
+            int rank(String w) => w.toLowerCase().startsWith(start) ? 0 : 1;
+            final by = rank(a) - rank(b);
+            return by != 0 ? by : a.compareTo(b);
+          }));
+    // Whoever has typed something known in full needs no other suggestions.
+    final settled = all.any((words) => words == typed);
+    return Unfold(
+      child: known.isEmpty || settled
+          ? null
+          : Padding(
+              key: const ValueKey('known'),
+              padding: const EdgeInsets.only(top: Gap.xs),
+              child: ChoiceChips<String>(
+                wraps: true,
+                options: [for (final words in known.take(4)) Choice(words, words)],
+                value: null,
+                onChanged: onPick,
+              ),
+            ),
+    );
+  }
+}

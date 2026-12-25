@@ -5,7 +5,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/state/reads.dart';
-import '../counter/figures.dart' show daysAfter, expirySoonDays, isSale, salesProvider;
+import '../common/sales.dart';
+import '../counter/figures.dart' show daysAfter, expirySoonDays, salesProvider;
 import 'clearing.dart';
 
 /// What stands on the shelves, how fast it goes and how much of it to buy. Kept away from the
@@ -150,7 +151,7 @@ int _daysBetween(DateTime a, DateTime b) =>
 Map<String, int> unitsSold(Iterable<Order> orders, DateTime now) {
   final from = _paceStart(now), sold = <String, int>{};
   for (final o in orders) {
-    if (o.createdAt.isBefore(from) || !isSale(o)) continue;
+    if (o.createdAt.isBefore(from) || !o.isSale) continue;
     for (final l in o.lines) {
       sold.update(l.productId, (n) => n + l.qty, ifAbsent: () => l.qty);
     }
@@ -163,7 +164,7 @@ List<int> dailyUnits(Iterable<Order> orders, String productId, DateTime now) {
   final days = List.filled(paceDays, 0), from = _paceStart(now);
   for (final o in orders) {
     final day = _daysBetween(from, o.createdAt);
-    if (day < 0 || day >= paceDays || !isSale(o)) continue;
+    if (day < 0 || day >= paceDays || !o.isSale) continue;
     for (final l in o.lines) {
       if (l.productId == productId) days[day] += l.qty;
     }
@@ -203,13 +204,33 @@ String paceWords(Product p, int sold, DateTime now) {
 /// not count as low yet.
 const runsOutDays = 7;
 
+/// The parts of [packsToBuy], so that the person who has to trust it can add them up.
+typedef BuySum = ({
+  /// What goes in [paceDays] days at the pace of now.
+  int sells,
+
+  /// The low-stock level, kept as a reserve.
+  int reserve,
+
+  /// One more when nothing sells, because a shelf at its low-stock level counts as low.
+  int spare,
+
+  /// Packs on the shelf that somebody will buy before their date.
+  int usable,
+  int packs,
+});
+
 /// How many packs of [p] to buy, so that they last another [paceDays] days at the pace they
 /// sell now.
 ///
 /// What sells in that time, plus the low-stock level as a reserve, minus what is on the shelf.
 /// Packs that will pass their date before anybody buys them do not count as on the shelf. It
 /// is always enough to be above the low-stock level again.
-int packsToBuy(Product p, {required int sold, required DateTime now}) {
+int packsToBuy(Product p, {required int sold, required DateTime now}) =>
+    buySum(p, sold: sold, now: now).packs;
+
+/// [packsToBuy] with everything it is made of.
+BuySum buySum(Product p, {required int sold, required DateTime now}) {
   final perDay = pacePerDay(p, sold, now);
   var usable = 0.0;
   for (final batch in p.inSellingOrder) {
@@ -219,9 +240,14 @@ int packsToBuy(Product p, {required int sold, required DateTime now}) {
     final all = usable + batch.qty;
     usable = days >= paceDays ? all : math.max(usable, math.min(all, perDay * days));
   }
-  final shelf = usable.floor();
-  final wanted = math.max((perDay * paceDays).ceil() + p.lowAt, p.lowAt + 1);
-  return math.max(0, wanted - shelf);
+  final shelf = usable.floor(), sells = (perDay * paceDays).ceil(), spare = sells == 0 ? 1 : 0;
+  return (
+    sells: sells,
+    reserve: p.lowAt,
+    spare: spare,
+    usable: shelf,
+    packs: math.max(0, sells + p.lowAt + spare - shelf),
+  );
 }
 
 /// How [packsToBuy] works, for the person who has to trust it.

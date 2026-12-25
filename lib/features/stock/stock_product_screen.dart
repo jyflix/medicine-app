@@ -6,7 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../account/widgets/living_list.dart';
+import '../common/living_list.dart';
 import '../counter/figures.dart' show salesProvider;
 import 'shelves.dart';
 import 'widgets/batch_sheets.dart';
@@ -113,7 +113,6 @@ class _OnTheShelf extends ConsumerWidget {
     final pal = context.pal, p = product;
     final left = p.stockOn(now), low = p.isLowOn(now);
     final sold = ref.watch(unitsSoldProvider.select((s) => s[p.id] ?? 0));
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
     final big = numberStyle(64, color: low ? pal.bad : pal.ink);
     return Panel(
       padding: const EdgeInsets.fromLTRB(18, 16, 20, 18),
@@ -122,7 +121,7 @@ class _OnTheShelf extends ConsumerWidget {
         children: [
           Row(
             children: [
-              PackHero(p, size: roomy ? 124 : 84),
+              _Pack(p, size: context.roomy ? 124 : 84),
               const SizedBox(width: Gap.m),
               Expanded(
                 child: MergeSemantics(
@@ -160,6 +159,45 @@ class _OnTheShelf extends ConsumerWidget {
               paceWords(p, sold, now),
               key: ValueKey(paceWords(p, sold, now)),
               style: context.text.titleSmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The pack, with its photo in the corner when there is one.
+class _Pack extends StatelessWidget {
+  const _Pack(this.product, {required this.size});
+
+  final Product product;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = PackHero(product, size: size);
+    final photo = product.photo;
+    if (photo == null) return art;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        children: [
+          art,
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Pressable(
+              onTap: () => PhotoViewer.open(context, [photo]).ignore(),
+              label: 'Photo of the pack. Tap to look closer',
+              shape: const RoundedRectangleBorder(borderRadius: Corner.small),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: context.pal.surface, borderRadius: Corner.small),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: StoredPhoto(photo, width: 46, height: 46, label: 'Photo of the pack'),
+                ),
+              ),
             ),
           ),
         ],
@@ -238,7 +276,11 @@ class _Batch extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(batch.batchNo, style: context.text.titleMedium),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(batch.batchNo, style: context.text.titleMedium),
+                    ),
                     Text('Good until ${monthLabel(batch.expiry)}', style: context.text.bodySmall),
                     Unfold(
                       alignment: Alignment.topLeft,

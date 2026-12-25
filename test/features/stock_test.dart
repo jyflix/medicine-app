@@ -1,0 +1,1564 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/backend/backend.dart';
+import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/core/state/store.dart';
+import 'package:pillion/features/stock/bill.dart';
+import 'package:pillion/features/stock/buying.dart';
+import 'package:pillion/features/stock/product_draft.dart';
+import 'package:pillion/features/stock/shelves.dart';
+import 'package:pillion/features/stock/till.dart';
+import 'package:pillion/features/stock/widgets/bill_printer.dart';
+import 'package:pillion/features/stock/widgets/live_pack.dart';
+import 'package:pillion/features/stock/widgets/stock_row.dart';
+import 'package:pillion/features/stock/widgets/till_bill.dart';
+import 'package:pillion/features/stock/widgets/till_done.dart';
+import 'package:pillion_core/pillion_core.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
+
+import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
+import '../support/app_harness.dart';
+
+const _para = 'paracetamol-650', _ibu = 'ibuprofen-400', _cough = 'ors-orange';
+const _paraCode = '8900412569091', _ibuCode = '8900412498612';
+
+/// The demo pharmacy behind a connection that can lose an answer.
+final class LossyServer implements Backend {
+  LossyServer(this._inner);
+
+  final LocalBackend _inner;
+
+  /// Every sale and product as it was sent.
+  final asked = <String>[];
+
+  /// What happens to the next answers. After those, all is well.
+  final faults = <AppFault>[];
+
+  /// Like the real one, it knows what comes again and gives the first answer.
+  final _answers = <String, Object?>{};
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    if (!const {'counterSale', 'saveProduct', 'addStock'}.contains(method)) {
+      return _inner.call(method, args);
+    }
+    final key = jsonEncode([method, args]);
+    asked.add(key);
+    final fault = faults.isEmpty ? null : faults.removeAt(0);
+    // Offline means it never got there. Without an answer it did.
+    if (fault?.code != 'offline') _answers[key] ??= await _inner.call(method, args);
+    if (fault != null) throw fault;
+    return _answers[key];
+  }
+
+  @override
+  bool get isDemo => false;
+  @override
+  Db get db => _inner.db;
+  @override
+  Stream<Set<Col<Entity>>> get changes => _inner.changes;
+  @override
+  ValueListenable<Session?> get session => _inner.session;
+  @override
+  ValueListenable<Link> get link => _inner.link;
+  @override
+  Future<void> open() => _inner.open();
+  @override
+  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
+  @override
+  Future<Session> signUp(SignUp form) => _inner.signUp(form);
+  @override
+  Future<void> signOut() => _inner.signOut();
+  @override
+  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
+  @override
+  Future<Uint8List?> photo(String id) => _inner.photo(id);
+  @override
+  void setActive(bool active) => _inner.setActive(active);
+  @override
+  Future<void> dispose() => _inner.dispose();
+}
+
+/// A round button, by what it says to a screen reader.
+Finder round(String label) =>
+    find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
+
+/// Something that can be tapped, by the start of what a screen reader says.
+Finder spoken(String start) => find.bySemanticsLabel(RegExp('^${RegExp.escape(start)}'));
+
+/// A filter with or without a number.
+Finder chip(String label) => find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}(, \\d+)?\$'));
+
+/// An amount in rolling figures.
+Finder rolling(Money amount) =>
+    find.byWidgetPredicate((w) => w is RollingMoney && w.value == amount, description: '$amount');
+
+extension on TestApp {
+  Product product(String id) => all.get(Col.products, id);
+  int stock(String id) => product(id).stockOn(container.read(clockProvider)());
+
+  CounterBill get bill => container.read(counterBillProvider);
+  BillView get view => container.read(billViewProvider);
+  TillStep get till => container.read(tillProvider);
+
+  /// The last thing in the shop's log.
+  String get lastEntry {
+    final all_ = [...all.all(Col.audit)]..sort((a, b) => a.at.compareTo(b.at));
+    return '${all_.last.action}, ${all_.last.details}';
+  }
+
+  /// Sales over the counter, newest first.
+  List<Order> get sales =>
+      [...all.all(Col.orders).where((o) => o.isCounter)]
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  /// Goes over from the demo to a pharmacy's own server.
+  Future<LossyServer> connect() async {
+    final engine = backend.engine;
+    final inner = LocalBackend.inMemory(
+      engine.db,
+      engine.vault,
+      clock: container.read(clockProvider),
+    );
+    await inner.signIn(demoLogins[Role.shopkeeper]!, demoPassword);
+    final server = LossyServer(inner);
+    container.read(backendProvider.notifier).use(server).ignore();
+    await settle();
+    return server;
+  }
+
+  /// Scrolls until [what] exists and brings it to the middle.
+  Future<void> bring(Finder what) async {
+    for (var i = 0; i < 30 && what.evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
+      await settle(250);
+    }
+    final target = tester.element(what.first);
+    if (Scrollable.maybeOf(target) != null) {
+      Scrollable.ensureVisible(target, alignment: 0.5).ignore();
+      await settle(200);
+    }
+  }
+
+  Future<void> press(Finder what, [int ms = 900]) async {
+    await bring(what);
+    await tester.tap(what.first);
+    await settle(ms);
+  }
+
+  Future<void> pressText(String words, [int ms = 900]) => press(find.text(words), ms);
+
+  Finder field(String label) => find.descendant(
+    of: find.byWidgetPredicate(
+      (w) => w is AppField && w.label == label || w is MoneyField && w.label == label,
+      description: 'field $label',
+    ),
+    matching: find.byType(EditableText),
+  );
+
+  /// Into the topmost field of that name: a sheet lies over its page.
+  Future<void> type(String label, String words) async {
+    await bring(field(label));
+    await tester.enterText(field(label).last, words);
+    await settle(300);
+  }
+
+  String typed(String label) => tester.widget<EditableText>(field(label).last).controller.text;
+
+  /// Types into the search box, as a finger or a scanner would.
+  Future<void> search(String words, {bool enter = false}) async {
+    await tester.enterText(find.byType(SearchPill), words);
+    if (enter) await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle(600);
+  }
+
+  /// A scanner that types without anybody having tapped a field.
+  Future<void> scan(String code) async {
+    for (final letter in code.split('')) {
+      await simulateKeyDownEvent(LogicalKeyboardKey(letter.codeUnitAt(0)), character: letter);
+      await simulateKeyUpEvent(LogicalKeyboardKey(letter.codeUnitAt(0)));
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(600);
+  }
+
+  Future<void> fill(Map<String, int> items) async {
+    container.read(counterBillProvider.notifier).restore(CounterBill(items: items));
+    await settle(400);
+  }
+
+  /// A walk-in customer at the shop's other till.
+  void sellElsewhere(String id, int qty) => as(person(Role.admin).id, 'counterSale', {
+    'items': [CartItem(productId: id, qty: qty).toJson()],
+    'method': PayMethod.cash.name,
+    'customerName': '',
+    'customerPhone': '',
+    'rxChecked': true,
+    'doctorName': '',
+  });
+}
+
+/// Catches what is shared.
+List<ShareParams> _catchShares() {
+  final shared = <ShareParams>[], before = Share.sender;
+  Share.sender = (params) async {
+    shared.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  };
+  addTearDown(() => Share.sender = before);
+  return shared;
+}
+
+Product _product({
+  String id = 'p',
+  String name = 'Thing',
+  int stock = 0,
+  int lowAt = 10,
+  List<StockBatch>? batches,
+  DateTime? createdAt,
+  bool needsRx = false,
+}) => Product(
+  id: id,
+  name: name,
+  salt: 'Salt',
+  maker: 'Maker',
+  categoryId: 'c',
+  form: DosageForm.tablet,
+  pack: 'Strip of 10 tablets',
+  mrp: Money.of(100),
+  price: Money.of(90),
+  lowAt: lowAt,
+  needsRx: needsRx,
+  batches:
+      batches ?? [if (stock > 0) StockBatch(batchNo: 'A1', expiry: DateTime(2028), qty: stock)],
+  createdAt: createdAt ?? DateTime(2025),
+);
+
+void main() {
+  final now = DateTime(2026, 6, 18, 11, 20);
+
+  group('how much to buy', () {
+    int packs(Product p, int sold) => packsToBuy(p, sold: sold, now: now);
+
+    test('is what sells in thirty days plus the reserve, minus the shelf', () {
+      expect(packs(_product(stock: 12), 30), 30 + 10 - 12);
+      expect(packs(_product(), 30), 40);
+      expect(packs(_product(stock: 40), 30), 0);
+      expect(packs(_product(stock: 400), 30), 0);
+    });
+
+    test('is always enough to be above the low-stock level again', () {
+      expect(packs(_product(stock: 3), 0), 8);
+      expect(packs(_product(stock: 10), 0), 1);
+      expect(packs(_product(lowAt: 0), 0), 1);
+    });
+
+    test('does not count on packs nobody will buy in time', () {
+      StockBatch batch(String no, DateTime expiry, int qty) =>
+          StockBatch(batchNo: no, expiry: expiry, qty: qty);
+      // One a day, and only today and five more days to sell them in.
+      expect(packs(_product(batches: [batch('A', DateTime(2026, 6, 23), 100)]), 30), 40 - 6);
+      expect(packs(_product(batches: [batch('A', DateTime(2026, 6, 17), 100)]), 30), 40);
+      expect(
+        packs(
+          _product(
+            batches: [batch('A', DateTime(2026, 6, 23), 100), batch('B', DateTime(2028), 9)],
+          ),
+          30,
+        ),
+        40 - 15,
+      );
+    });
+
+    test('measures something new by the days it was there', () {
+      final fresh = _product(createdAt: DateTime(2026, 6, 8));
+      expect(packs(fresh, 20), 60 + 10);
+      // One good day does not make a trend.
+      expect(packs(_product(createdAt: DateTime(2026, 6, 17)), 7), 30 + 10);
+    });
+
+    test('is asked for what is low or gone within a week, the most urgent first', () {
+      final shelves = [
+        _product(id: 'plenty', name: 'A', stock: 500),
+        _product(id: 'low', name: 'B', stock: 9),
+        _product(id: 'fast', name: 'C', stock: 60),
+        _product(id: 'out', name: 'D'),
+      ];
+      final list = toBuy(shelves, const {'fast': 300, 'plenty': 30}, now);
+      expect([for (final p in list) p.id], ['out', 'fast', 'low']);
+      expect(toBuy([shelves.last.copyWith(active: false)], const {}, now), isEmpty);
+    });
+
+    test('is changed by hand until the packs come in', () {
+      final low = _product(id: 'low', name: 'B', stock: 4), more = _product(id: 'more', stock: 90);
+      List<BuyLine> list(Map<String, BuyChange> changes, [Product? now_]) =>
+          buyList([now_ ?? low, more], const {'low': 6}, changes, now);
+      expect(list(const {}).single, (product: low, qty: 12, suggested: 12, sold: 6));
+      expect(list(const {'low': (qty: 20, stock: 4)}).single.qty, 20);
+      expect(list(const {'low': (qty: 0, stock: 4)}), isEmpty);
+      final added = list(const {'more': (qty: 5, stock: 90)});
+      expect([for (final l in added) (l.product.id, l.qty)], [('low', 12), ('more', 5)]);
+      // Twenty were bought and came in, so the change has done its work.
+      final full = _product(id: 'low', name: 'B', stock: 24);
+      expect(list(const {'low': (qty: 20, stock: 4)}, full), isEmpty);
+      expect(
+        list(const {'low': (qty: 20, stock: 4)}, _product(id: 'low', stock: 2)).single.qty,
+        20,
+      );
+    });
+  });
+
+  test('the parts of a suggestion add up', () {
+    for (final (stock, sold, lowAt) in [(3, 40, 10), (0, 0, 5), (5, 0, 5), (400, 12, 10)]) {
+      final sum = buySum(
+        _product(stock: stock, lowAt: lowAt),
+        sold: sold,
+        now: now,
+      );
+      final wanted = sum.sells + sum.reserve + sum.spare - sum.usable;
+      expect(sum.packs, wanted < 0 ? 0 : wanted, reason: '$stock left, $sold sold, low at $lowAt');
+      expect(
+        sum.packs,
+        packsToBuy(
+          _product(stock: stock, lowAt: lowAt),
+          sold: sold,
+          now: now,
+        ),
+      );
+    }
+  });
+
+  group('how long it lasts', () {
+    String words(int stock, int sold) => paceWords(_product(stock: stock), sold, now);
+
+    test('is said in days, months or not at all', () {
+      expect(words(0, 5), 'Sold out');
+      expect(words(12, 30), 'About 12 days left at this pace');
+      expect(words(1, 30), 'About 1 day left at this pace');
+      expect(words(1, 60), 'Runs out today at this pace');
+      expect(words(90, 30), 'About 3 months left at this pace');
+      expect(words(900, 30), 'More than a year left at this pace');
+      expect(words(5, 0), 'None sold in the last 30 days');
+    });
+
+    test('counts sales of the last thirty days and no returns', () {
+      final shop = buildDemoWorld(now).db;
+      final orders = shop.all(Col.orders);
+      final sold = unitsSold(orders, now);
+      for (final id in [_para, _cough]) {
+        expect(dailyUnits(orders, id, now), hasLength(30));
+        expect(dailyUnits(orders, id, now).fold(0, (a, b) => a + b), sold[id] ?? 0);
+      }
+      expect(unitsSold(orders.map((o) => o.copyWith(status: OrderStatus.cancelled)), now), isEmpty);
+    });
+  });
+
+  group('a product being typed', () {
+    test('only brings along what was changed', () {
+      final before = _product(stock: 5);
+      final draft = ProductDraft(before)
+        ..now = before.copyWith(price: Money.of(80), name: 'Thing ');
+      expect(draft.changed, {ProductPart.price});
+      final latest = before.copyWith(name: 'Renamed', price: Money.of(95), lowAt: 3);
+      final saved = draft.onto(latest);
+      expect((saved.name, saved.price, saved.lowAt), ('Renamed', Money.of(80), 3));
+    });
+
+    test('can lose its photo and its barcode', () {
+      final before = _product().copyWith(photo: () => 'pic', barcode: () => '123456');
+      final draft = ProductDraft(before)
+        ..now = before.copyWith(photo: () => null, barcode: () => ' ');
+      expect(draft.changed, {ProductPart.look, ProductPart.basics});
+      final saved = draft.onto(before);
+      expect((saved.photo, saved.barcode), (null, null));
+    });
+
+    test('is not advertised once it needs a prescription', () {
+      final before = _product().copyWith(featured: true);
+      final draft = ProductDraft(before)..now = before.copyWith(needsRx: true);
+      expect(draft.finished.featured, isFalse);
+      expect(draft.onto(before).featured, isFalse);
+    });
+
+    test('is checked before it is sent', () {
+      ProductPart? wrong(Product p, {int? lowAt = 1, int? most = 1}) => ProductChecks.firstWrong(
+        p,
+        products: [_product(id: 'other', name: 'Other').copyWith(barcode: () => '123456')],
+        categories: const [Category(id: 'c', name: 'C')],
+        lowAt: lowAt,
+        maxPerOrder: most,
+      );
+      final fine = _product();
+      expect(wrong(fine), null);
+      expect(wrong(fine.copyWith(name: ' ')), ProductPart.basics);
+      expect(wrong(fine.copyWith(pack: '')), ProductPart.basics);
+      expect(wrong(fine.copyWith(categoryId: 'gone')), ProductPart.basics);
+      expect(wrong(fine.copyWith(barcode: () => '123456')), ProductPart.basics);
+      expect(wrong(fine.copyWith(price: Money.of(101))), ProductPart.price);
+      expect(wrong(fine.copyWith(price: Money.zero)), ProductPart.price);
+      expect(wrong(fine.copyWith(mrp: Money.of(890041256909))), ProductPart.price);
+      expect(wrong(fine, lowAt: null), ProductPart.stock);
+      expect(wrong(fine, most: 0), ProductPart.stock);
+      expect(wrong(fine.copyWith(uses: ['x' * 201])), ProductPart.customers);
+    });
+
+    test('says what its price comes to', () {
+      final p = _product();
+      expect(
+        priceWords(p.copyWith(mrp: Money.of(32), price: Money.of(28.8))),
+        'Customers pay ₹28.80 and save ₹3.20. ₹1.37 of it is GST.',
+      );
+      expect(
+        priceWords(p.copyWith(price: Money.of(100), gstPercent: 0)),
+        'Customers pay ₹100, the full MRP. No GST in it.',
+      );
+      expect(priceWords(p.copyWith(price: Money.of(101))), isEmpty);
+      expect(priceBelow(Money.of(32), 10), Money.of(28.8));
+    });
+
+    test('has colours with names', () {
+      for (final (colour, name) in [...packColours, ...trimColours]) {
+        expect(colourName(colour), name);
+      }
+      expect(colourName(0xFF2358D6), isIn(['Blue', 'Navy']));
+    });
+  });
+
+  Future<TestApp> shopkeeper(
+    WidgetTester tester, [
+    String path = Paths.shopStock,
+    void Function(Db db)? prepare,
+  ]) => startApp(tester, role: Role.shopkeeper, path: path, prepare: prepare);
+
+  Finder row(String name) => find.widgetWithText(StockRow, name);
+
+  group('the shelves', () {
+    testWidgets('filter what is low, out, expiring, expired and hidden', (tester) async {
+      final app = await shopkeeper(tester);
+      expect(find.text('79 products'), findsOne);
+      expect(chip('Low, 6'), findsOne);
+      for (final (label, many) in [
+        ('Low', 6),
+        ('Out', 2),
+        ('Expiring in 60 days', 4),
+        ('Expired', 1),
+      ]) {
+        await app.press(chip(label));
+        expect(find.text(many == 1 ? '1 product' : '$many products'), findsOne, reason: label);
+      }
+      await app.press(chip('Hidden'));
+      expect(find.text('Nothing is hidden'), findsOne);
+      // The first row of what is low is what is sold out.
+      await app.press(chip('Low'));
+      expect(tester.widget<StockRow>(find.byType(StockRow).first).product.batches, isEmpty);
+    });
+
+    testWidgets('are searched by name, ingredient and barcode', (tester) async {
+      final app = await shopkeeper(tester);
+      await app.search('ibuprofen');
+      expect(row('Ibuprofen 400'), findsOne);
+      expect(find.text('Make an order list'), findsNothing);
+      await app.search('xyz');
+      expect(find.text('Nothing found'), findsOne);
+      await app.pressText('Clear the search');
+      expect(find.text('79 products'), findsOne);
+      // A scanner ends with enter, and then there is only one product it can mean.
+      await app.search(_ibuCode, enter: true);
+      expect(app.path, Paths.shopProduct(_ibu));
+      app.router.pop();
+      await app.settle();
+      expect(find.text('79 products'), findsOne);
+    });
+
+    testWidgets('say where a search only looked', (tester) async {
+      final app = await shopkeeper(tester);
+      await app.press(chip('Expired'));
+      await app.search('ibuprofen');
+      expect(find.text('Only looked under "Expired".'), findsOne);
+      await app.pressText('Look everywhere');
+      expect(row('Ibuprofen 400'), findsOne);
+    });
+
+    testWidgets('are sorted by what matters', (tester) async {
+      final app = await shopkeeper(tester);
+      await app.press(spoken('Sorted by A to Z'));
+      await app.pressText('Emptiest first');
+      expect(app.product('calcium-d3-500').batches, isEmpty);
+      expect(tester.widget<StockRow>(find.byType(StockRow).first).product.batches, isEmpty);
+      await app.press(spoken('Sorted by Emptiest first'));
+      await app.pressText('Sells fastest');
+      final sold = app.container.read(unitsSoldProvider);
+      final best = sold.values.reduce((a, b) => a > b ? a : b);
+      expect(sold[tester.widget<StockRow>(find.byType(StockRow).first).product.id], best);
+    });
+
+    testWidgets('open on what another screen talks about', (tester) async {
+      final app = await shopkeeper(tester);
+      app.container.read(stockViewProvider.notifier).show(StockFilter.expiring);
+      await app.settle();
+      expect(find.text('4 products'), findsOne);
+    });
+
+    testWidgets('change by themselves when something is sold elsewhere', (tester) async {
+      final app = await shopkeeper(tester);
+      await app.search('paracetamol 650');
+      final before = app.stock(_para);
+      expect(find.bySemanticsLabel(RegExp('$before left')), findsWidgets);
+      app.sellElsewhere(_para, 3);
+      await app.settle();
+      expect(find.bySemanticsLabel(RegExp('${before - 3} left')), findsWidgets);
+    });
+
+    testWidgets('let go of what is expired, with a way back', (tester) async {
+      final app = await shopkeeper(tester);
+      final gel = app.all
+          .all(Col.products)
+          .firstWhere((p) => p.batches.any((b) => b.batchNo == 'QLT7561'));
+      bool there() => app.product(gel.id).batches.any((b) => b.batchNo == 'QLT7561');
+      await app.press(chip('Expired'));
+      await app.press(spoken('Remove 4 expired'), 600);
+      expect(find.text('4 expired ${gel.name} taken off the shelf'), findsOne);
+      expect(find.byType(StockRow), findsNothing);
+      await app.pressText('Undo');
+      expect(row(gel.name), findsOne);
+      await app.settle(6000);
+      expect(there(), isTrue);
+      await app.press(spoken('Remove 4 expired'));
+      expect(there(), isTrue, reason: 'it can still be taken back');
+      await app.settle(6000);
+      expect(there(), isFalse);
+      expect(find.text('Nothing is expired'), findsOne);
+      expect(app.lastEntry, contains('Expired'));
+    });
+
+    testWidgets('send what was cleared before the app goes away', (tester) async {
+      final app = await shopkeeper(tester);
+      await app.press(chip('Expired'));
+      await app.press(spoken('Remove 4 expired'), 600);
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      expect(
+        app.all.all(Col.products).any((p) => p.batches.any((b) => b.batchNo == 'QLT7561')),
+        isFalse,
+      );
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await app.settle();
+    });
+
+    testWidgets('scroll through hundreds of products', (tester) async {
+      final app = await shopkeeper(tester, Paths.shopStock, (db) {
+        final one = db.get(Col.products, _para);
+        for (var i = 0; i < 600; i++) {
+          db.put(Col.products, one.copyWith(id: 'x$i', name: 'Extra $i', barcode: () => null));
+        }
+      });
+      expect(find.text('679 products'), findsOne);
+      expect(find.byType(StockRow).evaluate().length, lessThan(20));
+      await tester.fling(find.byType(CustomScrollView).last, const Offset(0, -2400), 6000);
+      await app.settle(2000);
+      expect(find.byType(StockRow).evaluate().length, inInclusiveRange(4, 20));
+    });
+
+    testWidgets('say so when there is nothing yet', (tester) async {
+      final app = await shopkeeper(tester, Paths.shopStock, (db) {
+        for (final p in [...db.all(Col.products)]) {
+          db.remove(Col.products, p.id);
+        }
+      });
+      expect(find.text('Nothing on the shelves yet'), findsOne);
+      await app.pressText('Add a product');
+      expect(app.path, Paths.newProduct);
+    });
+  });
+
+  testWidgets('the shelves lead to a product, a new one and the categories', (tester) async {
+    final app = await shopkeeper(tester);
+    await app.press(round('Add a product'));
+    expect(app.path, Paths.newProduct);
+    app.router.pop();
+    await app.settle();
+    await app.pressText('Categories');
+    expect(app.path, Paths.shopCategories);
+    app.router.pop();
+    await app.settle();
+    await app.pressText('Absorbent cotton');
+    expect(app.path, startsWith(Paths.shopProduct('')));
+    expect(find.text('on the shelf'), findsOne);
+    await app.press(round('Edit'));
+    expect(app.path, endsWith('/edit'));
+  });
+
+  group('one product', () {
+    Future<TestApp> open(WidgetTester tester, String id, [void Function(Db db)? prepare]) async {
+      final app = await shopkeeper(tester, Paths.shopStock, prepare);
+      await app.push(Paths.shopProduct(id));
+      return app;
+    }
+
+    testWidgets('shows its stock, its batches and its pace', (tester) async {
+      final app = await open(tester, _para);
+      final p = app.product(_para), sold = app.container.read(unitsSoldProvider)[_para] ?? 0;
+      expect(find.text(paceWords(p, sold, now)), findsOne);
+      expect(find.text('10% below MRP'), findsOne);
+      await app.bring(find.text('KVP8804'));
+      expect(find.text('Sells first'), findsOne);
+      expect(
+        tester.getTopLeft(find.text('KVP9457')).dy,
+        lessThan(tester.getTopLeft(find.text('KVP8804')).dy),
+        reason: 'what expires first is on top',
+      );
+      await app.bring(find.text('Last 30 days'));
+      expect(
+        find.byWidgetPredicate((w) => w is RollingNumber && w.value == sold && w.suffix == ' sold'),
+        findsOne,
+      );
+    });
+
+    testWidgets('takes in a delivery', (tester) async {
+      final app = await open(tester, _para);
+      final before = app.stock(_para);
+      await app.pressText('Add stock');
+      await app.pressText('Add to the shelf');
+      expect(find.text('Enter the batch number.'), findsOne);
+      expect(find.text('Choose the year and month on the pack.'), findsOne);
+      expect(find.text('Enter how many arrived.'), findsOne);
+      await app.type('Batch number on the pack', 'new77');
+      await app.press(spoken('2028'));
+      await app.press(spoken('Aug 2028'));
+      await app.press(spoken('10 more'));
+      await app.press(spoken('50 more'));
+      await app.press(spoken('One more'));
+      await app.pressText('Add 61 to the shelf');
+      final batch = app.product(_para).batches.firstWhere((b) => b.batchNo == 'NEW77');
+      expect((batch.qty, batch.expiry), (61, DateTime(2028, 8, 31)));
+      expect(app.stock(_para), before + 61);
+      expect(find.text('61 of Paracetamol 650 added'), findsOne);
+    });
+
+    testWidgets('puts more of the same batch together', (tester) async {
+      final app = await open(tester, _para);
+      final before = app.product(_para).batches.firstWhere((b) => b.batchNo == 'KVP8804').qty;
+      await app.pressText('Add stock');
+      await app.press(spoken('KVP8804,'));
+      expect(find.textContaining('Joins $before that are good until Apr 2028'), findsOne);
+      await app.press(spoken('10 more'));
+      await app.pressText('Add 10 to the shelf');
+      final batches = app.product(_para).batches.where((b) => b.batchNo == 'KVP8804');
+      expect(batches.single.qty, before + 10);
+    });
+
+    testWidgets('is counted, with a reason', (tester) async {
+      final app = await open(tester, _para);
+      final before = app.product(_para).batches.firstWhere((b) => b.batchNo == 'KVP8804').qty;
+      await app.pressText('KVP8804');
+      await app.press(spoken('One less'));
+      await app.press(spoken('One less'));
+      await app.pressText('Damaged');
+      await app.pressText('Save count');
+      final batch = app.product(_para).batches.firstWhere((b) => b.batchNo == 'KVP8804');
+      expect(batch.qty, before - 2);
+      expect(app.lastEntry, contains('Damaged'));
+      expect(find.text('Batch KVP8804 is now ${before - 2}'), findsOne);
+    });
+
+    testWidgets('loses a batch when none of it is left', (tester) async {
+      final app = await open(tester, _para);
+      await app.pressText('KVP9457');
+      await tester.enterText(
+        find
+                .descendant(of: find.byType(BottomSheet), matching: find.byType(EditableText))
+                .evaluate()
+                .isEmpty
+            ? find.byType(EditableText).last
+            : find.descendant(of: find.byType(BottomSheet), matching: find.byType(EditableText)),
+        '0',
+      );
+      await app.settle(300);
+      await app.pressText('Take the batch off the shelf');
+      expect(app.product(_para).batches.any((b) => b.batchNo == 'KVP9457'), isFalse);
+      expect(find.text('Batch KVP9457 is off the shelf'), findsOne);
+    });
+
+    testWidgets('is hidden and shown again', (tester) async {
+      final app = await open(tester, _para);
+      await app.pressText('On sale');
+      expect(app.product(_para).active, isFalse);
+      expect(find.text('Hidden, and it cannot be sold at the counter'), findsOne);
+      await app.pressText('On sale');
+      expect(app.product(_para).active, isTrue);
+    });
+
+    testWidgets('is put forward, unless it needs a prescription', (tester) async {
+      final app = await open(tester, _para);
+      final before = app.product(_para).featured;
+      await app.pressText('Put forward');
+      expect(app.product(_para).featured, !before);
+      app.router.pop();
+      await app.settle();
+      await app.push(Paths.shopProduct(_ibu));
+      await app.pressText('Put forward');
+      expect(app.product(_ibu).featured, isFalse);
+      expect(find.text('Prescription medicines are never recommended'), findsOne);
+    });
+
+    testWidgets('shows what customers wrote', (tester) async {
+      final app = await open(tester, _para);
+      final all = app.all.all(Col.reviews).where((r) => r.productId == _para && !r.hidden);
+      await app.pressText('Reviews');
+      expect(find.text('${all.length} reviews'), findsWidgets);
+      expect(find.text(all.first.text), findsOne);
+    });
+
+    testWidgets('says so when it is gone', (tester) async {
+      final app = await open(tester, 'no-such-id');
+      expect(find.text('This product is no longer here'), findsOne);
+      await app.pressText('Back to stock');
+      expect(app.path, Paths.shopStock);
+    });
+  });
+
+  group('the counter', () {
+    Future<TestApp> till(WidgetTester tester, [void Function(Db db)? prepare]) =>
+        shopkeeper(tester, Paths.shopCounter, prepare);
+
+    /// Puts [items] on the bill and rings them up.
+    Future<TestApp> sold(
+      WidgetTester tester, {
+      Map<String, int> items = const {_para: 3},
+      List<String> notes = const [],
+    }) async {
+      final app = await till(tester);
+      await app.fill(items);
+      await app.pressText('Take payment');
+      for (final note in notes) {
+        await app.pressText(note, 300);
+      }
+      await app.pressText('Finish sale', 2600);
+      return app;
+    }
+
+    testWidgets('puts a tile on the bill with one tap', (tester) async {
+      final app = await till(tester);
+      expect(find.text('Nothing on it yet'), findsOne);
+      final first = app.container.read(quickPicksProvider).first, p = app.product(first);
+      await app.press(spoken('Add ${p.name}'));
+      if (p.needsRx) await app.pressText('Yes, I have seen it');
+      await app.press(spoken('Add ${p.name}'));
+      expect(app.bill.items, {first: 2});
+      expect(app.view.total, p.price * 2);
+      expect(spoken('Add ${p.name}, 2 on the bill'), findsOne);
+      await app.press(spoken('One less ${p.name}'));
+      expect(app.bill.items, {first: 1});
+    });
+
+    testWidgets('adds a scanned barcode at once and clears the field', (tester) async {
+      final app = await till(tester);
+      EditableText field() => tester.widget(find.byType(EditableText));
+      await app.search(_paraCode, enter: true);
+      expect(app.bill.items, {_para: 1});
+      expect(field().controller.text, isEmpty);
+      // The keyboard is gone and shows the bill, and the next scan needs no tap either.
+      expect(field().focusNode.hasFocus, isFalse);
+      await app.scan(_paraCode);
+      expect(app.bill.items, {_para: 2});
+      await app.search('8900000000000', enter: true);
+      expect(find.text('No product has the barcode 8900000000000'), findsOne);
+      expect(app.bill.items, {_para: 2});
+    });
+
+    testWidgets('hears a scanner without a tap on the field', (tester) async {
+      final app = await till(tester);
+      await app.scan(_paraCode);
+      expect(app.bill.items, {_para: 1});
+      // Also from the payment, when somebody finds one more thing to buy.
+      await app.pressText('Take payment');
+      await app.scan(_paraCode);
+      expect(app.till, isA<Filling>());
+      expect(app.bill.items, {_para: 2});
+      // But not from another tab.
+      await app.go(Paths.shopStock);
+      await app.scan(_paraCode);
+      expect(app.bill.items, {_para: 2});
+    });
+
+    testWidgets('says which scanned product is hidden', (tester) async {
+      final app = await till(tester, (db) {
+        db.put(Col.products, db.get(Col.products, _para).copyWith(active: false));
+      });
+      await app.search(_paraCode, enter: true);
+      expect(find.text('Paracetamol 650 is hidden. Put it on sale first.'), findsOne);
+      expect(app.bill.isEmpty, isTrue);
+    });
+
+    testWidgets('finds by name and is back at the bill after a tap', (tester) async {
+      final app = await till(tester);
+      await app.search('ors');
+      expect(find.text('Take payment'), findsNothing);
+      await app.pressText(app.product(_cough).name);
+      expect(app.bill.items, {_cough: 1});
+      expect(find.text('Take payment'), findsOne);
+      await app.search('zzzz');
+      expect(find.text('Nothing found'), findsOne);
+      await app.pressText('Clear the search');
+      expect(find.text('Take payment'), findsOne);
+    });
+
+    testWidgets('never sells more than there is', (tester) async {
+      final app = await till(tester, (db) {
+        final p = db.get(Col.products, _para);
+        db.put(Col.products, p.copyWith(batches: [p.batches.last.copyWith(qty: 2)]));
+      });
+      for (var i = 0; i < 3; i++) {
+        await app.search(_paraCode, enter: true);
+      }
+      expect(app.bill.items, {_para: 2});
+      expect(find.text('Only 2 of Paracetamol 650 left'), findsOne);
+      final out = app.product('calcium-d3-500');
+      await app.search(out.barcode!, enter: true);
+      expect(find.text('${out.name} is sold out'), findsOne);
+      expect(app.bill.items, {_para: 2});
+    });
+
+    testWidgets('notices when somebody else takes the last ones', (tester) async {
+      final app = await till(tester, (db) {
+        final p = db.get(Col.products, _para);
+        db.put(Col.products, p.copyWith(batches: [p.batches.last.copyWith(qty: 3)]));
+      });
+      await app.fill({_para: 3});
+      app.sellElsewhere(_para, 2);
+      await app.settle();
+      expect(find.text('Only 1 left now'), findsOne);
+      await app.pressText('Take payment');
+      expect(find.text('Only 1 of Paracetamol 650 left'), findsOne);
+      expect(app.till, isA<Filling>());
+      await app.pressText('Make it 1');
+      await app.pressText('Take payment');
+      expect(app.till, isA<Paying>());
+    });
+
+    testWidgets('takes lines off, with a way back', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 2, _cough: 1});
+      await app.press(spoken('Remove ${app.product(_cough).name}'), 400);
+      expect(app.bill.items, {_para: 2});
+      await app.pressText('Undo');
+      expect(app.bill.items, {_para: 2, _cough: 1});
+      await app.pressText('Clear the bill', 400);
+      expect(app.bill.isEmpty, isTrue);
+      await app.pressText('Undo');
+      expect(app.bill.items, {_para: 2, _cough: 1});
+    });
+
+    testWidgets('asks once for the prescription and remembers the doctor', (tester) async {
+      final app = await till(tester);
+      await app.search(_ibuCode, enter: true);
+      expect(find.text('Have you seen the prescription?'), findsOne);
+      await app.type('Doctor', 'Dr Meera Rao');
+      await app.type('Patient', 'Kamala');
+      await app.pressText('Yes, I have seen it');
+      expect(app.bill.rxSeen, isTrue);
+      expect(find.text('Prescription seen'), findsOne);
+      // A second one on the same bill needs no second question.
+      final other = app.all
+          .all(Col.products)
+          .firstWhere((p) => p.needsRx && p.id != _ibu && p.stockOn(now) > 3 && p.barcode != null);
+      await app.search(other.barcode!, enter: true);
+      expect(find.text('Have you seen the prescription?'), findsNothing);
+      await app.pressText('Take payment');
+      await app.pressText('Finish sale', 2600);
+      final sale = app.sales.first;
+      expect((sale.doctorName, sale.customer.name), ('Dr Meera Rao', 'Kamala'));
+      expect(sale.lines, hasLength(2));
+    });
+
+    testWidgets('does not take money for what needs a prescription nobody saw', (tester) async {
+      final app = await till(tester);
+      await app.search(_ibuCode, enter: true);
+      await app.pressText('Not yet');
+      expect(find.text('Prescription not seen yet'), findsOne);
+      await app.pressText('Take payment');
+      expect(app.till, isA<Filling>());
+      expect(find.text('Have you seen the prescription?'), findsOne);
+      // The doctor may stay unknown.
+      await app.pressText('Yes, I have seen it');
+      expect(app.till, isA<Paying>());
+      await app.pressText('Finish sale', 2600);
+      expect(app.sales.first.doctorName, isEmpty);
+    });
+
+    testWidgets('puts a name on the invoice', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 1});
+      await app.pressText('Customer');
+      await app.type('Name', 'Joseph');
+      await tester.enterText(find.byType(PhoneField), '12');
+      await app.pressText('Save');
+      expect(find.text('Customer'), findsWidgets, reason: 'that is no phone number');
+      await tester.enterText(find.byType(PhoneField), '9876543210');
+      await app.pressText('Save');
+      expect(find.text('Joseph'), findsOne);
+      await app.pressText('Take payment');
+      await app.pressText('Finish sale', 2600);
+      expect(app.sales.first.customer.name, 'Joseph');
+      expect(phoneKey(app.sales.first.customer.phone), phoneKey('9876543210'));
+    });
+
+    testWidgets('works out the change', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 3}); // 86.40
+      await app.pressText('Take payment');
+      expect(spoken('Take in cash'), findsOne);
+      expect(find.text('₹86.40'), findsWidgets);
+      await app.pressText('₹50');
+      expect(find.text('Still missing'), findsOne);
+      expect(rolling(Money.of(36.4)), findsOne);
+      // Not enough money is no sale.
+      await app.pressText('Finish sale');
+      expect(app.till, isA<Paying>());
+      await app.pressText('₹50');
+      expect(find.text('Give back'), findsOne);
+      expect(rolling(Money.of(13.6)), findsOne);
+      await app.pressText('Clear');
+      await app.pressText('₹500');
+      expect(rolling(Money.of(413.6)), findsOne);
+      await app.pressText('Finish sale', 2600);
+      expect(find.text('Sale finished'), findsOne);
+      expect(find.textContaining('₹413.60'), findsWidgets);
+      expect(app.sales.first.payMethod, PayMethod.cash);
+    });
+
+    testWidgets('shows a code for the exact amount', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 3});
+      await app.pressText('Take payment');
+      await app.press(spoken('UPI'));
+      final code = tester.widget<UpiQr>(find.byType(UpiQr));
+      expect(code.uri.queryParameters['am'], '86.40');
+      await app.pressText('Finish sale', 2600);
+      expect(app.sales.first.payMethod, PayMethod.upi);
+      // Most customers pay like the last one.
+      await app.pressText('Next customer', 1600);
+      await app.fill({_para: 1});
+      await app.pressText('Take payment');
+      expect(find.byType(UpiQr), findsOne);
+      await app.press(spoken('Card'));
+      await app.pressText('Finish sale', 2600);
+      expect(app.sales.first.payMethod, PayMethod.card);
+    });
+
+    testWidgets('prints the bill and is ready for the next customer', (tester) async {
+      final app = await sold(tester);
+      final sale = app.sales.first;
+      expect(sale.isCounter, isTrue);
+      expect(sale.bill.total, Money.of(86.4));
+      expect(sale.checkedBy, isEmpty);
+      expect(find.byType(PrintedBill), findsWidgets);
+      expect(app.bill.isEmpty, isTrue);
+      await app.pressText('Next customer', 1600);
+      expect(app.till, isA<Filling>());
+      expect(find.text('Nothing on it yet'), findsOne);
+      expect(find.text('Last sale'), findsOne);
+    });
+
+    testWidgets('shares and prints the invoice of the sale', (tester) async {
+      final app = await sold(tester);
+      final sent = <MethodCall>[];
+      const channel = MethodChannel('net.nfet.printing');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        return 1;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      expect(round('Print invoice'), findsOne);
+      await tester.runAsync(() async {
+        await tester.tap(round('Share invoice'));
+        for (var i = 0; i < 100 && sent.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
+      await app.settle();
+      expect(sent.single.method, 'sharePdf');
+      expect('${(sent.single.arguments as Map)['name']}', contains(app.sales.first.number));
+    });
+
+    testWidgets('lets the paper be torn off', (tester) async {
+      final app = await sold(tester);
+      await app.settle(3000);
+      final paper = find.byType(BillPrinter);
+      // A little tug is not enough.
+      await tester.drag(paper, const Offset(0, 40));
+      await app.settle();
+      expect(app.till, isA<Sold>());
+      final pull = await tester.startGesture(tester.getCenter(paper));
+      for (var i = 0; i < 12; i++) {
+        await pull.moveBy(const Offset(0, 14));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await pull.up();
+      await app.settle(1600);
+      expect(app.till, isA<Filling>());
+    });
+
+    testWidgets('undoes a slip of the finger', (tester) async {
+      final app = await sold(tester, items: {_para: 3, _cough: 2});
+      final sale = app.sales.first, left = app.stock(_para);
+      await app.pressText('Undo this sale');
+      await app.pressText('Wrong item');
+      await app.press(find.widgetWithText(CapsuleButton, 'Undo this sale'));
+      expect(app.all.get(Col.orders, sale.id).status, OrderStatus.cancelled);
+      expect(app.stock(_para), left + 3);
+      expect(find.text('Sale undone'), findsOne);
+      expect(find.text('Give ${sale.bill.total} back'), findsOne);
+      await app.pressText('Put the items back on the bill');
+      expect(app.bill.items, {_para: 3, _cough: 2});
+      expect(app.till, isA<Filling>());
+    });
+
+    testWidgets('sends the same sale again after a lost answer', (tester) async {
+      final app = await till(tester);
+      final server = await app.connect();
+      await app.fill({_para: 3});
+      await app.pressText('Take payment');
+      server.faults.addAll(const [AppFault.offline(), AppFault('no-answer', 'No answer.')]);
+      final before = app.sales.length;
+      await app.pressText('Finish sale', 2600);
+      expect(find.text('Try again'), findsOne);
+      expect(find.text('No answer yet'), findsOne);
+      expect(app.bill.items, {_para: 3});
+      await app.pressText('Try again', 2600);
+      await app.pressText('Try again', 2600);
+      expect(server.asked, hasLength(3));
+      expect(server.asked.toSet(), hasLength(1), reason: 'the shop must recognise it');
+      expect(app.sales, hasLength(before + 1));
+      expect(find.text('Sale finished'), findsOne);
+    });
+
+    testWidgets('keeps an unfinished bill', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 2});
+      await app.go(Paths.shopStock);
+      await app.go(Paths.shopCounter);
+      expect(app.bill.items, {_para: 2});
+      expect(find.text('Paracetamol 650'), findsWidgets);
+      // Also when the phone closed the app.
+      final me = app.me.id;
+      final saved = app.container.read(storeProvider).read('counter-bill:$me');
+      expect(CounterBill.fromJson(asJson(jsonDecode(saved!))).items, {_para: 2});
+      app.container.invalidate(counterBillProvider);
+      expect(app.bill.items, {_para: 2});
+    });
+
+    testWidgets('goes back one step at a time', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 1});
+      await app.pressText('Take payment');
+      await tester.binding.handlePopRoute();
+      await app.settle();
+      expect(app.till, isA<Filling>());
+      expect(app.bill.items, {_para: 1});
+    });
+
+    testWidgets('puts up with a hand that changes its mind', (tester) async {
+      final app = await till(tester);
+      await app.fill({_para: 1});
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Take payment').hitTestable());
+        await app.settle(100);
+        await tester.binding.handlePopRoute();
+        await app.settle(100);
+        expect(tester.takeException(), isNull);
+      }
+      await app.settle();
+      expect(find.byType(SearchPill), findsOne);
+      expect(app.till, isA<Filling>());
+    });
+
+    testWidgets('shows the best result first, however far down the bill was', (tester) async {
+      final app = await till(tester);
+      final many = app.all.all(Col.products).where((p) => p.active && p.stock > 0 && !p.needsRx);
+      await app.fill({for (final p in many.take(12)) p.id: 1});
+      double down() => Scrollable.of(tester.element(find.byType(SearchPill))).position.pixels;
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -500));
+      await app.settle();
+      expect(down(), greaterThan(300));
+      await app.search('a');
+      expect(down(), 0);
+    });
+
+    testWidgets('puts products and bill side by side on a tablet', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopCounter,
+        size: const Size(1112, 834),
+      );
+      await app.fill({_para: 2});
+      final search = tester.getRect(find.byType(SearchPill));
+      final bill = tester.getRect(find.byType(BillSlip));
+      expect(search.right, lessThan(bill.left));
+      await app.pressText('Take payment');
+      expect(find.byType(SearchPill), findsOne);
+      expect(spoken('Take in cash'), findsOne);
+    });
+  });
+
+  group('the order list', () {
+    Future<TestApp> open(WidgetTester tester, [void Function(Db db)? prepare]) async {
+      final app = await shopkeeper(tester, Paths.shopStock, prepare);
+      await app.pressText('Make an order list');
+      return app;
+    }
+
+    List<BuyLine> lines(TestApp app) => app.container.read(buyListProvider);
+
+    testWidgets('suggests what is low, and says how', (tester) async {
+      final app = await open(tester);
+      final wanted = toBuy(
+        app.container.read(shelvesProvider),
+        app.container.read(unitsSoldProvider),
+        now,
+      );
+      expect([for (final l in lines(app)) l.product.id], [for (final p in wanted) p.id]);
+      expect(find.text(howMuchToBuy), findsOne);
+      final packs = lines(app).fold(0, (sum, l) => sum + l.qty);
+      expect(find.text('${wanted.length} products, $packs packs'), findsOne);
+    });
+
+    testWidgets('is changed with steppers, and lines come off', (tester) async {
+      final app = await open(tester);
+      final first = lines(app).first;
+      await app.press(spoken('One more ${first.product.name}'));
+      expect(lines(app).first.qty, first.qty + 1);
+      expect(lines(app).first.suggested, first.qty);
+      // Down to nothing takes it off, and that can be taken back.
+      final last = lines(app).reduce((a, b) => a.qty < b.qty ? a : b);
+      for (var i = 1; i < last.qty; i++) {
+        await app.press(spoken('One less ${last.product.name}'), 300);
+      }
+      await app.press(spoken('Remove ${last.product.name}'), 400);
+      expect(lines(app).any((l) => l.product.id == last.product.id), isFalse);
+      expect(find.text('${last.product.name} taken off the list'), findsOne);
+      await app.pressText('Undo');
+      expect(lines(app).any((l) => l.product.id == last.product.id), isTrue);
+      await app.pressText('Start again with the suggestions');
+      expect(lines(app).first.qty, first.qty);
+    });
+
+    testWidgets('takes large numbers in a sheet with the sum behind them', (tester) async {
+      final app = await open(tester);
+      final first = lines(app).first;
+      await app.pressText(first.product.name);
+      expect(find.text('How many packs?'), findsOne);
+      expect(find.text('Sells in 30 days'), findsOne);
+      expect(find.text('Suggested'), findsOne);
+      await tester.enterText(find.byType(EditableText).last, '250');
+      await app.settle(300);
+      await app.pressText('Done');
+      expect(lines(app).first.qty, 250);
+      // It is still there after a call, or tomorrow.
+      app.container.invalidate(buyChangesProvider);
+      expect(lines(app).first.qty, 250);
+    });
+
+    testWidgets('takes anything else as well', (tester) async {
+      final app = await open(tester);
+      final p = app.product(_para);
+      expect(lines(app).any((l) => l.product.id == _para), isFalse);
+      await app.press(round('Add something else'));
+      await tester.enterText(find.byType(EditableText).last, p.barcode!);
+      await app.settle(600);
+      await app.press(find.text(p.name));
+      expect(find.text('How many packs?'), findsOne);
+      await app.press(spoken('10 more'));
+      await app.pressText('Done');
+      final line = lines(app).singleWhere((l) => l.product.id == _para);
+      expect(line.suggested, 0);
+      expect(line.qty, greaterThanOrEqualTo(11));
+    });
+
+    testWidgets('goes to the wholesaler as words or as a table', (tester) async {
+      final shared = _catchShares();
+      final app = await open(tester);
+      final first = lines(app).first, all = lines(app);
+      await app.pressText('Share as text');
+      final words = shared.single.text!;
+      expect(words, startsWith('Order from ${app.all.shop.name}, 18 Jun 2026\n'));
+      expect(
+        words,
+        contains(
+          '${first.qty} x ${first.product.name}, ${first.product.pack} '
+          '(${first.product.maker})',
+        ),
+      );
+      expect(words, contains('${all.length} products'));
+      await app.pressText('As a table');
+      expect(shared, hasLength(2));
+      final file = await tester.runAsync(() => shared.last.files!.single.readAsString());
+      final rows = const LineSplitter().convert(file!);
+      expect(rows.first, contains('Product,Pack,Maker,Barcode,Packs'));
+      expect(rows, hasLength(all.length + 1));
+    });
+
+    testWidgets('is short when there is enough of everything', (tester) async {
+      final app = await open(tester, (db) {
+        for (final p in [...db.all(Col.products)]) {
+          db.put(
+            Col.products,
+            p.copyWith(
+              batches: [StockBatch(batchNo: 'FULL', expiry: DateTime(2028), qty: 9000)],
+            ),
+          );
+        }
+      });
+      expect(find.text('Enough of everything'), findsOne);
+      expect(find.text('Share as text'), findsNothing);
+      await app.pressText('Add something else');
+      expect(find.byType(SearchPill), findsWidgets);
+    });
+  });
+
+  group('changing a product', () {
+    Future<TestApp> open(WidgetTester tester, [String path = '', void Function(Db)? prep]) async {
+      final app = await shopkeeper(tester, Paths.shopStock, prep);
+      await app.push(path.isEmpty ? Paths.editProduct(_para) : path);
+      return app;
+    }
+
+    testWidgets('sends only what was changed here', (tester) async {
+      final app = await open(tester);
+      await app.pressText('Price and tax');
+      await app.type('Your price', '27');
+      expect(find.text('Customers pay ₹27 and save ₹5. ₹1.29 of it is GST.'), findsOne);
+      // Meanwhile a colleague renames it and a customer buys one.
+      final latest = app.product(_para);
+      app
+        ..as(app.person(Role.admin).id, 'saveProduct', latest.copyWith(name: 'Para 650').toJson())
+        ..sellElsewhere(_para, 1);
+      await app.settle();
+      final stock = app.stock(_para);
+      await app.pressText('Save changes', 1500);
+      final saved = app.product(_para);
+      expect((saved.price, saved.name), (Money.of(27), 'Para 650'));
+      expect(app.stock(_para), stock);
+      expect(app.path, Paths.shopStock);
+    });
+
+    testWidgets('never lays the pack at the top over what is under it', (tester) async {
+      final app = await open(tester);
+      await tester.ensureVisible(find.text('Basics'));
+      await app.settle();
+      await tester.tap(find.text('Basics'));
+      await app.settle();
+      await tester.ensureVisible(app.field('Name'));
+      await app.settle();
+      await tester.tap(app.field('Name'));
+      await app.settle();
+      expect(tester.widget<EditableText>(app.field('Name')).focusNode.hasFocus, isTrue);
+      // What it has shrunk to is still there.
+      expect(find.text('Paracetamol 650, 650 mg').hitTestable(), findsOne);
+    });
+
+    testWidgets('warns above the MRP, next to the price', (tester) async {
+      final app = await open(tester);
+      await app.pressText('Price and tax');
+      await app.type('Your price', '35');
+      expect(find.textContaining('That is ₹3 above the MRP.'), findsOne);
+      await app.pressText('Save changes');
+      expect(find.text('Make it ₹32 or less.'), findsOne);
+      expect(app.product(_para).price, Money.of(28.8));
+      await app.pressText('5% off');
+      expect(app.typed('Your price'), '30.40');
+      expect(find.text('Make it ₹32 or less.'), findsNothing);
+      expect(find.textContaining('above the MRP'), findsNothing);
+      await app.pressText('Save changes', 1500);
+      expect(app.product(_para).price, Money.of(30.4));
+    });
+
+    testWidgets('opens the folded part where something is wrong', (tester) async {
+      final app = await open(tester);
+      await app.pressText('Basics');
+      await app.type('Name', ' ');
+      await app.pressText('Basics');
+      expect(app.field('Name'), findsNothing);
+      await app.pressText('Save changes');
+      expect(find.text('Give the product a name.'), findsOne);
+      expect(app.product(_para).name, 'Paracetamol 650');
+    });
+
+    testWidgets('asks before it throws anything away', (tester) async {
+      final app = await open(tester);
+      await app.press(round('Back'));
+      expect(app.path, Paths.shopStock, reason: 'nothing was changed');
+      await app.push(Paths.editProduct(_para));
+      await app.pressText('Basics');
+      await app.type('Maker', 'Somebody else');
+      await app.press(round('Back'));
+      expect(find.text('Leave without saving?'), findsOne);
+      await app.pressText('Keep editing');
+      expect(app.typed('Maker'), 'Somebody else');
+      await app.press(round('Back'));
+      await app.pressText('Leave');
+      expect(app.path, Paths.shopStock);
+      expect(app.product(_para).maker, isNot('Somebody else'));
+    });
+
+    testWidgets('refuses a barcode that another product has', (tester) async {
+      final app = await open(tester);
+      await app.pressText('Basics');
+      await app.type('Barcode', _ibuCode);
+      await app.pressText('Save changes');
+      expect(find.text('Ibuprofen 400 already has this barcode.'), findsOne);
+      await app.type('Barcode', '');
+      await app.pressText('Save changes', 1500);
+      expect(app.product(_para).barcode, isNull);
+    });
+
+    testWidgets('keeps prescription medicines off the home page', (tester) async {
+      final app = await open(tester, '', (db) {
+        db.put(Col.products, db.get(Col.products, _para).copyWith(featured: true));
+      });
+      await app.pressText('Prescription');
+      await app.pressText('Needs a prescription');
+      expect(find.textContaining('no longer put forward'), findsOne);
+      await app.pressText('Save changes', 1500);
+      final saved = app.product(_para);
+      expect((saved.needsRx, saved.featured), (true, false));
+    });
+
+    testWidgets('writes one entry on each line', (tester) async {
+      final app = await open(tester);
+      await app.pressText('For customers');
+      await app.type('Warnings', 'Not with alcohol\n\n  Keep away from children ');
+      await app.pressText('Save changes', 1500);
+      expect(app.product(_para).warnings, ['Not with alcohol', 'Keep away from children']);
+    });
+
+    testWidgets('repaints the pack in its colours and kind', (tester) async {
+      final app = await open(tester);
+      await app.pressText('Colours and photo');
+      await app.press(spoken('Red'));
+      final art = find.descendant(of: find.byType(LivePack), matching: find.byType(MedicineArt));
+      expect(tester.widget<MedicineArt>(art).a, const Color(0xFFD0303F));
+      await app.pressText('Basics');
+      await app.press(spoken('Syrup'));
+      expect(tester.widget<MedicineArt>(art).form, DosageForm.syrup);
+      await app.pressText('Save changes', 1500);
+      final saved = app.product(_para);
+      expect((saved.colorA, saved.form), (0xFFD0303F, DosageForm.syrup));
+    });
+
+    testWidgets('takes a photo of the pack, and lets go of it', (tester) async {
+      final before = Photos.picker;
+      Photos.picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
+      addTearDown(() => Photos.picker = before);
+      final app = await open(tester);
+      await app.pressText('Colours and photo');
+      await app.pressText('Add a photo');
+      await tester.tap(find.text('Camera'));
+      await develop(tester);
+      await app.settle();
+      expect(find.text('Change'), findsOne);
+      await app.pressText('Save changes', 1500);
+      expect(app.product(_para).photo, isNotNull);
+      // Whoever takes stock sees it too, and can look closer.
+      await app.push(Paths.shopProduct(_para));
+      expect(spoken('Photo of the pack'), findsOne);
+      await app.push(Paths.editProduct(_para));
+      await app.pressText('Colours and photo');
+      await app.pressText('Remove');
+      await app.pressText('Save changes', 1500);
+      expect(app.product(_para).photo, isNull);
+      expect(spoken('Photo of the pack'), findsNothing);
+    });
+
+    testWidgets('says so when there is no such product', (tester) async {
+      await open(tester, Paths.editProduct('no-such-id'));
+      expect(find.text('This product is no longer here'), findsOne);
+    });
+
+    testWidgets('adds a new one with its first stock', (tester) async {
+      final app = await open(tester, Paths.newProduct);
+      await app.pressText('Add product');
+      expect(find.text('Give the product a name.'), findsOne);
+      expect(find.text('Choose where customers find it.'), findsOne);
+      expect(find.text('Enter the MRP on the pack.'), findsOne);
+      await app.type('Name', 'Amoxicillin 250');
+      await app.press(spoken('Capsule'));
+      await app.type('Strength', '250 mg');
+      await app.type('One pack', 'Strip of 10 capsules');
+      await app.type('Maker', 'Kolv');
+      await app.press(spoken('Kolvanta'));
+      expect(app.typed('Maker'), startsWith('Kolvanta'));
+      await app.press(chip('Antibiotics'));
+      await app.type('MRP', '60');
+      await app.pressText('10% off');
+      await app.pressText('Stock');
+      await app.pressText('It is on the shelf already');
+      await app.pressText('Add product');
+      expect(find.text('Enter the batch number.'), findsOne);
+      await app.type('Batch number on the pack', 'amx1');
+      await app.press(spoken('Aug 2027'));
+      await app.press(spoken('50 more'));
+      await app.pressText('Add product', 1800);
+      final made = app.all.all(Col.products).singleWhere((p) => p.name == 'Amoxicillin 250');
+      expect(app.path, Paths.shopProduct(made.id));
+      expect(find.text('Amoxicillin 250 is in the shop'), findsOne);
+      expect((made.price, made.mrp), (Money.of(54), Money.of(60)));
+      expect((made.form, made.categoryId), (DosageForm.capsule, 'antibiotics'));
+      expect(made.batches.single.batchNo, 'AMX1');
+      expect(app.stock(made.id), 50);
+      // Back leads to the shelves, not into the empty form.
+      app.router.pop();
+      await app.settle();
+      expect(app.path, Paths.shopStock);
+    });
+
+    testWidgets('does not add a product twice when the answer is lost', (tester) async {
+      final app = await shopkeeper(tester);
+      final server = await app.connect();
+      await app.push(Paths.newProduct);
+      await app.type('Name', 'Honey');
+      await app.type('One pack', 'Jar of 250 g');
+      await app.press(chip('Vitamins'));
+      await app.type('MRP', '100');
+      await app.pressText('At MRP');
+      server.faults.add(const AppFault('no-answer', 'No answer.'));
+      await app.pressText('Add product', 2600);
+      await app.pressText('Add product', 2600);
+      expect(server.asked, hasLength(2));
+      expect(server.asked.toSet(), hasLength(1));
+      expect(app.all.all(Col.products).where((p) => p.name == 'Honey'), hasLength(1));
+    });
+
+    testWidgets('points out what is on the shelves already', (tester) async {
+      final app = await open(tester, Paths.newProduct);
+      await app.type('Name', 'Ibuprofen 400');
+      expect(find.text('You have this already'), findsOne);
+      await app.pressText('You have this already');
+      expect(app.path, Paths.shopProduct(_ibu));
+    });
+  });
+
+  group('categories', () {
+    Future<TestApp> open(WidgetTester tester, [void Function(Db db)? prepare]) async {
+      final app = await shopkeeper(tester, Paths.shopStock, prepare);
+      await app.push(Paths.shopCategories);
+      return app;
+    }
+
+    List<String> order(TestApp app) => [
+      for (final c in app.container.read(categoriesProvider)) c.name,
+    ];
+
+    testWidgets('are put in another order with the handle', (tester) async {
+      final app = await open(tester);
+      expect(order(app).take(3), ['Pain & fever', 'Cold & cough', 'Stomach']);
+      final handle = find.byIcon(Icons.drag_indicator_rounded).first;
+      final drag = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump(const Duration(milliseconds: 100));
+      for (var i = 0; i < 16; i++) {
+        await drag.moveBy(const Offset(0, 10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await app.settle();
+      expect(order(app).take(3), ['Cold & cough', 'Stomach', 'Pain & fever']);
+      expect(app.all.get(Col.categories, 'pain-fever').sort, 3);
+    });
+
+    testWidgets('move for a screen reader, which cannot drag', (tester) async {
+      final app = await open(tester);
+      final row = tester.widget<Semantics>(
+        find
+            .ancestor(
+              of: find.text('Cold & cough'),
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && (w.properties.customSemanticsActions ?? {}).isNotEmpty,
+              ),
+            )
+            .first,
+      );
+      final moves = row.properties.customSemanticsActions!;
+      moves.entries.firstWhere((move) => move.key.label == 'Move up').value();
+      await app.settle();
+      expect(order(app).take(2), ['Cold & cough', 'Pain & fever']);
+    });
+
+    testWidgets('can be moved again before the first move is saved', (tester) async {
+      final app = await open(tester);
+      final page = tester.widget<SliverReorderableList>(find.byType(SliverReorderableList));
+      page.onReorderItem!(0, 2);
+      page.onReorderItem!(0, 1);
+      await app.settle();
+      expect(order(app).take(3), ['Stomach', 'Cold & cough', 'Pain & fever']);
+      expect([for (final c in app.container.read(categoriesProvider)) c.sort].take(3), [1, 2, 3]);
+    });
+
+    testWidgets('are added and changed in a sheet', (tester) async {
+      final app = await open(tester);
+      await app.pressText('New category');
+      await app.pressText('Add category');
+      expect(find.text('Give the category a name.'), findsOne);
+      await app.type('Name', 'stomach');
+      await app.pressText('Add category');
+      expect(find.text('There is already a category called stomach.'), findsOne);
+      await app.type('Name', 'Elder care');
+      await app.press(spoken('Shield'));
+      await app.press(spoken('Green'));
+      await app.pressText('Add category', 1500);
+      final made = app.all.all(Col.categories).singleWhere((c) => c.name == 'Elder care');
+      expect((made.art, made.tint), ('shield', 0xFFCBF1D9));
+      expect(order(app).last, 'Elder care');
+      await app.pressText('Elder care');
+      await app.type('Name', 'Elder and home care');
+      await app.pressText('Save changes', 1500);
+      expect(app.all.get(Col.categories, made.id).name, 'Elder and home care');
+    });
+
+    testWidgets('are only deleted when they are empty', (tester) async {
+      final app = await open(tester, (db) {
+        db.put(Col.categories, const Category(id: 'cat_old', name: 'Old things', sort: 0));
+      });
+      await app.pressText('Stomach');
+      await app.bring(find.textContaining('To delete it, move its 8 products'));
+      expect(find.text('Delete category'), findsNothing);
+      app.router.pop();
+      await app.settle();
+      await app.pressText('Old things');
+      await app.pressText('Delete category');
+      expect(find.text('Delete Old things?'), findsOne);
+      await app.press(find.widgetWithText(CapsuleButton, 'Delete category').last, 1500);
+      expect(app.all.find(Col.categories, 'cat_old'), isNull);
+      expect(find.text('Old things is deleted'), findsOne);
+    });
+
+    testWidgets('can be made while a product is typed in', (tester) async {
+      final app = await shopkeeper(tester);
+      await app.push(Paths.newProduct);
+      await app.press(spoken('New category'));
+      await app.type('Name', 'Pets');
+      await app.pressText('Add category', 1500);
+      final made = app.all.all(Col.categories).singleWhere((c) => c.name == 'Pets');
+      // It is chosen at once, and the product goes there.
+      await app.type('Name', 'Dog shampoo');
+      await app.type('One pack', 'Bottle of 200 ml');
+      await app.type('MRP', '250');
+      await app.pressText('At MRP');
+      await app.pressText('Add product', 1800);
+      final product = app.all.all(Col.products).singleWhere((p) => p.name == 'Dog shampoo');
+      expect(product.categoryId, made.id);
+    });
+  });
+}
