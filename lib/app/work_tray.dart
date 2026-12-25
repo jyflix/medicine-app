@@ -276,7 +276,7 @@ class _PileState extends ConsumerState<_Pile> with SingleTickerProviderStateMixi
       if (_front != null && !Motion.reduced(context)) _hop.forward(from: 0).ignore();
     });
     final front = _front;
-    return Align(
+    final pile = Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
@@ -309,6 +309,36 @@ class _PileState extends ConsumerState<_Pile> with SingleTickerProviderStateMixi
           ),
         ),
       ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // The top of the page makes way, so that nothing of it peeks out around the card.
+        IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: front == null ? 0 : 1,
+            duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [context.pal.bg, context.pal.bg, context.pal.bg.withValues(alpha: 0)],
+                    stops: const [0, 0.55, 1],
+                  ),
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: MediaQuery.paddingOf(context).top + 150,
+                ),
+              ),
+            ),
+          ),
+        ),
+        pile,
+      ],
     );
   }
 
@@ -352,6 +382,9 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
   late final AnimationController _forward;
   bool _started = false;
   double _reach = 1;
+
+  /// Room below for the shadow, which leaves with the card: nothing stays at the edge.
+  static const _shadow = 28.0;
 
   /// What a message at the top edge takes. The card makes room for that, but not on its way out.
   double _room = Toast.room.value;
@@ -502,18 +535,32 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
           child: AnimatedPadding(
             duration: Motion.reduced(context) ? Duration.zero : Motion.base,
             curve: Motion.out,
-            // The room for the shadow goes with it, so nothing is left at the edge of a card that
-            // is gone.
             padding: EdgeInsets.fromLTRB(
               Gap.m,
               MediaQuery.paddingOf(context).top + Gap.s + _room,
               Gap.m,
-              28,
+              _shadow,
             ),
-            child: _Behind(
-              words: widget.more > 0 ? card.more : null,
-              onTap: card.onMore,
-              child: body,
+            // With very large letters on a small phone it would reach below the bar, and nobody
+            // could say yes any more. Then it is drawn a little smaller.
+            child: LayoutBuilder(
+              builder: (context, room) => ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: room.maxHeight + _shadow - CapsuleNavBar.clearance(context),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: room.maxWidth,
+                    child: _Behind(
+                      words: widget.more > 0 ? card.more : null,
+                      onTap: card.onMore,
+                      child: body,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -550,7 +597,8 @@ class _BehindState extends State<_Behind> {
   Widget build(BuildContext context) {
     final pal = context.pal, isOut = widget.words != null;
     final style = context.text.labelLarge!.copyWith(color: pal.onSoft);
-    final edge = 22 + MediaQuery.textScalerOf(context).scale(style.fontSize! * 1.35);
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
+    final edge = 22 + scaler.scale(style.fontSize! * 1.35);
     return TweenAnimationBuilder(
       tween: Tween(end: isOut ? 1.0 : 0.0),
       duration: Motion.reduced(context) ? Duration.zero : Motion.base,
@@ -576,7 +624,9 @@ class _BehindState extends State<_Behind> {
                     padding: const EdgeInsets.only(top: Corner.l),
                     child: SizedBox(
                       height: edge,
-                      child: Center(child: Text(_words, maxLines: 1, style: style)),
+                      child: Center(
+                        child: Text(_words, maxLines: 1, textScaler: scaler, style: style),
+                      ),
                     ),
                   ),
                 ),

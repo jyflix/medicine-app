@@ -16,6 +16,8 @@ import '../staff/tiles.dart';
 import '../staff/when_seen.dart';
 import '../staff/words.dart';
 import 'widgets/figures_sheet.dart';
+import 'widgets/first_days.dart';
+import 'widgets/first_steps.dart';
 import 'widgets/needs.dart';
 import 'widgets/needs_panel.dart';
 import 'widgets/next_need.dart';
@@ -25,17 +27,34 @@ import 'widgets/remembered.dart';
 import 'widgets/sale_drop.dart';
 import 'widgets/sales_panels.dart';
 
-/// The pulse of the pharmacy. Everything on it is live: when an order comes in anywhere, its
-/// amount drops from the map into the total, the total rolls, the bar of this hour grows and
-/// a scooter sets off along the road.
-class AdminHomeScreen extends ConsumerStatefulWidget {
+/// The overview. A new pharmacy has nothing to look over yet, so until its first order it is the
+/// list of what is left to do.
+class AdminHomeScreen extends ConsumerWidget {
   const AdminHomeScreen({super.key});
 
   @override
-  ConsumerState<AdminHomeScreen> createState() => _AdminHomeScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isNew = ref.watch(firstDaysProvider);
+    // Counts from here on, so that the very first order drops into the total as well.
+    if (isNew) ref.watch(landedProvider);
+    return AnimatedSwitcher(
+      duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
+      child: isNew ? const FirstDays() : const _Pulse(),
+    );
+  }
 }
 
-class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMinute {
+/// The pulse of the pharmacy. Everything on it is live: when an order comes in anywhere, its
+/// amount drops from the map into the total, the total rolls, the bar of this hour grows and
+/// a scooter sets off along the road.
+class _Pulse extends ConsumerStatefulWidget {
+  const _Pulse();
+
+  @override
+  ConsumerState<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends ConsumerState<_Pulse> with EveryMinute {
   final _map = GlobalKey(), _total = GlobalKey(), _needs = GlobalKey();
   Period _period = Period.today;
 
@@ -72,11 +91,7 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMin
     final now = this.now;
     final today = ref.watch(figuresProvider((Period.today, now)));
     final figures = ref.watch(figuresProvider((_period, now)));
-    final needs = ref.watch(needsProvider(now));
-    // Leaves room for the total, what is most pressing and the bar of this hour, so that a
-    // phone shows all of it at once.
-    final room = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical;
-    final height = (room - 470).clamp(200.0, 400.0);
+    final needs = ref.watch(needsProvider(now)), height = MapHero.heightOn(context);
     return Stack(
       children: [
         AppPage(

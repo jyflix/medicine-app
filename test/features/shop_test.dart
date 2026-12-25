@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
@@ -545,10 +546,100 @@ void main() {
       expect(words.where((w) => w.toLowerCase() == 'word 5'), hasLength(1));
     });
 
+    testWidgets('says why a brand leads to other names', (tester) async {
+      final app = await open(tester, Paths.search);
+      await app.type('crocin');
+      final found = app.container.read(foundProvider('crocin'));
+      final why = whyThese('crocin', found)!;
+      expect(why, startsWith('Crocin has paracetamol in it. So do these '));
+      expect(find.text(why), findsOne);
+      expect(find.bySemanticsLabel(RegExp(r'^\d+ (product|close)')), findsNothing);
+      // The filters leave fewer, and the sentence counts those.
+      await app.tap(find.text('For a child'));
+      final kids = arrange(found, only: {ShelfFilter.forChild});
+      expect(kids, isNotEmpty);
+      expect(find.text(whyThese('crocin', kids)!), findsOne);
+    });
+
+    testWidgets('understands words from home and shows what they stand for', (tester) async {
+      final app = await open(tester, Paths.search);
+      await app.type('bukhar');
+      expect(find.text('For fever'), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(r'^\d+ products?$')), findsOne);
+    });
+
+    testWidgets('waits while the words say nothing yet', (tester) async {
+      final app = await open(tester, Paths.search);
+      await app.type('medicine for');
+      expect(find.text('What is it for?'), findsOne);
+      expect(find.byType(EmptyState), findsNothing);
+      await app.type('medicine for fever');
+      expect(find.byType(ProductRow), findsWidgets);
+      expect(find.text('What is it for?'), findsNothing);
+    });
+
+    testWidgets('in an emergency it says who to call, before anything else', (tester) async {
+      final app = await open(tester, Paths.search);
+      final called = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/url_launcher'),
+        (call) async => true,
+      );
+      await app.type('chest pain');
+      expect(find.text('If this is happening now, call 112.'), findsOne);
+      expect(find.text('Call 112').hitTestable(), findsOne);
+      expect(find.text('Ask the pharmacist'), findsNothing, reason: 'one thing to do');
+      expect(called, isEmpty);
+      await app.type('suicide');
+      expect(find.text('Call 14416'), findsOne);
+      expect(find.byType(ProductRow), findsNothing);
+      expect(find.byType(EmptyState), findsNothing);
+      await app.type('fever');
+      expect(find.textContaining('Call 1'), findsNothing);
+      expect(find.byType(ProductRow), findsWidgets);
+    });
+
+    testWidgets('offers "For a child" only where it tells some from others', (tester) async {
+      final app = await open(tester, Paths.search);
+      await app.type('fever');
+      await app.tap(find.text('For a child'));
+      final kids = arrange(
+        app.container.read(foundProvider('fever')),
+        only: {ShelfFilter.forChild},
+      );
+      expect(kids.length, greaterThan(0));
+      expect(find.byType(ProductRow).evaluate().length, kids.length);
+      // Where there is no such choice it does not go on hiding things either.
+      await app.type('bandage');
+      expect(find.text('For a child'), findsNothing);
+      expect(find.byType(ProductRow), findsWidgets);
+    });
+
+    testWidgets('when only prescription medicines help, it leads to the pharmacist', (
+      tester,
+    ) async {
+      final app = await open(tester, Paths.search);
+      const line = 'These need a prescription. Not sure what helps? Ask the pharmacist.';
+      final onlyRx = [
+        for (final p in app.container.read(productsProvider))
+          if (p.needsRx)
+            for (final use in p.uses)
+              if (app.container.read(foundProvider(use)).every((other) => other.needsRx)) use,
+      ];
+      await app.type(onlyRx.first);
+      expect(find.text(line, findRichText: true), findsOne);
+      await app.tap(find.text(line, findRichText: true));
+      expect(find.text('Ask the pharmacist'), findsWidgets);
+      await app.tap(find.bySemanticsLabel(RegExp('^Close')).first);
+      // Whoever asks for it by name knows what they need.
+      await app.type('metformin');
+      expect(find.text(line, findRichText: true), findsNothing);
+    });
+
     testWidgets('nothing found leads to the pharmacist', (tester) async {
       final app = await open(tester, Paths.search);
       await app.type('zzzzzz');
-      expect(find.text('Nothing found for “zzzzzz”'), findsOneWidget);
+      expect(find.text('Nothing here under “zzzzzz”'), findsOneWidget);
       await app.tap(find.text('Ask the pharmacist'));
       await app.tap(find.text('Send'));
       final ticket = app.all

@@ -59,6 +59,8 @@ class _BillTotalState extends ConsumerState<BillTotal> {
                   Text('Bill', style: context.text.titleLarge),
                   Text(
                     _shown.isEmpty ? 'Nothing on it yet' : count(_shown.units, 'item'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: context.text.bodySmall,
                   ),
                 ],
@@ -75,6 +77,7 @@ class _BillTotalState extends ConsumerState<BillTotal> {
                     label: 'Put aside',
                     tone: ButtonTone.light,
                     small: true,
+                    expand: false,
                     onPressed: () => putBillAside(context, ref),
                   )
                 : RoundButton(

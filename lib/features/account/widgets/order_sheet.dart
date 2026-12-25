@@ -7,14 +7,13 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 
 /// Asks which of the customer's orders something is about, newest first.
-Future<Order?> pickOrder(BuildContext context, {String title = 'Which order?'}) =>
-    showAppSheet<Order>(
-      context,
-      title: title,
-      tall: true,
-      padding: EdgeInsets.zero,
-      builder: (_) => const _OrderList(),
-    );
+Future<Order?> pickOrder(BuildContext context) => showAppSheet<Order>(
+  context,
+  title: 'Which order?',
+  tall: true,
+  padding: EdgeInsets.zero,
+  builder: (_) => const _OrderList(),
+);
 
 class _OrderList extends ConsumerWidget {
   const _OrderList();

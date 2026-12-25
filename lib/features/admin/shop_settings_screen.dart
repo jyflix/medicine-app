@@ -18,7 +18,10 @@ import 'manage/settings_words.dart';
 /// Everything about the shop that can be tuned, in groups that say what is set. The button to
 /// save comes up as soon as something is different, and saves all of it at once.
 class ShopSettingsScreen extends ConsumerStatefulWidget {
-  const ShopSettingsScreen({super.key});
+  const ShopSettingsScreen({super.key, this.open = ''});
+
+  /// The name of the group that somebody came for.
+  final String open;
 
   @override
   ConsumerState<ShopSettingsScreen> createState() => _ShopSettingsScreenState();
@@ -29,7 +32,10 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
   late final _draft = SettingsDraft(ref.read(shopProvider));
 
   /// A new shop begins with the group that it cannot do without.
-  late final _open = {if (!_draft.now.onTheMap) SettingsGroup.delivery};
+  late final _open = {
+    ?SettingsGroup.values.asNameMap()[widget.open] ??
+        (_draft.now.onTheMap ? null : SettingsGroup.delivery),
+  };
 
   /// Whether the bar with the button is on the page. It stays until it has gone down.
   bool _barIsUp = false;

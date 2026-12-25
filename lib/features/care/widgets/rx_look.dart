@@ -3,6 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../common/open_hours.dart';
 
 /// How the state of a prescription looks and reads on every care screen.
 extension RxLook on Prescription {
@@ -38,9 +39,10 @@ extension RxLook on Prescription {
 /// When somebody looks at a prescription that was sent just now.
 String checkedWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
     ? 'This takes a few minutes. We tell you when it is done.'
-    : shop.withinHours(now)
-    ? 'We look at it when we are open again.'
-    : 'We look at it when we open, at ${minuteLabel(shop.opensAt)}.';
+    : switch (opensWhen(shop, now)) {
+        null => 'We look at it when we are open again.',
+        final moment => 'We look at it when we open, $moment.',
+      };
 
 /// The state of a prescription as a small label.
 class RxTag extends StatelessWidget {

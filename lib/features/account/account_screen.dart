@@ -6,15 +6,14 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/order_parts.dart';
 import '../common/role_switch.dart';
 import '../common/sign_out.dart';
 import '../common/tickets.dart';
 import 'wallet_screen.dart';
 import 'widgets/balance_capsule.dart';
-import 'widgets/order_sheet.dart';
 
-/// Everything about the customer that is not an order or a medicine.
+/// Everything about the customer that is not an order or a medicine. What other pages have a
+/// better place for is not here as well.
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
 
@@ -24,6 +23,14 @@ class AccountScreen extends ConsumerWidget {
     if (me == null) return const AppPage(title: 'Account');
     return AppPage(
       title: 'Account',
+      actions: [
+        RoundButton(
+          icon: Icons.notifications_none_rounded,
+          label: 'Notifications',
+          badge: ref.watch(unreadNoticesProvider),
+          onTap: () => context.push<void>(Paths.notices).ignore(),
+        ),
+      ],
       children: [
         Arrive(child: _Person(me)),
         Arrive(
@@ -35,9 +42,7 @@ class AccountScreen extends ConsumerWidget {
             onPoints: () => context.push<void>(WalletScreen.pointsPath).ignore(),
           ),
         ),
-        Arrive(index: 2, child: _Mine(me)),
-        const Arrive(index: 3, child: _Extras()),
-        const Arrive(index: 4, child: _App()),
+        Arrive(index: 2, child: _Rows(me)),
         const RoleStrip(),
         const _SignOut(),
       ],
@@ -59,8 +64,10 @@ class _Person extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: Gap.s),
       child: Row(
         children: [
-          Avatar(name: me.name, tint: me.tint, size: 68),
-          const SizedBox(width: Gap.l),
+          if (context.roomy) ...[
+            Avatar(name: me.name, tint: me.tint, size: 68),
+            const SizedBox(width: Gap.l),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -81,25 +88,18 @@ class _Person extends StatelessWidget {
   );
 }
 
-/// The customer's own things.
-class _Mine extends ConsumerWidget {
-  const _Mine(this.me);
+class _Rows extends ConsumerWidget {
+  const _Rows(this.me);
 
   final AppUser me;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasOrders = ref.watch(ordersProvider.select((all) => all.isNotEmpty));
-    final open = ref.watch(openOrdersProvider);
     final places = ref.watch(addressesProvider.select((all) => all.length));
+    final reward = ref.row(Col.settings, 'shop')?.referralReward ?? Money.zero;
+    final answers = ref.watch(unreadHelpProvider);
     return PanelGroup(
       children: [
-        if (hasOrders)
-          PanelRow(
-            icon: Icons.contact_support_rounded,
-            title: open.length == 1 ? 'Help with ${open.single.number}' : 'Help with an order',
-            onTap: () => _help(context, ref, open).ignore(),
-          ),
         PanelRow(
           icon: Icons.place_rounded,
           title: 'Addresses',
@@ -117,62 +117,10 @@ class _Mine extends ConsumerWidget {
           onTap: () => context.push<void>(Paths.family).ignore(),
         ),
         PanelRow(
-          icon: Icons.favorite_rounded,
-          title: 'Saved items',
-          value: me.favourites.isEmpty ? null : '${me.favourites.length}',
-          onTap: () => context.push<void>(Paths.favourites).ignore(),
-        ),
-      ],
-    );
-  }
-
-  /// With one order on its way there is nothing to ask.
-  Future<void> _help(BuildContext context, WidgetRef ref, List<Order> open) async {
-    final order = open.length == 1
-        ? open.single
-        : await pickOrder(context, title: 'Help with which order?');
-    if (order != null && context.mounted) await openOrderChat(context, ref, order.id);
-  }
-}
-
-class _Extras extends ConsumerWidget {
-  const _Extras();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final reward = ref.row(Col.settings, 'shop')?.referralReward ?? Money.zero;
-    return PanelGroup(
-      children: [
-        PanelRow(
-          icon: Icons.local_offer_rounded,
-          title: 'Offers',
-          onTap: () => context.push<void>(Paths.offers).ignore(),
-        ),
-        PanelRow(
           icon: Icons.group_add_rounded,
           title: 'Invite friends',
           value: reward.isPositive ? '$reward each' : null,
           onTap: () => context.push<void>(Paths.invite).ignore(),
-        ),
-      ],
-    );
-  }
-}
-
-class _App extends ConsumerWidget {
-  const _App();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final news = ref.watch(unreadNoticesProvider);
-    final answers = ref.watch(unreadHelpProvider);
-    return PanelGroup(
-      children: [
-        PanelRow(
-          icon: Icons.notifications_rounded,
-          title: 'Notifications',
-          trailing: news == 0 ? null : _Unread(news),
-          onTap: () => context.push<void>(Paths.notices).ignore(),
         ),
         PanelRow(
           icon: Icons.tune_rounded,

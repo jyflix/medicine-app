@@ -17,11 +17,17 @@ String openWords(ShopSettings shop) =>
     isAllDay(shop) ? 'Open day and night' : 'Open until ${minuteLabel(shop.closesAt)}';
 
 /// "Closed now. We open at 8 am", as exact as the shop's own settings allow.
-String closedWords(ShopSettings shop, DateTime now) {
-  // The shutter is down during opening hours, and only the shopkeeper knows for how long.
-  if (shop.withinHours(now)) return 'Closed for the moment';
+String closedWords(ShopSettings shop, DateTime now) => switch (opensWhen(shop, now)) {
+  null => 'Closed for the moment',
+  final moment => 'Closed now. We open $moment',
+};
+
+/// "at 8 am", "tomorrow at 8 am". Null while the shutter is down during opening hours, because
+/// only the shopkeeper knows for how long.
+String? opensWhen(ShopSettings shop, DateTime now) {
+  if (shop.withinHours(now)) return null;
   final later = now.hour * 60 + now.minute >= shop.opensAt;
-  return 'Closed now. We open ${later ? 'tomorrow ' : ''}at ${minuteLabel(shop.opensAt)}';
+  return '${later ? 'tomorrow ' : ''}at ${minuteLabel(shop.opensAt)}';
 }
 
 /// Minutes until an order leaves the shop and reaches [address], as the shop plans it. Roads

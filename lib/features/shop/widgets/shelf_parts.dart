@@ -28,7 +28,7 @@ class PackPicture extends StatefulWidget {
   /// The one the others travel to, on the product's own page. It is a little alive.
   final bool large;
 
-  /// Leaves out the prescription badge, for where the picture is too small to read it.
+  /// Leaves out the badge, for where the picture is too small to read it.
   final bool plain;
 
   @override
@@ -76,7 +76,7 @@ class PackPictureState extends State<PackPicture> with SingleTickerProviderState
       child: ValueListenableBuilder(
         valueListenable: _tripOf(context),
         builder: (context, trip, _) => MedicineTile(
-          product: widget.plain ? p.copyWith(needsRx: false) : p,
+          product: widget.plain ? p.copyWith(needsRx: false, fromYears: () => null) : p,
           size: widget.size,
           hero: widget.large || trip?.pack == this,
           alive: widget.large,
@@ -129,7 +129,8 @@ class StaysHere extends StatelessWidget {
   }
 }
 
-/// What it costs, with the printed price struck through when that is more.
+/// What it costs, with the printed price struck through when that is more. A medicine on
+/// prescription is no offer: there the printed price is a fact beside the other.
 class PriceTag extends StatelessWidget {
   const PriceTag(this.product, {super.key, this.inline = false, this.percent = false});
 
@@ -153,15 +154,20 @@ class PriceTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product, pal = context.pal;
-    final cut = p.offPercent > 0;
+    final cut = p.offPercent > 0, offer = mayPraise(p);
     final price = Text('${p.price}', maxLines: 1, style: numberStyle(_size, color: pal.ink));
     final small = context.text.bodySmall!.copyWith(fontSize: _small, height: 1.25);
-    final before = Text(
-      '${p.mrp}',
-      maxLines: 1,
-      semanticsLabel: 'instead of ${p.mrp}',
-      style: small.copyWith(decoration: TextDecoration.lineThrough, decorationColor: pal.muted),
-    );
+    final before = offer
+        ? Text(
+            '${p.mrp}',
+            maxLines: 1,
+            semanticsLabel: 'instead of ${p.mrp}',
+            style: small.copyWith(
+              decoration: TextDecoration.lineThrough,
+              decorationColor: pal.muted,
+            ),
+          )
+        : Text('MRP ${p.mrp}', maxLines: 1, style: small);
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -175,7 +181,7 @@ class PriceTag extends StatelessWidget {
             children: [price, if (cut && inline) before],
           ),
           if (cut && !inline) before,
-          if (cut && percent)
+          if (cut && percent && offer)
             Text(
               '${p.offPercent}% off',
               style: small.copyWith(color: pal.good, fontWeight: FontWeight.w700),
@@ -187,7 +193,8 @@ class PriceTag extends StatelessWidget {
 }
 
 /// Puts a product into the basket. Every pack that is added is thrown there from [pack].
-/// When there is none in the shop it offers to keep an eye on it instead.
+/// When there is none in the shop it offers to keep an eye on it instead, and what no rider may
+/// carry it leaves to the counter.
 class BasketStepper extends ConsumerWidget {
   const BasketStepper({
     super.key,
@@ -208,6 +215,7 @@ class BasketStepper extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.read(cartProvider.notifier);
     final hold = ref.watch(holdProvider(product.id));
+    if (product.schedule.counterOnly && hold.now == 0) return _AtTheShop(product);
     if (hold.now == 0 && !product.inStock) return TellMe(product: product);
     return QuantityStepper(
       value: hold.now,
@@ -225,6 +233,22 @@ class BasketStepper extends ConsumerWidget {
   }
 }
 
+/// Stands where the button would be on what is only handed over in the shop. A tap says why.
+class _AtTheShop extends StatelessWidget {
+  const _AtTheShop(this.product);
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) => _InsteadOfAdd(
+    words: 'In the shop',
+    label: 'Only in the shop',
+    ink: context.pal.muted,
+    color: context.pal.sunken,
+    onTap: () => Toast.show(context, product.limitBeside(const [])),
+  );
+}
+
 /// For what is out of stock: saves it, and the home page shows it first when it is back.
 class TellMe extends ConsumerWidget {
   const TellMe({super.key, required this.product});
@@ -235,52 +259,75 @@ class TellMe extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
     final saved = ref.watch(isSavedProvider(product.id));
-    final ink = saved ? pal.muted : pal.onSoft;
-    return SizedBox.fromSize(
-      size: QuantityStepper.sizeOf(small: true),
-      child: Pressable(
-        shape: const StadiumBorder(),
-        label: saved
-            ? '${product.name} is saved. Tap to stop watching it'
-            : 'Tell me when ${product.name} is back',
-        onTap: () => attempt(
-          context,
-          () => ref.read(apiProvider).toggleFavourite(product.id),
-          done: saved ? null : 'Saved. Your home page shows it as soon as it is back.',
-        ),
-        child: Center(
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: ShapeDecoration(
-              shape: const StadiumBorder(),
-              color: saved ? pal.sunken : pal.soft,
-            ),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.25,
-              child: Swap(
-                child: Row(
-                  key: ValueKey(saved),
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 5,
-                  children: [
-                    Icon(
-                      saved ? Icons.check_rounded : Icons.notifications_none_rounded,
-                      size: 18,
-                      color: ink,
-                    ),
-                    Text(
-                      saved ? 'Saved' : 'Tell me',
-                      style: context.text.titleSmall!.copyWith(color: ink),
-                    ),
-                  ],
+    return _InsteadOfAdd(
+      icon: saved ? Icons.check_rounded : Icons.notifications_none_rounded,
+      words: saved ? 'Saved' : 'Tell me',
+      label: saved
+          ? '${product.name} is saved. Tap to stop watching it'
+          : 'Tell me when ${product.name} is back',
+      ink: saved ? pal.muted : pal.onSoft,
+      color: saved ? pal.sunken : pal.soft,
+      onTap: () => attempt(
+        context,
+        () => ref.read(apiProvider).toggleFavourite(product.id),
+        done: saved ? null : 'Saved. Your home page shows it as soon as it is back.',
+      ),
+    );
+  }
+}
+
+/// As large as the closed stepper whose place it takes.
+class _InsteadOfAdd extends StatelessWidget {
+  const _InsteadOfAdd({
+    this.icon,
+    required this.words,
+    required this.label,
+    required this.ink,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData? icon;
+  final String words;
+  final String label;
+  final Color ink, color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.fromSize(
+    size: QuantityStepper.sizeOf(small: true),
+    child: Pressable(
+      shape: const StadiumBorder(),
+      label: label,
+      onTap: onTap,
+      child: Center(
+        child: AnimatedContainer(
+          duration: Motion.quick,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(shape: const StadiumBorder(), color: color),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.25,
+            child: Swap(
+              child: Padding(
+                key: ValueKey(words),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      if (icon != null) Icon(icon, size: 18, color: ink),
+                      Text(words, style: context.text.titleSmall!.copyWith(color: ink)),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -10,6 +10,7 @@ import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../features/ride/rides.dart';
 import '../features/staff/decisions.dart';
+import '../features/staff/ring_row.dart';
 
 /// Something new that waits for the person at work: an order to say yes to, a prescription to
 /// check, or a job to take.
@@ -106,11 +107,10 @@ final class Rings extends Notifier<int> {
 /// awake then: the shop's while it is open, a rider's while they are online.
 final awaitingWorkProvider = Provider<bool>((ref) {
   if (!ref.watch(settingsProvider.select((s) => s.ringForWork))) return false;
-  return switch (ref.watch(roleProvider)) {
-    Role.shopkeeper => ref.row(Col.settings, 'shop')?.openOn(ref.watch(clockProvider)()) ?? false,
-    Role.rider => ref.watch(onlineProvider),
-    _ => false,
-  };
+  if (!ref.watch(getsWorkProvider)) return false;
+  return ref.watch(roleProvider) == Role.rider
+      ? ref.watch(onlineProvider)
+      : ref.row(Col.settings, 'shop')?.openOn(ref.watch(clockProvider)()) ?? false;
 });
 
 /// Rings when new work comes in, and goes on every little while until somebody touches the
@@ -150,7 +150,7 @@ class _WorkBellState extends ConsumerState<WorkBell> {
       ..listenManual(roleProvider, (_, role) {
         _minute?.cancel();
         // Opening hours begin and end without anybody telling.
-        if (role == Role.shopkeeper) {
+        if (role == Role.shopkeeper || role == Role.admin) {
           _minute = Timer.periodic(
             const Duration(minutes: 1),
             (_) => ref.invalidate(awaitingWorkProvider),

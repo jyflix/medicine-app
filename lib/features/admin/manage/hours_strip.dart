@@ -63,7 +63,7 @@ class HoursStrip extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (final hour in const [0, 6, 12, 18, 24])
+                for (final hour in context.roomy ? const [0, 6, 12, 18, 24] : const [0, 12, 24])
                   Text(minuteLabel(hour * 60), textScaler: scaler, style: small),
               ],
             ),

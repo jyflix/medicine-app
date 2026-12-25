@@ -88,12 +88,13 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
               ),
               section(Arrive(index: 2, child: Twins(product: p))),
               section(Arrive(index: 3, child: Facts(product: p))),
-              section(
-                KeyedSubtree(
-                  key: _reviews,
-                  child: Reviews(product: p),
+              if (mayPraise(p))
+                section(
+                  KeyedSubtree(
+                    key: _reviews,
+                    child: Reviews(product: p),
+                  ),
                 ),
-              ),
               if (alike.isNotEmpty) ...[
                 section(
                   SectionTitle(
@@ -171,7 +172,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product, pal = context.pal;
-    final cut = p.offPercent > 0;
+    final cut = p.offPercent > 0, offer = mayPraise(p);
     final each = _each(p);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -196,6 +197,12 @@ class _Title extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text('${p.pack} by ${p.maker}', style: context.text.bodyMedium!.copyWith(color: pal.muted)),
+        // On prescription, the doctor has thought of it.
+        if (p.fromYears case final years? when !p.needsRx)
+          Text(
+            'For people from $years years',
+            style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600),
+          ),
         if (p.form != DosageForm.device && p.salt.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text.rich(
@@ -215,7 +222,7 @@ class _Title extends StatelessWidget {
             style: context.text.bodyMedium!.copyWith(color: pal.muted),
           ),
         ],
-        if (p.ratingCount > 0)
+        if (p.ratingCount > 0 && offer)
           Pressable(
             onTap: onRating,
             label:
@@ -241,7 +248,7 @@ class _Title extends StatelessWidget {
           runSpacing: 4,
           children: [
             Text('${p.price}', style: numberStyle(28, color: pal.ink)),
-            if (cut) ...[
+            if (cut && offer) ...[
               Text(
                 '${p.mrp}',
                 semanticsLabel: 'instead of ${p.mrp}',
@@ -256,6 +263,7 @@ class _Title extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 2),
+        if (cut && !offer) Text('MRP ${p.mrp}, you pay ${p.price}', style: context.text.bodySmall),
         Text(
           each == null ? 'The price includes all taxes.' : '$each. All taxes are included.',
           style: context.text.bodySmall,
@@ -297,7 +305,9 @@ class _Dock extends ConsumerWidget {
     final p = product, pal = context.pal;
     final qty = ref.watch(holdProvider(p.id)).now;
     final scarce = p.inStock && p.stock <= 5;
-    final (words, tone) = !p.inStock
+    final (words, tone) = p.schedule.counterOnly
+        ? ('Only in the shop', pal.muted)
+        : !p.inStock
         ? ('Out of stock', pal.warn)
         : scarce
         ? ('Only ${p.stock} left', pal.warn)

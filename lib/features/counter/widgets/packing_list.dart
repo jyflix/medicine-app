@@ -160,11 +160,15 @@ class _PackingRowState extends State<_PackingRow> {
     );
     final facts = [
       Unfold(
+        alignment: Alignment.topLeft,
         child: !widget.batches
             ? null
             : Padding(
                 padding: const EdgeInsets.only(top: 3),
-                child: Swap(alignment: Alignment.centerLeft, child: _Batches(line)),
+                child: Swap(
+                  alignment: Alignment.centerLeft,
+                  child: _Batches(line, compare: ticking),
+                ),
               ),
       ),
       if (line.cold)
@@ -199,78 +203,95 @@ class _PackingRowState extends State<_PackingRow> {
       ),
       style: numberStyle(24, color: line.qty > 1 ? pal.primaryText : pal.ink),
     );
-    final price = Stretch(
-      alignment: Alignment.centerRight,
-      child: Swap(
-        alignment: Alignment.centerRight,
-        child: ticking
-            ? const SizedBox.shrink()
-            : Padding(
-                key: const ValueKey('price'),
-                padding: const EdgeInsets.only(left: 10),
-                child: Text('${line.total}', style: context.text.titleSmall),
-              ),
-      ),
-    );
-    final tick = _Slot(
-      open: ticking,
-      wait: widget.index,
-      child: Swap(child: line.hasRecalled ? const _Stop(key: ValueKey('stop')) : _Tick(packed)),
-    );
-
-    final inside = Padding(
+    // The price gives its room to the ring, so that no line between them breaks anew.
+    final inside = _Turn(
       key: _inside,
-      padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-      child: large
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    art,
-                    const SizedBox(width: 14),
-                    amount,
-                    Expanded(
-                      child: Align(alignment: Alignment.centerRight, child: price),
-                    ),
-                    tick,
-                  ],
-                ),
-                const SizedBox(height: 10),
-                name,
-                Text(what, style: context.text.bodySmall),
-                ...facts,
-              ],
-            )
-          : Row(
-              children: [
-                art,
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: name),
-                          const SizedBox(width: 10),
-                          amount,
-                        ],
-                      ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: Text(what, style: context.text.bodySmall)),
-                          price,
-                        ],
-                      ),
-                      ...facts,
-                    ],
+      on: ticking,
+      after: widget.index,
+      builder: (context, t) {
+        final price = t == 1
+            ? const SizedBox.shrink()
+            : Align(
+                alignment: Alignment.centerRight,
+                widthFactor: 1 - t,
+                heightFactor: 1,
+                child: Opacity(
+                  opacity: (1 - 2 * t).clamp(0, 1),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: Text('${line.total}', style: context.text.titleSmall),
                   ),
                 ),
-                tick,
-              ],
-            ),
+              );
+        final ring = t == 0
+            ? const SizedBox.shrink()
+            : Align(
+                alignment: Alignment.centerRight,
+                widthFactor: t,
+                heightFactor: 1,
+                child: Transform.scale(
+                  scale: t,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: Swap(
+                      child: line.hasRecalled ? const _Stop(key: ValueKey('stop')) : _Tick(packed),
+                    ),
+                  ),
+                ),
+              );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+          child: large
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        art,
+                        const SizedBox(width: 14),
+                        amount,
+                        const Spacer(),
+                        price,
+                        ring,
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    name,
+                    Text(what, style: context.text.bodySmall),
+                    ...facts,
+                  ],
+                )
+              : Row(
+                  children: [
+                    art,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: name),
+                              const SizedBox(width: 10),
+                              amount,
+                            ],
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: Text(what, style: context.text.bodySmall)),
+                              price,
+                            ],
+                          ),
+                          ...facts,
+                        ],
+                      ),
+                    ),
+                    ring,
+                  ],
+                ),
+        );
+      },
     );
     final words = [
       '${line.qty} x ${line.name}',
@@ -297,31 +318,22 @@ class _PackingRowState extends State<_PackingRow> {
   }
 }
 
-/// Where the ring to tick comes in: it makes its own room at the end of the row, one row after
-/// the other.
-class _Slot extends StatelessWidget {
-  const _Slot({required this.open, required this.wait, required this.child});
+/// Takes a row from saying what it costs (0) to being ticked off (1), one row after the other.
+class _Turn extends StatelessWidget {
+  const _Turn({super.key, required this.on, required this.after, required this.builder});
 
-  final bool open;
-  final int wait;
-  final Widget child;
+  final bool on;
+  final int after;
+  final Widget Function(BuildContext context, double t) builder;
 
   @override
   Widget build(BuildContext context) {
-    final late = Motion.stagger * (open ? math.min(wait, 8) : 0), whole = late + Motion.base;
+    final late = Motion.stagger * (on ? math.min(after, 8) : 0), whole = late + Motion.base;
     return TweenAnimationBuilder<double>(
-      tween: Tween(end: open ? 1 : 0),
+      tween: Tween(end: on ? 1 : 0),
       duration: Motion.reduced(context) ? Duration.zero : whole,
       curve: Interval(late.inMilliseconds / whole.inMilliseconds, 1, curve: Motion.out),
-      builder: (context, t, child) => t == 0
-          ? const SizedBox.shrink()
-          : Align(
-              alignment: Alignment.centerRight,
-              widthFactor: t,
-              heightFactor: 1,
-              child: Transform.scale(scale: t, child: child),
-            ),
-      child: Padding(padding: const EdgeInsets.only(left: 10), child: child),
+      builder: (context, t, _) => builder(context, t),
     );
   }
 }
@@ -329,10 +341,13 @@ class _Slot extends StatelessWidget {
 /// Which batch to take and until when it is good: the two things to compare with the pack in
 /// one's hand.
 class _Batches extends StatelessWidget {
-  _Batches(this.line)
+  _Batches(this.line, {required this.compare})
     : super(key: ValueKey([for (final b in line.batches) (b.batchNo, b.recalled)].join()));
 
   final OrderLine line;
+
+  /// Whether a pack is being compared right now. Before and after, the line stays quiet.
+  final bool compare;
 
   /// "KVP8399, Mar 2027", and how many to take of it when there are several.
   static String words(BatchUse b, OrderLine line) =>
@@ -345,13 +360,16 @@ class _Batches extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final b in line.batches)
-          Text(
-            b.recalled ? '${b.batchNo} is recalled' : words(b, line),
-            style: context.text.bodySmall!.copyWith(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: b.recalled ? pal.bad : pal.ink,
-            ),
+          AnimatedDefaultTextStyle(
+            duration: Motion.quick,
+            style: compare || b.recalled
+                ? context.text.bodySmall!.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: b.recalled ? pal.bad : pal.ink,
+                  )
+                : context.text.bodySmall!,
+            child: Text(b.recalled ? '${b.batchNo} is recalled' : words(b, line)),
           ),
       ],
     );

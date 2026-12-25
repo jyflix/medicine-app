@@ -332,7 +332,10 @@ final List<RouteBase> _routes = [
   _page(Paths.newCoupon, (_, _) => const CouponEditScreen(), sheet: true),
   _page(Paths.coupon(':id'), (id, _) => CouponEditScreen(id: id)),
   _page(Paths.adminPromos, (_, _) => const PromosScreen()),
-  _page(Paths.adminSettings, (_, _) => const ShopSettingsScreen()),
+  _page(
+    Paths.adminSettings,
+    (_, uri) => ShopSettingsScreen(open: uri.queryParameters['open'] ?? ''),
+  ),
   _page(Paths.adminBroadcast, (_, _) => const BroadcastScreen()),
   _page(Paths.adminReviews, (_, _) => const ReviewsScreen()),
   _page(Paths.adminAudit, (_, _) => const AuditScreen()),

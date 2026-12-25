@@ -72,11 +72,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
       );
     }
     final all = ref.watch(popular ? popularProvider : inCategoryProvider(widget.id));
-    // A filter that every product or none of them passes is no choice at all.
-    final filters = [
-      for (final f in ShelfFilter.values)
-        if (all.any(f.fits) && !all.every(f.fits)) f,
-    ];
+    final filters = [...ShelfFilter.values.where((f) => f.parts(all))];
     final shown = arrange(all, only: _only, by: _by);
     return ShopPage(
       header: (context) => _Header(category, size: all.length),

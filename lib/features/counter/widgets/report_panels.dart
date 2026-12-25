@@ -295,7 +295,7 @@ class DeliveryPanel extends StatelessWidget {
           icon: Icons.tune_rounded,
           title: 'Delivery prices',
           subtitle: 'In the shop settings',
-          onTap: () => context.push<void>(Paths.adminSettings).ignore(),
+          onTap: () => context.push<void>('${Paths.adminSettings}?open=delivery').ignore(),
         ),
       ],
     );

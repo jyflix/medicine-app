@@ -41,7 +41,7 @@ class TubeStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal, child = this.child;
     Widget words = Padding(
-      padding: EdgeInsets.only(top: 5, bottom: child != null || !last ? 20 : 0),
+      padding: EdgeInsets.only(top: 5, bottom: child != null ? Gap.xl : (last ? 0 : 20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -77,7 +77,7 @@ class TubeStep extends StatelessWidget {
             child: open
                 ? Padding(
                     key: const ValueKey('open'),
-                    padding: const EdgeInsets.only(bottom: 20),
+                    padding: const EdgeInsets.only(bottom: Gap.xl),
                     child: child,
                   )
                 : null,

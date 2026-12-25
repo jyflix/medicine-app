@@ -373,6 +373,44 @@ void main() {
     await filmstrip(tester, 'stock_film_choose', const [0, 40, 80, 120, 160, 200, 260, 400]);
   });
 
+  /// Bills that wait beside the one at the counter, wherever there is little room for them.
+  testWidgets('bills put aside', (tester) async {
+    for (final (name, size, text, dark) in [
+      ('dark', const Size(390, 844), 1.0, true),
+      ('small', _small, 1.0, false),
+      ('large', _small, 2.0, false),
+      ('wide', _wide, 1.0, true),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopCounter,
+        size: size,
+        text: text,
+        dark: dark,
+        scale: 1,
+      );
+      for (final bill in const [
+        CounterBill(items: {'paracetamol-650': 2, 'ors-orange': 4}, customer: 'Asha Rao'),
+        CounterBill(items: {'ibuprofen-400': 1}),
+        CounterBill(items: {'paracetamol-650': 5, 'vitamin-c-500': 40}),
+      ]) {
+        app.container.read(counterBillProvider.notifier).restore(bill);
+        await app.settle(600);
+        if (bill.items.length + bill.items.values.first < 7) {
+          await tester.tap(spoken('Put aside'));
+          await app.settle(900);
+        }
+      }
+      await shot(tester, 'stock_aside_$name');
+      if (size == _small) {
+        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
+        await app.settle();
+        await shot(tester, 'stock_aside_${name}_2');
+      }
+    }
+  });
+
   testWidgets('film of a bill put aside and opened again', (tester) async {
     final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
     final keeper = app.container.read(counterBillProvider.notifier)

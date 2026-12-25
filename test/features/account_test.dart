@@ -170,10 +170,7 @@ void main() {
         'Ananya Rao': Paths.profile,
         'Addresses': Paths.addresses,
         'Family': Paths.family,
-        'Saved items': Paths.favourites,
-        'Offers': Paths.offers,
         'Invite friends': Paths.invite,
-        'Notifications': Paths.notices,
         'Settings': Paths.settings,
         'Help': Paths.help,
       };
@@ -183,6 +180,15 @@ void main() {
         app.router.pop();
         await app.settle();
       }
+      expect(find.byType(PanelRow), findsNWidgets(rows.length), reason: 'And one to sign out.');
+    });
+
+    testWidgets('the bell is in the corner, as on the home page', (tester) async {
+      final app = await customer(tester);
+      final news = app.container.read(unreadNoticesProvider);
+      expect(news, greaterThan(0));
+      await app.press(find.bySemanticsLabel('Notifications, $news new'));
+      expect(app.path, Paths.notices);
     });
 
     testWidgets('each half of the capsule opens its side of the wallet', (tester) async {
@@ -196,25 +202,24 @@ void main() {
       expect(find.text('In your wallet'), findsOne);
     });
 
-    testWidgets('help goes straight to the one order that is open', (tester) async {
-      final app = await customer(tester);
+    testWidgets('help begins with the order that is on its way', (tester) async {
+      final app = await customer(tester, Paths.help);
+      expect(
+        tester.getTopLeft(find.text('Help with P-1439')).dy,
+        lessThan(tester.getTopLeft(find.text('Call')).dy),
+      );
       await app.pressText('Help with P-1439');
       expect(app.path, startsWith('/chat/'));
       final thread = app.all.get(Col.threads, app.path.split('/').last);
       expect(thread.orderNumber, 'P-1439');
     });
 
-    testWidgets('help asks which order when none is open', (tester) async {
-      final app = await customer(tester, Paths.customerAccount, (db) {
+    testWidgets('help names no order when none is on its way', (tester) async {
+      await customer(tester, Paths.help, (db) {
         final open = db.all(Col.orders).where((o) => o.number == 'P-1439').single;
         db.put(Col.orders, open.copyWith(status: OrderStatus.delivered));
       });
-      await app.pressText('Help with an order');
-      expect(find.text('Help with which order?'), findsOne);
-      await tester.tap(find.textContaining('P-1400'));
-      await app.settle();
-      expect(app.path, startsWith('/chat/'));
-      expect(app.all.get(Col.threads, app.path.split('/').last).orderNumber, 'P-1400');
+      expect(find.textContaining('Help with'), findsNothing);
     });
 
     testWidgets('counts what is waiting', (tester) async {
@@ -749,7 +754,7 @@ void main() {
       await customer(tester, Paths.help, (db) {
         db.put(Col.settings, db.shop.copyWith(opensAt: 14 * 60, closesAt: 22 * 60));
       });
-      expect(find.text('Closed, opens at 2 pm'), findsOne);
+      expect(find.text('Closed now. We open at 2 pm'), findsOne);
     });
 
     testWidgets('answers unfold and fold', (tester) async {

@@ -16,7 +16,8 @@ const kOfferPercent = 15;
 enum ShelfFilter {
   inStock('In stock'),
   noRx('No prescription'),
-  onOffer('On offer');
+  onOffer('On offer'),
+  forChild('For a child');
 
   const ShelfFilter(this.label);
   final String label;
@@ -25,7 +26,12 @@ enum ShelfFilter {
     inStock => p.inStock,
     noRx => !p.needsRx,
     onOffer => p.offPercent >= kOfferPercent,
+    forChild => p.forChildren,
   };
+
+  /// Whether it tells some of [all] from others. A filter that every product or none of them
+  /// passes is no choice at all.
+  bool parts(Iterable<Product> all) => all.any(fits) && !all.every(fits);
 }
 
 enum ShelfSort {
@@ -87,6 +93,10 @@ final shelvesFoundProvider = Provider.autoDispose.family<List<Category>, String>
 // row that recommends something. They are found by searching, on their shelves and under
 // "Buy again".
 
+/// Whether stars, reviews and "% off" may stand beside [p]. What a doctor chooses is not to be
+/// praised by anybody else.
+bool mayPraise(Product p) => !p.needsRx;
+
 /// The shelves for the front page: the eight with the most that anybody may buy, in the shop's
 /// own order.
 final frontShelvesProvider = Provider<List<Category>>((ref) {
@@ -107,8 +117,11 @@ final frontShelvesProvider = Provider<List<Category>>((ref) {
 
 /// The strongest price cuts among what is in stock.
 final goodPricesProvider = Provider<List<Product>>(
-  (ref) =>
-      arrange(ref.watch(productsProvider), only: ShelfFilter.values.toSet(), by: ShelfSort.saving),
+  (ref) => arrange(
+    ref.watch(productsProvider),
+    only: const {ShelfFilter.inStock, ShelfFilter.noRx, ShelfFilter.onOffer},
+    by: ShelfSort.saving,
+  ),
 );
 
 /// What the shop puts forward itself, then what sells best.

@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import 'pin_map.dart';
 import 'places.dart';
+import 'settings_draft.dart' show SettingsRules;
 
 /// Asks where the shop stands. The ground moves under its pin, and the delivery area comes
 /// along. Completes with null when nothing was chosen.
@@ -15,6 +16,56 @@ Future<GeoPoint?> pickShopPlace(BuildContext context, ShopSettings shop) => show
   tall: true,
   builder: (_) => _ShopPlace(start: shop.onTheMap ? shop.at : null, radiusKm: shop.radiusKm),
 );
+
+/// Asks for the address in words, once the place is known. Completes with null when there is
+/// no answer.
+Future<String?> askShopAddress(BuildContext context) =>
+    showAppSheet<String>(context, title: 'And the address?', builder: (_) => const _ShopAddress());
+
+class _ShopAddress extends StatefulWidget {
+  const _ShopAddress();
+
+  @override
+  State<_ShopAddress> createState() => _ShopAddressState();
+}
+
+class _ShopAddressState extends State<_ShopAddress> {
+  final _form = GlobalKey<FormState>(), _address = TextEditingController();
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    if (checkForm(_form)) Navigator.pop(context, _address.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => Form(
+    key: _form,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.l,
+      children: [
+        AppField(
+          label: 'Address',
+          hint: 'House, street, area and town',
+          helper: 'It stands on every bill.',
+          icon: Icons.place_rounded,
+          controller: _address,
+          autofocus: true,
+          capitalization: TextCapitalization.words,
+          maxLines: 3,
+          maxLength: 200,
+          validator: SettingsRules.address,
+        ),
+        CapsuleButton(label: 'Save', celebrate: false, onPressed: _done),
+      ],
+    ),
+  );
+}
 
 class _ShopPlace extends StatefulWidget {
   const _ShopPlace({required this.start, required this.radiusKm});

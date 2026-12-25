@@ -9,13 +9,13 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../common/shelf.dart';
 import 'kept.dart';
-import 'match.dart';
 import 'widgets/ask.dart';
 import 'widgets/search_ideas.dart';
+import 'widgets/search_news.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_page.dart';
 
-/// Finds products by name, ingredient or what they are for, from the first letter on.
+/// Finds products by name, brand, ingredient or what they are for, from the first letter on.
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.query = ''});
 
@@ -35,7 +35,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
   late final _enter = AnimationController(vsync: this, duration: Motion.base, value: 1);
 
   late String _query = widget.query.trim();
+  late bool _asks = _asksFor(_query);
   Set<ShelfFilter> _only = const {};
+
+  /// Whether there is something to look for yet. "Medicine for" is only the beginning.
+  static bool _asksFor(String query) =>
+      query.isNotEmpty && (wordsLookedFor(query).isNotEmpty || helpFor(query) != null);
 
   @override
   void dispose() {
@@ -49,9 +54,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
   void _look() {
     final next = _text.text.trim();
     if (next == _query) return;
-    if (next.isEmpty != _query.isEmpty && !Motion.reduced(context)) _enter.forward(from: 0);
+    final asks = _asksFor(next);
+    if (asks != _asks && !Motion.reduced(context)) _enter.forward(from: 0);
     setState(() {
       _query = next;
+      _asks = asks;
       if (next.isEmpty) _only = const {};
     });
     if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
@@ -79,9 +86,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
     slivers: [
       SliverFadeTransition(
         opacity: _enter,
-        sliver: _query.isEmpty
-            ? SliverToBoxAdapter(child: SearchIdeas(onPick: _type))
-            : SliverMainAxisGroup(slivers: _results(context)),
+        sliver: _asks
+            ? SliverMainAxisGroup(slivers: _results(context))
+            : SliverToBoxAdapter(child: SearchIdeas(onPick: _type)),
       ),
     ],
   );
@@ -131,26 +138,48 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
   List<Widget> _results(BuildContext context) {
     final found = ref.watch(foundProvider(_query));
     final shelves = ref.watch(shelvesFoundProvider(_query));
+    final side = pageInset(MediaQuery.sizeOf(context).width);
+    final help = helpFor(_query);
+    final first = SliverToBoxAdapter(
+      child: Unfold(
+        child: help == null
+            ? null
+            : Padding(
+                key: ValueKey(help.number),
+                padding: EdgeInsets.fromLTRB(side, Gap.s, side, Gap.l),
+                child: HelpNow(help),
+              ),
+      ),
+    );
     if (found.isEmpty && shelves.isEmpty) {
       return [
-        PageSliver(
-          top: Gap.l,
-          child: SliverToBoxAdapter(
-            child: EmptyState(
-              art: const Spot(SpotKind.search),
-              title: 'Nothing found for “$_query”',
-              body: 'Check the spelling, or ask the pharmacist whether they can get it for you.',
-              action: 'Ask the pharmacist',
-              onAction: _ask,
+        first,
+        // With somebody to call, that is the one thing to do here.
+        if (help == null)
+          PageSliver(
+            top: Gap.l,
+            child: SliverToBoxAdapter(
+              child: EmptyState(
+                art: const Spot(SpotKind.search),
+                title: 'Nothing here under “$_query”',
+                body: 'The pharmacist may know it by another name, or can get it for you.',
+                action: 'Ask the pharmacist',
+                onAction: _ask,
+              ),
             ),
           ),
-        ),
       ];
     }
-    final shown = arrange(found, only: _only);
-    final close = found.isNotEmpty && !isExact(found.first, _query);
-    final side = pageInset(MediaQuery.sizeOf(context).width);
+    final kids = ShelfFilter.forChild.parts(found);
+    final shown = arrange(found, only: kids ? _only : _only.difference({ShelfFilter.forChild}));
+    ChoiceChips<ShelfFilter> chips(Iterable<ShelfFilter> filters) => ChoiceChips.multi(
+      wraps: true,
+      options: [for (final f in filters) Choice(f, f.label)],
+      values: _only,
+      onChanged: (only) => setState(() => _only = only),
+    );
     return [
+      first,
       SliverToBoxAdapter(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,16 +187,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.symmetric(horizontal: side),
-              child: ChoiceChips.multi(
-                wraps: true,
-                options: [for (final f in ShelfFilter.values) Choice(f, f.label)],
-                values: _only,
-                onChanged: (only) => setState(() => _only = only),
+              child: Row(
+                children: [
+                  // Only where it tells some from others, and then before all the rest.
+                  Stretch(
+                    alignment: Alignment.centerLeft,
+                    child: kids
+                        ? Padding(
+                            padding: const EdgeInsets.only(right: Gap.s),
+                            child: chips(const [ShelfFilter.forChild]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  chips(const [ShelfFilter.inStock, ShelfFilter.noRx, ShelfFilter.onOffer]),
+                ],
               ),
             ),
             Padding(
               padding: EdgeInsets.fromLTRB(side, Gap.s, side, Gap.m),
-              child: _Count(shown.length, close: close),
+              child: ResultLine(shown, query: _query, onAsk: _ask),
             ),
             for (final shelf in shelves.take(2))
               Padding(
@@ -195,34 +233,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
         ),
       ),
     ];
-  }
-}
-
-/// How many products there are. Says so when a slip had to be forgiven to find them.
-class _Count extends StatelessWidget {
-  const _Count(this.found, {required this.close});
-
-  final int found;
-  final bool close;
-
-  @override
-  Widget build(BuildContext context) {
-    final words = switch ((close, found)) {
-      (false, 1) => ' product',
-      (false, _) => ' products',
-      (true, 1) => ' close match',
-      (true, _) => ' close matches',
-    };
-    return Semantics(
-      liveRegion: true,
-      label: '$found$words',
-      excludeSemantics: true,
-      child: RollingNumber(
-        value: found,
-        suffix: words,
-        style: context.text.titleSmall!.copyWith(color: context.pal.muted),
-      ),
-    );
   }
 }
 

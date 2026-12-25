@@ -99,6 +99,13 @@ class MapHero extends StatelessWidget {
   /// How far the page reaches over the map.
   static const lip = Corner.l;
 
+  /// Leaves room for the total, what is most pressing and the bar of this hour, so that a phone
+  /// shows all of it at once.
+  static double heightOn(BuildContext context) {
+    final room = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical;
+    return (room - 470).clamp(200.0, 400.0);
+  }
+
   /// As high as [height].
   final Widget map;
   final double height;

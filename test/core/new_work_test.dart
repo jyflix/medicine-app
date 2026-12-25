@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/new_work.dart';
@@ -7,6 +8,7 @@ import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/features/counter/widgets/order_card.dart';
 import 'package:pillion/features/ride/widgets/offer_card.dart';
+import 'package:pillion/features/staff/ring_row.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -320,6 +322,78 @@ void main() {
       await app.settle(2500);
       expect(app.order(id).rider?.id, app.me.id);
       expect(offer, findsNothing);
+    });
+  });
+
+  group('the switch', () {
+    Future<void> showRow(TestApp app) async {
+      final pages = app.router.routerDelegate.navigatorKey.currentState!;
+      pages
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => Consumer(
+                builder: (_, ref, _) => AppPage(
+                  title: 'More',
+                  children: [
+                    PanelGroup(children: [if (RingRow.isUseful(ref)) const RingRow()]),
+                  ],
+                ),
+              ),
+            ),
+          )
+          .ignore();
+      await app.settle();
+    }
+
+    testWidgets('rings when it goes on, and whenever somebody tries it', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper);
+      await showRow(app);
+      await tester.tap(find.text('Try it'));
+      await app.settle();
+      expect(app.bell.rings, 1);
+      await tester.tap(find.text('Ring for new orders'));
+      await app.settle();
+      expect(app.container.read(settingsProvider).ringForWork, isFalse);
+      expect(find.text('Try it'), findsNothing);
+      expect(app.bell.rings, 1);
+      await tester.tap(find.text('Ring for new orders'));
+      await app.settle();
+      expect(app.bell.rings, 2);
+      expect(find.textContaining('Your phone is silent'), findsNothing);
+    });
+
+    testWidgets('says so when the phone is silent', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.rider,
+        dark: true,
+        text: 2,
+        size: const Size(320, 640),
+      );
+      app.bell.heard = false;
+      await showRow(app);
+      expect(find.text('Ring for new jobs'), findsOneWidget);
+      await tester.tap(find.text('Try it'));
+      await app.settle(700);
+      expect(find.textContaining('Your phone is silent'), findsOneWidget);
+    });
+
+    testWidgets('is for the owner only while nobody else stands at the counter', (tester) async {
+      final app = await startApp(tester, role: Role.admin);
+      await showRow(app);
+      expect(find.byType(RingRow), findsNothing);
+      expect(app.bell.awake, isFalse);
+      app.as(app.me.id, 'setUserStatus', {'id': _shop, 'status': 'blocked'});
+      for (final u
+          in app.all.all(Col.users).where((u) => u.role == Role.shopkeeper && u.isActive)) {
+        app.as(app.me.id, 'setUserStatus', {'id': u.id, 'status': 'blocked'});
+      }
+      await app.settle();
+      expect(find.byType(RingRow), findsOneWidget);
+      expect(app.bell.awake, isTrue);
+      app.ordered();
+      await app.settle(600);
+      expect(app.bell.rings, 1);
     });
   });
 

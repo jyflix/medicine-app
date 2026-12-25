@@ -102,10 +102,12 @@ class _DoorState extends ConsumerState<_Door> {
   @override
   Widget build(BuildContext context) {
     final shop = ref.watch(shopProvider);
+    // A tablet has the room for both.
+    final isShort = MediaQuery.sizeOf(context).height < 960;
     return Column(
       children: [
         TweenAnimationBuilder(
-          tween: Tween<double>(end: _isBusy ? _low : _tall),
+          tween: Tween<double>(end: _isBusy && isShort ? _low : _tall),
           duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
           curve: Motion.travel,
           builder: (context, height, _) => ShopShutter(

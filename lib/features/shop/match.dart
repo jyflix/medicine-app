@@ -7,14 +7,31 @@ import '../../core/kit.dart';
 
 /// Shows why a search found something: which letters matched, and where.
 
-/// Where the words of [query] are in [text], as start and end. The start of a word counts
-/// first, the way the search ranks them.
-List<(int, int)> matchesIn(String text, String query) {
+/// Where the words that a search for [query] looks for are in [text], as start and end. The
+/// start of a word counts first, the way the search ranks them. With [inside] a longer part
+/// from the middle of a word counts too, which says something in a name and nowhere else.
+List<(int, int)> matchesIn(String text, String query, {bool inside = false}) =>
+    _find(text, _wordsFor(query), inside: inside);
+
+/// Every row of the results asks for the same words.
+(String, List<String>)? _last;
+
+List<String> _wordsFor(String query) {
+  if (_last case (final asked, final words) when asked == query) return words;
+  final words = wordsLookedFor(query);
+  _last = (query, words);
+  return words;
+}
+
+List<(int, int)> _find(String text, Iterable<String> words, {bool inside = false}) {
   final low = text.toLowerCase();
   final found = <(int, int)>[];
-  for (final word in _wordsOf(query)) {
-    final whole = RegExp('(?<![a-z0-9])${RegExp.escape(word)}').allMatches(low);
-    final hits = whole.isEmpty && word.length > 2 ? word.allMatches(low) : whole;
+  for (final word in words) {
+    final starts = RegExp(
+      '(?<![\\p{L}\\p{M}\\p{N}])${RegExp.escape(word)}',
+      unicode: true,
+    ).allMatches(low);
+    final hits = starts.isEmpty && inside && word.length > 4 ? word.allMatches(low) : starts;
     found.addAll([for (final hit in hits) (hit.start, hit.end)]);
   }
   found.sort((a, b) => a.$1.compareTo(b.$1));
@@ -29,34 +46,38 @@ List<(int, int)> matchesIn(String text, String query) {
   return merged;
 }
 
-/// Whether [p] has every word of [query] as it was typed. If not, the search had to forgive a
-/// slip to find it.
-bool isExact(Product p, String query) =>
-    p.barcode == query.trim() ||
-    _wordsOf(query).every(
-      (word) => [
-        p.name,
-        p.salt,
-        p.strength,
-        p.maker,
-        p.form.label,
-        ...p.uses,
-      ].any((field) => matchesIn(field, word).isNotEmpty),
-    );
-
-Iterable<String> _wordsOf(String query) => query
-    .toLowerCase()
-    // "650mg" is the number and its unit, as in the search itself.
-    .replaceAllMapped(RegExp(r'(\d)(mcg|mg|ml|gm|g|iu)\b'), (m) => '${m[1]} ${m[2]}')
-    .split(RegExp('[^a-z0-9.%]+'))
-    .where((w) => w.isNotEmpty);
+/// Whether [p] has what [query] asks for as it was typed, or what that stands for. If not, the
+/// search had to forgive a slip to find it.
+bool isExact(Product p, String query) {
+  if (p.barcode == query.trim()) return true;
+  final fields = [
+    p.name,
+    ...p.alsoKnownAs,
+    p.salt,
+    p.strength,
+    p.maker,
+    p.form.label,
+    ...p.uses,
+  ].join(' ');
+  bool has(String word) => _find(fields, [word], inside: true).isNotEmpty;
+  final words = _wordsFor(query);
+  // "650mg" is the number and its unit, as in the search itself.
+  final typed = {
+    ...query
+        .toLowerCase()
+        .replaceAllMapped(RegExp(r'(\d)(mcg|mg|ml|gm|g|iu)\b'), (m) => '${m[1]} ${m[2]}')
+        .split(RegExp(r'[^\p{L}\p{M}\p{N}.%]+', unicode: true)),
+  };
+  return words.every((word) => !typed.contains(word) || has(word)) ||
+      words.any((word) => !typed.contains(word) && has(word));
+}
 
 /// How heavy the matching letters are.
 const kLoud = FontWeight.w800;
 
 /// [text] with the letters that match [query] in the shop's own colour.
 TextSpan emphasise(BuildContext context, String text, String query) {
-  final hits = matchesIn(text, query);
+  final hits = matchesIn(text, query, inside: true);
   if (hits.isEmpty) return TextSpan(text: text);
   final loud = TextStyle(color: context.pal.primaryText, fontWeight: kLoud);
   var at = 0;
@@ -72,16 +93,32 @@ TextSpan emphasise(BuildContext context, String text, String query) {
 }
 
 /// Why a product turned up when its name does not say so: "For fever", "Contains
-/// paracetamol" or its maker. Null when the name is reason enough.
+/// paracetamol". Null when the name is reason enough.
 String? whyFound(Product p, String query) {
-  if (matchesIn(p.name, query).isNotEmpty) return null;
-  for (final use in p.uses) {
-    if (matchesIn(use, query).isNotEmpty) return 'For ${_small(use)}';
+  if (matchesIn(p.name, query, inside: true).isNotEmpty) return null;
+  for (final name in p.alsoKnownAs) {
+    if (matchesIn(name, query, inside: true).isNotEmpty) return 'Also called $name';
   }
-  if (p.form != DosageForm.device && matchesIn(p.salt, query).isNotEmpty) {
+  if (_useFor(p, query) case final use?) return 'For ${_small(use)}';
+  if (p.form != DosageForm.device && matchesIn(p.salt, query, inside: true).isNotEmpty) {
     return 'Contains ${_small(p.salt)}';
   }
   return null;
+}
+
+/// Whether it is only here for what it helps with, and not because somebody asked for it.
+bool isForUse(Product p, String query) => whyFound(p, query) != null && _useFor(p, query) != null;
+
+/// What it is for that fits [query] best: "cough child" is the cough of children and not
+/// their fever.
+String? _useFor(Product p, String query) {
+  String? best;
+  var most = 0;
+  for (final use in p.uses) {
+    final fits = matchesIn(use, query).length;
+    if (fits > most) (best, most) = (use, fits);
+  }
+  return best;
 }
 
 /// Lower case at the start, unless the word is an abbreviation such as "ORS".

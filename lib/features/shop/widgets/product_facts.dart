@@ -20,42 +20,50 @@ class RxNote extends ConsumerWidget {
     final pal = context.pal;
     final now = ref.watch(clockProvider)();
     final sent = ref.watch(onPrescriptionProvider(product.id));
+    final here = product.schedule.counterOnly;
+    final (icon, title, text) = here
+        ? (
+            Icons.storefront_rounded,
+            'Only in the shop',
+            'We hand it to you against the paper prescription. Please bring that with you.',
+          )
+        : sent == null
+        ? (
+            Icons.description_rounded,
+            'Needs a prescription',
+            'Add it now and send a photo before you order. '
+                'The pharmacist checks it before anything is packed.',
+          )
+        : (
+            Icons.task_rounded,
+            'Already on your prescription',
+            'The pharmacist found it on the one you sent on '
+                '${dateLabel(sent.createdAt, now)}. You can use that one again.',
+          );
+    final asks = !here && sent == null;
     return Padding(
       padding: const EdgeInsets.only(top: Gap.l),
       child: Panel(
         color: pal.infoSoft,
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        onTap: sent == null ? () => context.push<void>(Paths.newPrescription).ignore() : null,
+        onTap: asks ? () => context.push<void>(Paths.newPrescription).ignore() : null,
         label: 'This needs a prescription. Send a photo of it',
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                sent == null ? Icons.description_rounded : Icons.task_rounded,
-                color: pal.info,
-              ),
+              child: Icon(icon, color: pal.info),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    sent == null ? 'Needs a prescription' : 'Already on your prescription',
-                    style: context.text.titleMedium,
-                  ),
+                  Text(title, style: context.text.titleMedium),
                   const SizedBox(height: 2),
-                  Text(
-                    sent == null
-                        ? 'Add it now and send a photo before you order. '
-                              'The pharmacist checks it before anything is packed.'
-                        : 'The pharmacist found it on the one you sent on '
-                              '${dateLabel(sent.createdAt, now)}. You can use that one again.',
-                    style: context.text.bodySmall!.copyWith(color: pal.ink),
-                  ),
-                  if (sent == null) ...[
+                  Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
+                  if (asks) ...[
                     const SizedBox(height: 6),
                     Text(
                       'Send a photo now',
@@ -137,6 +145,8 @@ class Facts extends StatefulWidget {
 }
 
 class _FactsState extends State<Facts> {
+  static const _warnings = 'Warnings';
+
   /// The one most people came to read is open.
   final _open = <String>{'What it is for'};
 
@@ -147,7 +157,7 @@ class _FactsState extends State<Facts> {
       ('What it is for', Icons.lightbulb_rounded, p.uses),
       ('How to use', Icons.schedule_rounded, [p.howToUse]),
       ('Side effects', Icons.sick_rounded, p.sideEffects),
-      ('Warnings', Icons.warning_rounded, p.warnings),
+      (_warnings, Icons.warning_rounded, p.warnings),
       ('Storage', Icons.inventory_2_rounded, [p.storage]),
     ].where((f) => f.$3.any((line) => line.trim().isNotEmpty)).toList();
     if (facts.isEmpty && p.about.isEmpty) return const SizedBox.shrink();
@@ -170,6 +180,7 @@ class _FactsState extends State<Facts> {
                     title,
                     icon: icon,
                     lines: lines,
+                    warns: title == _warnings,
                     open: _open.contains(title),
                     onTap: () => setState(
                       () => _open.contains(title) ? _open.remove(title) : _open.add(title),
@@ -188,6 +199,7 @@ class _Fact extends StatelessWidget {
     this.title, {
     required this.icon,
     required this.lines,
+    required this.warns,
     required this.open,
     required this.onTap,
   });
@@ -195,13 +207,23 @@ class _Fact extends StatelessWidget {
   final String title;
   final IconData icon;
   final List<String> lines;
+  final bool warns;
   final bool open;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      PanelRow(title: title, icon: icon, open: open, onTap: onTap),
+      Stretch(
+        child: PanelRow(
+          title: title,
+          icon: icon,
+          // Whoever does not open it has read the most important one all the same.
+          subtitle: warns && !open ? lines.first : null,
+          open: open,
+          onTap: onTap,
+        ),
+      ),
       Unfold(
         child: !open
             ? null

@@ -7,6 +7,8 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/button_row.dart';
+import '../common/open_hours.dart';
+import '../common/order_parts.dart';
 import '../common/tickets.dart';
 import 'widgets/new_ticket.dart';
 import 'widgets/questions.dart';
@@ -30,6 +32,8 @@ class HelpScreen extends ConsumerWidget {
       ),
       children: [
         const _Emergency(),
+        // Most people who come here have one, and it is what they want to ask about.
+        if (ref.watch(openOrdersProvider) case final open when open.isNotEmpty) _Orders(open),
         _Pharmacy(shop: shop, now: ref.watch(clockProvider)()),
         if (tickets.isNotEmpty) _Tickets(tickets),
         const SectionTitle('Common questions'),
@@ -49,34 +53,60 @@ class _Emergency extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'In an emergency, call $_number',
+          style: context.text.titleLarge!.copyWith(color: pal.bad),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'We are a pharmacy. An ambulance is faster than we are.',
+          style: context.text.bodyMedium,
+        ),
+      ],
+    );
+    final call = IconWell(Icons.call_rounded, color: pal.bad, ink: pal.badSoft, size: 52);
     return Panel(
       color: pal.badSoft,
       label: 'In an emergency, call $_number',
       onTap: () => Launch.call(context, _number).ignore(),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: context.roomy
+          ? Row(
+              spacing: Gap.m,
               children: [
-                Text(
-                  'In an emergency, call $_number',
-                  style: context.text.titleLarge!.copyWith(color: pal.bad),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'We are a pharmacy. An ambulance is faster than we are.',
-                  style: context.text.bodyMedium,
-                ),
+                Expanded(child: words),
+                call,
               ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Gap.m,
+              children: [words, call],
             ),
-          ),
-          const SizedBox(width: Gap.m),
-          IconWell(Icons.call_rounded, color: pal.bad, ink: pal.badSoft, size: 52),
-        ],
-      ),
     );
   }
+}
+
+/// The orders that are on their way, each with its own way to ask.
+class _Orders extends ConsumerWidget {
+  const _Orders(this.open);
+
+  final List<Order> open;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PanelGroup(
+    children: [
+      for (final order in open)
+        PanelRow(
+          leading: order.lines.isEmpty ? null : MedicineArt.line(order.lines.first, size: 46),
+          title: 'Help with ${order.number}',
+          subtitle: order.summary,
+          onTap: () => openOrderChat(context, ref, order.id).ignore(),
+        ),
+    ],
+  );
 }
 
 class _Pharmacy extends StatelessWidget {
@@ -84,16 +114,6 @@ class _Pharmacy extends StatelessWidget {
 
   final ShopSettings shop;
   final DateTime now;
-
-  /// "Open until 10 pm", in the words of someone standing in front of the door.
-  String get _hours {
-    final allDay = shop.opensAt == 0 && shop.closesAt == 24 * 60;
-    if (!shop.open) return 'Closed for the moment';
-    if (allDay) return 'Open day and night';
-    return shop.withinHours(now)
-        ? 'Open until ${minuteLabel(shop.closesAt % (24 * 60))}'
-        : 'Closed, opens at ${minuteLabel(shop.opensAt)}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +135,7 @@ class _Pharmacy extends StatelessWidget {
                   style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                 ),
               Tag(
-                _hours,
+                open ? openWords(shop) : closedWords(shop, now),
                 tone: open ? Tone.good : Tone.warn,
                 icon: open ? Icons.schedule_rounded : Icons.bedtime_rounded,
               ),

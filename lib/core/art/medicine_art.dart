@@ -2194,11 +2194,19 @@ class _TileFace extends StatelessWidget {
                       child: _Ribbon(side: side),
                     ),
                   ),
-                if (product.needsRx)
+                // For a medicine on prescription the doctor decides about the age too.
+                if (product.needsRx || product.fromYears != null)
                   Positioned(
                     top: side * 0.06,
                     left: side * 0.06,
-                    child: RxBadge._onArt(height: (side * 0.2).clamp(15, 26)),
+                    child: _Badge(
+                      product.needsRx ? 'Rx' : '${product.fromYears}+',
+                      spoken: product.needsRx
+                          ? 'Prescription needed'
+                          : 'From ${product.fromYears} years',
+                      height: (side * 0.2).clamp(15, 26),
+                      onArt: true,
+                    ),
                   ),
               ],
             ),
@@ -2249,23 +2257,34 @@ class _Ribbon extends StatelessWidget {
 /// The mark on anything that cannot be sold without a prescription. [MedicineTile] already
 /// wears one. Use it alone beside a name where there is no picture.
 class RxBadge extends StatelessWidget {
-  const RxBadge({super.key, this.height = 20}) : _onArt = false;
-
-  const RxBadge._onArt({required this.height}) : _onArt = true;
+  const RxBadge({super.key, this.height = 20});
 
   /// Before the person's text size, which it follows.
   final double height;
 
+  @override
+  Widget build(BuildContext context) =>
+      _Badge('Rx', spoken: 'Prescription needed', height: height, onArt: false);
+}
+
+/// Two or three signs in a small capsule: "Rx", or "12+" for what is not for children.
+class _Badge extends StatelessWidget {
+  const _Badge(this.signs, {required this.spoken, required this.height, required this.onArt});
+
+  final String signs;
+  final String spoken;
+  final double height;
+
   /// On a picture it is plain, so it stands out from any pack. On a card that would vanish.
-  final bool _onArt;
+  final bool onArt;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final (back, front) = _onArt ? (pal.surface, pal.ink) : (pal.infoSoft, pal.info);
+    final (back, front) = onArt ? (pal.surface, pal.ink) : (pal.infoSoft, pal.info);
     final tall = MediaQuery.textScalerOf(context).scale(height);
     return Semantics(
-      label: 'Prescription needed',
+      label: spoken,
       child: ExcludeSemantics(
         child: Container(
           height: tall,
@@ -2274,7 +2293,7 @@ class RxBadge extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             child: Text(
-              'Rx',
+              signs,
               textScaler: TextScaler.noScaling,
               style: numberStyle(tall * 0.58, color: front).copyWith(height: 1),
             ),
