@@ -44,6 +44,10 @@ void main() {
 
   /// Brings something to the middle of the screen, clear of the bars, and taps it.
   Future<void> tapOn(TestApp app, Finder what, {bool hold = false}) async {
+    for (var i = 0; i < 8 && what.evaluate().isEmpty; i++) {
+      await app.tester.drag(find.byType(CustomScrollView).last, const Offset(0, -240));
+      await app.settle(300);
+    }
     await Scrollable.ensureVisible(app.tester.element(what), alignment: 0.5);
     await app.settle(300);
     hold ? await app.tester.longPress(what) : await app.tester.tap(what);

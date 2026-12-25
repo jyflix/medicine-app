@@ -490,7 +490,7 @@ void main() {
     fill(app, everyday);
     await app.push(Paths.cart);
     await scrollTo(app, 300);
-    await tester.tap(find.textContaining('With '));
+    await tester.tap(find.textContaining(' applied'));
     await app.settle();
     await shot(tester, 'order_coupons');
   });
@@ -760,7 +760,7 @@ void main() {
     fill(app, everyday);
     await app.push(Paths.cart);
     await scrollTo(app, 600);
-    await tap(find.textContaining('With '));
+    await tap(find.textContaining(' applied'));
     await shot(tester, 'order_large_coupons');
   });
 

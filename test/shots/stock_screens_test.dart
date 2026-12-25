@@ -106,7 +106,7 @@ void main() {
       await scrolled(tester, 'stock_order_$tail', 2);
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
       await app.settle();
-      await press(app, find.text('Diaper rash cream'));
+      await press(app, find.text('Home first aid kit'));
       await shot(tester, 'stock_order_many_$tail');
     });
     testWidgets('edit $tail', (tester) async {

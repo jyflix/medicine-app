@@ -346,8 +346,8 @@ void main() {
                     child: PromoArt(
                       key,
                       size: 150,
-                      a: Color(banners[i].colorA),
-                      b: Color(banners[i].colorB),
+                      a: Color(banners[i % banners.length].colorA),
+                      b: Color(banners[i % banners.length].colorB),
                     ),
                   ),
               ],
@@ -371,8 +371,8 @@ void main() {
                 child: PromoArt(
                   key,
                   size: 116,
-                  a: Color(banners[i].colorA),
-                  b: Color(banners[i].colorB),
+                  a: Color(banners[i % banners.length].colorA),
+                  b: Color(banners[i % banners.length].colorB),
                 ),
               ),
           ],
