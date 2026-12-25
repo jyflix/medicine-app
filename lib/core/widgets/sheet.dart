@@ -126,7 +126,7 @@ Future<T?> _open<T>(
       closable: closable,
       padding: padding,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor: context.pal.isDark ? const Color(0x8C000000) : const Color(0x730B1F18),
+      barrierColor: context.pal.scrim,
     ),
   );
 }

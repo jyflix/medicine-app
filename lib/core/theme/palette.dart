@@ -123,6 +123,9 @@ final class Pal extends ThemeExtension<Pal> {
 
   bool get isDark => brightness == Brightness.dark;
 
+  /// Lies over the page while something else has the attention: a sheet, a page that rises.
+  Color get scrim => isDark ? const Color(0x8C000000) : const Color(0x730B1F18);
+
   /// One soft shadow for things that float. Cards sit flat.
   List<BoxShadow> get lift => [
     BoxShadow(color: shadow, blurRadius: 24, offset: const Offset(0, 10), spreadRadius: -6),

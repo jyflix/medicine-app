@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart' show Role;
 
+import 'page_move.dart';
 import 'palette.dart';
 import 'tokens.dart';
 
@@ -129,12 +130,9 @@ ThemeData buildTheme(Role role, Brightness brightness) {
     materialTapTargetSize: MaterialTapTargetSize.padded,
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
-        // Pages move while they arrive, so a frozen picture of them would jump at the end.
-        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(
-          allowSnapshotting: false,
-          fallbackColor: pal.bg,
-        ),
+        for (final platform in TargetPlatform.values) platform: PageMove(pal),
         TargetPlatform.iOS: const CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: const CupertinoPageTransitionsBuilder(),
       },
     ),
     appBarTheme: AppBarThemeData(
