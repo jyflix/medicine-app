@@ -1664,6 +1664,12 @@ void main() {
           'Two were broken',
         ),
         (
+          'Confirmed a phone number',
+          'Aditya Bose',
+          'confirmed the phone number of Aditya Bose',
+          '',
+        ),
+        (
           'Sent a message to customer, delivery partner',
           'Closed on Sunday',
           'wrote to customers and riders',

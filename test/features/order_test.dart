@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/format.dart';
@@ -700,6 +700,25 @@ void main() {
       expect(find.textContaining(order.number), findsOne);
     });
 
+    testWidgets('a keyboard is enough', (tester) async {
+      final app = await customer(tester);
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      final before = app.orders.length;
+      bool isThere() =>
+          primaryFocus?.context?.findAncestorWidgetOfExactType<SwipeToConfirm>() != null;
+      for (var i = 0; i < 40 && !isThere(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(isThere(), isTrue);
+      expect(app.orders, hasLength(before));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle(3000);
+      expect(app.orders, hasLength(before + 1));
+      expect(app.path, Paths.orderPlaced(app.orders.first.id));
+    });
+
     testWidgets('a later time, a card, a tip and a note go along', (tester) async {
       final app = await customer(tester);
       app.fill(_everyday);
@@ -1032,6 +1051,35 @@ void main() {
       await tester.tap(find.text('Follow it'));
       await app.settle();
       expect(app.path, Paths.customerOrder(order.id));
+    });
+
+    testWidgets('goes out once when people come back and swipe before the answer', (tester) async {
+      final app = await customer(tester);
+      final server = await app.connect();
+      app.fill(_everyday);
+      server.pause = const Duration(seconds: 5);
+      final before = app.orders.length;
+      Future<void> swipe() async {
+        final track = tester.getRect(find.byType(SwipeToConfirm));
+        await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
+        await app.settle(600);
+      }
+
+      await app.push(Paths.checkout);
+      await swipe();
+      app.router.pop();
+      await app.settle(600);
+      await app.push(Paths.checkout);
+      await swipe();
+      await app.settle(6000);
+      expect(
+        server.asked,
+        hasLength(1),
+        reason: 'the server would take another one for a new order',
+      );
+      expect(app.orders, hasLength(before + 1));
+      expect(app.path, Paths.orderPlaced(app.orders.first.id));
+      expect(app.cart.isEmpty, isTrue);
     });
 
     testWidgets('says so when people leave and the order does not go through', (tester) async {

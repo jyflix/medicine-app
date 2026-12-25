@@ -28,9 +28,14 @@ final sentOrderProvider = NotifierProvider<OrderSender, SentOrder?>(OrderSender.
 final class OrderSender extends Notifier<SentOrder?> {
   bool _waiting = false;
 
+  /// The order on its way. The server only recognises one that comes again after an answer was
+  /// lost, so whoever comes back and swipes before that waits for the same answer.
+  Future<Order>? _way;
+
   @override
   SentOrder? build() {
     _waiting = false;
+    _way = null;
     ref
       ..watch(sessionProvider.select((s) => s?.userId))
       ..listen(cartProvider, (_, _) {
@@ -41,7 +46,9 @@ final class OrderSender extends Notifier<SentOrder?> {
 
   /// Sends [order], or the one before it when that is still without an answer. The basket is
   /// emptied as soon as the shop has the order, also when nobody is looking any more.
-  Future<Order> send(SentOrder order) async {
+  Future<Order> send(SentOrder order) => _way ??= _send(order).whenComplete(() => _way = null);
+
+  Future<Order> _send(SentOrder order) async {
     final sent = state ??= order;
     final basket = ref.read(cartProvider.notifier);
     _waiting = true;

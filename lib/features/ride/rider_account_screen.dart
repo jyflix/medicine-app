@@ -162,6 +162,7 @@ class _Rating extends StatelessWidget {
     );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Gap.xs,
       children: [
         if (!none) StarRating(value: info.rating, size: 24),
         Text(

@@ -49,7 +49,7 @@ void main() {
       await app.settle(700);
       await shot(tester, 'home_who_$name');
       await tester.enterText(field('Name'), 'Sunita Kulkarni');
-      await tester.enterText(field('Phone number'), '98450 11223');
+      await tester.enterText(field('Phone number'), '55501 11223');
       await tester.enterText(field('House and street'), '14, 3rd Cross, HAL Stage');
       await app.settle(500);
       await reach(app, find.byType(PlacePicker), at: 0.8);

@@ -310,7 +310,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
     if (!went || !mounted) return;
     final spoken = [...buyers.where((b) => b.tickedIn(recall).isNotEmpty)];
     if (spoken.isNotEmpty) return setState(() => _misled = spoken);
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, 'Batch ${_key.batchNo} is not recalled any more', tone: Tone.good);
   }
 
@@ -346,6 +346,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
       // Whoever has read it knows, whatever is ticked here.
       read: b.toldBy(recall) == Told.yes && b.tickedIn(recall).isEmpty && _taps[b.id] != true,
       state: b.toldBy(recall).label,
+      hasMail: b.toldBy(recall) == Told.sent,
       onTick: (on) => _tick(b, recall, on),
     );
     return ListView(
@@ -613,6 +614,7 @@ class _Person extends StatelessWidget {
     required this.knows,
     required this.read,
     required this.state,
+    this.hasMail = false,
     required this.onTick,
   });
 
@@ -625,11 +627,19 @@ class _Person extends StatelessWidget {
 
   /// What they know so far.
   final String state;
+
+  /// A message waits in their app, so whoever has none is called first.
+  final bool hasMail;
   final ValueChanged<bool> onTick;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, last = buyer.times.first;
+    final pal = context.pal, last = buyer.times.first, waits = hasMail && !knows;
+    final ink = knows
+        ? pal.good
+        : waits
+        ? pal.warn
+        : pal.bad;
     final said = switch ((knows, read)) {
       (_, true) => 'Has read our message',
       (true, _) => Told.yes.label,
@@ -646,10 +656,16 @@ class _Person extends StatelessWidget {
         Swap(
           duration: Motion.quick,
           alignment: Alignment.centerLeft,
-          child: Text(
-            said,
+          child: Row(
             key: ValueKey(said),
-            style: context.text.titleSmall!.copyWith(color: knows ? pal.good : pal.bad),
+            mainAxisSize: MainAxisSize.min,
+            spacing: 5,
+            children: [
+              if (waits) Icon(Icons.mark_email_unread_rounded, size: 16, color: ink),
+              Flexible(
+                child: Text(said, style: context.text.titleSmall!.copyWith(color: ink)),
+              ),
+            ],
           ),
         ),
       ],

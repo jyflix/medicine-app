@@ -139,7 +139,7 @@ void main() {
 
       await pick();
       expect(find.text('Is it really Aditya?'), findsOne);
-      expect(find.textContaining('Are they calling from it?'), findsOne);
+      expect(find.textContaining('whether they are calling from this number'), findsOne);
       await tester.tap(_button('Go on without the account'));
       await app.settle();
       // The door that somebody has saved with this number may not be theirs.
@@ -167,7 +167,7 @@ void main() {
       await app.send();
       expect(find.text('Ask for their name.'), findsOne);
       await app.type('Name', 'Sunita Kulkarni');
-      await app.type('Phone number', '98450 11223');
+      await app.type('Phone number', '55501 11223');
       await app.send();
       expect(find.text('Ask for the house and the street.'), findsOne);
       await app.type('House and street', '14, 3rd Cross, HAL Stage');

@@ -10,8 +10,9 @@ import '../../staff/order_steps.dart' show firstNameOf;
 
 /// Anybody can sign up with the number of a neighbour, and would then see what that person buys
 /// and where they live. So whoever is the first to pick an account is asked whether it is really
-/// them. True when it is, false to go on with only the name and the number, and null when the
-/// question was put away.
+/// them. That their phone rings is not enough: the account may still be of somebody else. True
+/// when it is them, false to go on with only the name and the number, and null when the question
+/// was put away.
 Future<bool?> askWhetherItIsThem(
   BuildContext context,
   AppUser person, {
@@ -38,9 +39,13 @@ class _IsItThem extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Nobody has checked yet that this number is theirs, and whoever signed up with it will '
-          'see what they buy. '
-          '${onThePhone ? 'Are they calling from it? If you cannot tell, call it back.' : 'Call it and see whether their phone rings.'}',
+          onThePhone
+              ? 'Nobody has checked this account yet, and whoever uses it will see what they '
+                    'order. Ask whether they signed up in the app themselves, and whether they '
+                    'are calling from this number. If you cannot tell, call it back.'
+              : 'Nobody has checked this account yet, and whoever uses it will see what they '
+                    'buy. Ask whether they signed up in the app themselves. Then call the number '
+                    'and see whether their phone rings.',
           style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
         ),
         const SizedBox(height: Gap.s),

@@ -227,12 +227,13 @@ final class AppUser implements Entity {
   /// mention one would be missed when the account goes. No phone ever gets this.
   final List<PastProfile> past;
 
-  /// When the shop made sure that this customer can be reached at [phone]. Null until then, and
-  /// again once the number changes, because anybody can sign up with any number.
+  /// When the shop made sure that this account and its [phone] are of the customer who comes to
+  /// the counter or rings up. Null until then, and again once the number changes, because anybody
+  /// can sign up with any number.
   final DateTime? confirmedAt;
   final DateTime createdAt;
 
-  /// Whether the shop knows that the number is theirs. See [confirmedAt].
+  /// Whether the shop may file under it what it sells. See [confirmedAt].
   bool get isConfirmed => confirmedAt != null;
 
   /// Their avatar colour. See [tintOf].

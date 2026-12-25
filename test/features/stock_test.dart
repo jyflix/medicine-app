@@ -879,9 +879,9 @@ void main() {
       await app.press(nazia);
       expect(left(12), findsWidgets);
       await app.bring(find.text('Has read our message'));
-      await app.bring(find.text('9 left no number'));
+      await app.bring(find.text('10 left no number'));
       expect(find.text('Walk-in customer'), findsNothing);
-      await app.pressText('9 left no number');
+      await app.pressText('10 left no number');
       await app.bring(find.text('Walk-in customer'));
     });
 
@@ -1420,7 +1420,7 @@ void main() {
       await app.fill({_para: 1});
       await pick();
       expect(find.text('Is it really Aditya?'), findsOne);
-      expect(find.textContaining('Call it and see whether their phone rings.'), findsOne);
+      expect(find.textContaining('Ask whether they signed up in the app themselves.'), findsOne);
       expect(round('Call Aditya Bose'), findsOne);
       await app.pressText('Go on without the account', 1600);
       expect(newcomer().isConfirmed, isFalse);

@@ -276,8 +276,8 @@ extension Accounts on Engine {
     return null;
   }
 
-  /// Somebody of the shop has made sure that a customer can be reached at their number. It comes
-  /// along, so that nobody confirms one that has changed a moment ago.
+  /// Somebody of the shop has made sure that an account and its number are of the customer they
+  /// are talking to. The number comes along, so that nobody confirms one that has just changed.
   Object? _confirmNumber(AppUser me, Json args) {
     final who = _accountFor(args) ?? (throw const AppFault.notFound());
     if (who.phone != args.str('phone')) {
