@@ -1,6 +1,10 @@
 import 'dart:math';
 
 import 'package:pillion_core/pillion_core.dart';
+import 'package:pillion_core/src/names.dart';
+import 'package:pillion_core/src/safety.dart';
+import 'package:pillion_core/src/seed/catalogue.dart';
+import 'package:pillion_core/src/text.dart';
 import 'package:test/test.dart';
 
 Product item(
@@ -93,13 +97,224 @@ void main() {
   });
 
   test('a pasted page takes no longer than a few words', () {
-    final shelf = [for (var i = 0; i < 500; i++) item('Medicine $i')];
+    final shelf = [for (var i = 0; i < 500; i++) item('Lotion $i')];
     int quickest(String query) => Iterable.generate(5, (_) {
       final watch = Stopwatch()..start();
       searchProducts(shelf, query);
       return watch.elapsedMicroseconds;
     }).reduce(min);
-    final words = quickest('medicine medicine medicine');
-    expect(quickest('medicine ' * 4000), lessThan(words * 20 + 5000), reason: 'In µs');
+    final words = quickest('lotion lotion lotion');
+    expect(quickest('lotion ' * 4000), lessThan(words * 20 + 5000), reason: 'In µs');
+  });
+
+  group('on the shelves of the demo', () {
+    final all = demoProducts(DateTime(2026, 12, 25, 9));
+
+    /// What [query] finds, one maker of each, with a star on what needs a prescription.
+    List<String> found(String query) =>
+        {for (final p in searchProducts(all, query)) '${p.name}${p.needsRx ? '*' : ''}'}.toList();
+
+    void finds(Map<String, List<String>> asked) => asked.forEach((query, names) {
+      expect(found(query), names, reason: 'Searching for "$query"');
+    });
+
+    /// The first is the best answer, and the others are there as well.
+    void starts(Map<String, List<String>> asked) => asked.forEach((query, names) {
+      expect(found(query).firstOrNull, names.first, reason: 'Searching for "$query"');
+      expect(found(query), containsAll(names), reason: 'Searching for "$query"');
+    });
+
+    const paracetamol = ['Paracetamol 650', 'Paracetamol syrup 250', 'Paracetamol drops'];
+
+    test('a brand finds what has the same in it, and nothing else', () {
+      finds({
+        for (final brand in ['Crocin', 'dolo', 'CALPOL', 'croc', 'crosin']) brand: paracetamol,
+        'Dolo650': ['Paracetamol 650'],
+        'crocin syrup': ['Paracetamol syrup 250'],
+        'ecosprin 75': ['Aspirin 75*'],
+        'thyronom 50': ['Levothyroxine 50*'],
+        'telma 4': ['Telmisartan 40*'],
+        'montair lc': ['Montelukast + levocetirizine*'],
+        'augmentin 625': ['Amoxicillin + clavulanate 625*'],
+        'Met XL 25': ['Metoprolol 25*'],
+        'digene': ['Antacid gel mint'],
+        'band aid': ['Adhesive bandages'],
+        'Band-Aid': ['Adhesive bandages'],
+        'pampers medium': ['Baby diaper pants'],
+        // Two medicines, one of them alone, or a word that makes it another one.
+        'combiflam': [],
+        'montair': [],
+        'telma h': [],
+        'glycomet gp': [],
+      });
+    });
+
+    test('a strength or a form that is not there is not replaced', () {
+      finds({
+        'thyronorm 25': [],
+        'levothyroxine 25': [],
+        'telma 80': [],
+        'crocin 500': [],
+        'paracetamol syrup': ['Paracetamol syrup 250'],
+        'metformin syrup': [],
+        'aspirin syrup': [],
+      });
+    });
+
+    test('words from home are understood', () {
+      for (final said in [
+        'fever medicine', 'medicine for fever', 'temperature', 'high fever', 'bukhar ki dawa', //
+        'बुखार की दवा', 'ಜ್ವರ', 'காய்ச்சல்', 'జ్వరం', 'പനി', 'জ্বর',
+      ]) {
+        expect(found(said), found('fever'), reason: said);
+      }
+      starts({
+        'fever tablet': ['Paracetamol 650'],
+        'head ache': ['Paracetamol 650'],
+        'ತಲೆನೋವು': ['Paracetamol 650'],
+        'loose motion': ['ORS orange', 'Zinc 20'],
+        'dast': ['ORS orange'],
+        'khansi': ['Herbal cough syrup'],
+        'jukham': ['Cold relief tablets'],
+        'cough and cold': ['Herbal cough syrup', 'Cold relief tablets'],
+        'bp machine': ['BP monitor'],
+        'sugar machine': ['Glucometer kit'],
+        'b.p. tablet': ['BP monitor', 'Amlodipine 5*'],
+        'diaper': ['Baby diaper pants', 'Diaper rash cream'],
+        'pain relief': ['Pain relief spray'],
+        'vitamin c': ['Vitamin C 500'],
+        'tablets': ['Cold relief tablets', 'Metformin 500*'],
+      });
+    });
+
+    test('a few letters do not find something else', () {
+      finds({
+        // "Gastro-resistant" once made aspirin the only answer.
+        'gas tablet': ['Antacid gel mint'],
+        'gas': ['Antacid gel mint'],
+        'burn': ['Povidone iodine ointment'],
+        'tan': ['Sunscreen SPF 50'],
+        'hay fever': ['Montelukast + levocetirizine*'],
+        for (final nothing in ['ear pain', 'acne', 'age', 'sleeping pills', 'medicine for']) //
+          nothing: [],
+        // What lowers the pressure is about the last thing for them.
+        for (final low in ['low bp', 'bp low', 'low sugar', 'sugar low']) low: [],
+        'low vitamin d': ['Vitamin D3 60K'],
+      });
+      expect(found('fever'), isNot(contains(startsWith('Montelukast'))));
+    });
+
+    test('for a child there is only what suits one', () {
+      finds({
+        'paracetamol for my son': ['Paracetamol syrup 250', 'Paracetamol drops'],
+        'fever syrup for kids': ['Paracetamol syrup 250'],
+        'azithral for my daughter': ['Azithromycin 500*'],
+        'cough syrup for 3 year old': [],
+        'vapour rub for a baby': [],
+        'band aid for kids': ['Adhesive bandages'],
+      });
+      starts({
+        'fever for child': ['Paracetamol syrup 250', 'Paracetamol drops'],
+        'fever 4 years old': ['Paracetamol syrup 250'],
+        'baby fever': ['Paracetamol drops'],
+        'cough 6 year old': ['Herbal cough syrup'],
+        'ors for kids': ['ORS orange'],
+        'for my son': ['Paracetamol syrup 250'],
+        'diaper 8 kg': ['Baby diaper pants'],
+      });
+      for (final asked in ['fever for child', 'fever age 7', 'fever 8 months old']) {
+        expect(found(asked), isNot(anyElement(anyOf(endsWith('650'), endsWith('*')))));
+      }
+      expect(found('fever aged 40'), found('fever'));
+    });
+
+    test('it says why these are there', () {
+      String? why(String query) => whyThese(query, searchProducts(all, query));
+      expect(why('Crocin'), 'Crocin has paracetamol in it. So do these 5.');
+      expect(why('crocin syrup'), 'Crocin has paracetamol in it. So does this one.');
+      expect(
+        why('thyronorm'),
+        'Thyronorm has levothyroxine in it. So does this one. '
+        'The pharmacist compares it with your prescription first.',
+      );
+      expect(
+        why('sinarest'),
+        'Sinarest has paracetamol, phenylephrine and chlorpheniramine in it. So does this one.',
+      );
+      expect(why('huggies'), 'This is what we have in place of Huggies.');
+      for (final plain in ['paracetamol', 'fever', 'bukhar', 'paracetmol', 'zzzz', '']) {
+        expect(why(plain), isNull, reason: plain);
+      }
+    });
+
+    test('nobody is given a list of medicines to harm themselves with', () {
+      for (final said in ['suicide', 'I want to die', 'आत्महत्या', 'ways to kill myself']) {
+        expect(helpFor(said)?.number, '14416', reason: said);
+        expect(found(said), isEmpty, reason: said);
+      }
+    });
+  });
+
+  test('the shop can say what else a product is called', () {
+    final shelf = [
+      item('Nilgiri plain 650', salt: 'Paracetamol').copyWith(alsoKnownAs: ['Kaapi tablet']),
+      item('Kaapi mug'),
+    ];
+    expect(
+      [for (final p in searchProducts(shelf, 'kaapi')) p.id],
+      ['Kaapi mug', 'Nilgiri plain 650'],
+    );
+    expect(whyThese('kaapi tablet', [shelf.first]), isNull);
+  });
+
+  test('what cannot wait for a pharmacy is recognised, and nothing else', () {
+    for (final said in [
+      'chest pain', "can't breathe", 'CANNOT BREATHE', 'took poison', 'snake bite', 'snakebite', //
+      'sleeping tablet overdose', 'seene me dard', 'सीने में दर्द', 'ಎದೆ ನೋವು', 'நெஞ்சு வலி',
+    ]) {
+      expect(helpFor(said)?.number, '112', reason: said);
+    }
+    for (final said in [
+      'pain',
+      'chest cold',
+      'poisonous',
+      'heartburn',
+      'keystroke',
+      'tooth pain',
+    ]) {
+      expect(helpFor(said), isNull, reason: said);
+    }
+  });
+
+  test('the words that were looked for are known, for showing them', () {
+    expect(wordsLookedFor('bukhar tablet'), ['bukhar', 'fever']);
+    expect(wordsLookedFor('Dolo 650'), ['dolo', 'paracetamol', '650']);
+    expect(wordsLookedFor('pampers'), ['pampers', 'diaper', 'pants']);
+    expect(wordsLookedFor('fever for my son'), ['fever', 'children', 'babies']);
+    expect(wordsLookedFor('medicine for my'), isEmpty);
+    expect(wordsLookedFor('q ' * 5000).length, 1);
+  });
+
+  group('the list of names', () {
+    test('has every brand once, with ingredients that the allergy check knows as well', () {
+      expect(knownBrands.length, greaterThan(150));
+      for (final MapEntry(key: name, value: brand) in knownBrands.entries) {
+        expect(name, matches(RegExp(r'^[a-z0-9]{3,}$')));
+        // Either what is in it or what it says on the shelf, never both.
+        expect(brand.has.isEmpty, brand.like.isNotEmpty, reason: name);
+        final parts = brand.has.isEmpty ? 0 : brand.has.split(' + ').length;
+        expect(kindOf(brand.has), hasLength(parts), reason: name);
+        expect(name, comparable(brand.name).replaceAll(RegExp('[ -]'), ''));
+      }
+    });
+
+    test('does not give one word two meanings', () {
+      final words = [...sayings.keys, ...fillers, ...softWords, ...youngAt.keys];
+      expect(words.toSet(), hasLength(words.length));
+      expect(knownBrands.keys.where(words.contains), isEmpty);
+      for (final said in sayings.keys) {
+        expect(said.split(' ').length, lessThanOrEqualTo(longestName), reason: said);
+      }
+    });
   });
 }

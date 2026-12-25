@@ -1,7 +1,6 @@
 import '../enums.dart';
 import '../models/catalog.dart';
 import '../money.dart';
-import '../paths.dart';
 
 /// The shelves of a neighbourhood pharmacy, most visited first.
 ///
@@ -121,24 +120,13 @@ List<Promo> demoPromos() => [
   Promo(
     id: 'prm_delivery',
     title: 'Delivery is on us',
-    body: 'Use FREERIDE at checkout on orders of ${Money.of(149)} or more.',
+    body: 'On orders of ${Money.of(149)} or more. We take it off for you.',
     cta: 'See the offer',
     target: 'coupon:FREERIDE',
     art: 'scooter',
     colorA: 0xFF087F5B,
     colorB: 0xFFFFD45E,
     sort: 1,
-  ),
-  const Promo(
-    id: 'prm_prescription',
-    title: 'Send us your prescription',
-    body: 'Take a photo. Our pharmacist checks it and fills your basket.',
-    cta: 'Add a photo',
-    target: 'route:${Paths.newPrescription}',
-    art: 'prescription',
-    colorA: 0xFF2358D6,
-    colorB: 0xFFFFA552,
-    sort: 2,
   ),
   const Promo(
     id: 'prm_vitamins',
@@ -149,7 +137,7 @@ List<Promo> demoPromos() => [
     art: 'vitamins',
     colorA: 0xFFD4570F,
     colorB: 0xFFFFDB70,
-    sort: 3,
+    sort: 2,
   ),
   const Promo(
     id: 'prm_pressure',
@@ -160,7 +148,7 @@ List<Promo> demoPromos() => [
     art: 'device',
     colorA: 0xFF8A2C73,
     colorB: 0xFFFFB3D3,
-    sort: 4,
+    sort: 3,
   ),
 ];
 
@@ -223,6 +211,7 @@ final class _Shelf {
     bool needsRx = false,
     Schedule? schedule,
     bool cold = false,
+    int? fromYears,
     required List<StockBatch> batches,
     int lowAt = 10,
 
@@ -256,6 +245,7 @@ final class _Shelf {
     needsRx: needsRx,
     schedule: schedule,
     cold: cold,
+    fromYears: fromYears,
     batches: batches,
     lowAt: lowAt,
     maxPerOrder: maxPerOrder,
@@ -323,6 +313,7 @@ List<Product> _painAndFever(_Shelf shelf) {
     pack: 'Strip of 15 tablets',
     mrp: 32,
     price: 28.8,
+    fromYears: 12,
     batches: [
       shelf.batch('KVP9457', months: 13, qty: 46),
       shelf.batch('KVP8804', months: 22, qty: 160),
@@ -462,6 +453,7 @@ List<Product> _painAndFever(_Shelf shelf) {
       pack: 'Tube of 30 g',
       mrp: 98,
       price: 83.3,
+      fromYears: 14,
       batches: [
         shelf.shortDated('QLT7561', days: -10, qty: 4),
         shelf.batch('QLT9697', months: 15, qty: 38),
@@ -499,6 +491,7 @@ List<Product> _painAndFever(_Shelf shelf) {
       pack: 'Can of 55 g',
       mrp: 215,
       price: 172,
+      fromYears: 12,
       batches: [shelf.batch('QLT8414', months: 24, qty: 28)],
       lowAt: 8,
       maxPerOrder: 3,
@@ -535,6 +528,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     pack: 'Bottle of 100 ml',
     mrp: 118,
     price: 99.1,
+    fromYears: 5,
     batches: [
       shelf.batch('VHC5911', months: 14, qty: 40),
       shelf.batch('VHC9092', months: 21, qty: 55),
@@ -600,6 +594,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     pack: 'Bottle of 10 ml',
     mrp: 55,
     price: 47.3,
+    fromYears: 12,
     batches: [
       shelf.batch('KVP4033', months: 12, qty: 30),
       shelf.batch('KVP7678', months: 23, qty: 45),
@@ -635,6 +630,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     pack: 'Strip of 10 tablets',
     mrp: 56,
     price: 47.6,
+    fromYears: 12,
     batches: [shelf.batch('KVP1800', months: 19, qty: 80)],
     lowAt: 20,
     maxPerOrder: 2,
@@ -668,6 +664,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     pack: 'Pack of 8 lozenges',
     mrp: 40,
     price: 36,
+    fromYears: 6,
     batches: [
       shelf.shortDated('VHC3870', days: 33, qty: 14),
       shelf.batch('VHC9370', months: 20, qty: 60),
@@ -700,6 +697,7 @@ List<Product> _coldAndCough(_Shelf shelf) => [
     pack: 'Tube of 25 g',
     mrp: 95,
     price: 80.75,
+    fromYears: 2,
     batches: [shelf.batch('VHC5437', months: 26, qty: 42)],
     lowAt: 12,
     maxPerOrder: 4,
@@ -1966,6 +1964,7 @@ List<Product> _vitamins(_Shelf shelf) {
       pack: 'Strip of 4 capsules',
       mrp: 118,
       price: 94.4,
+      fromYears: 18,
       batches: [
         shelf.batch('VHC6901', months: 13, qty: 55),
         shelf.batch('VHC6321', months: 21, qty: 60),

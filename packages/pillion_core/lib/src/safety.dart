@@ -105,6 +105,9 @@ String nameAmong(Iterable<Product> basket, Product p) {
 List<String> ingredientsOf(Product p) =>
     p.form == DosageForm.device ? const [] : _labelOf(p).ingredients;
 
+/// What [list] names, in one spelling for all, so that two lists can be compared.
+Set<String> kindOf(String list) => {for (final name in _names(list)) _spelled(name)};
+
 /// What the pack of a product says. Kept per product, because a basket is checked again with
 /// every change, and read only when somebody asks, because a catalogue is long.
 final class _Label {

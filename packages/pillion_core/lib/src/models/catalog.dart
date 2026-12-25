@@ -116,6 +116,7 @@ final class Product implements Entity, Scheduled {
   const Product({
     required this.id,
     required this.name,
+    this.alsoKnownAs = const [],
     required this.salt,
     required this.maker,
     required this.categoryId,
@@ -127,6 +128,7 @@ final class Product implements Entity, Scheduled {
     bool needsRx = false,
     Schedule? schedule,
     this.cold = false,
+    this.fromYears,
     this.batches = const [],
     this.lowAt = 10,
     this.maxPerOrder = 10,
@@ -152,6 +154,7 @@ final class Product implements Entity, Scheduled {
   factory Product.fromJson(Json j) => Product(
     id: j.str('id'),
     name: j.str('name'),
+    alsoKnownAs: j.strings('alsoKnownAs'),
     salt: j.str('salt'),
     maker: j.str('maker'),
     categoryId: j.str('categoryId'),
@@ -163,6 +166,7 @@ final class Product implements Entity, Scheduled {
     needsRx: j.flag('needsRx', or: false),
     schedule: j.pickOrNull('schedule', Schedule.values),
     cold: j.flag('cold', or: false),
+    fromYears: j.integerOrNull('fromYears'),
     batches: j.list('batches', StockBatch.fromJson),
     lowAt: j.integer('lowAt', or: 10),
     maxPerOrder: j.integer('maxPerOrder', or: 10),
@@ -192,6 +196,9 @@ final class Product implements Entity, Scheduled {
   @override
   final String name;
 
+  /// Other names people ask for it by, such as a brand that it replaces.
+  final List<String> alsoKnownAs;
+
   /// Active ingredients. Products with the same value are substitutes.
   final String salt;
   final String maker;
@@ -218,6 +225,10 @@ final class Product implements Entity, Scheduled {
 
   /// Belongs in the fridge. One that comes back from a trip is not for sale again.
   final bool cold;
+
+  /// The youngest somebody should be to use it without asking anybody, in years. Null when there
+  /// is no such age, and for medicines on prescription, where the doctor decides.
+  final int? fromYears;
   final List<StockBatch> batches;
 
   /// Warn the shopkeeper at or below this many units.
@@ -251,6 +262,7 @@ final class Product implements Entity, Scheduled {
   Json toJson() => {
     'id': id,
     'name': name,
+    if (alsoKnownAs.isNotEmpty) 'alsoKnownAs': alsoKnownAs,
     'salt': salt,
     'maker': maker,
     'categoryId': categoryId,
@@ -263,6 +275,7 @@ final class Product implements Entity, Scheduled {
     // For the other two the line above says it all, also to apps that know no schedules yet.
     if (schedule.namesDoctor) 'schedule': schedule.name,
     if (cold) 'cold': true,
+    if (fromYears != null) 'fromYears': fromYears,
     'batches': [for (final e in batches) e.toJson()],
     'lowAt': lowAt,
     'maxPerOrder': maxPerOrder,
@@ -289,6 +302,7 @@ final class Product implements Entity, Scheduled {
   Product copyWith({
     String? id,
     String? name,
+    List<String>? alsoKnownAs,
     String? salt,
     String? maker,
     String? categoryId,
@@ -300,6 +314,7 @@ final class Product implements Entity, Scheduled {
     bool? needsRx,
     Schedule? schedule,
     bool? cold,
+    int? Function()? fromYears,
     List<StockBatch>? batches,
     int? lowAt,
     int? maxPerOrder,
@@ -323,6 +338,7 @@ final class Product implements Entity, Scheduled {
   }) => Product(
     id: id ?? this.id,
     name: name ?? this.name,
+    alsoKnownAs: alsoKnownAs ?? this.alsoKnownAs,
     salt: salt ?? this.salt,
     maker: maker ?? this.maker,
     categoryId: categoryId ?? this.categoryId,
@@ -334,6 +350,7 @@ final class Product implements Entity, Scheduled {
     needsRx: needsRx ?? this.needsRx,
     schedule: schedule ?? (needsRx == null || needsRx == this.needsRx ? this.schedule : null),
     cold: cold ?? this.cold,
+    fromYears: fromYears == null ? this.fromYears : fromYears(),
     batches: batches ?? this.batches,
     lowAt: lowAt ?? this.lowAt,
     maxPerOrder: maxPerOrder ?? this.maxPerOrder,

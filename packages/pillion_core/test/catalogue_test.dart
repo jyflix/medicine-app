@@ -693,10 +693,10 @@ void main() {
   });
 
   test('banners lead somewhere, and never to a prescription medicine', () {
-    expect(promos, hasLength(4));
-    expect({for (final p in promos) p.id}, hasLength(4));
-    expect({for (final p in promos) p.art}, hasLength(4));
-    expect([for (final p in promos) p.sort], [1, 2, 3, 4]);
+    expect(promos, hasLength(3));
+    expect({for (final p in promos) p.id}, hasLength(3));
+    expect({for (final p in promos) p.art}, hasLength(3));
+    expect([for (final p in promos) p.sort], [1, 2, 3]);
     for (final p in promos) {
       expect(promoArt, contains(p.art), reason: p.id);
       expect(p.title.length, lessThanOrEqualTo(32), reason: p.id);

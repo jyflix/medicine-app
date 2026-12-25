@@ -134,6 +134,31 @@ void main() {
       expect(w.product('para').toJson(), saved.toJson());
     });
 
+    test('says from which age it is, and what else people call it', () async {
+      Product para() => w.product('para');
+      await shop.saveProduct(
+        para().copyWith(fromYears: () => 12, alsoKnownAs: ['Crocin', ' ', 'crocin ', 'Dolo']),
+      );
+      expect('${para().fromYears}, ${para().alsoKnownAs}', '12, [Crocin, Dolo]');
+      // An app from before these were there sends neither.
+      final old = para().copyWith(about: 'For fever').toJson()
+        ..remove('fromYears')
+        ..remove('alsoKnownAs');
+      await shop.call('saveProduct', old);
+      expect(para().about, 'For fever');
+      expect('${para().fromYears}, ${para().alsoKnownAs}', '12, [Crocin, Dolo]');
+
+      for (final age in [0, -3, 22]) {
+        final wrong = para().copyWith(fromYears: () => age);
+        await w.refuses('bad-input', () => shop.saveProduct(wrong));
+      }
+      // With a prescription the doctor decides, whatever was typed before.
+      await shop.saveProduct(para().copyWith(needsRx: true));
+      expect(para().fromYears, isNull);
+      await shop.saveProduct(para().copyWith(needsRx: false, alsoKnownAs: []));
+      expect(para().toJson().keys, isNot(anyElement(anyOf('fromYears', 'alsoKnownAs'))));
+    });
+
     test('needs a product that exists', () async {
       await w.refuses(
         'not-found',

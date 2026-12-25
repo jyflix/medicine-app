@@ -338,6 +338,39 @@ void main() {
     }
   });
 
+  group('a medicine for older people', () {
+    final now = DateTime(2026, 3, 1);
+    Patient born(int? year) =>
+        Patient(id: 'p', name: 'Vihaan Rao', relation: 'Son', birthYear: year);
+
+    test('is a question for the pharmacist when somebody is too young', () {
+      final tablets = paracetamol.copyWith(fromYears: () => 12);
+      expect(
+        ageWarning(tablets, born(2019), now),
+        'Paracetamol 650 is for people from 12 years. Vihaan is 7. Ask the pharmacist first.',
+      );
+      expect(
+        ageWarning(tablets, born(2026), now),
+        'Paracetamol 650 is for people from 12 years. Vihaan is not a year old yet. '
+        'Ask the pharmacist first.',
+      );
+      for (final fine in [2014, 1950, null]) {
+        expect(ageWarning(tablets, born(fine), now), isNull, reason: '$fine');
+      }
+      expect(ageWarning(paracetamol, born(2024), now), isNull, reason: 'The pack names no age');
+    });
+
+    test('is another one than a medicine for children', () {
+      Product pack(String use) => paracetamol.copyWith(uses: ['Pain', use]);
+      for (final use in ['Fever in children', 'Teething in babies', 'For a child', 'Infants']) {
+        expect(pack(use).forChildren, isTrue, reason: use);
+      }
+      for (final use in ['After childbirth', 'Fever', 'Kidney stones']) {
+        expect(pack(use).forChildren, isFalse, reason: use);
+      }
+    });
+  });
+
   test('stays quiet when there is nothing certain to say', () {
     final family = [
       person('Meera', 'Mother', ['Penicillin', 'Peanuts', 'x']),

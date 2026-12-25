@@ -48,6 +48,15 @@ extension ShopWork on Engine {
     if (typed.mrp > _mostMoney) Engine._refuse('bad-input', 'Check the price. It is far too high.');
     if (typed.maxPerOrder < 1) Engine._refuse('bad-input', 'Allow at least 1 per order.');
     if (typed.lowAt < 0) Engine._refuse('bad-input', 'The low-stock level cannot be negative.');
+    // A form that leaves something out comes from an app that has never heard of it.
+    final from = typed.needsRx
+        ? null
+        : args.containsKey('fromYears')
+        ? typed.fromYears
+        : old?.fromYears;
+    if (from != null && (from < 1 || from > 21)) {
+      Engine._refuse('bad-input', 'Choose an age between 1 and 21, or leave it empty.');
+    }
     if (typed.gstPercent < 0 || typed.gstPercent > 40) {
       Engine._refuse('bad-input', 'GST must be between 0 and 40 percent.');
     }
@@ -75,6 +84,10 @@ extension ShopWork on Engine {
       typed.copyWith(
         id: old?.id ?? _newId('prd'),
         name: name,
+        alsoKnownAs: args.containsKey('alsoKnownAs')
+            ? Accounts._labels(args, 'alsoKnownAs')
+            : old?.alsoKnownAs,
+        fromYears: () => from,
         // Substitutes are found by matching salt and strength, so stray spaces matter.
         salt: salt.isEmpty ? name : salt,
         strength: Engine._text(args, 'strength', or: '', max: 60),
@@ -86,7 +99,6 @@ extension ShopWork on Engine {
         sideEffects: Accounts._labels(args, 'sideEffects', max: 200),
         warnings: Accounts._labels(args, 'warnings', max: 300),
         storage: Engine._text(args, 'storage', or: typed.storage, max: 300, lines: true),
-        // A form that leaves these out comes from an app that has never heard of them.
         schedule: args['schedule'] == null && typed.needsRx == old?.needsRx ? old!.schedule : null,
         cold: args.flag('cold', or: old?.cold ?? false),
         photo: () => photo,

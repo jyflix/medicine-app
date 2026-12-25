@@ -247,6 +247,8 @@ extension PillionApi on Rpc {
     // A record leaves these out when there is nothing to say.
     'schedule': product.schedule.name,
     'cold': product.cold,
+    'fromYears': product.fromYears,
+    'alsoKnownAs': product.alsoKnownAs,
   }, Product.fromJson);
   Future<void> setProductActive(String id, bool active) =>
       call('setProductActive', {'id': id, 'active': active});

@@ -626,6 +626,17 @@ void main() {
       );
     });
 
+    test('can have their doses in another language', () async {
+      final cust = w.as('cust');
+      await cust.savePatient(person().copyWith(reads: () => DoseLanguage.kannada));
+      Patient saved() => w.user('cust').patients.single;
+      expect(saved().reads, DoseLanguage.kannada);
+      await cust.savePatient(saved().copyWith(name: 'Ajji'));
+      expect((saved().name, saved().reads), ('Ajji', DoseLanguage.kannada));
+      await cust.savePatient(saved().copyWith(reads: () => null));
+      expect(saved().toJson().keys, isNot(contains('reads')));
+    });
+
     test('belong to one person', () async {
       await w.as('cust').savePatient(person());
       final id = w.user('cust').patients.single.id;

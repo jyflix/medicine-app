@@ -39,6 +39,20 @@ enum DosageForm {
   final String label;
 }
 
+/// Languages a dose can be written in besides English.
+enum DoseLanguage {
+  hindi('हिन्दी', 'Hindi'),
+  kannada('ಕನ್ನಡ', 'Kannada'),
+  tamil('தமிழ்', 'Tamil'),
+  telugu('తెలుగు', 'Telugu');
+
+  const DoseLanguage(this.label, this.english);
+
+  /// What it is called by the people who speak it.
+  final String label;
+  final String english;
+}
+
 /// Which list of the Drugs Rules, 1945 a medicine is on. It decides what the pharmacy has to see
 /// and to write down before it hands one over.
 enum Schedule {

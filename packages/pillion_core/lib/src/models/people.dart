@@ -12,6 +12,7 @@ final class Patient {
     this.bloodGroup,
     this.allergies = const [],
     this.conditions = const [],
+    this.reads,
   });
 
   factory Patient.fromJson(Json j) => Patient(
@@ -22,6 +23,7 @@ final class Patient {
     bloodGroup: j.strOrNull('bloodGroup'),
     allergies: j.strings('allergies'),
     conditions: j.strings('conditions'),
+    reads: j.pickOrNull('reads', DoseLanguage.values),
   );
 
   final String id;
@@ -34,6 +36,9 @@ final class Patient {
   final List<String> allergies;
   final List<String> conditions;
 
+  /// The language their doses are also written in, for somebody who is not sure in English.
+  final DoseLanguage? reads;
+
   Json toJson() => {
     'id': id,
     'name': name,
@@ -42,6 +47,7 @@ final class Patient {
     if (bloodGroup != null) 'bloodGroup': bloodGroup,
     'allergies': allergies,
     'conditions': conditions,
+    if (reads != null) 'reads': reads!.name,
   };
 
   /// Nullable fields take a closure so they can be cleared: `copyWith(birthYear: () => null)`.
@@ -53,6 +59,7 @@ final class Patient {
     String? Function()? bloodGroup,
     List<String>? allergies,
     List<String>? conditions,
+    DoseLanguage? Function()? reads,
   }) => Patient(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -61,6 +68,7 @@ final class Patient {
     bloodGroup: bloodGroup == null ? this.bloodGroup : bloodGroup(),
     allergies: allergies ?? this.allergies,
     conditions: conditions ?? this.conditions,
+    reads: reads == null ? this.reads : reads(),
   );
 }
 

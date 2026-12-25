@@ -43,6 +43,19 @@ const undoSaleFor = Duration(hours: 24);
 /// How many orders a rider can carry at once.
 const maxJobs = 3;
 
+final _forChildren = RegExp(r'\b(?:child|children|baby|babies|infants?)\b', caseSensitive: false);
+
+/// What to say when [who] is too young for [p]. Null when that is not so, or nobody knows it. Only
+/// the year of birth is known, so in doubt they are as old as they will be this year.
+String? ageWarning(Product p, Patient who, DateTime now) {
+  final from = p.fromYears, born = who.birthYear;
+  if (from == null || born == null || now.year - born >= from) return null;
+  final years = now.year - born;
+  final age = years < 1 ? 'not a year old yet' : '$years';
+  return '${p.name} is for people from $from years. ${who.name.split(' ').first} is $age. '
+      'Ask the pharmacist first.';
+}
+
 /// Most different products in one order. Each is looked at next to all the others, so a list of
 /// thousands would keep everybody else waiting.
 const maxProducts = 50;
@@ -70,6 +83,9 @@ extension ProductRules on Product {
 
   /// Most units one order may take right now.
   int get buyLimit => stock < maxPerOrder ? stock : maxPerOrder;
+
+  /// Whether it is made for children or babies, going by what it is for.
+  bool get forChildren => uses.any(_forChildren.hasMatch);
 
   /// The same medicine in the same strength and form, perhaps from another maker.
   bool isSameMedicine(Product other) =>

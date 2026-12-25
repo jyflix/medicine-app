@@ -1,26 +1,28 @@
 import 'dart:math' as math;
 
 import 'models/catalog.dart';
+import 'names.dart';
+import 'rules.dart';
+import 'safety.dart';
 import 'text.dart';
 
 /// Products matching [query], best first.
 ///
-/// Every word has to match something: the name, the ingredient, the strength, what the
-/// medicine is for, or the maker. When nothing matches, small typing slips are forgiven,
-/// so "paracetmol" still finds paracetamol.
+/// Everything that was typed has to match something: the name, the ingredient, the strength, what
+/// the medicine is for, the maker or the form. It is read the way people mean it. "Crocin" also
+/// finds other paracetamol, "bukhar" what is for a fever, and "medicine for" says nothing. When
+/// nothing matches, names that are still being typed count, and then small slips are forgiven, so
+/// "paracetmol" finds paracetamol too.
 List<Product> searchProducts(Iterable<Product> all, String query) {
-  // Somebody can paste a whole page, and this runs on every key press.
-  final typed = query.substring(0, math.min(query.length, 200));
-  final code = tidy(typed, max: 200, code: true);
-  final words = _words(typed).take(12).toList();
-  if (words.isEmpty) return const [];
-  for (final slips in const [false, true]) {
+  final code = tidy(_short(query), max: 200, code: true);
+  final asked = _Asked(query);
+  if (asked.saysNothing || isDespair(query)) return const [];
+  for (final care in _Care.values) {
     final hits = <(int, Product)>[
       for (final p in all)
         if (p.barcode == code)
           (1 << 20, p)
-        else if (_score(_index[p] ??= _Index(p), words, slips: slips) case final score
-            when score > 0)
+        else if (_score(_Index.of(p), asked, care) case final score when score > 0)
           (score, p),
     ];
     if (hits.isEmpty) continue;
@@ -30,46 +32,329 @@ List<Product> searchProducts(Iterable<Product> all, String query) {
   return const [];
 }
 
+/// Why a search for [query] [found] these, when nobody could tell from their names: they have in
+/// them what the brand has that somebody typed. Null when there is nothing to explain.
+String? whyThese(String query, List<Product> found) {
+  if (found.isEmpty) return null;
+  final asked = _Asked(query);
+  for (final care in _Care.values) {
+    for (final want in asked.wants) {
+      // The shop has it under the name that was typed, or under one much like it.
+      if (found.any((p) => _literal(_Index.of(p).names, want.words, care) > 0)) continue;
+      for (final brand in want.brands(care)) {
+        if (!found.every((p) => _isLike(brand, p))) continue;
+        if (brand.has.isEmpty) return 'This is what we have in place of ${brand.name}.';
+        final these = found.length == 1 ? 'does this one' : 'do these ${found.length}';
+        final check = found.every((p) => p.needsRx)
+            ? ' The pharmacist compares it with your prescription first.'
+            : '';
+        return '${brand.name} has ${_listed(brand.has)} in it. So $these.$check';
+      }
+    }
+  }
+  return null;
+}
+
+/// Every word a search for [query] looks for: as it was typed, and what it stands for. Good for
+/// showing in the results why they are there. Empty when it says nothing yet, like "medicine for".
+List<String> wordsLookedFor(String query) {
+  final asked = _Asked(query);
+  return {
+    for (final want in asked.wants) ...[
+      ...want.words,
+      ...want.others(_Care.none).expand((words) => words),
+      for (final brand in want.brands(_Care.none)) ...[...brand.like, ..._words(brand.has)],
+    ],
+    if (asked.years != null) ...['children', 'babies'],
+  }.toList();
+}
+
+/// How much is made of what was typed. Each step is only taken when the one before found nothing.
+enum _Care {
+  none,
+
+  /// Names that are not typed to the end.
+  unfinished,
+
+  /// For one of two complaints: "cough and cold".
+  either,
+  slips,
+}
+
+/// What somebody typed, read one thing after the other.
+final class _Asked {
+  _Asked(String typed) {
+    final words = _words(_short(typed).replaceAllMapped(_whoFor, _somebody)).take(12).toList();
+    var afterBrand = false;
+    for (var i = 0; i < words.length; i++) {
+      final word = words[i];
+      final n = _nameAt(words, i);
+      if (n == 0) {
+        if (youngAt[word] case final age?) {
+          years ??= age;
+        } else if (softWords.contains(word)) {
+          soft.add(word.replaceFirst(RegExp(r's$'), ''));
+        } else if (word == 'low' && words.length > 1) {
+          // It says something about its neighbour, on whichever side that is.
+          final last = i == words.length - 1 && wants.isNotEmpty;
+          final other = last ? wants.removeLast().words : [words[math.min(++i, words.length - 1)]];
+          wants.add(_Want([word, ...other], together: true));
+        } else if (!_isFiller(words, i)) {
+          // "Telma H" is not telmisartan alone, and "Telma 40" not another strength.
+          wants.add(_Want([word], exact: afterBrand && _ending.hasMatch(word)));
+        }
+        afterBrand = false;
+        continue;
+      }
+      final some = words.sublist(i, i + n), brand = knownBrands[some.join()];
+      wants.add(_Want(some, brand: brand, meant: sayings[some.join(' ')] ?? const []));
+      afterBrand = brand != null;
+      i += n - 1;
+    }
+    // "Tablets" and nothing else means all of them.
+    if (saysNothing) {
+      wants.addAll([
+        for (final word in soft) _Want([word]),
+      ]);
+    }
+  }
+
+  final wants = <_Want>[];
+
+  /// Words that only move what has them up.
+  final soft = <String>[];
+
+  /// The oldest somebody young can be that this is for. Null when it is for anybody.
+  int? years;
+
+  bool get saysNothing => wants.isEmpty && years == null;
+
+  late final _allComplaints = wants.length > 1 && wants.every((want) => want.isComplaint);
+
+  /// How many words from [i] on are one name. The longest counts: "montair lc" is not montair
+  /// with something else. Zero when there is none.
+  static int _nameAt(List<String> words, int i) {
+    for (var n = math.min(longestName, words.length - i); n > 0; n--) {
+      final some = words.sublist(i, i + n);
+      if (sayings.containsKey(some.join(' ')) || knownBrands.containsKey(some.join())) return n;
+    }
+    return 0;
+  }
+
+  static final _ending = RegExp(r'^(?:\d.*|\p{L}{1,3})$', unicode: true);
+
+  /// "4 years old", "15 kg", "for 3 days".
+  static final _whoFor = RegExp(
+    r'(?<![\p{L}\p{N}.])(?:aged? *(\d+)|(\d+)(?:[.,]\d+)?[ -]*'
+    r'(years?|yrs?|months?|mths?|weeks?|days?|kgs?|kilos?)([ -]*old)?)(?![\p{L}\p{N}])',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Whoever is four years old is a child. Weights say nothing: a diaper goes by the kilo as
+  /// well, and is found without.
+  String _somebody(Match m) {
+    if (m[1] == null && m[4] == null) return ' ';
+    final count = int.tryParse(m[1] ?? m[2]!) ?? 99;
+    final age = m[1] != null || m[3]!.toLowerCase().startsWith('y') ? count : 0;
+    if (age < 12) years = age;
+    return ' ';
+  }
+
+  static bool _isFiller(List<String> words, int i) =>
+      fillers.contains(words[i]) ||
+      // "Vitamin A" is one of a kind, "a cream" is any.
+      words[i] == 'a' && (i == 0 || !words[i - 1].startsWith('vit'));
+}
+
+/// One thing that was typed, and what else it may be.
+final class _Want {
+  _Want(this.words, {this.brand, this.meant = const [], this.together = false, this.exact = false});
+
+  /// As it was typed. A name can have several words.
+  final List<String> words;
+  final Brand? brand;
+
+  /// What the shelves call it, the closest first.
+  final List<List<String>> meant;
+
+  /// Whether the words only count next to each other. "Low sugar" is the opposite of what "High
+  /// blood sugar" and "Low vitamin D" are about.
+  final bool together;
+
+  /// Whether nothing but these very words in the name or the strength will do.
+  final bool exact;
+
+  late final _joined = words.join();
+
+  bool get isComplaint =>
+      complaints.contains(words.join(' ')) || meant.any((w) => complaints.contains(w.join(' ')));
+
+  /// The brands it may stand for: itself, one that begins like this, or one with a slip in it.
+  List<Brand> brands(_Care care) => switch (care) {
+    _ when brand != null => [brand!],
+    _Care.unfinished => _begun,
+    _Care.slips => _slipped,
+    _ => const [],
+  };
+  late final _begun = _brandsWhere(3, (name) => name.startsWith(_joined));
+
+  // Among short names, one letter is the difference between two medicines.
+  late final _slipped = _brandsWhere(6, (name) => _isNear(_joined, name, most: 1));
+
+  List<Brand> _brandsWhere(int least, bool Function(String name) test) => [
+    if (_joined.length >= least && !exact)
+      for (final MapEntry(key: name, value: brand) in knownBrands.entries)
+        if (test(name)) brand,
+  ];
+
+  /// The same for words from home.
+  List<List<String>> others(_Care care) => switch (care) {
+    _ when meant.isNotEmpty => meant,
+    _Care.unfinished => _begunSaying,
+    _Care.slips => _slippedSaying,
+    _ => const [],
+  };
+  late final _begunSaying = _sayingsWhere(4, (said) => said.startsWith(_joined));
+  late final _slippedSaying = _sayingsWhere(5, (said) => _isNear(_joined, said, most: 1));
+
+  List<List<String>> _sayingsWhere(int least, bool Function(String said) test) => [
+    if (_joined.length >= least && !exact)
+      for (final MapEntry(key: said, value: meant) in sayings.entries)
+        if (test(said)) meant.first,
+  ];
+}
+
 /// The words of a product by how much a match on them says. Kept per product, because
 /// this runs on every key press.
 final class _Index {
-  _Index(Product p)
-    : fields = [
-        (_words(p.name), 100),
-        (_words(p.salt), 60),
-        (_words(p.strength), 45),
-        (_words(p.uses.join(' ')), 30),
-        (_words(p.maker), 20),
-        (_words(p.form.label), 15),
-      ];
+  _Index(this.product);
 
-  final List<(List<String>, int)> fields;
+  factory _Index.of(Product p) => _kept[p] ??= _Index(p);
+
+  static final _kept = Expando<_Index>();
+
+  final Product product;
+
+  /// What it is called and what is in it. A part from the middle of these says something too.
+  late final names = [
+    (_words(product.name), 100),
+    for (final name in product.alsoKnownAs) (_words(name), 90),
+    (_words(product.salt), 60),
+  ];
+
+  /// "75 mg, gastro-resistant" is an amount and a remark. Nobody means the remark with "gas".
+  late final _strength = _words(product.strength);
+  late final amount = {..._strength.where(_isAmount.hasMatch)};
+  late final remarks = {..._strength.where((w) => !_isAmount.hasMatch(w))};
+  late final facts = [
+    (amount.toList(), 45),
+    (_words(product.uses.join(' ')), 30),
+    (_words(product.maker), 20),
+    ([form], 15),
+  ];
+  late final form = product.form.label.toLowerCase();
+
+  /// The label and every single use, for words that belong together.
+  late final lines = [_words(product.name), for (final use in product.uses) _words(use)];
+
+  late final kind = kindOf(product.salt);
+
+  static final _isAmount = RegExp(r'^\d|^(?:mcg|mg|ml|gm|g|iu|%)$');
 }
 
-final _index = Expando<_Index>();
-
-int _score(_Index index, List<String> words, {required bool slips}) {
+int _score(_Index index, _Asked asked, _Care care) {
+  if (care == _Care.either && !asked._allComplaints) return 0;
   var total = 0;
-  for (final (i, word) in words.indexed) {
-    var best = 0;
-    for (final (field, weight) in index.fields) {
-      for (final (at, own) in field.indexed) {
-        final double match;
-        if (own == word) {
-          match = 1;
-        } else if (own.startsWith(word)) {
-          match = 0.8;
-        } else if (slips && _isNear(word, own)) {
-          match = 0.4;
-        } else if (word.length > 2 && own.contains(word)) {
-          match = 0.3;
-        } else {
-          continue;
-        }
-        // The first word of a name is usually the one people know it by.
-        final first = i == 0 && at == 0 ? 1.2 : 1.0;
-        best = math.max(best, (weight * match * first).round());
+  // Asked for by its name, and not only as something for a complaint.
+  var named = false;
+  for (final (i, want) in asked.wants.indexed) {
+    final name = _literal(index.names, want.words, care, first: i == 0);
+    final like = want.brands(care).any((brand) => _isLike(brand, index.product)) ? 70 : 0;
+    var best = math.max(name, like);
+    if (want.together) {
+      final near = index.lines.any((line) => want.words.every((w) => line.any((o) => o == w)));
+      best = near ? 100 : 0;
+    } else if (want.exact) {
+      final word = want.words.single;
+      bool fits(String own) => own == word || care == _Care.unfinished && own.startsWith(word);
+      best = index.amount.any(fits) || index.names.any((field) => field.$1.any(fits)) ? 50 : 0;
+    } else {
+      best = math.max(best, _literal(index.names, want.words, care, facts: index));
+      for (final (rank, words) in want.others(care).indexed) {
+        final here = _literal(index.names, words, _Care.none, facts: index);
+        // Three words that stand for one are worth as much as the three.
+        final worth = here * want.words.length * math.max(9 - 3 * rank, 3);
+        best = math.max(best, worth ~/ (10 * words.length));
       }
+    }
+    if (best == 0 && care != _Care.either) return 0;
+    total += best;
+    named |= like > 0 || name > 0 && !want.words.contains(index.form);
+  }
+  final forYoung = _forYoung(index.product, asked.years, named: named);
+  if (forYoung == null || total + forYoung == 0) return 0;
+  for (final word in asked.soft) {
+    if ([index.form, ...index.names.first.$1].any((own) => own.startsWith(word))) total += 15;
+  }
+  return total + forYoung;
+}
+
+/// What it adds to a product that it is asked for somebody of [years]. Null when it is not for
+/// them, going by what is written on it.
+int? _forYoung(Product p, int? years, {required bool named}) {
+  if (years == null) return 0;
+  if (p.forChildren) {
+    final baby = p.uses.any((use) => use.contains('bab') || use.contains('infant'));
+    return baby == years < 2 ? 30 : 15;
+  }
+  // A doctor may have prescribed it, but nobody should find it by a complaint.
+  if (p.needsRx) return named ? 0 : null;
+  return (p.fromYears ?? 0) > years ? null : 0;
+}
+
+/// How well [words] fit into [fields], and into the facts of the product as well if they are
+/// given. Zero when one of them does not fit anywhere.
+int _literal(
+  List<(List<String>, int)> fields,
+  List<String> words,
+  _Care care, {
+  _Index? facts,
+  bool first = false,
+}) {
+  var total = 0;
+  for (final word in words) {
+    var best = 0;
+    void look(List<(List<String>, int)> fields, {required bool names}) {
+      for (final (field, weight) in fields) {
+        var here = 0;
+        for (final (at, own) in field.indexed) {
+          final double match;
+          if (own == word) {
+            match = 1;
+          } else if (own.startsWith(word) || word.length > 4 && word == '${own}s') {
+            match = 0.8;
+          } else if (care == _Care.slips && _isNear(word, own)) {
+            match = 0.4;
+          } else if (names && word.length > 4 && own.contains(word)) {
+            match = 0.3;
+          } else {
+            continue;
+          }
+          // The first word of a name is usually the one people know it by.
+          final lead = first && at == 0 ? 1.2 : 1.0;
+          here = math.max(here, (weight * match * lead).round());
+        }
+        // Diaper pants are more of a diaper than a cream for diaper rash: they also have it in
+        // them.
+        best = names && here > 0 && best > 0 ? math.max(best, here) + 25 : math.max(best, here);
+      }
+    }
+
+    look(fields, names: true);
+    if (facts != null) {
+      look(facts.facts, names: false);
+      if (facts.remarks.contains(word)) best = math.max(best, 45);
     }
     if (best == 0) return 0;
     total += best;
@@ -77,23 +362,65 @@ int _score(_Index index, List<String> words, {required bool slips}) {
   return total;
 }
 
+/// Whether [p] is the same thing as [brand] under another name: with all of what is in it and
+/// nothing else, or with its words on the label.
+bool _isLike(Brand brand, Product p) {
+  final index = _Index.of(p);
+  if (brand.like.isNotEmpty) return _literal(index.names, brand.like, _Care.none) > 0;
+  if (brand.forms.isNotEmpty && !brand.forms.contains(p.form)) return false;
+  final has = _kinds[brand] ??= kindOf(brand.has);
+  return has.length == index.kind.length && has.containsAll(index.kind);
+}
+
+final _kinds = Expando<Set<String>>();
+
+/// Somebody can paste a whole page, and this runs on every key press.
+String _short(String query) => query.length > 200 ? query.substring(0, 200) : query;
+
 final _unit = RegExp(r'(\d)(mcg|mg|ml|gm|g|iu)\b');
+
+/// "Dolo650" is typed at least as often as "Dolo 650". "D3" and "60K" are names.
+final _glued = RegExp(r'(\p{L}{3,})(\d{2,})', unicode: true);
 final _gap = RegExp(r'[^\p{L}\p{M}\p{N}.%]+', unicode: true);
 
+/// "B.P." is a word of two letters, "0.5" a number, and any other dot the end of something.
+final _dotted = RegExp(r'(?<![\p{L}\p{N}])(\p{L})\.(?=\p{L}(?!\p{L}))', unicode: true);
+final _dot = RegExp(r'(?<!\d)\.|\.(?!\d)');
+
 List<String> _words(String text) {
-  final spaced = comparable(text).replaceAllMapped(_unit, (m) => '${m[1]} ${m[2]}');
+  final spaced = comparable(text)
+      // Has nothing to do with a fever.
+      .replaceAll('hay fever', 'hayfever')
+      .replaceAllMapped(_unit, (m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(_glued, (m) => '${m[1]} ${m[2]}')
+      .replaceAllMapped(_dotted, (m) => m[1]!)
+      .replaceAll(_dot, ' ');
   return [...spaced.split(_gap).where((w) => w.isNotEmpty)];
 }
 
-/// One slip in a word of four letters or more, two in a long one. Swapped neighbours
-/// count as one. Words still being typed are compared with the start of [own].
-bool _isNear(String word, String own) {
+/// "paracetamol, phenylephrine and chlorpheniramine".
+String _listed(String has) {
+  final names = has.split(' + ');
+  return names.length == 1
+      ? has
+      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+}
+
+/// One slip in a word of four letters or more, two in a long one if [most] allows it. Swapped
+/// neighbours count as one. Words still being typed are compared with the start of [own].
+bool _isNear(String word, String own, {int most = 2}) {
   if (word.length < 4) return false;
-  final allowed = word.length >= 8 ? 2 : 1;
+  final allowed = word.length >= 10 ? most : 1;
   for (final target in {own, own.substring(0, math.min(own.length, word.length))}) {
-    if ((target.length - word.length).abs() <= allowed && slips(word, target) <= allowed) {
-      return true;
-    }
+    if ((target.length - word.length).abs() > allowed || slips(word, target) > allowed) continue;
+    // Another letter in a word of four is another word: "acne" has nothing to do with "ache".
+    if (word.length == 4 && target.length == 4 && !_sameLetters(word, target)) continue;
+    return true;
   }
   return false;
+}
+
+bool _sameLetters(String a, String b) {
+  String sorted(String s) => (s.split('')..sort()).join();
+  return sorted(a) == sorted(b);
 }

@@ -91,6 +91,7 @@ const longest = <String, Map<String, int>>{
   'savePatient': {'name': 60, 'relation': 30, 'bloodGroup': 10, 'allergies': 60, 'conditions': 60},
   'saveProduct': {
     'name': 80,
+    'alsoKnownAs': 60,
     'salt': 300,
     'strength': 60,
     'maker': 80,
@@ -141,6 +142,7 @@ const ranges = <String, Map<String, (int, int?)>>{
     'mrp': (4000, 1000000000),
     'gstPercent': (0, 40),
     'maxPerOrder': (1, null),
+    'fromYears': (1, 21),
     'lowAt': (0, null),
   },
   'addStock': {'batch.qty': (1, 100000)},
@@ -322,6 +324,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
           .product('para')
           .copyWith(
             id: '',
+            alsoKnownAs: ['Crocin'],
             uses: ['Fever'],
             sideEffects: ['Nausea'],
             warnings: ['Not with alcohol'],
