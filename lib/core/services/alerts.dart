@@ -184,12 +184,15 @@ Iterable<(Reminder, DateTime)> _openDoses(
   required int from,
   required int to,
 }) sync* {
-  final done = {for (final l in logs) (l.reminderId, l.dueAt.millisecondsSinceEpoch)};
+  final answers = <(String, DateTime), List<DoseLog>>{};
+  for (final l in logs) {
+    (answers[(l.reminderId, dayOf(l.dueAt))] ??= []).add(l);
+  }
   for (var i = from; i <= to; i++) {
     final day = DateTime(now.year, now.month, now.day + i);
     for (final r in reminders) {
-      for (final at in r.dosesOn(day)) {
-        if (!done.contains((r.id, at.millisecondsSinceEpoch))) yield (r, at);
+      for (final at in r.openOn(day, answers[(r.id, day)] ?? const [])) {
+        yield (r, at);
       }
     }
   }

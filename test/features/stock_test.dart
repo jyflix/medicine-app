@@ -1408,6 +1408,41 @@ void main() {
       expect(find.text('Add a customer'), findsOne);
     });
 
+    testWidgets('asks whether it is really them, until the shop has made sure', (tester) async {
+      final app = await till(tester);
+      AppUser newcomer() => app.all.get(Col.users, 'usr_aditya');
+      Future<void> pick() async {
+        await app.pressText('Add a customer');
+        await app.type('Name or phone number', 'adit');
+        await app.pressText('Aditya Bose', 1600);
+      }
+
+      await app.fill({_para: 1});
+      await pick();
+      expect(find.text('Is it really Aditya?'), findsOne);
+      expect(find.textContaining('Call it and see whether their phone rings.'), findsOne);
+      expect(round('Call Aditya Bose'), findsOne);
+      await app.pressText('Go on without the account', 1600);
+      expect(newcomer().isConfirmed, isFalse);
+      expect((app.bill.customerId, app.bill.customer), ('', 'Aditya Bose'));
+      expect(phoneKey(app.bill.phone), phoneKey(newcomer().phone));
+      expect(find.text('Name or phone number'), findsNothing);
+
+      app.container.read(counterBillProvider.notifier).noteCustomer(name: '', phone: '');
+      await app.settle();
+      await pick();
+      await app.pressText('Yes, it is them', 1600);
+      expect(newcomer().isConfirmed, isTrue);
+      expect(app.bill.customerId, 'usr_aditya');
+      expect(find.text('Name or phone number'), findsNothing);
+
+      app.container.read(counterBillProvider.notifier).noteCustomer(name: '', phone: '');
+      await app.settle();
+      await pick();
+      expect(find.text('Is it really Aditya?'), findsNothing);
+      expect(app.bill.customerId, 'usr_aditya');
+    });
+
     testWidgets('puts the usual on the bill once, however often it is tapped', (tester) async {
       final app = await till(tester);
       final keeper = app.container.read(counterBillProvider.notifier)

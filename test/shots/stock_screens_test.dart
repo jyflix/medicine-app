@@ -462,6 +462,13 @@ void main() {
       );
       await shot(tester, 'stock_regular_nobody_$name');
       await press(app, find.text('Add a customer'));
+      // Somebody whose number nobody has checked yet.
+      await tester.enterText(find.byType(TextField).last, 'adit');
+      await app.settle(700);
+      await press(app, find.text('Aditya Bose'));
+      await shot(tester, 'stock_is_it_them_$name');
+      await tester.tap(spoken('Close').last);
+      await app.settle(700);
       await tester.enterText(find.byType(TextField).last, 'ana');
       await app.settle(700);
       await shot(tester, 'stock_regular_find_$name');
@@ -491,6 +498,34 @@ void main() {
   });
 
   /// What a pack cost: in a delivery, where nothing is left of the price, and put right later.
+  /// After "Next" the cursor is in the same field again, for the next product.
+  testWidgets('a box that is unpacked', (tester) async {
+    for (final (name, size, text) in [
+      ('light', const Size(390, 844), 1.0),
+      ('large', _small, 2.0),
+    ]) {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        path: Paths.shopStock,
+        size: size,
+        text: text,
+        scale: 1,
+      );
+      await press(app, find.text('Unpack the box'));
+      await press(app, find.widgetWithText(AppField, text > 1 ? 'Batch' : 'Batch number'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await app.settle(500);
+      for (final typed in ['CAL7711', '0828', '40']) {
+        tester.testTextInput.enterText(typed);
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await app.settle(700);
+      }
+      await shot(tester, 'stock_box_next_$name');
+      tester.view.viewInsets = FakeViewPadding.zero;
+    }
+  });
+
   testWidgets('what a pack cost', (tester) async {
     for (final (name, size, text, dark) in [
       ('light', const Size(390, 844), 1.0, false),

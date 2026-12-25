@@ -162,9 +162,12 @@ built to prove that it can be, and is not signed.
   to you.
 - **Reminders are planned seven days ahead.** Whoever does not open the app for a week is asked to
   come back.
-- **Phone numbers are not confirmed.** Somebody can sign up with a made-up number, and collect the
-  reward for an invitation that way. Keep the reward small, or connect a service that sends codes by
-  SMS.
+- **Phone numbers are not confirmed when somebody signs up.** Anybody can use the number of a
+  neighbour. So the first time you pick an account at the till or for an order by phone, the app asks
+  whether it is really them. Call the number before you say yes, because from then on that account
+  shows what you sell to it and where it goes. Until then a sale only gets their name and number.
+  With made-up numbers somebody can also collect the reward for an invitation. Keep the reward small,
+  or connect a service that sends codes by SMS.
 - **Only shopkeepers check prescriptions**, not the owner. Whoever runs the shop alone needs an
   account of each kind.
 - **Some medicines never leave with a rider.** Schedule H1 and X are only handed over at the counter,

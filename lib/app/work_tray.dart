@@ -64,15 +64,20 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
     fit: StackFit.expand,
     children: [
       widget.child,
-      _Pile(
-        // Whoever is typing has their eyes and hands on something up there.
-        cards: MediaQuery.viewInsetsOf(context).bottom > 0
-            ? const []
-            : switch (ref.watch(roleProvider)) {
-                Role.shopkeeper || Role.admin => _work(),
-                Role.rider => _offers(),
-                _ => const [],
-              },
+      MediaQuery.withClampedTextScaling(
+        // On a phone on its side there is little room above the bar. Larger letters would make
+        // the whole card so small that nobody could hit its button.
+        maxScaleFactor: MediaQuery.sizeOf(context).height < 480 ? 1.3 : double.infinity,
+        child: _Pile(
+          // Whoever is typing has their eyes and hands on something up there.
+          cards: MediaQuery.viewInsetsOf(context).bottom > 0
+              ? const []
+              : switch (ref.watch(roleProvider)) {
+                  Role.shopkeeper || Role.admin => _work(),
+                  Role.rider => _offers(),
+                  _ => const [],
+                },
+        ),
       ),
     ],
   );

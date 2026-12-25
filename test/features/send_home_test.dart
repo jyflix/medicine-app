@@ -127,6 +127,39 @@ void main() {
       expect(app.path, Paths.shopCounter);
     });
 
+    testWidgets('asks whether it is really them, until the shop has made sure', (tester) async {
+      const newcomer = 'usr_aditya';
+      final app = await till(tester);
+      await app.open({_tea: 2});
+      Future<void> pick() async {
+        await app.type('Name', 'adit');
+        await tester.tap(find.text('Aditya Bose'));
+        await app.settle();
+      }
+
+      await pick();
+      expect(find.text('Is it really Aditya?'), findsOne);
+      expect(find.textContaining('Are they calling from it?'), findsOne);
+      await tester.tap(_button('Go on without the account'));
+      await app.settle();
+      // The door that somebody has saved with this number may not be theirs.
+      final home = app.all.all(Col.addresses).firstWhere((a) => a.userId == newcomer);
+      expect(app.bill.customerId, isEmpty);
+      expect(app.bill.customer, 'Aditya Bose');
+      expect(tester.widget<EditableText>(_field('Name')).controller.text, 'Aditya Bose');
+      expect(find.textContaining(home.line1, findRichText: true), findsNothing);
+
+      await pick();
+      await tester.tap(_button('Yes, it is them'));
+      await app.settle();
+      expect(app.all.get(Col.users, newcomer).isConfirmed, isTrue);
+      expect(app.bill.customerId, newcomer);
+      await app.reach(find.textContaining(home.line1, findRichText: true));
+      await app.send();
+      expect(app.byPhone.first.customer.id, newcomer);
+      expect(app.byPhone.first.address!.id, home.id);
+    });
+
     testWidgets('somebody new needs a name, a number, a street and the pin', (tester) async {
       final app = await till(tester);
       final before = app.byPhone.length;

@@ -146,8 +146,8 @@ class Backdrop extends StatelessWidget {
   );
 }
 
-const asha = Contact(id: 'asha', name: 'Asha Menon', phone: '9845011223');
-const imran = Contact(id: 'imran', name: 'Imran Sheikh', phone: '9845099887');
+const asha = Contact(id: 'asha', name: 'Asha Menon', phone: '5550111223');
+const imran = Contact(id: 'imran', name: 'Imran Sheikh', phone: '5550199887');
 
 /// Nine minutes past five on a day of its own, whatever day the tests run.
 final evening = DateTime(2026, 11, 3, 17, 9);

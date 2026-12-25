@@ -2889,6 +2889,13 @@ void main() {
       expect(tally(before, doses).isDone, isTrue);
     });
 
+    test('a dose taken at another time is not asked for again', () {
+      final r = reminder();
+      final doses = dosesOf(day, today: day, reminders: [r], logs: logs(r, [_at(6, 30)]));
+      expect(due(doses), [_at(6, 30), _at(20)]);
+      expect(doses.first.isTaken, isTrue);
+    });
+
     test('a paused reminder keeps what was taken and asks for nothing', () {
       final r = reminder(active: false);
       final doses = dosesOf(day, today: day, reminders: [r], logs: logs(r, [_at(8)]));

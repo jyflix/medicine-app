@@ -106,6 +106,31 @@ void main() {
       await shot(tester, 'order_off_checkout_$look');
     });
 
+    testWidgets('in another time zone than the shop, $look', (tester) async {
+      final now = DateTime(2026, 6, 18, 15, 20);
+      final app = await open(
+        tester,
+        path: Paths.customerHome,
+        dark: dark,
+        now: now,
+        prepare: (db) => db.put(
+          Col.settings,
+          db.shop.copyWith(
+            opensAt: 8 * 60,
+            closesAt: 22 * 60,
+            utcOffset: () => now.timeZoneOffset.inMinutes + 90,
+          ),
+        ),
+      );
+      fill(app, everyday);
+      await app.push(Paths.checkout);
+      await tester.tap(find.text('As soon as possible'));
+      await app.settle();
+      await tester.tap(find.text('Tomorrow'));
+      await app.settle();
+      await shot(tester, 'order_abroad_checkout_$look');
+    });
+
     testWidgets('basket, $look', (tester) async {
       final app = await open(tester, dark: dark);
       fill(app, everyday);

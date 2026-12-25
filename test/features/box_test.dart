@@ -68,11 +68,14 @@ void main() {
       final before = {for (final l in order.lines) l.productId: app.inStock(l.productId)};
       await app.press(find.text('Unpack the box'));
       await app.press(_field('Batch number'));
+      final spoken = find.semantics.byPredicate((node) => node.flagsCollection.isLiveRegion);
+      expect(spoken.evaluate().single.label, first.name);
       await app.type('cal7711');
       await app.type('828');
       expect(find.text('${first.qty} of CAL7711, until Aug 2028'), findsOne);
       await app.type(null);
       expect(_field('Batch number'), _isIn);
+      expect(spoken.evaluate().single.label, second.name, reason: 'the cursor is where it was');
       // Nothing typed means that it was not in the box.
       await app.press(_button('Not in the box'));
       expect(
@@ -254,13 +257,23 @@ void main() {
           text: text,
           size: size,
         );
+        final second = app.awaited.single.lines[1].name;
+        final number = _field(text > 1 ? 'Batch' : 'Batch number');
         await app.press(find.text('Unpack the box'));
-        await app.press(_field(text > 1 ? 'Batch' : 'Batch number'));
+        await app.press(number);
         tester.view.viewInsets = FakeViewPadding(bottom: 250 * tester.view.devicePixelRatio);
         await app.settle(400);
         await app.type('CAL7711');
         await app.type('0320');
         expect(find.text('This batch has already expired.'), findsOne);
+        await app.press(_field('Good until'));
+        await app.type('0828');
+        await app.type(null);
+        await app.settle();
+        expect(number, _isIn);
+        final desk = find.ancestor(of: number, matching: find.byType(Panel));
+        final name = find.descendant(of: desk, matching: find.text(second));
+        expect(name.hitTestable(), findsOne, reason: 'whose batch is typed next');
         expect(tester.takeException(), isNull);
       });
     }

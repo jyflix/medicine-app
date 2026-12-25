@@ -88,7 +88,10 @@ class _PackingListState extends State<PackingList> {
       for (final (i, line) in widget.lines.indexed)
         Stretch(
           key: ValueKey(_places[i]),
-          child: Swap(duration: Motion.slow, waits: true, child: _row(i, line)),
+          // What leaves goes under the edge of its row, and not over what stands above the card.
+          child: ClipRect(
+            child: Swap(duration: Motion.slow, waits: true, child: _row(i, line)),
+          ),
         ),
     ],
   );
@@ -398,15 +401,20 @@ class _PackingRowState extends State<_PackingRow> {
       );
     }
     return ticking
-        ? Pressable(
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            depth: 0.985,
-            haptic: false,
-            selected: packed,
-            label: words,
-            hint: widget.onLongPress == null ? null : 'Hold if it is not available',
-            child: inside,
+        ? MergeSemantics(
+            child: Semantics(
+              onLongPress: widget.onLongPress,
+              child: Pressable(
+                onTap: widget.onTap,
+                onLongPress: widget.onLongPress,
+                depth: 0.985,
+                haptic: false,
+                selected: packed,
+                label: words,
+                hint: widget.onLongPress == null ? null : 'Hold if it is not available',
+                child: inside,
+              ),
+            ),
           )
         : Semantics(container: true, label: words, excludeSemantics: true, child: inside);
   }

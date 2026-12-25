@@ -865,6 +865,9 @@ void main() {
         at: now,
       );
       expect(days(sampleReminder(), logs: [taken]).first, DateTime(2026, 12, 25, 8));
+      // Its time was moved since, or the phone is in another country now.
+      final earlier = taken.copyWith(dueAt: DateTime(2026, 12, 24, 18, 30));
+      expect(days(sampleReminder(), logs: [earlier]).first, DateTime(2026, 12, 25, 8));
     });
 
     test('never holds more than asked, and says so when it runs dry', () {
@@ -935,7 +938,7 @@ void main() {
       expect(said('Sertraline is back in stock'), 'News about your order');
       // A name can look like the number of an order, and so can a batch.
       expect(said('Something else for Vitamin B-12?'), 'News about your order');
-      expect(said('Amoxicillin P-500 is unavailable'), 'News about your order');
+      expect(said('Amoxicillin P-500 is out of stock'), 'News about your order');
     });
 
     test('say that a recall matters, but not which medicine', () {

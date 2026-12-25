@@ -54,6 +54,17 @@ void main() {
       await app.settle(500);
       await reach(app, find.byType(PlacePicker), at: 0.8);
       await shot(tester, 'home_where_$name');
+      // Somebody whose number nobody has checked yet.
+      await tester.enterText(field('Name'), 'adit');
+      await app.settle(700);
+      await reach(app, find.text('Aditya Bose'));
+      await tester.tap(find.text('Aditya Bose'));
+      await app.settle(900);
+      await shot(tester, 'home_is_it_them_$name');
+      await reach(app, find.text('Go on without the account'));
+      await tester.tap(find.text('Go on without the account'));
+      await app.settle(900);
+      await shot(tester, 'home_without_$name');
       await tester.enterText(field('Name'), 'ana');
       await app.settle(700);
       await reach(app, find.text('Ananya Rao'));

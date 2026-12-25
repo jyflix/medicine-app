@@ -245,9 +245,9 @@ void main() {
         (PartKind.link, 'www.shop.in'),
         (PartKind.words, '.'),
       ]);
-      expect(read('Call +91 98450 12345 about P-1435'), [
+      expect(read('Call +91 55501 12345 about P-1435'), [
         (PartKind.words, 'Call '),
-        (PartKind.phone, '+91 98450 12345'),
+        (PartKind.phone, '+91 55501 12345'),
         (PartKind.words, ' about '),
         (PartKind.order, 'P-1435'),
       ]);

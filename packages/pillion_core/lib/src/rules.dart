@@ -636,6 +636,31 @@ extension ReminderRules on Reminder {
       for (final m in times) DateTime(day.year, day.month, day.day, m ~/ 60, m % 60),
   ];
 
+  /// The doses of [day] that still wait for an answer. [logs] are the answers of that day.
+  ///
+  /// A dose may have been taken at a time that this reminder no longer has, because it was
+  /// changed since, or because the phone is in another time zone now. Such a dose stands for the
+  /// nearest one, or the phone would ask for it twice. That only goes for less than three hours,
+  /// because some medicines are taken that often. Once the day [isOver] it goes for any time, or
+  /// changing a reminder would look like having missed it all along.
+  List<DateTime> openOn(DateTime day, Iterable<DoseLog> logs, {bool isOver = false}) {
+    final due = dosesOn(day), answers = {for (final log in logs) log.dueAt: log.state};
+    final open = [
+      for (final at in due)
+        // Nobody could have been reminded before the reminder was there.
+        if (!answers.containsKey(at) && at.isAfter(createdAt.subtract(const Duration(hours: 1))))
+          at,
+    ];
+    for (final time in [...answers.keys.where((at) => !due.contains(at))]..sort()) {
+      int apart(DateTime at) => at.difference(time).inMinutes.abs();
+      final near = open.where(
+        (at) => isOver || answers[time] == DoseState.taken && apart(at) < 3 * 60,
+      );
+      if (near.isNotEmpty) open.remove(near.reduce((a, b) => apart(b) <= apart(a) ? b : a));
+    }
+    return open;
+  }
+
   bool get needsRefill => stockLeft != null && stockLeft! <= refillAt;
 
   /// How many units a dose uses: 2 for "2 tablets", and also for "1½ tablets", so nobody runs

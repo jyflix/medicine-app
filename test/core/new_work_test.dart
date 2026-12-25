@@ -398,6 +398,22 @@ void main() {
     });
   });
 
+  testWidgets('its button stays large enough on a phone on its side, also with large letters', (
+    tester,
+  ) async {
+    final app = await startApp(
+      tester,
+      role: Role.shopkeeper,
+      path: Paths.shopStock,
+      size: const Size(640, 320),
+      text: 2,
+    );
+    app.ordered();
+    await app.settle(1800);
+    final accept = find.descendant(of: card, matching: find.byType(CapsuleButton));
+    expect(tester.getRect(accept).height, greaterThan(44));
+  });
+
   group('over a tab', () {
     /// Words on the screen that a finger could reach, so that nothing lies over them.
     Finder says(String words) => find.textContaining(words).hitTestable();

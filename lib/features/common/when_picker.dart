@@ -76,7 +76,8 @@ class WhenPicker extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
             child: Text(
-              'These times are by your clock. In the shop it is ${clockLabel(there)} now.',
+              'These times are by the clock on your phone. In the shop it is ${clockLabel(there)} '
+              'now.',
               style: context.text.bodySmall,
             ),
           ),

@@ -1104,14 +1104,22 @@ void main() {
       expect(app.order(order.id).comingBack, isTrue);
     });
 
-    testWidgets('holding an item says that it is missing', (tester) async {
-      final app = await open(tester, _lalitha);
-      await app.reach(row('Amlodipine 5'));
-      await tester.longPress(row('Amlodipine 5'));
-      await app.settle();
-      expect(find.text('What is not available?'), findsOne);
-      expect(tester.widget<CapsuleButton>(_button('Take it off the order')).onPressed, isNotNull);
-    });
+    for (final way in ['a finger', 'a screen reader']) {
+      testWidgets('holding an item with $way says that it is missing', (tester) async {
+        final app = await open(tester, _lalitha);
+        await app.reach(row('Amlodipine 5'));
+        if (way == 'a finger') {
+          await tester.longPress(row('Amlodipine 5'));
+        } else {
+          final line = tester.getSemantics(row('Amlodipine 5'));
+          expect(line.getSemanticsData().hint, 'Hold if it is not available');
+          tester.semantics.longPress(find.semantics.byPredicate((node) => node == line));
+        }
+        await app.settle();
+        expect(find.text('What is not available?'), findsOne);
+        expect(tester.widget<CapsuleButton>(_button('Take it off the order')).onPressed, isNotNull);
+      });
+    }
 
     group('something else for a missing item', () {
       /// An accepted order with a tablet that other makers have too. What the shop would offer
@@ -1345,7 +1353,7 @@ void main() {
       await app.settle(2000);
       expect(app.order(id).status, OrderStatus.cancelled);
       expect(app.order(id).refunded, used);
-      expect(find.text('$used went back to the wallet.'), findsOne);
+      expect(find.text('$used is back in the wallet.'), findsOne);
       expect(_button('Accept order'), findsNothing);
     });
 

@@ -89,8 +89,8 @@ Future<void> pull(WidgetTester tester, Finder at, double dy, {bool letGo = true}
   if (letGo) await hand.up();
 }
 
-const asha = Contact(id: 'asha', name: 'Asha Menon', phone: '9845011223');
-const imran = Contact(id: 'imran', name: 'Imran Sheikh', phone: '9845099887');
+const asha = Contact(id: 'asha', name: 'Asha Menon', phone: '5550111223');
+const imran = Contact(id: 'imran', name: 'Imran Sheikh', phone: '5550199887');
 
 /// Five in the afternoon on a day of its own, whatever day the tests run.
 final five = DateTime(2026, 11, 3, 17);

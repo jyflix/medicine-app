@@ -436,7 +436,7 @@ void main() {
       await develop(tester);
       await app.settle();
       await shot(tester, 'support_chat_staged_$look');
-      await tester.enterText(find.byType(TextField), 'This is the gate. Call 98450 12345.');
+      await tester.enterText(find.byType(TextField), 'This is the gate. Call 55501 12345.');
       await tester.pump();
       await tap(app, 'Send');
       await develop(tester);

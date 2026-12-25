@@ -249,7 +249,7 @@ void main() {
     Future<void> fill(
       WidgetTester tester, {
       String name = 'Meera Pillai',
-      String phone = '98450 12345',
+      String phone = '55501 12345',
       String password = 'three blue boats',
     }) async {
       await type(tester, 'Full name', name);
@@ -312,7 +312,7 @@ void main() {
       await type(tester, 'Invite code, if you have one', '');
       await tap(app, find.text('Create account'), 2000);
       expect(find.text('There is already an account with this phone number.'), findsOneWidget);
-      await type(tester, 'Mobile number', '98450 12345');
+      await type(tester, 'Mobile number', '55501 12345');
       await tap(app, find.text('Create account'), 2000);
       expect(find.text('There is already an account with this email address.'), findsOneWidget);
       expect(app.path, Paths.signUp);
@@ -368,7 +368,7 @@ void main() {
       await app.backend.signUp(
         const SignUp(
           name: 'Imran Sheikh',
-          phone: '98450 54321',
+          phone: '55501 54321',
           password: 'three blue boats',
           role: Role.rider,
           vehicle: VehicleType.bicycle,
@@ -707,14 +707,14 @@ void main() {
       await shop.signUp(
         const SignUp(
           name: 'Imran Sheikh',
-          phone: '98450 54321',
+          phone: '55501 54321',
           password: 'three blue boats',
           role: Role.shopkeeper,
         ),
       );
       await app.settle();
       expect(app.path, Paths.waiting);
-      expect(find.text('They may call you on 98450 54321.'), findsOneWidget);
+      expect(find.text('They may call you on 55501 54321.'), findsOneWidget);
       expect(find.byType(CapsuleButton), findsNothing);
       shop.engine.run('usr_nandini', 'setUserStatus', {'id': app.me.id, 'status': 'active'});
       await app.settle();

@@ -277,6 +277,12 @@ final Map<String, _Saying> _sayings = {
     (p) => 'set a new password for ${p[0]}',
     about: (p) => (AuditSubject.person, p[0]),
   ),
+  'Confirmed a phone number': _saying(
+    AuditKind.people,
+    '(.+)',
+    (p) => 'confirmed the phone number of ${p[0]}',
+    about: (p) => (AuditSubject.person, p[0]),
+  ),
   'Changed their name': _saying(
     AuditKind.people,
     'Now (.+)',

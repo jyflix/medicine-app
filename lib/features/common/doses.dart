@@ -83,18 +83,8 @@ List<Dose> dosesOf(
   final doses = <Dose>[];
   for (final r in reminders) {
     final done = {for (final log in logs[r.id] ?? const <DoseLog>[]) log.dueAt: log};
-    final due = {
-      for (final at in r.dosesOn(day))
-        // Nobody could have been reminded before the reminder was there.
-        if (done.containsKey(at) || at.isAfter(r.createdAt.subtract(dueFor))) at,
-    };
-    if (day.isBefore(today)) {
-      // On an earlier day the times may have been others. A dose taken then stands for one of
-      // today's times, or changing a reminder would look like having missed it all along.
-      var spare = done.keys.where((at) => !due.contains(at)).length;
-      due.removeWhere((at) => !done.containsKey(at) && spare-- > 0);
-    }
-    for (final at in {...due, ...done.keys}) {
+    final open = r.openOn(day, done.values, isOver: day.isBefore(today));
+    for (final at in {...open, ...done.keys}) {
       doses.add((reminder: r, dueAt: at, log: done[at]));
     }
   }

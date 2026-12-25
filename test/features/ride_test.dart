@@ -1653,7 +1653,7 @@ void main() {
 void _realPhones(Db db) {
   db.put(Col.settings, db.shop.copyWith(phone: '080 2345 6789'));
   for (final o in db.all(Col.orders).toList()) {
-    db.put(Col.orders, o.copyWith(address: () => o.address?.copyWith(phone: '98450 12345')));
+    db.put(Col.orders, o.copyWith(address: () => o.address?.copyWith(phone: '55501 12345')));
   }
 }
 

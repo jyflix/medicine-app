@@ -355,6 +355,19 @@ void main() {
       expect(node.rect.size, tester.getSize(find.byType(AppField)));
     });
 
+    testWidgets('a long name gets smaller rather than lose its end', (tester) async {
+      usePhone(tester, size: const Size(320, 640));
+      const label = 'Landmark, if there is one';
+      await tester.pumpWidget(
+        host(const AppField(label: label, icon: Icons.flag_rounded), text: 2),
+      );
+      final name = find.text(label);
+      expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
+      final room = tester.getRect(find.byType(AppField)), words = tester.getRect(name);
+      expect(words.right, lessThan(room.right));
+      expect(words.center.dy, closeTo(room.center.dy, 1));
+    });
+
     testWidgets('a problem from outside shows up and shakes', (tester) async {
       final felt = feel(tester);
       await tester.pumpWidget(host(const AppField(label: 'Email')));

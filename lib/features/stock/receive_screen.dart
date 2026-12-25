@@ -130,11 +130,11 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     _month.text = batch.month;
     _packs.text = batch.packs;
     _onNumber.requestFocus();
-    // Very large letters leave no room for both, and then the field counts.
-    if (context.roomy) _showName();
+    _showName();
   }
 
-  /// The field brings itself into view. What it belongs to has to stand above it.
+  /// The field brings itself into view. What it belongs to has to stand above it. Where very large
+  /// letters leave no room for both, the field comes back with the first letter.
   Future<void> _showName() async {
     await WidgetsBinding.instance.endOfFrame;
     if (_desk.currentContext case final desk? when desk.mounted) {
@@ -501,7 +501,8 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(item.name, style: context.text.titleLarge),
+            // "Next" leads to the same field again, so somebody who only hears it has to be told.
+            Semantics(liveRegion: true, child: Text(item.name, style: context.text.titleLarge)),
             if (context.roomy)
               Text(
                 [

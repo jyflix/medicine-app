@@ -773,6 +773,27 @@ void main() {
       expect(app.cart.slot!.start.day, 20);
     });
 
+    testWidgets('in another time zone than the shop the times are by this phone', (tester) async {
+      // There it is an hour and a half later than here.
+      final ahead = DateTime(2026, 6, 18).timeZoneOffset.inMinutes + 90;
+      final app = await customer(
+        tester,
+        prepare: (db) => db.put(
+          Col.settings,
+          db.shop.copyWith(opensAt: 8 * 60, closesAt: 22 * 60, utcOffset: () => ahead),
+        ),
+      );
+      app.fill(_everyday);
+      await app.push(Paths.checkout);
+      await app.say('As soon as possible');
+      expect(find.textContaining('In the shop it is 12:50 pm now.'), findsOne);
+      await app.say('Tomorrow');
+      expect(find.bySemanticsLabel('6:30 am to 8:30 am'), findsOne);
+      expect(app.cart.slot!.start, DateTime(2026, 6, 19, 8, 30));
+      await app.swipe();
+      expect(app.orders.first.slot!.start, DateTime(2026, 6, 19, 8, 30));
+    });
+
     testWidgets('the rider brings change for the note they pay with', (tester) async {
       final app = await customer(tester);
       app.fill(_everyday);

@@ -272,7 +272,9 @@ class _AppFieldState extends FormFieldState<String> {
           // Keeps the whole field clear of the keyboard and of a pinned button.
           scrollPadding: EdgeInsets.fromLTRB(20, 44, 20, MediaQuery.paddingOf(context).bottom + 44),
           decoration: InputDecoration(
-            label: label == null ? null : _Label(label, up: up, above: above),
+            label: label == null
+                ? null
+                : _Label(label, up: up, above: above, tall: scaler.scale(base.fontSize!)),
             hint: widget.hint == null
                 ? null
                 // Waits until the label has moved out of the way.
@@ -473,11 +475,14 @@ class _Well extends OutlineInputBorder {
 /// The name of a field. Rests in the middle of it and rises to the top. The decorator does
 /// the shrinking; left alone it would rest on the line of the typed text, which is lower.
 class _Label extends StatelessWidget {
-  const _Label(this.text, {required this.up, required this.above});
+  const _Label(this.text, {required this.up, required this.above, required this.tall});
 
   final String text;
   final bool up;
   final double above;
+
+  /// Its height in full size. The decorator adds nothing between lines.
+  final double tall;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder(
@@ -487,7 +492,15 @@ class _Label extends StatelessWidget {
     curve: Curves.fastOutSlowIn,
     builder: (context, t, child) =>
         Transform.translate(offset: Offset(0, -above / 2 * t), child: child),
-    child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+    // Large letters on a small phone would cut a long name short. It gets smaller instead.
+    child: SizedBox(
+      height: tall,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, maxLines: 1),
+      ),
+    ),
   );
 }
 

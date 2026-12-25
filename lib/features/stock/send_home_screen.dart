@@ -19,6 +19,7 @@ import '../staff/order_steps.dart' show firstNameOf;
 import 'bill.dart';
 import 'home_order.dart';
 import 'regulars.dart';
+import 'widgets/is_it_them.dart';
 import 'widgets/landing.dart';
 import 'widgets/sent_home.dart';
 
@@ -130,9 +131,16 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     _change(() => _typed = typed);
   }
 
-  void _choose(AppUser person) {
-    Haptics.snap();
+  Future<void> _choose(AppUser person) async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final isThem = await askWhetherItIsThem(context, person, onThePhone: true);
+    if (isThem == null || !mounted) return;
+    if (!isThem) {
+      _name.text = person.name;
+      _phone.text = phoneLabel(person.phone);
+      return _type('');
+    }
+    Haptics.snap();
     _bill.chooseCustomer(person);
     // Their face goes up from the list to where the name was typed.
     Landing.travel(

@@ -174,6 +174,45 @@ void main() {
         DateTime(2026, 6, 19, 20),
       ]);
     });
+
+    test('does not ask twice for a dose that was taken a little earlier or later', () {
+      List<String> open(
+        List<double> hours, {
+        List<int> times = const [480, 1200],
+        DoseState state = DoseState.taken,
+        bool isOver = false,
+      }) => [
+        for (final at in reminder(times: times).openOn(DateTime(2026, 6, 18), [
+          for (final hour in hours)
+            DoseLog(
+              id: '$hour',
+              userId: '',
+              reminderId: '',
+              dueAt: DateTime(2026, 6, 18, 0, (hour * 60).round()),
+              state: state,
+              at: DateTime(2026, 6, 18, 12),
+            ),
+        ], isOver: isOver))
+          '${at.hour}:${at.minute}',
+      ];
+      expect(open([]), ['8:0', '20:0']);
+      expect(open([8]), ['20:0']);
+      expect(open([8], state: DoseState.skipped), ['20:0']);
+      // Eight in India is half past six in Dubai. Or the dose was moved after it was taken.
+      expect(open([6.5]), ['20:0']);
+      expect(open([9]), ['20:0']);
+      expect(open([6.5, 18.5]), isEmpty);
+      expect(open([6.5], state: DoseState.skipped), ['8:0', '20:0'], reason: 'None was taken.');
+      // Tonight's dose must ring, also when the one in the morning was dropped after it.
+      expect(open([8], times: [1200]), ['20:0']);
+      expect(open([8], times: [660]), ['11:0']);
+      // One dose never stands for two.
+      expect(open([8, 8.5], times: [480, 540, 600]), ['10:0']);
+      expect(open([4.5, 7.5, 10.5], times: [360, 540, 720, 900]), ['15:0']);
+      // What is over cannot be asked for any more, so there it counts for any time.
+      expect(open([8], times: [1200], isOver: true), isEmpty);
+      expect(open([12], state: DoseState.skipped, isOver: true), ['20:0']);
+    });
   });
 
   group('logging a dose', () {

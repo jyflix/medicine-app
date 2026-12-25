@@ -9,6 +9,7 @@ import '../../common/living_list.dart';
 import '../../staff/shelves.dart';
 import '../bill.dart';
 import '../regulars.dart';
+import 'is_it_them.dart';
 import 'landing.dart';
 import 'regular.dart';
 import 'till_sheets.dart';
@@ -74,8 +75,15 @@ class _CustomerState extends ConsumerState<_Customer> {
   }
 
   /// Their face goes from the list to the top of the bill.
-  void _choose(AppUser person) {
-    ref.read(counterBillProvider.notifier).chooseCustomer(person);
+  Future<void> _choose(AppUser person) async {
+    final keeper = ref.read(counterBillProvider.notifier);
+    final isThem = await askWhetherItIsThem(context, person);
+    if (isThem == null || !mounted) return;
+    if (!isThem) {
+      keeper.noteCustomer(name: person.name, phone: person.phone);
+      return Navigator.pop(context);
+    }
+    keeper.chooseCustomer(person);
     Haptics.snap();
     Landing.travel(
       context,
