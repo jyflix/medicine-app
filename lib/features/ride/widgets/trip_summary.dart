@@ -42,7 +42,7 @@ class TripSummary extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: Gap.s,
           children: [
-            JobFact(Icons.shopping_bag_rounded, count(order.units, 'item')),
+            JobFact(Icons.shopping_bag_rounded, packs(order.units)),
             if (collected != null)
               JobFact(Icons.storefront_rounded, 'Collected at ${clockLabel(collected)}'),
             JobFact(

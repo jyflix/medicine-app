@@ -46,7 +46,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
     await ref.read(decisionsProvider.notifier).send();
     await ref.read(apiProvider).dropLine(order.id, line.productId);
     if (!mounted) return;
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(
       context,
       '${line.name} is off the order. ${customerOf(order)} was told.',
@@ -56,7 +56,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
 
   /// Now it is for the customer to say what happens with the item.
   void _asked(BuildContext context) {
-    if (context.mounted) Navigator.pop(context);
+    if (context.mounted) popIfOnTop(context);
   }
 
   @override
@@ -89,7 +89,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
                 child: PanelRow(
                   leading: isLargeText(context) ? null : MedicineArt.line(l, size: 44),
                   title: l.name,
-                  subtitle: '${l.qty} x ${l.pack}, ${l.total}',
+                  subtitle: '${packWords(l.qty, l.pack)}, ${l.total}',
                   trailing: _Choice(on: l == line),
                   onTap: () => setState(() => _chosen = l.productId),
                 ),
@@ -214,7 +214,7 @@ class _OnlyItem extends ConsumerWidget {
         tone: ButtonTone.danger,
         celebrate: false,
         onPressed: () async {
-          if (await onCancel() && context.mounted) Navigator.pop(context);
+          if (await onCancel() && context.mounted) popIfOnTop(context);
         },
       ),
     ],
@@ -289,7 +289,8 @@ class _Riders extends ConsumerWidget {
       return MovedOn('${order.number} has already left the shop.');
     }
     final shop = ref.watch(shopProvider);
-    final riders = ridersFor(order, ref.watch(riderBooksProvider), shop.at);
+    final books = ref.watch(riderBooksProvider).map((b) => b.live(ref));
+    final riders = ridersFor(order, books, shop.at);
     final onDuty = riders.where((b) => b.onDuty).toList();
     if (riders.isEmpty) {
       return const EmptyState(
@@ -338,7 +339,7 @@ class _Riders extends ConsumerWidget {
       await ref.read(decisionsProvider.notifier).send();
       await ref.read(apiProvider).assignRider(order.id, rider.id);
     }, done: '${order.number} goes with ${rider.firstName}');
-    if (done && context.mounted) Navigator.pop(context);
+    if (done && context.mounted) popIfOnTop(context);
   }
 }
 

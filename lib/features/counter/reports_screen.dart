@@ -78,7 +78,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         latest: DateTime(now.year, now.month),
                         note: report == null
                             ? null
-                            : '${report.runs ? 'So far ' : ''}${count(report.sales.orders, 'order')}',
+                            : '${count(report.sales.orders, 'order')}${report.runs ? ' so far' : ''}',
                         onChanged: (to) => setState(() => _month = to),
                       ),
                     ),

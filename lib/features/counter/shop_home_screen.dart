@@ -136,7 +136,8 @@ class _DoorState extends ConsumerState<_Door> {
         const SizedBox(height: Gap.m),
         EveryMinute(
           builder: (context, now) {
-            final (title, text) = _meaning(shop, now, ref.watch(openOrdersProvider).length);
+            final open = ref.watch(openOrdersProvider.select((orders) => orders.length));
+            final (title, text) = _meaning(shop, now, open);
             return Semantics(
               liveRegion: true,
               child: Stretch(

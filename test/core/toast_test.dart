@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
@@ -36,6 +37,31 @@ void main() {
     expect(find.text('Second'), findsOneWidget);
     await wait(tester, const Duration(milliseconds: 1500));
     expect(find.text('Second'), findsNothing);
+  });
+
+  testWidgets('with a screen reader there is time to find the button', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      accessibleNavigation: true,
+    );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final semantics = tester.ensureSemantics();
+    await start(tester);
+    Toast.show(page, 'Saved');
+    await wait(tester, const Duration(seconds: 5));
+    expect(find.text('Saved'), findsNothing, reason: 'There is nothing to do about it');
+    for (final leaves in ['by itself', 'when it is sent away']) {
+      Toast.show(page, 'Removed', action: 'Undo');
+      await wait(tester, const Duration(seconds: 25));
+      expect(find.text('Undo'), findsOneWidget);
+      if (leaves == 'by itself') {
+        await wait(tester, const Duration(seconds: 7));
+      } else {
+        tester.semantics.dismiss(find.semantics.byAction(SemanticsAction.dismiss));
+        await wait(tester, const Duration(seconds: 1));
+      }
+      expect(find.text('Undo'), findsNothing, reason: leaves);
+    }
+    semantics.dispose();
   });
 
   testWidgets('a message shown by the button of another one stays', (tester) async {

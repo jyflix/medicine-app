@@ -1179,7 +1179,7 @@ void main() {
       final total = app.view.total;
       await app.press(aside);
       expect(app.bill.isEmpty, isTrue);
-      expect(find.text('3 items, 11:20 am'), findsOne);
+      expect(find.text('3 packs, 11:20 am'), findsOne);
       expect(find.text('$total'), findsOne);
       expect(app.stock(_para), greaterThan(0));
 
@@ -1187,7 +1187,7 @@ void main() {
       await app.fill({_ibu: 1});
       await app.press(spoken('Bill of $total'));
       expect(app.bill.items, {_para: 2, _cough: 1});
-      expect(find.text('1 item, 11:20 am'), findsOne);
+      expect(find.text('1 pack, 11:20 am'), findsOne);
 
       // It survives another tab and a closed app.
       app.container.invalidate(asideBillsProvider);
@@ -1226,6 +1226,53 @@ void main() {
       final sale = app.sales.first;
       expect((sale.doctorName, sale.customer.name), ('Dr Meera Rao', 'Kamala'));
       expect(sale.lines, hasLength(2));
+    });
+
+    testWidgets('forgets a prescription with the medicine, and with the person', (tester) async {
+      final app = await till(tester);
+      (bool, String) paper() => (app.bill.rxSeen, app.bill.doctor);
+      const seen = (true, 'Dr Meera Rao'), unseen = (false, '');
+      await app.fill({_para: 1, _ibu: 1});
+      await app.pressText('Prescription not seen yet');
+      await app.type('Doctor', seen.$2);
+      await app.type('Patient', 'Kamala');
+      await app.pressText('Yes, I have seen it');
+      expect(paper(), seen);
+      await app.press(spoken('Remove ${app.product(_ibu).name}'), 400);
+      expect(paper(), unseen);
+      // It was a slip of the finger, so nobody has to look at the paper twice.
+      await app.pressText('Undo');
+      expect(app.bill.items, {_para: 1, _ibu: 1});
+      expect(paper(), seen);
+
+      final keeper = app.container.read(counterBillProvider.notifier);
+      AppUser person(String id) => app.all.get(Col.users, id);
+      keeper.noteCustomer(name: 'Kamala Devi', phone: '');
+      expect(paper(), seen, reason: 'that is the same person');
+      keeper.chooseCustomer(person(_ananya));
+      expect(paper(), unseen);
+      keeper
+        ..noteRx(seen: true, doctor: seen.$2, doctorAddress: '')
+        ..chooseCustomer(person('usr_rohan'));
+      expect(paper(), unseen);
+
+      // Taken off by mistake, and put back.
+      keeper.noteRx(seen: true, doctor: seen.$2, doctorAddress: '');
+      await app.settle();
+      await app.press(round('Take Rohan off the bill'));
+      expect(paper(), unseen);
+      await tester.tap(find.text('Undo'));
+      await app.settle();
+      expect((app.bill.customerId, paper()), ('usr_rohan', seen));
+
+      // The next one is asked again.
+      keeper
+        ..setQty(app.product(_ibu), 0)
+        ..add(app.product(_ibu));
+      await app.settle();
+      await app.pressText('Take payment');
+      expect(find.text('Have you seen the prescription?'), findsOne);
+      expect(app.typed('Doctor'), isEmpty);
     });
 
     testWidgets('does not take money for what needs a prescription nobody saw', (tester) async {
@@ -1359,6 +1406,23 @@ void main() {
       await app.pressText('Next customer', 1600);
       expect(app.bill, const CounterBill());
       expect(find.text('Add a customer'), findsOne);
+    });
+
+    testWidgets('puts the usual on the bill once, however often it is tapped', (tester) async {
+      final app = await till(tester);
+      final keeper = app.container.read(counterBillProvider.notifier)
+        ..chooseCustomer(app.all.get(Col.users, _ananya));
+      await app.settle();
+      final usual = app.container.read(usualProvider);
+      await app.bring(find.text('The usual'));
+      final at = tester.getCenter(find.text('The usual'));
+      await tester.tapAt(at);
+      await app.settle(100);
+      await tester.tapAt(at);
+      // The last of them is scanned before it is its turn.
+      keeper.add(usual.last);
+      await app.settle(2000);
+      expect(app.bill.items, {for (final p in usual) p.id: 1});
     });
 
     testWidgets('comes up to the usual where the screen is small', (tester) async {

@@ -20,7 +20,7 @@ class BasketButton extends ConsumerWidget {
         icon: Icons.shopping_basket_outlined,
         label: 'Basket',
         badge: units,
-        badgeWords: units == 0 ? 'empty' : count(units, 'item'),
+        badgeWords: units == 0 ? 'empty' : packs(units),
         onTap: () => context.push<void>(Paths.cart).ignore(),
       ),
     );

@@ -30,6 +30,11 @@ final class LocalBackend implements Backend {
 
   late Engine engine;
   DemoAutopilot? _pilot;
+
+  /// How long the others go on for whoever [awaitsNews] out of sight. An order comes to the door
+  /// in that time. After it a demo that was put away has to be quiet.
+  static const _encore = Duration(minutes: 5);
+  Timer? _ending;
   StreamSubscription<Touched>? _feed;
   Timer? _ticks;
 
@@ -66,6 +71,7 @@ final class LocalBackend implements Backend {
     final files = _files;
     if (files != null) {
       _adopt(await compute(_load, (await files.readText(_file), _clock())));
+      await _tidyPhotos();
       _ticks = Timer.periodic(const Duration(minutes: 1), (_) => engine.tick());
       _saveSoon ??= Timer(const Duration(seconds: 1), _save);
     }
@@ -82,6 +88,7 @@ final class LocalBackend implements Backend {
     _adopt(await compute(_load, (null, _clock())));
     lively = wasLively;
     await _save();
+    await _tidyPhotos(all: true);
   }
 
   void _adopt(_World world) {
@@ -182,14 +189,37 @@ final class LocalBackend implements Backend {
   Future<String> putPhoto(Uint8List bytes) async {
     final random = Random.secure();
     final id = 'pic_${List.generate(16, (_) => random.nextInt(36).toRadixString(36)).join()}';
-    await (_files ?? _memoryPhotos).writeBytes('photos/$id', bytes);
+    await _photos.writeBytes('photos/$id', bytes);
     return id;
   }
 
   @override
-  Future<Uint8List?> photo(String id) => RegExp(r'^pic_[a-z0-9]+$').hasMatch(id)
-      ? (_files ?? _memoryPhotos).readBytes('photos/$id')
-      : Future.value();
+  Future<Uint8List?> photo(String id) =>
+      RegExp(r'^pic_[a-z0-9]+$').hasMatch(id) ? _photos.readBytes('photos/$id') : Future.value();
+
+  Files get _photos => _files ?? _memoryPhotos;
+
+  /// Deletes photos that nothing shows any more, as the shop's server does. One of today may
+  /// still be in a message that somebody has not sent. With [all] every photo goes.
+  Future<void> _tidyPhotos({bool all = false}) async {
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final data = engine.db;
+    final shown = {
+      for (final p in data.all(Col.products)) ?p.photo,
+      for (final p in data.all(Col.prescriptions)) ...p.photos,
+      for (final t in data.all(Col.threads))
+        for (final m in t.messages) ?m.photo,
+    };
+    try {
+      for (final MapEntry(key: id, value: at) in (await _photos.list('photos')).entries) {
+        if (all || at.isBefore(yesterday) && !shown.contains(id)) {
+          await _photos.delete('photos/$id');
+        }
+      }
+    } on Object catch (e) {
+      debugPrint('Could not delete old photos: $e');
+    }
+  }
 
   // ── Saving ────────────────────────────────────────────────────────────────
 
@@ -212,17 +242,23 @@ final class LocalBackend implements Backend {
 
   @override
   void setActive(bool active) {
+    _ending?.cancel();
     if (active) {
       engine.tick();
       if (_lively) _pilot?.start();
     } else {
-      _pilot?.stop();
+      if (_lively && awaitsNews(db, _session.value, _clock())) {
+        _ending = Timer(_encore, () => _pilot?.stop());
+      } else {
+        _pilot?.stop();
+      }
       if (_saveSoon != null) unawaited(_save());
     }
   }
 
   @override
   Future<void> dispose() async {
+    _ending?.cancel();
     _pilot?.stop();
     _ticks?.cancel();
     if (_saveSoon != null) await _save();

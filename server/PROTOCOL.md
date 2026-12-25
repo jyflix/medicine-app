@@ -114,6 +114,11 @@ entries that are left out. Its title is "Carried forward", and its `id` is somet
 If something old changes later, it is sent like any other change. What becomes old while a phone
 has it stays there. To be rid of it, the phone leaves out `run` and `seq` now and then.
 
+The shop opens, closes and delivers by its own clock. `utcOffset` in its settings says how many
+minutes that clock is ahead of UTC, so that a phone in another time zone offers times that the shop
+accepts. Days off are sent as their first moment in the shop. When the clock there is put forward
+or back, the settings are sent again within a minute.
+
 ### When the link ends
 
 The server sends a ping at least every 20 seconds, and hangs up when nothing came back for 80. The
@@ -137,11 +142,14 @@ A photo has at most 6 MB. What counts is what is in it, not what it is called. I
 an app needs to fetch it only once.
 
 First comes the photo and then the call that uses its id, for example to add a prescription. Until
-then only the person who sent it can open it, and after a day without use it is deleted. Once it is
-used, it is for everybody who may see that record: a prescription for its owner and the
-shopkeepers, a chat message for whoever can open that chat, and a product for customers and the
-shop. For everybody else it is 404, the same as a photo that does not exist. An id that someone may
-not open is also refused in a call.
+then only the person who sent it can open it. After a day without use it is deleted, or earlier
+when there are [too many](#limits) of them. Once it is used, it is for everybody who may see that
+record: a prescription for its owner and the shopkeepers, a chat message for whoever can open that
+chat, and a product for customers and the shop. For everybody else it is 404, the same as a photo
+that does not exist. An id that someone may not open is also refused in a call.
+
+While less than 512 MB are free on the disk of the server, it takes no photos. What is left is for
+the shop itself, which would have to stop without any room.
 
 ## Errors
 
@@ -158,6 +166,7 @@ who uses the app.
 | 413 | `too-large` | |
 | 429 | `slow-down` | Try again after the seconds in `Retry-After` |
 | 500 | `server` | The reason is only in the log of the server |
+| 507 | `no-room` | There is no room for more photos |
 
 An answer without `code` is not from this server but from something in between. 502, for example,
 is what a proxy says while the server is stopped.
@@ -176,6 +185,7 @@ People who use the app should not meet any of these.
 | Rider positions (`moveRider`) for each device | 30 at once, then 2 a second |
 | Calls that check or set a password, for each person | 20 at once, then one a minute |
 | Photos sent, for each person | 30 at once, then one a minute |
+| Photos that nothing uses | 20 of each person and 200 of everybody. One more deletes the oldest |
 | Photos fetched, for each device | 300 at once, then 10 a second |
 | Live links opened, for each address | 60 at once, then 2 a second |
 | Live links open at a time, for each person | 10 |

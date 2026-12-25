@@ -611,7 +611,8 @@ final class _Builder {
           // Walk-in customers bring their paper prescription, so anything goes. Some of them are
           // neighbours whom the shopkeeper knows.
           final near = homes[at.minute % homes.length].userId;
-          final isKnown = at.second.isEven && _wants(near, at, lastOrder[near]);
+          final isKnown =
+              at.second.isEven && _isConfirmed(near) && _wants(near, at, lastOrder[near]);
           yield _Plan(
             at,
             _offTheShelf(at, onPrescription: true),
@@ -641,6 +642,8 @@ final class _Builder {
   bool _wants(String userId, DateTime at, DateTime? last) =>
       at.isAfter(db.get(Col.users, userId).createdAt) &&
       (last == null || at.difference(last).inHours >= 12);
+
+  bool _isConfirmed(String userId) => db.get(Col.users, userId).isConfirmed;
 
   int _busyMinute() {
     var pick = random.nextInt(_hours.fold(0, (t, h) => t + h));
@@ -695,7 +698,7 @@ final class _Builder {
       note: _chance(14) ? _any(demoOrderNotes) : '',
       coupon: _chance(18),
       tip: _chance(16) ? Money.of(_any(const [10, 20, 20, 30])) : Money.zero,
-      byPhone: at.second % 6 == 1,
+      byPhone: at.second % 6 == 1 && _isConfirmed(home.userId),
       noChange: demoBigNotes.contains(home.userId) && at.minute % 7 == 0,
     );
   }

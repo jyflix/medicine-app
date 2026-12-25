@@ -156,7 +156,7 @@ class _Bag extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle('${count(order.units, 'item')} in the bag'),
+        SectionTitle('${packs(order.units)} in the bag'),
         const SizedBox(height: Gap.m),
         PanelGroup(
           children: [

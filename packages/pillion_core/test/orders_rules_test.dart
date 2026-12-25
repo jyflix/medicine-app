@@ -236,6 +236,90 @@ void main() {
     });
   });
 
+  group('a phone in another time zone', () {
+    // The shop is in India. This may run anywhere, and there too nothing changes.
+    const india = 330;
+    DateTime there(int day, int hour, [int minute = 0]) =>
+        DateTime.utc(2026, 6, day, hour, minute - india).toLocal();
+    ShopSettings shop({int from = 480, int to = 1320}) => w.db.shop.copyWith(
+      opensAt: from,
+      closesAt: to,
+      closedWeekdays: const [DateTime.sunday],
+      closedDates: [DateTime(2026, 6, 22)],
+      utcOffset: () => india,
+    );
+
+    test('goes by the clock in the shop', () {
+      expect(shop().openOn(there(20, 7, 59)), isFalse);
+      expect(shop().openOn(there(20, 8)), isTrue);
+      expect(shop().openOn(there(20, 21, 59)), isTrue);
+      expect(shop().openOn(there(20, 22)), isFalse);
+      expect(
+        [
+          for (final day in [20, 21, 22, 23]) shop().openOn(there(day, 12)),
+        ],
+        [true, false, false, true],
+      );
+      expect(shop().shutterUpOn(there(21, 0)), isFalse);
+      expect(shop().nextOpening(there(20, 22)), there(23, 8));
+      final late = shop(from: 1080, to: 120);
+      expect(late.openOn(there(21, 1)), isTrue, reason: 'Saturday evening is not over yet');
+      expect(late.shopDayOf(there(21, 1)), DateTime(2026, 6, 20));
+    });
+
+    test('offers the windows of the shop, as they are here', () {
+      final starts = [for (final s in slotsFrom(shop(), there(20, 11, 30))) s.start];
+      expect(starts, [
+        for (var h = 14; h < 22; h += 2) there(20, h),
+        for (final day in [23, 24])
+          for (var h = 8; h < 22; h += 2) there(day, h),
+      ]);
+      final late = slotsFrom(shop(from: 1080, to: 120), there(19, 23), days: 1);
+      expect(late.map((s) => (s.start, s.end)), [(there(20, 0), there(20, 2))]);
+    });
+
+    test('says what time it is there, and nothing when it is the same as here', () {
+      final now = DateTime(2026, 6, 20, 12);
+      final here = now.timeZoneOffset.inMinutes;
+      expect(shop().copyWith(utcOffset: () => here).otherClock(now), isNull);
+      expect(shop().copyWith(utcOffset: () => null).otherClock(now), isNull);
+      final other = shop().copyWith(utcOffset: () => here - 90).otherClock(now)!;
+      expect((other.hour, other.minute), (10, 30));
+    });
+
+    test('knows the days off by their date', () {
+      final json = shop().toJson();
+      final start = there(22, 0).millisecondsSinceEpoch;
+      expect(json['closedDates'], [start]);
+      expect(ShopSettings.fromJson(json).closedDates, [DateTime(2026, 6, 22)]);
+      expect(ShopSettings.fromJson(json).toJson(), json);
+    });
+  });
+
+  test('a phone with the same time as the shop works everything out as ever', () {
+    for (final (from, to) in [(480, 1320), (1080, 120), (0, 1440)]) {
+      final shop = w.db.shop.copyWith(
+        opensAt: from,
+        closesAt: to,
+        closedWeekdays: const [DateTime.sunday],
+        closedDates: [DateTime(2026, 6, 22), DateTime(2026, 10, 26)],
+      );
+      // Half a year, over a night in which many clocks are put back.
+      for (var h = 0; h < 24 * 180; h += 5) {
+        final now = DateTime(2026, 6, 15, h, h % 60);
+        final same = shop.copyWith(utcOffset: () => now.timeZoneOffset.inMinutes);
+        List<Object?> all(ShopSettings s) => [
+          s.openOn(now),
+          s.shutterUpOn(now),
+          s.shopDayOf(now),
+          s.nextOpening(now),
+          for (final slot in slotsFrom(s, now)) ...[slot.start, slot.end],
+        ];
+        expect(all(same), all(shop), reason: '$now');
+      }
+    }
+  });
+
   group('orders', () {
     test('ask for cash only while there is cash to collect', () async {
       final o = await w.orderAt(OrderStatus.placed);

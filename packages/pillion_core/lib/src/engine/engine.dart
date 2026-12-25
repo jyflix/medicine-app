@@ -385,6 +385,13 @@ final class Engine {
     _dropOldNews(still: _remindShop());
   });
 
+  /// Writes down how far the clock here is ahead of UTC, for phones in another time zone. A server
+  /// calls it before every [tick], because in many places clocks are put forward and back.
+  void noteClock() => transact(() {
+    final shop = db.shop, offset = now.timeZoneOffset.inMinutes;
+    if (shop.utcOffset != offset) _put(Col.settings, shop.copyWith(utcOffset: () => offset));
+  });
+
   /// Everybody keeps their latest notices, and those that are [still] true. Nobody scrolls back
   /// through a year of them, and they are all sent again whenever a phone connects.
   void _dropOldNews({required Set<String> still}) {

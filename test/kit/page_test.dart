@@ -1,8 +1,12 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/theme/app_theme.dart';
 import 'package:pillion/core/widgets/capsule_button.dart';
+import 'package:pillion/core/widgets/countdown.dart';
+import 'package:pillion/core/widgets/fields.dart';
+import 'package:pillion/core/widgets/motion.dart';
 import 'package:pillion/core/widgets/nav_bar.dart';
 import 'package:pillion/core/widgets/page.dart';
 import 'package:pillion_core/pillion_core.dart' show Role;
@@ -95,6 +99,107 @@ void main() {
     scroll.animateTo(20, duration: Motion.quick, curve: Motion.out).ignore();
     await tester.pumpAndSettle();
     expect(scroll.offset, 20);
+  });
+
+  /// A page of [children] with a main action below them.
+  Future<void> open(WidgetTester tester, List<Widget> children, {Widget? bottom}) async {
+    usePhone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Role.customer, Brightness.light),
+        home: AppPage(title: 'Address', bottom: bottom, children: children),
+      ),
+    );
+  }
+
+  testWidgets('a loop or a countdown on it leaves the rest of the page at rest', (tester) async {
+    var turns = 0;
+    final watch = tester.binding.clock.stopwatch()..start();
+    final start = DateTime(2026);
+    await open(tester, [
+      RepaintBoundary(
+        child: Ambient(
+          builder: (_, seconds, child) {
+            turns++;
+            return Transform.rotate(angle: seconds, child: child);
+          },
+          child: const Icon(Icons.star),
+        ),
+      ),
+      CountdownRing(
+        clock: () => start.add(watch.elapsed),
+        endsAt: start.add(const Duration(minutes: 1)),
+        total: const Duration(minutes: 1),
+        child: const Text('Decide'),
+      ),
+    ]);
+    await tester.pump(const Duration(seconds: 1));
+    final before = turns;
+    var painted = 0;
+    debugOnProfilePaint = (object) => painted += object is RenderSliver ? 1 : 0;
+    try {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    } finally {
+      debugOnProfilePaint = null;
+    }
+    expect(turns - before, 20, reason: 'The loop goes on');
+    expect(painted, 0);
+  });
+
+  testWidgets('a keyboard goes through all of the page before its button', (tester) async {
+    final names = [for (var i = 1; i <= 14; i++) 'Field $i'];
+    await open(tester, [
+      for (final name in names) SizedBox(height: 90, child: AppField(label: name)),
+    ], bottom: CapsuleButton(label: 'Save address', onPressed: () {}));
+    final visited = <String>[];
+    for (var i = 0; i <= names.length; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump(const Duration(milliseconds: 300));
+      final at = primaryFocus!.context!;
+      visited.add(
+        at.findAncestorWidgetOfExactType<AppField>()?.label ??
+            at.findAncestorWidgetOfExactType<CapsuleButton>()!.label,
+      );
+    }
+    expect(visited, [...names, 'Save address']);
+
+    // And back the other way from the top, where the last fields are out of sight.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(primaryFocus!.context!.findAncestorWidgetOfExactType<CapsuleButton>(), isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    expect(primaryFocus!.context!.findAncestorWidgetOfExactType<AppField>()?.label, 'Field 14');
+  });
+
+  testWidgets('a screen reader hears the words of a page where they stand', (tester) async {
+    await open(tester, [
+      Column(
+        children: [
+          const Text('Who is it for?'),
+          CapsuleButton(label: 'Find a customer', onPressed: () {}),
+          const Text('What will they pay with?'),
+          CapsuleButton(label: 'Cash', onPressed: () {}),
+          Semantics(liveRegion: true, child: const Text('Total 233')),
+        ],
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    final heard = [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal()) node.label,
+    ];
+    expect(heard, [
+      'Address',
+      'Who is it for?',
+      'Find a customer',
+      'What will they pay with?',
+      'Cash',
+      'Total 233',
+    ]);
   });
 
   testWidgets('the names of five tabs can all be read on a small phone', (tester) async {

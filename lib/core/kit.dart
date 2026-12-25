@@ -52,6 +52,7 @@ export 'widgets/panel.dart';
 export 'widgets/pressable.dart';
 export 'widgets/sheet.dart';
 export 'widgets/skeleton.dart';
+export 'widgets/sliver_width.dart';
 export 'widgets/stepper.dart';
 export 'widgets/stored_photo.dart';
 export 'widgets/swipe_to_confirm.dart';

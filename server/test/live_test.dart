@@ -23,6 +23,27 @@ void main() {
       expect(live.db.shop.name, 'Test Pharmacy');
     });
 
+    test('says how far the clock in the shop is from UTC, also when that changes', () async {
+      late Books books;
+      final server = await TestServer.start(fill: (it) => books = it);
+      final live = await (await server.phone('cust')).live();
+      await live.reach(0);
+      final here = server.time.timeZoneOffset.inMinutes;
+      expect(live.db.shop.utcOffset, here);
+
+      await server.server.remind();
+      // The night in which clocks are put forward.
+      books.db.put(Col.settings, books.db.shop.copyWith(utcOffset: () => here - 60));
+      final before = live.seq;
+      await server.server.remind();
+      await live.reach(before + 1);
+      expect(live.frames, hasLength(2));
+      final told = asJson(asJson(live.frames.last['delta'])['puts']);
+      expect(told.keys, ['settings']);
+      expect(live.db.shop.utcOffset, here);
+      expect((await server.onDisk()).books.db.shop.utcOffset, here);
+    });
+
     test('starts that way even when others are first in line and things change', () async {
       // So many that it takes a while to send them all.
       final server = await TestServer.start(

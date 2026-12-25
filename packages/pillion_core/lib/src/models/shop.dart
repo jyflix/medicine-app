@@ -23,6 +23,7 @@ final class ShopSettings implements Entity {
     this.closedWeekdays = const [],
     this.closedDates = const [],
     this.openDates = const [],
+    this.utcOffset,
     this.minOrder = Money.zero,
     required this.deliveryFee,
     required this.freeDeliveryAbove,
@@ -56,8 +57,9 @@ final class ShopSettings implements Entity {
     opensAt: j.integer('opensAt', or: 480),
     closesAt: j.integer('closesAt', or: 1320),
     closedWeekdays: j.ints('closedWeekdays'),
-    closedDates: j.dates('closedDates'),
-    openDates: j.dates('openDates'),
+    closedDates: _days(j, 'closedDates'),
+    openDates: _days(j, 'openDates'),
+    utcOffset: _offset(j),
     minOrder: j.money('minOrder', or: Money.zero),
     deliveryFee: j.money('deliveryFee'),
     freeDeliveryAbove: j.money('freeDeliveryAbove'),
@@ -100,11 +102,16 @@ final class ShopSettings implements Entity {
   /// Days off that come back every week. Monday is 1, as in [DateTime.weekday].
   final List<int> closedWeekdays;
 
-  /// Holidays, each written as the first moment of the day.
+  /// Holidays, each written as the first moment of the day on this device. In JSON it is that
+  /// moment in the shop, which can be on another day elsewhere.
   final List<DateTime> closedDates;
 
   /// Days off on which somebody has pulled the shutter up all the same.
   final List<DateTime> openDates;
+
+  /// How far the clock in the shop is ahead of UTC, in minutes, as its server says. A phone can be
+  /// in another time zone, and the shop opens and delivers by its own clock. Null in the demo.
+  final int? utcOffset;
   final Money minOrder;
   final Money deliveryFee;
   final Money freeDeliveryAbove;
@@ -152,8 +159,9 @@ final class ShopSettings implements Entity {
     // These two are always written, or nobody could take the last day off the list: a form that
     // says nothing about them comes from an app that has never heard of them.
     'closedWeekdays': closedWeekdays,
-    'closedDates': [for (final d in closedDates) d.millisecondsSinceEpoch],
-    if (openDates.isNotEmpty) 'openDates': [for (final d in openDates) d.millisecondsSinceEpoch],
+    'closedDates': [for (final d in closedDates) _startOf(d)],
+    if (openDates.isNotEmpty) 'openDates': [for (final d in openDates) _startOf(d)],
+    'utcOffset': ?utcOffset,
     'minOrder': minOrder.minor,
     'deliveryFee': deliveryFee.minor,
     'freeDeliveryAbove': freeDeliveryAbove.minor,
@@ -171,7 +179,34 @@ final class ShopSettings implements Entity {
     'updatedAt': updatedAt.millisecondsSinceEpoch,
   };
 
-  /// Another [currency] starts with what is usual for it.
+  static int? _offset(Json j) {
+    final minutes = j.integerOrNull('utcOffset');
+    if ((minutes ?? 0).abs() > 24 * 60) throw const FormatException('Bad value for "utcOffset"');
+    return minutes;
+  }
+
+  /// Days that are written down as their first moment in the shop.
+  static List<DateTime> _days(Json j, String key) {
+    final offset = _offset(j), starts = j.dates(key);
+    if (offset == null) return starts;
+    DateTime dayOf(DateTime start) {
+      // From the middle of the day, because the shop may put its clock forward or back by then.
+      final noon = start.toUtc().add(Duration(hours: 12, minutes: offset));
+      return DateTime(noon.year, noon.month, noon.day);
+    }
+
+    return [...starts.map(dayOf)];
+  }
+
+  /// The first moment of [day] in the shop.
+  int _startOf(DateTime day) {
+    final isHere = utcOffset == null || utcOffset == DateTime.now().timeZoneOffset.inMinutes;
+    final start = isHere ? day : DateTime.utc(day.year, day.month, day.day, 0, -utcOffset!);
+    return start.millisecondsSinceEpoch;
+  }
+
+  /// Another [currency] starts with what is usual for it. Nullable fields take a closure so they
+  /// can be cleared: `copyWith(utcOffset: () => null)`.
   ShopSettings copyWith({
     String? id,
     String? name,
@@ -190,6 +225,7 @@ final class ShopSettings implements Entity {
     List<int>? closedWeekdays,
     List<DateTime>? closedDates,
     List<DateTime>? openDates,
+    int? Function()? utcOffset,
     Money? minOrder,
     Money? deliveryFee,
     Money? freeDeliveryAbove,
@@ -223,6 +259,7 @@ final class ShopSettings implements Entity {
     closedWeekdays: closedWeekdays ?? this.closedWeekdays,
     closedDates: closedDates ?? this.closedDates,
     openDates: openDates ?? this.openDates,
+    utcOffset: utcOffset == null ? this.utcOffset : utcOffset(),
     minOrder: minOrder ?? this.minOrder,
     deliveryFee: deliveryFee ?? this.deliveryFee,
     freeDeliveryAbove: freeDeliveryAbove ?? this.freeDeliveryAbove,

@@ -947,6 +947,34 @@ void main() {
       expect(find.text('We deliver here'), findsOneWidget);
     });
 
+    testWidgets('the verdict is said by itself, not with the page around the map', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _app(
+          // Such as a panel with a question over the map.
+          Semantics(
+            container: true,
+            child: Column(
+              children: [
+                const Text('Where do we go?'),
+                Expanded(
+                  child: PlacePicker(
+                    start: _shop,
+                    shop: _shop,
+                    radiusKm: 3,
+                    padding: EdgeInsets.zero,
+                    onChanged: chosen.add,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await _wait(tester, 400);
+      expect(tester.getSemantics(find.text('We deliver here')).label, 'We deliver here');
+    });
+
     testWidgets('flies to a new start without calling it a choice', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(picker());

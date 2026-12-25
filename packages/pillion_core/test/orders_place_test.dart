@@ -417,10 +417,10 @@ void main() {
       final all = w.db.all(Col.notices).toList();
       expect({for (final n in all) n.userId}, {'shop1', 'shop2'});
       expect(all.first.title, 'New order ${o.number}');
-      expect(all.first.body, '1 item for ₹70. para');
+      expect(all.first.body, '1 pack for ₹70. para');
       expect(all.first.route, Paths.shopOrder(o.id));
       await cust.placeOrder(w.draft({'para': 2}));
-      expect(w.notices('shop1').last.body, startsWith('2 items for ₹110'));
+      expect(w.notices('shop1').last.body, startsWith('2 packs for ₹110'));
     });
 
     test('does not tell the customer the code for the shop', () async {

@@ -89,9 +89,11 @@ class SalesTiles extends StatelessWidget {
             ),
             note: [
               'After GST and buying the goods',
+              // Fewer than the orders beside it, as those on their way are not in it either.
               if (earned.known < earned.orders)
-                'for ${earned.known} of ${count(earned.orders, 'order')} with a buying price',
-            ].join(', '),
+                'Counts the ${earned.known} of ${count(earned.orders, 'finished order')} with a '
+                    'buying price.',
+            ].join('. '),
           ),
         TileRow(
           tiles: [

@@ -118,6 +118,27 @@ void main() {
       expect(find.textContaining(order.number), findsNothing, reason: 'Nothing waits any more');
     });
 
+    for (final (how, close) in [
+      ('beside it', (WidgetTester tester) => tester.tapAt(const Offset(190, 20))),
+      ('with back', (WidgetTester tester) => tester.binding.handlePopRoute()),
+    ]) {
+      testWidgets('leaves the order open when a tap $how is faster', (tester) async {
+        final (app, order) = await _comesBack(tester);
+        await app.push(Paths.shopOrder(order.id));
+        await app.press(_button('Unpack the bag'));
+        await tester.ensureVisible(_button('Put it away'));
+        await app.settle(200);
+        await tester.tap(_button('Put it away'));
+        // Everything is in its place, and the sheet is about to close by itself.
+        await app.settle(650);
+        expect(find.byType(UnpackScene), findsOne);
+        await close(tester);
+        await app.settle(2000);
+        expect(find.byType(UnpackScene), findsNothing);
+        expect(app.path, Paths.shopOrder(order.id));
+      });
+    }
+
     testWidgets('may go to waste as a whole', (tester) async {
       final (app, order) = await _comesBack(tester, lessMotion: true);
       final before = {for (final l in order.lines) l.productId: app.inStock(l)};

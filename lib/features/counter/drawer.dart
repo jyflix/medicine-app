@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import '../common/every_minute.dart';
+import '../staff/quiet.dart';
 
 /// Every count of the cash in the drawer, the latest day first.
 final dayClosesProvider = Provider.autoDispose<List<DayClose>>(
@@ -17,7 +18,7 @@ final drawerDueProvider = Provider.autoDispose.family<DayClose, Money?>((ref, op
   return drawerSince(
     ref.watch(dayClosesProvider),
     shop: ref.watch(shopProvider),
-    orders: ref.rows(Col.orders),
+    orders: ref.watch(quietOrdersProvider),
     ledger: ref.rows(Col.ledger),
     now: ref.watch(clockProvider)(),
     opening: opening,

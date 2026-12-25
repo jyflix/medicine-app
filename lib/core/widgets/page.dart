@@ -3,8 +3,14 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/rendering.dart'
-    show RenderSliverPersistentHeader, RenderViewport, ScrollDirection;
+    show
+        RenderSliverMultiBoxAdaptor,
+        RenderSliverPersistentHeader,
+        RenderViewport,
+        ScrollDirection,
+        SliverMultiBoxAdaptorParentData;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -65,55 +71,62 @@ class AppPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final canPop = onBack != null || (ModalRoute.canPopOf(context) ?? false);
+    // With a keyboard the page comes first and then its button, wherever that covers the page.
     return Scaffold(
       backgroundColor: pal.bg,
       extendBody: true,
-      bottomNavigationBar: _Foot(bottom),
-      body: LayoutBuilder(
-        builder: (context, box) {
-          final bar = _TitleBar(
-            title: title,
-            subtitle: subtitle,
-            actions: actions,
-            back: canPop ? onBack ?? () => Navigator.maybePop(context) : null,
-            top: MediaQuery.paddingOf(context).top,
-            width: box.maxWidth,
-            scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
-            pal: pal,
-            style: context.text.headlineLarge!,
-            small: context.text.bodyMedium!,
-          );
-          final below = MediaQuery.paddingOf(context).bottom + Gap.xl;
-          return NotificationListener<UserScrollNotification>(
-            onNotification: (note) => _settle(note, bar.fold),
-            child: CustomScrollView(
-              controller: controller,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                SliverPersistentHeader(pinned: true, delegate: bar),
-                if (hero != null) SliverToBoxAdapter(child: hero),
-                ...slivers ??
-                    [
-                      PageSliver(
-                        child: SliverList.separated(
-                          itemCount: children.length,
-                          separatorBuilder: (_, _) => SizedBox(height: gap),
-                          itemBuilder: (_, i) => children[i],
+      bottomNavigationBar: FocusTraversalGroup(child: _Foot(bottom)),
+      body: FocusTraversalGroup(
+        policy: _PageOrder(),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final bar = _TitleBar(
+              title: title,
+              subtitle: subtitle,
+              actions: actions,
+              back: canPop ? onBack ?? () => Navigator.maybePop(context) : null,
+              top: MediaQuery.paddingOf(context).top,
+              width: box.maxWidth,
+              scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+              pal: pal,
+              style: context.text.headlineLarge!,
+              small: context.text.bodyMedium!,
+            );
+            final below = MediaQuery.paddingOf(context).bottom + Gap.xl;
+            return NotificationListener<UserScrollNotification>(
+              onNotification: (note) => _settle(note, bar.fold),
+              child: CustomScrollView(
+                controller: controller,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverPersistentHeader(pinned: true, delegate: bar),
+                  if (hero != null) SliverToBoxAdapter(child: hero),
+                  ...slivers ??
+                      [
+                        PageSliver(
+                          child: SliverList.separated(
+                            itemCount: children.length,
+                            // With a number each of them would be one thing to a screen reader, with
+                            // all its plain words read before the first of its fields.
+                            addSemanticIndexes: false,
+                            separatorBuilder: (_, _) => SizedBox(height: gap),
+                            itemBuilder: (_, i) => children[i],
+                          ),
                         ),
-                      ),
-                    ],
-                SliverLayoutBuilder(
-                  builder: (context, box) {
-                    final over = box.precedingScrollExtent + below - box.viewportMainAxisExtent;
-                    // A page that is only just too long gets room to tuck its title away.
-                    final more = over > 0 ? math.max(0.0, bar.fold - over) : 0.0;
-                    return SliverToBoxAdapter(child: SizedBox(height: below + more));
-                  },
-                ),
-              ],
-            ),
-          );
-        },
+                      ],
+                  SliverLayoutBuilder(
+                    builder: (context, box) {
+                      final over = box.precedingScrollExtent + below - box.viewportMainAxisExtent;
+                      // A page that is only just too long gets room to tuck its title away.
+                      final more = over > 0 ? math.max(0.0, bar.fold - over) : 0.0;
+                      return SliverToBoxAdapter(child: SizedBox(height: below + more));
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -142,6 +155,48 @@ class AppPage extends StatelessWidget {
           : position.animateTo(to, duration: Motion.quick, curve: Motion.out).ignore();
     });
     return false;
+  }
+}
+
+/// Reading order for a keyboard, also through fields far out of sight. A list keeps those with
+/// what was typed in them, but without a place on the screen they would come after all others.
+class _PageOrder extends ReadingOrderTraversalPolicy {
+  @override
+  Iterable<FocusNode> sortDescendants(Iterable<FocusNode> descendants, FocusNode currentNode) {
+    final above = <(int, FocusNode)>[], below = <(int, FocusNode)>[], placed = <FocusNode>[];
+    for (final node in descendants) {
+      switch (_keptIn(node)) {
+        case (final list, final index)?:
+          final first = list.firstChild;
+          final isAbove = first == null
+              ? list.constraints.scrollOffset > 0
+              : index < list.indexOf(first);
+          (isAbove ? above : below).add((index, node));
+        case null:
+          placed.add(node);
+      }
+    }
+    for (final kept in [above, below]) {
+      mergeSort(kept, compare: (a, b) => a.$1.compareTo(b.$1));
+    }
+    return [
+      for (final (_, node) in above) node,
+      ...super.sortDescendants(placed, currentNode),
+      for (final (_, node) in below) node,
+    ];
+  }
+
+  /// The list that keeps [node] out of sight, and which of its children that is in.
+  static (RenderSliverMultiBoxAdaptor, int)? _keptIn(FocusNode node) {
+    for (var box = node.context?.findRenderObject(); box != null; box = box.parent) {
+      if ((box.parentData, box.parent) case (
+        SliverMultiBoxAdaptorParentData(keptAlive: true, :final index?),
+        final RenderSliverMultiBoxAdaptor list,
+      )) {
+        return (list, index);
+      }
+    }
+    return null;
   }
 }
 

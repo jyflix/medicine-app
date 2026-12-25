@@ -64,6 +64,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     _routes.addListener(_moved);
     ref
       ..listenManual(noticesProvider, (_, now) => _look(now), fireImmediately: true)
+      ..listenManual(ringsProvider, (_, _) => _rang())
       ..listenManual(reminderAlertsProvider, (_, _) {}, fireImmediately: true);
   }
 
@@ -128,7 +129,10 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     _known = {for (final n in all) (n.id, n.at)};
     _unread = unread;
     if (fresh.isEmpty) return;
+    // The first ring comes in the middle of this, and the words for it right after.
+    _isNew = true;
     final work = ref.read(newWorkProvider.notifier).add(fresh);
+    _isNew = false;
     if (_onScreen && fresh.any((n) => n.route == _here)) _moved();
     if (_onScreen) {
       _toast(work.lastOrNull ?? fresh.first, isWork: work.isNotEmpty);
@@ -147,6 +151,15 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     }
   }
 
+  bool _isNew = false;
+
+  /// The bell rings again for work that still waits. Whoever comes to look now has missed the
+  /// words of the first time.
+  void _rang() {
+    final work = ref.read(waitingWorkProvider).lastOrNull;
+    if (!_isNew && work != null) _toast(work.notice, isWork: true);
+  }
+
   /// Pages that list what this news is about, by the start of its route. The card that comes in
   /// there says it all, and a toast would only cover the title.
   static const _lists = {
@@ -154,9 +167,10 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     '/c/order/': {Paths.customerOrders},
   };
 
-  /// Whether the page on show tells it by itself.
+  /// Whether the page on show tells it by itself, and nothing lies over it.
   bool _isToldHere(Notice notice, {required bool isWork}) {
     if (TellsNews.of(notice)) return true;
+    if (ref.read(routerProvider).cover != null) return false;
     if (_lists.entries.any((l) => notice.route.startsWith(l.key) && l.value.contains(_here))) {
       return true;
     }
@@ -195,7 +209,8 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
 
   void _toast(Notice notice, {required bool isWork}) {
     final navigator = rootKey.currentState;
-    if (_here == notice.route || navigator?.overlay == null) return;
+    final isHere = _here == notice.route && !(isWork && ref.read(routerProvider).cover != null);
+    if (isHere || navigator?.overlay == null) return;
     _feel(notice, isWork: isWork);
     if (_isToldHere(notice, isWork: isWork)) return;
     final words = notice.kind == NoticeKind.chat && notice.body.isNotEmpty
@@ -218,7 +233,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
   void _open(String route) {
     if (!mounted || route.isEmpty || ref.read(sessionProvider) == null) return;
     _seen(route);
-    if (_here != route) ref.read(routerProvider).openPath(route);
+    ref.read(routerProvider).openPath(route).ignore();
   }
 
   @override

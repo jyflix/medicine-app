@@ -27,6 +27,14 @@ abstract final class Toast {
   static ValueListenable<double> get room => _room;
   static final _room = ValueNotifier(0.0);
 
+  /// How long something can be done about a message that stays for [usual]. Whoever has the
+  /// phone read out to them hears it first and then has to find the button, so they get more.
+  /// Work that waits until nobody can undo it any more waits as long.
+  static Duration timeFor(Duration usual) =>
+      WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation
+      ? const Duration(seconds: 30)
+      : usual;
+
   /// [about] is what the message is about, so that it can be taken down once the person sees
   /// that for themselves.
   ///
@@ -312,7 +320,7 @@ class _ToastViewState extends State<_ToastView> {
   /// Counts its time from now.
   void stay() {
     _timer?.cancel();
-    _timer = Timer(widget.stay, leave);
+    _timer = Timer(widget.action == null ? widget.stay : Toast.timeFor(widget.stay), leave);
   }
 
   void leave() {
@@ -373,7 +381,12 @@ class _ToastViewState extends State<_ToastView> {
                 ? leave()
                 : setState(() => _drag = 0),
             child: Center(
-              child: Semantics(liveRegion: true, container: true, child: _capsule(context)),
+              child: Semantics(
+                liveRegion: true,
+                container: true,
+                onDismiss: leave,
+                child: _capsule(context),
+              ),
             ),
           ),
         ),

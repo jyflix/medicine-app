@@ -70,6 +70,9 @@ class _SwipeToConfirmState extends State<SwipeToConfirm> with TickerProviderStat
   bool _held = false;
   bool _pastPoint = false;
 
+  /// Reached with a keyboard.
+  bool _focused = false;
+
   /// Runs while the track says how it works.
   Timer? _telling;
 
@@ -209,26 +212,38 @@ class _SwipeToConfirmState extends State<SwipeToConfirm> with TickerProviderStat
         liveRegion: _stage != _Stage.ready,
         excludeSemantics: true,
         onTap: ready ? _confirm : null,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final travel = math.max(1.0, box.maxWidth - _thumb.width - _inset * 2);
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: ready ? (d) => _rest(d, travel) : null,
-              onTapUp: ready ? (_) => _tap() : null,
-              onTapCancel: ready ? _let : null,
-              onHorizontalDragStart: ready ? (_) => _take() : null,
-              onHorizontalDragUpdate: ready ? (d) => _drag(d, travel) : null,
-              onHorizontalDragEnd: ready ? (d) => _release(d, travel) : null,
-              child: SizedBox(
-                height: _height,
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([_at, _fill, _shut]),
-                  builder: (context, _) => _track(context, pal, on, travel, box.maxWidth),
+        child: FocusableActionDetector(
+          enabled: on,
+          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+          actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _confirm())},
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final travel = math.max(1.0, box.maxWidth - _thumb.width - _inset * 2);
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: ready ? (d) => _rest(d, travel) : null,
+                onTapUp: ready ? (_) => _tap() : null,
+                onTapCancel: ready ? _let : null,
+                onHorizontalDragStart: ready ? (_) => _take() : null,
+                onHorizontalDragUpdate: ready ? (d) => _drag(d, travel) : null,
+                onHorizontalDragEnd: ready ? (d) => _release(d, travel) : null,
+                child: Container(
+                  height: _height,
+                  foregroundDecoration: _focused
+                      ? ShapeDecoration(
+                          shape: StadiumBorder(
+                            side: BorderSide(color: pal.primaryText, width: 2.5),
+                          ),
+                        )
+                      : null,
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_at, _fill, _shut]),
+                    builder: (context, _) => _track(context, pal, on, travel, box.maxWidth),
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

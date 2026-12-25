@@ -2,9 +2,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:pillion_core/pillion_core.dart';
+import 'package:pillion_server/src/books.dart';
+import 'package:pillion_server/src/disk.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
+
+final noon = DateTime(2026, 6, 15, 12);
 
 void main() {
   late TestServer server;
@@ -171,6 +175,88 @@ void main() {
       expect((await fetch(cust, used)).status, 200);
     });
 
+    test('goes when its owner sends twenty more that nothing uses either', () async {
+      final cust = await server.phone('cust'), other = await server.phone('other');
+      final first = await cust.addPhoto(), theirs = await other.addPhoto();
+      final used = await cust.addPhoto();
+      await cust.addPrescription(patientName: 'Asha', photos: [used]);
+      final later = [for (var i = 0; i < 19; i++) await cust.addPhoto()];
+      expect((await fetch(cust, first)).status, 200);
+
+      later.add(await cust.addPhoto());
+      expect((await fetch(cust, first)).outcome, '404 not-found');
+      expect(fileOf(first).existsSync(), isFalse);
+      final late = await cust.tryCall('addPrescription', {
+        'patientName': 'Asha',
+        'photos': [first],
+      });
+      expect((late.outcome, late.json['message']), ('400 bad-input', 'Upload the photo again.'));
+      for (final id in [used, ...later]) {
+        expect((await fetch(cust, id)).status, 200);
+      }
+      expect((await fetch(other, theirs)).status, 200);
+    });
+
+    test('goes when everybody together has sent two hundred more', () async {
+      // As many people as it takes, each with a few.
+      final server = await TestServer.start(
+        fill: (books) {
+          for (var i = 0; i < 200; i++) {
+            final id = 'pic_old$i';
+            books.photos[id] = Photo(id: id, userId: 'cust${i % 40}', type: 'image/jpeg', at: noon);
+          }
+        },
+      );
+      for (final name in ['pic_old0', 'pic_old1']) {
+        File('${server.folder.path}/photos/$name').writeAsBytesSync(jpeg);
+      }
+      final cust = await server.phone('cust');
+      final mine = await cust.addPhoto();
+      final kept = (await server.onDisk()).books.photos.keys;
+      expect(kept, hasLength(200));
+      expect([kept.first, kept.last], ['pic_old1', mine]);
+      final files = Directory('${server.folder.path}/photos').listSync();
+      expect(files.map((f) => f.uri.pathSegments.last), unorderedEquals(['pic_old1', mine]));
+    });
+
+    test('is not taken when the disk is almost full, so that the shop can go on', () async {
+      final cust = await server.phone('cust');
+      server.room = (512 << 20) - 1;
+      for (var i = 0; i < 2; i++) {
+        expect((await cust.send('POST', '/v1/photos', body: jpeg)).outcome, '507 no-room');
+      }
+      expect(Directory('${server.folder.path}/photos').listSync(), isEmpty);
+      expect(server.said.single, contains('The disk is almost full'));
+      await cust.order();
+
+      server.room = 512 << 20;
+      expect((await fetch(cust, await cust.addPhoto())).status, 200);
+    });
+
+    test('that fills the disk on its way is not kept', () async {
+      final cust = await server.phone('cust');
+      server.room = 1 << 30;
+      final half = await RudePhone.say(
+        server,
+        'POST /v1/photos HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${cust.token}\r\n'
+        'Content-Length: 5000\r\n\r\nhalf',
+      );
+      final folder = Directory('${server.folder.path}/photos');
+      Future<void> until(bool Function(int files) test) async {
+        for (var i = 0; i < 200 && !test(folder.listSync().length); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        expect(test(folder.listSync().length), isTrue);
+      }
+
+      await until((files) => files == 1);
+      server.room = 0;
+      half.write('more');
+      await until((files) => files == 0);
+      expect(server.said, hasLength(1));
+      half.leave();
+    });
+
     test('is not found when its file is lost', () async {
       final cust = await server.phone('cust');
       final id = await cust.addPhoto();
@@ -179,6 +265,15 @@ void main() {
       expect(server.said, isEmpty);
     });
   });
+
+  test('the system says how much room there is', () async {
+    final folder = Directory.systemTemp;
+    final df = await Process.run('df', ['--output=avail', '-B1', folder.path]);
+    final room = int.parse('${df.stdout}'.trim().split('\n').last);
+    // Others write to the same disk meanwhile.
+    expect(roomIn(folder), closeTo(room, 1 << 30));
+    expect(roomIn(Directory('${folder.path}/not-there')), isNull);
+  }, testOn: 'linux');
 
   group('nobody can hold on to a connection', () {
     late Phone cust;

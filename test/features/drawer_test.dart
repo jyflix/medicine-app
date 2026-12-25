@@ -83,6 +83,29 @@ void main() {
     expect(find.text('₹80 short'), findsOne);
   });
 
+  testWidgets('the key on the keyboard leads from tray to tray, on an iPhone too', (tester) async {
+    final app = await open(tester);
+    await tap(app, 'Start counting');
+    for (final worth in CashTray.kinds) {
+      final typing = tester
+          .stateList<EditableTextState>(find.byType(EditableText))
+          .singleWhere((field) => field.widget.focusNode.hasFocus);
+      expect(
+        find.ancestor(of: find.byWidget(typing.widget), matching: find.byKey(ValueKey(worth))),
+        findsOne,
+      );
+      final keys = tester.testTextInput.setClientArgs!;
+      expect(keys['inputAction'], 'TextInputAction.next');
+      // The keys for digits alone have nothing below them there, so this one would be missing.
+      expect(keys['inputType'], containsPair('signed', true));
+      await put(tester, worth, '-2');
+      expect(typing.textEditingValue.text, '2');
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+    }
+    expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, Money.of(1760));
+  });
+
   testWidgets('the day is closed, and can be counted again', (tester) async {
     final app = await open(tester);
     final all = due(app);

@@ -95,6 +95,16 @@ final class TestApp {
     }
   }
 
+  /// Puts the phone away for [span], and comes back to the app as it was.
+  Future<void> putAway(Duration span) async {
+    const away = [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused];
+    away.forEach(tester.binding.handleAppLifecycleStateChanged);
+    await tester.pump(span);
+    away.reversed.skip(1).forEach(tester.binding.handleAppLifecycleStateChanged);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle();
+  }
+
   /// Flutter underlines words in yellow when nothing around them says how they should look.
   void _everyWordHasAStyle() {
     for (final words in tester.widgetList<RichText>(find.byType(RichText))) {
@@ -138,7 +148,11 @@ Future<TestApp> startApp(
       filesProvider.overrideWithValue(MemoryFiles()),
       secretsProvider.overrideWithValue(MemorySecrets()),
       firstBackendProvider.overrideWithValue(backend),
-      clockProvider.overrideWithValue(clock),
+      // As in the app, another one after every midnight.
+      clockProvider.overrideWith(
+        (ref) =>
+            () => clock(),
+      ),
       alertsProvider.overrideWithValue(alerts),
       bellProvider.overrideWithValue(bell),
     ],

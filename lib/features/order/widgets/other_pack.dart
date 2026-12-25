@@ -113,14 +113,14 @@ class _OtherPackState extends ConsumerState<OtherPack> with SingleTickerProvider
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (other == null) ...[
-              Text('${line.name} is not there', style: text.titleMedium),
+              Text('${line.name} is out of stock', style: text.titleMedium),
               const SizedBox(height: 4),
               Text('What we had in mind instead has gone too.', style: text.bodySmall),
             ] else ...[
               Semantics(
                 container: true,
                 label:
-                    '${line.name} is not there. Instead of it '
+                    '${line.name} is out of stock. Instead of it '
                     '${count(offer.qty, 'pack')} of $name, ${other.pack}',
                 excludeSemantics: true,
                 child: Center(
@@ -141,9 +141,9 @@ class _OtherPackState extends ConsumerState<OtherPack> with SingleTickerProvider
                               _Answered(yes: _yes, t: _end.value, now: name, child: names!),
                           child: _Names(
                             gone: line.name,
-                            goneDetail: 'Not there',
+                            goneDetail: 'Out of stock',
                             other: name,
-                            otherDetail: '${offer.qty} x ${other.pack}',
+                            otherDetail: packWords(offer.qty, other.pack),
                           ),
                         ),
                       ],

@@ -205,7 +205,7 @@ class ShortBill extends StatelessWidget {
             children: [
               Text('Total', style: context.text.titleMedium),
               Text(
-                saved.isPositive ? 'You save $saved' : count(view.units, 'item'),
+                saved.isPositive ? 'You save $saved' : packs(view.units),
                 style: context.text.bodySmall,
               ),
             ],

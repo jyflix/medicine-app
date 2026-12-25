@@ -228,6 +228,9 @@ wrong. Before you touch the folder, stop the server and make a copy of it all:
 "The end of journal-7.jsonl was cut off" is no problem. The power went while a change was being
 saved, before anybody was told about it, and the server starts without it.
 
+"The disk is almost full, so no more photos are taken" is said while there are still 512 MB left. The
+shop goes on, but nobody can send a photo of a prescription until you make room.
+
 "The server stopped, because the disk did not take a change" mostly means that the disk is full.
 Make room, and the server is back within ten seconds.
 

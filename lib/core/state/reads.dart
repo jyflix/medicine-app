@@ -6,8 +6,13 @@ import '../backend/backend.dart';
 
 export 'package:pillion_core/pillion_core.dart' show PillionApi;
 
-/// The clock. Tests replace it to stand still.
-final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+/// The clock. The app makes a new one after every midnight, so whatever watches it and says
+/// "Today" looks again. Tests replace it to stand still.
+final clockProvider = Provider<DateTime Function()>((ref) => _Clock().now);
+
+final class _Clock {
+  DateTime now() => DateTime.now();
+}
 
 /// The backend the app starts with. Set in `main` and in tests, already open.
 final firstBackendProvider = Provider<Backend>(

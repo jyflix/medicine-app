@@ -72,6 +72,14 @@ class WhenPicker extends StatelessWidget {
                   onChosen: onChanged,
                 ),
         ),
+        if (shop.otherClock(now) case final there?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+            child: Text(
+              'These times are by your clock. In the shop it is ${clockLabel(there)} now.',
+              style: context.text.bodySmall,
+            ),
+          ),
         const SizedBox(height: 14),
       ],
     );

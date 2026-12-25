@@ -271,6 +271,7 @@ final class Api {
     'denied' || 'blocked' || 'pending' => 403,
     'not-found' || 'unknown' => 404,
     'too-large' => 413,
+    'no-room' => 507,
     _ => 409,
   };
 

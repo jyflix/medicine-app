@@ -178,7 +178,7 @@ void main() {
       expect(isAsked(o), isFalse);
       await shop.acceptOrder(o.id);
       await shop.dropLine((await order(rx, ['amox', 'para'])).id, 'amox');
-      expect(news().$1, 'amox is unavailable');
+      expect(news().$1, 'amox is out of stock');
     });
 
     test('may turn up at a second look', () async {

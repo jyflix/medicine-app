@@ -15,8 +15,11 @@ final removedProvider = NotifierProvider<Removals, Set<String>>(Removals.new);
 final class Removals extends Notifier<Set<String>> {
   final _waiting = <String, (Timer, Future<void> Function())>{};
 
-  /// A little longer than the message with "Undo" in it stays.
-  static const grace = Duration(milliseconds: 5600);
+  /// How long the message with "Undo" in it stays.
+  static Duration get regret => Toast.timeFor(const Duration(seconds: 5));
+
+  /// A little longer than that.
+  static Duration get grace => regret + const Duration(milliseconds: 600);
 
   @override
   Set<String> build() {
@@ -76,6 +79,6 @@ void deleteWithUndo(
     icon: Icons.delete_outline_rounded,
     action: 'Undo',
     onAction: () => removals._restore(id),
-    stay: const Duration(seconds: 5),
+    stay: Removals.regret,
   );
 }

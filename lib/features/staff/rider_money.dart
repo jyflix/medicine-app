@@ -52,7 +52,7 @@ class _SettleState extends ConsumerState<_Settle> {
     await (_cash ? api.settleCash(rider.id, amount) : api.payRider(rider.id, amount));
     if (!mounted) return;
     Haptics.success();
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(
       context,
       _cash ? '$amount received from ${rider.firstName}' : '${rider.firstName} was paid $amount',

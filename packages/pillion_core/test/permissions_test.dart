@@ -22,6 +22,7 @@ const Map<String, Set<Role>> allowed = {
   'savePatient': {Role.customer},
   'deletePatient': {Role.customer},
   'toggleFavourite': {Role.customer},
+  'confirmNumber': staff,
   'setShopOpen': staff,
   'saveProduct': staff,
   'setProductActive': staff,
@@ -295,7 +296,9 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
   final recalled = (await w.orderAt(OrderStatus.delivered, of: w.draft({'balm': 1}))).id;
   await w.as('shop1').recallBatch('balm', 'B1', 'Wrong label');
   final awaited = (await w.as('shop1').savePurchase({'para': 10}, supplier: 'Peepul Tree')).id;
+  final newcomer = w.user('other').copyWith(confirmedAt: () => null);
   w.db
+    ..put(Col.users, newcomer)
     ..put(Col.categories, const Category(id: 'empty', name: 'Empty'))
     ..put(Col.promos, const Promo(id: 'promo', title: 'Hello', body: '', target: 'product:para'))
     ..put(
@@ -325,6 +328,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
   Json row(Col<Entity> col, String id) => w.db.get<Entity>(col, id).toJson();
   final due = DateTime(2026, 6, 15, 8).millisecondsSinceEpoch;
   return {
+    'confirmNumber': ('shop1', {'customerId': 'other', 'phone': newcomer.phone}),
     'updateProfile': (
       'cust',
       {'name': 'Asha Kulkarni', 'phone': '5550112345', 'email': 'asha@example.in'},
@@ -515,7 +519,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
         'items': [
           {'productId': 'para', 'qty': 1},
         ],
-        'restock': true,
+        'restock': false,
       },
     ),
     'updateTicket': (

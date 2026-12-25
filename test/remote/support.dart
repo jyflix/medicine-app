@@ -178,6 +178,8 @@ base class OpenFiles implements Files {
   Future<void> writeBytes(String name, Uint8List bytes) async => all[name] = bytes;
   @override
   Future<void> delete(String name) async => all.remove(name);
+  @override
+  Future<Map<String, DateTime>> list(String folder) => throw UnimplementedError();
 }
 
 final class OpenSecrets implements Secrets {

@@ -43,7 +43,7 @@ Story storyOf(
     case OrderStatus.accepted:
       if (order.offer case final offer?) {
         final missing = order.lineOf(offer.productId)?.name ?? 'Something';
-        return tell('offer', 'Will something else do?', '$missing is not there.');
+        return tell('offer', 'Will something else do?', '$missing is out of stock.');
       }
       if (order.packedCount == 0) return tell('accepted', 'Your order is being packed', arrival);
       return (

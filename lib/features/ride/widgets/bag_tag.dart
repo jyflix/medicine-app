@@ -14,7 +14,7 @@ class BagTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal, beside = context.roomy;
     final quiet = context.text.titleMedium!.copyWith(color: pal.onAccent);
-    final items = Text(count(order.units, 'item'), style: quiet);
+    final items = Text(packs(order.units), style: quiet);
     return MergeSemantics(
       child: DecoratedBox(
         decoration: ShapeDecoration(color: pal.accent, shape: const _TagShape()),

@@ -150,7 +150,7 @@ extension Orders on Engine {
       Role.shopkeeper,
       NoticeKind.order,
       'New order ${order.number}',
-      body: '${Engine._count(order.units, 'item')} for ${bill.total}. ${order.summary}',
+      body: '${Engine._count(order.units, 'pack')} for ${bill.total}. ${order.summary}',
       route: Paths.shopOrder(order.id),
     );
     return _asSeenBy(me, order);
@@ -637,7 +637,7 @@ extension Orders on Engine {
     final isForShop = _staysInShop(line);
     final rx = db.find(Col.prescriptions, o.prescriptionId);
     final isMissing = line.needsRx && (rx?.misses(line.productId, _product) ?? false);
-    final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'unavailable'}';
+    final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'out of stock'}';
     final (:next, :back) = _changeLine(o, line, null, why);
     _settleUse(rx?.id);
     if (rxNeedOf(next, rx, _product) != RxNeed.another) _dropRxNews(o);
@@ -648,7 +648,7 @@ extension Orders on Engine {
           ? 'only handed over in the shop'
           : isMissing
           ? 'not on your prescription'
-          : 'unavailable'}',
+          : 'out of stock'}',
       body: [
         back.isPositive
             ? 'We took it off ${o.number} and put $back in your wallet.'
@@ -1866,7 +1866,7 @@ extension Orders on Engine {
         number: 'P-${_next('order', 1001)}',
         channel: OrderChannel.counter,
         customer: Contact(
-          id: account?.id ?? '',
+          id: _fileOf(account),
           name: name.isEmpty ? unknown : name,
           phone: account?.phone ?? Engine._text(args, 'customerPhone', or: '', max: 20),
         ),
@@ -1944,7 +1944,7 @@ extension Orders on Engine {
       _newDelivery(
         me,
         steps: [OrderStatus.placed, OrderStatus.accepted, if (packed) OrderStatus.packed],
-        customerId: account?.id ?? '',
+        customerId: _fileOf(account),
         address: address,
         slot: slot,
         way: way,
@@ -1966,7 +1966,7 @@ extension Orders on Engine {
         NoticeKind.order,
         'New order ${order.number}',
         body:
-            '${me.firstName} took it by phone. ${Engine._count(order.units, 'item')} for '
+            '${me.firstName} took it by phone. ${Engine._count(order.units, 'pack')} for '
             '${order.bill.total}. ${order.summary}',
         route: Paths.shopOrder(order.id),
         except: me.id,
@@ -1994,14 +1994,15 @@ extension Orders on Engine {
           Engine._refuse('no-address', 'Choose where it goes.');
     }
     final saved = db.find(Col.addresses, id);
-    if (saved != null && saved.userId == account?.id) return saved;
+    if (saved != null && saved.userId == _fileOf(account)) return saved;
     Engine._refuse('no-address', 'That address is no longer on the list. Choose again.');
   }
 
-  /// The doors that an account has saved, for whoever is on the phone with them.
+  /// The doors that an account has saved, for whoever is on the phone with them. None as long as
+  /// it is not sure whose account it is.
   Object? _addressesOf(AppUser me, Json args) {
     final who = _accountFor(args) ?? (throw const AppFault.notFound());
-    final theirs = db.all(Col.addresses).where((a) => a.userId == who.id);
+    final theirs = db.all(Col.addresses).where((a) => a.userId == _fileOf(who));
     return [
       for (final isFirst in const [true, false])
         for (final a in theirs)
@@ -2021,6 +2022,12 @@ extension Orders on Engine {
       'That account is closed or blocked. Take the customer off the bill to go on.',
     );
   }
+
+  /// The account that a sale to [who] shows up in. Anybody can sign up with the number of a
+  /// neighbour, and would then see what that person buys and where they live. So until the shop
+  /// has confirmed the number, it is a sale to a name and a number, as for anybody without an
+  /// account.
+  static String _fileOf(AppUser? who) => who != null && who.isConfirmed ? who.id : '';
 
   /// Whom in the family of [account] it is for. Null when it is for themselves.
   static Patient? _patientOf(AppUser? account, Json args) {

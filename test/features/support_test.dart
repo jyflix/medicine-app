@@ -1770,17 +1770,26 @@ void main() {
       }
     });
 
-    testWidgets('signing out sends what could still be undone', (tester) async {
-      final app = await _support(tester);
-      await tester.drag(find.byType(TicketCard).first, const Offset(-200, 0));
-      await app.settle(400);
-      await app.go(Paths.supportAccount);
-      expect(app.wrongItem.status, TicketStatus.open);
-      await app.reveal(row('Sign out'));
-      await app.press(row('Sign out'));
-      await app.settle(2000);
-      expect(app.path, Paths.signIn);
-      expect(app.wrongItem.status, TicketStatus.resolved);
-    });
+    for (final (how, taps) in [
+      ('signing out', () => [row('Sign out')]),
+      ('signing out in the settings', () => [row('Settings'), find.text('Sign out')]),
+      ('stepping into another role', () => [named('Switch to Customer')]),
+    ]) {
+      testWidgets('$how sends what could still be undone', (tester) async {
+        final app = await _support(tester);
+        await tester.drag(find.byType(TicketCard).first, const Offset(-200, 0));
+        await app.settle(400);
+        await app.go(Paths.supportAccount);
+        expect(app.wrongItem.status, TicketStatus.open);
+        for (final what in taps()) {
+          await app.reveal(what);
+          await app.press(what);
+        }
+        await app.settle(2000);
+        expect(app.container.read(roleProvider), isNot(Role.support));
+        expect(app.wrongItem.status, TicketStatus.resolved);
+        expect(app.shows('Undo'), isFalse);
+      });
+    }
   });
 }

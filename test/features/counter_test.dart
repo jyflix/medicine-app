@@ -9,6 +9,7 @@ import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/common/ledger.dart';
 import 'package:pillion/features/common/rx_stamp.dart';
 import 'package:pillion/features/common/sales.dart';
+import 'package:pillion/features/counter/drawer_screen.dart';
 import 'package:pillion/features/counter/widgets/needs_you.dart';
 import 'package:pillion/features/counter/widgets/order_card.dart';
 import 'package:pillion/features/counter/widgets/packing_bag.dart';
@@ -1654,6 +1655,65 @@ void main() {
     });
   });
 
+  group('a rider on the road', () {
+    /// The bag that is under way when the day starts.
+    Order away(TestApp app) =>
+        app.all.all(Col.orders).firstWhere((o) => o.status == OrderStatus.pickedUp);
+
+    /// Their phone tells where they are, [far] along the road, from 0 to 1.
+    void ride(TestApp app, double far) {
+      final order = away(app), spot = pointAlong(order.path, far);
+      app.as(order.rider!.id, 'moveRider', {'at': spot.at.toJson(), 'heading': spot.heading});
+    }
+
+    for (final path in [Paths.shopHome, DrawerScreen.path, Paths.shopMore, Paths.shopOrders]) {
+      testWidgets('leaves $path alone while they only move', (tester) async {
+        final app = await counter(tester, path: path);
+        if (path == Paths.shopOrders) await app.tab(Stage.road);
+        await app.settle(3000);
+        Future<int> built({required bool riding}) async {
+          var many = 0;
+          debugOnRebuildDirtyWidget = (_, _) => many++;
+          for (var i = 0; i < 10; i++) {
+            if (riding) ride(app, 0.2 + i / 100);
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          debugOnRebuildDirtyWidget = null;
+          return many;
+        }
+
+        final still = await built(riding: false), more = await built(riding: true) - still;
+        // Counts what little the app itself looks at, for each of ten reports.
+        expect(more / 10, lessThan(15));
+      });
+    }
+
+    testWidgets('is as far on their card as on the map', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      await app.tab(Stage.road);
+      final name = away(app).rider!.name.split(' ').first;
+      for (final way in [0.2, 0.5]) {
+        ride(app, way);
+        await app.settle(300);
+        final left = away(app).eta!.difference(app.now) + const Duration(seconds: 30);
+        expect(find.text('$name will be there in ${spanLabel(left)}'), findsOne);
+      }
+      ride(app, 1);
+      // They park, and nothing more comes from their phone.
+      await app.settle(61000);
+      expect(find.text('$name is nearly there'), findsOne);
+      await app.go(Paths.shopRiders);
+      Finder far() =>
+          _words(RegExp(' ${distanceLabel(app.all.shop.at.kmTo(away(app).riderAt!))} away\$'));
+      expect(find.text('Nearly there'), findsOne);
+      expect(far(), findsOne);
+      ride(app, 0.3);
+      await app.settle(300);
+      expect(find.text('Nearly there'), findsNothing);
+      expect(far(), findsOne);
+    });
+  });
+
   group('a sale over the counter', () {
     String sale(TestApp app) => Order.fromJson(
       asJson(
@@ -2037,6 +2097,12 @@ void main() {
       await app.reach(find.text('Ordered on it'));
       expect(find.text('Azithromycin 500'), findsOne);
       expect(find.text('Add the medicines'), findsNothing);
+      for (final small in ['Open order ', 'Add directions for ']) {
+        final target = find.byWidgetPredicate(
+          (w) => w is Pressable && (w.label ?? '').startsWith(small),
+        );
+        expect(tester.getSize(target.first).height, greaterThanOrEqualTo(48), reason: small);
+      }
       await app.say(app.from(_pooja).number);
       expect(app.path, Paths.shopOrder(app.from(_pooja).id));
     });

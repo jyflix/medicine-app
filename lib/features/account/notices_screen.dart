@@ -239,7 +239,7 @@ class _NoticeRow extends ConsumerWidget {
     if (!notice.read) {
       attempt(context, () => ref.read(apiProvider).readNotices([notice.id])).ignore();
     }
-    if (leads) GoRouter.of(context).openPath(notice.route);
+    if (leads) GoRouter.of(context).openPath(notice.route).ignore();
   }
 }
 

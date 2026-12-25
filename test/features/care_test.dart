@@ -15,6 +15,7 @@ import 'package:pillion/features/care/widgets/care_row.dart';
 import 'package:pillion/features/care/widgets/care_sections.dart';
 import 'package:pillion/features/care/widgets/dose_row.dart';
 import 'package:pillion/features/care/widgets/letters.dart';
+import 'package:pillion/features/care/widgets/live_capsule.dart';
 import 'package:pillion/features/care/widgets/rx_look.dart';
 import 'package:pillion/features/care/widgets/rx_story.dart';
 import 'package:pillion/features/care/widgets/share_list.dart';
@@ -742,7 +743,7 @@ void main() {
       );
       await app.press(find.bySemanticsLabel('One more $pack'));
       expect(app.basket, {'metformin-500': 2});
-      expect(find.bySemanticsLabel('Basket, 2 items'), findsOne);
+      expect(find.bySemanticsLabel('Basket, 2 packs'), findsOne);
     });
 
     testWidgets('it stops at what is on the shelf', (tester) async {
@@ -1507,6 +1508,21 @@ void main() {
       await app.rest(4000);
     });
 
+    testWidgets('the form is not painted again while its capsule sways', (tester) async {
+      await fresh(tester);
+      final painted = <RenderObject>[];
+      debugOnProfilePaint = painted.add;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      debugOnProfilePaint = null;
+      final capsule = tester.renderObject(
+        find.descendant(of: find.byType(LiveCapsule), matching: find.byType(CustomPaint)),
+      );
+      expect(painted.where((it) => it == capsule), hasLength(5));
+      expect(painted.whereType<RenderParagraph>(), isEmpty);
+    });
+
     testWidgets('numbers that cannot be are not accepted', (tester) async {
       final app = await customer(tester, path: Paths.reminder('rem_sugar'));
       await app.type('Left now', '');
@@ -2097,9 +2113,9 @@ void main() {
       await app.reach(find.text('Azithromycin 500'));
       expect(
         about('Telmisartan 40'),
-        startsWith('1 in the morning, for 30 days\n2 × Strip of 15 tablets'),
+        startsWith('1 in the morning, for 30 days\n2 x strip of 15 tablets'),
       );
-      expect(about('Metformin 500'), contains('\n3 × Strip'), reason: 'As many as last time.');
+      expect(about('Metformin 500'), contains('\n3 x strip'), reason: 'As many as last time.');
       expect(about('Cetirizine 10'), 'Not checked yet, for ${order.number}');
       expect(about('Azithromycin 500'), 'Not on this prescription');
 

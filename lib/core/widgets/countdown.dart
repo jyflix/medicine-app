@@ -160,6 +160,9 @@ enum _Mood { calm, soon, now }
 class _CountdownRingState extends State<CountdownRing> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker((_) => _look());
   late final _seconds = ValueNotifier(_measure());
+
+  /// Rests at 0 until the last five seconds, so that nothing is built for it before.
+  late final _swell = ValueNotifier(_beat(_seconds.value));
   Timer? _slow, _end;
   late _Mood _mood = _moodNow;
   bool _told = false;
@@ -181,6 +184,7 @@ class _CountdownRingState extends State<CountdownRing> with SingleTickerProvider
 
   void _look() {
     _seconds.value = _measure();
+    _swell.value = _beat(_seconds.value);
     final mood = _moodNow;
     if (mood != _mood) setState(() => _mood = mood);
     if (_seconds.value > 0) return;
@@ -232,6 +236,7 @@ class _CountdownRingState extends State<CountdownRing> with SingleTickerProvider
     _end?.cancel();
     _ticker.dispose();
     _seconds.dispose();
+    _swell.dispose();
     super.dispose();
   }
 
@@ -277,9 +282,9 @@ class _CountdownRingState extends State<CountdownRing> with SingleTickerProvider
       child: still
           ? ring
           : ValueListenableBuilder(
-              valueListenable: _seconds,
-              builder: (context, seconds, child) =>
-                  Transform.scale(scale: 1 + 0.07 * _beat(seconds), child: child),
+              valueListenable: _swell,
+              builder: (context, swell, child) =>
+                  Transform.scale(scale: 1 + 0.07 * swell, child: child),
               child: ring,
             ),
     );

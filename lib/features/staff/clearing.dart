@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/state/reads.dart';
 import '../../core/state/unsent.dart';
+import '../../core/widgets/toast.dart' show Toast;
 
 /// A batch on one product's shelf.
 typedef BatchKey = ({String productId, String batchNo});
@@ -19,7 +20,7 @@ final clearingProvider = NotifierProvider<Clearing, Set<BatchKey>>(Clearing.new)
 /// changes and not after. Until then it is only out of sight on this phone.
 final class Clearing extends Notifier<Set<BatchKey>> {
   /// How long it can be taken back. The message that offers it stays just as long.
-  static const regret = Duration(seconds: 5);
+  static Duration get regret => Toast.timeFor(const Duration(seconds: 5));
 
   final _waiting = <BatchKey, (Timer, void Function(Object error))>{};
 

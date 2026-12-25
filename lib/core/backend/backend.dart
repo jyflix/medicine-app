@@ -44,3 +44,13 @@ abstract interface class Backend implements Rpc {
 
   Future<void> dispose();
 }
+
+/// Whether [me] waits for something that can come in at any moment: the people at work while the
+/// shop is open, a rider while they are online, a customer while an order is under way. They want
+/// to hear of it out of sight too, for as long as the phone lets the app run.
+bool awaitsNews(Db db, Session? me, DateTime now) => switch (me?.role) {
+  null => false,
+  Role.customer => db.all(Col.orders).any((o) => o.status.isOpen),
+  Role.rider => db.find(Col.users, me!.userId)?.rider?.online ?? false,
+  _ => db.find(Col.settings, 'shop')?.openOn(now) ?? false,
+};

@@ -7,6 +7,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../../core/state/unsent.dart';
 import 'order_steps.dart' show firstNameOf;
 
 /// The desk where requests for help are answered: by support, and by the admins of a small
@@ -58,8 +59,9 @@ final heldChangesProvider = NotifierProvider<HeldChanges, Map<String, HeldChange
 
 final class HeldChanges extends Notifier<Map<String, HeldChange>> {
   /// How long the way back is there, and a little more for a finger that is late.
-  static const undoFor = Duration(seconds: 5), spare = Duration(milliseconds: 600);
-  static final grace = undoFor + spare;
+  static Duration get undoFor => Toast.timeFor(const Duration(seconds: 5));
+  static const spare = Duration(milliseconds: 600);
+  static Duration get grace => undoFor + spare;
 
   final _waiting = <String, ({Timer timer, OverlayState overlay, Future<bool>? words})>{};
 
@@ -70,6 +72,7 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
     ref.listen(tickProvider(Col.threads), (_, _) => _look());
     // Nobody can undo in an app that is put away, and it may not come back.
     final life = AppLifecycleListener(onHide: finish);
+    ref.sendsBeforeLeaving(finish);
     ref.onDispose(() {
       life.dispose();
       for (final change in _waiting.values) {
@@ -119,7 +122,7 @@ final class HeldChanges extends Notifier<Map<String, HeldChange>> {
 
   bool _justTook(String id) => _waiting.containsKey(id) && (state[id]?.take ?? false);
 
-  /// Sends everything that waits, for example before signing out.
+  /// Sends everything that waits.
   Future<void> finish() => Future.wait([..._waiting.keys].map(_send));
 
   Future<void> _send(String id) async {

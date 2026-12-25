@@ -158,7 +158,7 @@ class WaitingPanel extends StatelessWidget {
               Text('${customerOf(order)} is waiting', style: context.text.titleLarge),
               const SizedBox(height: 4),
               Text(
-                'Ordered at ${clockLabel(order.createdAt)}, ${count(order.units, 'item')} for '
+                'Ordered at ${clockLabel(order.createdAt)}, ${packs(order.units)} for '
                 '${order.bill.total}',
                 style: context.text.bodySmall,
               ),

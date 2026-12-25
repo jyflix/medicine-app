@@ -71,6 +71,9 @@ void main() {
   test('words', () {
     expect(count(1, 'item'), '1 item');
     expect(count(0, 'item'), '0 items');
+    expect(packs(3), '3 packs');
+    expect(packWords(4, 'Strip of 15 tablets'), '4 x strip of 15 tablets');
+    expect(packWords(1, ''), '1 pack');
     expect(count(2, 'strip of tablets', 'strips of tablets'), '2 strips of tablets');
     expect(count(12845, 'point'), '12,845 points');
     expect(joinWords(['A']), 'A');

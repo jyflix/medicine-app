@@ -469,6 +469,25 @@ void main() {
       );
     });
 
+    test('are never those that were delivered', () async {
+      final o = await delivered();
+      for (final by in [help, boss]) {
+        final fault = await w.refuses(
+          'bad-input',
+          () => by.refundOrder(
+            o.id,
+            Money.of(40),
+            'Not needed',
+            items: packs('para', 1),
+            restock: true,
+          ),
+        );
+        expect(fault.message, 'What was delivered cannot be sold again.');
+      }
+      await help.refundOrder(o.id, Money.of(40), 'Not needed', items: packs('para', 1));
+      expect(shelf('para'), {'B1': 18});
+    });
+
     test('may be of something that is not sold any more', () async {
       final sale = await sold();
       w.db.remove(Col.products, 'para');

@@ -181,6 +181,61 @@ void main() {
       await until(() => server.liveCount == 0);
     });
 
+    group('goes on for somebody who waits for news,', () {
+      /// Long after a phone of nobody in particular would have gone to rest.
+      Future<void> later() => pause(sleepy.sleepAfter.inMilliseconds * 10);
+
+      test('in the shop until it closes', () async {
+        final phone = await server.phoneOf('shop1', timing: sleepy);
+        phone.app.setActive(false);
+        await later();
+        final order = await server.as('cust').placeOrder(server.draft());
+        await until(() => phone.app.db.find(Col.orders, order.id) != null);
+        expect(phone.app.db.all(Col.notices).single.title, contains(order.number));
+        expect(server.asked('GET /v1/live'), 1);
+        await server.as('shop1').setShopOpen(false);
+        await until(() => server.liveCount == 0);
+      });
+
+      test('on the road until the rider goes offline', () async {
+        final phone = await server.phoneOf('ride1', timing: sleepy);
+        await phone.app.setOnline(true);
+        phone.app.setActive(false);
+        await later();
+        final order = await server.as('cust').placeOrder(server.draft());
+        await server.as('shop1').acceptOrder(order.id);
+        await until(() => phone.app.db.all(Col.notices).isNotEmpty);
+        expect(server.asked('GET /v1/live'), 1);
+        await server.as('ride1').setOnline(false);
+        await until(() => server.liveCount == 0);
+      });
+
+      test('at home until the order is over', () async {
+        final phone = await server.phoneOf('cust', timing: sleepy);
+        final order = await phone.app.placeOrder(server.draft());
+        phone.app.setActive(false);
+        await later();
+        await server.as('shop1').acceptOrder(order.id);
+        OrderStatus status() => phone.app.db.get(Col.orders, order.id).status;
+        await until(() => status() == OrderStatus.accepted);
+        expect(server.asked('GET /v1/live'), 1);
+        await server.as('shop1').cancelOrder(order.id, 'It is not there.');
+        await until(() => status() == OrderStatus.cancelled);
+        await until(() => server.liveCount == 0);
+      });
+
+      test('and finds its way back out there, when the line drops', () async {
+        final phone = await server.phoneOf('shop1', timing: sleepy);
+        phone.app.setActive(false);
+        await later();
+        await server.stop();
+        await until(() => phone.app.link.value == Link.offline);
+        await server.start();
+        final order = await server.as('cust').placeOrder(server.draft());
+        await until(() => phone.app.db.find(Col.orders, order.id) != null);
+      });
+    });
+
     test('a phone that slept through its timers starts afresh', () async {
       var now = DateTime(2026, 6, 15, 11);
       final phone = Phone(server.address, clock: () => now);

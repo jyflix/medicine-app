@@ -143,11 +143,9 @@ Quote quote({
   final pointsUsed = points.clamp(0, maxPoints);
   final pointsOff = shop.pointValue * pointsUsed;
 
+  final byCode = !empty && applied?.kind == CouponKind.freeDelivery;
   final shipsFree =
-      empty ||
-      shop.deliveryFee.isZero ||
-      afterCoupon >= shop.freeDeliveryAbove ||
-      applied?.kind == CouponKind.freeDelivery;
+      empty || shop.deliveryFee.isZero || afterCoupon >= shop.freeDeliveryAbove || byCode;
   final deliveryFee = shipsFree ? Money.zero : shop.deliveryFee;
   final expressFee = empty || slot != SlotKind.express ? Money.zero : shop.expressFee;
   final handlingFee = empty ? Money.zero : shop.handlingFee;
@@ -171,6 +169,7 @@ Quote quote({
       pointsUsed: pointsUsed,
       pointsOff: pointsOff,
       deliveryFee: deliveryFee,
+      deliveryOff: byCode ? shop.deliveryFee : Money.zero,
       expressFee: expressFee,
       handlingFee: handlingFee,
       tip: forRider,

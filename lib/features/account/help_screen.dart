@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/button_row.dart';
+import '../common/every_minute.dart';
 import '../common/help_sheet.dart';
 import '../common/open_hours.dart';
 import '../common/tickets.dart';
@@ -33,7 +34,10 @@ class HelpScreen extends ConsumerWidget {
         const _Emergency(),
         // Most people who come here have one, and it is what they want to ask about.
         if (ref.watch(openOrdersProvider) case final open when open.isNotEmpty) _Orders(open),
-        _Pharmacy(shop: shop, now: ref.watch(clockProvider)()),
+        EveryMinute(
+          read: minuteOf,
+          builder: (context, now) => _Pharmacy(shop: shop, now: now),
+        ),
         if (tickets.isNotEmpty) _Tickets(tickets),
         const SectionTitle('Common questions'),
         Questions(commonQuestions(shop, onThisPhone: ref.watch(backendProvider).isDemo)),

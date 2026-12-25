@@ -104,6 +104,25 @@ void main() {
       expect([...w.db.shop.closedWeekdays, ...w.db.shop.closedDates], isEmpty);
     });
 
+    test('keep what the server says about its clock', () async {
+      // Every phone has it from the server, and an app from before knows nothing of it.
+      w.engine.noteClock();
+      final here = w.time.timeZoneOffset.inMinutes;
+      expect(w.db.shop.utcOffset, here);
+      final holiday = DateTime(2026, 7, 10);
+      await boss.saveSettings(
+        w.db.shop.copyWith(closedDates: [holiday], utcOffset: () => here - 600),
+      );
+      expect((w.db.shop.closedDates.single, w.db.shop.utcOffset), (holiday, here));
+      await boss.call('saveSettings', w.db.shop.toJson()..remove('utcOffset'));
+      expect((w.db.shop.closedDates.single, w.db.shop.utcOffset), (holiday, here));
+
+      // Clocks are put forward and back.
+      w.db.put(Col.settings, w.db.shop.copyWith(utcOffset: () => here - 60));
+      w.engine.noteClock();
+      expect(w.db.shop.utcOffset, here);
+    });
+
     test('leave a day to open on, and a list that somebody can read', () async {
       final s = w.db.shop;
       final fault = await w.refuses(

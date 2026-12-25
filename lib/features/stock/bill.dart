@@ -54,6 +54,10 @@ final class CounterBill {
 
   bool get isEmpty => items.isEmpty;
 
+  /// The same bill before anybody had looked at a prescription for it.
+  CounterBill get withoutPaper =>
+      copyWith(rxSeen: false, doctor: '', doctorAddress: '', patientId: '');
+
   Json toJson() => {
     'items': items,
     'rxSeen': rxSeen,
@@ -103,11 +107,16 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
   }
 
   void _keep(CounterBill bill) {
-    state = bill;
+    // A prescription goes with its medicines. The next one on this bill has to be looked at.
+    final hasPaper = bill.rxSeen || bill.doctor.isNotEmpty || bill.patientId.isNotEmpty;
+    state = hasPaper && !bill.items.keys.any(_needsRx) ? bill.withoutPaper : bill;
     // A regular customer is often known before the first pack is on the counter.
-    final nothing = bill.isEmpty && bill.customerId.isEmpty;
-    ref.read(myStoreProvider).write(_key, nothing ? null : jsonEncode(bill.toJson()));
+    final nothing = state.isEmpty && state.customerId.isEmpty;
+    ref.read(myStoreProvider).write(_key, nothing ? null : jsonEncode(state.toJson()));
   }
+
+  bool _needsRx(String productId) =>
+      ref.read(backendProvider).db.find(Col.products, productId)?.needsRx ?? false;
 
   /// Puts back a bill that was cleared or undone.
   void restore(CounterBill bill) => _keep(bill);
@@ -122,16 +131,23 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
     return units;
   }
 
-  /// Puts a line back where it was in [before], whatever else has changed since.
-  void putBack(String productId, Map<String, int> before) {
-    final now = state.items;
+  /// Puts a line back where it was in [before], whatever else has changed since. The
+  /// prescription that went with it comes back too, unless it is about somebody else now.
+  void putBack(String productId, CounterBill before) {
+    final now = state.items, hasNew = state.rxSeen || state.doctor.isNotEmpty;
+    final isSame = before.customerId == state.customerId && before.customer == state.customer;
+    final paper = isSame && !hasNew ? before : state;
     _keep(
       state.copyWith(
         items: {
-          for (final MapEntry(key: id, value: qty) in before.entries)
+          for (final MapEntry(key: id, value: qty) in before.items.entries)
             if (id == productId || now.containsKey(id)) id: qty,
           ...now,
         },
+        rxSeen: paper.rxSeen,
+        doctor: paper.doctor,
+        doctorAddress: paper.doctorAddress,
+        patientId: paper.patientId,
       ),
     );
   }
@@ -171,18 +187,26 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
     ),
   );
 
+  /// The bill to write [name] on, or the account [id]. The prescription of somebody else does
+  /// not count for them. A name of which only more was typed is the same one.
+  CounterBill _billFor(String name, [String id = '']) {
+    final had = state.customer.toLowerCase(), now = name.toLowerCase();
+    final isOther = id.isNotEmpty && state.customerId.isNotEmpty && state.customerId != id;
+    final isSame = now.isNotEmpty && (now.contains(had) || had.contains(now));
+    return had.isEmpty || isSame && !isOther ? state : state.withoutPaper;
+  }
+
   void noteCustomer({required String name, required String phone}) => _keep(
-    state.copyWith(customerId: '', patientId: '', customer: name.trim(), phone: phone.trim()),
+    _billFor(name.trim())
+        .copyWith(customerId: '', patientId: '', customer: name.trim(), phone: phone.trim()),
   );
 
   /// Makes it the bill of somebody with an account.
   void chooseCustomer(AppUser person) => _keep(
-    state.copyWith(
-      customerId: person.id,
-      patientId: '',
-      customer: person.name,
-      phone: person.phone,
-    ),
+    _billFor(
+      person.name,
+      person.id,
+    ).copyWith(customerId: person.id, patientId: '', customer: person.name, phone: person.phone),
   );
 
   void clear() => _keep(const CounterBill());
@@ -236,6 +260,12 @@ final class AsideBills extends Notifier<List<AsideBill>> {
     _keep([aside, ...state]);
     ref.read(counterBillProvider.notifier).clear();
     return aside;
+  }
+
+  /// Lets go of [bill], because it is done with.
+  void drop(CounterBill bill) {
+    if (!state.any((a) => identical(a.bill, bill))) return;
+    _keep([...state.where((a) => !identical(a.bill, bill))]);
   }
 
   /// Opens one of them again. A bill that is at the counter takes its place, and is returned.

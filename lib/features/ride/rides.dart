@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/state/reads.dart';
+import '../../core/widgets/toast.dart' show Toast;
 
 /// What a rider sees of the pharmacy's orders: the jobs on offer, the ones they took, the
 /// trips they finished and the money that came of them.
@@ -162,7 +163,7 @@ final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
   static const stay = Duration(seconds: 60);
 
   /// How long passing on a job can be taken back.
-  static const regret = Duration(seconds: 5);
+  static Duration get regret => Toast.timeFor(const Duration(seconds: 5));
 
   OfferSpot get _fresh => (place: OfferPlace.shown, until: ref.read(clockProvider)().add(stay));
 

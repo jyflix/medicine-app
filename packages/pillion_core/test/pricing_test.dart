@@ -197,6 +197,11 @@ void main() {
       expect(bill.deliveryFee, Money.zero);
       expect(bill.expressFee, Money.of(20));
       expect(bill.total, Money.of(125));
+      // It counts as saved, like on the row with the code, and still does on the order.
+      expect(price(100).bill.total - bill.total, Money.of(30));
+      expect(bill.saved, Money.of(30));
+      expect(Bill.fromJson(bill.toJson()).saved, Money.of(30));
+      expect(price(500).bill.saved, Money.zero, reason: 'Free for everybody');
     });
 
     test('for free delivery are kept for later when delivery is already free', () {

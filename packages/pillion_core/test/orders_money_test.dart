@@ -65,7 +65,7 @@ void main() {
       final now = w.order(o.id);
       expect(now.bill.walletUsed, Money.of(110));
       expect(now.payStatus, PayStatus.paid);
-      expect(w.entries('cust', LedgerKind.wallet).last.title, 'soap was unavailable');
+      expect(w.entries('cust', LedgerKind.wallet).last.title, 'soap was out of stock');
       expect(w.entries('cust', LedgerKind.wallet).last.orderId, o.id);
       expect(
         w.notices('cust').last.body,
@@ -235,7 +235,7 @@ void main() {
       expect((now.couponOff, now.pointsUsed, now.pointsOff), (Money.of(190), 10, Money.of(10)));
       expect(now.total, Money.zero + now.deliveryFee);
       expect(w.points('cust'), had + 16);
-      expect(w.entries('cust', LedgerKind.points).last.title, 'soap was unavailable');
+      expect(w.entries('cust', LedgerKind.points).last.title, 'soap was out of stock');
       addsUp(b.id);
       await cust.cancelOrder(b.id, 'Changed my mind');
       expect(w.points('cust'), had + 26, reason: 'Every point is back exactly once');

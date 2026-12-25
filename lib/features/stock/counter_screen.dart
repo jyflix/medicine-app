@@ -405,9 +405,9 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
       final picks = ref.watch(quickPicksProvider), size = QuickTile.sizeOf(context);
       return PageSliver(
         top: 0,
-        child: SliverLayoutBuilder(
-          builder: (context, box) {
-            final across = math.max(1, (box.crossAxisExtent / (size.width * 1.4)).ceil());
+        child: SliverWidthBuilder(
+          builder: (context, wide) {
+            final across = math.max(1, (wide / (size.width * 1.4)).ceil());
             return SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: across,

@@ -8,6 +8,9 @@ abstract interface class Files {
   Future<Uint8List?> readBytes(String name);
   Future<void> writeBytes(String name, Uint8List bytes);
   Future<void> delete(String name);
+
+  /// What lies in [folder], and when it was written.
+  Future<Map<String, DateTime>> list(String folder);
 }
 
 final class DiskFiles implements Files {
@@ -49,6 +52,16 @@ final class DiskFiles implements Files {
     final file = _file(name);
     if (await file.exists()) await file.delete();
   }
+
+  @override
+  Future<Map<String, DateTime>> list(String folder) async {
+    final place = Directory('$root/$folder');
+    if (!await place.exists()) return const {};
+    return {
+      await for (final file in place.list())
+        file.uri.pathSegments.last: (await file.stat()).modified,
+    };
+  }
 }
 
 /// For tests and the web preview, where nothing needs to outlive the page.
@@ -65,4 +78,11 @@ final class MemoryFiles implements Files {
   Future<void> writeBytes(String name, Uint8List bytes) async => _all[name] = bytes;
   @override
   Future<void> delete(String name) async => _all.remove(name);
+
+  /// Nothing in here ever gets old.
+  @override
+  Future<Map<String, DateTime>> list(String folder) async => {
+    for (final name in _all.keys)
+      if (name.startsWith('$folder/')) name.substring(folder.length + 1): DateTime.now(),
+  };
 }

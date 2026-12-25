@@ -54,7 +54,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     _startedEmpty = _startedEmpty || empty;
     return AppPage(
       title: 'Basket',
-      subtitle: empty ? null : count(view.units, 'item'),
+      subtitle: empty ? null : packs(view.units),
       onBack: () => context.canPop() ? context.pop() : context.go(Paths.customerHome),
       gap: 0,
       bottom: empty ? null : _NextStep(onChooseRx: _showRx),

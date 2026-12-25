@@ -105,6 +105,7 @@ final class World {
         rider: role == Role.rider
             ? const RiderInfo(vehicle: VehicleType.scooter, online: true)
             : null,
+        confirmedAt: role == Role.customer ? time : null,
         createdAt: time,
       ),
     );
@@ -719,7 +720,7 @@ final class Crowd {
     final amount = items.isNotEmpty
         ? refundFor(o, items, shop: _db.shop)
         : Money(chance(50) ? o.refundLeft.minor : random.nextInt(9000));
-    final restock = items.isNotEmpty && chance(50);
+    final restock = items.isNotEmpty && chance(o.isCounter ? 50 : 5);
     await _any(by).refundOrder(o.id, amount, 'Broken', how: how, items: items, restock: restock);
   }
 
@@ -874,6 +875,10 @@ final class Crowd {
     ),
     _call,
     () => _counter.addressesOf(pick(_db.all(Col.users)).id),
+    () async {
+      final who = pick(_db.all(Col.users));
+      await _counter.confirmNumber(who.id, chance(80) ? who.phone : '55501 77777');
+    },
     () async => _counter.cancelOrder(_someOrder((o) => o.status.isOpen)?.id ?? '', 'We ran out'),
     () async => _counter.cancelOrder(_someOrder((o) => o.isCounter)?.id ?? '', 'Rung up wrongly'),
     () async => _counter.markPaid(

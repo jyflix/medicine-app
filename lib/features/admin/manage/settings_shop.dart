@@ -287,7 +287,7 @@ class HoursFields extends ConsumerWidget {
             ],
             SwitchRow(
               title: 'Taking orders for right now',
-              subtitle: 'Switch it off for a break or a holiday. This works at once',
+              subtitle: 'Switch it off for a break. This works at once',
               value: draft.saved.shutterUpOn(at),
               onChanged: (on) => ref.read(apiProvider).setShopOpen(on),
             ),

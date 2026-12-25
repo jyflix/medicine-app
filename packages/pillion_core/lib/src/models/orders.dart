@@ -245,6 +245,7 @@ final class Bill {
     this.pointsUsed = 0,
     this.pointsOff = Money.zero,
     this.deliveryFee = Money.zero,
+    this.deliveryOff = Money.zero,
     this.expressFee = Money.zero,
     this.handlingFee = Money.zero,
     this.tip = Money.zero,
@@ -264,6 +265,7 @@ final class Bill {
     pointsUsed: j.integer('pointsUsed', or: 0),
     pointsOff: j.money('pointsOff', or: Money.zero),
     deliveryFee: j.money('deliveryFee', or: Money.zero),
+    deliveryOff: j.money('deliveryOff', or: Money.zero),
     expressFee: j.money('expressFee', or: Money.zero),
     handlingFee: j.money('handlingFee', or: Money.zero),
     tip: j.money('tip', or: Money.zero),
@@ -289,6 +291,9 @@ final class Bill {
   final int pointsUsed;
   final Money pointsOff;
   final Money deliveryFee;
+
+  /// What delivery would have cost without a code that makes it free. It is not in [deliveryFee].
+  final Money deliveryOff;
   final Money expressFee;
   final Money handlingFee;
   final Money tip;
@@ -315,6 +320,7 @@ final class Bill {
     'pointsUsed': pointsUsed,
     'pointsOff': pointsOff.minor,
     'deliveryFee': deliveryFee.minor,
+    if (!deliveryOff.isZero) 'deliveryOff': deliveryOff.minor,
     'expressFee': expressFee.minor,
     'handlingFee': handlingFee.minor,
     'tip': tip.minor,
@@ -335,6 +341,7 @@ final class Bill {
     int? pointsUsed,
     Money? pointsOff,
     Money? deliveryFee,
+    Money? deliveryOff,
     Money? expressFee,
     Money? handlingFee,
     Money? tip,
@@ -352,6 +359,7 @@ final class Bill {
     pointsUsed: pointsUsed ?? this.pointsUsed,
     pointsOff: pointsOff ?? this.pointsOff,
     deliveryFee: deliveryFee ?? this.deliveryFee,
+    deliveryOff: deliveryOff ?? this.deliveryOff,
     expressFee: expressFee ?? this.expressFee,
     handlingFee: handlingFee ?? this.handlingFee,
     tip: tip ?? this.tip,

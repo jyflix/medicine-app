@@ -72,7 +72,7 @@ class _EditorState extends ConsumerState<_Editor> {
     await ref.read(apiProvider).savePromo(banner);
     if (!mounted) return;
     setState(() => _leaving = true);
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(
       context,
       banner.active ? 'Customers see it now' : 'Saved. It is switched off',
@@ -93,7 +93,7 @@ class _EditorState extends ConsumerState<_Editor> {
     if (!await attempt(context, () => ref.read(apiProvider).deletePromo(_before.id))) return;
     if (!mounted) return;
     setState(() => _leaving = true);
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, 'The banner is deleted');
   }
 

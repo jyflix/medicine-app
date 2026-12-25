@@ -144,7 +144,7 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with EveryM
       await Future<void>.delayed(TicketPrinter.tear);
       if (!mounted) return;
     }
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, _savedWords(coupon), tone: Tone.good);
   }
 
@@ -177,7 +177,7 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with EveryM
     });
     if (!mounted) return;
     if (!gone) return setState(() => _leaving = false);
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, '${coupon.code} is deleted');
   }
 

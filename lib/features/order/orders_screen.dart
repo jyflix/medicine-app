@@ -109,9 +109,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
             ),
           ),
         PageSliver(
-          child: SliverLayoutBuilder(
-            builder: (context, box) {
-              final beside = _PastOrder.fitsBeside(context, past, box.crossAxisExtent);
+          child: SliverWidthBuilder(
+            builder: (context, wide) {
+              final beside = _PastOrder.fitsBeside(context, past, wide);
               return SliverList.builder(
                 itemCount: rows.length,
                 itemBuilder: (context, i) => switch (rows[i]) {

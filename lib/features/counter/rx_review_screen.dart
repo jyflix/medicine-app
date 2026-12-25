@@ -663,7 +663,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
                 leading: MedicineArt.product(product, size: 48),
                 title: product.name,
                 subtitle: [
-                  '$qty x ${product.pack}',
+                  packWords(qty, product.pack),
                   if (rx.directions[product.id] case final how?) capital(how.words),
                 ].join('\n'),
               ),
@@ -767,7 +767,7 @@ class _Ordered extends StatelessWidget {
                 label: 'Open order ${order.number}',
                 onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  padding: const EdgeInsets.symmetric(vertical: 15),
                   child: Text(
                     order.number,
                     style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
@@ -816,7 +816,7 @@ class _OrderedLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final amount = [
       if (line.schedule.namesDoctor) line.schedule.label,
-      '${line.qty} x ${line.pack}',
+      packWords(line.qty, line.pack),
     ].join(', ');
     final row = Container(
       constraints: BoxConstraints(minHeight: onMark == null ? 44 : 52),

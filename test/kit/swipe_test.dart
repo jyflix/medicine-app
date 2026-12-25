@@ -74,6 +74,23 @@ void main() {
     expect(orders, 0);
   });
 
+  testWidgets('a keyboard gets to it and says yes with Enter', (tester) async {
+    await show(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await pass(tester, 100);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await pass(tester, 2400);
+    expect(orders, 1, reason: 'The second one came while it was at work');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await pass(tester, 2400);
+    expect(orders, 2, reason: 'It is still where the keyboard is');
+    await show(tester, on: false);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await pass(tester, 2400);
+    expect(orders, 2);
+  });
+
   testWidgets('a finger that rests on it takes it to the end', (tester) async {
     await show(tester);
     final finger = await tester.startGesture(capsule(tester));

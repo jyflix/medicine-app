@@ -147,7 +147,7 @@ class _LetterState extends ConsumerState<_Letter> {
           topic: _topic,
           orderId: _aboutJob ? job?.id : null,
         );
-    if (mounted) Navigator.pop(context, thread);
+    if (mounted) popIfOnTop(context, thread);
   }
 
   /// The first sentence says what it is about, so nobody has to type a heading as well.

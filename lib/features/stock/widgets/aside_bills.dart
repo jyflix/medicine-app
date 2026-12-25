@@ -138,7 +138,7 @@ class _Slip extends ConsumerWidget {
 
 /// Whoever left their name is easier to find again than "2 items".
 String _who(AsideBill aside, BillView view) =>
-    aside.bill.customer.isEmpty ? count(view.units, 'item') : aside.bill.customer.split(' ').first;
+    aside.bill.customer.isEmpty ? packs(view.units) : aside.bill.customer.split(' ').first;
 
 class _SlipWords extends StatelessWidget {
   const _SlipWords(this.view, this.aside, this.now);

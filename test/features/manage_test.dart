@@ -897,6 +897,17 @@ void main() {
       expect([...shop(app).closedWeekdays, ...shop(app).closedDates], isEmpty);
     });
 
+    for (final width in const [360.0, 390.0, 412.0]) {
+      testWidgets('every day of the week has room for a thumb on $width', (tester) async {
+        final app = await _admin(tester, Paths.adminSettings, size: Size(width, 1800));
+        await app.press(find.text('Hours'));
+        for (var d = 1; d <= 7; d++) {
+          final day = tester.getSize(find.bySemanticsLabel('Open on ${weekdayLabel(d)}s'));
+          expect(day.shortestSide, greaterThanOrEqualTo(48));
+        }
+      });
+    }
+
     testWidgets('a week needs one day on which the shop is open', (tester) async {
       final app = await _admin(tester, Paths.adminSettings, size: tall);
       await app.press(find.text('Hours'));

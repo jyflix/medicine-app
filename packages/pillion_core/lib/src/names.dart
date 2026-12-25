@@ -402,9 +402,9 @@ const Help _somebodyToTalkTo = (
 /// What a pharmacy is too slow for. Nobody who types this should look at a list of products.
 Help? helpFor(String query) {
   final plain = _plain(query);
-  return _despair.hasMatch(plain)
+  return _says(plain, _despair)
       ? _somebodyToTalkTo
-      : _urgent.hasMatch(plain)
+      : _says(plain, _urgent)
       ? _emergency
       : null;
 }
@@ -463,13 +463,45 @@ const urgent = [
       'blood vomit|electric shock|drowning|drowned',
 ];
 
-final _despair = _anyOf(despair), _urgent = _anyOf(urgent);
+/// A few words that belong together: their [letters] in one piece, and where each of them [ends].
+/// The last one can have any ending if it is [open].
+typedef _Phrase = ({String letters, Set<int> ends, bool open});
 
-/// Finds any of [phrases] as whole words, whatever language they are in and however they are
-/// spaced: "snakebite" as well as "snake bite".
-RegExp _anyOf(List<String> phrases) {
-  final some = comparable(
-    phrases.join('|'),
-  ).replaceAll(' ', r'[^\p{L}\p{M}\p{N}]*').replaceAll('~', r'[\p{L}\p{M}]*');
-  return RegExp('(?<![\\p{L}\\p{M}])(?:$some)(?![\\p{L}\\p{M}])', unicode: true);
+final _despair = _phrasesIn(despair), _urgent = _phrasesIn(urgent);
+
+List<_Phrase> _phrasesIn(List<String> some) => [
+  for (final phrase in comparable(some.join('|')).split('|'))
+    () {
+      final words = phrase.replaceAll('~', '').split(' ');
+      return (letters: words.join(), ends: _endsOf(words), open: phrase.endsWith('~'));
+    }(),
+];
+
+/// After how many letters each of [words] ends when they are written in one piece.
+Set<int> _endsOf(Iterable<String> words) {
+  var length = 0;
+  return {for (final word in words) length += word.length};
+}
+
+final _wordOrNumber = RegExp(r'[\p{L}\p{M}]+|\p{N}+', unicode: true);
+
+/// Whether [text] has any of [phrases] as whole words, whatever language they are in and however
+/// they are spaced: "snakebite" as well as "snake bite".
+///
+/// One pattern with all of them would do as well, but it takes longer to make than a screen may
+/// stand still, and the first letter that somebody looks for would have to wait for that.
+bool _says(String text, List<_Phrase> phrases) {
+  final words = [for (final m in _wordOrNumber.allMatches(text)) m[0]!];
+  for (var i = 0; i < words.length; i++) {
+    final from = words.skip(i), letters = from.join(), ends = _endsOf(from);
+    bool isHere(_Phrase p) {
+      final length = p.letters.length;
+      return letters.startsWith(p.letters) &&
+          (p.open || ends.contains(length)) &&
+          ends.every((end) => end > length || p.ends.contains(end));
+    }
+
+    if (phrases.any(isHere)) return true;
+  }
+  return false;
 }

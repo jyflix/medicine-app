@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/format.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
@@ -1207,6 +1208,14 @@ void main() {
       expect(app.path, Paths.customerOrder(app.orders.firstWhere((o) => o.status.isOpen).id));
     });
 
+    testWidgets('a night later last month is not this month any more', (tester) async {
+      final app = await customer(tester, now: DateTime(2026, 6, 30, 22, 30));
+      expect(find.text('This month'), findsOne);
+      await app.putAway(const Duration(hours: 10));
+      expect(find.text('This month'), findsNothing);
+      expect(find.text('Jun 2026'), findsOne);
+    });
+
     testWidgets('orders again, and says what could not come along', (tester) async {
       final app = await customer(tester);
       final past = app.orders.firstWhere((o) => o.status == OrderStatus.delivered);
@@ -1260,9 +1269,9 @@ void main() {
       final old = app.order(id), line = old.lineOf('paracetamol-650')!;
       final other = app.all.get(Col.products, twin);
       expect(app.news, 'Will something else do?');
-      expect(find.text('Paracetamol 650 is not there.'), findsOne);
+      expect(find.text('Paracetamol 650 is out of stock.'), findsOne);
       expect(find.text('Paracetamol 650 by ${other.maker}'), findsOne);
-      expect(find.text('2 x ${other.pack}'), findsWidgets);
+      expect(find.text(packWords(2, other.pack)), findsWidgets);
       final more = offerPreview(old, line, other, 2, shop: app.all.shop);
       expect(find.text('${more.bill.total} in all'), findsOne);
       expect(find.textContaining('Without an answer by'), findsOne);

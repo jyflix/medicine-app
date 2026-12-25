@@ -8,6 +8,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
 import '../support/lossy_server.dart';
+import '../support/pharmacy_server.dart';
 
 const _ananya = 'usr_ananya';
 const _tea = 'ors-orange', _rx = 'azithromycin-500';
@@ -18,6 +19,22 @@ Finder _field(String label) => find.descendant(
 );
 
 Finder _button(String label) => find.widgetWithText(CapsuleButton, label);
+
+/// Takes its time to answer an order by phone.
+final class _SlowServer extends PharmacyServer {
+  _SlowServer(super.inner);
+
+  int asked = 0;
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    if (method == 'phoneOrder') {
+      asked++;
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    return inner.call(method, args);
+  }
+}
 
 extension on TestApp {
   CounterBill get bill => container.read(counterBillProvider);
@@ -186,15 +203,37 @@ void main() {
           );
       await app.open({rx.id: 1}, customerId: _ananya);
       final before = app.byPhone.length;
+      final why = find.text('Look at the prescription, then turn this on.');
+      expect(why, findsNothing);
       await app.send();
       expect(app.byPhone, hasLength(before));
+      expect(why.hitTestable(), findsOne);
+      expect(tester.getSemantics(why).flagsCollection.isLiveRegion, isTrue);
       await app.say('I have seen the prescription');
+      expect(why, findsNothing);
       await app.type('Doctor', 'Dr. Meera Iyer');
       await app.send();
       final order = app.byPhone.first;
       expect(app.byPhone, hasLength(before + 1));
       expect(order.doctorName, 'Dr. Meera Iyer');
       expect(order.checkedBy, isNotEmpty);
+    });
+
+    testWidgets('a prescription is not taken over for somebody else', (tester) async {
+      final app = await till(tester);
+      await app.open({_rx: 1}, customerId: _ananya);
+      await app.say('I have seen the prescription');
+      await app.type('Doctor', 'Dr. Meera Iyer');
+      expect((app.bill.rxSeen, app.bill.doctor), (true, 'Dr. Meera Iyer'));
+      await app.press(find.bySemanticsLabel('Not for Ananya'));
+      expect((app.bill.rxSeen, app.bill.doctor), (false, ''));
+      await app.type('Name', 'Joseph');
+      await app.say('I have seen the prescription');
+      expect(tester.widget<EditableText>(_field('Doctor')).controller.text, isEmpty);
+      expect((app.bill.rxSeen, app.bill.customer), (true, 'Joseph'));
+      // A letter more is not somebody else.
+      await app.type('Name', 'Joseph D');
+      expect(app.bill.rxSeen, isTrue);
     });
 
     testWidgets('what only goes over the counter comes off first', (tester) async {
@@ -211,7 +250,67 @@ void main() {
       expect(_button('Send it'), findsOne);
     });
 
-    testWidgets('an answer that got lost is asked for again, not ordered twice', (tester) async {
+    /// Goes back to the till, where the bill is.
+    Future<void> leave(TestApp app) async {
+      await app.tester.tap(find.bySemanticsLabel('Back').hitTestable().last);
+      await app.settle(700);
+      expect(find.byType(SendHomeScreen), findsNothing);
+    }
+
+    Future<void> comeBack(TestApp app) async {
+      openSendHome(app.tester.element(find.byType(Scaffold).last));
+      await app.settle();
+    }
+
+    testWidgets('is asked for again as it was, also after the page was left', (tester) async {
+      final app = await till(tester);
+      final server = await app.connectTo(LossyServer.new, Role.shopkeeper);
+      await app.go(Paths.shopCounter);
+      await app.open({_tea: 2}, customerId: _ananya);
+      await app.say('Amma');
+      await app.say('Tomorrow');
+      await app.say('UPI');
+      final before = app.byPhone.length;
+      server.faults.addAll(const [AppFault.offline(), AppFault.offline()]);
+      await app.send();
+      expect(find.text('No answer yet'), findsOne);
+      await leave(app);
+      await comeBack(app);
+      expect(find.text('No answer yet'), findsOne);
+      await app.send();
+      // The next customer is quicker. Then it is their turn again.
+      await leave(app);
+      app.container.read(asideBillsProvider.notifier).putAside();
+      expect(app.bill, const CounterBill());
+      app.container
+          .read(asideBillsProvider.notifier)
+          .open(app.container.read(asideBillsProvider).single);
+      await comeBack(app);
+      await app.send();
+      expect(server.asked, hasLength(3));
+      expect(server.asked.toSet(), hasLength(1), reason: 'the shop must recognise it');
+      expect(app.byPhone, hasLength(before + 1));
+      final order = app.byPhone.first;
+      expect((order.address!.label, order.payMethod), ('Amma', PayMethod.upi));
+      expect(order.isScheduled, isTrue);
+      expect(find.text('Tell them this code'), findsWidgets);
+    });
+
+    testWidgets('is another order once something about it has changed', (tester) async {
+      final app = await till(tester);
+      final server = await app.connectTo(LossyServer.new, Role.shopkeeper);
+      await app.go(Paths.shopCounter);
+      await app.open({_tea: 2}, customerId: _ananya);
+      server.faults.add(const AppFault.offline());
+      await app.send();
+      await app.say('Already packed');
+      expect(find.text('No answer yet'), findsNothing);
+      await app.send();
+      expect(server.asked.toSet(), hasLength(2));
+      expect(app.byPhone.first.status, OrderStatus.packed);
+    });
+
+    testWidgets('turns up by itself when only the answer got lost', (tester) async {
       final app = await till(tester);
       final server = await app.connectTo(LossyServer.new, Role.shopkeeper);
       await app.go(Paths.shopCounter);
@@ -219,13 +318,54 @@ void main() {
       final before = app.byPhone.length;
       server.faults.add(const AppFault('no-answer', 'The shop is taking too long to answer.'));
       await app.send();
-      expect(find.text('The shop is taking too long to answer.'), findsOne);
-      await app.settle(4000);
-      await app.send();
-      expect(server.asked, hasLength(2));
-      expect(server.asked.toSet(), hasLength(1));
+      expect(server.asked, hasLength(1));
       expect(app.byPhone, hasLength(before + 1));
       expect(find.text('Tell them this code'), findsWidgets);
+      expect(app.bill, const CounterBill());
+    });
+
+    testWidgets('whoever does not wait for the answer hears of it, and the bill is gone', (
+      tester,
+    ) async {
+      final app = await till(tester);
+      final server = await app.connectTo(_SlowServer.new, Role.shopkeeper);
+      await app.go(Paths.shopCounter);
+      await app.open({_tea: 2}, customerId: _ananya);
+      final before = app.byPhone.length;
+      await tester.tap(_button('Send it'));
+      await app.settle(500);
+      await leave(app);
+      expect(app.bill.items, {_tea: 2}, reason: 'the shop has not said yes yet');
+      // Sent once more, still without an answer: it is on its way already.
+      await comeBack(app);
+      await tester.tap(_button('Send it'));
+      await app.settle(200);
+      await leave(app);
+      expect(server.asked, 1);
+      await app.settle(1500);
+      expect(app.byPhone, hasLength(before + 1));
+      expect(app.bill, const CounterBill());
+      final order = app.byPhone.first;
+      expect(find.text('${order.number} for Ananya went through'), findsOne);
+      await tester.tap(find.text('See the code'));
+      await app.settle();
+      expect(find.text('Tell them this code'), findsWidgets);
+    });
+
+    testWidgets('whoever does not wait hears that it was refused, too', (tester) async {
+      final app = await till(tester);
+      await app.connectTo(_SlowServer.new, Role.shopkeeper);
+      await app.go(Paths.shopCounter);
+      await app.open({_tea: 2}, customerId: _ananya);
+      app.as(_ananya, 'deleteAddress', {'id': 'adr_home'});
+      await tester.tap(_button('Send it'));
+      await app.settle(500);
+      await leave(app);
+      await app.settle(2500);
+      expect(app.bill.items, {_tea: 2});
+      await tester.tap(find.text('Check it'));
+      await app.settle();
+      expect(find.byType(SendHomeScreen), findsOne);
     });
   });
 }

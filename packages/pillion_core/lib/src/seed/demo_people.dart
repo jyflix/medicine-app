@@ -594,6 +594,7 @@ List<AppUser> demoPeople(DateTime now) {
         ),
       ],
       referralCode: 'ANAN214',
+      confirmedAt: ago(44),
       createdAt: ago(45),
     ),
     staff(demoShopkeeperId, Role.shopkeeper, 'Ravi Shenoy', demoLogins[Role.shopkeeper]!),
@@ -656,13 +657,16 @@ List<AppUser> demoPeople(DateTime now) {
         patients: [?_family[d.userId]],
         referralCode: '${d.recipient.toUpperCase().substring(0, 4)}${310 + i * 47}',
         referredBy: d.userId == 'usr_rohan' ? demoCustomerId : null,
+        // Nobody has checked the newest one yet.
+        confirmedAt: d.userId == _newest ? null : ago((_joinedLately[d.userId] ?? 48 + i * 3) - 1),
         createdAt: ago(_joinedLately[d.userId] ?? 48 + i * 3),
       ),
   ];
 }
 
 /// Days since the newest customers joined. Everyone else was there from the start.
-const _joinedLately = {'usr_rohan': 30, 'usr_aditya': 18};
+const _joinedLately = {'usr_rohan': 30, _newest: 18};
+const _newest = 'usr_aditya';
 
 const _family = {
   'usr_sunita': Patient(

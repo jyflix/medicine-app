@@ -2,8 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/router.dart';
+import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
+import 'package:pillion/features/common/leave_guard.dart';
 import 'package:pillion/features/ride/rider_home_screen.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -106,6 +108,52 @@ void main() {
     await app.settle();
     expect(app.path, Paths.riderHome);
     expect(find.byType(RiderHomeScreen), findsOneWidget);
+  });
+
+  group('news that leads to a tab', () {
+    /// Lets the shop tell every rider something about their earnings.
+    Future<TestApp> told(WidgetTester tester, {required WidgetBuilder over}) async {
+      final app = await startApp(tester, role: Role.rider, path: Paths.riderAccount);
+      showAppSheet<void>(rootKey.currentContext!, title: 'A sheet', builder: over).ignore();
+      await app.settle(900);
+      app.as(app.person(Role.admin).id, 'broadcast', {
+        'title': 'Rain until six',
+        'body': 'Ride safely.',
+        'roles': [Role.rider.name],
+        'route': Paths.riderEarnings,
+      });
+      await app.settle(900);
+      return app;
+    }
+
+    testWidgets('closes a sheet that lies over it', (tester) async {
+      final app = await told(tester, over: (_) => const Text('Nothing to lose'));
+      await tester.tap(find.text('View'));
+      await app.settle();
+      expect(app.path, Paths.riderEarnings);
+      expect(find.text('Nothing to lose'), findsNothing);
+    });
+
+    testWidgets('lets a form with unsaved changes ask first', (tester) async {
+      final app = await told(
+        tester,
+        over: (_) => LeaveGuard(fields: const [], dirty: () => true, child: const Text('A form')),
+      );
+      await tester.tap(find.text('View'));
+      await app.settle();
+      expect(app.path, Paths.riderAccount);
+      await tester.tap(find.text('Keep editing'));
+      await app.settle();
+      expect(find.text('A form'), findsOneWidget);
+      expect(app.path, Paths.riderAccount);
+
+      app.alerts.onOpen!(Paths.riderEarnings);
+      await app.settle();
+      await tester.tap(find.text('Leave'));
+      await app.settle();
+      expect(find.text('A form'), findsNothing);
+      expect(app.path, Paths.riderEarnings);
+    });
   });
 
   group('news of an order', () {

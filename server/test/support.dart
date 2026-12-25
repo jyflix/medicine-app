@@ -95,6 +95,7 @@ Books smallShop(DateTime now) {
         rider: role == Role.rider
             ? const RiderInfo(vehicle: VehicleType.scooter, online: true)
             : null,
+        confirmedAt: id == 'cust' ? now : null,
         createdAt: now,
       ),
     );
@@ -226,6 +227,9 @@ final class TestServer extends AnyServer {
   @override
   int get port => server.port;
 
+  /// How many bytes are left on the disk, or null when nobody knows.
+  int? room;
+
   /// What the server told whoever runs it.
   final said = <String>[];
 
@@ -250,6 +254,7 @@ final class TestServer extends AnyServer {
       beat: beat,
       patience: patience,
       longestJournal: longestJournal,
+      room: (_) => room,
     );
     _isOpen = true;
   }
@@ -513,6 +518,8 @@ final class RudePhone {
   ]);
 
   void show(String token) => send(text, utf8.encode(jsonEncode({'token': token})));
+
+  void write(String text) => _socket.write(text);
 
   void leave() => _socket.destroy();
 }

@@ -32,7 +32,6 @@ class HomeHeader extends ConsumerWidget {
     final bar = math.max(ShopBar.height, pill + 12);
     final words = searchWords(context);
     final name = ref.watch(meProvider.select((me) => me?.firstName ?? ''));
-    final now = ref.watch(clockProvider)();
     final actions = Row(
       spacing: 4,
       children: [
@@ -86,10 +85,13 @@ class HomeHeader extends ConsumerWidget {
                         alignment: Alignment.centerLeft,
                         child: Semantics(
                           header: true,
-                          child: Text(
-                            name.isEmpty ? greeting(now) : '${greeting(now)}, $name',
-                            textScaler: calm,
-                            style: context.text.headlineLarge,
+                          child: EveryMinute(
+                            read: greeting,
+                            builder: (context, greeting) => Text(
+                              name.isEmpty ? greeting : '$greeting, $name',
+                              textScaler: calm,
+                              style: context.text.headlineLarge,
+                            ),
                           ),
                         ),
                       ),

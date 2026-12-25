@@ -40,10 +40,10 @@ class ShelfGrid extends StatelessWidget {
         corner: corner,
       );
     }
-    return SliverLayoutBuilder(
-      builder: (context, box) {
-        final across = math.max(2, (box.crossAxisExtent + _gap) ~/ (160 + _gap));
-        final width = (box.crossAxisExtent - _gap * (across - 1)) / across;
+    return SliverWidthBuilder(
+      builder: (context, wide) {
+        final across = math.max(2, (wide + _gap) ~/ (160 + _gap));
+        final width = (wide - _gap * (across - 1)) / across;
         final least = this.least;
         final shown = least == null
             ? products

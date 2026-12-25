@@ -933,6 +933,21 @@ void main() {
       expect(said('Order P-1042 is packed'), 'Order P-1042 is packed');
       expect(said('Vikram is at your door'), 'Vikram is at your door');
       expect(said('Sertraline is back in stock'), 'News about your order');
+      // A name can look like the number of an order, and so can a batch.
+      expect(said('Something else for Vitamin B-12?'), 'News about your order');
+      expect(said('Amoxicillin P-500 is unavailable'), 'News about your order');
+    });
+
+    test('say that a recall matters, but not which medicine', () {
+      for (final batch in ['KV-9457', 'P-1207', 'KVP9457']) {
+        for (final title in [
+          'Stop taking Sertraline 50 from batch $batch',
+          'Sertraline 50 from batch $batch is not recalled',
+        ]) {
+          final words = noticeWords(notice(NoticeKind.order, title), private: true);
+          expect(words, (title: 'Important news about a medicine you bought', body: ''));
+        }
+      }
     });
   });
 

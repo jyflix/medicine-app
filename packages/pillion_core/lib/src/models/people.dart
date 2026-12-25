@@ -183,6 +183,7 @@ final class AppUser implements Entity {
     this.referralCode = '',
     this.referredBy,
     this.past = const [],
+    this.confirmedAt,
     required this.createdAt,
   });
 
@@ -200,6 +201,7 @@ final class AppUser implements Entity {
     referralCode: j.str('referralCode', or: ''),
     referredBy: j.strOrNull('referredBy'),
     past: j.list('past', PastProfile.fromJson),
+    confirmedAt: j.dateOrNull('confirmedAt'),
     createdAt: j.date('createdAt'),
   );
 
@@ -224,7 +226,14 @@ final class AppUser implements Entity {
   /// Their earlier names, numbers and email addresses, oldest first. Without them, records that
   /// mention one would be missed when the account goes. No phone ever gets this.
   final List<PastProfile> past;
+
+  /// When the shop made sure that this customer can be reached at [phone]. Null until then, and
+  /// again once the number changes, because anybody can sign up with any number.
+  final DateTime? confirmedAt;
   final DateTime createdAt;
+
+  /// Whether the shop knows that the number is theirs. See [confirmedAt].
+  bool get isConfirmed => confirmedAt != null;
 
   /// Their avatar colour. See [tintOf].
   int get tint => tintOf(id);
@@ -244,6 +253,7 @@ final class AppUser implements Entity {
     'referralCode': referralCode,
     if (referredBy != null) 'referredBy': referredBy,
     if (past.isNotEmpty) 'past': [for (final e in past) e.toJson()],
+    'confirmedAt': ?confirmedAt?.millisecondsSinceEpoch,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -262,6 +272,7 @@ final class AppUser implements Entity {
     String? referralCode,
     String? Function()? referredBy,
     List<PastProfile>? past,
+    DateTime? Function()? confirmedAt,
     DateTime? createdAt,
   }) => AppUser(
     id: id ?? this.id,
@@ -277,6 +288,7 @@ final class AppUser implements Entity {
     referralCode: referralCode ?? this.referralCode,
     referredBy: referredBy == null ? this.referredBy : referredBy(),
     past: past ?? this.past,
+    confirmedAt: confirmedAt == null ? this.confirmedAt : confirmedAt(),
     createdAt: createdAt ?? this.createdAt,
   );
 }

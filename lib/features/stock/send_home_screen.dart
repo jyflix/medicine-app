@@ -14,8 +14,10 @@ import '../common/pin_place.dart';
 import '../common/tick_mark.dart';
 import '../common/when_picker.dart';
 import '../staff/cautions.dart';
+import '../staff/leads.dart' show FaultNote;
 import '../staff/order_steps.dart' show firstNameOf;
 import 'bill.dart';
+import 'home_order.dart';
 import 'regulars.dart';
 import 'widgets/landing.dart';
 import 'widgets/sent_home.dart';
@@ -32,22 +34,6 @@ final doorsOfProvider = FutureProvider.autoDispose.family<List<Address>, String>
   (ref, customerId) => ref.watch(apiProvider).addressesOf(customerId),
 );
 
-/// Everything the shop is told about an order by phone.
-typedef _PhoneOrder = ({
-  List<CartItem> items,
-  String customerId,
-  String addressId,
-  Address? address,
-  DeliverySlot slot,
-  PayMethod method,
-  Money? payWith,
-  bool rxSeen,
-  String patient,
-  String doctor,
-  String note,
-  bool packed,
-});
-
 /// Takes an order for somebody who is on the phone: who, where to, when and how they pay, from
 /// the top down. What most people say is chosen already, so that one hand is enough.
 class SendHomeScreen extends ConsumerStatefulWidget {
@@ -56,6 +42,9 @@ class SendHomeScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<SendHomeScreen> createState() => _SendHomeScreenState();
 }
+
+/// What is on the bill, and for whom.
+typedef _Seen = ({BillView view, AppUser? person});
 
 class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
   final _form = GlobalKey<FormState>();
@@ -83,11 +72,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
 
   /// What was on the bill and for whom, once it is on its way. The bill is empty by then, but
   /// this page is still in sight while the next one comes in.
-  ({BillView view, AppUser? person})? _gone;
-
-  /// The order as it was sent when no answer came back. It may have gone through, so the next
-  /// try says exactly the same again and the shop recognises it.
-  _PhoneOrder? _unsure;
+  _Seen? _gone;
 
   @override
   void initState() {
@@ -97,7 +82,28 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     _name = TextEditingController(text: isKnown ? '' : bill.customer);
     _phone = TextEditingController(text: isKnown ? '' : phoneLabel(bill.phone));
     _doctor = TextEditingController(text: bill.doctor);
-    _city = TextEditingController(text: ref.read(shopProvider).city);
+    final sent = _sender.of(bill)?.order;
+    _city = TextEditingController(text: sent?.address?.city ?? ref.read(shopProvider).city);
+    if (sent != null) _writeAgain(sent);
+    // The answer may have got lost on an earlier visit, while the order went through.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isHere) _lookForIt(ref.read(ordersProvider));
+    });
+  }
+
+  /// What went out without an answer is here again as it was.
+  void _writeAgain(HomeOrder sent) {
+    _door = sent.addressId;
+    _slot = sent.slot.kind == SlotKind.express ? null : sent.slot;
+    _method = sent.method;
+    _payWith = sent.payWith;
+    _note = sent.note;
+    _packed = sent.packed;
+    if (sent.address case final place?) {
+      _street.text = place.line1;
+      _landmark.text = place.landmark;
+      _at = place.at;
+    }
   }
 
   @override
@@ -109,11 +115,13 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
   }
 
   CounterBillKeeper get _bill => ref.read(counterBillProvider.notifier);
+  HomeSender get _sender => ref.read(sentHomeProvider.notifier);
 
-  void _change(VoidCallback edit) => setState(() {
-    edit();
-    _unsure = null;
-  });
+  /// Whatever is changed makes it another order.
+  void _change(VoidCallback edit) {
+    _sender.forget();
+    setState(edit);
+  }
 
   // ── Who ───────────────────────────────────────────────────────────────────
 
@@ -196,7 +204,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     return false;
   }
 
-  _PhoneOrder _write(BillView view, AppUser? person, Address? saved) {
+  HomeOrder _write(BillView view, AppUser? person, Address? saved) {
     final bill = ref.read(counterBillProvider), now = ref.read(clockProvider)();
     final patient = person?.patients.where((p) => p.id == bill.patientId).firstOrNull;
     return (
@@ -217,39 +225,77 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
 
   Future<void>? _send(BillView view, AppUser? person, Address? saved, Money? payWith) {
     _payWith = payWith;
-    if (!_isComplete(view, isNewPlace: saved == null)) return null;
-    return _hand(_unsure ?? _write(view, person, saved));
+    final sent = _sender.of(ref.read(counterBillProvider));
+    if (sent == null && !_isComplete(view, isNewPlace: saved == null)) return null;
+    return _hand(sent?.order ?? _write(view, person, saved));
   }
 
-  Future<void> _hand(_PhoneOrder o) async {
-    final Order order;
+  _Seen get _seen => (view: ref.read(billViewProvider), person: ref.read(billCustomerProvider));
+
+  /// Whether somebody still looks at this page. It is not while it is on its way out.
+  bool get _isHere => mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  Future<void> _hand(HomeOrder order) async {
+    final app = Navigator.of(context, rootNavigator: true), seen = _seen;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final Order placed;
     try {
-      order = await ref
-          .read(apiProvider)
-          .phoneOrder(
-            items: o.items,
-            customerId: o.customerId,
-            addressId: o.addressId,
-            address: o.address,
-            slot: o.slot,
-            payMethod: o.method,
-            payWith: o.payWith,
-            rxChecked: o.rxSeen,
-            patientName: o.patient,
-            doctorName: o.doctor,
-            note: o.note,
-            packed: o.packed,
-          );
-    } on AppFault catch (fault) {
-      final isUnsure = fault.code == 'offline' || fault.code == 'no-answer';
-      if (mounted) setState(() => _unsure = isUnsure ? o : null);
-      rethrow;
+      placed = await _sender.send(order);
+    } on Object {
+      if (_isHere) {
+        // It may have turned up by itself while we waited for the answer.
+        if (_lookForIt(ref.read(ordersProvider))) return;
+        rethrow;
+      }
+      Haptics.error();
+      final name = seen.person?.name ?? order.address?.recipient ?? '';
+      return _tellElsewhere(
+        app,
+        'The order for ${firstNameOf(name)} needs another look',
+        icon: Icons.priority_high_rounded,
+        action: 'Check it',
+        onAction: () => openSendHome(app.context),
+      );
     }
-    if (!mounted) return;
-    _gone = (view: ref.read(billViewProvider), person: ref.read(billCustomerProvider));
-    _bill.clear();
-    await Navigator.of(context)
-        .pushReplacement<void, void>(MaterialPageRoute(builder: (_) => SentHomeScreen(order)));
+    if (_isHere) return _sayTheCode(placed, seen);
+    _tellElsewhere(
+      app,
+      '${placed.number} for ${firstNameOf(placed.customer.name)} went through',
+      icon: Icons.check_rounded,
+      action: 'See the code',
+      onAction: () =>
+          app.push<void>(MaterialPageRoute(builder: (_) => SentHomeScreen(placed))).ignore(),
+    );
+  }
+
+  /// For somebody who went on while the shop was still answering.
+  static void _tellElsewhere(
+    NavigatorState app,
+    String words, {
+    required IconData icon,
+    required String action,
+    required VoidCallback onAction,
+  }) {
+    if (!app.mounted) return;
+    Toast.show(app.context, words, on: app.overlay, icon: icon, action: action, onAction: onAction);
+  }
+
+  /// After a lost answer the order may turn up by itself, once the connection is back.
+  bool _lookForIt(List<Order> orders) {
+    if (!_isHere) return false;
+    final seen = _seen, order = _sender.foundIn(orders);
+    if (order != null) _sayTheCode(order, seen);
+    return order != null;
+  }
+
+  void _sayTheCode(Order order, _Seen seen) {
+    _gone = seen;
+    // Nothing may be left on top of this page, or that would be replaced.
+    final here = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((route) => route == here)
+      ..pushReplacement<void, void>(MaterialPageRoute(builder: (_) => SentHomeScreen(order)))
+          .ignore();
   }
 
   Future<void> _askNote() async {
@@ -270,6 +316,13 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref
+      ..listen(ordersProvider, (_, orders) => _lookForIt(orders))
+      ..listen(counterBillProvider.select((b) => b.doctor), (_, doctor) {
+        // They go with the prescription, when that was for somebody else.
+        if (doctor.isEmpty) _doctor.clear();
+      })
+      ..watch(sentHomeProvider);
     final BillView view = _gone?.view ?? ref.watch(billViewProvider);
     if (view.isEmpty) {
       return AppPage(
@@ -307,7 +360,12 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
         if (l.product.schedule.counterOnly) l.product,
     ];
     final short = view.short.toList();
-    final fix = stays.isNotEmpty
+    final sent = _sender.of(ref.watch(counterBillProvider));
+    final isGoing = _gone != null || sent != null && !sent.isLost;
+    // With the last packs it may be the order itself that took them.
+    final fix = sent != null
+        ? null
+        : stays.isNotEmpty
         ? ('Take ${stays.first.name} off', () => _bill.setQty(stays.first, 0))
         : short.isNotEmpty
         ? (
@@ -322,12 +380,13 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
     var turn = 0;
     return LeaveGuard(
       fields: [_street, _landmark],
-      dirty: () => _street.text.trim().isNotEmpty || _landmark.text.trim().isNotEmpty,
+      dirty: () =>
+          sent == null && (_street.text.trim().isNotEmpty || _landmark.text.trim().isNotEmpty),
       child: Form(
         key: _form,
         child: AppPage(
           title: 'Send it home',
-          subtitle: '${count(view.units, 'item')} from the bill',
+          subtitle: '${packs(view.units)} from the bill',
           bottom: fix == null
               ? CapsuleButton(
                   label: 'Send it',
@@ -337,79 +396,83 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                 )
               : CapsuleButton(label: fix.$1, celebrate: false, onPressed: fix.$2),
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Part(
-                  fix == null
-                      ? null
-                      : NoticePanel(
-                          icon: Icons.front_hand_rounded,
-                          title: stays.isNotEmpty
-                              ? '${joinWords([for (final p in stays) p.name])} stays in the shop'
-                              : 'Not enough on the shelf',
-                          text: stays.isNotEmpty
-                              ? 'It may only be handed over here, not at a door.'
-                              : [
-                                  for (final l in short)
-                                    l.stock == 0
-                                        ? '${l.product.name} just sold out.'
-                                        : 'Only ${l.stock} of ${l.product.name} left.',
-                                ].join(' '),
-                        ),
-                ),
-                Part(
-                  _unsure == null
-                      ? null
-                      : const NoticePanel(
-                          icon: Icons.wifi_off_rounded,
-                          title: 'No answer yet',
-                          text: 'It may have gone through. Send it again: it is never sent twice.',
-                        ),
-                ),
-                Arrive(index: turn++, child: _who(person, now)),
-                const SizedBox(height: Gap.l),
-                Part(
-                  cautions.isEmpty && familyAllergies(family).isEmpty
-                      ? null
-                      : CautionList(cautions: cautions, family: family),
-                ),
-                const SizedBox(height: Gap.s),
-                Arrive(index: turn++, child: _where(person, doors, door, shop)),
-                const SizedBox(height: Gap.xl),
-                Arrive(index: turn++, child: _when(shop, now, door)),
-                const SizedBox(height: Gap.xl),
-                Arrive(index: turn++, child: _pay(notes, payWith, bill)),
-                const SizedBox(height: Gap.xl),
-                Part(view.needsRx ? _prescription(view) : null, gap: Gap.xl),
-                Arrive(
-                  index: turn++,
-                  child: PanelGroup(
-                    children: [
-                      SwitchRow(
-                        icon: Icons.shopping_bag_outlined,
-                        title: 'Already packed',
-                        subtitle: _packed
-                            ? 'Riders hear of it as soon as you send it'
-                            : 'It goes to the orders to pack',
-                        value: _packed,
-                        onChanged: (on) => _change(() => _packed = on),
-                      ),
-                      PanelRow(
-                        icon: Icons.edit_note_rounded,
-                        title: _note.isEmpty ? 'Add a note for the rider' : 'For the rider',
-                        subtitle: _note.isEmpty ? null : _note,
-                        onTap: _askNote,
-                      ),
-                    ],
+            AbsorbPointer(
+              absorbing: isGoing,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Part(
+                    fix == null
+                        ? null
+                        : NoticePanel(
+                            icon: Icons.front_hand_rounded,
+                            title: stays.isNotEmpty
+                                ? '${joinWords([for (final p in stays) p.name])} stays in the shop'
+                                : 'Not enough on the shelf',
+                            text: stays.isNotEmpty
+                                ? 'It may only be handed over here, not at a door.'
+                                : [
+                                    for (final l in short)
+                                      l.stock == 0
+                                          ? '${l.product.name} just sold out.'
+                                          : 'Only ${l.stock} of ${l.product.name} left.',
+                                  ].join(' '),
+                          ),
                   ),
-                ),
-                const SizedBox(height: Gap.l),
-                Arrive(
-                  index: turn++,
-                  child: BillPanel(bill: bill, live: true, brief: true),
-                ),
-              ],
+                  Part(
+                    sent == null || isGoing
+                        ? null
+                        : const NoticePanel(
+                            icon: Icons.wifi_off_rounded,
+                            title: 'No answer yet',
+                            text:
+                                'It may have gone through. Send it again: it is never sent twice.',
+                          ),
+                  ),
+                  Arrive(index: turn++, child: _who(person, now)),
+                  const SizedBox(height: Gap.l),
+                  Part(
+                    cautions.isEmpty && familyAllergies(family).isEmpty
+                        ? null
+                        : CautionList(cautions: cautions, family: family),
+                  ),
+                  const SizedBox(height: Gap.s),
+                  Arrive(index: turn++, child: _where(person, doors, door, shop)),
+                  const SizedBox(height: Gap.xl),
+                  Arrive(index: turn++, child: _when(shop, now, door)),
+                  const SizedBox(height: Gap.xl),
+                  Arrive(index: turn++, child: _pay(notes, payWith, bill)),
+                  const SizedBox(height: Gap.xl),
+                  Part(view.needsRx ? _prescription(view) : null, gap: Gap.xl),
+                  Arrive(
+                    index: turn++,
+                    child: PanelGroup(
+                      children: [
+                        SwitchRow(
+                          icon: Icons.shopping_bag_outlined,
+                          title: 'Already packed',
+                          subtitle: _packed
+                              ? 'Riders hear of it as soon as you send it'
+                              : 'It goes to the orders to pack',
+                          value: _packed,
+                          onChanged: (on) => _change(() => _packed = on),
+                        ),
+                        PanelRow(
+                          icon: Icons.edit_note_rounded,
+                          title: _note.isEmpty ? 'Add a note for the rider' : 'For the rider',
+                          subtitle: _note.isEmpty ? null : _note,
+                          onTap: _askNote,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: Gap.l),
+                  Arrive(
+                    index: turn++,
+                    child: BillPanel(bill: bill, live: true, brief: true),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -587,7 +650,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
         textInputAction: TextInputAction.next,
         maxLength: 120,
         validator: (line) => line!.trim().isEmpty ? 'Ask for the house and the street.' : null,
-        onChanged: (_) => _unsure = null,
+        onChanged: (_) => _sender.forget(),
       ),
       const SizedBox(height: Gap.m),
       AppField(
@@ -598,7 +661,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
         capitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
         maxLength: 120,
-        onChanged: (_) => _unsure = null,
+        onChanged: (_) => _sender.forget(),
       ),
       const SizedBox(height: Gap.m),
       AppField(
@@ -609,7 +672,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
         textInputAction: TextInputAction.done,
         maxLength: 60,
         validator: (city) => city!.trim().isEmpty ? 'Add the city.' : null,
-        onChanged: (_) => _unsure = null,
+        onChanged: (_) => _sender.forget(),
       ),
       const SizedBox(height: Gap.l),
       Shaker(
@@ -623,7 +686,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
           height: 240,
           child: PlacePicker(
             // Next to the pharmacy, so that both can be seen.
-            start: GeoPoint(shop.at.lat + 0.0012, shop.at.lng - 0.0006),
+            start: _at ?? GeoPoint(shop.at.lat + 0.0012, shop.at.lng - 0.0006),
             shop: shop.at,
             radiusKm: shop.radiusKm,
             findsMe: false,
@@ -768,6 +831,15 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
               onChanged: (on) => note(seen: on),
             ),
             Unfold(
+              child: !_paperMissing
+                  ? null
+                  : const Padding(
+                      key: ValueKey('missing'),
+                      padding: EdgeInsets.fromLTRB(18, 0, 18, 16),
+                      child: FaultNote('Look at the prescription, then turn this on.'),
+                    ),
+            ),
+            Unfold(
               child: !seen
                   ? null
                   : Padding(
@@ -789,6 +861,7 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
                           ),
                           if (known.isNotEmpty)
                             ChoiceChips<String>(
+                              wraps: true,
                               value: _doctor.text.trim(),
                               onChanged: (name) {
                                 _doctor.text = name;

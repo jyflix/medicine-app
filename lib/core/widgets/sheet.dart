@@ -34,6 +34,13 @@ Future<T?> showAppSheet<T>(
   EdgeInsets padding = const EdgeInsets.symmetric(horizontal: Gap.page),
 }) => _open(context, builder: builder, title: title, tall: tall, padding: padding);
 
+/// Closes the sheet or page that [context] is on, with [result], once its work is done. When that
+/// took a moment, somebody may have put it away already: it is on its way out then, and another
+/// pop would close whatever is behind it.
+void popIfOnTop<T extends Object?>(BuildContext context, [T? result]) {
+  if (ModalRoute.isCurrentOf(context) ?? false) Navigator.pop(context, result);
+}
+
 /// Asks before something that matters. True only when the person says yes.
 ///
 /// Word [confirm] and [cancel] as what will happen: "Cancel order" and "Keep order".

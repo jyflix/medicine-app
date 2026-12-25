@@ -115,6 +115,9 @@ void main() {
     expect(buyers.map((b) => b.orderId), containsAll([rated.id, road.id]));
 
     await shop.savePurchase({'para': 10});
+    // Nobody asked for that in those days.
+    expect(await shop.addressesOf('cust'), isEmpty);
+    await shop.confirmNumber('cust', phoneOf['cust']!);
     await shop.phoneOrder(
       items: const [CartItem(productId: 'amox', qty: 1)],
       payMethod: PayMethod.cash,

@@ -43,6 +43,9 @@ extension Refunds on Engine {
     if (restock && items.isEmpty) {
       Engine._refuse('bad-input', 'Choose the packs that go back on the shelf.');
     }
+    if (restock && !o.isCounter) {
+      Engine._refuse('bad-input', 'What was delivered cannot be sold again.');
+    }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
 
     final isAll = amount == most;

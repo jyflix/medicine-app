@@ -187,7 +187,7 @@ class JobFacts extends StatelessWidget {
         JobFact(Icons.schedule_rounded, slotLabel(order.slot, now), strong: true),
       if (brief && !context.roomForThree)
         JobFact(Icons.near_me_rounded, '${distanceLabel(order.distanceKm)}, ${order.areaName}'),
-      if (!brief) JobFact(Icons.shopping_bag_rounded, count(order.units, 'item')),
+      if (!brief) JobFact(Icons.shopping_bag_rounded, packs(order.units)),
       JobFact(
         order.dueAtDoor.isZero ? Icons.check_circle_rounded : order.payMethod.icon,
         order.moneyAtDoor,

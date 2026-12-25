@@ -46,9 +46,8 @@ class PrescriptionsScreen extends ConsumerWidget {
               PageSliver(
                 child: EveryMinute<DateTime>(
                   read: minuteOf,
-                  builder: (context, now) => SliverLayoutBuilder(
-                    builder: (context, box) {
-                      final wide = box.crossAxisExtent;
+                  builder: (context, now) => SliverWidthBuilder(
+                    builder: (context, wide) {
                       final least = MediaQuery.textScalerOf(context).scale(136);
                       final across = math.max(1, math.min((wide / 230).ceil(), wide ~/ least));
                       return SliverList.builder(

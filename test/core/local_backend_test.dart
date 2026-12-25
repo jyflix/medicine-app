@@ -129,10 +129,88 @@ void main() {
     final backend = await start();
     await backend.signIn(demoLogins[Role.customer]!, demoPassword);
     await backend.updateProfile(name: 'Someone Else');
+    final photo = await backend.putPhoto(Uint8List.fromList([1, 2, 3]));
+    await backend.addPrescription(patientName: 'Asha', photos: [photo]);
     await backend.reset();
+    expect(await backend.photo(photo), isNull);
+    expect(Directory('${folder.path}/photos').listSync(), isEmpty);
     expect(backend.session.value, isNull);
     final session = await backend.signIn(demoLogins[Role.customer]!, demoPassword);
     expect(backend.db.get(Col.users, session.userId).name, isNot('Someone Else'));
+    await backend.dispose();
+  });
+
+  testWidgets('out of sight the others only go on for whoever waits, and not for long', (
+    tester,
+  ) async {
+    final world = buildDemoWorld(now);
+    final backend = LocalBackend.inMemory(world.db, world.vault, clock: () => now);
+    var changes = 0;
+    final feed = backend.engine.changes.listen((_) => changes++);
+
+    /// How much happens in this time.
+    Future<int> during(int seconds) async {
+      changes = 0;
+      for (var s = 0; s < seconds; s++) {
+        now = now.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      return changes;
+    }
+
+    await backend.enter(Role.rider);
+    backend.lively = true;
+    await backend.setOnline(false);
+    backend.setActive(false);
+    expect(await during(60), 0, reason: 'an offline rider waits for nothing');
+    backend.setActive(true);
+    expect(await during(60), greaterThan(0));
+
+    await backend.enter(Role.customer);
+    final order = backend.db.all(Col.orders).firstWhere((o) => o.status == OrderStatus.pickedUp);
+    backend.setActive(false);
+    expect(await during(299), greaterThan(0));
+    expect(backend.db.get(Col.orders, order.id).status, OrderStatus.delivered);
+    final news = backend.db.all(Col.notices).where((n) => n.route == Paths.customerOrder(order.id));
+    expect(news, isNotEmpty);
+
+    // To the shop, orders would go on coming. Whoever put a demo away wants no more of them.
+    await during(1);
+    await backend.enter(Role.shopkeeper);
+    expect(await during(120), 0);
+    // Nothing that ends may be awaited in pretend time.
+    feed.cancel().ignore();
+    backend.dispose().ignore();
+  });
+
+  test('photos that nothing shows any more go when it opens', () async {
+    var backend = await start();
+    Future<String> add() => backend.putPhoto(Uint8List.fromList([1, 2, 3]));
+    await backend.enter(Role.customer);
+    final deleted = await add(), kept = await add(), sent = await add(), unused = await add();
+    final gone = await backend.addPrescription(patientName: 'Asha', photos: [deleted]);
+    await backend.addPrescription(patientName: 'Asha', photos: [kept]);
+    await backend.openTicket(subject: 'A question', text: 'Is this right?', photo: sent);
+    await backend.deletePrescription(gone.id);
+    await backend.enter(Role.admin);
+    final onShelf = await add();
+    final product = backend.db.all(Col.products).first;
+    await backend.saveProduct(product.copyWith(photo: () => onShelf));
+    final old = DateTime.now().subtract(const Duration(days: 2));
+    for (final file in Directory('${folder.path}/photos').listSync()) {
+      (file as File).setLastModifiedSync(old);
+    }
+    // It may be in a message that somebody has not sent yet.
+    final fresh = await add();
+    await backend.dispose();
+
+    backend = await start();
+    for (final id in [deleted, unused]) {
+      expect(await backend.photo(id), isNull);
+    }
+    for (final id in [kept, sent, onShelf, fresh]) {
+      expect(await backend.photo(id), [1, 2, 3]);
+    }
     await backend.dispose();
   });
 

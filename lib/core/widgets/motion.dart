@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
@@ -369,9 +370,41 @@ class _AmbientState extends State<Ambient> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: _seconds,
-    builder: widget.builder,
-    child: widget.child,
+  Widget build(BuildContext context) => _Apart(
+    child: ValueListenableBuilder(
+      valueListenable: _seconds,
+      builder: widget.builder,
+      child: widget.child,
+    ),
   );
+}
+
+/// Builds what is in it apart from the page around it.
+///
+/// Whatever is built again below a [LayoutBuilder] makes that lay itself out again, and every page
+/// is one. A loop does so on every frame, and a page with a loop on it would never come to rest.
+class _Apart extends StatelessWidget {
+  const _Apart({required this.child});
+
+  final Widget child;
+
+  @override
+  StatelessElement createElement() => _ApartElement(this);
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class _ApartElement extends StatelessElement {
+  _ApartElement(super.widget);
+
+  late final _scope = BuildScope(scheduleRebuild: _soon);
+
+  @override
+  BuildScope get buildScope => _scope;
+
+  /// After the clocks have moved, and before the frame is laid out and painted.
+  void _soon() => scheduleMicrotask(() {
+    if (mounted) owner!.buildScope(this);
+  });
 }

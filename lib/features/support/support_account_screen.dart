@@ -50,18 +50,12 @@ class _SupportAccountScreenState extends ConsumerState<SupportAccountScreen> wit
               icon: Icons.logout_rounded,
               title: 'Sign out',
               tone: Tone.bad,
-              onTap: () => _leave().ignore(),
+              onTap: () => leaveRole(context, ref).ignore(),
             ),
           ],
         ),
       ],
     );
-  }
-
-  Future<void> _leave() async {
-    // What was solved a moment ago still counts.
-    await ref.read(heldChangesProvider.notifier).finish();
-    if (mounted) await leaveRole(context, ref);
   }
 }
 

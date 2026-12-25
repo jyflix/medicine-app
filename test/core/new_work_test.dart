@@ -101,7 +101,7 @@ void main() {
       expect(app.bell.awake, isTrue);
       app.container.read(settingsProvider.notifier).change((s) => s.copyWith(ringForWork: false));
       app.ordered();
-      await app.settle(600);
+      await app.settle(900);
       expect(app.bell.awake, isFalse);
       expect(app.bell.rings, 0);
       expect(card, findsOneWidget, reason: 'It is still there to be seen');

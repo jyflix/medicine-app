@@ -56,7 +56,7 @@ class _CreditState extends ConsumerState<_Credit> {
     }
     if (!mounted) return;
     Toast.show(context, "$amount is in ${widget.customer.firstName}'s wallet", tone: Tone.good);
-    Navigator.pop(context);
+    popIfOnTop(context);
   }
 
   @override

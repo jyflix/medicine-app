@@ -104,7 +104,7 @@ class _BillTotalState extends ConsumerState<BillTotal> {
                     ),
                   ),
                   Text(
-                    _shown.isEmpty ? 'Nothing on it yet' : count(_shown.units, 'item'),
+                    _shown.isEmpty ? 'Nothing on it yet' : packs(_shown.units),
                     maxLines: context.roomy ? 1 : null,
                     overflow: TextOverflow.ellipsis,
                     style: context.text.bodySmall,
@@ -381,7 +381,7 @@ class _Line extends ConsumerWidget {
 
   void _remove(BuildContext context, WidgetRef ref) {
     final keeper = ref.read(counterBillProvider.notifier);
-    final before = ref.read(counterBillProvider).items;
+    final before = ref.read(counterBillProvider);
     final id = line.product.id;
     keeper.setQty(line.product, 0);
     Toast.show(

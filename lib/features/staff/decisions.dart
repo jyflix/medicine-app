@@ -7,6 +7,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/unsent.dart';
+import 'quiet.dart';
 
 /// A yes at the counter. For a few seconds only this phone knows of it, so that a thumb that
 /// was too fast can take it back before the customer hears anything.
@@ -46,7 +47,7 @@ final decisionsProvider = NotifierProvider<Decisions, List<Decision>>(Decisions.
 /// Whoever changes something about an order that may just have been decided awaits [send] first.
 final class Decisions extends Notifier<List<Decision>> {
   /// How long it can be taken back. The message that offers it stays just as long.
-  static const regret = Duration(seconds: 6);
+  static Duration get regret => Toast.timeFor(const Duration(seconds: 6));
 
   /// The one that can still be taken back.
   Decision? _open;
@@ -251,9 +252,10 @@ final class Decisions extends Notifier<List<Decision>> {
 
 // ── The records as they are with it ─────────────────────────────────────────
 
-/// Every order, newest first, with what was decided here a moment ago.
+/// Every order, newest first, with what was decided here a moment ago. It keeps still while a
+/// rider is only on the road. Where they are is known to [orderNowProvider].
 final ordersNowProvider = Provider<List<Order>>((ref) {
-  final all = ref.watch(ordersProvider), decided = ref.watch(decisionsProvider);
+  final all = ref.watch(quietOrdersProvider), decided = ref.watch(decisionsProvider);
   return decided.isEmpty ? all : [for (final o in all) decided.fold(o, (o, d) => d._order(o))];
 });
 

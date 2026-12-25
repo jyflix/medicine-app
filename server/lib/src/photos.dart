@@ -11,46 +11,108 @@ import 'shop.dart';
 
 /// Keeps the photos that people send, and decides who may see which.
 final class Photos {
-  Photos(Directory data, this._shop) : _folder = Directory('${data.path}/photos') {
+  Photos(Directory data, this._shop, {required this._warn, required this._room})
+    : _folder = Directory('${data.path}/photos') {
     _folder.createSync(recursive: true);
   }
 
   /// In bytes.
   static const largest = 6 << 20;
 
+  /// How many photos that nothing uses are kept, for one person and for all of them together.
+  /// Anybody can open an account and send some, so there has to be an end to it.
+  static const _mostOfOne = 20, _mostOfAll = 200;
+
+  /// What photos leave free on the disk, in bytes. Without any room the shop would have to stop.
+  static const _spare = 512 << 20;
+
   final Directory _folder;
   final Shop _shop;
+  final void Function(String) _warn;
+
+  /// How many bytes are left on the disk, or null when nobody knows.
+  final int? Function(Directory) _room;
   final _random = Random.secure();
+  bool _isFull = false;
 
   /// Keeps the picture that [me] sends and returns its id.
   Future<String> add(SignedIn me, Stream<List<int>> picture) async {
+    _checkRoom();
     const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final id = 'pic_${List.generate(16, (_) => letters[_random.nextInt(letters.length)]).join()}';
-    final part = File('${_folder.path}/$id.part');
-    final file = await part.open(mode: FileMode.write);
-    final String type;
+    var file = File('${_folder.path}/$id.part');
+    final List<String> dropped;
+    try {
+      final type = await _write(file, picture);
+      file = await file.rename('${_folder.path}/$id');
+      syncFolder(_folder);
+      final change = await _shop.change(() {
+        if (!_shop.sessions.has(me)) throw const AppFault.signedOut();
+        _shop.books.photos[id] = Photo(id: id, userId: me.userId, type: type, at: _shop.now());
+        return _dropUnused(me.userId);
+      });
+      dropped = change.result;
+    } catch (_) {
+      _delete(file);
+      rethrow;
+    }
+    for (final id in dropped) {
+      _delete(File('${_folder.path}/$id'));
+    }
+    return id;
+  }
+
+  /// Files can be missing when somebody restored a backup without its photos.
+  static void _delete(File file) {
+    if (file.existsSync()) file.deleteSync();
+  }
+
+  /// Writes [picture] to [file], and says what kind it is.
+  Future<String> _write(File file, Stream<List<int>> picture) async {
+    final out = await file.open(mode: FileMode.write);
     try {
       await for (final some in picture) {
-        await file.writeFrom(some);
+        // Many can be on their way at the same time, so asking once at the start is not enough.
+        _checkRoom();
+        await out.writeFrom(some);
       }
-      await file.setPosition(0);
-      type =
-          _typeOf(await file.read(12)) ??
-          (throw const AppFault('bad-input', 'Please choose a JPEG, PNG or WebP photo.'));
-      await file.flush();
-    } catch (_) {
-      await part.delete();
-      rethrow;
+      await out.setPosition(0);
+      final type = _typeOf(await out.read(12));
+      if (type == null) {
+        throw const AppFault('bad-input', 'Please choose a JPEG, PNG or WebP photo.');
+      }
+      await out.flush();
+      return type;
     } finally {
-      await file.close();
+      await out.close();
     }
-    await part.rename('${_folder.path}/$id');
-    syncFolder(_folder);
-    await _shop.change(() {
-      if (!_shop.sessions.has(me)) throw const AppFault.signedOut();
-      _shop.books.photos[id] = Photo(id: id, userId: me.userId, type: type, at: _shop.now());
-    });
-    return id;
+  }
+
+  /// Refuses photos while there is little room left on the disk, and says so once to whoever
+  /// runs the server.
+  void _checkRoom() {
+    final wasFull = _isFull;
+    _isFull = (_room(_folder) ?? _spare) < _spare;
+    if (!_isFull) return;
+    if (!wasFull) _warn('The disk is almost full, so no more photos are taken. Please make room.');
+    throw const AppFault(
+      'no-room',
+      'The pharmacy has no room for more photos right now. Please tell the shop.',
+    );
+  }
+
+  /// Forgets the oldest photos that nothing uses when [userId] or everybody together has too
+  /// many of them, and returns their ids.
+  List<String> _dropUnused(String userId) {
+    final photos = _shop.books.photos, used = _used;
+    // In the order in which they came.
+    final unused = [...photos.keys.where((id) => !used.contains(id))];
+    final mine = [...unused.where((id) => photos[id]!.userId == userId)];
+    final old = mine.length > _mostOfOne
+        ? mine.sublist(0, mine.length - _mostOfOne)
+        : unused.sublist(0, max(0, unused.length - _mostOfAll));
+    old.forEach(photos.remove);
+    return old;
   }
 
   /// Goes by what is in the file, because anything can be called a photo.
@@ -70,6 +132,12 @@ final class Photos {
   }
 
   static const _placesWithPhotos = <Col<Entity>>[Col.products, Col.prescriptions, Col.threads];
+
+  /// Ids of all photos that some record shows.
+  Set<String> get _used => {
+    for (final col in _placesWithPhotos)
+      for (final row in _shop.db.all(col)) ..._photosIn(row),
+  };
 
   static Iterable<String> _photosIn(Entity row) => switch (row) {
     Product(:final photo?) => [photo],
@@ -99,10 +167,7 @@ final class Photos {
   Future<void> tidy() async {
     final yesterday = _shop.now().subtract(const Duration(days: 1));
     await _shop.change(() {
-      final used = {
-        for (final col in _placesWithPhotos)
-          for (final row in _shop.db.all(col)) ..._photosIn(row),
-      };
+      final used = _used;
       _shop.books.photos.removeWhere((id, p) => p.at.isBefore(yesterday) && !used.contains(id));
     });
     await for (final file in _folder.list()) {

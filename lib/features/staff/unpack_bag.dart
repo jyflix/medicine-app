@@ -7,12 +7,13 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'large_text.dart';
 import 'order_steps.dart';
+import 'quiet.dart';
 import 'unpack_scene.dart';
 
 /// The bags that were not delivered and are not unpacked yet, the oldest first.
 final comingBackProvider = Provider<List<Order>>(
   (ref) => [
-    for (final o in ref.rows(Col.orders))
+    for (final o in ref.watch(quietOrdersProvider))
       if (o.comingBack) o,
   ]..sort((a, b) => a.updatedAt.compareTo(b.updatedAt)),
 );
@@ -108,7 +109,7 @@ class _UnpackState extends ConsumerState<_Unpack> {
   void _close() {
     if (!mounted) return;
     Haptics.success();
-    Navigator.pop(context);
+    popIfOnTop(context);
     final gone = _waste.length, back = widget.order.lines.length - gone;
     Toast.show(
       context,

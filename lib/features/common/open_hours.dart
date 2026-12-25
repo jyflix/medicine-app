@@ -13,8 +13,10 @@ const notReadyBody = 'Please order in a few days.';
 bool isAllDay(ShopSettings shop) => shop.opensAt == 0 && shop.closesAt == 24 * 60;
 
 /// Whether tomorrow is a day off. Nobody has to know before the afternoon.
-bool closedTomorrow(ShopSettings shop, DateTime now) =>
-    now.hour >= 12 && !shop.opensOnDay(DateTime(now.year, now.month, now.day + 1));
+bool closedTomorrow(ShopSettings shop, DateTime now) {
+  final there = shop.otherClock(now) ?? now;
+  return there.hour >= 12 && !shop.opensOnDay(DateTime(there.year, there.month, there.day + 1));
+}
 
 /// "Open day and night", "Open until 10 pm", and with [now] also "Open until 10 pm, closed
 /// tomorrow". For a shop that is open.
@@ -22,7 +24,7 @@ String openWords(ShopSettings shop, [DateTime? now]) {
   final tomorrowOff = now != null && closedTomorrow(shop, now);
   final words = isAllDay(shop) && shop.closedWeekdays.isEmpty && !tomorrowOff
       ? 'Open day and night'
-      : 'Open until ${minuteLabel(shop.closesAt)}';
+      : 'Open until ${minuteLabel(now == null ? shop.closesAt : shop.timeHere(shop.closesAt, now))}';
   return tomorrowOff ? '$words, closed tomorrow' : words;
 }
 
@@ -42,7 +44,7 @@ String? opensWhen(ShopSettings shop, DateTime now) {
     'Tomorrow' => 'tomorrow ',
     final day => 'on $day ',
   };
-  return '${day}at ${minuteLabel(shop.opensAt)}';
+  return '${day}at ${minuteLabel(shop.timeHere(shop.opensAt, now))}';
 }
 
 /// "Closed on Sundays and on 1 Jan." Null for a shop without days off.

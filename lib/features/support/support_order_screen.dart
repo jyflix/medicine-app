@@ -75,7 +75,7 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
           ),
         _People(order),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
-        Section(count(order.units, 'item'), child: OrderLinesPanel(lines: order.lines)),
+        Section(packs(order.units), child: OrderLinesPanel(lines: order.lines)),
         BillPanel(bill: order.bill, refunded: order.refunded),
         Section(
           'What happened',

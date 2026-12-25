@@ -9,6 +9,7 @@ import 'api.dart';
 import 'books.dart';
 import 'calls.dart';
 import 'config.dart';
+import 'disk.dart';
 import 'first_books.dart';
 import 'journal.dart';
 import 'limits.dart';
@@ -27,9 +28,10 @@ final class PillionServer {
     required Hasher hasher,
     required Duration beat,
     required this._patience,
+    required int? Function(Directory) room,
   }) : _limits = Limits(_shop.now),
        _live = Live(_shop, beat: beat),
-       _photos = Photos(_folderOf(_config), _shop) {
+       _photos = Photos(_folderOf(_config), _shop, warn: _say, room: room) {
     _api = Api(
       _shop,
       Calls(_shop, _photos, hasher, _limits),
@@ -55,6 +57,7 @@ final class PillionServer {
     Duration beat = const Duration(seconds: 20),
     Duration patience = const Duration(minutes: 2),
     int longestJournal = 16 << 20,
+    int? Function(Directory) room = roomIn,
   }) async {
     final hashing = hasher ?? Hasher();
     final folder = _folderOf(config);
@@ -89,6 +92,7 @@ final class PillionServer {
         hasher: hashing,
         beat: beat,
         patience: patience,
+        room: room,
       ).._open();
     } catch (_) {
       await http.close(force: true);
@@ -189,8 +193,15 @@ final class PillionServer {
     return address == null ? '' : networkOf(address);
   }
 
-  /// Tells people what is due: a refill, or an order that nobody is looking after.
-  Future<void> remind() => _unasked(() => _shop.change(_shop.engine.tick));
+  /// Tells people what is due: a refill, or an order that nobody is looking after. Phones in
+  /// another time zone have to know what the clock says here.
+  Future<void> remind() => _unasked(
+    () => _shop.change(
+      () => _shop.engine
+        ..noteClock()
+        ..tick(),
+    ),
+  );
 
   /// Forgets what is over: old sessions, and photos that nothing uses.
   Future<void> keepHouse() => _unasked(() async {

@@ -261,8 +261,12 @@ PlannedAlert _remind(
 ({String title, String body}) noticeWords(Notice notice, {bool private = false}) {
   if (!private) return (title: notice.title, body: notice.body);
   final title = switch (notice.kind) {
-    // The order's number, or a rider at the door, says nothing about what is in the bag.
-    NoticeKind.order when !notice.title.contains(RegExp(r'[A-Z]-\d|at your door')) =>
+    // A recall. Nobody may take it for just another step of an order.
+    NoticeKind.order when notice.title.contains(' from batch ') =>
+      'Important news about a medicine you bought',
+    // The order's number, or a rider at the door, says nothing about what is in the bag. The
+    // numbers begin at P-1001, while a medicine may well be called B-12.
+    NoticeKind.order when !notice.title.contains(RegExp(r'\bP-\d{4}|at your door')) =>
       'News about your order',
     NoticeKind.reminder => 'News about your medicines',
     NoticeKind.chat => 'You have a new message',
@@ -669,6 +673,10 @@ final class SilentAlerts implements Alerts {
 // ── Asking ──────────────────────────────────────────────────────────────────
 
 /// Why the app would like to notify.
+///
+/// The phone holds the reminders itself. All other news only comes in while the app runs, and an
+/// iPhone stops it seconds after somebody leaves it, Android a little later. So the words must
+/// not promise more than that.
 enum AlertTopic {
   /// After the first medicine reminder is saved.
   reminders(
@@ -682,8 +690,8 @@ enum AlertTopic {
   orders(
     SpotKind.orders,
     'Follow your order',
-    'Leave $appName open in the background and your phone tells you when it is packed, on its '
-        'way and at your door.',
+    'Your phone tells you when it is packed, on its way and at your door. That only works for a '
+        'short while after you leave $appName, so look in again now and then.',
     'Keep me posted',
   ),
 
@@ -691,8 +699,8 @@ enum AlertTopic {
   work(
     SpotKind.messages,
     'Hear about new work',
-    'Leave $appName open in the background and your phone tells you about new orders, '
-        'deliveries and messages while you do something else.',
+    'Your phone tells you about new orders, deliveries and messages. That only works for a short '
+        'while after you leave $appName, so keep it on the screen while you work.',
     'Turn on notifications',
   );
 

@@ -49,7 +49,7 @@ class _SettleUpState extends ConsumerState<_SettleUp> {
     }
     if (!mounted) return;
     Haptics.success();
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, 'You and ${widget.rider.firstName} are even', tone: Tone.good);
   }
 

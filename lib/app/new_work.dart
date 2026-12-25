@@ -70,19 +70,22 @@ final waitingWorkProvider = Provider<List<WorkItem>>((ref) {
 
 /// What a notice asks for. Null when that is nothing new, or when it was read or done by now.
 final _workProvider = Provider.family<WorkItem?, String>((ref, id) {
-  final notice = ref.row(Col.notices, id);
-  if (notice == null || notice.read) return null;
+  final notice = ref.row(Col.notices, id), role = ref.watch(roleProvider);
+  if (notice == null) return null;
+  // Only the words of the rules engine tell a new job from other news about jobs. Where the
+  // offers are listed this news counts as read at once, but the offer itself still waits.
+  if (role == Role.rider && notice.title.startsWith('New delivery')) {
+    return ref.watch(offersProvider).isEmpty ? null : WorkItem(notice);
+  }
+  if (notice.read) return null;
   final about = notice.route.split('/').last;
-  switch (ref.watch(roleProvider)) {
+  switch (role) {
     case Role.shopkeeper || Role.admin when notice.route == Paths.shopOrder(about):
       final order = ref.watch(orderNowProvider(about));
       return order?.status == OrderStatus.placed ? WorkItem(notice, order: order) : null;
     case Role.shopkeeper when notice.route == Paths.shopPrescription(about):
       final paper = ref.watch(prescriptionNowProvider(about));
       return paper?.status == RxStatus.pending ? WorkItem(notice, paper: paper) : null;
-    // Only the words of the rules engine tell a new job from other news about jobs.
-    case Role.rider when notice.title.startsWith('New delivery'):
-      return ref.watch(offersProvider).isEmpty ? null : WorkItem(notice);
     case Role.rider when notice.title.startsWith('The shop gave you'):
       final job = ref.row(Col.orders, about);
       return job == null || !job.status.isOpen || job.isCollected

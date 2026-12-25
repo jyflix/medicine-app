@@ -182,7 +182,8 @@ class _NotesState extends State<_Notes> {
                 focusNode: _focus,
                 style: style,
                 textAlign: TextAlign.center,
-                keyboardType: TextInputType.number,
+                // With a sign, because an iPhone shows digits without a "next" otherwise.
+                keyboardType: const TextInputType.numberWithOptions(signed: true),
                 textInputAction: TextInputAction.next,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,

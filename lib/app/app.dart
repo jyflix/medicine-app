@@ -11,6 +11,7 @@ import '../core/state/mine.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/theme/app_theme.dart';
+import '../features/common/every_minute.dart';
 import '../features/ride/ride_tracker.dart';
 import '../features/staff/riders_here.dart';
 import 'link_strip.dart';
@@ -58,7 +59,9 @@ class _PillionAppState extends ConsumerState<PillionApp> {
       })
       ..listen(settingsProvider.select((s) => s.lively), (_, lively) {
         if (ref.read(backendProvider) case final LocalBackend b) b.lively = lively;
-      });
+      })
+      // Nobody closes the tablet of a shop in the evening.
+      ..listen(minuteProvider.select(dayOf), (_, _) => ref.invalidate(clockProvider));
     // It has to be there to clear up when somebody signs out.
     ref.listen(myStoreProvider, (_, _) {});
     // Customers follow the rider whatever page the rider is looking at.

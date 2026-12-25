@@ -106,6 +106,14 @@ String distanceLabel(double km) => km < 1
 String count(int n, String one, [String? many]) =>
     '${Money.group(n)} ${n == 1 ? one : many ?? '${one}s'}';
 
+/// "1 pack", "3 packs": how much is in a bag or a basket. An "item" is one line of an order,
+/// however many packs of it there are.
+String packs(int n) => count(n, 'pack');
+
+/// "4 x strip of 15 tablets": so many of one kind of pack.
+String packWords(int n, String pack) =>
+    pack.isEmpty ? packs(n) : '$n x ${pack[0].toLowerCase()}${pack.substring(1)}';
+
 /// "A", "A and B", "A, B and C".
 String joinWords(List<String> words) => words.length < 2
     ? words.join()

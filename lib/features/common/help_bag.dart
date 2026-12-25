@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/format.dart';
 import '../../core/kit.dart';
 import 'open_hours.dart';
 import 'tick_mark.dart';
@@ -104,7 +105,7 @@ class BagTicks extends StatelessWidget {
                 child: MedicineArt.line(line, size: 46),
               ),
               title: line.name,
-              subtitle: line.qty == 1 ? line.pack : '${line.qty} x ${line.pack}',
+              subtitle: line.qty == 1 ? line.pack : packWords(line.qty, line.pack),
               trailing: TickMark(on),
               onTap: () => onChanged(i, on ? 0 : line.qty),
             ),

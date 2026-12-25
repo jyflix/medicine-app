@@ -126,7 +126,7 @@ void main() {
     final n = w.notices('cust').single;
     expect(
       (n.title, n.body),
-      ('soap is unavailable', 'We took it off ${o.number}. Your new total is ₹70.'),
+      ('soap is out of stock', 'We took it off ${o.number}. Your new total is ₹70.'),
     );
     final told = w.notices('shop1').single;
     expect(
@@ -148,7 +148,7 @@ void main() {
     w.engine.tick();
     expect((bag(o).length, w.order(o.id).offer), (1, null));
     expect(w.notices('shop1').single.title, 'No answer from Cust');
-    expect(w.notices('cust').single.title, 'soap is unavailable');
+    expect(w.notices('cust').single.title, 'soap is out of stock');
     w.engine.tick();
     expect(w.notices('shop1'), hasLength(1));
   });
@@ -269,7 +269,7 @@ void main() {
     final dropped = await asked();
     await shop.dropLine(dropped.id, 'soap');
     expect(w.order(dropped.id).offer, isNull);
-    expect(w.notices('cust').single.title, 'soap is unavailable');
+    expect(w.notices('cust').single.title, 'soap is out of stock');
     final over = await asked();
     await cust.cancelOrder(over.id, 'Never mind');
     expect(w.order(over.id).offer, isNull);

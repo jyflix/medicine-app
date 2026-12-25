@@ -299,8 +299,9 @@ extension BillRules on Bill {
   /// What is still to be paid after the wallet.
   Money get payable => total - walletUsed;
 
-  /// Everything saved against printed prices, coupons and points.
-  Money get saved => (mrpTotal - subtotal) + couponOff + pointsOff;
+  /// Everything saved: against printed prices, with points, and with a coupon, which can also be
+  /// one for free delivery.
+  Money get saved => (mrpTotal - subtotal) + couponOff + pointsOff + deliveryOff;
 }
 
 /// Which status can follow which. The engine refuses anything else.
@@ -728,7 +729,39 @@ extension ChatThreadRules on ChatThread {
   }
 }
 
+/// The clock on the wall of the shop. A phone can be in another time zone, and the shop opens and
+/// delivers by its own clock wherever somebody orders from.
+final class _ShopClock {
+  _ShopClock(ShopSettings shop, DateTime now)
+    : _offset = shop.utcOffset == now.timeZoneOffset.inMinutes ? null : shop.utcOffset;
+
+  /// In minutes ahead of UTC. Null when this device shows the same time and can go by its own.
+  final int? _offset;
+
+  /// What it shows at [moment].
+  DateTime at(DateTime moment) =>
+      _offset == null ? moment : moment.toUtc().add(Duration(minutes: _offset));
+
+  /// The moment when it is [minutes] past the midnight in which [day] begins.
+  DateTime when(DateTime day, int minutes) => _offset == null
+      ? DateTime(day.year, day.month, day.day, minutes ~/ 60, minutes % 60)
+      : DateTime.utc(day.year, day.month, day.day, 0, minutes - _offset).toLocal();
+}
+
 extension ShopSettingsRules on ShopSettings {
+  /// What the clock in the shop shows at [now], for a phone in another time zone. Null when it
+  /// is the same as here.
+  DateTime? otherClock(DateTime now) {
+    final clock = _ShopClock(this, now);
+    return clock._offset == null ? null : clock.at(now);
+  }
+
+  /// What the clock here shows when the one in the shop shows [minutes], such as [closesAt]. Both
+  /// are minutes after midnight.
+  int timeHere(int minutes, DateTime now) => otherClock(now) == null
+      ? minutes
+      : (minutes - utcOffset! + now.timeZoneOffset.inMinutes) % (24 * 60);
+
   /// Open now: the shutter is up and the clock is inside opening hours.
   bool openOn(DateTime now) => open && withinHours(now);
 
@@ -736,7 +769,7 @@ extension ShopSettingsRules on ShopSettings {
   bool shutterUpOn(DateTime now) => open && opensOnDay(shopDayOf(now));
 
   bool withinHours(DateTime now) {
-    final m = now.hour * 60 + now.minute;
+    final there = _ShopClock(this, now).at(now), m = there.hour * 60 + there.minute;
     final inHours = opensAt <= closesAt
         ? m >= opensAt && m < closesAt
         : m >= opensAt || m < closesAt;
@@ -752,17 +785,19 @@ extension ShopSettingsRules on ShopSettings {
   /// The day that [now] belongs to in the shop: hours that run past midnight are still those of
   /// the evening before.
   DateTime shopDayOf(DateTime now) {
-    final isLate = closesAt < opensAt && now.hour * 60 + now.minute < closesAt;
-    return DateTime(now.year, now.month, now.day - (isLate ? 1 : 0));
+    final there = _ShopClock(this, now).at(now);
+    final isLate = closesAt < opensAt && there.hour * 60 + there.minute < closesAt;
+    return DateTime(there.year, there.month, there.day - (isLate ? 1 : 0));
   }
 
   /// When the shop opens next by its hours and its days off. Null within its hours, when only the
   /// shopkeeper knows how long the shutter stays down.
   DateTime? nextOpening(DateTime now) {
     if (withinHours(now)) return null;
+    final clock = _ShopClock(this, now), today = clock.at(now);
     for (var d = 0; d < _daysAhead; d++) {
-      final opens = DateTime(now.year, now.month, now.day + d, opensAt ~/ 60, opensAt % 60);
-      if (opens.isAfter(now) && opensOnDay(opens)) return opens;
+      final opens = clock.when(DateTime(today.year, today.month, today.day + d), opensAt);
+      if (opens.isAfter(now) && opensOnDay(clock.at(opens))) return opens;
     }
     return null;
   }
@@ -792,15 +827,16 @@ List<Order> promisedFor(DateTime day, Iterable<Order> orders) => [
 List<DeliverySlot> slotsFrom(ShopSettings shop, DateTime now, {int days = 3}) {
   const window = 120;
   final slots = <DeliverySlot>[];
+  final clock = _ShopClock(shop, now), today = clock.at(now);
   // A shop open past midnight closes on the next day, so last night's hours still count.
   final overnight = shop.closesAt < shop.opensAt;
   final closesAt = overnight ? shop.closesAt + 24 * 60 : shop.closesAt;
   for (var d = overnight ? -1 : 0, open = 0; open < days && d < _daysAhead; d++) {
-    final day = DateTime(now.year, now.month, now.day + d);
+    final day = DateTime(today.year, today.month, today.day + d);
     if (!shop.opensOnDay(day)) continue;
     if (d >= 0) open++;
     for (var m = shop.opensAt; m + window <= closesAt; m += window) {
-      final start = DateTime(day.year, day.month, day.day, m ~/ 60, m % 60);
+      final start = clock.when(day, m);
       if (start.isBefore(now.add(const Duration(hours: 1)))) continue;
       slots.add(
         DeliverySlot(

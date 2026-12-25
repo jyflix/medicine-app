@@ -392,6 +392,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                 : Padding(
                     padding: const EdgeInsets.only(top: Gap.m),
                     child: ChoiceChips<_Batch>(
+                      wraps: true,
                       value: batch,
                       onChanged: (batch) => _show(item, batch),
                       options: [

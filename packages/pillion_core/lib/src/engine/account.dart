@@ -26,6 +26,7 @@ extension Accounts on Engine {
     'savePatient': _Command(const {Role.customer}, _savePatient),
     'deletePatient': _Command(const {Role.customer}, _deletePatient),
     'toggleFavourite': _Command(const {Role.customer}, _toggleFavourite),
+    'confirmNumber': _Command(_staff, _confirmNumber),
   };
 
   /// Checks a phone number or email with a password. The reply never says which was wrong.
@@ -245,14 +246,16 @@ extension Accounts on Engine {
     final name = args.strOrNull('name');
     final phone = args.strOrNull('phone');
     final email = args.strOrNull('email');
-    final next = me.copyWith(
+    var next = me.copyWith(
       name: name == null ? null : _nameFrom(name),
       phone: phone == null ? null : _phoneFrom(phone, except: me.id),
       email: email == null ? null : () => _emailFrom(email, except: me.id),
     );
     if ((next.name, next.phone, next.email) == (me.name, me.phone, me.email)) return null;
+    final hasNewNumber = phoneKey(next.phone) != phoneKey(me.phone);
+    if (hasNewNumber) next = next.copyWith(confirmedAt: () => null);
     _put(Col.users, _withPast(next, me));
-    if (phoneKey(next.phone) != phoneKey(me.phone)) _markNumber(me);
+    if (hasNewNumber) _markNumber(me);
     if (next.name == me.name && next.phone == me.phone) return null;
     if (next.name != me.name) _log(me, 'Changed their name', 'Now ${next.name}');
     // Records that show this person hold a copy of their name and number. The pharmacist
@@ -270,6 +273,19 @@ extension Accounts on Engine {
     for (final o in _openJobsOf(me.id).toList()) {
       _put(Col.orders, o.copyWith(rider: () => _riderContact(next)));
     }
+    return null;
+  }
+
+  /// Somebody of the shop has made sure that a customer can be reached at their number. It comes
+  /// along, so that nobody confirms one that has changed a moment ago.
+  Object? _confirmNumber(AppUser me, Json args) {
+    final who = _accountFor(args) ?? (throw const AppFault.notFound());
+    if (who.phone != args.str('phone')) {
+      Engine._refuse('wrong-step', '${who.firstName} has another number now. Check that one.');
+    }
+    if (who.isConfirmed) return null;
+    _put(Col.users, who.copyWith(confirmedAt: () => now));
+    _log(me, 'Confirmed a phone number', who.name, who.id);
     return null;
   }
 

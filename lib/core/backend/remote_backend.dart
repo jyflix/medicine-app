@@ -76,7 +76,8 @@ final class RemoteTiming {
   final Duration firstRetry;
   final Duration lastRetry;
 
-  /// Time in the background, without a command, before the live link is closed.
+  /// Time in the background, without a command, before the live link is closed. It stays for
+  /// whoever [awaitsNews].
   final Duration sleepAfter;
 
   /// Between a change and writing it to the phone, while the app is in use. A save that comes
@@ -375,8 +376,15 @@ final class RemoteBackend implements Backend {
   void _stayAwake() {
     _asleep = false;
     _awakeAt = _clock();
+    _restLater();
+  }
+
+  /// Not while somebody waits for news. The phone itself puts the app to sleep soon enough, and
+  /// [setActive] cannot tell what became of the link then, so that one always opens a new one.
+  void _restLater() {
     _sleep?.cancel();
     _sleep = Timer(_timing.sleepAfter, () {
+      if (awaitsNews(db, _session.value, _clock())) return _restLater();
       _asleep = true;
       _hangUp();
       unawaited(_save());

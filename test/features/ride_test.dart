@@ -362,7 +362,7 @@ void main() {
         '${job.riderPay}',
         '3.1 km',
         'Halasuru',
-        '${job.units} items',
+        '${job.units} packs',
         'Collect ₹341 in cash',
       ]) {
         expect(app.shows(words), isTrue, reason: words);
@@ -999,7 +999,7 @@ void main() {
       Finder tag(String words) =>
           find.descendant(of: find.byType(BagTag), matching: find.text(words));
       expect(tag(first.number), findsOne);
-      expect(tag('${first.units} items'), findsOne);
+      expect(tag('${first.units} packs'), findsOne);
       await app.say('I have the cash');
       expect(tag(first.number), findsOne);
       await app.type(first.deliveryCode!);

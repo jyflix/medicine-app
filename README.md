@@ -139,6 +139,11 @@ flutter build ipa --release
 
 Apple asks the same question about the rider's position as Google does.
 
+With a paid account, take one more step in Xcode: select Runner, then Signing & Capabilities, "+
+Capability", "Time Sensitive Notifications". Medicine reminders and the bell for new orders then get
+through while a Focus such as Sleep is on. It is not in the project already because Apple does not
+sign it for a free account, and with that you could not try the app on your own iPhone.
+
 ### Without a computer for it
 
 GitHub can test and build both apps: on the page of the repository, Actions, "Test and build the
@@ -150,10 +155,11 @@ built to prove that it can be, and is not signed.
 
 - **The iPhone app has not been built yet.** It was written and tested on Linux, where that is not
   possible. The code is the same for both, and every plugin supports iOS 15 and later.
-- **News only arrives while the app runs.** Leave it open on the phone at the counter, or that will
-  not ring for new orders. Medicine reminders are planned on the phone and ring anyway. For news to
-  reach a closed app, it needs push messages, which take a free Firebase account and an Apple key
-  that belong to you.
+- **News only arrives while the app runs.** Phones stop an app soon after somebody leaves it, an
+  iPhone within seconds. So keep it on the screen of the phone at the counter, or that will not ring
+  for new orders. Medicine reminders are planned on the phone and ring anyway. For news to reach a
+  closed app, it needs push messages, which take a free Firebase account and an Apple key that belong
+  to you.
 - **Reminders are planned seven days ahead.** Whoever does not open the app for a week is asked to
   come back.
 - **Phone numbers are not confirmed.** Somebody can sign up with a made-up number, and collect the

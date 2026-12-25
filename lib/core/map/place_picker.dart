@@ -595,6 +595,8 @@ class _Verdict extends StatelessWidget {
             pal.onAccent,
           );
     return Semantics(
+      // Only this is said as it changes, and not all of the page around the map.
+      container: true,
       liveRegion: true,
       child: still
           ? face

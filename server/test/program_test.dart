@@ -115,6 +115,29 @@ void main() {
     }
   }, testOn: '!windows');
 
+  test('takes an order for every time that it offers to a phone in another time zone', () async {
+    final program = await _Program.start(
+      folder,
+      arguments: ['--demo'],
+      settings: {'TZ': 'AAA-9:30'},
+    );
+    await program.ready();
+    final customer = await program.signIn(demoLogins[Role.customer]!, demoPassword);
+    final live = await customer.live();
+    await live.opening;
+    final shop = live.db.shop, now = DateTime.now();
+    expect(shop.utcOffset, 9 * 60 + 30);
+    final products = live.db.all(Col.products).where((p) => !p.needsRx && p.stockOn(now) > 20);
+    final item = CartItem(productId: products.first.id, qty: 1);
+    final slots = slotsFrom(shop, now);
+    for (final slot in [slots[1], slots.last]) {
+      final order = await customer.placeOrder(
+        OrderDraft(items: [item], addressId: 'adr_home', slot: slot, payMethod: PayMethod.cash),
+      );
+      expect(order.slot!.start, slot.start);
+    }
+  }, testOn: '!windows');
+
   test('lets nobody else on the machine read its files', () async {
     final program = await open();
     final boss = await program.signIn(phone, password);

@@ -300,6 +300,12 @@ extension PillionApi on Rpc {
     'packed': packed,
   }, Order.fromJson);
 
+  /// Says that somebody has made sure that the account [customerId] is of whoever is reached at
+  /// [phone]. Until then `isConfirmed` is false: what they buy at the counter or by phone only
+  /// gets their name and number, does not show up in the account, and [addressesOf] is empty.
+  Future<void> confirmNumber(String customerId, String phone) =>
+      call('confirmNumber', {'customerId': customerId, 'phone': phone});
+
   /// The places that a customer has saved, the usual one first.
   Future<List<Address>> addressesOf(String customerId) async {
     final found = await call('addressesOf', {'customerId': customerId});
@@ -537,7 +543,7 @@ extension PillionApi on Rpc {
 
   /// Gives [amount] back for a finished order, which can be for some of its [items]. Ask
   /// `Order.refundWays` how, and `refundFor` how much. The shop itself hands over what does not go
-  /// to the wallet. [restock] puts the packs back on the shelf.
+  /// to the wallet. [restock] puts packs that were sold over the counter back on the shelf.
   Future<void> refundOrder(
     String orderId,
     Money amount,

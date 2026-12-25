@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../common/on_paper.dart';
@@ -83,7 +84,7 @@ class _Found extends ConsumerWidget {
         if (p.schedule.counterOnly)
           'Only handed over in the shop'
         else
-          '${item.qty} × ${p.pack}, ${p.price} each',
+          '${packWords(item.qty, p.pack)}, ${p.price} each',
       ].join('\n'),
       onTap: () => context.push<void>(Paths.product(p.id)).ignore(),
       room: 104,

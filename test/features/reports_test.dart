@@ -285,7 +285,7 @@ void main() {
       expect(find.text('Jun 2026'), findsWidgets);
       final june = app.soldIn(DateTime(2026, 6), DateTime(2026, 6, 19));
       expect(app.orders, june.length);
-      expect(find.text('So far ${june.length} orders'), findsOne);
+      expect(find.text('${june.length} orders so far'), findsOne);
       expect(app.chart.points, hasLength(18), reason: 'the days that have begun');
       expect(app.chart.before, hasLength(18));
       expect(app.chart.series, ('Jun 2026', 'May 2026'));
@@ -437,7 +437,7 @@ void main() {
       expect(may.known, inExclusiveRange(0, may.orders));
       expect(
         app.tiles['What is left']!.note,
-        endsWith('for ${may.known} of ${may.orders} orders with a buying price'),
+        endsWith('. Counts the ${may.known} of ${may.orders} finished orders with a buying price.'),
       );
     });
 

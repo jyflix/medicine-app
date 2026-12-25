@@ -17,13 +17,15 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
-    <!-- Backups are off because the app stores prescriptions and dose history. -->
+    <!-- Backups, and copies to a new phone, are off because the app stores prescriptions and dose
+         history. -->
     <application
         android:label="Pillion"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true">
         <activity
             android:name=".MainActivity"

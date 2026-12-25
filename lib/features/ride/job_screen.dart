@@ -201,7 +201,7 @@ class _JobScreenState extends ConsumerState<JobScreen> {
         JobStep.pay => 'Collect $due',
         JobStep.door => 'Enter the door code',
       },
-      subtitle: [order.number, count(order.units, 'item'), ?_placeOf(order, load, step)].join(', '),
+      subtitle: [order.number, packs(order.units), ?_placeOf(order, load, step)].join(', '),
       hero: JobInset(
         top: Gap.xs,
         child: Column(

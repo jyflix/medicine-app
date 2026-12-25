@@ -198,7 +198,7 @@ class DirectionsLine extends StatelessWidget {
         if (next != null) onChanged(next);
       },
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: 48),
         child: Row(
           spacing: 6,
           children: [

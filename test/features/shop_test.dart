@@ -104,6 +104,14 @@ void main() {
       expect(app.path, Paths.customerOrder(app.container.read(openOrdersProvider).first.id));
     });
 
+    testWidgets('greets by the time of day, also after hours in a pocket', (tester) async {
+      final app = await open(tester, Paths.customerHome);
+      expect(find.text('Good morning, Ananya'), findsOneWidget);
+      await app.putAway(const Duration(hours: 7));
+      expect(find.text('Good morning, Ananya'), findsNothing);
+      expect(find.text('Good evening, Ananya'), findsOneWidget);
+    });
+
     testWidgets('the minutes count down, and the card goes when the order arrives', (tester) async {
       final app = await open(tester, Paths.customerHome);
       final order = app.container.read(openOrdersProvider).first;
@@ -440,7 +448,7 @@ void main() {
       final app = await open(tester, Paths.customerHome);
       expect(_bar(tester), isNull);
       await app.tap(_stepper('Metformin 500').first);
-      expect(_bar(tester), 'View basket, 1 item, ₹25.70, ₹274 more for free delivery');
+      expect(_bar(tester), 'View basket, 1 pack, ₹25.70, ₹274 more for free delivery');
       app.cart.setQty(app.all.get(Col.products, 'metformin-500'), 0);
       await app.settle();
       expect(_bar(tester), isNull);
@@ -485,7 +493,7 @@ void main() {
       await tester.tap(_stepper('Metformin 500').first);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(_bar(tester), 'View basket, 1 item, ₹25.70, ₹274 more for free delivery');
+      expect(_bar(tester), 'View basket, 1 pack, ₹25.70, ₹274 more for free delivery');
       await app.settle();
     });
 

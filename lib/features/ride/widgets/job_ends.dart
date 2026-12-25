@@ -68,7 +68,7 @@ class JobCalledBack extends ConsumerWidget {
     ]);
     return AppPage(
       title: 'Do not hand it over',
-      subtitle: '${order.number}, ${count(order.units, 'item')}',
+      subtitle: '${order.number}, ${packs(order.units)}',
       bottom: CapsuleButton(
         label: 'Bring it back',
         icon: Icons.undo_rounded,
@@ -121,7 +121,7 @@ class _JobReturnedState extends ConsumerState<JobReturned> {
     final back = !order.comingBack;
     return AppPage(
       title: back ? 'Thank you, all here' : 'Bring it back',
-      subtitle: '${order.number}, ${count(order.units, 'item')}',
+      subtitle: '${order.number}, ${packs(order.units)}',
       hero: RideScene(
         height: height,
         speed: back ? 0 : 1,

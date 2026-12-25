@@ -108,7 +108,7 @@ class _OfferState extends ConsumerState<_Offer> {
     await ref.read(decisionsProvider.notifier).send();
     await ref.read(apiProvider).offerInstead(order.id, line.productId, other.id, qty);
     if (!mounted) return;
-    Navigator.pop(context, true);
+    popIfOnTop(context, true);
     Toast.show(
       context,
       '${customerOf(order)} has ${offerOpenFor.inMinutes} minutes to answer',

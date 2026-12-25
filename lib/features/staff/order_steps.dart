@@ -4,6 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import 'decisions.dart';
+import 'quiet.dart';
 
 /// Which orders wait for a person, what has to be done with them next, and who can bring
 /// them. Everything here is worked out from the live records and kept away from the screens.
@@ -221,6 +222,24 @@ typedef RiderBook = ({AppUser rider, Money cash, Money owed, List<Order> carryin
 
 extension RiderBookReads on RiderBook {
   bool get onDuty => rider.rider?.online ?? false;
+
+  /// With where they are this second, which [riderBooksProvider] does not follow.
+  RiderBook live(WidgetRef ref) =>
+      (rider: ref.row(Col.users, rider.id) ?? rider, cash: cash, owed: owed, carrying: carrying);
+}
+
+/// "5 min" until the rider of [order] is at the door, or null when they are nearly there. The
+/// lists of orders keep still while somebody rides, so whatever says this looks it up itself.
+String? watchTimeLeft(WidgetRef ref, Order order) {
+  final clock = ref.watch(clockProvider);
+  return ref.watch(
+    orderNowProvider(order.id).select(
+      (o) => switch (o?.eta?.difference(clock())) {
+        final left? when left.inSeconds > 45 => spanLabel(left + const Duration(seconds: 30)),
+        _ => null,
+      },
+    ),
+  );
 }
 
 /// Everyone who delivers, those on duty first. Someone who left but still has the shop's
@@ -240,7 +259,7 @@ final riderBooksProvider = Provider<List<RiderBook>>((ref) {
     if (o.rider case final rider?) (jobs[rider.id] ??= []).add(o);
   }
   final books = [
-    for (final u in ref.rows(Col.users))
+    for (final u in ref.watch(quietPeopleProvider))
       if (u.role == Role.rider && (u.isActive || (cash[u.id] ?? 0) != 0 || (owed[u.id] ?? 0) != 0))
         (
           rider: u,

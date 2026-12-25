@@ -341,7 +341,7 @@ class _TellMeState extends ConsumerState<_TellMe> {
               PanelRow(
                 icon: Icons.notifications_active_outlined,
                 title: 'Tell me when it is close',
-                subtitle: 'Leave $appName open in the background, and your phone tells you',
+                subtitle: 'Works for a short while after you leave $appName',
                 onTap: () async {
                   await askForAlerts(context, AlertTopic.orders);
                   await _look();

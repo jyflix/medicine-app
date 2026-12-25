@@ -148,7 +148,10 @@ class _Foot extends ConsumerWidget {
       ),
       _ => null,
     };
-    final words = Text(_words(), style: context.text.bodySmall!.copyWith(color: context.pal.ink));
+    final words = Text(
+      _words(ref),
+      style: context.text.bodySmall!.copyWith(color: context.pal.ink),
+    );
 
     if (large) {
       return Column(
@@ -179,7 +182,7 @@ class _Foot extends ConsumerWidget {
     );
   }
 
-  String _words() {
+  String _words(WidgetRef ref) {
     final rider = order.rider == null ? null : firstNameOf(order.rider!.name, unknown: 'The rider');
     return switch (order.status) {
       _ when step == NextStep.takeOff => 'Something in it stays in the shop',
@@ -199,9 +202,8 @@ class _Foot extends ConsumerWidget {
         final at => 'Packed ${midSentence(agoLabel(at, now))}',
       },
       OrderStatus.arrived => '${rider ?? 'The rider'} is at the door',
-      _ => switch (order.eta?.difference(now)) {
-        final left? when left.inSeconds > 45 =>
-          '${rider ?? 'The rider'} will be there in ${spanLabel(left + const Duration(seconds: 30))}',
+      _ => switch (watchTimeLeft(ref, order)) {
+        final left? => '${rider ?? 'The rider'} will be there in $left',
         _ => '${rider ?? 'The rider'} is nearly there',
       },
     };

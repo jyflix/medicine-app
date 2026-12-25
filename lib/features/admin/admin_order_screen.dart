@@ -79,7 +79,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
         _People(order),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
         Section(
-          count(order.units, 'item'),
+          packs(order.units),
           child: OrderLinesPanel(
             lines: order.lines,
             onTap: (line) => context.push<void>(Paths.shopProduct(line.productId)).ignore(),

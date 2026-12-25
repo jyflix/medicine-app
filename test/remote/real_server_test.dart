@@ -23,6 +23,20 @@ void main() {
   tearDownAll(() => program.stop());
   setUp(() async => at = await _Pharmacy.open(program));
 
+  test('a number that the shop confirms, and that changes later', () async {
+    List<bool> isConfirmed() => [
+      for (final who in ['shop1', 'mate', 'boss', 'other'])
+        at.phones[who]!.app.db.get(Col.users, 'other').isConfirmed,
+    ];
+    expect(isConfirmed(), everyElement(isFalse));
+    await at.shop.confirmNumber('other', _Pharmacy._numbers['other']!);
+    await at.check('it is confirmed');
+    expect(isConfirmed(), everyElement(isTrue));
+    await at.phones['other']!.app.updateProfile(phone: '9000000022');
+    await at.check('it is another one');
+    expect(isConfirmed(), everyElement(isFalse));
+  });
+
   test('an order by phone, and the change that goes into the wallet', () async {
     final home = (await at.shop.addressesOf('cust')).single;
     final order = await at.shop.phoneOrder(

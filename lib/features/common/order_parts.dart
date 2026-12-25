@@ -54,7 +54,7 @@ class OrderTile extends StatelessWidget {
         : order.customer.name.isEmpty
         ? 'Walk-in customer'
         : order.customer.name;
-    final what = '${count(order.units, 'item')}, ${order.number}';
+    final what = '${packs(order.units)}, ${order.number}';
     final status = showContents ? order.summary : order.status.labelFor(order, staff: showCustomer);
     final byPhone = showCustomer && order.byPhone;
     final aloud = '$name, $status, $what${byPhone ? ', by phone' : ''}, ${order.bill.total}';
@@ -200,7 +200,7 @@ class OrderLinesPanel extends StatelessWidget {
         PanelRow(
           leading: MedicineArt.line(line, size: 48),
           title: line.name,
-          subtitle: '${line.qty} x ${line.pack}${line.needsRx ? '\nPrescription item' : ''}',
+          subtitle: '${packWords(line.qty, line.pack)}${line.needsRx ? '\nPrescription item' : ''}',
           value: trailing == null ? '${line.total}' : null,
           trailing: trailing?.call(line),
           onTap: onTap == null ? null : () => onTap!(line),

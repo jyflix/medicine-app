@@ -119,6 +119,7 @@ extension StaffWork on Engine {
         // The shutter has its own switch. A form that was open for a while must not undo it.
         open: old?.open,
         openDates: old?.openDates,
+        utcOffset: () => old?.utcOffset,
         updatedAt: now,
       ),
     );

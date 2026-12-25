@@ -37,17 +37,20 @@ class _LiveCapsuleState extends State<LiveCapsule> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: Ambient(
-      builder: (context, seconds, _) => AnimatedBuilder(
-        animation: _swap,
-        builder: (context, _) => CustomPaint(
-          size: Size(widget.width, widget.width * 0.62),
-          painter: _LivePainter(
-            from: _before,
-            to: (widget.a, widget.b),
-            t: _swap.value,
-            sway: math.sin(seconds * 1.3),
-            shadow: context.pal.shadow,
+    // It never comes to rest, and the form around it must not be painted again for that.
+    child: RepaintBoundary(
+      child: Ambient(
+        builder: (context, seconds, _) => AnimatedBuilder(
+          animation: _swap,
+          builder: (context, _) => CustomPaint(
+            size: Size(widget.width, widget.width * 0.62),
+            painter: _LivePainter(
+              from: _before,
+              to: (widget.a, widget.b),
+              t: _swap.value,
+              sway: math.sin(seconds * 1.3),
+              shadow: context.pal.shadow,
+            ),
           ),
         ),
       ),

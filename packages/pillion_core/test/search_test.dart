@@ -421,6 +421,8 @@ void main() {
       'heartburn',
       'keystroke',
       'tooth pain',
+      // Two words that only spell "visham", which is poison, when they are read as one.
+      'vi sham',
       // "Subject", which begins like "poison".
       for (final subject in ['विषय', 'ವಿಷಯ', 'விஷயம்', 'విషయం', 'വിഷയം', 'বিষয়']) subject,
     ]) {

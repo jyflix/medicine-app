@@ -88,6 +88,7 @@ class _RiderCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final book = this.book.live(ref);
     final (:rider, :cash, :owed, :carrying) = book;
     final shop = ref.watch(shopProvider);
     final wheels = [?rider.rider?.vehicle.label, ?rider.rider?.plate];
@@ -145,7 +146,7 @@ class _RiderCard extends ConsumerWidget {
               const SizedBox(width: 12),
             ],
           ),
-          for (final order in carrying) _Carried(order),
+          for (final order in carrying) EveryMinute(builder: (_, _) => _Carried(order)),
           const Divider(indent: 16, endIndent: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -181,60 +182,54 @@ class _RiderCard extends ConsumerWidget {
 }
 
 /// One order a rider has, and how far they are with it.
-class _Carried extends StatelessWidget {
+class _Carried extends ConsumerWidget {
   const _Carried(this.order);
 
   final Order order;
 
   @override
-  Widget build(BuildContext context) => EveryMinute(
-    builder: (context, now) {
-      final where = switch (order.status) {
-        OrderStatus.accepted => 'Waits until it is packed',
-        OrderStatus.packed => 'Collects it here',
-        OrderStatus.arrived => 'At the door',
-        _ => switch (order.eta?.difference(now)) {
-          final left? when left.inSeconds > 45 =>
-            'There in ${spanLabel(left + const Duration(seconds: 30))}',
-          _ => 'Nearly there',
-        },
-      };
-      return Pressable(
-        onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
-        depth: 0.985,
-        label: '${order.number} for ${customerOf(order)}, $where',
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.fromLTRB(30, 6, 16, 12),
-          child: Row(
-            children: [
-              Icon(
-                order.status.index < OrderStatus.pickedUp.index
-                    ? Icons.shopping_bag_outlined
-                    : Icons.two_wheeler_rounded,
-                size: 22,
-                color: context.pal.primaryText,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final where = switch (order.status) {
+      OrderStatus.accepted => 'Waits until it is packed',
+      OrderStatus.packed => 'Collects it here',
+      OrderStatus.arrived => 'At the door',
+      _ => switch (watchTimeLeft(ref, order)) {
+        final left? => 'There in $left',
+        _ => 'Nearly there',
+      },
+    };
+    return Pressable(
+      onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
+      depth: 0.985,
+      label: '${order.number} for ${customerOf(order)}, $where',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.fromLTRB(30, 6, 16, 12),
+        child: Row(
+          children: [
+            Icon(
+              order.status.index < OrderStatus.pickedUp.index
+                  ? Icons.shopping_bag_outlined
+                  : Icons.two_wheeler_rounded,
+              size: 22,
+              color: context.pal.primaryText,
+            ),
+            const SizedBox(width: 28),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${order.number} for ${customerOf(order)}', style: context.text.titleMedium),
+                  Text(where, style: context.text.bodySmall),
+                ],
               ),
-              const SizedBox(width: 28),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${order.number} for ${customerOf(order)}',
-                      style: context.text.titleMedium,
-                    ),
-                    Text(where, style: context.text.bodySmall),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: context.pal.muted),
-            ],
-          ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+          ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 /// Money between a rider and the shop. The amount rolls down when it is settled, and the

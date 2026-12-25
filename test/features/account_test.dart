@@ -749,10 +749,14 @@ void main() {
     });
 
     testWidgets('says when the door is shut', (tester) async {
-      await customer(tester, Paths.help, (db) {
+      final app = await customer(tester, Paths.help, (db) {
         db.put(Col.settings, db.shop.copyWith(opensAt: 14 * 60, closesAt: 22 * 60));
       });
       expect(find.text('Closed now. We open at 2 pm'), findsOne);
+      // It opens while somebody has the phone in a pocket.
+      await app.putAway(const Duration(hours: 3));
+      expect(find.text('Closed now. We open at 2 pm'), findsNothing);
+      expect(find.text('Open until 10 pm'), findsOne);
     });
 
     testWidgets('answers unfold and fold', (tester) async {

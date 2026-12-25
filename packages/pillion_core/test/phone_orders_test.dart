@@ -98,7 +98,7 @@ void main() {
       (n.title, n.body, n.route),
       (
         'New order ${o.number}',
-        'Person took it by phone. 3 items for ₹165. para and soap',
+        'Person took it by phone. 3 packs for ₹165. para and soap',
         Paths.shopOrder(o.id),
       ),
     );
@@ -208,6 +208,75 @@ void main() {
       await w.refuses('not-found', () => shop.addressesOf(''));
       await w.refuses('denied', () => ride1.addressesOf('cust'));
       await w.refuses('denied', () => w.as('help').addressesOf('cust'));
+    });
+  });
+
+  // Anybody can sign up with the number of a neighbour, and save their own door.
+  group('for a number that nobody has confirmed', () {
+    late AppUser who;
+    late String trap;
+    setUp(() async {
+      w.setShop((s) => s.copyWith(pointsPer100: 2));
+      who = w.engine.signUp(
+        const SignUp(name: 'Maria Pinto', phone: '55501 40001', password: 'mango tree'),
+      );
+      trap = (await w.as(who.id).saveAddress(door())).id;
+    });
+
+    Future<Order> sell() => shop.counterSale(
+      items: const [CartItem(productId: 'para', qty: 3)],
+      method: PayMethod.cash,
+      customerId: who.id,
+    );
+
+    test('it has a name and a number, and shows up on no phone', () async {
+      expect(who.isConfirmed, isFalse);
+      expect(await shop.addressesOf(who.id), isEmpty);
+      await w.refuses('no-address', () => ring({'para': 2}, customer: who.id, saved: trap));
+      for (final o in [
+        await ring({'para': 2}, customer: who.id),
+        await sell(),
+      ]) {
+        expect((o.customer.id, o.customer.phone, o.hasAccount), ('', '55501 40001', false));
+        expect(o.customer.name, o.isCounter ? 'Maria Pinto' : 'Mrs. Pinto');
+        expect(seen(who.id, o), isNull, reason: o.number);
+      }
+      expect(w.points(who.id), 0);
+      expect(titles(who.id), isEmpty);
+    });
+
+    test('it is theirs once the shop has made sure', () async {
+      await shop.confirmNumber(who.id, who.phone);
+      await w.as('boss').confirmNumber(who.id, who.phone);
+      expect(w.user(who.id).confirmedAt, w.time);
+      final kept = w.db.all(Col.audit).single;
+      expect(
+        (kept.actorId, kept.action, kept.details, kept.subjectId),
+        ('shop1', 'Confirmed a phone number', 'Maria Pinto', who.id),
+      );
+      expect((await shop.addressesOf(who.id)).single.id, trap);
+      final sent = await ring({'para': 2}, customer: who.id, saved: trap);
+      expect([seen(who.id, sent)?.id, seen(who.id, await sell())?.id], everyElement(isNotNull));
+      expect(w.points(who.id), 2);
+      expect(titles(who.id), hasLength(2));
+    });
+
+    test('it starts over with another number', () async {
+      final them = w.as(who.id);
+      await shop.confirmNumber(who.id, who.phone);
+      await them.updateProfile(name: 'Mary Pinto', phone: '+91 55501 40001');
+      expect(w.user(who.id).isConfirmed, isTrue, reason: 'the same number');
+      await them.updateProfile(phone: '55501 40009');
+      expect(w.user(who.id).isConfirmed, isFalse);
+      final fault = await w.refuses('wrong-step', () => shop.confirmNumber(who.id, who.phone));
+      expect(fault.message, 'Mary has another number now. Check that one.');
+      expect((await sell()).hasAccount, isFalse);
+    });
+
+    test('only that of a customer can be confirmed', () async {
+      await w.refuses('no-account', () => shop.confirmNumber('ride1', w.user('ride1').phone));
+      await w.refuses('not-found', () => shop.confirmNumber('', who.phone));
+      await w.refuses('denied', () => w.as(who.id).confirmNumber(who.id, who.phone));
     });
   });
 

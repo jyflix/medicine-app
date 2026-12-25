@@ -657,7 +657,11 @@ final class DemoAutopilot {
       tip: tip,
     );
     // Some of them would rather ring the shop. At the counter the person takes the calls.
-    final rings = rxId == null && _role != Role.shopkeeper && _random.nextInt(5) == 0;
+    final rings =
+        rxId == null &&
+        _role != Role.shopkeeper &&
+        _random.nextInt(5) == 0 &&
+        _db.get(Col.users, home.userId).isConfirmed;
     final reply = rings
         ? _do(_someone(Role.shopkeeper, demoShopkeeperId), 'phoneOrder', {
             ...draft.toJson(),

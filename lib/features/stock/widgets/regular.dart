@@ -38,8 +38,11 @@ class _UsualStripState extends ConsumerState<UsualStrip> {
   Future<void> _addAll(List<Product> left) async {
     for (final (i, p) in left.indexed) {
       if (i > 0 && !Motion.reduced(context)) await Future<void>.delayed(_pace);
+      if (!mounted) return;
+      // A finger or the scanner was quicker.
+      if (ref.read(counterBillProvider).items.containsKey(p.id)) continue;
       final chip = _chips[p.id]?.currentContext;
-      if (!mounted || chip == null || !chip.mounted) return;
+      if (chip == null || !chip.mounted) return;
       widget.onAdd(chip, p);
     }
   }
@@ -80,7 +83,7 @@ class _UsualStripState extends ConsumerState<UsualStrip> {
                           small: true,
                           expand: false,
                           celebrate: false,
-                          onPressed: () => _addAll(left).ignore(),
+                          onPressed: () => _addAll(left),
                         ),
                       ),
                     for (final p in usual)
@@ -179,16 +182,7 @@ class CustomerRow extends ConsumerWidget {
       '${firstNameOf(before.customer)} is off the bill',
       icon: Icons.person_off_rounded,
       action: 'Undo',
-      onAction: () => keeper.restore(
-        ref
-            .read(counterBillProvider)
-            .copyWith(
-              customerId: before.customerId,
-              patientId: before.patientId,
-              customer: before.customer,
-              phone: before.phone,
-            ),
-      ),
+      onAction: () => keeper.restore(before.copyWith(items: ref.read(counterBillProvider).items)),
     );
   }
 
