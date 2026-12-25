@@ -38,7 +38,8 @@ final class FakeServer {
     db: db,
     vault: _vault,
     clock: () => now,
-    random: Random(7),
+    // Not the number the demo world is made with, or old ids would be given out again.
+    random: Random(11),
     passwords: const Passwords(rounds: 1),
   );
 
@@ -66,12 +67,9 @@ final class FakeServer {
   /// This many requests are still dealt with and then lose their reply.
   int losesReplies = 0;
 
-  /// Whether live links are let in.
+  /// Whether live links are let in, and whether what is sent on them is packed.
   bool isLive = true;
-
-  /// Whether it hangs up on blocked people, as another server might, instead of telling them
-  /// what they still have.
-  bool turnsBlockedAway = false;
+  bool isPacked = true;
 
   /// Sent instead of the next answers, first one first.
   final List<({int status, String body, Map<String, String> headers})> instead = [];
@@ -149,7 +147,7 @@ final class FakeServer {
   /// Ends every session of one person, as a password reset does.
   void expire(String userId) {
     forget(userId);
-    _hangUp(userId, 4401);
+    hangUp(userId, 4401);
   }
 
   /// The same, without a word to their phones.
@@ -158,7 +156,8 @@ final class FakeServer {
   Future<void> block(String userId) => as('boss').setUserStatus(userId, UserStatus.blocked);
   Future<void> unblock(String userId) => as('boss').setUserStatus(userId, UserStatus.active);
 
-  void _hangUp(String userId, int code) {
+  /// Closes the live links of one person, for the reason that [code] stands for.
+  void hangUp(String userId, int code) {
     for (final phone in _phones.where((p) => p.userId == userId)) {
       phone.userId = null; // Nothing that happens from now on is for them.
       unawaited(phone.outbox.then((_) => phone.socket.close(code)));
@@ -278,7 +277,7 @@ final class FakeServer {
     final user = db.find(Col.users, _tokens[_tokenOf(r)]);
     if (user == null) throw const AppFault.signedOut();
     if (user.status == UserStatus.blocked && !evenBlocked) {
-      throw const AppFault('blocked', 'This account is blocked. Please contact the pharmacy.');
+      throw const AppFault.blocked();
     }
     return (id: user.id, role: user.role);
   }
@@ -307,7 +306,10 @@ final class FakeServer {
   // ── The live link ─────────────────────────────────────────────────────────
 
   Future<void> _live(HttpRequest r) async {
-    final phone = _Phone(await WebSocketTransformer.upgrade(r));
+    final packing = isPacked
+        ? CompressionOptions.compressionDefault
+        : CompressionOptions.compressionOff;
+    final phone = _Phone(await WebSocketTransformer.upgrade(r, compression: packing));
     phone.socket.pingInterval = beat;
     _phones.add(phone);
     phone.socket.listen((message) {
@@ -315,7 +317,6 @@ final class FakeServer {
       final hello = asJson(jsonDecode(message as String));
       final user = db.find(Col.users, _tokens[hello['token']]);
       if (user == null) return unawaited(phone.socket.close(4401));
-      if (_isTurnedAway(user)) return unawaited(phone.socket.close(4403));
       phone.userId = user.id;
       final opening = openings.isEmpty ? _openingFor(user, hello) : openings.removeAt(0);
       links.add((hello: hello, opening: opening));
@@ -323,15 +324,11 @@ final class FakeServer {
     }, onDone: () => _phones.remove(phone));
   }
 
-  bool _isTurnedAway(AppUser user) => turnsBlockedAway && user.status == UserStatus.blocked;
-
   /// Only what changed since [hello] when that is known, or else everything.
   Json _openingFor(AppUser user, Json hello) {
     final who = (id: user.id, role: user.role);
     final missed = hello['run'] == run ? _since(hello['seq']) : null;
-    final delta = missed == null || _isInSum(who, missed)
-        ? engine.snapshot(who)
-        : engine.delta(who, missed);
+    final delta = missed == null ? engine.snapshot(who) : engine.delta(who, missed);
     return {'seq': _seq, 'run': run, if (!delta.isEmpty) 'delta': delta.toJson()};
   }
 
@@ -347,14 +344,6 @@ final class FakeServer {
     return all;
   }
 
-  /// Whether [touched] has money of long ago in it. The phone of [who] has that as part of what
-  /// was carried forward, so sent on its own it would count twice.
-  bool _isInSum(Actor who, Touched touched) => (touched[Col.ledger] ?? const {})
-      .map((id) => db.find(Col.ledger, id))
-      .nonNulls
-      .where((entry) => viewOf(who, Col.ledger, entry) != null)
-      .any((entry) => !FirstLoad(who.role, engine.phonesFrom).takes(entry));
-
   void _onTouched(Touched touched) {
     _seq++;
     _recent.add(touched);
@@ -364,13 +353,10 @@ final class FakeServer {
       final user = db.find(Col.users, userId);
       if (user == null) {
         expire(userId);
-      } else if (_isTurnedAway(user)) {
-        _hangUp(userId, 4403);
-      } else {
-        final who = (id: userId, role: user.role);
-        final delta = _isInSum(who, touched) ? engine.snapshot(who) : engine.delta(who, touched);
-        if (!delta.isEmpty) _push(phone, _seq, {'seq': _seq, 'delta': delta.toJson()});
+        continue;
       }
+      final delta = engine.delta((id: userId, role: user.role), touched);
+      if (!delta.isEmpty) _push(phone, _seq, {'seq': _seq, 'delta': delta.toJson()});
     }
   }
 
@@ -534,7 +520,7 @@ final class FakeNetwork {
     final Socket server;
     try {
       server = await Socket.connect(InternetAddress.loopbackIPv4, _server.port);
-    } on SocketException {
+    } on Exception {
       _open.remove(phone);
       return phone.destroy();
     }

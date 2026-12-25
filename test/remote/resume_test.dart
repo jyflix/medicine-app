@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pillion/core/backend/backend.dart';
@@ -60,16 +61,21 @@ void main() {
 
     test('is only told so when nothing changed', () async {
       final phone = await server.phoneOf('cust', timing: sleepy);
+      await phone.saved();
+      final written = phone.files.all['server/copy.json'];
       final seen = <Set<Col<Entity>>>[];
       phone.app.changes.listen(seen.add);
       await phone.away();
       expect(opening(), {'seq': server.seq, 'run': server.run});
+      await phone.away();
+      expect(phone.files.all['server/copy.json'], same(written));
 
       // Something that is not for them still counts: they need not ask about it again.
       await phone.away(() => server.as('other').toggleFavourite('p0'));
       expect(opening(), {'seq': server.seq, 'run': server.run});
       await phone.away();
       expect(hello()['seq'], server.seq);
+      expect(phone.copy, contains('"seq":${server.seq},'));
       expect(seen, isEmpty);
     });
 
@@ -109,6 +115,32 @@ void main() {
         expect(gotEverything(), isFalse);
         server.expectLikeNew(phone);
       }
+    });
+
+    test('hears again of what changed while the copy was being written', () async {
+      final files = SlowFiles();
+      final phone = await server.phoneOf('cust', files: files);
+      await phone.saved();
+      await rename('p0', 'New name');
+      await until(() => phone.app.db.get(Col.products, 'p0').name == 'New name');
+      final written = server.seq;
+      final gate = files.gate = Completer();
+      phone.app.setActive(false);
+      await until(() => files.waiting > 0);
+      await rename('p1', 'Another name');
+      await until(() => phone.app.db.get(Col.products, 'p1').name == 'Another name');
+      gate.complete();
+      await until(() => phone.copy.contains('New name'));
+      // The copy must not claim to go further than it does.
+      expect(phone.copy, contains('"seq":$written,'));
+      expect(phone.copy, isNot(contains('Another name')));
+
+      await phone.kill();
+      await phone.start();
+      await phone.online();
+      expect(hello()['seq'], written);
+      expect(gotEverything(), isFalse);
+      server.expectLikeNew(phone);
     });
 
     test('asks for the same again when the line drops first', () async {
@@ -413,4 +445,19 @@ void main() {
       });
     });
   });
+}
+
+/// Takes its time to write, until [gate] opens.
+final class SlowFiles extends OpenFiles {
+  Completer<void>? gate;
+  int waiting = 0;
+
+  @override
+  Future<void> writeBytes(String name, Uint8List bytes) async {
+    if (gate case final gate?) {
+      waiting++;
+      await gate.future;
+    }
+    await super.writeBytes(name, bytes);
+  }
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/remote_backend.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import 'fake_server.dart';
@@ -13,7 +12,7 @@ void main() {
   late FakeServer server;
   late Reminder reminder;
 
-  /// Somebody with an order and a bill to go with it, who also takes a medicine every day.
+  /// Somebody with an order on its way, who also takes a medicine every day.
   setUp(() async {
     server = await openShop();
     final cust = server.as('cust');
@@ -149,25 +148,6 @@ void main() {
     await expectLetIn(phone);
   });
 
-  test('a server that hangs up on blocked people is asked again and again', () async {
-    server.turnsBlockedAway = true;
-    final phone = await server.phoneOf('cust');
-    await server.block('cust');
-    await blocked(phone);
-    expectBlocked(phone);
-    final link = watchLink(phone.app.link);
-    final tries = server.asked('GET /v1/live');
-    await until(() => server.asked('GET /v1/live') > tries + 2);
-    await expectLater(phone.app.toggleFavourite('p1'), throwsFault('blocked'));
-    expectBlocked(phone);
-    // It does answer, so there is nothing wrong with the connection.
-    expect(link, [Link.online]);
-
-    await server.unblock('cust');
-    await expectLetIn(phone);
-    expect(server.links.last.hello.keys, ['token']);
-  });
-
   for (final byCommand in [false, true]) {
     test('the reminders are there after a restart without a connection, '
         '${byCommand ? 'also when a command brought the news' : 'too'}', () async {
@@ -217,43 +197,29 @@ void main() {
       expect(server.asked('GET /v1/live'), 0);
     });
 
-    for (final isTurnedAway in [false, true]) {
-      test('while it is being blocked ${isTurnedAway ? 'may be too' : 'shows that'}', () async {
-        server
-          ..turnsBlockedAway = isTurnedAway
-          ..isLive = false;
-        final phone = server.phone();
-        await phone.start();
-        final entering = phone.app.signIn(people['cust']!, password);
-        final entered = isTurnedAway
-            ? expectLater(entering, throwsFault('blocked'))
-            : entering.then((_) => expectBlocked);
-        await until(() => server.sessionCount == 1);
-        await server.block('cust');
-        server.isLive = true;
-        await entered;
-        if (!isTurnedAway) {
-          await phone.saved();
-          return expectBlocked(phone);
-        }
-        expectNothing(phone);
-        await until(() => server.sessionCount == 0);
-      });
-    }
+    test('just before it is blocked shows what became of it', () async {
+      server.isLive = false;
+      final phone = server.phone();
+      await phone.start();
+      // The password is still right, and only then is the account blocked.
+      final entering = phone.app.signIn(people['cust']!, password);
+      await until(() => server.sessionCount == 1);
+      await server.block('cust');
+      server.isLive = true;
+      await entering;
+      await phone.saved();
+      expectBlocked(phone);
+    });
 
     test('is not needed when the app starts with a copy that cannot be used', () async {
-      server.turnsBlockedAway = true;
       final phone = await server.phoneOf('cust');
       await server.block('cust');
       await blocked(phone);
       await phone.app.dispose();
       phone.copy = 'nonsense';
-      final time = Stopwatch()..start();
       await phone.start();
-      expect(time.elapsed, lessThan(const RemoteTiming().start));
-      expect(phone.app.session.value, isNull);
+      expectBlocked(phone);
       await server.unblock('cust');
-      await until(() => phone.app.session.value != null);
       await expectLetIn(phone);
     });
   });

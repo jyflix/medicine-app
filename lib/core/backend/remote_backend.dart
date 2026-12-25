@@ -10,6 +10,7 @@ import 'package:pillion_core/pillion_core.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../brand.dart';
 import 'backend.dart';
 import 'files.dart';
 import 'secrets.dart';
@@ -869,12 +870,12 @@ final class RemoteBackend implements Backend {
           if (protocol <= _protocol) return (address: address, name: name);
           throw const AppFault(
             'newer-server',
-            'This shop uses a newer version of Pillion. Update the app and try again.',
+            'This shop uses a newer version of $appName. Update the app and try again.',
           );
         default:
           throw AppFault(
             'not-pillion',
-            '$where answered, but it is not a Pillion shop. Check the address with the pharmacy.',
+            '$where answered, but it is not a $appName shop. Check the address with the pharmacy.',
           );
       }
     } on TlsException catch (e) {
@@ -1055,8 +1056,9 @@ final class _Copy {
       _loadedAt = now;
     }
     if (frame.hasChange) _frames.add(frame.text);
-    place = run == null ? null : (run: run, seq: frame.seq);
-    isUnsaved = true;
+    final reached = run == null ? null : (run: run, seq: frame.seq);
+    if (frame.hasChange || reached != place) isUnsaved = true;
+    place = reached;
   }
 
   /// Keeps [rest] and nothing else. It is not from the server, which cannot go on from it.

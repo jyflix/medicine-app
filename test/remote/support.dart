@@ -136,23 +136,31 @@ extension Phones on FakeServer {
 
   /// Checks that [phone] has what a new phone of the same person would get now. It may still
   /// have work that was finished too long ago for a new one.
-  void expectLikeNew(Phone phone, {String? reason}) {
+  void expectLikeNew(Phone phone, {String? reason}) =>
+      expect(whatDiffers(phone), isEmpty, reason: reason);
+
+  /// The records that [phone] has and a new one would not, and the other way round.
+  Set<String> whatDiffers(Phone phone) {
     final AppUser(:id, :role) = phone.me;
-    Map<String, Json> rows(Db db) {
+    Set<String> rows(Db db) {
       final first = FirstLoad(role, engine.phonesFrom);
       return {
         for (final col in Col.values)
-          col.name: {
-            for (final row in db.all<Entity>(col))
-              if (first.takes(row)) row.id: jsonEncode(row.toJson()),
-            if (col == Col.ledger)
-              for (final sum in first.carriedForward) sum.id: jsonEncode(sum.toJson()),
-          },
+          for (final row in [
+            ...db.all<Entity>(col).where(first.takes),
+            // Read after the rest, so that old money is in it, however the phone has it.
+            if (col == Col.ledger) ...first.carriedForward,
+          ])
+            '${col.name} ${jsonEncode(row.toJson())}',
       };
     }
 
-    final fresh = Db()..apply(engine.snapshot((id: id, role: role)));
-    expect(rows(phone.app.db), rows(fresh), reason: reason);
+    final has = rows(phone.app.db);
+    final should = rows(Db()..apply(engine.snapshot((id: id, role: role))));
+    return {
+      for (final row in has.difference(should)) 'Only on this phone: $row',
+      for (final row in should.difference(has)) 'Missing: $row',
+    };
   }
 }
 

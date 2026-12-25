@@ -46,6 +46,21 @@ void main() {
     expect(link, [Link.online, Link.connecting, Link.online]);
   });
 
+  test('comes back whatever reason the server gives for hanging up', () async {
+    final phone = await server.phoneOf('cust');
+    final session = phone.app.session.value;
+    final link = watchLink(phone.app.link);
+    // The server is stopped, it made a mistake, or this app does not know what it means.
+    for (final code in [1001, 1011, 4403, 4999]) {
+      link.clear();
+      server.hangUp('cust', code);
+      await until(() => link.lastOrNull == Link.online);
+      expect(link, [Link.connecting, Link.online], reason: '$code');
+      expect(phone.app.session.value, same(session));
+      server.expectLikeNew(phone);
+    }
+  });
+
   test('notices a connection that died in silence', () async {
     final line = await network();
     server.beat = const Duration(milliseconds: 100);

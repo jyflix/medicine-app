@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pillion/core/backend/remote_backend.dart';
+import 'package:pillion/core/brand.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import 'support.dart';
@@ -190,7 +191,7 @@ void main() {
       ]) {
         await expectLater(
           find('shop.example.com', (_) => answer),
-          says('not-pillion', 'it is not a Pillion shop'),
+          says('not-pillion', 'it is not a $appName shop'),
         );
       }
     });
