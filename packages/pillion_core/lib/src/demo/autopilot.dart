@@ -208,11 +208,26 @@ final class DemoAutopilot {
     return _after(what, from * pace, to * pace);
   }
 
+  /// Takes out what must not leave with a rider. The person may have put it on that list while
+  /// [o] was waiting.
+  bool _keepInShop(String shop, Order o) {
+    final own = counterOnlyIn(o, (id) => _db.find(Col.products, id));
+    if (own == null) return false;
+    if (_afterWork('keep ${o.id}', 3, 6)) {
+      final reason = '${own.name} is only handed over in the shop. Come by with the prescription.';
+      o.lines.length > 1
+          ? _do(shop, 'dropLine', {'id': o.id, 'productId': own.productId})
+          : _do(shop, 'cancelOrder', {'id': o.id, 'reason': reason});
+    }
+    return true;
+  }
+
   void _accept(String shop, Order o) {
+    if (_keepInShop(shop, o)) return;
     final rx = _db.find(Col.prescriptions, o.prescriptionId);
-    if (!o.needsRx || rx?.status == RxStatus.approved && !_lacksDoctor(o, rx!)) {
+    if (!o.needsRx || rx?.status == RxStatus.approved) {
       if (_afterWork('accept ${o.id}', 2, 5)) _do(shop, 'acceptOrder', {'id': o.id});
-    } else if (rx?.status == RxStatus.pending || rx?.status == RxStatus.approved) {
+    } else if (rx?.status == RxStatus.pending) {
       if (_afterWork('check ${o.id}', 3, 6)) _approve(shop, rx!);
     } else if (_afterWork('refuse ${o.id}', 8, 14)) {
       _do(shop, 'cancelOrder', {
@@ -221,16 +236,6 @@ final class DemoAutopilot {
       });
     }
   }
-
-  /// Whether the person approved [rx] as the shopkeeper without what the register needs for [o].
-  static bool _lacksDoctor(Order o, Prescription rx) =>
-      missingForRegister(
-        o.lines,
-        patient: rx.patientName,
-        doctor: rx.doctorName,
-        doctorAddress: rx.doctorAddress,
-      ) !=
-      null;
 
   void _approve(String shop, Prescription rx) {
     final sample = samplePrescriptions[rx.photos.firstOrNull];
@@ -252,6 +257,7 @@ final class DemoAutopilot {
 
   /// Ticks off one item at a time, then seals the bag.
   void _pack(String shop, Order o) {
+    if (_keepInShop(shop, o)) return;
     final next = o.lines.where((l) => !l.packed).firstOrNull;
     if (next == null) {
       if (_afterWork('seal ${o.id}', 1, 3)) _do(shop, 'packOrder', {'id': o.id});
@@ -342,13 +348,18 @@ final class DemoAutopilot {
 
   /// Moves one rider on: to the door, through the handover, and back for the next bag.
   void _drive(AppUser r, List<Order> jobs) {
-    final bag = jobs.where((o) => o.status.index >= OrderStatus.pickedUp.index).firstOrNull;
-    if (bag != null) {
+    final shop = _db.shop.at, bags = stopsOf(jobs);
+    final due = [
+      for (final o in jobs)
+        if (!o.isOut && !_isOnHold(o) && !_isTooEarly(o, 2)) o,
+    ];
+    final next = due.where((o) => o.status == OrderStatus.packed).firstOrNull;
+    // A second bag that is ready goes along, unless they have left with the first.
+    if (bags.firstOrNull case final bag? when next == null || bag.riderAt != shop) {
       bag.status == OrderStatus.arrived ? _atTheDoor(r, bag) : _onTheRoad(r, bag);
       return;
     }
-    final shop = _db.shop.at;
-    if (r.rider?.at case final at? when at.kmTo(shop) > 0.15) {
+    if (r.rider?.at case final at? when bags.isEmpty && at.kmTo(shop) > 0.15) {
       if (_role == Role.customer) {
         // Customers cannot see a rider without a bag, so there is no ride to show.
         _do(r.id, 'moveRider', {'at': shop.toJson()});
@@ -357,9 +368,8 @@ final class DemoAutopilot {
       }
       return;
     }
-    final next = jobs
-        .where((o) => o.status == OrderStatus.packed && !_isOnHold(o) && !_isTooEarly(o, 2))
-        .firstOrNull;
+    final isNews = due.any((o) => o.riderHereAt == null);
+    if (isNews && _after('here ${r.id}', 1, 3)) _do(r.id, 'atCounter', const {});
     if (next == null) return;
     final (soon, late) = _role == Role.customer ? (4, 7) : (6, 10);
     if (_after('collect ${next.id}', soon, late)) {
@@ -424,7 +434,8 @@ final class DemoAutopilot {
   List<GeoPoint> _roadOf(Order o) =>
       o.path.length > 1 ? o.path : [_db.shop.at, o.address?.at ?? _db.shop.at];
 
-  /// What is left of [road] for someone who is at [at], on or near it.
+  /// What is left of [road] for someone who is at [at]. Whoever comes from another door finds
+  /// their own way.
   static List<GeoPoint> _restOf(List<GeoPoint> road, GeoPoint at) {
     var next = 1, best = double.infinity;
     for (var i = 1; i < road.length; i++) {
@@ -432,7 +443,7 @@ final class DemoAutopilot {
       final detour = a.kmTo(at) + at.kmTo(b) - a.kmTo(b);
       if (detour < best - 1e-6) (next, best) = (i, detour);
     }
-    return [at, ...road.skip(next)];
+    return best > 0.2 ? demoPlanner(at, road.last) : [at, ...road.skip(next)];
   }
 
   void _runCustomers(List<Order> open, List<Order> unrated) {

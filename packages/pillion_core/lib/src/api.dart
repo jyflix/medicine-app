@@ -175,6 +175,9 @@ extension PillionApi on Rpc {
   Future<void> swapBatch(String orderId, String productId) =>
       call('swapBatch', {'id': orderId, 'productId': productId});
   Future<void> packOrder(String orderId) => call('packOrder', {'id': orderId});
+
+  /// Opens a closed bag again, as long as it is in the shop. What was ticked stays ticked.
+  Future<void> reopenBag(String orderId) => call('reopenBag', {'id': orderId});
   Future<void> assignRider(String orderId, String riderId) =>
       call('assignRider', {'id': orderId, 'riderId': riderId});
   Future<void> markPaid(String orderId, PayMethod method) =>
@@ -294,6 +297,9 @@ extension PillionApi on Rpc {
   Future<void> setOnline(bool online) => call('setOnline', {'online': online});
   Future<void> takeJob(String orderId) => call('takeJob', {'id': orderId});
   Future<void> passJob(String orderId) => call('passJob', {'id': orderId});
+
+  /// Tells the shop that the rider is there for everything they have to collect.
+  Future<void> atCounter() => call('atCounter');
 
   /// [code] is on the shopkeeper's screen.
   Future<void> pickUp(String orderId, String code) => call('pickUp', {'id': orderId, 'code': code});

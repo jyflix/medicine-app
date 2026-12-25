@@ -61,6 +61,7 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
     'dropLine': ('shop1', {'id': accepted, 'productId': 'soap'}),
     'swapBatch': ('shop1', {'id': held, 'productId': 'spray'}),
     'packOrder': ('shop1', {'id': filled}),
+    'reopenBag': ('shop1', {'id': packed}),
     'assignRider': ('shop1', {'id': accepted, 'riderId': 'ride1'}),
     'markPaid': ('shop1', {'id': atTheDoor, 'method': 'upi'}),
     'setShopNote': ('shop1', {'id': done, 'note': 'Keep it cool'}),
@@ -82,6 +83,7 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
     'updateVehicle': ('ride1', {'vehicle': 'scooter', 'plate': 'KA 01', 'licenceNo': 'DL 7'}),
     'takeJob': ('ride1', {'id': accepted}),
     'passJob': ('ride2', {'id': packed}),
+    'atCounter': ('ride2', const {}),
     'pickUp': ('ride2', {'id': packed, 'code': w.order(packed).pickupCode}),
     'moveRider': (
       'ride2',
@@ -355,9 +357,10 @@ void main() {
                 ('$method $field', () => tried(user, method, typed)),
         ];
         // Hashing looks at every letter too, and slows down with everything else when the
-        // computer is busy. What seems slow gets four more chances, each a little later.
+        // computer is busy. What seems slow gets more chances, each a little later.
         final bytes = utf8.encode(text);
-        for (var round = 0; round < 5; round++) {
+        for (var round = 0; round < 20 && suspects.isNotEmpty; round++) {
+          if (round > 1) await Future<void>.delayed(const Duration(milliseconds: 100));
           final limit = _quickest(() => sha256.convert(bytes)) * 2 + 3000;
           suspects = [
             for (final suspect in suspects)

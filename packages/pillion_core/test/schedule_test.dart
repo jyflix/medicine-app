@@ -133,19 +133,19 @@ void main() {
   test('an order knows the maker, the list and the fridge as they were that day', () async {
     final o = await w.orderAt(
       OrderStatus.accepted,
-      of: w.draft({'cefi': 1, 'insulin': 1, 'para': 1}, rx: await approved()),
+      of: w.draft({'amox': 1, 'insulin': 1, 'para': 1}, rx: await approved()),
       rider: null,
     );
     List<(String, Schedule, bool)> lines() => [
       for (final l in w.order(o.id).lines) (l.maker, l.schedule, l.cold),
     ];
     const asOrdered = [
-      ('Test Labs', Schedule.h1, false),
+      ('Test Labs', Schedule.h, false),
       ('Test Labs', Schedule.h, true),
       ('Test Labs', Schedule.none, false),
     ];
     expect(lines(), asOrdered);
-    await shop.saveProduct(w.product('cefi').copyWith(maker: 'Other', schedule: Schedule.h));
+    await shop.saveProduct(w.product('amox').copyWith(maker: 'Other', schedule: Schedule.none));
     expect(lines(), asOrdered);
 
     // Whoever is only offered the job learns nothing of what is in the bag.
@@ -155,146 +155,152 @@ void main() {
     }
   });
 
-  group('Schedule X', () {
-    test('is never sold for a delivery', () async {
-      final rx = await approved();
-      const basket = [CartItem(productId: 'keta', qty: 1)];
-      final keta = w.product('keta');
-      final words = keta.limitBeside(const []);
-      expect(keta.roomBeside(const []), 0);
-      for (final ask in <Future<void> Function()>[
-        () => w.as('cust').placeOrder(w.draft({'keta': 1, 'para': 1}, rx: rx)),
-        () => shop.reviewPrescription(rx, approve: true, suggested: basket),
-        () => w
-            .as('cust')
-            .saveRefill(
-              RefillPlan(
-                id: '',
-                userId: '',
-                title: '',
-                items: basket,
-                nextOn: DateTime(2026, 7),
-                createdAt: w.time,
+  for (final list in [Schedule.h1, Schedule.x]) {
+    group('a medicine on ${list.label}', () {
+      Future<void> putOnList(String id) => shop.saveProduct(w.product(id).copyWith(schedule: list));
+      final id = list == Schedule.h1 ? 'cefi' : 'keta';
+
+      test('is never sold for a delivery', () async {
+        final rx = await approved();
+        final basket = [CartItem(productId: id, qty: 1)];
+        final words = w.product(id).limitBeside(const []);
+        expect(w.product(id).roomBeside(const []), 0);
+        for (final ask in <Future<void> Function()>[
+          () => w.as('cust').placeOrder(w.draft({id: 1, 'para': 1}, rx: rx)),
+          () => shop.reviewPrescription(rx, approve: true, suggested: basket),
+          () => w
+              .as('cust')
+              .saveRefill(
+                RefillPlan(
+                  id: '',
+                  userId: '',
+                  title: '',
+                  items: basket,
+                  nextOn: DateTime(2026, 7),
+                  createdAt: w.time,
+                ),
               ),
-            ),
-      ]) {
-        final fault = await w.refuses('counter-only', ask);
-        expect(fault.message, words);
-      }
-      expect(
-        words,
-        'keta is only handed over in the shop, against the paper prescription. Leave it out here.',
-      );
-      expect((await sell('keta')).lines.single.schedule, Schedule.x);
-    });
-
-    test('stays in the shop when it was put on the list after it was ordered', () async {
-      final rx = await approved();
-      final alone = await w.orderAt(OrderStatus.accepted, of: w.draft({'amox': 1}, rx: rx));
-      final o = await w.orderAt(OrderStatus.packed, of: w.draft({'amox': 2, 'para': 1}, rx: rx));
-      await shop.setLinePacked(alone.id, 'amox', true);
-      await shop.saveProduct(w.product('amox').copyWith(schedule: Schedule.x));
-
-      final atCounter = await w.refuses('counter-only', () => shop.packOrder(alone.id));
-      expect(atCounter.message, 'amox is only handed over in the shop. Cancel the order.');
-      Future<void> collect() => w.as('ride1').pickUp(o.id, o.pickupCode!);
-      final toRider = await w.refuses('counter-only', collect);
-      expect(toRider.message, endsWith('Leave it here and ask the shop to look at it.'));
-
-      // The packs are in the bag, so they go back to the others.
-      final before = shelf('amox');
-      await shop.dropLine(o.id, 'amox');
-      expect(shelf('amox'), before + 2);
-      await collect();
-    });
-  });
-
-  group('Schedule H1', () {
-    test('goes over the counter once patient, doctor and address are written down', () async {
-      const list = 'cefi is on Schedule H1. Write down';
-      for (final (patient, doctor, address, words) in [
-        ('', '', '', "$list who it is for, and the doctor's name and address."),
-        ('Ravi', ' ', '4 Lake Road', "$list the doctor's name."),
-        ('Ravi', 'Dr. Mehta', ' ', "$list the doctor's address."),
-        (' ', 'Dr. Mehta', '4 Lake Road', '$list who it is for.'),
-      ]) {
-        final fault = await w.refuses(
-          'needs-doctor',
-          () => sell('cefi', patient: patient, doctor: doctor, address: address),
-        );
-        expect(fault.message, words);
-        // The till can say so before anybody taps.
+        ]) {
+          expect((await w.refuses('counter-only', ask)).message, words);
+        }
         expect(
-          missingForRegister(
-            [w.product('para'), w.product('cefi')],
-            patient: patient,
-            doctor: doctor,
-            doctorAddress: address,
-          ),
           words,
+          '$id is only handed over in the shop, against the paper prescription. Leave it out here.',
         );
-      }
-      // The other lists ask for less.
-      await sell('amox', patient: '', doctor: '', address: '');
+      });
 
-      final sale = await sell('cefi', address: ' 4 Lake Road ');
-      expect(w.order(sale.id).doctorAddress, '4 Lake Road');
-      await shop.cancelOrder(sale.id, 'Rung up wrongly');
-      expect(w.order(sale.id).doctorAddress, isEmpty, reason: 'Nothing was handed over');
+      test('goes over the counter once patient, doctor and address are written down', () async {
+        final start = '$id is on ${list.label}. Write down';
+        for (final (patient, doctor, address, words) in [
+          ('', '', '', "$start who it is for, and the doctor's name and address."),
+          ('Ravi', ' ', '4 Lake Road', "$start the doctor's name."),
+          ('Ravi', 'Dr. Mehta', ' ', "$start the doctor's address."),
+          (' ', 'Dr. Mehta', '4 Lake Road', '$start who it is for.'),
+        ]) {
+          final fault = await w.refuses(
+            'needs-doctor',
+            () => sell(id, patient: patient, doctor: doctor, address: address),
+          );
+          expect(fault.message, words);
+          // The till can say so before anybody taps.
+          expect(
+            missingForRegister(
+              [w.product('para'), w.product(id)],
+              patient: patient,
+              doctor: doctor,
+              doctorAddress: address,
+            ),
+            words,
+          );
+        }
+        // The other lists ask for less.
+        await sell('amox', patient: '', doctor: '', address: '');
+
+        final sale = await sell(id, address: ' 4 Lake Road ');
+        expect(sale.lines.single.schedule, list);
+        expect(w.order(sale.id).doctorAddress, '4 Lake Road');
+        await shop.cancelOrder(sale.id, 'Rung up wrongly');
+        expect(w.order(sale.id).doctorAddress, isEmpty, reason: 'Nothing was handed over');
+      });
+
+      test('is taken off an order that is still open in the shop', () async {
+        final rx = await approved();
+        Future<Order> ordered(OrderStatus at, Map<String, int> items) =>
+            w.orderAt(at, of: w.draft(items, rx: rx));
+        final alone = await ordered(OrderStatus.placed, {'amox': 1});
+        final open = await ordered(OrderStatus.accepted, {'amox': 1, 'para': 1});
+        for (final item in ['amox', 'para']) {
+          await shop.setLinePacked(open.id, item, true);
+        }
+        await putOnList('amox');
+
+        const only = 'amox is only handed over in the shop.';
+        final cancel = await w.refuses('counter-only', () => shop.acceptOrder(alone.id));
+        expect(cancel.message, '$only Cancel the order.');
+        final drop = await w.refuses('counter-only', () => shop.packOrder(open.id));
+        expect(drop.message, '$only Take it off the order.');
+        // The packing list can mark it before anybody taps.
+        final own = counterOnlyIn(w.order(open.id), w.product);
+        expect(own?.productId, 'amox');
+
+        // The packs are in the shop, so they go back to the others.
+        final before = shelf('amox');
+        await shop.dropLine(open.id, 'amox');
+        expect(shelf('amox'), before + 1);
+        final news = w.notices('cust').last;
+        expect(news.title, 'amox is only handed over in the shop');
+        expect(news.body, endsWith('Bring the paper prescription and we give it to you here.'));
+        expect(counterOnlyIn(w.order(open.id), w.product), isNull);
+        await w.advance(open.id, OrderStatus.delivered);
+      });
+
+      test('goes on when its bag was closed before anybody knew', () async {
+        final rx = await approved();
+        Future<Order> ordered(OrderStatus at) =>
+            w.orderAt(at, of: w.draft({'amox': 1, 'para': 1}, rx: rx));
+        final packed = await ordered(OrderStatus.packed);
+        final onTheWay = await ordered(OrderStatus.pickedUp);
+        final other = await ordered(OrderStatus.packed);
+        await putOnList('amox');
+        for (final o in [packed, onTheWay]) {
+          await w.advance(o.id, OrderStatus.delivered);
+          expect(w.order(o.id).doctorAddress, '4 Lake Road');
+        }
+        // The shop can still take it out of a bag that is there.
+        final before = shelf('amox');
+        await shop.dropLine(other.id, 'amox');
+        expect(shelf('amox'), before + 1);
+      });
     });
+  }
 
-    test('is only packed for a prescription that says who wrote it, and where', () async {
-      final rx = await approved(doctor: null, address: null);
-      final o = await w.as('cust').placeOrder(w.draft({'cefi': 1}, rx: rx));
-      final fault = await w.refuses('needs-doctor', () => shop.acceptOrder(o.id));
-      expect(
-        fault.message,
-        "cefi is on Schedule H1. Write down the doctor's name and address. "
-        'You can do that on the prescription.',
-      );
-      // An admin can stand at the counter, and may not open the prescription.
-      final other = await w.refuses('needs-doctor', () => w.as('boss').acceptOrder(o.id));
-      expect(other.message, endsWith('A shopkeeper can do that on the prescription.'));
-
-      await shop.reviewPrescription(
-        rx,
-        approve: true,
-        doctorName: 'Dr. Mehta',
-        doctorAddress: ' 4 Lake Road ',
-      );
-      await w.advance(o.id, OrderStatus.delivered);
-      final done = w.order(o.id);
-      expect((done.doctorName, done.doctorAddress), ('Dr. Mehta', '4 Lake Road'));
-    });
-
-    test('has a list of its own in the register', () async {
-      final rx = await approved();
-      await w.orderAt(OrderStatus.delivered, of: w.draft({'cefi': 2, 'amox': 1}, rx: rx));
-      await sell('amox');
-      w.time = w.time.add(const Duration(minutes: 5));
-      await sell('cefi', doctor: 'Dr. Iyer', address: '9 Hill Street');
-      List<RxSale> register([Schedule? only]) =>
-          rxRegister(w.db.all(Col.orders), from: w.time, to: w.time, only: only);
-      expect(register(), hasLength(4));
-      expect(register(Schedule.x), isEmpty);
-      final h1 = register(Schedule.h1);
-      expect(
-        [for (final s in h1) (s.patient, s.doctor, s.order.doctorAddress, s.line.qty)],
-        [('Ravi', 'Dr. Iyer', '9 Hill Street', 1), ('Asha', 'Dr. Mehta', '4 Lake Road', 2)],
-      );
-      final [headings, first, _] = rxRegisterTable(h1);
-      final cells = {for (final (i, name) in headings.indexed) name: first[i]};
-      const asked = ['Bill', "Doctor's address", 'Medicine', 'Schedule', 'Maker', 'Quantity'];
-      expect(
-        [for (final name in asked) cells[name]],
-        ['P-1001', '4 Lake Road', 'cefi', 'H1', 'Test Labs', 2],
-      );
-    });
+  test('Schedule H1 has a list of its own in the register', () async {
+    await w.orderAt(OrderStatus.delivered, of: w.draft({'amox': 1}, rx: await approved()));
+    await sell('cefi');
+    w.time = w.time.add(const Duration(minutes: 5));
+    await sell('keta');
+    await sell('cefi', doctor: 'Dr. Iyer', address: '9 Hill Street');
+    List<RxSale> register([Schedule? only]) =>
+        rxRegister(w.db.all(Col.orders), from: w.time, to: w.time, only: only);
+    expect(register(), hasLength(4));
+    expect(register(Schedule.x).single.line.name, 'keta');
+    final h1 = register(Schedule.h1);
+    expect(
+      [for (final s in h1) (s.patient, s.doctor, s.order.doctorAddress)],
+      [('Ravi', 'Dr. Iyer', '9 Hill Street'), ('Ravi', 'Dr. Mehta', '4 Lake Road')],
+    );
+    final [headings, first, _] = rxRegisterTable(h1);
+    final cells = {for (final (i, name) in headings.indexed) name: first[i]};
+    const asked = ['Bill', "Doctor's address", 'Medicine', 'Schedule', 'Maker', 'Quantity'];
+    expect(
+      [for (final name in asked) cells[name]],
+      ['P-1002', '4 Lake Road', 'cefi', 'H1', 'Test Labs', 1],
+    );
   });
 
   test('where the doctor works is for the pharmacy and the patient, and outlasts them', () async {
     final rx = await approved(address: '4 Lake Road, call Person cust on 9000000001');
-    final o = await w.orderAt(OrderStatus.delivered, of: w.draft({'cefi': 1}, rx: rx));
+    final o = await w.orderAt(OrderStatus.delivered, of: w.draft({'amox': 1}, rx: rx));
     String? seenBy(String user) =>
         (Db()..apply(w.engine.snapshot((id: user, role: w.user(user).role))))
             .find(Col.orders, o.id)

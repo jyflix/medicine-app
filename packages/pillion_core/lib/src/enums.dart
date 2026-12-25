@@ -74,8 +74,10 @@ enum Schedule {
   /// Whether the register needs the patient, the doctor and the doctor's address for it.
   bool get namesDoctor => this == h1 || this == x;
 
-  /// Handed over in the shop only, never by a rider.
-  bool get counterOnly => this == x;
+  /// Handed over in the shop only, never by a rider. G.S.R. 220(E) of 26 March 2020 lets
+  /// pharmacies in India bring medicines to the door, and leaves out these two. Where the rules
+  /// are different, this is the line to change.
+  bool get counterOnly => this == h1 || this == x;
 }
 
 /// The life of an order, in the order it happens.

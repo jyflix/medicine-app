@@ -492,8 +492,10 @@ final class Order implements Entity {
     this.pickupCode,
     this.deliveryCode,
     this.declinedBy = const [],
+    this.riderHereAt,
     this.riderAt,
     this.riderHeading = 0,
+    this.stopsBefore = 0,
     this.path = const [],
     this.distanceKm = 0,
     this.riderPay = Money.zero,
@@ -529,8 +531,10 @@ final class Order implements Entity {
     pickupCode: j.strOrNull('pickupCode'),
     deliveryCode: j.strOrNull('deliveryCode'),
     declinedBy: j.strings('declinedBy'),
+    riderHereAt: j.dateOrNull('riderHereAt'),
     riderAt: j.objOrNull('riderAt', GeoPoint.fromJson),
     riderHeading: j.number('riderHeading', or: 0),
+    stopsBefore: j.integer('stopsBefore', or: 0),
     path: j.list('path', GeoPoint.fromJson),
     distanceKm: j.number('distanceKm', or: 0),
     riderPay: j.money('riderPay', or: Money.zero),
@@ -583,9 +587,16 @@ final class Order implements Entity {
   /// Riders who passed on this job.
   final List<String> declinedBy;
 
+  /// Since when the rider has been at the counter to collect it. Null before, and again as soon
+  /// as they have it.
+  final DateTime? riderHereAt;
+
   /// Where the rider is, from collecting the order until handing it over.
   final GeoPoint? riderAt;
   final double riderHeading;
+
+  /// How many doors the rider goes to before this one, while the order is on its way.
+  final int stopsBefore;
 
   /// Road path from the shop to the customer. Empty means draw a direct line.
   final List<GeoPoint> path;
@@ -630,8 +641,10 @@ final class Order implements Entity {
     if (pickupCode != null) 'pickupCode': pickupCode,
     if (deliveryCode != null) 'deliveryCode': deliveryCode,
     'declinedBy': declinedBy,
+    if (riderHereAt != null) 'riderHereAt': riderHereAt!.millisecondsSinceEpoch,
     if (riderAt != null) 'riderAt': riderAt!.toJson(),
     'riderHeading': riderHeading,
+    if (stopsBefore > 0) 'stopsBefore': stopsBefore,
     'path': [for (final e in path) e.toJson()],
     'distanceKm': distanceKm,
     'riderPay': riderPay.minor,
@@ -668,8 +681,10 @@ final class Order implements Entity {
     String? Function()? pickupCode,
     String? Function()? deliveryCode,
     List<String>? declinedBy,
+    DateTime? Function()? riderHereAt,
     GeoPoint? Function()? riderAt,
     double? riderHeading,
+    int? stopsBefore,
     List<GeoPoint>? path,
     double? distanceKm,
     Money? riderPay,
@@ -703,8 +718,10 @@ final class Order implements Entity {
     pickupCode: pickupCode == null ? this.pickupCode : pickupCode(),
     deliveryCode: deliveryCode == null ? this.deliveryCode : deliveryCode(),
     declinedBy: declinedBy ?? this.declinedBy,
+    riderHereAt: riderHereAt == null ? this.riderHereAt : riderHereAt(),
     riderAt: riderAt == null ? this.riderAt : riderAt(),
     riderHeading: riderHeading ?? this.riderHeading,
+    stopsBefore: stopsBefore ?? this.stopsBefore,
     path: path ?? this.path,
     distanceKm: distanceKm ?? this.distanceKm,
     riderPay: riderPay ?? this.riderPay,

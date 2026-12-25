@@ -314,6 +314,9 @@ final class Engine {
     }
   }
 
+  /// Takes back what everybody was sent under one [name].
+  void _takeBack(String name) => _dropNotices((n) => n.id == _onceId(name, n.userId));
+
   void _enter(String userId, LedgerKind kind, int amount, String title, {String? orderId}) {
     if (amount == 0) return;
     _put(

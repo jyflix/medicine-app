@@ -13,6 +13,7 @@ extension Orders on Engine {
     'dropLine': _Command(_staff, _dropLine),
     'swapBatch': _Command(_staff, _swapBatch),
     'packOrder': _Command(_staff, _packOrder),
+    'reopenBag': _Command(_staff, _reopenBag),
     'assignRider': _Command(_staff, _assignRider),
     'markPaid': _Command(_staff, _markPaid),
     'setShopNote': _Command(_staff, _setShopNote),
@@ -22,6 +23,7 @@ extension Orders on Engine {
     'updateVehicle': _Command(const {Role.rider}, _updateVehicle, whilePending: true),
     'takeJob': _Command(const {Role.rider}, _takeJob),
     'passJob': _Command(const {Role.rider}, _passJob),
+    'atCounter': _Command(const {Role.rider}, _atCounter),
     'pickUp': _Command(const {Role.rider}, _pickUp),
     'moveRider': _Command(const {Role.rider}, _moveRider),
     'arrive': _Command(const {Role.rider}, _arrive),
@@ -363,20 +365,27 @@ extension Orders on Engine {
 
   Order _move(Order o, OrderStatus next, AppUser by, {String note = ''}) {
     if (!o.canMoveTo(next)) Engine._refuse('wrong-step', _whyNot(o, next));
-    return _put(
-      Col.orders,
+    return _edit(
       o.copyWith(
         status: next,
-        updatedAt: now,
         events: [
           ...o.events,
           OrderEvent(status: next, at: now, note: note, byUserId: by.id),
         ],
+        // Whoever has the bag, or no longer has to get it, is not waiting for it.
+        riderHereAt: next == OrderStatus.packed ? null : () => null,
       ),
     );
   }
 
-  Order _edit(Order o) => _put(Col.orders, o.copyWith(updatedAt: now));
+  Order _edit(Order o) {
+    final before = db.find(Col.orders, o.id);
+    final next = _put(Col.orders, o.copyWith(updatedAt: now));
+    for (final x in [?before, next]) {
+      if (x case Order(riderHereAt: _?, rider: Contact(:final id))) _updateCounter(id);
+    }
+    return next;
+  }
 
   /// Why [o] cannot become [next] now, for whoever just tapped the button. Often somebody
   /// else got there first on another phone.
@@ -398,28 +407,28 @@ extension Orders on Engine {
     };
   }
 
-  /// Nothing on prescription leaves the shelf until a pharmacist has approved it, and has written
-  /// down what the register needs.
+  /// Nothing on prescription leaves the shelf until a pharmacist has approved it.
   void _requireRx(AppUser me, Order o) {
     if (!o.needsRx) return;
     final rx = db.find(Col.prescriptions, o.prescriptionId);
-    if (rx?.status != RxStatus.approved) {
-      Engine._refuse(
-        'needs-rx',
-        me.role == Role.shopkeeper
-            ? 'Check and approve the prescription first.'
-            : 'A shopkeeper has to check the prescription first.',
-      );
-    }
-    final missing = missingForRegister(
-      o.lines,
-      patient: rx!.patientName,
-      doctor: rx.doctorName,
-      doctorAddress: rx.doctorAddress,
+    if (rx?.status == RxStatus.approved) return;
+    Engine._refuse(
+      'needs-rx',
+      me.role == Role.shopkeeper
+          ? 'Check and approve the prescription first.'
+          : 'A shopkeeper has to check the prescription first.',
     );
-    if (missing == null) return;
-    final who = me.role == Role.shopkeeper ? 'You' : 'A shopkeeper';
-    Engine._refuse('needs-doctor', '$missing $who can do that on the prescription.');
+  }
+
+  Product? _product(String id) => db.find(Col.products, id);
+
+  /// What only goes over the counter is taken off before the bag is closed. A bag that was closed
+  /// before anybody knew goes on, because somebody is waiting for it.
+  void _requireForDoor(Order o) {
+    final own = counterOnlyIn(o, _product);
+    if (own == null) return;
+    final todo = o.lines.length > 1 ? 'Take it off the order.' : 'Cancel the order.';
+    Engine._refuse('counter-only', '${own.name} is only handed over in the shop. $todo');
   }
 
   /// Until when the packs in [o] have to be good. It may have waited for longer than anybody
@@ -429,25 +438,15 @@ extension Orders on Engine {
     return promised.isAfter(soonest) ? promised : soonest;
   }
 
-  /// Nothing leaves the shop that is recalled, out of date by the time it arrives, or not for a
-  /// rider to bring. [todo] tells whoever is asking what to do.
+  /// Nothing leaves the shop that is recalled or out of date by the time it arrives. [todo] tells
+  /// whoever is asking what to do.
   void _requireGood(Order o, String todo) {
     _refuseRecalled(o.lines, todo);
-    final own = o.lines.where(_isCounterOnly).firstOrNull;
-    if (own != null) {
-      final drop = o.lines.length > 1 ? 'Take it off the order.' : 'Cancel the order.';
-      final then = o.status == OrderStatus.packed ? todo : drop;
-      Engine._refuse('counter-only', '${own.name} is only handed over in the shop. $then');
-    }
     final day = _arrivalOf(o);
     final old = o.lines.where((l) => l.batches.any((b) => b.expiredOn(day))).firstOrNull;
     if (old == null) return;
     Engine._refuse('expired', '${old.name} will be out of date when ${o.number} arrives. $todo');
   }
-
-  /// Whether the shop has found out since the order was placed that a rider must not bring this.
-  bool _isCounterOnly(OrderLine l) =>
-      db.find(Col.products, l.productId)?.schedule.counterOnly ?? l.schedule.counterOnly;
 
   static void _refuseRecalled(Iterable<OrderLine> lines, String todo) {
     for (final l in lines) {
@@ -489,7 +488,10 @@ extension Orders on Engine {
 
   Object? _acceptOrder(AppUser me, Json args) {
     final o = _order(args);
-    if (o.status == OrderStatus.placed) _requireRx(me, o);
+    if (o.status == OrderStatus.placed) {
+      _requireForDoor(o);
+      _requireRx(me, o);
+    }
     var next = _move(o, OrderStatus.accepted, me);
     // Express counts from the shop's yes, however long the order waited for it.
     if (!o.isScheduled) {
@@ -520,9 +522,14 @@ extension Orders on Engine {
         'New delivery, ${o.distanceKm.toStringAsFixed(1)} km',
         body: 'Earn ${o.riderPay + o.bill.tip}.',
         route: Paths.riderHome,
+        instead: _offer(o),
       );
     }
   }
+
+  /// What riders are told about a job under one name, so that it can be taken back.
+  static String _offer(Order o) => '${o.id}_offer';
+  static String _bag(Order o) => '${o.id}_bag';
 
   Object? _setLinePacked(AppUser me, Json args) {
     final o = _order(args);
@@ -555,7 +562,8 @@ extension Orders on Engine {
     }
     // Packs that must not go out are still in the shop. Any other item is taken off because its
     // units were counted as stock but were not on the shelf.
-    if (_isCounterOnly(line) || line.batches.any(_mustStay(o))) _returnToShelf(line);
+    final isForShop = counterOnlyIn(o.copyWith(lines: [line]), _product) != null;
+    if (isForShop || line.batches.any(_mustStay(o))) _returnToShelf(line);
     final (:bill, :back, :points) = billWithout(o, id, shop: db.shop);
     final why = '${line.name} was unavailable';
     _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
@@ -573,11 +581,14 @@ extension Orders on Engine {
     _notify(
       o.customer.id,
       NoticeKind.order,
-      '${line.name} is unavailable',
-      body: back.isPositive
-          ? 'We took it off ${o.number} and put $back in your wallet. '
-                'Your new total is ${bill.total}.'
-          : 'We took it off ${o.number}. Your new total is ${bill.total}.',
+      '${line.name} is ${isForShop ? 'only handed over in the shop' : 'unavailable'}',
+      body: [
+        back.isPositive
+            ? 'We took it off ${o.number} and put $back in your wallet.'
+            : 'We took it off ${o.number}.',
+        'Your new total is ${bill.total}.',
+        if (isForShop) 'Bring the paper prescription and we give it to you here.',
+      ].join(' '),
       route: Paths.customerOrder(o.id),
     );
     _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}', o.id);
@@ -647,6 +658,7 @@ extension Orders on Engine {
     final o = _order(args);
     if (o.status == OrderStatus.accepted) {
       if (!o.allPacked) Engine._refuse('not-packed', 'Tick off every item first.');
+      _requireForDoor(o);
       _requireRx(me, o);
       _requireGood(o, _swapOrDrop(o));
     }
@@ -657,10 +669,49 @@ extension Orders on Engine {
         NoticeKind.order,
         '${o.number} is ready to collect',
         route: Paths.riderJob(o.id),
+        instead: _bag(o),
       );
     } else {
       _offerToRiders(next);
     }
+    return null;
+  }
+
+  /// Opens a closed bag again, because something has to go in or come out. What was ticked stays
+  /// ticked.
+  Object? _reopenBag(AppUser me, Json args) {
+    final o = _order(args);
+    if (o.status != OrderStatus.packed) {
+      Engine._refuse('wrong-step', switch (o.status) {
+        OrderStatus.placed || OrderStatus.accepted => 'The bag of ${o.number} is still open.',
+        OrderStatus.pickedUp ||
+        OrderStatus.arrived => '${o.rider?.name ?? 'The rider'} has already collected ${o.number}.',
+        _ => _whyNot(o, OrderStatus.packed),
+      });
+    }
+    // As if it had never been closed. Whoever closes it next is the one who did it.
+    final next = _edit(
+      o.copyWith(
+        status: OrderStatus.accepted,
+        events: [
+          for (final e in o.events)
+            if (e.status != OrderStatus.packed) e,
+        ],
+      ),
+    );
+    if (!next.isOpenJob) _takeBack(_offer(o));
+    _takeBack('${o.id}_packed');
+    if (o.rider case final rider?) {
+      _notify(
+        rider.id,
+        NoticeKind.order,
+        'The shop opened ${o.number} again',
+        body: 'You will hear as soon as it is ready.',
+        route: Paths.riderJob(o.id),
+        instead: _bag(o),
+      );
+    }
+    _log(me, 'Opened a bag again', o.number, o.id);
     return null;
   }
 
@@ -730,6 +781,7 @@ extension Orders on Engine {
     if (o.isCounter) return _undoSale(me, o, reason);
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
     final back = _undo(next.copyWith(cancelReason: reason));
+    _takeBack(_offer(o));
     _notifyRole(
       Role.shopkeeper,
       NoticeKind.order,
@@ -810,16 +862,13 @@ extension Orders on Engine {
   Iterable<Order> _openJobsOf(String riderId) =>
       db.all(Col.orders).where((o) => o.rider?.id == riderId && o.status.isOpen);
 
+  /// An order for tomorrow morning does not keep anyone at work tonight.
+  bool _isDue(Order o) =>
+      !o.isScheduled || o.isOut || !o.slot!.start.isAfter(now.add(const Duration(hours: 1)));
+
   Object? _setOnline(AppUser me, Json args) {
     final online = args.flag('online');
-    // An order for tomorrow morning does not keep anyone at work tonight.
-    final soon = now.add(const Duration(hours: 1));
-    final jobs = _openJobsOf(me.id).where(
-      (o) =>
-          !o.isScheduled ||
-          o.status.index >= OrderStatus.pickedUp.index ||
-          !o.slot!.start.isAfter(soon),
-    );
+    final jobs = _openJobsOf(me.id).where(_isDue);
     if (!online && jobs.isNotEmpty) {
       final waiting = jobs.every((o) => o.status.index < OrderStatus.pickedUp.index);
       Engine._refuse(
@@ -884,10 +933,13 @@ extension Orders on Engine {
   /// they may still be at home.
   void _giveJob(Order o, AppUser rider) {
     _dropRiderNews(o);
+    final others = _openJobsOf(rider.id).map((x) => x.riderHereAt);
     final next = _edit(
       o.copyWith(
         rider: () => _riderContact(rider),
         declinedBy: [...o.declinedBy.where((id) => id != rider.id)],
+        // One more for somebody who already stands there.
+        riderHereAt: () => others.nonNulls.firstOrNull,
       ),
     );
     _refreshChat(next);
@@ -902,20 +954,23 @@ extension Orders on Engine {
   /// Takes the rider off [o] and offers it to the others.
   void _freeJob(Order o) {
     _dropRiderNews(o);
-    final next = _edit(o.copyWith(rider: () => null));
+    final next = _edit(o.copyWith(rider: () => null, riderHereAt: () => null));
     _refreshChat(next);
     _offerToRiders(next);
   }
 
   /// Takes back what people were told about who brings [o]. It is out of date as soon as the job
   /// changes hands.
-  void _dropRiderNews(Order o) => _dropNotices(
-    (n) =>
-        n.route.endsWith('/${o.id}') &&
-        (n.title.endsWith(' will bring ${o.number}') ||
-            n.title.startsWith('${o.number} needs a ') ||
-            n.title == _notCollected(o)),
-  );
+  void _dropRiderNews(Order o) {
+    [_offer(o), _bag(o), '${o.id}_packed'].forEach(_takeBack);
+    _dropNotices(
+      (n) =>
+          n.route.endsWith('/${o.id}') &&
+          (n.title.endsWith(' will bring ${o.number}') ||
+              n.title.startsWith('${o.number} needs a ') ||
+              n.title == _notCollected(o)),
+    );
+  }
 
   static String _notCollected(Order o) => 'Nobody has collected ${o.number} yet';
 
@@ -956,6 +1011,7 @@ extension Orders on Engine {
       _freeJob(next);
     } else {
       _edit(next);
+      _remove(Col.notices, Engine._onceId(_offer(o), me.id));
     }
     // Once everybody has said no, no rider can see the job and nobody would take it.
     final nobody = _onlineRiders().every((r) => next.declinedBy.contains(r.id));
@@ -1002,6 +1058,66 @@ extension Orders on Engine {
     return null;
   }
 
+  /// The rider stands in the shop and has come for everything that is packed or being packed.
+  Object? _atCounter(AppUser me, Json args) {
+    final jobs = [
+      for (final o in _openJobsOf(me.id))
+        if (!o.isOut && (_isDue(o) || o.status == OrderStatus.packed)) o,
+    ];
+    if (jobs.isEmpty) {
+      Engine._refuse('wrong-step', 'There is nothing for you to collect right now.');
+    }
+    final fresh = [...jobs.where((o) => o.riderHereAt == null)];
+    // They tapped again while they wait.
+    if (fresh.isEmpty) return null;
+    for (final o in fresh) {
+      _edit(o.copyWith(riderHereAt: () => now));
+    }
+    final (:body, :route) = _waitsFor(_openJobsOf(me.id).where((o) => o.riderHereAt != null));
+    _notifyRole(
+      Role.shopkeeper,
+      NoticeKind.order,
+      '${me.firstName} is here',
+      body: body,
+      route: route,
+      instead: _here(me.id),
+    );
+    return null;
+  }
+
+  static String _here(String riderId) => 'here_$riderId';
+
+  /// What the shop reads about a rider who waits for [jobs], and where that leads: to a bag they
+  /// can have at once, if there is one.
+  static ({String body, String route}) _waitsFor(Iterable<Order> jobs) {
+    final ready = [...jobs.where((o) => o.status == OrderStatus.packed)];
+    final open = [...jobs.where((o) => o.status != OrderStatus.packed)];
+    String about(List<Order> some, String how) {
+      final numbers = [for (final o in some) o.number], last = numbers.removeLast();
+      return numbers.isEmpty ? '$last is $how.' : '${numbers.join(', ')} and $last are $how.';
+    }
+
+    return (
+      body: [
+        if (ready.isNotEmpty) about(ready, 'packed'),
+        if (open.isNotEmpty) about(open, 'not packed yet'),
+      ].join(' '),
+      route: Paths.shopOrder((ready + open).first.id),
+    );
+  }
+
+  /// Keeps the notice about a rider at the counter in step with what they still wait for, without
+  /// ringing again. Once they have it all, it is taken back.
+  void _updateCounter(String riderId) {
+    final jobs = _openJobsOf(riderId).where((o) => o.riderHereAt != null);
+    if (jobs.isEmpty) return _takeBack(_here(riderId));
+    final (:body, :route) = _waitsFor(jobs);
+    bool isOld(Notice n) => n.id == Engine._onceId(_here(riderId), n.userId) && n.body != body;
+    for (final n in db.all(Col.notices).where(isOld).toList()) {
+      _put(Col.notices, n.copyWith(body: body, route: route));
+    }
+  }
+
   Object? _pickUp(AppUser me, Json args) {
     final o = _myJob(me, args);
     if (o.status == OrderStatus.accepted) {
@@ -1014,12 +1130,15 @@ extension Orders on Engine {
       _requireGood(o, 'Leave it here and ask the shop to look at it.');
     }
     final next = _move(o, OrderStatus.pickedUp, me);
-    _edit(next.copyWith(riderAt: () => db.shop.at, eta: () => now.add(_ride(o.distanceKm))));
+    _edit(next.copyWith(riderAt: () => db.shop.at));
+    _timeStops(me.id);
+    _takeBack(_bag(o));
+    final stops = _order(args).stopsLabel;
     _notify(
       o.customer.id,
       NoticeKind.order,
       '${o.number} is on the way',
-      body: '${me.firstName} has your order.',
+      body: ['${me.firstName} has your order.', if (stops != null) '$stops.'].join(' '),
       route: Paths.customerOrder(o.id),
     );
     return null;
@@ -1027,6 +1146,36 @@ extension Orders on Engine {
 
   /// Time on the road for [km], with a minute to park. The packing is already done.
   static Duration _ride(double km) => Duration(seconds: (km * 3.5 * 60).round() + 60);
+
+  /// Until the customer has come to the door, found the code and paid.
+  static const _atDoor = Duration(minutes: 4);
+
+  /// Works out when a rider gets to each door, one after the other, and how many come before it.
+  /// They are at [from], or in the shop.
+  void _timeStops(String riderId, [GeoPoint? from]) {
+    var at = from ?? db.shop.at, there = now, ridesOn = now, doors = 0;
+    String? whose;
+    for (final o in stopsOf(_openJobsOf(riderId))) {
+      final door = o.address?.at ?? at;
+      // Two bags for one house are one stop.
+      if (doors == 0 || o.customer.id != whose || door.kmTo(at) > 0.05) {
+        // Only the road from the shop is known. Others run about a third longer than the
+        // straight line.
+        final km = doors == 0 && from == null ? o.distanceKm : at.kmTo(door) * 1.35;
+        there = ridesOn.add(_ride(km));
+        ridesOn = there.add(_atDoor);
+        doors++;
+      }
+      if (o.status == OrderStatus.arrived) {
+        final done = o.timeOf(OrderStatus.arrived)!.add(_atDoor);
+        there = now;
+        ridesOn = done.isAfter(now) ? done : now;
+      } else {
+        _put(Col.orders, o.copyWith(eta: () => there, stopsBefore: doors - 1));
+      }
+      (at, whose) = (door, o.customer.id);
+    }
+  }
 
   Object? _moveRider(AppUser me, Json args) {
     final at = args.obj('at', GeoPoint.fromJson);
@@ -1049,25 +1198,17 @@ extension Orders on Engine {
           if (o.address case final a? when a.at.kmTo(at) < 0.3) o.customer.id,
     ];
     for (final o in _openJobsOf(me.id).toList()) {
-      if (o.status != OrderStatus.pickedUp) continue;
-      final to = o.address?.at;
-      final isHidden = near.any((id) => id != o.customer.id);
-      _put(
-        Col.orders,
-        o.copyWith(
-          riderAt: isHidden ? null : () => at,
-          riderHeading: isHidden ? null : heading,
-          // Roads run about a third longer than the straight line.
-          eta: () => to == null ? o.eta : now.add(_ride(at.kmTo(to) * 1.35)),
-        ),
-      );
+      if (o.status != OrderStatus.pickedUp || near.any((id) => id != o.customer.id)) continue;
+      _put(Col.orders, o.copyWith(riderAt: () => at, riderHeading: heading));
     }
+    _timeStops(me.id, at);
     return null;
   }
 
   Object? _arrive(AppUser me, Json args) {
     final o = _move(_myJob(me, args), OrderStatus.arrived, me);
-    _edit(o.copyWith(riderAt: () => o.address?.at, eta: () => now));
+    _edit(o.copyWith(riderAt: () => o.address?.at, eta: () => now, stopsBefore: 0));
+    _timeStops(me.id, o.address?.at);
     _notify(
       o.customer.id,
       NoticeKind.order,
@@ -1103,6 +1244,7 @@ extension Orders on Engine {
       ),
     );
     _refreshChat(o);
+    _timeStops(me.id, o.address?.at);
     if (paidBy == PayMethod.cash) {
       _enter(me.id, LedgerKind.cash, due.minor, 'Cash for ${o.number}', orderId: o.id);
     }
@@ -1184,6 +1326,7 @@ extension Orders on Engine {
     // the order, and went back to the customer with the rest.
     final riderId = o.rider!.id;
     _enter(riderId, LedgerKind.earning, o.riderPay.minor, 'Trip for ${o.number}', orderId: o.id);
+    _timeStops(riderId, o.status == OrderStatus.arrived ? o.address?.at : o.riderAt);
     _notify(
       o.customer.id,
       NoticeKind.order,

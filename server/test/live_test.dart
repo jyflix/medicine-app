@@ -96,6 +96,8 @@ void main() {
       expect(offered.db.find(Col.orders, order.id), isNull);
       expect(asJson(asJson(offered.frames.last['delta'])['removes']), {
         'orders': [order.id],
+        // Whether they want it is no longer a question either.
+        'notices': ['ntc_${order.id}_offer_ride2'],
       });
     });
 

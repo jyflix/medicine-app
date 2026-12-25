@@ -404,6 +404,12 @@ final class Crowd {
           ? _restock(line.productId)
           : _counter.swapBatch(o.id, line.productId);
     }
+    // And to what turned out to be for the shop only.
+    final own = o.status.index < OrderStatus.packed.index ? counterOnlyIn(o, world.product) : null;
+    if (own != null && chance(90)) {
+      if (o.lines.length > 1) return _dropThis(o, own);
+      return _counter.cancelOrder(o.id, 'Only in the shop');
+    }
     switch (o.status) {
       case OrderStatus.placed:
         final rx = _db.find(Col.prescriptions, o.prescriptionId);
@@ -427,10 +433,14 @@ final class Crowd {
       case OrderStatus.accepted:
         final line = pick(o.lines.where((l) => !l.packed));
         await _counter.setLinePacked(o.id, line.productId, true);
+      case OrderStatus.packed when chance(6):
+        await _counter.reopenBag(o.id);
       case OrderStatus.packed when o.rider == null:
         await (chance(80)
             ? _any(Role.rider).takeJob(o.id)
             : _counter.assignRider(o.id, pick(['ride1', 'ride2', 'ride3'])));
+      case OrderStatus.packed when o.riderHereAt == null && chance(40):
+        await rider.atCounter();
       case OrderStatus.packed:
         await rider.pickUp(o.id, chance(90) ? o.pickupCode! : '0000');
       case OrderStatus.pickedUp:
@@ -463,8 +473,9 @@ final class Crowd {
   Future<void> _giveUp(Order o, Rpc rider) =>
       (chance(70) ? rider : _counter).failDelivery(o.id, 'Nobody was home');
 
-  Future<void> _drop(Order o) async {
-    final line = pick(o.lines);
+  Future<void> _drop(Order o) => _dropThis(o, pick(o.lines));
+
+  Future<void> _dropThis(Order o, OrderLine line) async {
     final before = _onShelf(line.productId);
     await _counter.dropLine(o.id, line.productId);
     // Packs that must not go out are put back, and all others were never there.
@@ -529,7 +540,7 @@ final class Crowd {
         );
       case 3 when chance(20):
         // The pharmacist finds out that it is on another list, or that it was not after all.
-        final list = pick(const [Schedule.h1, Schedule.h1, Schedule.x]);
+        final list = pick(const [Schedule.h, Schedule.h, Schedule.h1, Schedule.x]);
         await _counter.saveProduct(world.product('cefi').copyWith(schedule: list));
       default:
         await _restock(p.id);
@@ -742,6 +753,7 @@ final class Crowd {
       () => rider().takeJob(job()),
       () => rider().passJob(job()),
       () => rider().passJob(job()),
+      () => rider().atCounter(),
       () => rider().setOnline(chance(85)),
       () => rider().updateVehicle(pick(VehicleType.values), plate: 'KA0${random.nextInt(9)}'),
       () => rider().moveRider(

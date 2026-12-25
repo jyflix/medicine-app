@@ -516,9 +516,11 @@ void main() {
         rider: null,
       );
       heard = await news(() => w.as('ride1').takeJob(o.id));
-      expect(heard['ride2']!.removes, {
-        Col.orders: [o.id],
-      });
+      expect(heard['ride2']!.removes[Col.orders], [o.id]);
+      // The question whether they want it is gone too, and each hears of their own only.
+      expect(heard['ride2']!.removes[Col.notices], ['ntc_${o.id}_offer_ride2']);
+      expect(heard['ride1']!.removes[Col.notices], ['ntc_${o.id}_offer_ride1']);
+      expect(heard['other']!.isEmpty, isTrue);
       expect(heard['ride1']!.puts[Col.orders], hasLength(1));
       heard = await news(() => w.as('ride1').passJob(o.id));
       expect(heard['ride1']!.removes[Col.orders], [o.id]);

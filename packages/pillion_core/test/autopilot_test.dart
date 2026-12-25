@@ -267,17 +267,17 @@ void main() {
       expect(s.messages(chat).last.text, 'Thank you. Here is your bag.');
     });
 
-    test('a medicine on Schedule H1 comes with the doctor written down', () {
+    test('what turned out to be for the shop only is taken off, or the order called off', () {
       final s = Stage(Role.customer)..play(3);
-      // One the shop is yet to see, and one somebody approved without looking for the doctor.
-      final fresh = s.addPrescription(), old = s.addPrescription(photo: 'pic_2');
-      s.run(demoShopkeeperId, 'reviewPrescription', {'id': old, 'approve': true});
-      for (final rx in [fresh, old]) {
-        final id = s.place({'cefixime-200': 1}, rx: rx);
-        s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
-        final o = s.order(id);
-        expect([o.patientName, o.doctorName, o.doctorAddress], everyElement(isNotEmpty));
-      }
+      final rx = s.addPrescription();
+      final alone = s.place({'azithromycin-500': 1}, rx: rx);
+      final both = s.place({'azithromycin-500': 1, 'ors-orange': 3}, rx: rx);
+      final p = s.db.get(Col.products, 'azithromycin-500').copyWith(schedule: Schedule.h1);
+      s.run(demoShopkeeperId, 'saveProduct', {...p.toJson(), 'schedule': 'h1'});
+      s.until('cancelled', () => s.order(alone).status == OrderStatus.cancelled, within: 20);
+      expect(s.order(alone).cancelReason, contains('only handed over in the shop'));
+      s.until('delivered', () => s.order(both).status == OrderStatus.delivered);
+      expect([for (final l in s.order(both).lines) l.productId], ['ors-orange']);
     });
 
     test('a prescription on its own is checked too', () {
@@ -402,6 +402,47 @@ void main() {
       });
       expect(done.where((o) => o.rating != null), isNotEmpty);
       expect(s.deedsOf(Role.shopkeeper), hasLength(2), reason: 'accepting and packing one order');
+    });
+
+    test('a rider says when he is at the counter, and takes along whatever is ready', () {
+      final s = Stage(Role.shopkeeper);
+      final homes = [
+        for (final a in s.db.all(Col.addresses))
+          if (a.isDefault && a.userId != demoCustomerId) a.userId,
+      ];
+      final busy = {for (final o in s.open) o.customer.id};
+      final two = homes.where((id) => !busy.contains(id)).take(2).toList();
+      final ids = [
+        for (final id in two) s.place({'ors-orange': 1}, by: id),
+      ];
+      for (final id in ids) {
+        s
+          ..run(demoShopkeeperId, 'acceptOrder', {'id': id})
+          ..run(demoShopkeeperId, 'assignRider', {'id': id, 'riderId': demoRiderId});
+      }
+      Iterable<Notice> here() => s.db
+          .all(Col.notices)
+          .where((n) => n.userId == demoShopkeeperId && n.title == 'Santhosh is here');
+      s.until('a word from the rider', () => here().isNotEmpty, within: 5);
+      expect(here().single.body, contains('not packed yet'));
+
+      for (final id in ids) {
+        s
+          ..run(demoShopkeeperId, 'setLinePacked', {
+            'id': id,
+            'productId': 'ors-orange',
+            'packed': true,
+          })
+          ..run(demoShopkeeperId, 'packOrder', {'id': id});
+      }
+      s.until('both collected', () => ids.every((id) => s.order(id).isOut), within: 25);
+      expect(here(), isEmpty);
+      final [first, second] = stopsOf(ids.map(s.order));
+      expect((first.stopsBefore, second.stopsBefore), (0, 1));
+      expect(second.eta!.isAfter(first.eta!), isTrue);
+      s.until('at the first door', () => s.order(first.id).status == OrderStatus.arrived);
+      expect(s.order(second.id).status, OrderStatus.pickedUp);
+      s.until('both delivered', () => ids.every((id) => s.order(id).status.isDone));
     });
 
     test('the seeded bags all find their way', () {

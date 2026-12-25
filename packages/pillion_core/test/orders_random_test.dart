@@ -29,9 +29,11 @@ void main() {
       'setLinePacked',
       'dropLine',
       'packOrder',
+      'reopenBag',
       'assignRider',
       'takeJob',
       'passJob',
+      'atCounter',
       'pickUp',
       'arrive',
       'deliver',
@@ -103,6 +105,14 @@ final class _Books {
       expect(to.status, to.isCounter ? OrderStatus.delivered : OrderStatus.placed, reason: why);
       expect(to.events, hasLength(1), reason: why);
       expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
+      final strict = to.lines.any((l) => l.schedule == Schedule.h1 || l.schedule == Schedule.x);
+      expect(strict && !to.isCounter, isFalse, reason: why);
+      if (strict) {
+        expect([to.patientName, to.doctorName, to.doctorAddress], everyElement(isNotEmpty));
+      }
+    } else if (from.status == OrderStatus.packed && to.status == OrderStatus.accepted) {
+      expect(to.events, hasLength(from.events.length - 1), reason: 'Opened again: $why');
+      expect(to.allPacked, isTrue, reason: 'Opened again: $why');
     } else if (from.status != to.status) {
       if (to.isCounter) {
         expect((from.status, to.status), (OrderStatus.delivered, OrderStatus.cancelled));
@@ -119,13 +129,11 @@ final class _Books {
       if (to.status case OrderStatus.packed || OrderStatus.pickedUp || OrderStatus.delivered) {
         expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
       }
-      if (to.status case OrderStatus.packed || OrderStatus.pickedUp when !to.isCounter) {
-        final lists = {for (final l in to.lines) _db.get(Col.products, l.productId).schedule};
-        expect(lists, isNot(contains(Schedule.x)), reason: 'Out of the shop: $why');
-      }
-      final strict = to.lines.any((l) => l.schedule.namesDoctor);
-      if (to.status == OrderStatus.delivered && strict) {
-        expect([to.patientName, to.doctorName, to.doctorAddress], everyElement(isNotEmpty));
+      if (to.status case OrderStatus.accepted || OrderStatus.packed) {
+        for (final l in to.lines) {
+          final list = _db.get(Col.products, l.productId).schedule;
+          expect(list, isIn([Schedule.none, Schedule.h]), reason: '${l.name}: $why');
+        }
       }
     } else {
       expect(to.events, hasLength(from.events.length), reason: why);
@@ -260,9 +268,38 @@ final class _Books {
         }
       }
     }
-    for (final n in _db.all(Col.notices).where((n) => n.title.endsWith('recalled packs in it'))) {
-      final o = _db.get(Col.orders, n.route.split('/').last);
-      expect(o.status.isOpen && o.hasRecalled, isTrue, reason: '${n.title}, $when');
+    for (final n in _db.all(Col.notices)) {
+      Order about() => _db.get(Col.orders, n.route.split('/').last);
+      if (n.title.endsWith('recalled packs in it')) {
+        final o = about();
+        expect(o.status.isOpen && o.hasRecalled, isTrue, reason: '${n.title}, $when');
+      }
+      // Whoever stands at the counter is told about for as long as they wait.
+      if (n.title.endsWith(' is here')) {
+        final o = about();
+        expect(o.rider != null && o.riderHereAt != null && !o.isOut, isTrue, reason: when);
+        expect(n.body, contains(o.number), reason: when);
+      }
+    }
+    for (final o in orders) {
+      if (o.riderHereAt == null) continue;
+      expect(o.rider, isNotNull, reason: when);
+      expect(o.status, isIn([OrderStatus.accepted, OrderStatus.packed]), reason: when);
+    }
+
+    // A rider goes to one door after the other, in the order that everybody was told.
+    final out = <String, List<Order>>{};
+    for (final o in orders.where((o) => o.isOut)) {
+      (out[o.rider!.id] ??= []).add(o);
+    }
+    for (final bags in out.values) {
+      DateTime? before;
+      for (final o in stopsOf(bags)) {
+        expect(o.stopsBefore, lessThan(bags.length), reason: when);
+        if (o.status == OrderStatus.arrived) continue;
+        expect(before?.isAfter(o.eta!) ?? false, isFalse, reason: '${o.number} too soon, $when');
+        before = o.eta;
+      }
     }
 
     for (final c in _db.all(Col.coupons)) {

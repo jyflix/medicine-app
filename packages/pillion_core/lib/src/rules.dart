@@ -130,6 +130,11 @@ extension ProductRules on Product {
   ];
 }
 
+/// The first item of [o] that has to stay in the shop, by the list it is on today. It may have
+/// been put there after somebody ordered it. [find] looks up a product.
+OrderLine? counterOnlyIn(Order o, Product? Function(String id) find) =>
+    o.lines.where((l) => (find(l.productId) ?? l).schedule.counterOnly).firstOrNull;
+
 /// What the register still needs before [items] may be handed over, in words. Null when it has
 /// everything. Schedule H1 and X ask for more than the others.
 String? missingForRegister(
@@ -257,6 +262,18 @@ extension OrderRules on Order {
       rider == null &&
       (status == OrderStatus.packed || (status == OrderStatus.accepted && !isScheduled));
 
+  /// With the rider, on the road or at the door.
+  bool get isOut => status == OrderStatus.pickedUp || status == OrderStatus.arrived;
+
+  /// "One stop before you", for a customer whose rider goes to another door first. Null when
+  /// they come straight here.
+  String? get stopsLabel => switch (stopsBefore) {
+    _ when status != OrderStatus.pickedUp => null,
+    0 => null,
+    1 => 'One stop before you',
+    final n => '$n stops before you',
+  };
+
   /// Cash the rider must collect at the door. Nothing once the order is over.
   Money get cashToCollect =>
       status.isOpen && payMethod == PayMethod.cash && payStatus == PayStatus.due
@@ -281,6 +298,15 @@ extension OrderRules on Order {
     if (names.length <= 2) return names.join(' and ');
     return '${names[0]}, ${names[1]} and ${names.length - 2} more';
   }
+}
+
+/// The bags in [jobs] that a rider has with them, in the order in which they go to the doors:
+/// where they are now, and then the one they collected first.
+List<Order> stopsOf(Iterable<Order> jobs) {
+  int since(Order o) => o.status == OrderStatus.arrived
+      ? 0
+      : o.timeOf(OrderStatus.pickedUp)?.millisecondsSinceEpoch ?? 0;
+  return [...jobs.where((o) => o.isOut)]..sort((a, b) => since(a).compareTo(since(b)));
 }
 
 extension PrescriptionRules on Prescription {

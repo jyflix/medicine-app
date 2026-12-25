@@ -131,9 +131,10 @@ Order? _orderFor(Actor who, Order o) {
       if (o.customer.id != who.id) return null;
       return o.copyWith(
         pickupCode: () => null,
-        // What the shop pays its riders is between them, and so is who said no.
+        // What the shop pays its riders is between them, and so is who said no and who waits.
         riderPay: Money.zero,
         declinedBy: const [],
+        riderHereAt: () => null,
         // The rider can be called while they are on the job, not for ever after.
         rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
       );
@@ -339,13 +340,18 @@ Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTim
       final seen = row == null ? null : view(col, row);
       if (seen != null) {
         (puts[col] ??= []).add(seen.toJson());
-      } else if (row == null || _mayHaveSeen(who.role, col)) {
+      } else if (row == null ? _mayHaveHad(who, col, id) : _mayHaveSeen(who.role, col)) {
         (removes[col] ??= []).add(id);
       }
     }
   });
   return Delta(puts: puts, removes: removes);
 }
+
+/// Whether a record that is gone could have been on the device of [who]. Nobody can look up any
+/// more whose it was, but a notice that was sent under a name has the reader's id at the end.
+bool _mayHaveHad(Actor who, Col<Entity> col, String id) =>
+    col != Col.notices || id.split('_').length < 3 || id.endsWith('_${who.id}');
 
 /// Whether a record that [role] cannot see now could have been on their device before.
 ///

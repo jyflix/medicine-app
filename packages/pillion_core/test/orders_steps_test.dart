@@ -18,6 +18,7 @@ const _roles = {
   'dropLine': _staff,
   'swapBatch': _staff,
   'packOrder': _staff,
+  'reopenBag': _staff,
   'assignRider': _staff,
   'markPaid': _staff,
   'setShopNote': _staff,
@@ -27,6 +28,7 @@ const _roles = {
   'updateVehicle': {Role.rider},
   'takeJob': {Role.rider},
   'passJob': {Role.rider},
+  'atCounter': {Role.rider},
   'pickUp': {Role.rider},
   'moveRider': {Role.rider},
   'arrive': {Role.rider},
@@ -144,6 +146,12 @@ void main() {
             call: (o) => shop.packOrder(o.id),
             leads: {},
             codes: {OrderStatus.accepted: 'not-packed'},
+          ),
+          'open the bag again': (
+            by: 'the shop',
+            call: (o) => shop.reopenBag(o.id),
+            leads: {OrderStatus.packed: OrderStatus.accepted},
+            codes: {},
           ),
           'give to a rider': (
             by: 'the shop',
@@ -265,6 +273,11 @@ void main() {
           final after = w.order(o.id);
           expect(after.status, to, reason: '$name from ${from.name}');
           expect(after.updatedAt, w.time);
+          if (to.index < from.index) {
+            expect(after.events, hasLength(o.events.length - 1));
+            expect(after.events.last.status, to);
+            continue;
+          }
           expect(after.events, hasLength(o.events.length + (from == to ? 0 : 1)));
           if (from != to) {
             expect(after.events.last.status, to);
@@ -515,13 +528,32 @@ void main() {
     ];
 
     test('are offered a job when it is accepted and again when it is packed', () async {
-      final o = await at(OrderStatus.packed, rider: null);
-      final offers = w.notices('ride1');
-      expect(offers, hasLength(2));
-      expect(offers.first.title, 'New delivery, ${o.distanceKm.toStringAsFixed(1)} km');
-      expect(offers.first.body, 'Earn ${o.riderPay}.');
-      expect(offers.first.route, Paths.riderHome);
-      expect(w.notices('ride2'), hasLength(2));
+      final o = await at(OrderStatus.accepted, rider: null);
+      final offer = w.notices('ride1').single;
+      expect(offer.title, 'New delivery, ${o.distanceKm.toStringAsFixed(1)} km');
+      expect(offer.body, 'Earn ${o.riderPay}.');
+      expect(offer.route, Paths.riderHome);
+      await ride1.readNotices();
+      w.time = w.time.add(const Duration(minutes: 5));
+      await w.advance(o.id, OrderStatus.packed);
+      for (final id in ['ride1', 'ride2']) {
+        final again = w.notices(id).single;
+        expect((again.title, again.read, again.at), (offer.title, false, w.time));
+      }
+    });
+
+    test('are not asked about a job that is gone', () async {
+      List<int> offers() => [
+        for (final id in ['ride1', 'ride2']) w.notices(id).length,
+      ];
+      final [a, b] = await jobs(2);
+      expect(offers(), [2, 2]);
+      await ride1.passJob(a.id);
+      expect(offers(), [1, 2], reason: 'They have answered');
+      await ride2.takeJob(b.id);
+      expect(offers(), [0, 1]);
+      await shop.cancelOrder(a.id, 'We ran out');
+      expect(offers(), [0, 0]);
     });
 
     test('are offered an order for later once it is packed, not a day ahead', () async {
