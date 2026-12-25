@@ -787,6 +787,22 @@ void main() {
       expect(app.bill.items, {_para: 2});
     });
 
+    testWidgets('has room for fifty different products', (tester) async {
+      final app = await till(tester);
+      final others = [
+        for (final p in app.all.all(Col.products))
+          if (p.id != _para && p.active && app.stock(p.id) > 0) p.id,
+      ];
+      final full = {for (final id in others.take(maxProducts)) id: 1};
+      await app.fill(full);
+      await app.search(_paraCode, enter: true);
+      expect(find.text(tooManyProducts), findsOne);
+      expect(app.bill.items, full);
+      await app.fill({...full}..remove(others.first));
+      await app.search(_paraCode, enter: true);
+      expect(app.bill.items, containsPair(_para, 1));
+    });
+
     testWidgets('notices when somebody else takes the last ones', (tester) async {
       final app = await till(tester, (db) {
         final p = db.get(Col.products, _para);

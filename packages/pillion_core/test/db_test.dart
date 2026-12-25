@@ -173,6 +173,44 @@ void main() {
       }
       expect(Db.fromJson(const {}).hasShop, isFalse);
     });
+
+    test('a damaged file says which record it is about', () async {
+      final o = await w.orderAt(OrderStatus.placed);
+      final row = o.toJson();
+      for (final damaged in <Json>[
+        {...row, 'status': 'teleported'},
+        {...row}..remove('number'),
+        {...row, 'createdAt': 'yesterday'},
+      ]) {
+        expect(
+          () => Db.fromJson({
+            ...w.db.toJson(),
+            'orders': [damaged],
+          }),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('orders'), contains(o.id)),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('go back to their place when a command that removed them fails', () {
+      final ids = [for (final p in w.db.all(Col.products)) p.id];
+      expect(
+        () => w.engine.transact(() {
+          w.engine.run('boss', 'deleteProduct', {'id': ids.first});
+          expect(w.db.find(Col.products, ids.first), isNull);
+          expect(w.db.all(Col.products), hasLength(ids.length - 1));
+          throw const AppFault.denied();
+        }),
+        throwsA(isA<AppFault>()),
+      );
+      expect([for (final p in w.db.all(Col.products)) p.id], ids);
+    });
   });
 
   group('changes', () {

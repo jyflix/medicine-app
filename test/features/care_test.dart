@@ -1083,6 +1083,28 @@ void main() {
       expect(find.text('Tue, 16 Jun'), findsNothing);
     });
 
+    testWidgets('a dose missed long ago is only there to look at', (tester) async {
+      final app = await customer(
+        tester,
+        path: Paths.reminders,
+        prepare: (db) {
+          final row = db.get(Col.reminders, 'rem_pressure').toJson();
+          final start = DateTime(2026).millisecondsSinceEpoch;
+          db.put(Col.reminders, Reminder.fromJson({...row, 'startsOn': start, 'createdAt': start}));
+        },
+      );
+      final grid = find.byWidgetPredicate((w) => w is HeatGrid);
+      await app.reach(find.text('Jun 2026'));
+      for (final (month, asks) in [('May 2026', findsOne), ('Feb 2026', findsNothing)]) {
+        while (!app.page(month)) {
+          await app.press(named('The month before'));
+        }
+        await app.press(find.descendant(of: grid, matching: find.text('16')));
+        await app.press(find.widgetWithText(DoseRow, 'Telmisartan 40').last);
+        expect(find.text('Did Lakshmi take it?'), asks, reason: month);
+      }
+    });
+
     testWidgets('the calendar goes back to the first reminder and no further', (tester) async {
       final app = await customer(tester, path: Paths.reminders);
       await app.reach(find.text('Jun 2026'));

@@ -6,7 +6,7 @@ export 'src/api.dart';
 export 'src/db.dart';
 export 'src/demo/autopilot.dart';
 export 'src/engine/engine.dart'
-    show Accounts, Engine, RoutePlanner, Touched, balanceOf, phoneKey, streetPath;
+    show Accounts, Engine, RoutePlanner, Touched, balanceOf, loginKey, phoneKey, streetPath;
 export 'src/engine/passwords.dart';
 export 'src/enums.dart';
 export 'src/fault.dart';

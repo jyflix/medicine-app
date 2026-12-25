@@ -41,7 +41,9 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
   late final AppLifecycleListener _life;
   bool _onScreen = true;
   String? _userId;
-  Set<String> _known = {};
+
+  /// With the time, because news can take the place of older news about the same thing.
+  Set<(String, DateTime)> _known = {};
 
   @override
   void initState() {
@@ -104,10 +106,10 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
   void _look(List<Notice> all) {
     final me = ref.read(sessionProvider)?.userId;
     final fresh = me == _userId
-        ? all.where((n) => !n.read && !_known.contains(n.id)).toList()
+        ? all.where((n) => !n.read && !_known.contains((n.id, n.at))).toList()
         : const <Notice>[];
     _userId = me;
-    _known = {for (final n in all) n.id};
+    _known = {for (final n in all) (n.id, n.at)};
     if (fresh.isEmpty) return;
     if (_onScreen && fresh.any((n) => n.route == _here)) _moved();
     if (_onScreen) {

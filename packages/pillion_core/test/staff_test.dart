@@ -224,6 +224,7 @@ void main() {
         'route:https://example.com',
         'https://example.com',
         'offers',
+        'route:/c/${'x' * 200}',
       ]) {
         await w.refuses('bad-input', () => boss.savePromo(promo(target)));
       }

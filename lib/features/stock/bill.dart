@@ -88,10 +88,10 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
   /// Puts back a bill that was cleared or undone.
   void restore(CounterBill bill) => _keep(bill);
 
-  /// Sets how many of a product are on the bill, as far as the shelf goes. Returns how many
-  /// there are now.
+  /// Sets how many of a product are on the bill, as far as the shelf and the paper go. Returns
+  /// how many there are now. When that is less, [whyNoMore] has the words for it.
   int setQty(Product product, int qty) {
-    final units = math.max(0, math.min(qty, product.stockOn(ref.read(clockProvider)())));
+    final units = _hasRoomFor(product) ? math.max(0, math.min(qty, _left(product))) : 0;
     final items = {...state.items};
     units == 0 ? items.remove(product.id) : items[product.id] = units;
     _keep(state.copyWith(items: items));
@@ -112,7 +112,19 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
     );
   }
 
-  /// One more of [product]. False when the shelf has no more.
+  int _left(Product product) => product.stockOn(ref.read(clockProvider)());
+
+  bool _hasRoomFor(Product product) =>
+      state.items.containsKey(product.id) || state.items.length < maxProducts;
+
+  /// What to say when no more of [product] goes on the bill.
+  String whyNoMore(Product product) => switch (_left(product)) {
+    0 => '${product.name} is sold out',
+    _ when !_hasRoomFor(product) => tooManyProducts,
+    final left => 'Only $left of ${product.name} left',
+  };
+
+  /// One more of [product]. False when no more goes on the bill.
   bool add(Product product) {
     final before = state.items[product.id] ?? 0;
     return setQty(product, before + 1) > before;

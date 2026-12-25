@@ -177,6 +177,7 @@ void main() {
         final o = await order(takenBy: 'ride1');
         final chat = await cust.orderChat(o.id);
         await rider.sendMessage(chat.id, text: 'On my way');
+        await cust.sendMessage(chat.id, text: 'I waited all day');
         final phone = Db()..apply(w.engine.snapshot((id: 'ride1', role: Role.rider)));
         w.engine.changes.listen(
           (touched) => phone.apply(w.engine.delta((id: 'ride1', role: Role.rider), touched)),
@@ -185,6 +186,8 @@ void main() {
         await leave(o);
 
         expect(phone.all(Col.threads), isEmpty, reason: 'it goes from their phone at once');
+        final quotes = phone.all(Col.notices).where((n) => n.body.contains('I waited'));
+        expect(quotes, isEmpty, reason: 'and so does what it said in their news');
         expect(sees('ride1', chat.id), isFalse);
         await w.refuses('not-found', () => rider.sendMessage(chat.id, text: 'Hello?'));
         await w.refuses('not-found', () => rider.readThread(chat.id));
@@ -447,6 +450,11 @@ void main() {
         ('₹5 added to your wallet', 'Sorry'),
         ('Person help', 'Re: Three'),
       ], reason: 'the talk did not bury the rest');
+      await help.updateTicket(t.id, status: TicketStatus.resolved);
+      expect(list('cust'), [
+        ('₹5 added to your wallet', 'Sorry'),
+        ('We marked "Help" as solved', 'Reply if you still need help.'),
+      ]);
     });
 
     test('is off the list of the whole team once one of them has answered', () async {
@@ -484,6 +492,17 @@ void main() {
       expect(kept, hasLength(300));
       expect((kept.first.text, kept.last.text), ('Message 20', 'Message 319'));
       expect({for (final m in kept) m.id}, hasLength(300));
+    });
+
+    test('pushes out more of them when they are long', () async {
+      for (var i = 0; i < 80; i++) {
+        await cust.sendMessage(t.id, text: '$i ${'ಅ' * 990}');
+      }
+      final kept = thread(t.id);
+      expect(kept.messages.length, inInclusiveRange(40, 60));
+      expect(kept.messages.last.text, startsWith('79 '));
+      // The server hangs up on a phone when a million characters wait for it.
+      expect(utf8.encode(jsonEncode(kept.toJson())).length, lessThan(256 << 10));
     });
   });
 }

@@ -29,6 +29,18 @@ extension BatchUseRules on BatchUse {
   bool expiredOn(DateTime now) => _isPast(expiry, now);
 }
 
+/// How long after its time a dose can still be marked.
+const markDosesFor = Duration(days: 100);
+
+/// Most different products in one order. Each is looked at next to all the others, so a list of
+/// thousands would keep everybody else waiting.
+const maxProducts = 50;
+
+/// What to say when there are more.
+const tooManyProducts =
+    'You can order up to $maxProducts different products at once. '
+    'Put the rest in a second order.';
+
 extension ProductRules on Product {
   /// Units that can be sold on [now]. Expired batches never count.
   int stockOn(DateTime now) => batches.fold(0, (t, b) => b.expiredOn(now) ? t : t + b.qty);
@@ -59,6 +71,7 @@ extension ProductRules on Product {
   /// How many of this fit in one order next to [items]. The limit counts for the medicine,
   /// whoever makes it, or two brands of the same tablet would get around it.
   int roomBeside(Iterable<PricedItem> items) {
+    if (_isFull(items)) return 0;
     final twins = _twins(items);
     final most = twins.fold(maxPerOrder, (m, i) => min(m, i.product.maxPerOrder));
     return max(0, most - twins.fold(0, (t, i) => t + i.qty));
@@ -66,6 +79,7 @@ extension ProductRules on Product {
 
   /// The limit in words, for when no more of this fits next to [items].
   String limitBeside(Iterable<PricedItem> items) {
+    if (_isFull(items)) return tooManyProducts;
     final twins = _twins(items);
     if (twins.isEmpty) return 'You can order up to $maxPerOrder of $name.';
     final most = twins.fold(maxPerOrder, (m, i) => min(m, i.product.maxPerOrder));
@@ -74,6 +88,9 @@ extension ProductRules on Product {
         ? 'You can order up to $most of $name, whoever makes it.'
         : '$name and $other are the same medicine. You can order up to $most of them together.';
   }
+
+  bool _isFull(Iterable<PricedItem> items) =>
+      items.where((i) => i.product.id != id).length >= maxProducts;
 
   List<PricedItem> _twins(Iterable<PricedItem> items) => [
     for (final i in items)

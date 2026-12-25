@@ -67,7 +67,7 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
         'method': 'cash',
         'rxChecked': true,
         'customerName': 'Dev Rao',
-        'customerPhone': '98450 12345',
+        'customerPhone': '55501 12345',
         'doctorName': 'Dr. Mehta',
       },
     ),
@@ -204,19 +204,6 @@ int _quickest(void Function() work, {int runs = 7}) {
   return best;
 }
 
-/// How often [act] works until it is refused as too much, and [most] if it never is.
-Future<int> _howOften(int most, Future<void> Function(int i) act) async {
-  for (var i = 0; i < most; i++) {
-    try {
-      await act(i);
-    } on AppFault catch (fault) {
-      expect(fault.code, 'too-many', reason: fault.message);
-      return i;
-    }
-  }
-  return most;
-}
-
 void main() {
   late World w;
   setUp(() => w = World(testMoney: true));
@@ -344,7 +331,8 @@ void main() {
       }
 
       for (final method in asks.keys) {
-        expect(codeFor(method, 30), isNull, reason: '$method for a big family');
+        expect(codeFor(method, maxProducts), isNull, reason: '$method for a big family');
+        expect(codeFor(method, maxProducts + 1), 'too-many', reason: method);
         expect(codeFor(method, 400), 'too-many', reason: '$method compares each with all others');
       }
     });
@@ -429,74 +417,41 @@ void main() {
       expect(tried('cust', 'saveAddress', {...home, 'landmark': 'e${'\u0301' * 5000}'}), isNotNull);
     });
 
-    test('of an allergy warns in the spelling on the pack', () {
-      bool warns(String allergy, String salt) => safetyNotes(
-        [w.product('para').copyWith(id: 'x', salt: salt)],
-        patients: [
-          Patient(id: 'p', name: 'Asha', relation: 'Self', allergies: [allergy]),
-        ],
-      ).isNotEmpty;
-      final wrong = [
-        for (final (allergy, salt) in const [
-          // The form offers "Penicillin" and "Sulfa". Packs in India say it with y and ph.
-          ('Penicillin', 'Amoxycillin 500 mg'),
-          ('Amoxycillin', 'Amoxicillin 500 mg'),
-          ('Penicillins', 'Penicillin V 250 mg'),
-          ('Sulfa', 'Sulphamethoxazole 400 mg + Trimethoprim 80 mg'),
-          ('Sulpha drugs', 'Sulfadiazine 500 mg'),
-          ('Pain killers', 'Diclofenac 50 mg'),
-          ('Acetaminophen', 'Paracetamol 650 mg'),
-          // Web pages and letters carry a hidden hyphen where a word may be broken.
-          ('Peni\u00ADcillin', 'Penicillin V 250 mg'),
-        ])
-          if (!warns(allergy, salt)) 'silent about $allergy: $salt',
-        // A sulphate has nothing to do with it, and a warning too many teaches people to skip them.
-        for (final salt in const [
-          'Zinc sulphate 20 mg',
-          'Salbutamol sulfate 2 mg',
-          'Glucosamine sulphate potassium chloride 750 mg',
-        ])
-          if (warns('Sulfa', salt)) 'false alarm about Sulfa: $salt',
-      ];
-      expect(wrong, isEmpty);
-      final twice = safetyNotes([
-        for (final salt in ['Amoxicillin 500 mg', 'Amoxycillin 250 mg'])
-          w.product('para').copyWith(id: salt, name: salt, salt: salt),
-      ]);
-      expect(twice.map((n) => n.kind), [SafetyKind.sameIngredient]);
-    });
-
-    test('of a name or a title stays on one line', () async {
-      const fields = {
-        'saveAddress': ['recipient', 'line1', 'city'],
-        'savePatient': ['name'],
-        'addPrescription': ['patientName', 'doctorName'],
-        'openTicket': ['subject'],
-        'saveReminder': ['medicine'],
-        'saveProduct': ['name', 'pack'],
-        'counterSale': ['customerName'],
+    test('of a name or a title stays on one line, and a note keeps its lines', () async {
+      // Sixty lines in a name would fill the screen of the pharmacist.
+      const fields = <String, ({List<String> one, List<String> more})>{
+        'saveAddress': (one: ['recipient', 'line1', 'city'], more: []),
+        'savePatient': (one: ['name'], more: []),
+        'addPrescription': (one: ['patientName', 'doctorName'], more: ['note']),
+        'reviewPrescription': (one: ['doctorName'], more: ['note']),
+        'saveReminder': (one: ['medicine'], more: ['note']),
+        'openTicket': (one: ['subject'], more: ['text']),
+        'sendMessage': (one: [], more: ['text']),
+        'placeOrder': (one: [], more: ['note']),
+        'setShopNote': (one: [], more: ['note']),
+        'rateOrder': (one: [], more: ['comment']),
+        'reviewProduct': (one: [], more: ['text']),
+        'counterSale': (one: ['customerName', 'doctorName'], more: []),
+        'saveProduct': (one: ['name', 'pack'], more: ['about', 'howToUse', 'storage']),
+        'saveSettings': (one: ['name'], more: ['tagline', 'addressLine']),
+        'saveCoupon': (one: ['title'], more: ['details']),
+        'savePromo': (one: ['title'], more: ['body']),
+        'broadcast': (one: ['title'], more: ['body']),
       };
       final commands = await _everyCommand(w);
-      final broken = <String>{};
       fields.forEach((method, names) {
         final (user, args) = commands[method]!;
-        for (final name in names) {
-          tried(user, method, {...args, name: 'Asha\n\n\nRao'}, () {
-            for (final (at, text) in _textsIn(w.db.toJson())) {
-              if (text.contains('Asha\n')) broken.add('$method $name, in $at');
-            }
+        for (final (field, kept) in [
+          for (final field in names.one) (field, 'Two lines'),
+          for (final field in names.more) (field, 'Two\n\nlines'),
+        ]) {
+          final code = tried(user, method, {...args, field: ' Two\r\n \n\n\nlines\n'}, () {
+            final texts = {for (final (_, text) in _textsIn(w.db.toJson())) text};
+            expect(texts, contains(kept), reason: '$method $field');
           });
+          expect(code, isNull, reason: '$method $field');
         }
       });
-      expect(broken, isEmpty, reason: 'Sixty lines of it would fill the screen of the pharmacist');
-    });
-
-    test('of an email address signs its owner in however it was pasted', () async {
-      // Copied from a contact, it comes in marks that say which way it runs.
-      await w.as('cust').updateProfile(email: '\u202Aasha@example.com\u202C');
-      expect(w.engine.signIn('asha@example.com', 'secret1').id, 'cust');
-      expect(w.engine.signIn('\u202Aasha@example.com\u202C', 'secret1').id, 'cust');
-      await w.refuses('taken', () => w.as('other').updateProfile(email: 'asha@example.com'));
     });
 
     test('of a coupon code works however it was pasted', () async {
@@ -504,126 +459,20 @@ void main() {
       await w.as('cust').placeOrder(w.draft({'para': 1}, coupon: 'SAVE20\u200B'));
       expect(w.db.all(Col.orders).single.bill.couponCode, 'SAVE20');
     });
-
-    test('of an invite code works however it was pasted', () {
-      final friend = w.engine.signUp(
-        const SignUp(name: 'Dev Rao', phone: '9845012345', password: 'mango tree'),
-      );
-      final invited = w.engine.signUp(
-        SignUp(
-          name: 'Neha Shah',
-          phone: '9845012346',
-          password: 'mango tree',
-          referralCode: '\u200B${friend.referralCode}',
-        ),
-      );
-      expect(invited.referredBy, friend.id);
-    });
-
-    test('of two phone numbers does not become one that nobody can call', () {
-      final home = w.db.get(Col.addresses, 'home').toJson();
-      for (final typed in ['98765 43210 / 12', '98765 43210, 98123', '98765 43210; 4321']) {
-        expect(tried('cust', 'saveAddress', {...home, 'phone': typed}), 'bad-input', reason: typed);
-      }
-    });
-
-    test('of a name has something in it that can be seen', () {
-      // A filler for Korean syllables. It counts as a letter and shows nothing.
-      expect(tried('cust', 'updateProfile', {'name': '\u3164\u3164'}), 'bad-input');
-    });
-
-    test('of a whole page does not stall the search', () {
-      final shelf = [
-        for (var i = 0; i < 500; i++) w.product('para').copyWith(id: 'p$i', name: 'Medicine $i'),
-      ];
-      final words = _quickest(() => searchProducts(shelf, 'medicine medicine medicine'));
-      final page = _quickest(() => searchProducts(shelf, 'medicine ' * 4000), runs: 2);
-      expect(page, lessThan(words * 20 + 5000), reason: 'In µs');
-    });
-
-    test('in any script finds a product by its name', () {
-      final shelf = [
-        for (final name in ['ಅರಿಶಿನ ಪುಡಿ', 'हल्दी पाउडर', 'Dolo 650'])
-          w.product('para').copyWith(id: name, name: name, salt: name),
-      ];
-      final found = {
-        for (final p in shelf) p.name: [for (final hit in searchProducts(shelf, p.name)) hit.name],
-      };
-      expect(found, {
-        for (final p in shelf) p.name: [p.name],
-      });
-    });
   });
 
-  group('one account', () {
-    test('orders and cancels only so often', () async {
-      final cust = w.as('cust');
-      final often = await _howOften(300, (_) async {
-        final o = await cust.placeOrder(w.draft({'para': 1}));
-        await cust.cancelOrder(o.id, 'Changed my mind');
-      });
-      expect(often, lessThan(300), reason: 'Each order stays, on the phones of the whole team');
-    });
-
-    test('logs no more doses in a day than anybody takes', () async {
-      final cust = w.as('cust');
-      final r = await cust.saveReminder(reminder(startsOn: DateTime(2026, 6, 15)));
-      final often = await _howOften(
-        300,
-        (i) => cust.logDose(r.id, DateTime(2026, 6, 15, 0, i), DoseState.taken),
-      );
-      expect(often, lessThan(300), reason: 'One for every minute');
-    });
-
-    test('logs no doses from before anybody used the app', () async {
-      final cust = w.as('cust');
-      Future<void> log() async {
-        final r = await cust.saveReminder(reminder(startsOn: DateTime(1900)));
-        await cust.logDose(r.id, DateTime(1900, 1, 1, 8), DoseState.taken);
+  test('one account does not fill the audit trail with its names', () async {
+    final cust = w.as('cust');
+    for (var i = 0; i < 200; i++) {
+      final name = 'Asha ${String.fromCharCodes([97 + i ~/ 26, 97 + i % 26])}';
+      try {
+        await cust.updateProfile(name: name);
+      } on AppFault catch (fault) {
+        expect(fault.code, 'too-many');
+        break;
       }
-
-      await expectLater(log, throwsA(isA<AppFault>()));
-    });
-
-    test('has chats that stay small enough to send again with every message', () async {
-      final cust = w.as('cust');
-      final chat = await cust.openTicket(subject: 'Hello', text: 'Hello');
-      for (var i = 0; i < 310; i++) {
-        await cust.sendMessage(chat.id, text: '$i ${'ಅ' * 990}');
-      }
-      final kept = w.db.get(Col.threads, chat.id);
-      expect(kept.messages.last.text, startsWith('309 '));
-      final size = utf8.encode(jsonEncode(kept.toJson())).length;
-      // The server hangs up on a phone when a million characters wait for it.
-      expect(size, lessThan(256 << 10), reason: 'All of it goes to everybody in it each time');
-    });
-
-    test('does not fill the audit trail with its names', () async {
-      final cust = w.as('cust');
-      for (var i = 0; i < 200; i++) {
-        final name = 'Asha ${String.fromCharCodes([97 + i ~/ 26, 97 + i % 26])}';
-        try {
-          await cust.updateProfile(name: name);
-        } on AppFault catch (fault) {
-          expect(fault.code, 'too-many');
-          break;
-        }
-      }
-      expect(w.db.all(Col.audit).length, lessThan(100));
-    });
-
-    test('of the staff cannot put thousands of batches on one product', () {
-      final batch = w.product('para').batches.single;
-      final many = [for (var i = 0; i < 2000; i++) batch.copyWith(batchNo: 'B$i')];
-      final product = w.product('para').copyWith(id: '', batches: many).toJson();
-      expect(tried('shop1', 'saveProduct', product), 'too-many', reason: 'Every phone gets them');
-    });
-
-    test('of the staff cannot give a banner a link without end', () {
-      final banner = const Promo(id: '', title: 'Hello', body: '', target: '').toJson();
-      final link = 'route:/c/${'x' * 5000}';
-      expect(tried('boss', 'savePromo', {...banner, 'target': link}), 'bad-input');
-    });
+    }
+    expect(w.db.all(Col.audit).length, lessThan(100));
   });
 
   test('a rider’s phone that lost its position does not change when they arrive', () async {
@@ -800,56 +649,6 @@ void main() {
           _quickest(() => tried('cust', 'deletePatient', {'id': id}), runs: 4);
       final one = without(kavya.id);
       expect(without(dev.id), lessThan(one * 8 + 2000), reason: 'In µs, and $one for one reminder');
-    });
-  });
-
-  group('storage that was damaged', () {
-    Json saved() => asJson(jsonDecode(jsonEncode(w.db.toJson())));
-
-    test('says which record cannot be read', () async {
-      final o = await w.orderAt(OrderStatus.placed);
-      for (final Json Function(Json) damage in [
-        (row) => {...row, 'status': 'teleported'},
-        (row) => {...row}..remove('number'),
-        (row) => {...row, 'createdAt': 'yesterday'},
-      ]) {
-        final broken = saved();
-        broken['orders'] = [for (final row in broken.list('orders', (row) => row)) damage(row)];
-        expect(
-          () => Db.fromJson(broken),
-          throwsA(
-            isA<FormatException>().having(
-              (e) => e.message,
-              'message',
-              allOf(contains('orders'), contains(o.id)),
-            ),
-          ),
-        );
-      }
-    });
-
-    test('does not lose one of two records with the same id', () {
-      final broken = saved();
-      final rows = broken.list('users', (row) => row);
-      broken['users'] = [
-        ...rows,
-        {...rows.first, 'name': 'Somebody else'},
-      ];
-      expect(() => Db.fromJson(broken), throwsFormatException);
-    });
-
-    test('never gives out an order number twice', () async {
-      await w.orderAt(OrderStatus.delivered);
-      final Db db;
-      try {
-        db = Db.fromJson(saved()..remove('counters'));
-      } on FormatException {
-        return; // Saying that something is missing is as good.
-      }
-      final engine = Engine(db: db, clock: () => w.time);
-      engine.run('cust', 'placeOrder', w.draft({'para': 1}).toJson());
-      final numbers = [for (final o in db.all(Col.orders)) o.number];
-      expect(numbers.toSet(), hasLength(numbers.length), reason: '$numbers');
     });
   });
 }

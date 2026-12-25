@@ -54,7 +54,7 @@ extension ShopWork on Engine {
     if (db.find(Col.categories, typed.categoryId) == null) {
       Engine._refuse('bad-input', 'Choose a category.');
     }
-    final barcode = Engine._text(args, 'barcode', or: '', max: 60);
+    final barcode = Engine._text(args, 'barcode', or: '', max: 60, code: true);
     if (barcode.isNotEmpty) {
       final holder = db
           .all(Col.products)
@@ -80,12 +80,12 @@ extension ShopWork on Engine {
         strength: Engine._text(args, 'strength', or: '', max: 60),
         maker: Engine._text(args, 'maker', max: 80),
         pack: pack,
-        about: Engine._text(args, 'about', or: '', max: 2000),
+        about: Engine._text(args, 'about', or: '', max: 2000, lines: true),
         uses: Accounts._labels(args, 'uses', max: 200),
-        howToUse: Engine._text(args, 'howToUse', or: '', max: 1000),
+        howToUse: Engine._text(args, 'howToUse', or: '', max: 1000, lines: true),
         sideEffects: Accounts._labels(args, 'sideEffects', max: 200),
         warnings: Accounts._labels(args, 'warnings', max: 300),
-        storage: Engine._text(args, 'storage', or: typed.storage, max: 300),
+        storage: Engine._text(args, 'storage', or: typed.storage, max: 300, lines: true),
         photo: () => photo,
         barcode: () => barcode.isEmpty ? null : barcode,
         // Stock and sales history only change through their own commands.
@@ -132,16 +132,19 @@ extension ShopWork on Engine {
   /// Null when there is no photo. Records hold a short reference to a stored photo, never
   /// the picture itself.
   static String? _photoRef(String? typed) {
-    final ref = typed?.trim() ?? '';
-    if (ref.length > 100) Engine._refuse('bad-input', 'Upload the photo again.');
+    final ref = tidy(typed ?? '', max: 100, code: true);
+    if (ref == null) Engine._refuse('bad-input', 'Upload the photo again.');
     return ref.isEmpty ? null : ref;
   }
 
+  /// A batch number the way it is kept. Null when it is too long to be one.
+  static String? _batchNo(String typed) => tidy(typed, max: 40, code: true)?.toUpperCase();
+
   /// [shelf] with a delivery added, joined to the same batch if some is left.
   List<StockBatch> _shelve(List<StockBatch> shelf, StockBatch arrived) {
-    final no = arrived.batchNo.trim().toUpperCase();
+    final no = _batchNo(arrived.batchNo);
+    if (no == null) Engine._refuse('bad-input', 'That batch number is too long.');
     if (no.isEmpty) Engine._refuse('bad-input', 'Enter the batch number.');
-    if (no.length > 40) Engine._refuse('bad-input', 'That batch number is too long.');
     if (arrived.qty < 1 || arrived.qty > 100000) {
       Engine._refuse('bad-input', 'Enter how many units arrived.');
     }
@@ -151,6 +154,12 @@ extension ShopWork on Engine {
       Engine._refuse('bad-input', 'Check the expiry date. It is more than 15 years away.');
     }
     final at = shelf.indexWhere((b) => b.batchNo.toUpperCase() == no);
+    if (at < 0 && shelf.length >= 100) {
+      Engine._refuse(
+        'too-many',
+        'This product already has 100 batches. Take an old one off the shelf first.',
+      );
+    }
     if (at < 0) return [...shelf, arrived.copyWith(batchNo: no)];
     if (dayOf(shelf[at].expiry) != dayOf(arrived.expiry)) {
       Engine._refuse('bad-input', 'Batch $no is already on the shelf with a different expiry.');
@@ -162,14 +171,13 @@ extension ShopWork on Engine {
     final p = db.get(Col.products, args.str('id'));
     final batch = args.obj('batch', StockBatch.fromJson);
     _put(Col.products, p.copyWith(batches: _shelve(p.batches, batch)));
-    final no = batch.batchNo.trim().toUpperCase();
-    _log(me, 'Added stock', '${batch.qty} × ${p.name}, batch $no');
+    _log(me, 'Added stock', '${batch.qty} × ${p.name}, batch ${_batchNo(batch.batchNo)}');
     return null;
   }
 
   Object? _adjustStock(AppUser me, Json args) {
     final p = db.get(Col.products, args.str('id'));
-    final no = args.str('batchNo').trim().toUpperCase();
+    final no = _batchNo(args.str('batchNo'));
     final qty = args.integer('qty');
     if (qty < 0 || qty > 100000) Engine._refuse('bad-input', 'Enter a count of zero or more.');
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please say why.');
@@ -220,9 +228,10 @@ extension ShopWork on Engine {
   // ── Prescriptions ─────────────────────────────────────────────────────────
 
   Object? _addPrescription(AppUser me, Json args) {
-    final photos = args.strings('photos').map(_photoRef).nonNulls.toList();
+    final sent = args.strings('photos');
+    if (sent.length > 5) Engine._refuse('bad-input', 'Add up to 5 photos.');
+    final photos = sent.map(_photoRef).nonNulls.toList();
     if (photos.isEmpty) Engine._refuse('bad-input', 'Add a photo of the prescription.');
-    if (photos.length > 5) Engine._refuse('bad-input', 'Add up to 5 photos.');
     final waiting = db
         .all(Col.prescriptions)
         .where((p) => p.userId == me.id && p.status == RxStatus.pending);
@@ -239,7 +248,7 @@ extension ShopWork on Engine {
         patientName: Engine._text(args, 'patientName', max: 60, need: 'Who is it for?'),
         doctorName: Engine._text(args, 'doctorName', or: '', max: 60),
         photos: photos,
-        note: Engine._text(args, 'note', or: ''),
+        note: Engine._text(args, 'note', or: '', lines: true),
         createdAt: now,
       ),
     );
@@ -260,9 +269,18 @@ extension ShopWork on Engine {
     required String body,
     required String route,
     String? once,
+    String? instead,
   }) {
     if (_activeUsers(Role.shopkeeper).isNotEmpty) {
-      _notifyRole(Role.shopkeeper, kind, title, body: body, route: route, once: once);
+      _notifyRole(
+        Role.shopkeeper,
+        kind,
+        title,
+        body: body,
+        route: route,
+        once: once,
+        instead: instead,
+      );
       return;
     }
     final told = {
@@ -304,7 +322,7 @@ extension ShopWork on Engine {
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
     final approve = args.flag('approve');
-    final note = Engine._text(args, 'note', or: '');
+    final note = Engine._text(args, 'note', or: '', lines: true);
     if (!approve && note.isEmpty) {
       Engine._refuse('bad-input', 'Tell the customer what is wrong, so they can fix it.');
     }

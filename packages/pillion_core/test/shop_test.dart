@@ -218,6 +218,19 @@ void main() {
       expect(w.product('para').stockOn(DateTime(2026, 6, 16)), 20);
     });
 
+    test('has room for a hundred batches of one product', () async {
+      final many = [for (var i = 1; i <= 101; i++) batch('X$i', 5)];
+      Future<Product> add(List<StockBatch> batches) =>
+          shop.saveProduct(w.product('para').copyWith(id: '', batches: batches));
+      await w.refuses('too-many', () => add(many));
+      final p = await add(many.sublist(1));
+      await w.refuses('too-many', () => shop.addStock(p.id, batch('Y', 5)));
+      await shop.addStock(p.id, batch('X2', 5));
+      await shop.adjustStock(p.id, 'X3', 0, 'Counted');
+      await shop.addStock(p.id, batch('Y', 5));
+      expect(w.product(p.id).batches, hasLength(100));
+    });
+
     test('can be corrected after a count, with a reason', () async {
       await shop.adjustStock('para', 'b1 ', 12, ' Counted the shelf ');
       expect(shelf(), [('B1', 12)]);

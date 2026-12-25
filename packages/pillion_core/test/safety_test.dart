@@ -14,6 +14,140 @@ Product item(String name, String salt, [DosageForm form = DosageForm.tablet]) =>
   createdAt: DateTime(2026),
 );
 
+/// What people write down as an allergy, the packs to [ask] about, and some that are [fine].
+const _allergies = <(String, {List<String> ask, List<String> fine})>[
+  (
+    'Penicillin',
+    ask: [
+      'Amoxycillin 500 mg',
+      'Amoxicillin (as trihydrate) and potassium clavulanate',
+      'Ampicillin + Cloxacillin',
+      'Phenoxymethylpenicillin',
+      // Near relatives: their leaflets ask about penicillin.
+      'Cefixime 200 mg',
+      'Cephalexin',
+      'Faropenem sodium',
+    ],
+    fine: ['Azithromycin', 'Ciprofloxacin', 'Penicillamine'],
+  ),
+  ('pencillin injection', ask: ['Amoxicillin'], fine: ['Insulin glargine']),
+  ('Amox', ask: ['Amoxycillin 250 mg', 'Cefixime'], fine: ['Azithromycin']),
+  ('Cephalosporins', ask: ['Cefuroxime axetil', 'Amoxycillin'], fine: ['Doxycycline']),
+  (
+    'Sulfa',
+    ask: [
+      'Sulphamethoxazole 400 mg + Trimethoprim 80 mg',
+      'Co-trimoxazole',
+      'Silver sulphadiazine 1% w/w',
+      'Sulfasalazine',
+    ],
+    fine: [
+      // A sulphate, sulphur and a sulphite are something else.
+      'Zinc sulphate 20 mg',
+      'Salbutamol sulfate 2 mg',
+      'Glucosamine sulphate potassium chloride 750 mg',
+      'Magnesium sulphate',
+      'Sulphur 5%',
+      'Sodium metabisulphite',
+      // Relatives on paper, but hardly anybody reacts to both.
+      'Frusemide 40 mg',
+      'Hydrochlorothiazide',
+      'Glimepiride',
+      'Busulfan',
+    ],
+  ),
+  ('Sulpha drugs', ask: ['Sulfadiazine'], fine: ['Ferrous sulphate']),
+  ('Sulphur', ask: ['Sulphacetamide', 'Sulphur 5%'], fine: ['Morphine sulphate']),
+  ('Septran', ask: ['Sulfadiazine', 'Trimethoprim'], fine: ['Ofloxacin']),
+  (
+    'Aspirin',
+    ask: [
+      'Acetylsalicylic acid 75 mg',
+      'Ibuprofen',
+      'Diclofenac diethylamine',
+      'Mefenamic acid',
+      'Etoricoxib',
+      'Naproxen sodium',
+      'Indomethacin',
+      'Menthol, camphor and methyl salicylate',
+      'Mesalamine',
+    ],
+    fine: ['Paracetamol', 'Salicylic acid 2%', 'Darifenacin', 'Solifenacin succinate'],
+  ),
+  ('asprin', ask: ['Aspirin'], fine: ['Clopidogrel']),
+  // Somebody who reacts to all salicylates cannot have this one on the skin either.
+  ('Salicylates', ask: ['Salicylic acid 2%', 'Aspirin 75 mg'], fine: ['Ascorbic acid']),
+  ('NSAIDs', ask: ['Aceclofenac', 'Ketorolac tromethamine', 'Meloxicam'], fine: ['Tramadol']),
+  // Paracetamol is what people take who cannot take the others.
+  ('Pain killers', ask: ['Diclofenac 50 mg', 'Nimesulide'], fine: ['Paracetamol']),
+  // The catalogue below knows what is in these brands.
+  ('Brufen', ask: ['Ibuprofen', 'Aceclofenac'], fine: ['Cetirizine']),
+  ('Crocin', ask: ['Acetaminophen'], fine: ['Caffeine', 'Phenylephrine']),
+  // One of them has a name that is no brand.
+  ('Calcium', ask: ['Magnesium and calcium carbonate'], fine: ['Vitamin D3']),
+  // With a letter wrong it still has all of its relatives.
+  ('Ibuprofin', ask: ['Diclofenac'], fine: ['Baclofen']),
+  ('Diclofenec', ask: ['Naproxen'], fine: ['Dicyclomine']),
+  ('Paracitamol', ask: ['Paracetamol 650 mg'], fine: ['Ibuprofen']),
+  (
+    'Antibiotics',
+    ask: ['Amoxycillin', 'Azithromycin', 'Levofloxacin', 'Mupirocin 2%', 'Chloramphenicol'],
+    fine: ['Fluconazole'],
+  ),
+  ('Mupirocin', ask: ['Mupirocin 2% w/w'], fine: ['Chloramphenicol']),
+  ('Erythromycin', ask: ['Azithromycin'], fine: ['Clindamycin', 'Streptomycin']),
+  ('Ciprofloxacin', ask: ['Ofloxacin and ornidazole'], fine: ['Metronidazole']),
+  ('Cipro', ask: ['Ciprofloxacin 500 mg', 'Norfloxacin'], fine: ['Cyproheptadine']),
+  ('Metronidazole', ask: ['Ofloxacin and ornidazole'], fine: ['Ofloxacin', 'Omeprazole']),
+  ('Tetracycline', ask: ['Doxycycline hyclate'], fine: ['Dicyclomine']),
+  ('Neomycin', ask: ['Framycetin sulphate', 'Gentamycin'], fine: ['Clindamycin']),
+  ('Fluconazole', ask: ['Clotrimazole', 'Ketoconazole 2% w/v'], fine: ['Pantoprazole']),
+  ('Omeprazole', ask: ['Esomeprazole', 'Pantoprazole sodium'], fine: ['Aripiprazole']),
+  ('Ranitidine', ask: ['Famotidine 20 mg'], fine: ['Omeprazole']),
+  ('Prochlorperazine', ask: ['Promethazine'], fine: ['Piperazine citrate']),
+  (
+    'Steroids',
+    ask: ['Prednisolone', 'Betamethasone valerate', 'Fluticasone furoate', 'Deflazacort'],
+    fine: ['Spironolactone', 'Progesterone'],
+  ),
+  ('Non-steroidal anti-inflammatories', ask: ['Naproxen'], fine: ['Hydrocortisone']),
+  ('Heparin', ask: ['Enoxaparin sodium 40 mg'], fine: ['Warfarin']),
+  ('Statins', ask: ['Atorvastatin', 'Rosuvastatin calcium'], fine: ['Nystatin']),
+  ('Phenytoin', ask: ['Carbamazepine', 'Phenobarbitone'], fine: ['Sodium valproate']),
+  ('Enalapril', ask: ['Ramipril', 'Perindopril erbumine'], fine: ['Telmisartan']),
+  ('Codeine', ask: ['Tramadol hydrochloride'], fine: ['Dextromethorphan']),
+  ('Cetrizine', ask: ['Levocetirizine', 'Hydroxyzine'], fine: ['Cetrimide', 'Loratadine']),
+  ('Lignocaine', ask: ['Lidocaine 2%'], fine: ['Caffeine']),
+  ('Local anesthesia', ask: ['Lignocaine 2%'], fine: ['Tetanus vaccine']),
+  ('Iodine', ask: ['Povidone iodine', 'Amiodarone'], fine: ['Levothyroxine', 'Period pads']),
+  ('Isabgol', ask: ['Psyllium husk (isabgol)'], fine: ['Lactulose']),
+  ('Iron', ask: ['Ferrous fumarate and folic acid'], fine: ['Spironolactone']),
+  ('Vitamin B12', ask: ['Methylcobalamin 1500 mcg'], fine: ['Vitamin B6']),
+  ('Peanuts', ask: ['Arachis oil', 'Sweet almond oil'], fine: ['Coconut oil']),
+  ('Nuts', ask: ['Almond oil', 'Ground nut oil'], fine: ['Nutmeg']),
+  ('Soy', ask: ['Soya protein isolate'], fine: ['Whey protein']),
+  ('Eggs', ask: ['Egg albumin'], fine: ['Veggie wash']),
+  ('Milk', ask: ['Whey protein', 'Skimmed milk powder'], fine: ['Milk of magnesia']),
+  ('Latex', ask: ['Natural rubber latex'], fine: ['Latex-free gloves']),
+  ('Shellfish', ask: ['Glucosamine and chondroitin'], fine: ['Cod liver oil']),
+  ('Shell fish', ask: ['Glucosamine'], fine: ['Fish oil']),
+  ('Sea food', ask: ['Glucosamine', 'Fish oil'], fine: ['Sea buckthorn']),
+  ('Fish', ask: ['Cod liver oil', 'Omega 3 fatty acids'], fine: ['Glucosamine']),
+  ('Adhesive tape', ask: ['Washproof adhesive bandages'], fine: ['Plaster of Paris bandage']),
+  ('Wool', ask: ['Wool fat'], fine: ['Absorbent cotton wool']),
+  ('Amoxycillin', ask: ['Amoxicillin 500 mg'], fine: ['Azithromycin']),
+  ('Acetaminophen', ask: ['Paracetamol 650 mg'], fine: ['Aspirin']),
+  ('Penicillin or sulfa', ask: ['Amoxicillin', 'Sulfadiazine'], fine: ['Paracetamol']),
+  // With the hidden hyphen that web pages put into long words.
+  ('Peni\u00ADcillin', ask: ['Penicillin V 250 mg'], fine: ['Paracetamol']),
+  ('Cold', ask: [], fine: ['Paracetamol', 'Phenylephrine']),
+  ('Dust', ask: [], fine: ['Paracetamol']),
+  ('No known allergies', ask: [], fine: ['Paracetamol', 'Amoxicillin']),
+  // Hydroquinone and vanillin have these in the middle.
+  ('None', ask: [], fine: ['Hydroquinone']),
+  ('Nil', ask: [], fine: ['Vanillin']),
+];
+
 Patient person(String name, String relation, List<String> allergies) =>
     Patient(id: name, name: name, relation: relation, allergies: allergies);
 
@@ -71,11 +205,79 @@ void main() {
     );
   });
 
+  test('one medicine under two names', () {
+    String? about(String one, String other) =>
+        safetyNotes([item('One', one), item('Other', other)]).firstOrNull?.title;
+    const pairs = [
+      ('Paracetamol 650 mg', 'Acetaminophen 500 mg', 'Paracetamol twice'),
+      ('Amoxycillin 500 mg', 'Amoxicillin trihydrate', 'Amoxycillin twice'),
+      ('Cephalexin 500 mg', 'Cefalexin monohydrate', 'Cephalexin twice'),
+      ('Frusemide 40 mg', 'Furosemide and spironolactone', 'Furosemide twice'),
+      ('Vitamin D3 60,000 IU', 'Calcium carbonate and cholecalciferol', 'Vitamin D3 twice'),
+      ('Ferrous ascorbate and folic acid', 'Carbonyl iron 100 mg', 'Iron twice'),
+      ('Clopidogrel bisulphate', 'Aspirin + Clopidogrel hydrogen sulphate', 'Clopidogrel twice'),
+      ('Paracetamol 325 mg', 'Each 5 ml contains: Paracetamol IP 125 mg', 'Paracetamol twice'),
+      (
+        'Amoxycillin 500 mg and Potassium clavulanate 125 mg',
+        'Co-amoxiclav',
+        'Amoxycillin and clavulanic acid twice',
+      ),
+      ('S(-)Amlodipine besylate 2.5 mg', 'Amlodipine 5 mg', 'Nearly the same medicine'),
+      ('Dexibuprofen', 'Ibuprofen and paracetamol', 'Nearly the same medicine'),
+    ];
+    for (final (one, other, title) in pairs) {
+      expect(about(one, other), title, reason: '$one with $other');
+    }
+    const different = [
+      ('Vitamin B6 10 mg', 'Vitamin B12 500 mcg'),
+      ('Potassium citrate', 'Potassium chloride'),
+      ('Zinc sulphate', 'Magnesium sulphate'),
+      ('Clotrimazole', 'Co-trimoxazole'),
+      ('Prednisone', 'Primidone'),
+    ];
+    for (final (one, other) in different) {
+      expect(about(one, other), isNull, reason: '$one with $other');
+    }
+    // One product can name the same vitamin twice.
+    expect(about('Ascorbic acid 100 mg and sodium ascorbate 450 mg', 'Zinc'), isNull);
+  });
+
+  test('tells products of one name apart, and only those', () {
+    final ours = paracetamol.copyWith(id: 'a', maker: 'Cipla');
+    final theirs = paracetamol.copyWith(id: 'b', maker: 'Micro Labs');
+    expect(
+      safetyNotes([ours, theirs]).single.text,
+      'Paracetamol 650 by Cipla and Paracetamol 650 by Micro Labs both contain paracetamol. '
+      'Ask the pharmacist before taking them together.',
+    );
+    final small = ours.copyWith(pack: 'Strip of 10 tablets');
+    final large = ours.copyWith(id: 'c', pack: 'Strip of 15 tablets');
+    expect(
+      safetyNotes([small, large, coldRelief]).single.text,
+      startsWith(
+        'Paracetamol 650 (strip of 10 tablets), Paracetamol 650 (strip of 15 tablets) and '
+        'Cold relief all contain paracetamol.',
+      ),
+    );
+    expect(
+      safetyNotes(
+        [small, theirs, cetirizine],
+        patients: [
+          person('Asha', 'Self', ['Paracetamol']),
+        ],
+      ).last.text,
+      'Asha is allergic to paracetamol. Check Paracetamol 650 by Cipla and Paracetamol 650 by '
+      'Micro Labs with the pharmacist first.',
+    );
+  });
+
   test('a cream is not a second dose, but baby drops are', () {
     expect(
       safetyNotes([item('Gel', 'Diclofenac', DosageForm.cream), item('Tab', 'Diclofenac')]),
       isEmpty,
     );
+    final eye = item('Ofloxacin eye drops', 'Ofloxacin 0.3%', DosageForm.drops);
+    expect(safetyNotes([eye, item('Tab', 'Ofloxacin 200 mg')]), isEmpty);
     final drops = item('Baby drops', 'Paracetamol', DosageForm.drops);
     expect(safetyNotes([drops, paracetamol]).single.title, 'Paracetamol twice');
   });
@@ -110,6 +312,30 @@ void main() {
       person('Ravi', 'Self', ['Chlorhexidine']),
     ];
     expect(safetyNotes([liquid], patients: family).single.productIds, ['Antiseptic']);
+  });
+
+  group('somebody who writes down', () {
+    for (final (allergy, :ask, :fine) in _allergies) {
+      test(allergy, () {
+        final notes = safetyNotes(
+          [
+            for (final pack in [...ask, ...fine]) item(pack, pack, DosageForm.care),
+          ],
+          patients: [
+            person('Asha', 'Self', [allergy]),
+          ],
+          catalogue: [
+            item('Brufen 400', 'Ibuprofen'),
+            item('Septran DS', 'Sulphamethoxazole 800 mg + Trimethoprim 160 mg'),
+            item('Crocin Advance', 'Paracetamol'),
+            item('Crocin Cold & Flu', 'Paracetamol, caffeine and phenylephrine'),
+            item('Cold relief', 'Paracetamol and phenylephrine'),
+            item('Calcium + D3', 'Calcium carbonate and vitamin D3'),
+          ],
+        );
+        expect(notes.expand((n) => n.productIds), ask);
+      });
+    }
   });
 
   test('stays quiet when there is nothing certain to say', () {

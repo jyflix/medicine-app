@@ -59,7 +59,7 @@ final class Books {
               )),
       };
     } on FormatException catch (e) {
-      throw StartProblem.damaged('The saved $table cannot be read. ${e.message}');
+      throw StartProblem.damaged('The saved $table cannot be read, see "$id". ${e.message}');
     }
   }
 

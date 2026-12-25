@@ -39,7 +39,7 @@ class DoseRow extends StatefulWidget {
   /// The dose somebody most likely came here for. Its button is the loud one on the page.
   final bool leads;
 
-  /// On a day that has not come yet, nothing can be ticked off.
+  /// On a day that has not come yet, or long after it, nothing can be ticked off.
   final bool locked;
 
   /// Answered some time ago, so taking it back is not what anybody came for.

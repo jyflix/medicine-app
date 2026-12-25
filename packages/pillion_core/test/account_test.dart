@@ -75,17 +75,23 @@ void main() {
         for (final f in ['9845067890', '+91 98450-67890', '0 98450 67890']) ('Vikram', f),
       ]) {
         expect(w.engine.signIn(typed, 'mango tree').name, stored, reason: '"$typed"');
+        // Guesses are counted by this, so no way to write a number may be a new start.
+        expect(loginKey(typed), stored == 'Vikram' ? '9845067890' : '9845012345');
       }
     });
 
-    test('works with the email address in any case', () {
-      join(w, email: ' Asha.Rao@Example.com ');
+    test('works with the email address in any case, however it was pasted', () {
+      // Copied from a contact, it comes in marks that say which way it runs.
+      expect(join(w, email: ' \u202AAsha.Rao@Example.com\u202C ').email, 'asha.rao@example.com');
       for (final typed in [
         'asha.rao@example.com',
         'ASHA.RAO@EXAMPLE.COM',
         ' asha.rao@example.com',
+        '\u202Aasha.rao@example.com\u202C',
+        'asha.rao\u200B@example.com',
       ]) {
         expect(w.engine.signIn(typed, 'mango tree').name, 'Asha Rao', reason: '"$typed"');
+        expect(loginKey(typed), 'asha.rao@example.com');
       }
       w.db.put(Col.users, w.user('other').copyWith(email: () => 'Other@Shop.in'));
       expect(w.engine.signIn('other@shop.in', 'secret1').id, 'other');
@@ -230,7 +236,7 @@ void main() {
     });
 
     test('refuses details nobody could use', () async {
-      for (final name in ['', ' ', 'A', '12345', '...', 'Asha 😀', 'Asha <3 ₹']) {
+      for (final name in ['', ' ', 'A', '12345', '...', 'Asha 😀', 'Asha <3 ₹', '\u3164\u3164']) {
         await w.refuses('bad-input', () async => join(w, name: name));
       }
       for (final phone in [
@@ -239,6 +245,8 @@ void main() {
         '1234567',
         'call me',
         '98450 12345 or 98450 67890',
+        '98450 12345 / 67',
+        '98450 12345, 98123',
         '98450 12345 ext',
         '1234567890123456',
         '9 8 4 5 0 - 1 2 3 4 5 - 67',
@@ -321,7 +329,7 @@ void main() {
         w,
         name: 'Vikram',
         phone: '9845067890',
-        code: ' ${inviter.referralCode.toLowerCase()} ',
+        code: ' \u200B${inviter.referralCode.toLowerCase()} ',
       );
       expect(friend.referredBy, inviter.id);
     });

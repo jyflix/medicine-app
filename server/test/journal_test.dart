@@ -248,7 +248,7 @@ void main() {
           'ord_1': {'id': 'ord_1'},
         },
       });
-      await expectLater(read(Books.read), refuses('The saved orders cannot be read'));
+      await expectLater(read(Books.read), refuses('The saved orders cannot be read, see "ord_1"'));
       await save({
         'vault': {'cust': 1},
       });

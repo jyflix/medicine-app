@@ -195,6 +195,7 @@ final safetyOfProvider = Provider.autoDispose.family<List<SafetyNote>, String>((
     ...safetyNotes(
       [product, ...basket.where((p) => p.id != id && (isIn || !p.isSameMedicine(product)))],
       patients: ref.watch(meProvider)?.patients ?? const [],
+      catalogue: ref.watch(productsProvider),
     ).where((note) => note.productIds.contains(id)),
   ];
 });

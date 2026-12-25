@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:pillion_core/pillion_core.dart';
 import 'package:test/test.dart';
 
@@ -72,5 +74,32 @@ void main() {
 
   test('a barcode finds exactly one product', () {
     expect(find('8901234567890'), ['Vitamin D3']);
+    expect(find('\u200B8901234567890\n'), ['Vitamin D3']);
+  });
+
+  test('reads every script, with or without the marks that join letters', () {
+    final shelf = [
+      for (final name in ['ಅರಿಶಿನ ಪುಡಿ', 'हल्दी पाउडर', 'ರಾಜ್\u200Cಕುಮಾರ್ ತೈಲ', 'Dolo 650'])
+        item(name),
+    ];
+    for (final (typed, name) in [
+      for (final p in shelf) (p.name, p.name),
+      ('ಅರಿ', 'ಅರಿಶಿನ ಪುಡಿ'),
+      ('हलदी', 'हल्दी पाउडर'),
+      ('ರಾಜ್ಕುಮಾರ್', 'ರಾಜ್\u200Cಕುಮಾರ್ ತೈಲ'),
+    ]) {
+      expect([for (final p in searchProducts(shelf, typed)) p.name], [name], reason: typed);
+    }
+  });
+
+  test('a pasted page takes no longer than a few words', () {
+    final shelf = [for (var i = 0; i < 500; i++) item('Medicine $i')];
+    int quickest(String query) => Iterable.generate(5, (_) {
+      final watch = Stopwatch()..start();
+      searchProducts(shelf, query);
+      return watch.elapsedMicroseconds;
+    }).reduce(min);
+    final words = quickest('medicine medicine medicine');
+    expect(quickest('medicine ' * 4000), lessThan(words * 20 + 5000), reason: 'In µs');
   });
 }

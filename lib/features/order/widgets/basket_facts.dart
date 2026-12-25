@@ -120,7 +120,11 @@ bool listsAll(Prescription rx, Set<String> productIds) =>
 final basketNotesProvider = Provider<List<SafetyNote>>((ref) {
   final lines = ref.watch(cartViewProvider.select((v) => v.lines));
   final patients = ref.watch(meProvider.select((me) => me?.patients ?? const []));
-  return safetyNotes([for (final l in lines) l.product], patients: patients);
+  return safetyNotes(
+    [for (final l in lines) l.product],
+    patients: patients,
+    catalogue: ref.watch(productsProvider),
+  );
 });
 
 // ── Coupons and points ──────────────────────────────────────────────────────

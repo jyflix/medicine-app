@@ -11,13 +11,15 @@ String _first(String name) => name.trim().split(RegExp(r'\s+')).first;
 
 /// What the pharmacist should look at twice in [products]: an allergy in the [family] of the
 /// customer, or the same ingredient in two of them. [patient] is the name on the
-/// prescription, when there is one.
+/// prescription, when there is one. The [catalogue] knows what is in a brand that somebody is
+/// allergic to.
 List<Caution> cautionsFor(
   Iterable<Product> products, {
   Iterable<Patient> family = const [],
   String patient = '',
+  Iterable<Product> catalogue = const [],
 }) {
-  final names = {for (final p in products) p.id: p.name};
+  final names = {for (final p in products) p.id: nameAmong(products, p)};
   String list(SafetyNote note) => joinWords([for (final id in note.productIds) ?names[id]]);
   return [
     for (final p in family)
@@ -27,6 +29,7 @@ List<Caution> cautionsFor(
           patients: [
             p.copyWith(allergies: [allergy]),
           ],
+          catalogue: catalogue,
         ))
           if (note.kind == SafetyKind.allergy)
             (

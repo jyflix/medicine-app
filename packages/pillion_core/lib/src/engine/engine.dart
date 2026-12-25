@@ -23,6 +23,7 @@ import '../paths.dart';
 import '../pricing.dart';
 import '../rules.dart';
 import '../session.dart';
+import '../text.dart';
 import 'passwords.dart';
 
 part 'account.dart';
@@ -146,8 +147,9 @@ final class Engine {
 
   Map<Col<Entity>, Map<String, Entity?>>? _before;
 
-  /// The ids of each collection that lost a row, in the order they were in.
-  final Map<Col<Entity>, List<String>> _places = {};
+  /// What the running command removed. The places stay empty until it is through, because one
+  /// that is refused puts everything back, and order matters to whatever takes the first match.
+  final _removed = <(Col<Entity>, String)>{};
 
   /// Runs [work] so that a fault part-way leaves the data exactly as it was.
   T transact<T>(T Function() work) {
@@ -159,20 +161,15 @@ final class Engine {
     final T result;
     try {
       result = work();
+      for (final (col, id) in _removed) {
+        // One that was written again since then counts as new, and goes to the end.
+        final again = db.find<Entity>(col, id);
+        db.remove(col, id);
+        if (again != null) db.put(col, again);
+      }
     } catch (error, stack) {
       before.forEach((col, rows) {
         rows.forEach((id, row) => row == null ? db.remove(col, id) : db.put(col, row));
-      });
-      // A row that was removed and put back is now last. Order matters to anything that
-      // takes the first match, so every row goes back to its place.
-      _places.forEach((col, ids) {
-        for (final id in ids) {
-          final row = db.find<Entity>(col, id);
-          if (row == null) continue;
-          db
-            ..remove(col, id)
-            ..put(col, row);
-        }
       });
       db.counters
         ..clear()
@@ -189,8 +186,8 @@ final class Engine {
       Error.throwWithStackTrace(fault, stack);
     } finally {
       _before = null;
+      _removed.clear();
       _moment = null;
-      _places.clear();
     }
     final touched = {for (final e in before.entries) e.key: e.value.keys.toSet()};
     final newHashes =
@@ -223,9 +220,9 @@ final class Engine {
   void _remove(Col<Entity> col, String id) {
     final row = db.find<Entity>(col, id);
     if (row == null) return;
-    _places[col] ??= [for (final r in db.all<Entity>(col)) r.id];
     (_before![col] ??= {}).putIfAbsent(id, () => row);
-    db.remove(col, id);
+    db.vacate(col, id);
+    _removed.add((col, id));
   }
 
   // ── Helpers shared by the command files ───────────────────────────────────
@@ -243,18 +240,32 @@ final class Engine {
 
   static Never _refuse(String code, String message) => throw AppFault(code, message);
 
-  /// Trims and length-checks free text.
-  static String _text(Json args, String key, {String? or, int max = 500, String? need}) {
-    final value = args.str(key, or: or).trim();
-    if (need != null && value.isEmpty) _refuse('bad-input', need);
-    if (value.length > max) _refuse('bad-input', 'Please keep it to $max characters or fewer.');
-    return value;
+  /// Free text, [tidy] and not too long.
+  static String _text(
+    Json args,
+    String key, {
+    String? or,
+    int max = 500,
+    String? need,
+    bool lines = false,
+    bool code = false,
+  }) {
+    final text = tidy(
+      args.str(key, or: or),
+      max: max,
+      lines: lines,
+      code: code,
+    );
+    if (text == null) _refuse('bad-input', 'Please keep it to $max characters or fewer.');
+    if (need != null && text.isEmpty) _refuse('bad-input', need);
+    return text;
   }
 
   Iterable<AppUser> _activeUsers(Role role) =>
       db.all(Col.users).where((u) => u.role == role && u.isActive).toList();
 
-  /// Sends a notice. One with a name for [once] is not sent again while the first is there.
+  /// Sends a notice. One with a name for [once] is not sent again while the first is there. One
+  /// with a name for [instead] takes the place of the first, as unread news that comes last.
   void _notify(
     String userId,
     NoticeKind kind,
@@ -262,10 +273,13 @@ final class Engine {
     String body = '',
     String route = '',
     String? once,
+    String? instead,
   }) {
     if (userId.isEmpty || db.find(Col.users, userId) == null) return;
-    final id = once == null ? _newId('ntc') : _onceId(once, userId);
+    final name = once ?? instead;
+    final id = name == null ? _newId('ntc') : _onceId(name, userId);
     if (once != null && db.find(Col.notices, id) != null) return;
+    if (instead != null) _remove(Col.notices, id);
     _put(
       Col.notices,
       Notice(id: id, userId: userId, kind: kind, title: title, body: body, route: route, at: now),
@@ -280,12 +294,14 @@ final class Engine {
     String route = '',
     String except = '',
     String? once,
+    String? instead,
   }) {
     final team = _activeUsers(role);
     // In a small shop the owner stands at the counter too.
     final alone = role == Role.shopkeeper && team.isEmpty;
     for (final u in alone ? _activeUsers(Role.admin) : team) {
-      if (u.id != except) _notify(u.id, kind, title, body: body, route: route, once: once);
+      if (u.id == except) continue;
+      _notify(u.id, kind, title, body: body, route: route, once: once, instead: instead);
     }
   }
 

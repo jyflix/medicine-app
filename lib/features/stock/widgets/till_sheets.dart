@@ -156,13 +156,9 @@ class _CustomerState extends ConsumerState<_Customer> {
   );
 }
 
-/// What to say when the shelf has no more of [product].
-void sayNoMore(BuildContext context, Product product, DateTime now) {
-  final left = product.stockOn(now);
+/// Says why no more of [product] goes on the bill.
+void sayNoMore(BuildContext context, WidgetRef ref, Product product) {
   Haptics.error();
-  Toast.show(
-    context,
-    left == 0 ? '${product.name} is sold out' : 'Only $left of ${product.name} left',
-    tone: Tone.bad,
-  );
+  final why = ref.read(counterBillProvider.notifier).whyNoMore(product);
+  Toast.show(context, why, tone: Tone.bad);
 }

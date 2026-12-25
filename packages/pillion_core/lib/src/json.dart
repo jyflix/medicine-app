@@ -74,7 +74,8 @@ extension JsonReads on Json {
     for (final v in values) {
       if (v.name == name) return v;
     }
-    throw FormatException('Unknown $key "$name"');
+    // Not what was sent: that can be anything, of any length, and goes back in the refusal.
+    throw FormatException('Unknown "$key"');
   }
 
   T obj<T>(String key, T Function(Json) read) => read(asJson(this[key], key));

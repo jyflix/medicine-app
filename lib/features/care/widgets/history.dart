@@ -176,6 +176,7 @@ class _Day extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final doses = ref.watch(dosesProvider(day)), me = ref.watch(meProvider);
     final shared = me != null && doses.any((d) => !personOf(me, d.reminder.patientId).isMe);
+    final now = ref.watch(clockProvider)();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -194,7 +195,7 @@ class _Day extends ConsumerWidget {
             dose: d,
             person: me == null ? null : personOf(me, d.reminder.patientId),
             showPerson: shared,
-            locked: day.isAfter(today),
+            locked: day.isAfter(today) || d.isOpen && now.difference(d.dueAt) >= markDosesFor,
             settled: true,
             onAnswer: (answer, _) =>
                 attempt(context, () => ref.read(answersProvider.notifier).give(d, answer)).ignore(),

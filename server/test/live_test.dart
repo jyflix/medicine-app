@@ -564,15 +564,15 @@ void main() {
       await live.reach(cust.seq);
       slow.stopReading();
       // Each message sends the whole conversation again, so this is about 20 MB.
-      for (var i = 0; i < 200; i++) {
+      for (var i = 1; i <= 400; i++) {
         server.pass(const Duration(seconds: 1));
-        await cust.call('sendMessage', {'id': chat.id, 'text': 'x' * 1000});
+        await cust.call('sendMessage', {'id': chat.id, 'text': '$i'.padRight(1000, 'x')});
       }
       await live.reach(cust.seq);
       slow.readOn();
       await slow.gone;
       expect(slow.received, lessThan(12 << 20));
-      expect(live.db.get(Col.threads, chat.id).messages, hasLength(200));
+      expect(live.db.get(Col.threads, chat.id).messages.last.text, startsWith('400x'));
     });
 
     test('never stops talking is cut off', () async {

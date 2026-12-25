@@ -162,7 +162,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     final keeper = ref.read(counterBillProvider.notifier);
     final asks =
         p.needsRx && !ref.read(counterBillProvider).rxSeen && !ref.read(billViewProvider).needsRx;
-    if (!keeper.add(p)) return sayNoMore(context, p, ref.read(clockProvider)());
+    if (!keeper.add(p)) return sayNoMore(context, ref, p);
     if (from != context) {
       FlyToCart.send(from, a: Color(p.colorA), b: Color(p.colorB)).ignore();
     } else {

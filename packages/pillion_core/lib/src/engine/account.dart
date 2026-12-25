@@ -7,6 +7,13 @@ String phoneKey(String phone) {
   return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
 }
 
+/// The same for every way to write or paste one phone number or email address. Whoever counts
+/// how often a password was guessed has to count by this, or each hidden mark is a new start.
+String loginKey(String login) {
+  final typed = tidy(login, max: 254, code: true)?.toLowerCase() ?? '';
+  return typed.contains('@') ? typed : phoneKey(typed);
+}
+
 extension Accounts on Engine {
   Map<String, _Command> get _accountCommands => {
     'updateProfile': _Command(_everyone, _updateProfile, whilePending: true),
@@ -42,11 +49,11 @@ extension Accounts on Engine {
     return transact(() {
       final waits = form.role != Role.customer;
       // Invite rewards are for customers, so a code on a staff form means nothing.
-      final code = waits ? '' : form.referralCode.trim().toUpperCase();
-      final inviter = code.isEmpty
+      final code = waits ? '' : tidy(form.referralCode, max: 30, code: true)?.toUpperCase();
+      final inviter = code == ''
           ? null
           : db.all(Col.users).where((u) => u.referralCode == code && u.isActive).firstOrNull;
-      if (code.isNotEmpty && inviter == null) {
+      if (code != '' && inviter == null) {
         Engine._refuse('bad-input', 'That invite code does not exist. Check it or leave it out.');
       }
       var user = _createUser(
@@ -136,13 +143,11 @@ extension Accounts on Engine {
 
   /// Whose phone number or email [login] is.
   AppUser? findByLogin(String login) {
-    final typed = login.trim().toLowerCase();
-    if (typed.isEmpty) return null;
-    if (typed.contains('@')) {
-      return db.all(Col.users).where((u) => u.email?.toLowerCase() == typed).firstOrNull;
-    }
-    final key = phoneKey(typed);
-    return db.all(Col.users).where((u) => phoneKey(u.phone) == key).firstOrNull;
+    final key = loginKey(login);
+    if (key.isEmpty) return null;
+    return key.contains('@')
+        ? db.all(Col.users).where((u) => u.email?.toLowerCase() == key).firstOrNull
+        : db.all(Col.users).where((u) => phoneKey(u.phone) == key).firstOrNull;
   }
 
   String _newReferralCode(String name) {
@@ -157,13 +162,11 @@ extension Accounts on Engine {
   }
 
   static String _nameFrom(String typed) {
-    // Pasted text can carry marks nobody sees. The two kept here join letters in some scripts.
-    final invisible = RegExp(r'(?![\s\u200C\u200D])[\p{Cc}\p{Cf}]', unicode: true);
-    final name = typed.replaceAll(invisible, '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    final name = tidy(typed, max: 60);
+    if (name == null) Engine._refuse('bad-input', 'That name is too long.');
     if (name.length < 2 || !RegExp(r'\p{L}', unicode: true).hasMatch(name)) {
       Engine._refuse('bad-input', 'Please enter a full name.');
     }
-    if (name.length > 60) Engine._refuse('bad-input', 'That name is too long.');
     // Every script is welcome. Emoji and symbols are not: names go on bills and avatars.
     if (RegExp(r'[^\p{L}\p{M}\p{N}\p{P}\p{Zs}`´\u200C\u200D]', unicode: true).hasMatch(name)) {
       Engine._refuse('bad-input', 'Please leave emoji and symbols out of the name.');
@@ -173,17 +176,16 @@ extension Accounts on Engine {
 
   /// The number as typed, without the invisible marks that come along when it is pasted.
   static String _dialable(String typed, String problem) {
-    final phone = typed.replaceAll(RegExp(r'[^\d+() .-]'), '').trim();
+    final phone = tidy(typed, max: 25, code: true)?.replaceAll(_dash, '-') ?? '';
     final digits = phone.replaceAll(RegExp(r'\D'), '').length;
-    // Letters or a second number would leave something nobody can call.
-    if (digits < 8 ||
-        digits > 15 ||
-        phone.length > 25 ||
-        RegExp(r'\p{L}', unicode: true).hasMatch(typed)) {
+    // Words, a slash or a comma mean that there is more than one number, or none.
+    if (digits < 8 || digits > 15 || !RegExp(r'^\(?\+?[\d() .-]+$').hasMatch(phone)) {
       Engine._refuse('bad-input', problem);
     }
     return phone;
   }
+
+  static final _dash = RegExp(r'[\p{Pd}\u2212]', unicode: true);
 
   String _phoneFrom(String typed, {String? except}) {
     final phone = _dialable(typed, 'Please enter a valid phone number.');
@@ -198,9 +200,11 @@ extension Accounts on Engine {
       typed.length <= 254 && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(typed);
 
   String? _emailFrom(String typed, {String? except}) {
-    final email = typed.trim().toLowerCase();
-    if (email.isEmpty) return null;
-    if (!_isEmail(email)) Engine._refuse('bad-input', 'Please enter a valid email address.');
+    final email = tidy(typed, max: 254, code: true)?.toLowerCase();
+    if (email == '') return null;
+    if (email == null || !_isEmail(email)) {
+      Engine._refuse('bad-input', 'Please enter a valid email address.');
+    }
     if (db.all(Col.users).any((u) => u.id != except && u.email?.toLowerCase() == email)) {
       Engine._refuse('taken', 'There is already an account with this email address.');
     }
@@ -223,16 +227,18 @@ extension Accounts on Engine {
 
   /// Short entries such as allergies, without blanks and repeats.
   static List<String> _labels(Json args, String key, {int max = 60}) {
-    final seen = <String>{};
-    final labels = [
-      for (final typed in args.strings(key).map((l) => l.trim()))
-        if (typed.isNotEmpty && seen.add(typed.toLowerCase())) typed,
-    ];
-    if (labels.length > 20) Engine._refuse('too-many', 'Please keep the list to 20 entries.');
-    if (labels.any((l) => l.length > max)) {
-      Engine._refuse('bad-input', 'Please keep each entry to $max characters or fewer.');
+    final labels = <String, String>{};
+    for (final (i, typed) in args.strings(key).indexed) {
+      final label = tidy(typed, max: max);
+      if (label == null) {
+        Engine._refuse('bad-input', 'Please keep each entry to $max characters or fewer.');
+      }
+      if (label.isNotEmpty) labels.putIfAbsent(label.toLowerCase(), () => label);
+      if (labels.length > 20 || i > 200) {
+        Engine._refuse('too-many', 'Please keep the list to 20 entries.');
+      }
     }
-    return labels;
+    return [...labels.values];
   }
 
   Object? _updateProfile(AppUser me, Json args) {
@@ -435,8 +441,10 @@ extension Accounts on Engine {
     if (me.patients.every((p) => p.id != id)) throw const AppFault.notFound();
     _put(Col.users, me.copyWith(patients: [...me.patients.where((p) => p.id != id)]));
     // Left behind, their reminders would look like the account holder's own.
-    final theirs = db.all(Col.reminders).where((r) => r.userId == me.id && r.patientId == id);
-    theirs.toList().forEach(_dropReminder);
+    _dropReminders({
+      for (final r in db.all(Col.reminders))
+        if (r.userId == me.id && r.patientId == id) r.id,
+    });
     return null;
   }
 

@@ -54,6 +54,7 @@ class SuggestedBasket extends ConsumerWidget {
       [for (final i in basket) i.product],
       family: family,
       patient: patient,
+      catalogue: ref.watch(productsProvider),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

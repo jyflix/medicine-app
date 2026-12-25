@@ -198,6 +198,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
             [for (final l in order.lines) ?shelf[l.productId]],
             family: family,
             patient: rx?.patientName ?? '',
+            catalogue: shelf.values,
           )
         : const <Caution>[];
     final unread =

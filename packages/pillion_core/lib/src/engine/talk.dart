@@ -17,7 +17,7 @@ extension Talk on Engine {
   }
 
   ChatMessage _message(AppUser from, Json args) {
-    final text = Engine._text(args, 'text', or: '', max: 1000);
+    final text = Engine._text(args, 'text', or: '', max: 1000, lines: true);
     final photo = ShopWork._photoRef(args.strOrNull('photo'));
     if (text.isEmpty && photo == null) Engine._refuse('bad-input', 'Write a message first.');
     return ChatMessage(
@@ -44,6 +44,10 @@ extension Talk on Engine {
     final chat = _chatOf(o);
     final members = _chatMembers(o);
     if (chat == null || chat.members.join(' ') == members.join(' ')) return;
+    // Whoever has to leave must not keep a piece of the talk in their news.
+    for (final id in chat.members.where((id) => !members.contains(id))) {
+      _remove(Col.notices, Engine._onceId(chat.id, id));
+    }
     _put(
       Col.threads,
       chat.copyWith(
@@ -140,15 +144,16 @@ extension Talk on Engine {
     return team.isEmpty ? _activeUsers(Role.admin) : team;
   }
 
-  /// Support staff open conversations in their ticket desk; everyone else in the chat.
-  void _notifyChat(AppUser to, ChatThread t, String title, String body) {
-    final route = to.role == Role.support ? Paths.supportTicket(t.id) : Paths.chat(t.id);
-    // One entry per conversation, or a long talk would bury all their other news.
-    for (final n in db.all(Col.notices).toList()) {
-      if (n.userId == to.id && n.route == route) _remove(Col.notices, n.id);
-    }
-    _notify(to.id, NoticeKind.chat, title, body: body, route: route);
-  }
+  /// Support staff open conversations in their ticket desk; everyone else in the chat. There is
+  /// one entry per conversation, or a long talk would bury all their other news.
+  void _notifyChat(AppUser to, ChatThread t, String title, String body) => _notify(
+    to.id,
+    NoticeKind.chat,
+    title,
+    body: body,
+    route: to.role == Role.support ? Paths.supportTicket(t.id) : Paths.chat(t.id),
+    instead: t.id,
+  );
 
   Object? _sendMessage(AppUser me, Json args) {
     final t = _thread(me, args);
@@ -157,12 +162,10 @@ extension Talk on Engine {
     final helping = isTicket && me.id != t.customerId;
     // Whoever answers takes the ticket, unless a colleague who still works here has it.
     final takes = helping && !(db.find(Col.users, t.agentId)?.isActive ?? false);
-    // Long chats keep their most recent part so every update stays small.
-    final all = [...t.messages, message];
     final next = _put(
       Col.threads,
       t.copyWith(
-        messages: all.length > 300 ? all.sublist(all.length - 300) : all,
+        messages: _latest([...t.messages, message]),
         readAt: {...t.readAt, me.id: now.millisecondsSinceEpoch},
         // A last word from the helper leaves a solved ticket solved. A reply reopens it.
         status: !isTicket || (helping && t.status == TicketStatus.resolved)
@@ -175,8 +178,7 @@ extension Talk on Engine {
         updatedAt: now,
       ),
     );
-    // An answer takes the message off the list of every colleague who could have given it.
-    if (!t.members.contains(me.id)) _markRead(t.id, (user) => !t.members.contains(user));
+    if (!t.members.contains(me.id)) _markAnswered(t);
     final to = {
       for (final id in t.members) ?db.find(Col.users, id),
       if (isTicket ? !helping : me.role != Role.shopkeeper) ..._answering(next),
@@ -185,6 +187,19 @@ extension Talk on Engine {
       _notifyChat(u, next, me.name, _preview(message));
     }
     return null;
+  }
+
+  /// The part of a long chat that is kept. Everybody in it gets all of it with every message,
+  /// so it has to stay small.
+  static List<ChatMessage> _latest(List<ChatMessage> all) {
+    var from = all.length - 1;
+    var length = all[from].text.length;
+    while (from > 0 && all.length - from < 300) {
+      length += all[from - 1].text.length;
+      if (length > 50000) break;
+      from--;
+    }
+    return all.sublist(from);
   }
 
   static String _preview(ChatMessage m) {
@@ -200,17 +215,28 @@ extension Talk on Engine {
     if (t.unreadFor(me.id) > 0) {
       _put(Col.threads, t.copyWith(readAt: {...t.readAt, me.id: now.millisecondsSinceEpoch}));
     }
-    // Opening the chat also clears its notifications.
-    _markRead(t.id, (user) => user == me.id);
+    // Opening the chat also clears its notification.
+    _markSeen(db.find(Col.notices, Engine._onceId(t.id, me.id)));
     return null;
+  }
+
+  /// An answer takes a chat off the list of every colleague who could have given it.
+  void _markAnswered(ChatThread t) {
+    for (final u in db.all(Col.users)) {
+      if (u.role == Role.customer || t.members.contains(u.id)) continue;
+      _markSeen(db.find(Col.notices, Engine._onceId(t.id, u.id)));
+    }
   }
 
   /// Marks the notices that lead to the record [id] as read for the people [whose] picks. Work
   /// that somebody did must not stay on the list of all their colleagues.
-  void _markRead(String id, bool Function(String userId) whose) {
-    for (final n in db.all(Col.notices).toList()) {
-      if (n.read || !n.route.endsWith('/$id') || !whose(n.userId)) continue;
-      _put(Col.notices, n.copyWith(read: true));
-    }
+  void _markRead(String id, bool Function(String userId) whose) => db
+      .all(Col.notices)
+      .where((n) => n.route.endsWith('/$id') && whose(n.userId))
+      .toList()
+      .forEach(_markSeen);
+
+  void _markSeen(Notice? n) {
+    if (n != null && !n.read) _put(Col.notices, n.copyWith(read: true));
   }
 }

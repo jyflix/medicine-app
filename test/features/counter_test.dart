@@ -11,6 +11,7 @@ import 'package:pillion/features/common/sales.dart';
 import 'package:pillion/features/counter/figures.dart';
 import 'package:pillion/features/counter/orders.dart';
 import 'package:pillion/features/counter/report.dart';
+import 'package:pillion/features/counter/widgets/cautions.dart';
 import 'package:pillion/features/counter/widgets/order_card.dart';
 import 'package:pillion/features/counter/widgets/packing_bag.dart';
 import 'package:pillion/features/counter/widgets/packing_list.dart';
@@ -1613,6 +1614,33 @@ void main() {
         }
       }
       expect(seen.keys, hasLength(9), reason: '$seen');
+    });
+
+    test('what to ask about, in words that tell two packs of one name apart', () {
+      Product para(String id, String maker) => Product(
+        id: id,
+        name: 'Paracetamol 650',
+        salt: 'Paracetamol',
+        maker: maker,
+        categoryId: 'fever',
+        form: DosageForm.tablet,
+        pack: 'Strip of 15 tablets',
+        mrp: Money.of(30),
+        price: Money.of(28),
+        createdAt: DateTime(2026),
+      );
+      final both = [para('a', 'Cipla'), para('b', 'Micro Labs')];
+      expect(
+        cautionsFor(both).single.text,
+        'Paracetamol 650 by Cipla and Paracetamol 650 by Micro Labs are in this basket. '
+        'Ask whether both are meant.',
+      );
+      const asha = Patient(id: 'p', name: 'Asha Rao', relation: 'Self', allergies: ['Crocin']);
+      final crocin = para('c', 'GSK').copyWith(name: 'Crocin 650');
+      expect(cautionsFor([both.first], family: [asha]), isEmpty);
+      final known = cautionsFor([both.first], family: [asha], catalogue: [...both, crocin]);
+      expect(known.single.title, 'Asha is allergic to crocin');
+      expect(known.single.text, 'Paracetamol 650 is in this basket. Ask who will take it.');
     });
 
     test('who should bring an order', () {

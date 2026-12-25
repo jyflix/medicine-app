@@ -53,7 +53,7 @@ extension CareWork on Engine {
         userId: me.id,
         medicine: Engine._text(args, 'medicine', max: 80, need: 'Which medicine is it?'),
         dose: Engine._text(args, 'dose', or: '1 tablet', max: 40),
-        note: Engine._text(args, 'note', or: '', max: 300),
+        note: Engine._text(args, 'note', or: '', max: 300, lines: true),
         productId: () => db.find(Col.products, typed.productId)?.id,
         times: ({...typed.times}.toList()..sort()),
         weekdays: ({...typed.weekdays}.toList()..sort()),
@@ -70,13 +70,16 @@ extension CareWork on Engine {
   }
 
   Object? _deleteReminder(AppUser me, Json args) {
-    _dropReminder(_myReminder(me, args));
+    _dropReminders({_myReminder(me, args).id});
     return null;
   }
 
-  void _dropReminder(Reminder r) {
-    _remove(Col.reminders, r.id);
-    for (final d in db.all(Col.doses).where((d) => d.reminderId == r.id).toList()) {
+  void _dropReminders(Set<String> ids) {
+    if (ids.isEmpty) return;
+    for (final id in ids) {
+      _remove(Col.reminders, id);
+    }
+    for (final d in db.all(Col.doses).where((d) => ids.contains(d.reminderId)).toList()) {
       _remove(Col.doses, d.id);
     }
   }
@@ -85,7 +88,8 @@ extension CareWork on Engine {
     final r = _myReminder(me, args);
     final dueAt = args.date('dueAt');
     final state = args.pickOrNull('state', DoseState.values);
-    final id = 'dose_${r.id}_${dueAt.millisecondsSinceEpoch}';
+    String idAt(DateTime due) => 'dose_${r.id}_${due.millisecondsSinceEpoch}';
+    final id = idAt(dueAt);
     final old = db.find(Col.doses, id);
     // A dose that was logged can always be corrected.
     if (old == null) {
@@ -100,6 +104,20 @@ extension CareWork on Engine {
       }
       if (dueAt.difference(now) > day) {
         Engine._refuse('too-early', 'You can mark this dose on the day it is due.');
+      }
+      if (now.difference(dueAt) >= markDosesFor) {
+        Engine._refuse(
+          'too-late',
+          'You can only mark doses of the last ${markDosesFor.inDays} days.',
+        );
+      }
+      // A reminder has up to 8 doses a day, and more of them when its times change.
+      final near = Iterable.generate(1440, (m) => idAt(dueAt.add(Duration(minutes: m - 720))));
+      if (near.where((id) => db.find(Col.doses, id) != null).length >= 24) {
+        Engine._refuse(
+          'too-many',
+          'You can mark up to 24 doses of a medicine in one day. Undo a wrong one first.',
+        );
       }
     }
     if (old?.state == state) return null;
@@ -198,11 +216,7 @@ extension CareWork on Engine {
   /// A basket kept for later, with repeats merged and only things the shop sells. What is in
   /// [already] may stay, so a plan can still be paused after one of its products is gone.
   List<CartItem> _basket(List<CartItem> typed, {List<CartItem> already = const []}) {
-    final counts = <String, int>{};
-    for (final i in typed) {
-      if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
-      counts.update(i.productId, (q) => q + i.qty, ifAbsent: () => i.qty);
-    }
+    final counts = Orders._merged(typed);
     final items = [
       for (final MapEntry(key: id, value: qty) in counts.entries)
         if (db.find(Col.products, id) case final p?) (product: p, qty: qty),

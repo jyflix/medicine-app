@@ -40,22 +40,28 @@ final class Db {
   factory Db.fromJson(Json j) {
     final db = Db();
     for (final col in Col.values) {
-      for (final row in j.list(col.name, col.read)) {
-        db.put(col, row);
+      for (final row in j.list(col.name, (row) => row)) {
+        try {
+          db.put(col, col.read(row));
+        } on FormatException catch (e) {
+          throw FormatException('Cannot read ${row['id']} in "${col.name}". ${e.message}');
+        }
       }
     }
     db.counters.addAll(j.intMap('counters'));
     return db;
   }
 
-  final Map<Col<Entity>, Map<String, Entity>> _rows = {
-    for (final col in Col.values) col: <String, Entity>{},
+  /// By kind and id, in the order they came. Null marks the place of a record that is out, see
+  /// [vacate].
+  final Map<Col<Entity>, Map<String, Entity?>> _rows = {
+    for (final col in Col.values) col: <String, Entity?>{},
   };
 
   /// Running numbers, such as the next order number. Never sent to devices.
   final Map<String, int> counters = {};
 
-  Iterable<T> all<T extends Entity>(Col<T> col) => _rows[col]!.values.cast<T>();
+  Iterable<T> all<T extends Entity>(Col<T> col) => _rows[col]!.values.whereType<T>();
 
   T? find<T extends Entity>(Col<T> col, String? id) => id == null ? null : _rows[col]![id] as T?;
 
@@ -65,6 +71,11 @@ final class Db {
 
   void put(Col<Entity> col, Entity row) => _rows[col]![row.id] = row;
   void remove(Col<Entity> col, String id) => _rows[col]!.remove(id);
+
+  /// Takes a record out but keeps its place, so that [put] can bring it back to where it was.
+  /// Use [remove] once it is gone for good.
+  void vacate(Col<Entity> col, String id) => _rows[col]![id] = null;
+
   void clear() {
     for (final rows in _rows.values) {
       rows.clear();
@@ -75,7 +86,7 @@ final class Db {
   ShopSettings get shop => get(Col.settings, 'shop');
 
   Json toJson() => {
-    for (final col in Col.values) col.name: [for (final e in _rows[col]!.values) e.toJson()],
+    for (final col in Col.values) col.name: [for (final e in all<Entity>(col)) e.toJson()],
     'counters': {...counters},
   };
 

@@ -173,7 +173,7 @@ class _Line extends ConsumerWidget {
       onChanged: (q) => q == 0
           ? _remove(context, ref)
           : ref.read(counterBillProvider.notifier).setQty(product, q),
-      onFull: () => sayNoMore(context, product, ref.read(clockProvider)()),
+      onFull: () => sayNoMore(context, ref, product),
     );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

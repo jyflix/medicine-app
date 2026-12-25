@@ -315,6 +315,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
     [for (final l in order.lines) ?ref.row(Col.products, l.productId)],
     family: family,
     patient: rx.patientName,
+    catalogue: ref.watch(productsProvider),
   );
 
   List<Widget> _outcome(Prescription rx, DateTime now) {

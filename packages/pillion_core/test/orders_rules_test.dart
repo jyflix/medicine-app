@@ -39,6 +39,17 @@ void main() {
     });
   });
 
+  test('an order has room for fifty different products', () {
+    final others = [
+      for (var i = 0; i < maxProducts; i++)
+        (product: w.product('para').copyWith(id: 'p$i', salt: 'Salt $i'), qty: 1),
+    ];
+    final (one, next) = (others.first.product, w.product('amox'));
+    expect(next.roomBeside(others.skip(1)), next.maxPerOrder);
+    expect((next.roomBeside(others), next.limitBeside(others)), (0, tooManyProducts));
+    expect(one.roomBeside(others), one.maxPerOrder, reason: 'It is one of the fifty');
+  });
+
   test('the discount badge is a whole percent that is never rounded up', () {
     Product at(num price, num mrp) =>
         w.product('para').copyWith(price: Money.of(price), mrp: Money.of(mrp));

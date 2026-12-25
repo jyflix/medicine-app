@@ -417,6 +417,23 @@ void main() {
       expect(find.text('Checkout'), findsOne);
     });
 
+    testWidgets('an allergy to a brand counts for the same medicine under another name', (
+      tester,
+    ) async {
+      final app = await customer(tester);
+      final plain = app.all.get(Col.products, 'paracetamol-650').toJson();
+      app
+        ..as(_shop, 'saveProduct', {...plain, 'id': '', 'name': 'Febrolin', 'barcode': null})
+        ..as(_ananya, 'savePatient', {
+          ...app.me.patients.last.toJson(),
+          'allergies': ['Febrolin'],
+        })
+        ..fill(const {'paracetamol-650': 1});
+      await app.push(Paths.cart);
+      await app.find_(find.text('Call the pharmacist'));
+      expect(find.textContaining(app.me.patients.last.name.split(' ').first), findsWidgets);
+    });
+
     testWidgets('offers the best coupon, and says why a code does not work', (tester) async {
       final app = await customer(tester);
       app.fill(_everyday);

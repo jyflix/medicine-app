@@ -52,11 +52,11 @@ extension StaffWork on Engine {
       Engine._refuse('bad-input', 'Points would be worth more than what customers spend.');
     }
     final whatsapp = Engine._text(args, 'whatsapp', or: '');
-    final email = Engine._text(args, 'email', or: '').toLowerCase();
+    final email = Engine._text(args, 'email', or: '', code: true).toLowerCase();
     if (email.isNotEmpty && !Accounts._isEmail(email)) {
       Engine._refuse('bad-input', 'Please enter a valid email address.');
     }
-    final upiId = Engine._text(args, 'upiId', or: '', max: 100);
+    final upiId = Engine._text(args, 'upiId', or: '', max: 100, code: true);
     if (upiId.isNotEmpty && !RegExp(r'^[\w.-]{2,}@[A-Za-z][\w.-]+$').hasMatch(upiId)) {
       Engine._refuse('bad-input', 'Check the UPI ID. It looks like name@bank.');
     }
@@ -65,13 +65,19 @@ extension StaffWork on Engine {
       s.copyWith(
         id: 'shop',
         name: Engine._text(args, 'name', max: 60, need: 'Give the shop a name.'),
-        tagline: Engine._text(args, 'tagline', or: '', max: 120),
+        tagline: Engine._text(args, 'tagline', or: '', max: 120, lines: true),
         phone: Accounts._dialable(s.phone, 'Add a phone number customers can call.'),
         whatsapp: whatsapp.isEmpty
             ? ''
             : Accounts._dialable(whatsapp, 'Check the WhatsApp number.'),
         email: email,
-        addressLine: Engine._text(args, 'addressLine', max: 200, need: "Add the shop's address."),
+        addressLine: Engine._text(
+          args,
+          'addressLine',
+          max: 200,
+          need: "Add the shop's address.",
+          lines: true,
+        ),
         licenceNo: Engine._text(args, 'licenceNo', or: '', max: 60),
         gstin: Engine._text(args, 'gstin', or: '', max: 20).toUpperCase(),
         currency: Engine._text(
@@ -100,8 +106,8 @@ extension StaffWork on Engine {
   Object? _saveCoupon(AppUser me, Json args) {
     final c = Coupon.fromJson(args);
     final old = c.id.isEmpty ? null : db.get(Col.coupons, c.id);
-    final code = c.code.trim().toUpperCase();
-    if (!RegExp(r'^[A-Z0-9]{3,16}$').hasMatch(code)) {
+    final code = tidy(c.code, max: 16, code: true)?.toUpperCase();
+    if (code == null || !RegExp(r'^[A-Z0-9]{3,16}$').hasMatch(code)) {
       Engine._refuse('bad-input', 'Use 3 to 16 letters and numbers for the code.');
     }
     if (db.all(Col.coupons).any((o) => o.id != c.id && o.code == code)) {
@@ -136,7 +142,7 @@ extension StaffWork on Engine {
         id: old?.id ?? _newId('cpn'),
         code: code,
         title: Engine._text(args, 'title', max: 60, need: 'Give the coupon a title.'),
-        details: Engine._text(args, 'details', or: '', max: 300),
+        details: Engine._text(args, 'details', or: '', max: 300, lines: true),
         used: old?.used ?? 0,
       ),
     );
@@ -156,7 +162,7 @@ extension StaffWork on Engine {
   Object? _savePromo(AppUser me, Json args) {
     final p = Promo.fromJson(args);
     if (p.id.isNotEmpty) db.get(Col.promos, p.id);
-    final target = p.target.trim();
+    final target = Engine._text(args, 'target', or: '', max: 200);
     if (!_leadsSomewhere(target)) {
       Engine._refuse('bad-input', 'Choose where the banner leads. That link does not exist.');
     }
@@ -165,7 +171,7 @@ extension StaffWork on Engine {
       p.copyWith(
         id: p.id.isEmpty ? _newId('prm') : p.id,
         title: Engine._text(args, 'title', max: 60, need: 'Give the banner a title.'),
-        body: Engine._text(args, 'body', max: 160),
+        body: Engine._text(args, 'body', max: 160, lines: true),
         cta: Engine._text(args, 'cta', or: 'Shop now', max: 24),
         art: Engine._text(args, 'art', or: p.art, max: 40),
         target: target,
@@ -314,7 +320,7 @@ extension StaffWork on Engine {
 
   Object? _broadcast(AppUser me, Json args) {
     final title = Engine._text(args, 'title', max: 80, need: 'Write a title.');
-    final body = Engine._text(args, 'body', or: '', max: 300);
+    final body = Engine._text(args, 'body', or: '', max: 300, lines: true);
     final route = Engine._text(args, 'route', or: '', max: 200);
     final names = args.strings('roles').toSet();
     final roles = Role.values.where((r) => names.contains(r.name)).toSet();
@@ -417,15 +423,12 @@ extension StaffWork on Engine {
         updatedAt: now,
       ),
     );
-    if (take || status == TicketStatus.resolved) _markRead(t.id, (user) => user != t.customerId);
+    if (take || status == TicketStatus.resolved) _markAnswered(t);
     if (status == TicketStatus.resolved && t.status != TicketStatus.resolved) {
-      _notify(
-        t.customerId,
-        NoticeKind.chat,
-        'We marked "${t.subject}" as solved',
-        body: 'Reply if you still need help.',
-        route: Paths.chat(t.id),
-      );
+      if (db.find(Col.users, t.customerId) case final owner?) {
+        const body = 'Reply if you still need help.';
+        _notifyChat(owner, t, 'We marked "${t.subject}" as solved', body);
+      }
     }
     return null;
   }

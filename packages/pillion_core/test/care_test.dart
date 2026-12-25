@@ -300,6 +300,28 @@ void main() {
       await log(16, 0, 30);
     });
 
+    test('is not possible for long ago', () async {
+      final r = await me.saveReminder(reminder(from: DateTime(1900)));
+      Future<void> log(DateTime at) => me.logDose(r.id, at, DoseState.taken);
+      await w.refuses('too-late', () => log(DateTime(1900, 1, 1, 8)));
+      await w.refuses('too-late', () => log(DateTime(2026, 3, 1, 8)));
+      await log(DateTime(2026, 3, 15, 8));
+    });
+
+    test('is marked only so often in one day', () async {
+      final r = await me.saveReminder(reminder());
+      Future<void> log(int minute, [DoseState? state = DoseState.taken]) =>
+          me.logDose(r.id, DateTime(2026, 6, 15, 8, minute), state);
+      for (var i = 0; i < 24; i++) {
+        await log(i);
+      }
+      await w.refuses('too-many', () => log(24));
+      await log(0, DoseState.skipped);
+      await log(0, null);
+      await log(24);
+      await me.logDose(r.id, DateTime(2026, 6, 16, 8), DoseState.taken);
+    });
+
     test('works by the clock of the phone, wherever it is', () async {
       const times = [0, 8 * 60, 23 * 60 + 59];
       for (var offset = -12 * 60; offset <= 14 * 60; offset += 15) {

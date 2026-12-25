@@ -106,6 +106,24 @@ void main() {
     expect(find.byType(RiderHomeScreen), findsOneWidget);
   });
 
+  testWidgets('each answer in a conversation is news, read or not', (tester) async {
+    final app = await startApp(tester, role: Role.customer);
+    phoneIs(tester, inUse: false);
+    final first = answer(app, 'Yes, from eight.');
+    await tester.pump(const Duration(seconds: 1));
+    final id = first.route.split('/').last;
+    app.as(app.person(Role.support).id, 'sendMessage', {'id': id, 'text': 'Until ten.'});
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      [
+        for (final n in app.alerts.shown)
+          if (n.route == first.route) n.body,
+      ],
+      ['Yes, from eight.', 'Until ten.'],
+    );
+    phoneIs(tester, inUse: true);
+  });
+
   testWidgets('out of sight, the phone tells it instead', (tester) async {
     final app = await startApp(tester, role: Role.customer);
     phoneIs(tester, inUse: false);

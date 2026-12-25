@@ -92,8 +92,8 @@ final class Api {
     final login = form.str('login');
     final password = form.str('password');
     final address = addressOf(request);
-    // However the number is written, it is the same account.
-    final account = login.contains('@') ? login.trim().toLowerCase() : phoneKey(login);
+    // However it is written, it is the same account.
+    final account = loginKey(login);
 
     _limits.accounts.start(account);
     _limits.addresses.start(address);

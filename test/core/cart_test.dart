@@ -99,6 +99,23 @@ void main() {
     expect(cart().setQty(one, 99), one.maxPerOrder - 1);
   });
 
+  test('holds up to fifty different products, and says so like the shop does', () {
+    final different = <Product>[];
+    for (final p in backend.db.all(Col.products)) {
+      final fits = p.active && p.stockOn(now) > 1 && p.maxPerOrder > 1;
+      if (fits && !different.any(p.isSameMedicine)) different.add(p);
+    }
+    final [next, ...rest] = different.take(maxProducts + 1).toList();
+    for (final p in rest) {
+      expect(cart().add(p), 1);
+    }
+    expect((cart().mostOf(next), cart().add(next)), (0, 0));
+    expect(cart().whyNoMore(next), tooManyProducts);
+    expect(cart().add(rest.first), 2, reason: 'More of what is in it still fits');
+    cart().setQty(rest.last, 0);
+    expect(cart().add(next), 1);
+  });
+
   test('survives a restart, per account', () async {
     final p = pick();
     cart()

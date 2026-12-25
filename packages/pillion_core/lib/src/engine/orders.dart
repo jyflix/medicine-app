@@ -133,7 +133,7 @@ extension Orders on Engine {
         path: path,
         distanceKm: km,
         riderPay: shop.riderBase + shop.riderPerKm * km,
-        customerNote: Engine._text({'n': draft.note}, 'n', max: 300),
+        customerNote: Engine._text({'n': draft.note}, 'n', max: 300, lines: true),
         eta: eta,
         createdAt: now,
         updatedAt: now,
@@ -197,16 +197,8 @@ extension Orders on Engine {
     bool counter = false,
   }) {
     if (wanted.isEmpty) Engine._refuse('empty', 'Your basket is empty.');
-    final counts = <String, int>{};
-    for (final i in wanted) {
-      if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
-      // More than any shelf holds, and small enough that adding repeats cannot overflow
-      // into a negative count.
-      final qty = min(i.qty, 1000000);
-      counts.update(i.productId, (q) => q + qty, ifAbsent: () => qty);
-    }
     final items = [
-      for (final MapEntry(key: id, value: qty) in counts.entries)
+      for (final MapEntry(key: id, value: qty) in _merged(wanted).entries)
         () {
           final p = db.find(Col.products, id);
           if (p == null || !p.active) {
@@ -236,6 +228,21 @@ extension Orders on Engine {
       }
     }
     return items;
+  }
+
+  /// How many of each product somebody asks for. A list goes through here before anything else
+  /// looks at it.
+  static Map<String, int> _merged(List<CartItem> wanted) {
+    final counts = <String, int>{};
+    for (final i in wanted) {
+      if (i.qty < 1) Engine._refuse('bad-input', 'Quantities must be at least 1.');
+      // More than any shelf holds, and small enough that adding repeats cannot overflow
+      // into a negative count.
+      final qty = min(i.qty, 1000000);
+      counts.update(i.productId, (q) => q + qty, ifAbsent: () => qty);
+    }
+    if (counts.length > maxProducts) Engine._refuse('too-many', tooManyProducts);
+    return counts;
   }
 
   void _checkSlot(ShopSettings shop, DeliverySlot slot) {
@@ -270,9 +277,12 @@ extension Orders on Engine {
   }
 
   Coupon _coupon(String code) {
-    final typed = code.trim().toUpperCase();
+    final typed = tidy(code, max: 30, code: true)?.toUpperCase() ?? '';
     return db.all(Col.coupons).where((c) => c.code == typed).firstOrNull ??
-        Engine._refuse('coupon', 'We could not find the code "$typed".');
+        Engine._refuse(
+          'coupon',
+          typed.isEmpty ? 'We could not find that code.' : 'We could not find the code "$typed".',
+        );
   }
 
   // ── Stock ─────────────────────────────────────────────────────────────────
@@ -423,6 +433,7 @@ extension Orders on Engine {
       'New prescription for ${o.number}',
       body: 'From ${me.name}.',
       route: Paths.shopOrder(o.id),
+      instead: 'rx_${o.id}',
     );
     return null;
   }
@@ -578,7 +589,7 @@ extension Orders on Engine {
   /// A note to the customer, such as what was swapped or how to store something.
   Object? _setShopNote(AppUser me, Json args) {
     final o = _order(args);
-    final note = Engine._text(args, 'note', max: 300);
+    final note = Engine._text(args, 'note', max: 300, lines: true);
     if (note == o.shopNote) return null;
     _edit(o.copyWith(shopNote: note));
     if (note.isNotEmpty) {
@@ -1136,7 +1147,7 @@ extension Orders on Engine {
     final rating = OrderRating(
       shopStars: _stars(args, 'shopStars'),
       riderStars: _stars(args, 'riderStars'),
-      comment: Engine._text(args, 'comment', or: ''),
+      comment: Engine._text(args, 'comment', or: '', lines: true),
       at: now,
     );
     _edit(o.copyWith(rating: () => rating));
@@ -1179,7 +1190,7 @@ extension Orders on Engine {
         userId: me.id,
         userName: me.name,
         stars: _stars(args, 'stars'),
-        text: Engine._text(args, 'text', or: ''),
+        text: Engine._text(args, 'text', or: '', lines: true),
         // Writing it again must not undo a moderator's decision.
         hidden: old?.hidden ?? false,
         createdAt: now,

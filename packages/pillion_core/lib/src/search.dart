@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'models/catalog.dart';
+import 'text.dart';
 
 /// Products matching [query], best first.
 ///
@@ -8,8 +9,10 @@ import 'models/catalog.dart';
 /// medicine is for, or the maker. When nothing matches, small typing slips are forgiven,
 /// so "paracetmol" still finds paracetamol.
 List<Product> searchProducts(Iterable<Product> all, String query) {
-  final code = query.trim();
-  final words = _words(query);
+  // Somebody can paste a whole page, and this runs on every key press.
+  final typed = query.substring(0, math.min(query.length, 200));
+  final code = tidy(typed, max: 200, code: true);
+  final words = _words(typed).take(12).toList();
   if (words.isEmpty) return const [];
   for (final slips in const [false, true]) {
     final hits = <(int, Product)>[
@@ -75,14 +78,12 @@ int _score(_Index index, List<String> words, {required bool slips}) {
 }
 
 final _unit = RegExp(r'(\d)(mcg|mg|ml|gm|g|iu)\b');
-final _gap = RegExp('[^a-z0-9.%]+');
+final _gap = RegExp(r'[^\p{L}\p{M}\p{N}.%]+', unicode: true);
 
-List<String> _words(String text) => text
-    .toLowerCase()
-    .replaceAllMapped(_unit, (m) => '${m[1]} ${m[2]}')
-    .split(_gap)
-    .where((w) => w.isNotEmpty)
-    .toList();
+List<String> _words(String text) {
+  final spaced = comparable(text).replaceAllMapped(_unit, (m) => '${m[1]} ${m[2]}');
+  return [...spaced.split(_gap).where((w) => w.isNotEmpty)];
+}
 
 /// One slip in a word of four letters or more, two in a long one. Swapped neighbours
 /// count as one. Words still being typed are compared with the start of [own].
@@ -90,31 +91,9 @@ bool _isNear(String word, String own) {
   if (word.length < 4) return false;
   final allowed = word.length >= 8 ? 2 : 1;
   for (final target in {own, own.substring(0, math.min(own.length, word.length))}) {
-    if ((target.length - word.length).abs() <= allowed && _slips(word, target) <= allowed) {
+    if ((target.length - word.length).abs() <= allowed && slips(word, target) <= allowed) {
       return true;
     }
   }
   return false;
-}
-
-/// Edit distance, with a swap of two neighbours counted as one edit.
-int _slips(String a, String b) {
-  var before = List.filled(b.length + 1, 0);
-  var last = List.generate(b.length + 1, (j) => j);
-  for (var i = 1; i <= a.length; i++) {
-    final row = List.filled(b.length + 1, i);
-    for (var j = 1; j <= b.length; j++) {
-      final same = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1);
-      row[j] = math.min(math.min(row[j - 1], last[j]) + 1, last[j - 1] + (same ? 0 : 1));
-      if (i > 1 &&
-          j > 1 &&
-          a.codeUnitAt(i - 1) == b.codeUnitAt(j - 2) &&
-          a.codeUnitAt(i - 2) == b.codeUnitAt(j - 1)) {
-        row[j] = math.min(row[j], before[j - 2] + 1);
-      }
-    }
-    before = last;
-    last = row;
-  }
-  return last[b.length];
 }

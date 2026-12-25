@@ -149,6 +149,14 @@ void main() {
       expect(await guess('9000000001', 6), everyElement('409 bad-login'), reason: 'starts again');
     });
 
+    test('is slowed down for an email address, whatever is hidden in it', () async {
+      // The shop reads all of these as the same address.
+      for (final mark in ['\u200B', '\u200D', '\u2060', '\uFEFF', '\u202A', '\u00AD']) {
+        expect(await guess('cust$mark@example.com', 1), ['409 bad-login']);
+      }
+      expect(await guess('Cust@example.com ', 1), ['429 slow-down']);
+    });
+
     test('is slowed down just the same when nobody has that number', () async {
       expect(await guess('9555555555', 7), [...List.filled(6, '409 bad-login'), '429 slow-down']);
     });
