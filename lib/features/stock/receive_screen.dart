@@ -63,7 +63,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
   /// Whether somebody writes down what the packs cost. Then the next products ask for it too.
   bool _asksCost = false;
 
-  /// It is on its way to the shelves, so nothing can get lost any more.
+  /// It is on its way to the shelves, or not coming at all, so nothing can get lost any more.
   bool _isAway = false;
 
   @override
@@ -161,13 +161,20 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     if (batch != _batch) _show(item, batch);
     setState(() => batch.checked = true);
     Haptics.error();
-    (batch.number.trim().isEmpty
-            ? _onNumber
-            : _lastDay(batch.month) != null && (int.tryParse(batch.packs) ?? 0) == 0
-            ? _onPacks
-            : _onMonth)
-        .requestFocus();
+    _wrongField(item, batch).requestFocus();
     return true;
+  }
+
+  /// Where somebody has to look again.
+  FocusNode _wrongField(_Item item, _Batch batch) {
+    if (batch.number.trim().isEmpty) return _onNumber;
+    if (_lastDay(batch.month) == null) return _onMonth;
+    final shelf = _shelfOf(item), read = batch.read(shelf);
+    if (read == null) return _onPacks;
+    return switch (batchFault(shelf, read, ref.read(clockProvider)())?.code) {
+      'recalled' || 'too-many' => _onNumber,
+      _ => _onMonth,
+    };
   }
 
   /// The next product that nobody has looked at.
@@ -246,6 +253,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
 
   void _isNotComing() {
     final api = ref.read(apiProvider), order = _order!;
+    _isAway = true;
     deleteWithUndo(
       context,
       ref,
@@ -433,7 +441,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                 child: const Text('Another batch'),
               ),
               CapsuleButton(
-                label: batch.isEmpty
+                label: item.isEmpty
                     ? 'Not in the box'
                     : _after(item) == null
                     ? 'Done'
@@ -496,7 +504,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
             if (context.roomy)
               Text(
                 [
-                  if (product != null) product.pack,
+                  if (product != null) ...[product.pack, product.maker],
                   if (item.ordered > 0) '${item.ordered} ordered',
                 ].join(', '),
                 style: context.text.bodySmall,
@@ -525,7 +533,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           : item.isSeen
           ? 'Not in the box'
           : item.ordered > 0
-          ? '${count(item.ordered, 'pack')} ordered'
+          ? [?product?.maker, '${item.ordered} ordered'].join(', ')
           : 'Nobody ordered it',
       trailing: TickMark(isDone),
       onTap: () => _show(item, item.batches.first),

@@ -1369,7 +1369,11 @@ void main() {
         size: const Size(320, 640),
         text: 2,
       );
-      await app.pressText('Add a customer');
+      // Right below what stays at the top of the page. The middle is behind the button here.
+      await tester.ensureVisible(find.text('Add a customer'));
+      await app.settle();
+      await tester.tap(find.text('Add a customer'));
+      await app.settle();
       await app.type('Name or phone number', 'ana');
       await app.pressText('Ananya Rao', 1600);
       expect(find.text('The usual').hitTestable(), findsOne);

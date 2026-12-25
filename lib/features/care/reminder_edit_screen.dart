@@ -286,6 +286,7 @@ class _EditorState extends ConsumerState<_Editor> {
                     options: [for (final m in MealTiming.values) Choice(m, m.label)],
                   ),
                 ),
+                if (!_isNew && product != null) ...[const SizedBox(height: Gap.xl), HowTo(product)],
                 const SizedBox(height: Gap.xl),
                 Unfold(
                   child: _more
@@ -303,7 +304,6 @@ class _EditorState extends ConsumerState<_Editor> {
                           ],
                         ),
                 ),
-                if (!_isNew && product != null) ...[const SizedBox(height: Gap.m), HowTo(product)],
               ],
             ),
           ],

@@ -6,6 +6,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/layout.dart';
+import '../../common/on_paper.dart';
 import '../../common/order_words.dart';
 import 'order_again.dart';
 import 'order_sections.dart';
@@ -26,6 +27,7 @@ class PastOrder extends ConsumerWidget {
     // The line under the title is one line, however large its words are.
     final when = context.roomy ? dayTimeLabel(ended, now) : dayLabel(ended, now);
     final arrived = order.status == OrderStatus.delivered;
+    final starts = ref.watch(startsAfterProvider(order.id));
     return AppPage(
       title: 'Order ${order.number}',
       subtitle: '${order.status.labelFor(order)} ${midSentence(when)}',
@@ -48,6 +50,8 @@ class PastOrder extends ConsumerWidget {
         ),
         InTheBag(order),
         const SizedBox(height: Gap.l),
+        // The medicines are here. Taking them is what comes next.
+        Part(starts == null ? null : PanelGroup(children: [StartRow(starts.$1, starts.$2)])),
         OrderBill(order),
         const SizedBox(height: Gap.l),
         Part(orderFacts(context, ref, order)),

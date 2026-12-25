@@ -39,7 +39,14 @@ void main() {
           app.container.read(buyListProvider).any((l) => coming.contains(l.product.id));
       expect(isWanted(), isFalse);
       await app.press(find.text('Unpack the box'));
-      await app.press(find.text('This box is not coming'));
+      await tester.ensureVisible(find.text('This box is not coming'));
+      await app.settle(300);
+      await tester.tap(find.text('This box is not coming'));
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('Nothing to unpack here'), findsNothing, reason: 'The page just leaves');
+      }
+      await app.settle();
       expect(find.byType(ReceiveScreen), findsNothing);
       expect(find.text('Unpack the box'), findsNothing);
       expect(isWanted(), isTrue);
@@ -68,7 +75,13 @@ void main() {
       expect(_field('Batch number'), _isIn);
       // Nothing typed means that it was not in the box.
       await app.press(_button('Not in the box'));
-      expect(find.text('Not in the box'), findsOne);
+      expect(
+        find.descendant(
+          of: find.ancestor(of: find.text(second.name), matching: find.byType(PanelRow)),
+          matching: find.textContaining('Not in the box'),
+        ),
+        findsOne,
+      );
       await app.type('INS5520');
       await app.type('0927');
       await app.type('6');
@@ -128,14 +141,17 @@ void main() {
       await tester.enterText(_field('Packs'), '30');
       await app.press(find.text('Another batch'));
       expect(app.text('Packs'), '${first.qty - 30}', reason: 'The rest of them');
+      expect(_button('Not in the box'), findsNothing, reason: 'One batch of it was');
       await app.type('CAL8020');
       await app.type('0129');
 
       await app.press(find.text('Something else was in the box'));
       await tester.enterText(find.byType(EditableText).last, 'paracetamol 650');
       await app.settle(600);
-      await app.press(find.text('Paracetamol 650').last);
+      // Three companies make it. The first one is the one that sells best.
+      await app.press(find.text('Paracetamol 650').first);
       final shelf = app.all.get(Col.products, 'paracetamol-650');
+      expect(find.text('${shelf.pack}, ${shelf.maker}'), findsOne);
       final known = shelf.batches.last;
       // A batch that is on the shelf already brings its month along.
       await app.type(known.batchNo.toLowerCase());
@@ -175,6 +191,24 @@ void main() {
         app.batch(third.productId, 'INS5520').cost,
         app.all.get(Col.products, third.productId).lastCost,
       );
+    });
+
+    testWidgets('does not bring back a batch that was recalled', (tester) async {
+      final app = await _shop(tester);
+      final first = app.all.get(Col.products, 'insulin-30-70');
+      final bad = first.batches.last;
+      app.as('usr_ravi', 'recallBatch', {
+        'id': first.id,
+        'batchNo': bad.batchNo,
+        'reason': 'The seal is not tight.',
+      });
+      await app.press(find.text('Unpack the box'));
+      await app.press(find.text(first.name));
+      await app.type(bad.batchNo);
+      await app.type(null);
+      expect(find.textContaining('is recalled'), findsOne);
+      expect(_field('Batch number'), _isIn);
+      expect(app.text('Batch number'), bad.batchNo);
     });
 
     testWidgets('that somebody else has unpacked says so', (tester) async {
@@ -258,8 +292,11 @@ extension on TestApp {
   String text(String label) => tester.widget<EditableText>(_field(label)).controller.text;
 
   Future<void> press(Finder what) async {
-    await tester.ensureVisible(what);
-    await settle(300);
+    // A message from before may still lie over the top of the page.
+    if (what.hitTestable().evaluate().isEmpty) {
+      await tester.ensureVisible(what);
+      await settle(300);
+    }
     await tester.tap(what);
     await settle();
   }

@@ -20,6 +20,7 @@ import 'package:pillion/features/care/widgets/rx_story.dart';
 import 'package:pillion/features/care/widgets/share_list.dart';
 import 'package:pillion/features/common/dose_capsule.dart';
 import 'package:pillion/features/common/doses.dart';
+import 'package:pillion/features/common/on_paper.dart';
 import 'package:pillion/features/common/rx_stamp.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
@@ -2182,12 +2183,17 @@ void main() {
       expect(find.text('Lakshmi Rao').hitTestable(), findsOne);
     });
 
-    testWidgets('reminders are set one after another', (tester) async {
-      final app = await customer(
-        tester,
-        path: lakshmi,
-        prepare: _without(const [Col.reminders, Col.doses]),
+    /// What the pharmacist wrote beside the medicines of Lakshmi's prescription.
+    void Function(Db db) written(Map<String, Directions> directions, {bool alone = false}) => (db) {
+      db.put(
+        Col.prescriptions,
+        db.get(Col.prescriptions, 'rx_ananya').copyWith(directions: directions),
       );
+      if (alone) _without(const [Col.reminders, Col.doses])(db);
+    };
+
+    testWidgets('reminders are set one after another', (tester) async {
+      final app = await customer(tester, path: lakshmi, prepare: written(const {}, alone: true));
       await app.pressText('Set reminders for these');
       expect(find.text('1 of 3'), findsOne);
       expect(find.text('Metformin 500'), findsOne);
@@ -2207,11 +2213,7 @@ void main() {
     });
 
     testWidgets('closing one of them ends the row', (tester) async {
-      final app = await customer(
-        tester,
-        path: lakshmi,
-        prepare: _without(const [Col.reminders, Col.doses]),
-      );
+      final app = await customer(tester, path: lakshmi, prepare: written(const {}, alone: true));
       await app.pressText('Set reminders for these');
       await app.press(named('Back'));
       if (find.text('Leave').evaluate().isNotEmpty) await app.pressText('Leave');
@@ -2220,15 +2222,158 @@ void main() {
     });
 
     testWidgets('only what has no reminder yet is asked about', (tester) async {
-      final app = await customer(tester, path: lakshmi);
-      await app.pressText('Set reminders for these');
+      final app = await customer(tester, path: lakshmi, prepare: written(const {}));
+      await app.pressText('Set reminders for the rest');
       expect(find.text('Atorvastatin 10'), findsOne);
       expect(find.textContaining(RegExp(r'^\d of \d$')), findsNothing, reason: 'The only one.');
       await app.pressText('Save reminder');
+      expect(app.path, lakshmi);
+      expect(find.textContaining('Set reminders'), findsNothing, reason: 'All of them have one.');
       await app.rest(4000);
-      await app.pressText('Set reminders for these');
-      expect(find.text('All of these have a reminder already.'), findsOne);
-      await app.rest(4000);
+    });
+
+    group('what the doctor wrote', () {
+      const paper = {
+        'metformin-500': Directions(morning: 1, night: 1, meal: MealTiming.after),
+        'telmisartan-40': Directions(morning: 1),
+        'atorvastatin-10': Directions(night: 1, meal: MealTiming.after),
+      };
+      final starts = startRemindersPath('rx_ananya');
+      List<(String?, String, String)> made(TestApp app) => [
+        for (final r in _hers(app.all, Col.reminders))
+          (r.productId, r.patientId, r.times.join(' and ')),
+      ];
+
+      testWidgets('becomes reminders with one tap, and undone with another', (tester) async {
+        final app = await customer(tester, path: lakshmi, prepare: written(paper, alone: true));
+        await app.pressText('Start 3 reminders');
+        expect(app.path, starts);
+        expect(find.text('Reminders for Lakshmi'), findsOne);
+        expect(spoken('0 doses a day'), findsOne);
+        // Her evening is earlier than most.
+        await app.press(named('Night, 9 pm'));
+        await app.pressText('OK');
+        await app.pressText('Start 3 reminders');
+        expect(
+          made(app),
+          unorderedEquals([
+            ('metformin-500', 'pat_lakshmi', '480 and 1260'),
+            ('telmisartan-40', 'pat_lakshmi', '480'),
+            ('atorvastatin-10', 'pat_lakshmi', '1260'),
+          ]),
+        );
+        await app.rest(1500);
+        expect(spoken('4 doses a day'), findsOne);
+        await app.pressText('Undo');
+        expect(made(app), isEmpty);
+        await app.pressText('Start 3 reminders');
+        await app.rest(1500);
+        await app.pressText('Done');
+        expect(app.path, lakshmi);
+        expect(find.text('Start 3 reminders'), findsNothing);
+        expect(made(app), hasLength(3));
+      });
+
+      testWidgets('leaves out what has a reminder already', (tester) async {
+        final app = await customer(tester, path: lakshmi, prepare: written(paper));
+        final before = {for (final r in _hers(app.all, Col.reminders)) r.id};
+        await app.pressText('Start 1 reminder');
+        await app.pressText('Start 1 reminder');
+        final more = _hers(app.all, Col.reminders).where((r) => !before.contains(r.id));
+        expect((more.single.productId, more.single.patientId), ('atorvastatin-10', 'pat_lakshmi'));
+        await app.rest(4000);
+      });
+
+      testWidgets('is there at once without motion', (tester) async {
+        final app = await customer(
+          tester,
+          path: starts,
+          lessMotion: true,
+          prepare: written(paper, alone: true),
+        );
+        await app.pressText('Start 3 reminders');
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(spoken('4 doses a day'), findsOne);
+        expect(find.text('Done'), findsOne);
+      });
+
+      testWidgets('asks who takes them when nobody at home has that name', (tester) async {
+        final app = await customer(
+          tester,
+          path: starts,
+          prepare: (db) {
+            written(paper, alone: true)(db);
+            db.put(
+              Col.prescriptions,
+              db.get(Col.prescriptions, 'rx_ananya').copyWith(patientName: 'L. Rao'),
+            );
+          },
+        );
+        expect(find.text('Who takes them?'), findsOne);
+        await app.press(named('Lakshmi Rao'));
+        await app.pressText('Start 3 reminders');
+        expect({for (final (_, who, _) in made(app)) who}, {'pat_lakshmi'});
+        await app.rest(4000);
+      });
+
+      testWidgets('waits on the care page for a week', (tester) async {
+        void Function(Db db) checked(DateTime on) => (db) {
+          written(paper, alone: true)(db);
+          final rx = db.get(Col.prescriptions, 'rx_ananya');
+          db.put(Col.prescriptions, rx.copyWith(reviewedAt: () => on));
+        };
+        final app = await customer(tester, prepare: checked(DateTime(2026, 6, 17, 10)));
+        await app.pressText('Start 3 reminders');
+        expect(app.path, starts);
+
+        await customer(tester, prepare: checked(DateTime(2026, 6, 10, 10)));
+        expect(find.text('Start 3 reminders'), findsNothing);
+        expect(find.text('Add a medicine'), findsOne);
+      });
+
+      testWidgets('is offered with the order that has arrived', (tester) async {
+        final app = await customer(tester, prepare: written(paper, alone: true));
+        final [order, before, ...] =
+            app.all
+                .all(Col.orders)
+                .where((o) => o.prescriptionId == 'rx_ananya' && !o.status.isFailed)
+                .toList()
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        await app.push(Paths.customerOrder(before.id));
+        await app.tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+        await app.rest();
+        expect(find.text('Start 3 reminders'), findsNothing, reason: 'Only with the latest one.');
+        app.router.pop();
+        await app.push(Paths.customerOrder(order.id));
+        await app.pressText('Start 3 reminders');
+        expect(app.path, starts);
+        await app.pressText('Start 3 reminders');
+        await app.rest(1500);
+        await app.pressText('Done');
+        expect(app.path, Paths.customerOrder(order.id));
+        expect(find.text('Start 3 reminders'), findsNothing);
+      });
+
+      testWidgets('no longer counts once the paper is over', (tester) async {
+        final app = await customer(
+          tester,
+          path: lakshmi,
+          prepare: (db) {
+            written(paper, alone: true)(db);
+            final rx = db.get(Col.prescriptions, 'rx_ananya');
+            db.put(Col.prescriptions, rx.copyWith(validUntil: () => DateTime(2026, 6, 17)));
+          },
+        );
+        expect(find.text('Start 3 reminders'), findsNothing);
+        await app.reach(find.text('Set reminders for these'));
+      });
+
+      testWidgets('has nothing left once all of them are there', (tester) async {
+        final app = await customer(tester, path: starts, prepare: written(const {}));
+        expect(find.text('Nothing left to start'), findsOne);
+        await app.pressText('See your reminders');
+        expect(app.path, Paths.reminders);
+      });
     });
 
     testWidgets('a deleted one can be brought back for a moment', (tester) async {
@@ -2414,6 +2559,8 @@ void main() {
       Paths.customerPrescriptions,
       for (final rx in _hers(app.all, Col.prescriptions)) Paths.customerPrescription(rx.id),
       Paths.customerPrescription('gone'),
+      startRemindersPath('rx_ananya'),
+      startRemindersPath('gone'),
       Paths.newPrescription,
     ];
 

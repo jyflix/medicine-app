@@ -35,7 +35,8 @@ class CostField extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       MoneyField(
-        label: 'Bought for, per pack',
+        // The longer words would lose their end in the largest letters.
+        label: context.roomy ? 'Bought for, per pack' : 'Cost per pack',
         helper: "Without GST, as on the wholesaler's bill",
         value: cost,
         autofocus: autofocus,

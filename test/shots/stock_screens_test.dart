@@ -509,7 +509,7 @@ void main() {
       );
       await app.push(Paths.shopProduct('paracetamol-650'));
       await press(app, find.text('Add stock'));
-      final field = find.widgetWithText(MoneyField, 'Bought for, per pack');
+      final field = find.byWidgetPredicate((w) => w is MoneyField);
       await tester.ensureVisible(field);
       await app.settle(400);
       await shot(tester, 'stock_cost_add_$name');

@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/common/on_paper.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -187,6 +189,25 @@ void main() {
     await app.settle();
     await tester.tap(find.text('Add all to basket'));
     await filmstrip(tester, 'care_add_all', [0, 100, 200, 350, 500, 700, 900, 1300], columns: 8);
+  });
+
+  testWidgets('what the doctor wrote becomes reminders', (tester) async {
+    final app = await startApp(
+      tester,
+      role: Role.customer,
+      path: startRemindersPath('rx_ananya'),
+      prepare: (db) {
+        for (final r in db.all(Col.reminders).toList()) {
+          db.remove(Col.reminders, r.id);
+        }
+      },
+    );
+    await shot(tester, 'care_start');
+    await tester.tap(find.byType(CapsuleButton).last);
+    await app.settle(700);
+    await shot(tester, 'care_start_leap');
+    await app.settle(2000);
+    await shot(tester, 'care_start_done');
   });
 
   testWidgets('another day', (tester) async {

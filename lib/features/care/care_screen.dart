@@ -7,11 +7,14 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../common/doses.dart';
 import '../common/every_minute.dart';
+import '../common/on_paper.dart';
 import 'widgets/basket_button.dart';
 import 'widgets/care_sections.dart';
 import 'widgets/day_list.dart';
 import 'widgets/day_words.dart';
+import 'widgets/fresh_papers.dart';
 import 'widgets/grains.dart';
+import 'widgets/letters.dart';
 
 /// Today's medicines, and everything around them: the days before, what is running low,
 /// refill plans and prescriptions.
@@ -144,6 +147,7 @@ class _CareViewState extends ConsumerState<_CareView> {
         reminders.isEmpty &&
         ref.watch(refillsProvider).isEmpty &&
         ref.watch(papersProvider).isEmpty;
+    final fresh = nothing ? const <(Prescription, int)>[] : ref.watch(freshPapersProvider(today));
     void add() => context.push<void>(Paths.newReminder).ignore();
 
     Widget piece(int index, Widget child, {double top = Gap.xl}) => PageSliver(
@@ -178,7 +182,7 @@ class _CareViewState extends ConsumerState<_CareView> {
             ]
           : [
               if (reminders.isEmpty)
-                piece(0, _Invitation(onAdd: add), top: Gap.s)
+                piece(0, _Invitation(fresh.firstOrNull, onAdd: add), top: Gap.s)
               else ...[
                 piece(0, _dayCard(day), top: Gap.s),
                 piece(
@@ -195,6 +199,24 @@ class _CareViewState extends ConsumerState<_CareView> {
                   ),
                 ),
               ],
+              piece(
+                2,
+                Unfold(
+                  child: fresh.isEmpty || reminders.isEmpty
+                      ? null
+                      : Padding(
+                          key: const ValueKey('fresh'),
+                          padding: const EdgeInsets.only(top: Gap.m),
+                          child: PanelGroup(
+                            children: [
+                              for (final (rx, open) in fresh)
+                                StartRow(rx, open, key: ValueKey(rx.id)),
+                            ],
+                          ),
+                        ),
+                ),
+                top: 0,
+              ),
               piece(
                 2,
                 Unfold(
@@ -340,13 +362,15 @@ class _RingAndWords extends StatelessWidget {
 
 /// For somebody who has prescriptions or refill plans here, and no reminders yet.
 class _Invitation extends StatelessWidget {
-  const _Invitation({required this.onAdd});
+  const _Invitation(this.fresh, {required this.onAdd});
 
+  /// A prescription with everything a reminder needs, and how many that makes.
+  final (Prescription, int)? fresh;
   final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) => Panel(
-    padding: const EdgeInsets.all(Gap.xl),
+    padding: EdgeInsets.all(context.largeLetters ? Gap.l : Gap.xl),
     child: Column(
       children: [
         const Spot(SpotKind.reminders, size: 130),
@@ -354,12 +378,24 @@ class _Invitation extends StatelessWidget {
         Text('Never miss a dose', textAlign: TextAlign.center, style: context.text.headlineSmall),
         const SizedBox(height: 6),
         Text(
-          'Add the medicines you or your family take, and tick each dose off here.',
+          switch (fresh) {
+            (final rx, _) =>
+              'We know the times from the prescription for ${firstWord(rx.patientName)}. The phone '
+                  'reminds you, and you tick each dose off here.',
+            null => 'Add the medicines you or your family take, and tick each dose off here.',
+          },
           textAlign: TextAlign.center,
           style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
         ),
         const SizedBox(height: Gap.l),
-        CapsuleButton(label: 'Add a medicine', onPressed: onAdd),
+        switch (fresh) {
+          (final rx, final open) => CapsuleButton(
+            label: startWords(open),
+            icon: context.largeLetters ? null : Icons.alarm_add_rounded,
+            onPressed: () => openStart(context, rx),
+          ),
+          null => CapsuleButton(label: 'Add a medicine', onPressed: onAdd),
+        },
       ],
     ),
   );

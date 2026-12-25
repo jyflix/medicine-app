@@ -40,6 +40,8 @@ import '../features/care/prescriptions_screen.dart';
 import '../features/care/refill_edit_screen.dart';
 import '../features/care/reminder_edit_screen.dart';
 import '../features/care/reminders_screen.dart';
+import '../features/care/start_reminders_screen.dart';
+import '../features/common/on_paper.dart' show startRemindersPath;
 import '../features/counter/drawer_screen.dart';
 import '../features/counter/reports_screen.dart';
 import '../features/counter/riders_screen.dart';
@@ -199,6 +201,7 @@ final List<RouteBase> _routes = [
   _page(Paths.customerPrescriptions, (_, _) => const PrescriptionsScreen()),
   _page(Paths.newPrescription, (_, _) => const NewPrescriptionScreen(), sheet: true),
   _page(Paths.customerPrescription(':id'), (id, _) => PrescriptionScreen(id: id)),
+  _page(startRemindersPath(':id'), (id, _) => StartRemindersScreen(id: id), sheet: true),
   _page(Paths.reminders, (_, _) => const RemindersScreen()),
   _page(Paths.newReminder, (_, _) => const ReminderEditScreen(), sheet: true),
   _page(Paths.reminder(':id'), (id, _) => ReminderEditScreen(id: id)),

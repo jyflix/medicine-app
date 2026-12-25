@@ -141,16 +141,6 @@ int daysBetween(DateTime a, DateTime b) =>
 
 // ── Counting what is left ───────────────────────────────────────────────────
 
-/// How many tablets, capsules or sachets a pack holds, read from words such as "Strip of 15
-/// chewable tablets". Null for anything that is not counted out.
-int? unitsInPack(Product p) => int.tryParse(
-  RegExp(
-        r'(\d{1,4})\s+(?:[a-z]+\s+)?(?:tablet|capsule|sachet)',
-        caseSensitive: false,
-      ).firstMatch(p.pack)?[1] ??
-      '',
-);
-
 /// What is counted: tablets, capsules or sachets, and otherwise doses.
 String unitOf(DosageForm form) => switch (form) {
   DosageForm.tablet || DosageForm.capsule || DosageForm.sachet => form.label.toLowerCase(),
@@ -271,6 +261,15 @@ Person personOf(AppUser me, String patientId) {
 /// about whom there may be nothing.
 Patient? patientOf(AppUser me, String patientId) =>
     me.patients.where((p) => patientId.isEmpty ? _isSelf(p) : p.id == patientId).firstOrNull;
+
+/// Id of the person with this [name], empty for the account holder. Null when there is nobody of
+/// that name.
+String? whoIs(AppUser? me, String name) => me == null
+    ? null
+    : everyoneAt(me)
+          .where((p) => p.name.toLowerCase() == name.trim().toLowerCase())
+          .firstOrNull
+          ?.id;
 
 /// Everyone a reminder can be for, the account holder first.
 List<Person> everyoneAt(AppUser me) => [

@@ -8,56 +8,76 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/doses.dart';
 import '../common/form_parts.dart';
+import '../common/on_paper.dart';
 import '../common/pickers.dart';
 import 'widgets/care_row.dart';
 import 'widgets/day_ring.dart';
 import 'widgets/dose_digits.dart';
 import 'widgets/letters.dart';
-
-/// What stands on a paper about one medicine: how much in the morning, at noon and at night, and
-/// the same in words.
-typedef OnPaper = ({Product product, List<double> amounts, String words});
+import 'widgets/people_chips.dart';
 
 /// Turns what the doctor wrote into reminders, all of them with one tap.
 ///
 /// It is a copy of the paper. The digits a doctor writes, 1-0-1, leap up as capsules and drop into
 /// the ring of the day.
-class StartReminders extends ConsumerStatefulWidget {
-  const StartReminders({
-    super.key,
-    required this.items,
-    required this.who,
-    required this.onStart,
-    required this.onUndo,
-  });
+class StartRemindersScreen extends ConsumerWidget {
+  const StartRemindersScreen({super.key, required this.id});
 
-  /// At least one, and none that has a reminder already.
-  final List<OnPaper> items;
-
-  /// Id of the person who takes them. Empty for the account holder.
-  final String who;
-
-  /// Makes the reminders with these three times and gives their ids.
-  final Future<List<String>> Function(List<int> times) onStart;
-  final Future<void> Function(List<String> ids) onUndo;
+  /// Of the prescription.
+  final String id;
 
   @override
-  ConsumerState<StartReminders> createState() => _StartRemindersState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rx = ref.watch(papersProvider).where((rx) => rx.id == id).firstOrNull;
+    if (rx != null) return _Start(rx);
+    return GonePage(
+      title: 'Your reminders',
+      what: 'This prescription',
+      back: 'See your reminders',
+      onBack: () => context.pushReplacement(Paths.reminders),
+    );
+  }
+}
+
+class _Start extends ConsumerStatefulWidget {
+  const _Start(this.rx);
+
+  final Prescription rx;
+
+  @override
+  ConsumerState<_Start> createState() => _StartState();
 }
 
 /// One digit that becomes a place in the ring.
 typedef _Seat = ({String id, OnPaper item, int part, int at});
 
-class _StartRemindersState extends ConsumerState<StartReminders>
-    with SingleTickerProviderStateMixin {
+class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMixin {
+  /// Id of the person on the paper, or null when nobody at home has that name.
+  late final String? _named = whoIs(ref.read(meProvider), widget.rx.patientName);
+  late String _who = _named ?? '';
+
+  /// What is still without a reminder. It stays as it was when the page opened: once the
+  /// reminders are there, nothing would be left to show.
+  late List<OnPaper> _items = _open();
+
   /// What the person takes already. The new ones are drawn from the paper, also once they exist.
-  late final List<Reminder> _known = [
-    ...ref.read(remindersProvider).where((r) => r.patientId == widget.who && r.active),
-  ];
+  late List<Reminder> _known = _taken();
   late List<int> _times = _likely();
-  late final _digits = {
-    for (final item in widget.items) item.product.id: List.generate(3, (_) => GlobalKey()),
-  };
+
+  /// The same for the rules, which want three times that differ. Where nothing is taken, no
+  /// reminder is made of it.
+  List<int> get _apartTimes {
+    final used = {for (final s in _seats) s.part}, times = [..._times];
+    for (var part = 0; part < 3; part++) {
+      while (!used.contains(part) &&
+          times.indexed.any((t) => t.$1 != part && t.$2 == times[part])) {
+        times[part] = (times[part] + 1) % (24 * 60);
+      }
+    }
+    return times;
+  }
+
+  final _digits = <String, List<GlobalKey>>{};
   final _ring = GlobalKey<DayRingState>();
   final _scroll = ScrollController();
 
@@ -73,6 +93,15 @@ class _StartRemindersState extends ConsumerState<StartReminders>
 
   /// Milliseconds between two digits.
   static const _apart = 130;
+
+  List<OnPaper> _open() => ref.read(toRemindProvider((rxId: widget.rx.id, who: _who))).written;
+
+  List<GlobalKey> _digitsOf(OnPaper item) =>
+      _digits[item.product.id] ??= List.generate(3, (_) => GlobalKey());
+
+  List<Reminder> _taken() => [
+    ...ref.read(remindersProvider).where((r) => r.patientId == _who && r.active),
+  ];
 
   /// When this person takes other medicines in the morning, at noon and at night, so that the
   /// phone does not ring twice.
@@ -91,7 +120,7 @@ class _StartRemindersState extends ConsumerState<StartReminders>
 
   /// The new places in the ring, the earliest first.
   List<_Seat> get _seats => [
-    for (final item in widget.items)
+    for (final item in _items)
       for (final (part, amount) in item.amounts.indexed)
         if (amount > 0) (id: '${item.product.id} $part', item: item, part: part, at: _times[part]),
   ]..sort((a, b) => a.at.compareTo(b.at));
@@ -104,7 +133,14 @@ class _StartRemindersState extends ConsumerState<StartReminders>
   }
 
   Future<void> _start() async {
-    final ids = await widget.onStart(_times);
+    final ids = await ref
+        .read(apiProvider)
+        .startReminders(
+          widget.rx.id,
+          patientId: _who,
+          times: _apartTimes,
+          productIds: [for (final item in _items) item.product.id],
+        );
     if (!mounted) return;
     setState(() => _made = ids);
     _fill().ignore();
@@ -135,7 +171,7 @@ class _StartRemindersState extends ConsumerState<StartReminders>
   }
 
   void _leap(_Seat seat) {
-    final box = _digits[seat.item.product.id]![seat.part].currentContext?.findRenderObject();
+    final box = _digitsOf(seat.item)[seat.part].currentContext?.findRenderObject();
     final p = seat.item.product, size = MediaQuery.sizeOf(context);
     Haptics.tick();
     setState(() => _gone.add(seat.id));
@@ -170,7 +206,7 @@ class _StartRemindersState extends ConsumerState<StartReminders>
       _landed.clear();
       _gone.clear();
     });
-    await attempt(context, () => widget.onUndo(ids));
+    await attempt(context, () => ref.read(apiProvider).removeReminders(ids));
   }
 
   Future<void> _pick(int part) async {
@@ -183,6 +219,13 @@ class _StartRemindersState extends ConsumerState<StartReminders>
     setState(() => _times = [..._times]..[part] = picked);
   }
 
+  void _choose(String who) => setState(() {
+    _who = who;
+    _items = _open();
+    _known = _taken();
+    _times = _likely();
+  });
+
   /// The phone may have to be asked first. Until now that would have covered the ring.
   Future<void> _finish() async {
     await sayWhatIsNext(context, ref, first: true, next: null);
@@ -192,8 +235,25 @@ class _StartRemindersState extends ConsumerState<StartReminders>
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider), made = _made != null;
-    final who = me == null ? null : personOf(me, widget.who);
-    final longest = CareRow.longestWord(widget.items.map((i) => i.product.name));
+    final who = me == null ? null : personOf(me, _who);
+    if (_items.isEmpty) {
+      return AppPage(
+        title: 'Your reminders',
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyState(
+              art: const Spot(SpotKind.reminders, size: 170),
+              title: 'Nothing left to start',
+              body: 'What is on this prescription has its reminders already.',
+              action: 'See your reminders',
+              onAction: () => context.pushReplacement(Paths.reminders),
+            ),
+          ),
+        ],
+      );
+    }
+    final longest = CareRow.longestWord(_items.map((i) => i.product.name));
     return AppPage(
       title: who == null || who.isMe ? 'Your reminders' : 'Reminders for ${firstWord(who.name)}',
       controller: _scroll,
@@ -203,7 +263,7 @@ class _StartRemindersState extends ConsumerState<StartReminders>
         children: [
           CapsuleButton(
             step: made,
-            label: made ? 'Done' : 'Start ${count(widget.items.length, 'reminder')}',
+            label: made ? 'Done' : startWords(_items.length),
             icon: made ? null : Icons.alarm_add_rounded,
             celebrate: false,
             onPressed: made ? _finish : _start,
@@ -213,12 +273,21 @@ class _StartRemindersState extends ConsumerState<StartReminders>
       ),
       children: [
         _day(context),
+        if (_named == null)
+          Unfold(
+            child: made
+                ? null
+                : Ask(
+                    'Who takes them?',
+                    child: PeopleChips(value: _who, onChanged: _choose),
+                  ),
+          ),
         const SizedBox(height: Gap.xl),
         const SectionTitle('As on your prescription'),
         const SizedBox(height: Gap.m),
         PanelGroup(
           children: [
-            for (final item in widget.items)
+            for (final item in _items)
               CareRow(
                 key: ValueKey(item.product.id),
                 picture: MedicineArt.product(item.product, size: 44),
@@ -228,7 +297,7 @@ class _StartRemindersState extends ConsumerState<StartReminders>
                 room: MediaQuery.textScalerOf(context).scale(DoseDigits.wide),
                 control: DoseDigits(
                   item.amounts,
-                  places: _digits[item.product.id]!,
+                  places: _digitsOf(item),
                   gone: {
                     for (var part = 0; part < 3; part++)
                       if (_gone.contains('${item.product.id} $part')) part,

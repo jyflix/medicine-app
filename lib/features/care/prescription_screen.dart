@@ -11,6 +11,7 @@ import '../../core/state/reads.dart';
 import '../common/doses.dart';
 import '../common/every_minute.dart';
 import '../common/form_parts.dart';
+import '../common/on_paper.dart';
 import '../common/order_choice.dart';
 import '../common/removals.dart';
 import '../common/rx_stamp.dart';
@@ -114,11 +115,17 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
     final held = rx.status == RxStatus.approved
         ? const <Order>[]
         : [...orders.where((o) => o.status == OrderStatus.placed)];
+    final open = ref.watch(toRemindProvider((rxId: rx.id, who: _who(ref.watch(meProvider)))));
+    // When the medicines have just been ordered, taking them comes next. A month later it is
+    // ordering them again.
+    final starts = orders.any((o) => daysBetween(o.timeOf(o.status) ?? o.updatedAt, now) < 7)
+        ? open.written.length
+        : 0;
     return AppPage(
       title: rx.patientName,
       subtitle: rx.doctorName.isEmpty ? 'Prescription' : 'From ${rx.doctorName}',
       actions: const [BasketButton()],
-      bottom: _action(medicines.basket, answered: answered),
+      bottom: _action(medicines.basket, answered: answered, starts: starts),
       gap: 0,
       children: [
         RxPages(
@@ -154,7 +161,7 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
             key: ValueKey(answered),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: answered
-                ? _answer(medicines)
+                ? _answer(medicines, open, starts: starts)
                 : [
                     const SizedBox(height: Gap.m),
                     Text(
@@ -200,9 +207,11 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
     );
   }
 
-  /// What the pharmacist wrote, and the medicines that can be ordered now.
-  List<Widget> _answer(RxMedicines medicines) {
-    final items = medicines.found;
+  /// What the pharmacist wrote, and the medicines that can be ordered now. With [starts] the
+  /// button at the end of the page starts that many reminders.
+  List<Widget> _answer(RxMedicines medicines, ToRemind open, {required int starts}) {
+    final (:written, :others) = open;
+    final find = ref.watch(findProductProvider);
     return [
       if (rx.reviewNote.isNotEmpty) ...[
         const SizedBox(height: Gap.m),
@@ -214,20 +223,27 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
         const SizedBox(height: Gap.m),
         RxMedicineRows(
           medicines,
+          directions: {
+            for (final i in medicines.found) i.product.id: ?rx.directionsFor(i.product.id, find),
+          },
           canOrder: rx.usableOn(now),
           wrap: (n, row) => _arriving(n + 2, row),
         ),
       ],
-      if (items.isNotEmpty) ...[
+      if (others.isNotEmpty || (written.isNotEmpty && starts == 0)) ...[
         const SizedBox(height: Gap.m),
         PanelGroup(
           children: [
-            PanelRow(
-              icon: Icons.alarm_add_rounded,
-              title: 'Set reminders for these',
-              subtitle: 'One after another, each with its own times.',
-              onTap: () => _remind(items).ignore(),
-            ),
+            if (written.isNotEmpty && starts == 0) StartRow(rx, written.length),
+            if (others.isNotEmpty)
+              PanelRow(
+                icon: Icons.alarm_add_rounded,
+                title: others.length == medicines.found.length
+                    ? 'Set reminders for these'
+                    : 'Set reminders for the rest',
+                subtitle: 'One after another, each with its own times.',
+                onTap: () => _remind(others).ignore(),
+              ),
           ],
         ),
       ],
@@ -236,8 +252,16 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
 
   /// The one thing to do next. It is the same button all the time, also when the answer comes in
   /// while somebody looks. Until then there is no need for anything, so it is a quiet one.
-  Widget _action(List<PricedItem> items, {required bool answered}) => Builder(
+  Widget _action(List<PricedItem> items, {required bool answered, required int starts}) => Builder(
     builder: (button) {
+      if (answered && starts > 0) {
+        return CapsuleButton(
+          step: 'remind',
+          label: startWords(starts),
+          icon: Icons.alarm_add_rounded,
+          onPressed: () => openStart(context, rx),
+        );
+      }
       if (answered && !rx.usableOn(now)) {
         return CapsuleButton(
           step: 'again',
@@ -285,31 +309,19 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
   void _orderOn() =>
       ref.read(cartProvider.notifier).change((c) => c.copyWith(prescriptionId: () => rx.id));
 
+  /// Id of whoever takes these medicines, as far as it is somebody at home.
+  String _who(AppUser? me) => whoIs(me, rx.patientName) ?? '';
+
   /// Opens the page for a new reminder once for every medicine, until somebody has enough.
   Future<void> _remind(List<PricedItem> items) async {
-    final me = ref.read(meProvider);
-    final who = me == null
-        ? null
-        : everyoneAt(me)
-              .where((p) => p.name.toLowerCase() == rx.patientName.trim().toLowerCase())
-              .firstOrNull;
-    final set = {
-      for (final r in ref.read(remindersProvider))
-        if (r.patientId == (who?.id ?? '')) r.productId,
-    };
-    final open = [...items.where((i) => !set.contains(i.product.id))];
-    if (open.isEmpty) {
-      Toast.show(context, 'All of these have a reminder already.', tone: Tone.good);
-      return;
-    }
     var made = 0;
-    for (final (n, i) in open.indexed) {
+    for (final (n, i) in items.indexed) {
       final how = await context.push<ReminderMade>(
         Paths.newReminder,
         extra: ReminderStart(
           productId: i.product.id,
-          patientId: who?.id ?? '',
-          step: open.length == 1 ? '' : '${n + 1} of ${open.length}',
+          patientId: _who(ref.read(meProvider)),
+          step: items.length == 1 ? '' : '${n + 1} of ${items.length}',
         ).extra,
       );
       if (!mounted || how == null) break;
