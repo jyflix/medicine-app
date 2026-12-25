@@ -46,9 +46,9 @@ String? whyThese(String query, List<Product> found) {
         if (brand.has.isEmpty) return 'This is what we have in place of ${brand.name}.';
         final these = found.length == 1 ? 'does this one' : 'do these ${found.length}';
         final check = found.every((p) => p.needsRx)
-            ? ' The pharmacist compares it with your prescription first.'
-            : '';
-        return '${brand.name} has ${_listed(brand.has)} in it. So $these.$check';
+            ? 'The pharmacist compares it with your prescription first.'
+            : 'Compare the strength.';
+        return '${brand.name} has ${_listed(brand.has)} in it. So $these. $check';
       }
     }
   }
@@ -379,8 +379,18 @@ bool _isLike(Brand brand, Product p) {
   if (brand.like.isNotEmpty) return _literal(index.names, brand.like, _Care.none) > 0;
   if (brand.forms.isNotEmpty && !brand.forms.contains(p.form)) return false;
   final has = _kinds[brand] ??= kindOf(brand.has);
-  return has.length == index.kind.length && has.containsAll(index.kind);
+  return has.length == index.kind.length &&
+      has.containsAll(index.kind) &&
+      (_boundTo[brand] ??= _saltIn(brand.has)).every(_words(p.salt).contains);
 }
+
+/// The salt that a brand is told apart by. Metoprolol tartrate works for hours and the succinate
+/// for a day.
+Set<String> _saltIn(String has) => {
+  for (final word in _words(has))
+    if (word == 'tartrate' || word == 'succinate') word,
+};
+final _boundTo = Expando<Set<String>>();
 
 final _kinds = Expando<Set<String>>();
 

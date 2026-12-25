@@ -150,6 +150,8 @@ void main() {
         'augmentin 625': ['Amoxicillin + clavulanate 625*'],
         'Met XL 25': ['Metoprolol 25*'],
         'digene': ['Antacid gel mint'],
+        'electral': ['ORS orange'],
+        'becosules': ['Vitamin B complex'],
         'band aid': ['Adhesive bandages'],
         'Band-Aid': ['Adhesive bandages'],
         'pampers medium': ['Baby diaper pants'],
@@ -158,6 +160,27 @@ void main() {
         'montair': [],
         'telma h': [],
         'glycomet gp': [],
+        'crocin cold and flu': [],
+        'calpol t': [],
+      });
+    });
+
+    test('what must not be swapped is not looked up', () {
+      finds({
+        // Insulins that work for hours or for a day, and vitamin D from 1,000 to 600,000 units.
+        for (final brand in ['mixtard', 'huminsulin', 'insugen', 'lantus']) brand: [],
+        for (final brand in ['uprise d3', 'calcirol', 'd rise', 'arachitol']) brand: [],
+        // One name for a medicine and for salt water, and one for a mixture of four.
+        for (final brand in ['otrivin', 'nasivion s', 'volini']) brand: [],
+        // Another medicine under nearly the same name.
+        'taxim': [],
+        'taxim o': ['Cefixime 200*'],
+        's-amlong': [],
+        'amlong': ['Amlodipine 5*'],
+        // The tartrate works for hours, and the shop has the succinate.
+        'metolar': [],
+        'betaloc': [],
+        'met xl': ['Metoprolol 25*'],
       });
     });
 
@@ -242,8 +265,11 @@ void main() {
 
     test('it says why these are there', () {
       String? why(String query) => whyThese(query, searchProducts(all, query));
-      expect(why('Crocin'), 'Crocin has paracetamol in it. So do these 5.');
-      expect(why('crocin syrup'), 'Crocin has paracetamol in it. So does this one.');
+      expect(why('Crocin'), 'Crocin has paracetamol in it. So do these 5. Compare the strength.');
+      expect(
+        why('crocin syrup'),
+        'Crocin has paracetamol in it. So does this one. Compare the strength.',
+      );
       expect(
         why('thyronorm'),
         'Thyronorm has levothyroxine in it. So does this one. '
@@ -251,9 +277,11 @@ void main() {
       );
       expect(
         why('sinarest'),
-        'Sinarest has paracetamol, phenylephrine and chlorpheniramine in it. So does this one.',
+        'Sinarest has paracetamol, phenylephrine and chlorpheniramine in it. So does this one. '
+        'Compare the strength.',
       );
       expect(why('huggies'), 'This is what we have in place of Huggies.');
+      expect(why('gelusil'), 'This is what we have in place of Gelusil.');
       for (final plain in ['paracetamol', 'fever', 'bukhar', 'paracetmol', 'zzzz', '']) {
         expect(why(plain), isNull, reason: plain);
       }

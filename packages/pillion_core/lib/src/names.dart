@@ -11,13 +11,14 @@ final class Brand {
 
   final String name;
 
-  /// The active ingredients, all of them, as a pack lists them. Empty for goods.
+  /// The active ingredients, all of them, as a pack lists them. A salt is only named where it
+  /// makes another medicine. Empty for goods.
   final String has;
 
   /// Set when the brand only comes this way. A tablet does not do the work of a gel.
   final Set<DosageForm> forms;
 
-  /// For goods, the words the shelf label has.
+  /// For what is not told apart by its ingredients, the words the shelf label has.
   final List<String> like;
 }
 
@@ -33,52 +34,52 @@ const _mouth = {
   DosageForm.sachet,
 };
 
-/// Well-known names in India, by what is in them.
+/// Well-known names in India, by what is in them. Looked up one by one in December 2026.
 ///
 /// Only the plain product counts: "Crocin" is paracetamol, whatever else there is under that
-/// name. A brand is left out when the same name stands for different things, and so are test strips,
-/// which fit one meter only.
+/// name. A brand is left out when the same name stands for different things, like Otrivin, and
+/// where another one or another strength can do harm: insulins, and vitamin D in high doses. So
+/// are test strips, which fit one meter only.
 const _medicines = <(String, Set<DosageForm>, String)>[
-  ('paracetamol', _mouth, 'Crocin|Dolo|Calpol|Metacin|Pacimol|Pyrigesic|Panadol|Tylenol'),
+  (
+    'paracetamol',
+    _mouth,
+    'Crocin|Crocin Advance|Dolo|Calpol|Metacin|Pacimol|Pyrigesic|Panadol|Tylenol',
+  ),
   ('ibuprofen', _mouth, 'Brufen|Ibugesic|Advil|Nurofen'),
   ('ibuprofen + paracetamol', _mouth, 'Combiflam|Flexon'),
   ('aceclofenac', _mouth, 'Zerodol|Hifenac'),
-  ('diclofenac', _mouth, 'Voveran'),
-  ('diclofenac', _skin, 'Volini'),
+  ('diclofenac', _mouth, 'Voveran|Voveran GE'),
+  ('diclofenac + methyl salicylate + menthol + linseed oil', _skin, 'Volini'),
   ('mefenamic acid', _mouth, 'Meftal'),
   ('naproxen', _mouth, 'Naprosyn'),
   ('tramadol + paracetamol', _mouth, 'Ultracet'),
   ('aspirin', _mouth, 'Ecosprin'),
-  ('paracetamol + phenylephrine + chlorpheniramine', _mouth, 'Sinarest'),
+  ('paracetamol + phenylephrine + chlorpheniramine', _mouth, 'Sinarest|Sinarest New'),
   ('cetirizine', _mouth, 'Cetzine|Okacet|Alerid|Zyrtec'),
   ('levocetirizine', _mouth, 'Levocet|Xyzal'),
   ('fexofenadine', _mouth, 'Allegra'),
   ('loratadine', _mouth, 'Lorfast|Claritin'),
   ('montelukast + levocetirizine', _mouth, 'Montair LC|Montek LC'),
   ('montelukast', _mouth, 'Montair|Singulair'),
-  ('xylometazoline', _nose, 'Otrivin'),
   ('oxymetazoline', _nose, 'Nasivion'),
   ('amylmetacresol + dichlorobenzyl alcohol', _mouth, 'Strepsils'),
   ('ambroxol', _mouth, 'Mucolite|Ambrodil'),
-  ('aluminium hydroxide + magnesium hydroxide + simethicone', _mouth, 'Digene|Gelusil'),
   ('pantoprazole', _mouth, 'Pantocid'),
   ('omeprazole', _mouth, 'Omez'),
   ('rabeprazole', _mouth, 'Razo'),
-  ('esomeprazole', _mouth, 'Nexium|Nexpro'),
+  ('esomeprazole', _mouth, 'Nexium|Neksium|Nexpro'),
   ('ranitidine', _mouth, 'Rantac|Zinetac|Aciloc'),
   ('famotidine', _mouth, 'Famocid'),
   ('ondansetron', _mouth, 'Emeset|Ondem|Vomikind'),
   ('domperidone', _mouth, 'Domstal|Motilium'),
   ('loperamide', _mouth, 'Imodium|Eldoper'),
-  ('bisacodyl', _mouth, 'Dulcolax'),
+  ('bisacodyl', _mouth, 'Dulcolax|Dulcoflex'),
   ('lactulose', _mouth, 'Duphalac'),
-  ('oral rehydration salts', _mouth, 'Electral'),
   ('saccharomyces boulardii', _mouth, 'Econorm'),
   ('bacillus clausii', _mouth, 'Enterogermina'),
   ('metformin', _mouth, 'Glycomet|Glyciphage|Glucophage'),
   ('glimepiride', _mouth, 'Amaryl'),
-  ('human insulin', {DosageForm.injection}, 'Mixtard|Huminsulin|Insugen'),
-  ('insulin glargine', {DosageForm.injection}, 'Lantus|Basalog'),
   ('sitagliptin', _mouth, 'Januvia'),
   ('vildagliptin', _mouth, 'Galvus'),
   ('dapagliflozin', _mouth, 'Forxiga'),
@@ -86,12 +87,14 @@ const _medicines = <(String, Set<DosageForm>, String)>[
   ('linagliptin', _mouth, 'Trajenta'),
   ('levothyroxine', _mouth, 'Thyronorm|Eltroxin|Thyrox'),
   ('amlodipine', _mouth, 'Amlong|Amlokind|Stamlo|Amlopres'),
+  ('s-amlodipine', _mouth, 'S-Amlong'),
   ('telmisartan', _mouth, 'Telma|Telmikind'),
   ('losartan', _mouth, 'Losar|Repace'),
   ('ramipril', _mouth, 'Cardace'),
   ('enalapril', _mouth, 'Envas'),
   ('atenolol', _mouth, 'Aten|Tenormin'),
-  ('metoprolol', _mouth, 'Metolar|Betaloc|Met XL'),
+  ('metoprolol tartrate', _mouth, 'Metolar|Betaloc'),
+  ('metoprolol succinate', _mouth, 'Met XL|Metolar XR'),
   ('bisoprolol', _mouth, 'Concor'),
   ('furosemide', _mouth, 'Lasix'),
   ('torsemide', _mouth, 'Dytor'),
@@ -109,27 +112,30 @@ const _medicines = <(String, Set<DosageForm>, String)>[
   ('amoxicillin + clavulanic acid', _mouth, 'Augmentin|Clavam|Moxikind CV|Moxclav'),
   ('azithromycin', _mouth, 'Azithral|Azee|Zithromax'),
   ('cefixime', _mouth, 'Taxim O|Zifi'),
+  ('cefotaxime', {DosageForm.injection}, 'Taxim'),
   ('ciprofloxacin', _mouth, 'Ciplox|Cifran'),
   ('ofloxacin', _mouth, 'Zenflox|Zanocin'),
   ('metronidazole', _mouth, 'Flagyl|Metrogyl'),
   ('clotrimazole', _skin, 'Candid|Canesten'),
-  ('ketoconazole', _skin, 'Nizoral|Ketomac'),
+  ('ketoconazole', _skin, 'Nizoral|Nizral|Ketomac'),
   ('povidone iodine', _skin, 'Betadine|Wokadine'),
   ('mupirocin', _skin, 'T-Bact'),
   ('framycetin', _skin, 'Soframycin'),
   ('carboxymethylcellulose', _eyes, 'Refresh Tears'),
-  ('vitamin D3', _mouth, 'Calcirol|D Rise|Uprise D3|Arachitol'),
   ('vitamin C', _mouth, 'Limcee|Celin'),
-  ('B vitamins + vitamin C', _mouth, 'Becosules'),
   ('calcium carbonate + vitamin D3', _mouth, 'Shelcal'),
-  ('iron + folic acid', _mouth, 'Livogen'),
+  ('iron + folic acid', _mouth, 'Livogen|Livogen Captabs'),
   ('folic acid', _mouth, 'Folvite'),
   ('chlorhexidine + cetrimide', _skin, 'Savlon'),
   ('albendazole', _mouth, 'Zentel'),
 ];
 
-/// The same for what is not a medicine, by the words on the shelf label.
+/// The same by the words on the shelf label: for what is not a medicine, and for simple ones that
+/// each maker mixes a little differently.
 const _goods = {
+  'antacid': 'Digene|Gelusil',
+  'rehydration salts': 'Electral',
+  'b complex': 'Becosules',
   'diaper pants': 'Pampers|Huggies|MamyPoko',
   'sanitary pads': 'Whisper|Stayfree|Sofy',
   'adhesive bandages': 'Band-Aid|Hansaplast',
