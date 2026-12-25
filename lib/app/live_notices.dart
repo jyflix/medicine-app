@@ -55,6 +55,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
       onHide: () => _onScreen = false,
     );
     ref.read(alertsProvider).init(onOpen: _open).ignore();
+    _routes.addListener(_moved);
     ref
       ..listenManual(noticesProvider, (_, now) => _look(now), fireImmediately: true)
       ..listenManual(reminderAlertsProvider, (_, _) {}, fireImmediately: true);
@@ -62,12 +63,43 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
 
   @override
   void dispose() {
+    _routes.removeListener(_moved);
     _life.dispose();
     super.dispose();
   }
 
+  late final Listenable _routes = ref.read(routerProvider).routerDelegate;
+
   /// The page on show, also when it was pushed on top of a tab.
   String get _here => ref.read(routerProvider).state.uri.path;
+
+  /// Whoever opens the page that the news is about has no more need of the news.
+  void _moved() {
+    if (!mounted) return;
+    Toast.settled(_here);
+    // Pages come and go in the middle of a frame, when nothing else may change.
+    Future.microtask(() {
+      if (mounted) _seen(_here, only: _shownThere);
+    }).ignore();
+  }
+
+  /// News that its page tells in full. An offer or a message to everybody is only told in the
+  /// notifications.
+  static const _shownThere = {
+    NoticeKind.order,
+    NoticeKind.prescription,
+    NoticeKind.wallet,
+    NoticeKind.chat,
+  };
+
+  /// Marks what was about [route] as read.
+  void _seen(String route, {Set<NoticeKind>? only}) {
+    final about = [
+      for (final n in ref.read(noticesProvider))
+        if (!n.read && n.route == route && (only == null || only.contains(n.kind))) n.id,
+    ];
+    if (about.isNotEmpty) ref.read(apiProvider).readNotices(about).ignore();
+  }
 
   void _look(List<Notice> all) {
     final me = ref.read(sessionProvider)?.userId;
@@ -77,6 +109,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     _userId = me;
     _known = {for (final n in all) n.id};
     if (fresh.isEmpty) return;
+    if (_onScreen && fresh.any((n) => n.route == _here)) _moved();
     if (_onScreen) {
       _toast(fresh.first);
     } else {
@@ -102,17 +135,14 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
       action: notice.route.isEmpty ? null : 'View',
       onAction: () => _open(notice.route),
       stay: const Duration(milliseconds: 4200),
+      about: notice.route,
     );
   }
 
   /// Goes where a toast or a notification points, and marks what it was about as read.
   void _open(String route) {
     if (!mounted || route.isEmpty || ref.read(sessionProvider) == null) return;
-    final about = [
-      for (final n in ref.read(noticesProvider))
-        if (!n.read && n.route == route) n.id,
-    ];
-    if (about.isNotEmpty) ref.read(apiProvider).readNotices(about).ignore();
+    _seen(route);
     if (_here != route) ref.read(routerProvider).openPath(route);
   }
 

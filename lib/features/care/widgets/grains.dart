@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
-import 'flight.dart';
 
 /// Sends what was inside a capsule up into the ring that counts the doses of the day.
 abstract final class GrainFlight {

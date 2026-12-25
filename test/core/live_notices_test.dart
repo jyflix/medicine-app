@@ -40,6 +40,48 @@ void main() {
     expect(app.all.get(Col.notices, notice.id).read, isTrue);
   });
 
+  testWidgets('news leaves when the page it is about comes up', (tester) async {
+    final app = await startApp(tester, role: Role.customer);
+    final notice = answer(app, 'Yes, from eight.');
+    await app.settle(600);
+    expect(find.text('View'), findsOneWidget);
+    await app.push(Paths.settings);
+    expect(find.text('View'), findsOneWidget, reason: 'This page is about something else');
+    expect(app.all.get(Col.notices, notice.id).read, isFalse);
+    await app.push(notice.route);
+    await app.settle(600);
+    expect(find.text('View'), findsNothing);
+    expect(app.all.get(Col.notices, notice.id).read, isTrue);
+  });
+
+  testWidgets('what comes in about the page on show is read at once', (tester) async {
+    final app = await startApp(tester, role: Role.customer);
+    final first = answer(app, 'Yes, from eight.');
+    await app.push(first.route);
+    await app.settle(600);
+    final id = first.route.split('/').last;
+    app.as(app.person(Role.support).id, 'sendMessage', {'id': id, 'text': 'Until ten.'});
+    await app.settle(600);
+    final about = app.all.all(Col.notices).where((n) => n.route == first.route);
+    expect(about, isNotEmpty);
+    expect(about.where((n) => !n.read), isEmpty);
+    expect(find.text('View'), findsNothing);
+  });
+
+  testWidgets('a message to everybody is only read in the notifications', (tester) async {
+    final app = await startApp(tester, role: Role.rider);
+    app.as(app.person(Role.admin).id, 'broadcast', {
+      'title': 'Rain until six',
+      'body': 'Ride safely.',
+      'roles': [Role.rider.name],
+      'route': Paths.riderEarnings,
+    });
+    await app.go(Paths.riderEarnings);
+    await app.settle(600);
+    final notice = app.all.all(Col.notices).lastWhere((n) => n.title == 'Rain until six');
+    expect(notice.read, isFalse);
+  });
+
   testWidgets('news about a tab goes to the tab, also from a page on top of it', (tester) async {
     final app = await startApp(tester, role: Role.rider);
     await app.go(Paths.settings);

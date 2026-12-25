@@ -2371,7 +2371,7 @@ void main() {
             customer: const Contact(id: '', name: 'Walk-in customer', phone: ''),
           );
       final paper = await read(undone);
-      expect(paper, allOf(contains('Cancelled'), contains('Given back ₹291.00')));
+      expect(paper, allOf(contains('Sale undone'), contains('Given back ₹291.00')));
       expect(paper, isNot(contains('wallet')));
     });
 

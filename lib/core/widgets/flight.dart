@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Something that crosses the screen once, above every page, and is gone afterwards.
+/// Something that crosses the screen once, above every page, and is gone afterwards. Nobody can
+/// touch it and no screen reader hears it.
 class Flight extends StatefulWidget {
   const Flight._({
     required this.time,

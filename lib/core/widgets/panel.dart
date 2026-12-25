@@ -190,7 +190,8 @@ class IconWell extends StatelessWidget {
   );
 }
 
-/// The heading above a group of content, with an optional link on the right.
+/// The heading above a group of content, with an optional link on the right, or below it when
+/// text is very large.
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.title, {super.key, this.action, this.onAction});
 
@@ -199,28 +200,33 @@ class SectionTitle extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: Gap.s),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(header: true, child: Text(title, style: context.text.titleLarge)),
-        ),
-        if (action != null)
-          Pressable(
+  Widget build(BuildContext context) {
+    final words = Semantics(header: true, child: Text(title, style: context.text.titleLarge));
+    final link = action == null
+        ? null
+        : Pressable(
             shape: const StadiumBorder(),
             onTap: onAction,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 15),
+              padding: EdgeInsets.symmetric(horizontal: context.roomy ? 6 : 0, vertical: 15),
               child: Text(
                 action!,
                 style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
               ),
             ),
-          ),
-      ],
-    ),
-  );
+          );
+    return Padding(
+      padding: const EdgeInsets.only(top: Gap.s),
+      child: context.roomy
+          ? Row(
+              children: [
+                Expanded(child: words),
+                ?link,
+              ],
+            )
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, ?link]),
+    );
+  }
 }
 
 /// A small status label.

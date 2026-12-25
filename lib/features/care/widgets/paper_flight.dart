@@ -5,7 +5,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
-import 'flight.dart';
 
 /// Folds a sheet of paper twice, rolls it into a capsule and sends that off the screen.
 abstract final class PaperFlight {

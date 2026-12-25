@@ -10,12 +10,15 @@ import 'pressable.dart';
 
 enum Tone { plain, good, warn, bad }
 
-/// A short message in a capsule that drops from the top, stays a moment and slips away.
+/// A short message in a capsule that drops from the top, stays a moment and slips away. What
+/// can be done about it is the other half of the capsule.
 ///
 /// Swipe it up to dismiss. A new one sends the one before it away.
 abstract final class Toast {
-  static ({GlobalKey<_ToastViewState> key, OverlayEntry entry})? _now;
+  static ({GlobalKey<_ToastViewState> key, OverlayEntry entry, Object? about})? _now;
 
+  /// [about] is what the message is about, so that it can be taken down once the person sees
+  /// that for themselves.
   static void show(
     BuildContext context,
     String message, {
@@ -25,6 +28,7 @@ abstract final class Toast {
     VoidCallback? onAction,
     Duration stay = const Duration(milliseconds: 3200),
     OverlayState? on,
+    Object? about,
   }) {
     final overlay = on ?? Overlay.of(context, rootOverlay: true);
     if (_now case final before?) {
@@ -54,11 +58,16 @@ abstract final class Toast {
         },
       ),
     );
-    _now = (key: key, entry: entry);
+    _now = (key: key, entry: entry, about: about);
     overlay.insert(entry);
   }
 
   static void hide() => _now?.key.currentState?.leave();
+
+  /// Takes down the message on show if it is [about] this.
+  static void settled(Object about) {
+    if (_now?.about == about) hide();
+  }
 }
 
 /// Tells the person what went wrong, in the words the rule was written in.
@@ -156,7 +165,8 @@ class _ToastViewState extends State<_ToastView> {
       Tone.warn => (pal.warnSoft, pal.warn, widget.icon ?? Icons.info_rounded),
       Tone.bad => (pal.badSoft, pal.bad, widget.icon ?? Icons.error_rounded),
     };
-    final words = widget.tone == Tone.plain ? front : pal.ink;
+    final plain = widget.tone == Tone.plain;
+    final words = plain ? front : pal.ink;
     return Positioned(
       top: MediaQuery.paddingOf(context).top + 10,
       left: 16,
@@ -189,50 +199,57 @@ class _ToastViewState extends State<_ToastView> {
               container: true,
               child: Material(
                 type: MaterialType.transparency,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 520, minHeight: 52),
-                  padding: EdgeInsets.fromLTRB(icon == null ? 22 : 16, 12, 18, 12),
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Color.alphaBlend(back, pal.surface),
-                    borderRadius: BorderRadius.circular(30),
+                    borderRadius: BorderRadius.circular(_round),
                     boxShadow: pal.lift,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, color: front, size: 24),
-                        const SizedBox(width: 10),
-                      ],
-                      Flexible(
-                        child: Text(
-                          widget.message,
-                          style: context.text.bodyMedium!.copyWith(
-                            color: words,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (widget.action case final action?) ...[
-                        const SizedBox(width: 8),
-                        Pressable(
-                          shape: const StadiumBorder(),
-                          onTap: () {
-                            leave();
-                            widget.onAction?.call();
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                            child: Text(
-                              action,
-                              style: context.text.labelLarge!.copyWith(
-                                color: widget.tone == Tone.plain ? pal.accent : front,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520, minHeight: 52),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(icon == null ? 22 : 16, 12, 18, 12),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (icon != null) ...[
+                                    Icon(icon, color: front, size: 24),
+                                    const SizedBox(width: 10),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      widget.message,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.text.bodyMedium!.copyWith(
+                                        color: words,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ],
+                          if (widget.action case final action?)
+                            _Half(
+                              action,
+                              color: plain ? pal.accent : front,
+                              ink: plain ? pal.onAccent : Color.alphaBlend(back, pal.surface),
+                              onTap: () {
+                                leave();
+                                widget.onAction?.call();
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -242,4 +259,36 @@ class _ToastViewState extends State<_ToastView> {
       ),
     );
   }
+}
+
+const _round = 30.0;
+
+/// What can be done about the message.
+class _Half extends StatelessWidget {
+  const _Half(this.label, {required this.color, required this.ink, required this.onTap});
+
+  final String label;
+  final Color color, ink;
+  final VoidCallback onTap;
+
+  static const _shape = BorderRadius.horizontal(
+    left: Radius.circular(8),
+    right: Radius.circular(_round),
+  );
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    shape: const RoundedRectangleBorder(borderRadius: _shape),
+    onTap: onTap,
+    child: DecoratedBox(
+      decoration: BoxDecoration(color: color, borderRadius: _shape),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 20, 12),
+        child: Center(
+          widthFactor: 1,
+          child: Text(label, style: context.text.labelLarge!.copyWith(color: ink)),
+        ),
+      ),
+    ),
+  );
 }

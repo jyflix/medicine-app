@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../core/state/reads.dart';
 import '../core/widgets/nav_bar.dart';
+import '../features/support/tickets.dart';
 
 /// One tab of a role's home.
 typedef ShellTab = ({
@@ -85,8 +86,5 @@ final approvalsBadge = Provider<int>(
 
 /// Tickets nobody has answered yet.
 final ticketsBadge = Provider<int>(
-  (ref) => ref
-      .watch(threadsProvider)
-      .where((t) => t.kind == ThreadKind.support && t.status == TicketStatus.open)
-      .length,
+  (ref) => ref.watch(ticketsByStatusProvider)[TicketStatus.open]!.length,
 );

@@ -124,9 +124,7 @@ class _LowRow extends ConsumerWidget {
         ),
         null when product == null || !product.active => SmallButton(
           'Find it',
-          onPressed: () => context
-              .push<void>('${Uri(path: Paths.search, queryParameters: {'q': r.medicine})}')
-              .ignore(),
+          onPressed: () => context.push<void>(Paths.searchFor(r.medicine)).ignore(),
         ),
         null => _Adding(product),
       },

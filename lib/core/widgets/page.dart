@@ -336,6 +336,7 @@ class RoundButton extends StatelessWidget {
     this.color,
     this.ink,
     this.badge = 0,
+    this.badgeWords,
   });
 
   final IconData icon;
@@ -349,6 +350,10 @@ class RoundButton extends StatelessWidget {
   /// Things waiting behind this button. Zero hides it.
   final int badge;
 
+  /// What the badge says to a screen reader. "3 new" unless it counts something else, such as
+  /// "3 items".
+  final String? badgeWords;
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
@@ -359,7 +364,7 @@ class RoundButton extends StatelessWidget {
         onTap: onTap,
         depth: 0.9,
         shape: const CircleBorder(),
-        label: badge > 0 ? '$label, $badge new' : label,
+        label: [label, if (badge > 0 || badgeWords != null) badgeWords ?? '$badge new'].join(', '),
         child: SizedBox.square(
           dimension: 48,
           child: Stack(

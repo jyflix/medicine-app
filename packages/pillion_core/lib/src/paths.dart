@@ -18,6 +18,8 @@ abstract final class Paths {
   static const customerAccount = '/c/account';
   // Customer: shopping
   static const search = '/c/search';
+  static String searchFor(String words) =>
+      Uri(path: search, queryParameters: {'q': words}).toString();
   static const favourites = '/c/favourites';
   static const offers = '/c/offers';
   static const cart = '/c/cart';

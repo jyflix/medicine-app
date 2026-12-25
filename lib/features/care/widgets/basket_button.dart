@@ -15,20 +15,13 @@ class BasketButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final units = ref.watch(cartProvider.select((c) => c.units));
-    void open() => context.push<void>(Paths.cart).ignore();
     return CartTarget(
-      // The badge of a round button counts what is new, and a basket counts what is in it.
-      child: Semantics(
-        button: true,
-        label: units == 0 ? 'Basket, empty' : 'Basket, ${count(units, 'item')}',
-        excludeSemantics: true,
-        onTap: open,
-        child: RoundButton(
-          icon: Icons.shopping_basket_outlined,
-          label: 'Basket',
-          badge: units,
-          onTap: open,
-        ),
+      child: RoundButton(
+        icon: Icons.shopping_basket_outlined,
+        label: 'Basket',
+        badge: units,
+        badgeWords: units == 0 ? 'empty' : count(units, 'item'),
+        onTap: () => context.push<void>(Paths.cart).ignore(),
       ),
     );
   }

@@ -451,10 +451,10 @@ class _Half extends StatelessWidget {
             children: [
               Icon(icon, size: 34, color: ink),
               const SizedBox(height: Gap.s),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: context.text.titleMedium!.copyWith(color: ink),
+              // Has less and less room while the halves join.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, style: context.text.titleMedium!.copyWith(color: ink)),
               ),
             ],
           ),

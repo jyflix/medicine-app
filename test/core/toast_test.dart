@@ -70,6 +70,55 @@ void main() {
     expect(find.text('Only 3 left'), findsNothing);
   });
 
+  testWidgets('a message leaves once the person sees for themselves', (tester) async {
+    await start(tester);
+    Toast.show(page, 'Your bag is packed', about: '/order/1');
+    await wait(tester, const Duration(milliseconds: 600));
+    Toast.settled('/order/2');
+    await wait(tester, const Duration(milliseconds: 600));
+    expect(find.text('Your bag is packed'), findsOneWidget);
+    Toast.settled('/order/1');
+    await wait(tester, const Duration(milliseconds: 600));
+    expect(find.text('Your bag is packed'), findsNothing);
+  });
+
+  for (final look in Brightness.values) {
+    testWidgets('long words and a button fit on a small phone, ${look.name}', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Role.support, look),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) {
+              page = context;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      );
+      final words = List.filled(20, 'The rider was here and nobody opened').join(' ');
+      Toast.show(page, words, icon: Icons.chat_bubble_rounded, action: 'View', onAction: () {});
+      await wait(tester, const Duration(milliseconds: 600));
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.text(words)).height, lessThan(200));
+      final button = tester.getSize(
+        find.ancestor(of: find.text('View'), matching: find.byType(Pressable)),
+      );
+      expect(button.height, greaterThanOrEqualTo(48));
+      expect(button.width, greaterThanOrEqualTo(48));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      Toast.hide();
+      await wait(tester, const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('two in the same moment leave only the last one', (tester) async {
     await start(tester);
     Toast.show(page, 'One');

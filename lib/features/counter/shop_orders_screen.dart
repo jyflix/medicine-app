@@ -8,7 +8,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'figures.dart';
 import 'orders.dart';
-import 'widgets/flight.dart';
+import 'widgets/card_flight.dart';
 import 'widgets/large_text.dart';
 import 'widgets/moving_list.dart';
 import 'widgets/notice_bell.dart';
@@ -64,7 +64,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final tab = mounted ? _tabRect(to) : null;
         if (tab == null) return _landed(order.id);
-        Flight.send(
+        CardFlight.send(
           context,
           card: OrderCard(order),
           from: from,

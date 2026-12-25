@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/physics.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
 import 'capsule.dart';
+import 'flight.dart';
 
 /// Marks where the basket is. Capsules sent with [FlyToCart.send] land on it, and it takes
 /// a small gulp each time.
@@ -130,18 +132,15 @@ abstract final class FlyToCart {
       target = _CartTargetState.nearest(start, beyond: 240);
       if (target == null || !overlay.mounted) return;
     }
-    final run = AnimationController(vsync: overlay);
-    final basket = target;
-    final entry = OverlayEntry(
-      builder: (_) => _Flight(run: run, start: start, target: basket, a: a, b: b),
+    final basket = target, landed = Completer<void>();
+    Flight.launch(
+      overlay,
+      time: _timeFor((basket.centre! - start).distance),
+      at: 1,
+      onReach: landed.complete,
+      builder: (run) => _Capsule(run: run, start: start, target: basket, a: a, b: b),
     );
-    overlay.insert(entry);
-    run.duration = _timeFor((basket.centre! - start).distance);
-    await run.forward().orCancel.catchError((_) {});
-    entry
-      ..remove()
-      ..dispose();
-    run.dispose();
+    await landed.future;
     if (!basket.mounted) return;
     Haptics.tick();
     basket.gulp();
@@ -152,8 +151,8 @@ abstract final class FlyToCart {
       Duration(milliseconds: (430 + distance * 0.32).clamp(480, 720).round());
 }
 
-class _Flight extends StatefulWidget {
-  const _Flight({
+class _Capsule extends StatefulWidget {
+  const _Capsule({
     required this.run,
     required this.start,
     required this.target,
@@ -161,16 +160,16 @@ class _Flight extends StatefulWidget {
     required this.b,
   });
 
-  final AnimationController run;
+  final Animation<double> run;
   final Offset start;
   final _CartTargetState target;
   final Color a, b;
 
   @override
-  State<_Flight> createState() => _FlightState();
+  State<_Capsule> createState() => _CapsuleState();
 }
 
-class _FlightState extends State<_Flight> {
+class _CapsuleState extends State<_Capsule> {
   static const _size = 46.0;
 
   /// Followed as it goes, because the page may scroll or move under the capsule.
@@ -209,10 +208,10 @@ class _FlightState extends State<_Flight> {
       // Pops out of the button, then shrinks as it drops in.
       final grow = Motion.pop.transform((t / 0.22).clamp(0, 1));
       final shrink = Motion.exit.transform(((t - 0.6) / 0.4).clamp(0, 1));
-      return Positioned(
-        left: at.dx - _size / 2,
-        top: at.dy - _size / 2,
-        child: IgnorePointer(
+      return Align(
+        alignment: Alignment.topLeft,
+        child: Transform.translate(
+          offset: at - const Offset(_size / 2, _size / 2),
           child: Transform.scale(
             scale: (0.3 + 0.7 * grow) * (1 - 0.55 * shrink),
             child: CustomPaint(

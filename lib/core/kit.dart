@@ -41,6 +41,7 @@ export 'widgets/confetti.dart';
 export 'widgets/countdown.dart';
 export 'widgets/empty.dart';
 export 'widgets/fields.dart';
+export 'widgets/flight.dart';
 export 'widgets/fly_to_cart.dart';
 export 'widgets/motion.dart';
 export 'widgets/nav_bar.dart';
