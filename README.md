@@ -8,6 +8,9 @@ Everything in it is built around one idea: a capsule that splits and joins. The 
 door code, the switches and the page that opens when you step into a role all move that way, and a
 small scooter carries the rest.
 
+![Twelve screens: choosing a role, ordering, following the scooter, reminders, packing, the till, the
+rider's way and what a trip earned, the owner's day and a chat with support](docs/screens.webp)
+
 ## Try it
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later.
