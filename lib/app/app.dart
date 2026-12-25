@@ -86,8 +86,12 @@ class _PillionAppState extends ConsumerState<PillionApp> {
             disableAnimations: media.disableAnimations || settings.lessMotion,
             textScaler: _larger(media.textScaler, settings.textScale),
           ),
-          child: RevealHost(
-            child: LinkStrip(child: LiveNotices(child: child!)),
+          // For words that are not on a page: they fly above it, or are stamped on it.
+          child: DefaultTextStyle(
+            style: Theme.of(context).textTheme.bodyMedium!,
+            child: RevealHost(
+              child: LinkStrip(child: LiveNotices(child: child!)),
+            ),
           ),
         );
       },

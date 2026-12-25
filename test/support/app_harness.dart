@@ -87,6 +87,16 @@ final class TestApp {
   Future<void> settle([int ms = 1200]) async {
     for (var t = 0; t < ms; t += 50) {
       await tester.pump(const Duration(milliseconds: 50));
+      if (t % 200 == 0) _everyWordHasAStyle();
+    }
+  }
+
+  /// Flutter underlines words in yellow when nothing around them says how they should look.
+  void _everyWordHasAStyle() {
+    for (final words in tester.widgetList<RichText>(find.byType(RichText))) {
+      if (words.text.style?.decorationColor == const Color(0xFFFFFF00)) {
+        fail('"${words.text.toPlainText()}" has no style of its own');
+      }
     }
   }
 }
