@@ -224,24 +224,35 @@ extension PillionApi on Rpc {
     return {'found': found}.list('found', Order.fromJson);
   }
 
-  /// Leave [doctorName] and [doctorAddress] out when they are already right. An order with a
-  /// medicine on Schedule H1 is only packed once the prescription has both.
+  /// Whoever approves one that was approved before leaves out what stays as it is. A new one is
+  /// good for 90 days unless [validDays] says something else, or for one order if it is [onceOnly].
+  /// An order with a medicine on Schedule H1 is only packed once the prescription has both
+  /// [doctorName] and [doctorAddress].
+  ///
+  /// [found] says for each product, by id, whether it is on the paper. Without it the answer is
+  /// for everything on prescription in the order that waits, see [orderWaitingOn]. If something on
+  /// that order is new to an approved paper, `approve: false` only says that this is not on it, and
+  /// the paper stays good for the rest. An empty [found] turns the whole paper down.
   Future<void> reviewPrescription(
     String id, {
     required bool approve,
-    String note = '',
+    String? note,
     String? doctorName,
     String? doctorAddress,
-    List<CartItem> suggested = const [],
-    int validDays = 90,
+    List<CartItem>? suggested,
+    int? validDays,
+    bool? onceOnly,
+    Map<String, bool>? found,
   }) => call('reviewPrescription', {
     'id': id,
     'approve': approve,
-    'note': note,
+    'note': ?note,
     'doctorName': ?doctorName,
     'doctorAddress': ?doctorAddress,
-    'suggested': [for (final i in suggested) i.toJson()],
-    'validDays': validDays,
+    if (suggested != null) 'suggested': [for (final i in suggested) i.toJson()],
+    'validDays': ?validDays,
+    'onceOnly': ?onceOnly,
+    'found': ?found,
   });
 
   /// Creates when [Product.id] is empty, otherwise updates everything except stock.

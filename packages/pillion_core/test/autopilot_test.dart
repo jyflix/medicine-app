@@ -82,11 +82,17 @@ final class Stage {
     }),
   );
 
+  Prescription rx(String id) => db.get(Col.prescriptions, id);
+
+  /// What has to happen with the prescription of [o].
+  RxNeed rxNeed(Order o) =>
+      rxNeedOf(o, db.find(Col.prescriptions, o.prescriptionId), (id) => db.find(Col.products, id));
+
   /// Accepts [orderId], ticks everything off and closes the bag, as the shopkeeper.
   void pack(String orderId) {
-    final rx = db.find(Col.prescriptions, order(orderId).prescriptionId);
-    if (rx?.status == RxStatus.pending) {
-      run(demoShopkeeperId, 'reviewPrescription', {'id': rx!.id, 'approve': true});
+    if (rxNeed(order(orderId)) == RxNeed.check) {
+      final rx = order(orderId).prescriptionId;
+      run(demoShopkeeperId, 'reviewPrescription', {'id': rx, 'approve': true});
     }
     run(demoShopkeeperId, 'acceptOrder', {'id': orderId});
     for (final l in order(orderId).lines) {
@@ -293,6 +299,41 @@ void main() {
         for (final i in rx(known).suggested) i.productId: i.qty,
       }, samplePrescriptions['sample:2']!.packs);
       expect(rx(own).suggested, isEmpty, reason: 'nobody really read this photo');
+      expect((rx(known).onceOnly, rx(own).onceOnly), (true, false));
+
+      // A course of antibiotics is bought once.
+      final id = s.place(samplePrescriptions['sample:2']!.packs, rx: known);
+      s.until('accepted', () => s.order(id).status == OrderStatus.accepted, within: 6);
+      expect(rx(known).usedOn, s.order(id).number);
+    });
+
+    test('a medicine that is not on the prescription is not sold on it', () {
+      final s = Stage(Role.customer)..play(1);
+      final rx = s.db
+          .all(Col.prescriptions)
+          .firstWhere((p) => p.userId == demoCustomerId && p.status == RxStatus.approved)
+          .id;
+      bool needsAnother(String id) => s.rxNeed(s.order(id)) == RxNeed.another;
+      OrderStatus of(String id) => s.order(id).status;
+
+      // They can choose another prescription that has it.
+      final swapped = s.place({'cetirizine-10': 1}, rx: rx);
+      expect(s.until('a no', () => needsAnother(swapped)), inInclusiveRange(3, 7));
+      expect(s.rx(rx).status, RxStatus.approved, reason: 'it is still good for the others');
+      final other = s.addPrescription(photo: 'sample:2');
+      final swap = {'id': swapped, 'prescriptionId': other};
+      s.run(demoCustomerId, 'swapPrescription', swap);
+      s.until('accepted', () => of(swapped) == OrderStatus.accepted, within: 12);
+
+      // If they do nothing, the rest comes without it, or nothing at all.
+      final mixed = s.place({'pantoprazole-40': 1, 'metformin-500': 1}, rx: rx);
+      final alone = s.place({'pantoprazole-40': 1}, rx: s.addPrescription(photo: 'sample:3'));
+      s.until('a no', () => needsAnother(mixed) && needsAnother(alone), within: 7);
+      final waited = s.until('an end', () => !needsAnother(mixed) && !needsAnother(alone));
+      expect(waited, inInclusiveRange(54, 82));
+      expect(s.order(mixed).lines.single.productId, 'metformin-500');
+      s.until('accepted', () => of(mixed) != OrderStatus.placed, within: 20);
+      expect(of(alone), OrderStatus.cancelled);
     });
 
     test('the neighbours leave the shopkeeper something to do', () {
@@ -378,6 +419,28 @@ void main() {
       final gaps = [for (var i = 3; i < came.length; i++) came[i] - came[i - 1]];
       expect(gaps.length, greaterThan(5));
       expect(gaps, everyElement(inInclusiveRange(40, 91)));
+    });
+
+    test('some order what nobody has looked for on their prescription yet', () {
+      // Somebody who wants to play the pharmacist should not wait for this all evening.
+      final found = <String>{};
+      for (var seed = 1; seed <= 6; seed++) {
+        final s = Stage(Role.shopkeeper, seed: seed);
+        s.play(
+          1500,
+          each: () {
+            for (final o in s.placed.toList()) {
+              final rx = s.db.find(Col.prescriptions, o.prescriptionId);
+              if (rx?.status == RxStatus.approved && s.rxNeed(o) == RxNeed.check) {
+                final news = uncovered(o, rx, (id) => s.db.find(Col.products, id)).single;
+                found.add(rx!.photos.single.contains(news.name) ? 'on it' : 'not on it');
+              }
+              s.pack(o.id);
+            }
+          },
+        );
+      }
+      expect(found, {'on it', 'not on it'});
     });
 
     test('a packed order is collected, delivered and often rated', () {

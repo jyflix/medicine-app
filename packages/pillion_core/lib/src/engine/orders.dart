@@ -70,10 +70,10 @@ extension Orders on Engine {
     // Packs that expire before they arrive must not be promised.
     final items = _pricedItems(draft.items, day: eta);
 
-    final rxId = _prescriptionFor(me, [
+    final rxId = _prescriptionFor(me, {
       for (final i in items)
-        if (i.product.needsRx) i.product.name,
-    ], draft.prescriptionId);
+        if (i.product.needsRx) i.product.id: i.product.name,
+    }, draft.prescriptionId);
 
     final coupon = draft.couponCode == null ? null : _coupon(draft.couponCode!);
     final history = couponHistory(mine, coupon);
@@ -153,6 +153,7 @@ extension Orders on Engine {
       orderId: order.id,
     );
     if (coupon != null) _put(Col.coupons, coupon.copyWith(used: coupon.used + 1));
+    _settleUse(rxId);
     _notifyRole(
       Role.shopkeeper,
       NoticeKind.order,
@@ -262,22 +263,31 @@ extension Orders on Engine {
     }
   }
 
-  /// The prescription [id] of [me], checked to be good for the medicines [needing] one.
-  String? _prescriptionFor(AppUser me, List<String> needing, String? id) {
-    if (needing.isEmpty) return null;
+  /// The prescription [id] of [me], checked to be good for [medicines]: their names by product id.
+  /// [order] is the number of the order it is for, once that has one.
+  String? _prescriptionFor(AppUser me, Map<String, String> medicines, String? id, {String? order}) {
+    if (medicines.isEmpty) return null;
     final rx = db.find(Col.prescriptions, id);
     if (rx == null || rx.userId != me.id) {
-      Engine._refuse('needs-rx', '${needing.first} needs a prescription. Add one to continue.');
+      final name = medicines.values.first;
+      Engine._refuse('needs-rx', '$name needs a prescription. Add one to continue.');
     }
-    if (!rx.usableOn(now)) {
-      Engine._refuse(
-        'needs-rx',
-        rx.status == RxStatus.rejected
-            ? 'That prescription was not accepted. Please add another.'
-            : 'That prescription has expired. Please add a new one.',
-      );
-    }
+    final problem = rx.whyNotFor(medicines, _product, now: now, order: order);
+    if (problem != null) Engine._refuse('needs-rx', problem);
     return rx.id;
+  }
+
+  /// A prescription for one order goes with the first that has it, until that one is cancelled,
+  /// comes back or can do without. Call this whenever an order got or lost the prescription [id].
+  void _settleUse(String? id) {
+    final rx = db.find(Col.prescriptions, id);
+    if (rx == null || !rx.onceOnly) return;
+    final on = [
+      ...db.all(Col.orders).where((o) => o.prescriptionId == id && o.needsRx && !o.status.isFailed),
+    ];
+    if (rx.usedOn == null ? on.isEmpty : on.any((o) => o.number == rx.usedOn)) return;
+    _put(Col.prescriptions, rx.copyWith(usedOn: () => on.firstOrNull?.number));
+    if (on.firstOrNull case final next?) _dropRxNews(next);
   }
 
   Coupon _coupon(String code) {
@@ -407,16 +417,22 @@ extension Orders on Engine {
     };
   }
 
-  /// Nothing on prescription leaves the shelf until a pharmacist has approved it.
+  /// Nothing on prescription leaves the shelf until a pharmacist has found it on the paper.
   void _requireRx(AppUser me, Order o) {
-    if (!o.needsRx) return;
+    if (o.onRx.isEmpty) return;
     final rx = db.find(Col.prescriptions, o.prescriptionId);
-    if (rx?.status == RxStatus.approved) return;
+    final need = rxNeedOf(o, rx, _product);
+    if (need == RxNeed.nothing) return;
+    final names = shortList([for (final l in uncovered(o, rx, _product)) l.name]);
     Engine._refuse(
       'needs-rx',
-      me.role == Role.shopkeeper
-          ? 'Check and approve the prescription first.'
-          : 'A shopkeeper has to check the prescription first.',
+      need == RxNeed.another
+          ? 'The customer has to add another prescription first.'
+          : me.role != Role.shopkeeper
+          ? 'A shopkeeper has to check the prescription first.'
+          : rx?.status == RxStatus.approved
+          ? 'Look for $names on the prescription first.'
+          : 'Check and approve the prescription first.',
     );
   }
 
@@ -470,21 +486,25 @@ extension Orders on Engine {
     if (o.status != OrderStatus.placed) {
       Engine._refuse('wrong-step', 'The pharmacist has already checked ${o.number}.');
     }
-    final id = _prescriptionFor(me, [
-      for (final l in o.lines)
-        if (l.needsRx) l.name,
-    ], args.str('prescriptionId'));
+    final id = _prescriptionFor(me, o.onRx, args.str('prescriptionId'), order: o.number);
     if (id == null || id == o.prescriptionId) return null;
     _edit(o.copyWith(prescriptionId: () => id));
+    _settleUse(o.prescriptionId);
+    _settleUse(id);
+    _dropRxNews(o);
     _notifyPharmacists(
       NoticeKind.prescription,
       'New prescription for ${o.number}',
       body: 'From ${me.name}.',
       route: Paths.shopOrder(o.id),
-      instead: 'rx_${o.id}',
+      instead: ShopWork._anotherRx(o),
     );
     return null;
   }
+
+  /// Takes back that [o] needs another prescription.
+  void _dropRxNews(Order o) =>
+      _remove(Col.notices, Engine._onceId(ShopWork._anotherRx(o), o.customer.id));
 
   Object? _acceptOrder(AppUser me, Json args) {
     final o = _order(args);
@@ -493,6 +513,7 @@ extension Orders on Engine {
       _requireRx(me, o);
     }
     var next = _move(o, OrderStatus.accepted, me);
+    _dropRxNews(o);
     // Express counts from the shop's yes, however long the order waited for it.
     if (!o.isScheduled) {
       next = _edit(next.copyWith(eta: () => now.add(Duration(minutes: etaMinutes(o.distanceKm)))));
@@ -565,7 +586,9 @@ extension Orders on Engine {
     final isForShop = counterOnlyIn(o.copyWith(lines: [line]), _product) != null;
     if (isForShop || line.batches.any(_mustStay(o))) _returnToShelf(line);
     final (:bill, :back, :points) = billWithout(o, id, shop: db.shop);
-    final why = '${line.name} was unavailable';
+    final rx = db.find(Col.prescriptions, o.prescriptionId);
+    final isMissing = line.needsRx && (rx?.misses(id, _product) ?? false);
+    final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'unavailable'}';
     _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
     _returnPoints(o, points, why);
     // `refunded` counts money given back out of the bill as it stands. This money is
@@ -578,10 +601,16 @@ extension Orders on Engine {
       ),
     );
     if (!next.hasRecalled) _dropRecallNews(next);
+    _settleUse(rx?.id);
+    if (rxNeedOf(next, rx, _product) != RxNeed.another) _dropRxNews(o);
     _notify(
       o.customer.id,
       NoticeKind.order,
-      '${line.name} is ${isForShop ? 'only handed over in the shop' : 'unavailable'}',
+      '${line.name} is ${isForShop
+          ? 'only handed over in the shop'
+          : isMissing
+          ? 'not on your prescription'
+          : 'unavailable'}',
       body: [
         back.isPositive
             ? 'We took it off ${o.number} and put $back in your wallet.'
@@ -827,6 +856,8 @@ extension Orders on Engine {
         payStatus: paid.isPositive ? PayStatus.refunded : o.payStatus,
       ),
     );
+    _settleUse(o.prescriptionId);
+    _dropRxNews(o);
     return paid;
   }
 
@@ -1612,7 +1643,7 @@ extension Orders on Engine {
         if (!isOpen) continue;
         final rx = db.find(Col.prescriptions, o.prescriptionId);
         final route = Paths.shopOrder(o.id);
-        if (o.status == OrderStatus.placed && rx?.status == RxStatus.pending) {
+        if (o.status == OrderStatus.placed && rxNeedOf(o, rx, _product) == RxNeed.check) {
           _notifyPharmacists(NoticeKind.order, title, body: body, route: route, once: once);
         } else {
           _notifyRole(

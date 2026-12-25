@@ -753,6 +753,10 @@ final class Prescription implements Entity {
     this.reviewedAt,
     this.validUntil,
     this.suggested = const [],
+    this.covers = const [],
+    this.lacks = const [],
+    this.onceOnly = false,
+    this.usedOn,
     required this.createdAt,
   });
 
@@ -772,6 +776,10 @@ final class Prescription implements Entity {
     reviewedAt: j.dateOrNull('reviewedAt'),
     validUntil: j.dateOrNull('validUntil'),
     suggested: j.list('suggested', CartItem.fromJson),
+    covers: j.strings('covers'),
+    lacks: j.strings('lacks'),
+    onceOnly: j.flag('onceOnly', or: false),
+    usedOn: j.strOrNull('usedOn'),
     createdAt: j.date('createdAt'),
   );
 
@@ -799,6 +807,15 @@ final class Prescription implements Entity {
 
   /// Cart the pharmacist prepared from this prescription.
   final List<CartItem> suggested;
+
+  /// Ids of the products a pharmacist found on it, and of those that somebody ordered on it and
+  /// that are not there. Ask `lists` and `misses`, which know the same medicine by another maker.
+  final List<String> covers;
+  final List<String> lacks;
+
+  /// Good for one order. [usedOn] is the number of the order that has it now.
+  final bool onceOnly;
+  final String? usedOn;
   final DateTime createdAt;
 
   @override
@@ -818,6 +835,10 @@ final class Prescription implements Entity {
     if (reviewedAt != null) 'reviewedAt': reviewedAt!.millisecondsSinceEpoch,
     if (validUntil != null) 'validUntil': validUntil!.millisecondsSinceEpoch,
     'suggested': [for (final e in suggested) e.toJson()],
+    if (covers.isNotEmpty) 'covers': covers,
+    if (lacks.isNotEmpty) 'lacks': lacks,
+    if (onceOnly) 'onceOnly': onceOnly,
+    if (usedOn != null) 'usedOn': usedOn,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -838,6 +859,10 @@ final class Prescription implements Entity {
     DateTime? Function()? reviewedAt,
     DateTime? Function()? validUntil,
     List<CartItem>? suggested,
+    List<String>? covers,
+    List<String>? lacks,
+    bool? onceOnly,
+    String? Function()? usedOn,
     DateTime? createdAt,
   }) => Prescription(
     id: id ?? this.id,
@@ -855,6 +880,10 @@ final class Prescription implements Entity {
     reviewedAt: reviewedAt == null ? this.reviewedAt : reviewedAt(),
     validUntil: validUntil == null ? this.validUntil : validUntil(),
     suggested: suggested ?? this.suggested,
+    covers: covers ?? this.covers,
+    lacks: lacks ?? this.lacks,
+    onceOnly: onceOnly ?? this.onceOnly,
+    usedOn: usedOn == null ? this.usedOn : usedOn(),
     createdAt: createdAt ?? this.createdAt,
   );
 }

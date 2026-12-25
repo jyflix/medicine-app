@@ -130,9 +130,13 @@ extension ProductRules on Product {
   ];
 }
 
+/// Looks a product up. Null for one that is not here: the phones of customers only have what is on
+/// sale.
+typedef FindProduct = Product? Function(String id);
+
 /// The first item of [o] that has to stay in the shop, by the list it is on today. It may have
-/// been put there after somebody ordered it. [find] looks up a product.
-OrderLine? counterOnlyIn(Order o, Product? Function(String id) find) =>
+/// been put there after somebody ordered it.
+OrderLine? counterOnlyIn(Order o, FindProduct find) =>
     o.lines.where((l) => (find(l.productId) ?? l).schedule.counterOnly).firstOrNull;
 
 /// What the register still needs before [items] may be handed over, in words. Null when it has
@@ -240,6 +244,14 @@ const Map<OrderStatus, Set<OrderStatus>> nextStatuses = {
 extension OrderRules on Order {
   bool get isCounter => channel == OrderChannel.counter;
   bool get needsRx => lines.any((l) => l.needsRx);
+
+  /// The names of what has to be on its prescription, by product id. Nothing once somebody put
+  /// their name to it: whoever sells over the counter has the paper in their hands.
+  Map<String, String> get onRx => {
+    if (checkedBy.isEmpty)
+      for (final l in lines)
+        if (l.needsRx) l.productId: l.name,
+  };
   int get units => lines.fold(0, (t, l) => t + l.qty);
   int get packedCount => lines.where((l) => l.packed).length;
   bool get allPacked => lines.every((l) => l.packed);
@@ -293,12 +305,13 @@ extension OrderRules on Order {
       (isCounter && status == OrderStatus.delivered && next == OrderStatus.cancelled);
 
   /// "Paracetamol 650, ORS sachet and 2 more".
-  String get summary {
-    final names = [for (final l in lines) l.name];
-    if (names.length <= 2) return names.join(' and ');
-    return '${names[0]}, ${names[1]} and ${names.length - 2} more';
-  }
+  String get summary => shortList([for (final l in lines) l.name]);
 }
+
+/// "Paracetamol 650, ORS sachet and 2 more".
+String shortList(List<String> names) => names.length <= 2
+    ? names.join(' and ')
+    : '${names[0]}, ${names[1]} and ${names.length - 2} more';
 
 /// The bags in [jobs] that a rider has with them, in the order in which they go to the doors:
 /// where they are now, and then the one they collected first.
@@ -310,9 +323,113 @@ List<Order> stopsOf(Iterable<Order> jobs) {
 }
 
 extension PrescriptionRules on Prescription {
-  bool usableOn(DateTime now) =>
-      status != RxStatus.rejected && (validUntil == null || !dayOf(now).isAfter(validUntil!));
+  bool expiredOn(DateTime now) => validUntil != null && dayOf(now).isAfter(validUntil!);
+
+  /// Whether a new order can go on it. One that the pharmacist has not seen yet counts.
+  bool usableOn(DateTime now) => status != RxStatus.rejected && usedOn == null && !expiredOn(now);
   bool get hasSuggestion => suggested.isNotEmpty;
+
+  /// Whether a pharmacist found this product on it, or the same medicine by another maker.
+  bool lists(String productId, FindProduct find) =>
+      covers.any((id) => _isAsGood(id, productId, find));
+
+  /// Whether a pharmacist looked for this product on it and it is not there.
+  bool misses(String productId, FindProduct find) =>
+      lacks.any((id) => _isAsGood(id, productId, find));
+
+  /// This prescription after somebody has looked for medicines on it: [found] says by product id
+  /// whether they are there. What was noted about the same medicine before no longer counts.
+  Prescription withFound(Map<String, bool> found, FindProduct find) {
+    List<String> noted(List<String> before, {required bool isThere}) => [
+      ...before.where((id) => !found.keys.any((other) => _isAsGood(id, other, find))),
+      for (final MapEntry(key: id, value: isOn) in found.entries)
+        if (isOn == isThere) id,
+    ];
+    return copyWith(covers: noted(covers, isThere: true), lacks: noted(lacks, isThere: false));
+  }
+
+  /// Whether what is known about one product holds for another. When its strength is not on
+  /// record, nobody can tell.
+  static bool _isAsGood(String id, String other, FindProduct find) {
+    if (id == other) return true;
+    final a = find(id), b = find(other);
+    return a != null && b != null && a.strength.isNotEmpty && a.isSameMedicine(b);
+  }
+
+  /// Why it is no good for an order on [now], for the customer who chose it. [medicines] are the
+  /// names of what has to be on it, by product id, and [order] is the number of the order once it
+  /// has one. Null when nothing speaks against it: a pharmacist may still have to look for some of
+  /// them, those that it does not [lists].
+  String? whyNotFor(
+    Map<String, String> medicines,
+    FindProduct find, {
+    required DateTime now,
+    String? order,
+  }) {
+    if (status == RxStatus.rejected) {
+      return 'That prescription was not accepted. Please add another.';
+    }
+    if (usedOn != null && usedOn != order) {
+      return 'That prescription was good for one order, and you used it for $usedOn. '
+          'Please add a new one.';
+    }
+    if (expiredOn(now)) return 'That prescription has expired. Please add a new one.';
+    final missing = [
+      for (final MapEntry(key: id, value: name) in medicines.entries)
+        if (misses(id, find)) name,
+    ];
+    if (missing.isEmpty) return null;
+    final (are, them) = missing.length == 1 ? ('is', 'it') : ('are', 'them');
+    final advice = missing.length == medicines.length
+        ? 'Please add another one.'
+        : order == null
+        ? 'Order $them separately, with another one.'
+        : 'Add one with everything on it, or ask us to take $them off the order.';
+    return '${shortList(missing)} $are not on that prescription. $advice';
+  }
+}
+
+/// What in [order] a pharmacist still has to find on its prescription [rx]. As long as there is
+/// something, the shop cannot accept it.
+List<OrderLine> uncovered(Order order, Prescription? rx, FindProduct find) {
+  final open = {...order.onRx}..removeWhere((id, _) => rx?.lists(id, find) ?? false);
+  return [...order.lines.where((l) => open.containsKey(l.productId))];
+}
+
+/// What has to happen with the prescription of an order before the shop can go on with it.
+enum RxNeed {
+  nothing,
+
+  /// A pharmacist has to look at it: for the first time, or for what is new on the order.
+  check,
+
+  /// The customer has to choose another one.
+  another,
+}
+
+RxNeed rxNeedOf(Order order, Prescription? rx, FindProduct find) {
+  final medicines = order.onRx;
+  if (medicines.isEmpty) return RxNeed.nothing;
+  if (rx == null) return RxNeed.another;
+  // The shop has said yes to an accepted order, so that one only needs the paper itself.
+  if (order.status != OrderStatus.placed) {
+    return rx.status == RxStatus.approved ? RxNeed.nothing : RxNeed.check;
+  }
+  // It has to be good on the day of the order, however long that waits.
+  final problem = rx.whyNotFor(medicines, find, now: order.createdAt, order: order.number);
+  if (problem != null) return RxNeed.another;
+  return uncovered(order, rx, find).isEmpty ? RxNeed.nothing : RxNeed.check;
+}
+
+/// The order that a pharmacist compares [rx] with: the first that waits for it, and before all
+/// others one with something to look for on it.
+Order? orderWaitingOn(Prescription rx, Iterable<Order> orders, FindProduct find) {
+  final waiting = [
+    for (final o in orders)
+      if (o.prescriptionId == rx.id && o.status == OrderStatus.placed) o,
+  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  return waiting.where((o) => rxNeedOf(o, rx, find) == RxNeed.check).firstOrNull ??
+      waiting.firstOrNull;
 }
 
 /// One dose of a reminder on a given day.

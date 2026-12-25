@@ -25,7 +25,7 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
     ..addProduct('syrup', price: 90, mrp: 99, stock: 50, needsRx: true);
   Future<String> at(OrderStatus status, {String? rider = 'ride2'}) async =>
       (await w.orderAt(status, of: w.draft({'soap': 1, 'cream': 1}), rider: rider)).id;
-  final rx = await w.prescription(), spareRx = await w.prescription();
+  final rx = await w.prescription(of: 'syrup'), spareRx = await w.prescription();
   final placed = (await w.orderAt(OrderStatus.placed, of: w.draft({'syrup': 1}, rx: rx))).id;
   final done = await at(OrderStatus.delivered);
   final accepted = await at(OrderStatus.accepted, rider: null);

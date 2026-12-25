@@ -8,6 +8,7 @@ import '../enums.dart';
 import '../fault.dart';
 import '../geo.dart';
 import '../json.dart';
+import '../models/catalog.dart';
 import '../models/orders.dart';
 import '../models/people.dart';
 import '../models/talk.dart';
@@ -197,7 +198,7 @@ final class DemoAutopilot {
       final needed = {for (final o in open) o.prescriptionId};
       for (final rx in waiting.toList()) {
         if (needed.contains(rx.id) || !_byPerson(rx.userId, rx.createdAt)) continue;
-        if (_after('read ${rx.id}', 12, 20)) _approve(shop, rx);
+        if (_after('read ${rx.id}', 12, 20)) _check(shop, rx);
       }
     }
   }
@@ -211,7 +212,7 @@ final class DemoAutopilot {
   /// Takes out what must not leave with a rider. The person may have put it on that list while
   /// [o] was waiting.
   bool _keepInShop(String shop, Order o) {
-    final own = counterOnlyIn(o, (id) => _db.find(Col.products, id));
+    final own = counterOnlyIn(o, _product);
     if (own == null) return false;
     if (_afterWork('keep ${o.id}', 3, 6)) {
       final reason = '${own.name} is only handed over in the shop. Come by with the prescription.';
@@ -224,34 +225,79 @@ final class DemoAutopilot {
 
   void _accept(String shop, Order o) {
     if (_keepInShop(shop, o)) return;
-    final rx = _db.find(Col.prescriptions, o.prescriptionId);
-    if (!o.needsRx || rx?.status == RxStatus.approved) {
-      if (_afterWork('accept ${o.id}', 2, 5)) _do(shop, 'acceptOrder', {'id': o.id});
-    } else if (rx?.status == RxStatus.pending) {
-      if (_afterWork('check ${o.id}', 3, 6)) _approve(shop, rx!);
-    } else if (_afterWork('refuse ${o.id}', 8, 14)) {
-      _do(shop, 'cancelOrder', {
-        'id': o.id,
-        'reason': 'We could not accept the prescription. Please add a new one and order again.',
-      });
+    final rx = _rxOf(o);
+    switch (_rxNeedOf(o)) {
+      case RxNeed.nothing:
+        if (_afterWork('accept ${o.id}', 2, 5)) _do(shop, 'acceptOrder', {'id': o.id});
+      case RxNeed.check:
+        if (_afterWork('check ${o.id}', 3, 6)) _check(shop, rx!, o);
+      case RxNeed.another:
+        // The customer has a minute to choose another one.
+        if (!_afterWork('refuse ${o.id}', 60, 80)) return;
+        final missing = [
+          for (final l in o.lines)
+            if (l.needsRx && (rx?.misses(l.productId, _product) ?? true)) l.productId,
+        ];
+        if (missing.isNotEmpty && missing.length < o.lines.length) {
+          for (final id in missing) {
+            _do(shop, 'dropLine', {'id': o.id, 'productId': id});
+          }
+        } else {
+          _do(shop, 'cancelOrder', {
+            'id': o.id,
+            'reason': 'We could not accept the prescription. Please add a new one and order again.',
+          });
+        }
     }
   }
 
-  void _approve(String shop, Prescription rx) {
-    final sample = samplePrescriptions[rx.photos.firstOrNull];
+  Product? _product(String id) => _db.find(Col.products, id);
+  Prescription? _rxOf(Order o) => _db.find(Col.prescriptions, o.prescriptionId);
+  RxNeed _rxNeedOf(Order o) => rxNeedOf(o, _rxOf(o), _product);
+
+  /// Reads [rx], and looks on it for what is new on the [order] that waits for it.
+  void _check(String shop, Prescription rx, [Order? order]) {
     final doctor = demoDoctorOn(rx);
-    _do(shop, 'reviewPrescription', {
+    final found = {
+      if (order != null)
+        for (final l in uncovered(order, rx, _product)) l.productId: _isOn(rx, l),
+    };
+    final read = {
       'id': rx.id,
+      'found': found,
+      'doctorName': doctor.name,
+      'doctorAddress': doctor.address,
+    };
+    if (rx.status == RxStatus.approved) {
+      final approve = found.isEmpty || found.containsValue(true);
+      _do(shop, 'reviewPrescription', {...read, 'approve': approve});
+      return;
+    }
+    final sample = samplePrescriptions[rx.photos.firstOrNull];
+    _do(shop, 'reviewPrescription', {
+      ...read,
       'approve': true,
       'note': sample == null
           ? 'Accepted. The demo pharmacist accepts every photo.'
           : 'Checked. Everything on it is clear.',
-      'doctorName': doctor.name,
-      'doctorAddress': doctor.address,
+      'onceOnly': sample?.once ?? false,
       'suggested': [
         for (final i in _basket(_sellable(sample?.packs ?? const {}, onPrescription: true)))
           i.toJson(),
       ],
+    });
+  }
+
+  /// Whether the doctor wrote [line] on [rx]. The samples can be read. A photo of a real paper is
+  /// taken to have everything on it.
+  bool _isOn(Prescription rx, OrderLine line) {
+    final wanted = _product(line.productId);
+    return rx.photos.any((photo) {
+      if (!photo.startsWith('sample:')) return true;
+      final sample = samplePrescriptions[photo];
+      if (sample == null) return photo.split('|').any((words) => words.endsWith(' ${line.name}'));
+      return wanted != null &&
+          sample.packs.keys.any((id) => _product(id)?.isSameMedicine(wanted) ?? false);
     });
   }
 
@@ -289,18 +335,11 @@ final class DemoAutopilot {
       _ => false,
     };
     if (!timeForMore) return;
-    RxStatus? rxOf(Order o) => _db.find(Col.prescriptions, o.prescriptionId)?.status;
     bool canAccept(Order o) =>
-        !o.needsRx || rxOf(o) == RxStatus.approved || rxOf(o) == RxStatus.pending;
-    final next =
-        open
-            .where((o) => o.status == OrderStatus.placed && canAccept(o) && !_isTooEarly(o, 60))
-            .firstOrNull ??
-        _placeNeighbourOrder(open);
+        o.status == OrderStatus.placed && _rxNeedOf(o) != RxNeed.another && !_isTooEarly(o, 60);
+    final next = open.where(canAccept).firstOrNull ?? _placeNeighbourOrder(open);
     if (next == null) return;
-    if (rxOf(next) == RxStatus.pending) {
-      _approve(shop, _db.get(Col.prescriptions, next.prescriptionId!));
-    }
+    if (_rxNeedOf(next) == RxNeed.check) _check(shop, _rxOf(next)!, next);
     _do(shop, 'acceptOrder', {'id': next.id});
   }
 
@@ -462,9 +501,7 @@ final class DemoAutopilot {
         final code = o.deliveryCode ?? '';
         _tell(o.customer.id, o, 'Coming to the door. My code is $code.', code);
       }
-      final refused =
-          o.status == OrderStatus.placed &&
-          _db.find(Col.prescriptions, o.prescriptionId)?.status == RxStatus.rejected;
+      final refused = o.status == OrderStatus.placed && _rxNeedOf(o) == RxNeed.another;
       if (refused && demoNeighbours.contains(o.customer.id) && _after('sorry ${o.id}', 15, 25)) {
         _do(o.customer.id, 'cancelOrder', {
           'id': o.id,
@@ -518,6 +555,12 @@ final class DemoAutopilot {
       rxId = rx?.id;
       packs = _sellable({
         for (final i in rx?.suggested ?? const <CartItem>[]) i.productId: i.qty,
+        // Something new on the paper for the pharmacist to find, or not to find.
+        if (luck < 10)
+          ?_any([
+            for (final id in demoExtras)
+              if (!(rx?.lists(id, _product) ?? true)) id,
+          ]): 1,
       }, onPrescription: true);
     } else if (luck < 42) {
       final sample = _any(samplePrescriptions.entries.toList())!;
@@ -1331,21 +1374,32 @@ final class _Talk {
     final own = db.all(Col.prescriptions).where((p) => p.userId == o.customer.id).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     final rx = db.find(Col.prescriptions, o.prescriptionId) ?? own.lastOrNull;
+    final need = o.status == OrderStatus.placed ? _rxNeedOf(o) : null;
     return switch (rx?.status) {
       null => 'You can add one under Prescriptions. The pharmacist checks it there.',
-      RxStatus.pending =>
-        'The pharmacist is checking it. You get a notification when that is done.',
+      RxStatus.pending || RxStatus.approved when need == RxNeed.check => _isChecking,
+      RxStatus.pending => _isChecking,
+      RxStatus.approved when need == RxNeed.another => _needsAnother(o),
       RxStatus.approved => 'Your prescription is approved.',
       RxStatus.rejected => 'We could not accept it. The reason is under Prescriptions.',
     };
   }
 
+  static const _isChecking =
+      'The pharmacist is checking it. You get a notification when that is done.';
+
+  static String _needsAnother(Order o) =>
+      '${o.number} needs another prescription. You can add one on the order page.';
+
+  RxNeed _rxNeedOf(Order o) =>
+      rxNeedOf(o, db.find(Col.prescriptions, o.prescriptionId), (id) => db.find(Col.products, id));
+
   String _progress(Order o, {bool ours = false}) {
-    final rx = db.find(Col.prescriptions, o.prescriptionId);
     final rider = o.rider?.name.split(' ').first ?? 'The delivery partner';
     return switch (o.status) {
-      OrderStatus.placed when rx?.status == RxStatus.pending =>
+      OrderStatus.placed when _rxNeedOf(o) == RxNeed.check =>
         'The prescription for ${o.number} is being checked. Packing starts right after that.',
+      OrderStatus.placed when _rxNeedOf(o) == RxNeed.another => _needsAnother(o),
       OrderStatus.placed when ours => 'We have ${o.number} and will start packing it soon.',
       OrderStatus.placed => 'The shop has ${o.number}. Packing has not started yet.',
       OrderStatus.accepted when o.isScheduled && now.isBefore(o.slot!.start) =>

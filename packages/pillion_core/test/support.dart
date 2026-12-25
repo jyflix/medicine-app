@@ -194,11 +194,16 @@ extension OrderSteps on World {
     fail('Expected a refusal with "$code"');
   }
 
-  /// Uploads a prescription for [by] and has the pharmacist look at it.
-  Future<String> prescription({String by = 'cust', bool? approve = true}) async {
+  /// Uploads a prescription for [by] and has the pharmacist look at it, who finds [of] there.
+  Future<String> prescription({
+    String by = 'cust',
+    bool? approve = true,
+    String of = 'amox',
+  }) async {
     final rx = await as(by).addPrescription(patientName: 'Asha', photos: ['photo-1']);
     if (approve != null) {
-      await as('shop1').reviewPrescription(rx.id, approve: approve, note: 'Checked');
+      final found = {of: true};
+      await as('shop1').reviewPrescription(rx.id, approve: approve, note: 'Checked', found: found);
     }
     return rx.id;
   }
@@ -223,6 +228,9 @@ extension OrderSteps on World {
       final o = order(id);
       switch (o.status) {
         case OrderStatus.placed:
+          if (rxNeed(o) == RxNeed.check) {
+            await shop.reviewPrescription(o.prescriptionId!, approve: true);
+          }
           await shop.acceptOrder(id);
           if (rider != null) await as(rider).takeJob(id);
         case OrderStatus.accepted when status == OrderStatus.cancelled:
@@ -257,6 +265,12 @@ extension OrderSteps on World {
     for (final n in db.all(Col.notices))
       if (n.userId == userId) n,
   ];
+
+  Prescription rx(String id) => db.get(Col.prescriptions, id);
+
+  /// What has to happen with the prescription of [o].
+  RxNeed rxNeed(Order o) =>
+      rxNeedOf(o, db.find(Col.prescriptions, o.prescriptionId), (id) => db.find(Col.products, id));
 
   /// Gives points or wallet money without going through a command.
   void give(String userId, LedgerKind kind, int amount) => db.put(
@@ -412,16 +426,10 @@ final class Crowd {
     }
     switch (o.status) {
       case OrderStatus.placed:
-        final rx = _db.find(Col.prescriptions, o.prescriptionId);
-        await (rx != null && rx.status == RxStatus.pending
-            ? _any(Role.shopkeeper).reviewPrescription(
-                rx.id,
-                approve: chance(85),
-                note: 'Seen',
-                doctorName: 'Dr. Mehta',
-                doctorAddress: chance(80) ? '4 Lake Road' : null,
-              )
-            : rx != null && chance(rx.status == RxStatus.rejected ? 80 : 15)
+        final need = world.rxNeed(o);
+        await (need == RxNeed.check && chance(95)
+            ? _review(o)
+            : o.prescriptionId != null && chance(need == RxNeed.another ? 80 : 15)
             ? _swap(o)
             : chance(90)
             ? _counter.acceptOrder(o.id)
@@ -457,6 +465,17 @@ final class Crowd {
         break;
     }
   }
+
+  /// A pharmacist looks for what is on the order, and finds most of it.
+  Future<void> _review(Order o) => _any(Role.shopkeeper).reviewPrescription(
+    o.prescriptionId!,
+    approve: chance(85),
+    note: 'Seen',
+    doctorName: 'Dr. Mehta',
+    doctorAddress: chance(80) ? '4 Lake Road' : null,
+    onceOnly: chance(20) ? chance(80) : null,
+    found: chance(40) ? null : {for (final id in o.onRx.keys) id: chance(85)},
+  );
 
   /// The customer sends a better photo, and next time puts one they sent on the order.
   Future<void> _swap(Order o) async {

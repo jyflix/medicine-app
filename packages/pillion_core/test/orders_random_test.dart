@@ -122,6 +122,10 @@ final class _Books {
       }
       expect(to.events, hasLength(from.events.length + 1), reason: why);
       expect(to.events.last.status, to.status, reason: why);
+      if (to.status == OrderStatus.accepted) {
+        final need = crowd.world.rxNeed(from);
+        expect(need, RxNeed.nothing, reason: 'Nobody found it on the prescription: $why');
+      }
       if (to.status == OrderStatus.packed && to.needsRx) {
         final rx = _db.find(Col.prescriptions, to.prescriptionId);
         expect(rx?.status, RxStatus.approved, reason: why);

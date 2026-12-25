@@ -346,12 +346,67 @@ extension ShopWork on Engine {
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
     final approve = args.flag('approve');
-    final note = Engine._text(args, 'note', or: '', lines: true);
-    if (!approve && note.isEmpty) {
+    final wasGood = rx.status == RxStatus.approved;
+    final note = Engine._text(
+      args,
+      'note',
+      or: approve && wasGood ? rx.reviewNote : '',
+      lines: true,
+    );
+    final waiting = orderWaitingOn(rx, db.all(Col.orders), _product);
+    bool isNew(String id) => !rx.lists(id, _product) && !rx.misses(id, _product);
+    // When nothing is said about each of them, the answer is for all that the order needs.
+    final found =
+        args.objOrNull(
+          'found',
+          (j) => {for (final id in j.keys) db.get(Col.products, id).id: j.flag(id)},
+        ) ??
+        {
+          for (final id in waiting?.onRx.keys ?? const <String>[])
+            if (approve || isNew(id)) id: approve,
+        };
+
+    final Prescription reviewed;
+    if (!approve && wasGood && found.containsValue(false)) {
+      // It stays good for what is on it, whatever else somebody ordered with it.
+      reviewed = rx.withFound(found, _product);
+    } else {
+      final signed = rx.copyWith(
+        reviewNote: note,
+        doctorName: Engine._text(args, 'doctorName', or: rx.doctorName, max: 60),
+        doctorAddress: Engine._text(args, 'doctorAddress', or: rx.doctorAddress, max: 200),
+        reviewedBy: () => me.name,
+        reviewedAt: () => now,
+      );
+      reviewed = approve ? _approved(signed, args, found, waiting) : _turnedDown(signed);
+    }
+    _put(Col.prescriptions, reviewed);
+    _settleUse(rx.id);
+    _markRead(rx.id, (user) => user != rx.userId);
+
+    final isStuck = _askForAnother(rx.id, note: approve ? '' : note);
+    // They need no news of a paper that was good already when all goes on as they expect.
+    if (isStuck || wasGood && waiting != null) return null;
+    _notify(
+      rx.userId,
+      NoticeKind.prescription,
+      approve ? 'Prescription approved' : 'Please check your prescription',
+      body: !approve
+          ? note
+          : waiting != null
+          ? 'The pharmacy can pack ${waiting.number} now.'
+          : reviewed.hasSuggestion
+          ? 'Your basket is ready. Review it and order in one tap.'
+          : 'You can now order the medicines on it.',
+      route: waiting == null ? Paths.customerPrescription(rx.id) : Paths.customerOrder(waiting.id),
+    );
+    return null;
+  }
+
+  Prescription _turnedDown(Prescription rx) {
+    if (rx.reviewNote.isEmpty) {
       Engine._refuse('bad-input', 'Tell the customer what is wrong, so they can fix it.');
     }
-    final days = args.integer('validDays', or: 90);
-    if (days < 1 || days > 365) Engine._refuse('bad-input', 'Choose between 1 day and a year.');
     // Turning it down now would leave these medicines on their way without a prescription.
     final accepted = db
         .all(Col.orders)
@@ -359,54 +414,103 @@ extension ShopWork on Engine {
           (o) => o.prescriptionId == rx.id && o.status.isOpen && o.status != OrderStatus.placed,
         )
         .firstOrNull;
-    if (!approve && accepted != null) {
+    if (accepted != null) {
       final onRoad = accepted.status.index >= OrderStatus.pickedUp.index;
       final stop = onRoad ? 'Close the delivery of' : 'Cancel';
       Engine._refuse('in-use', '$stop ${accepted.number} first. You accepted it with this one.');
     }
-    final suggested = approve
-        ? _basket(args.list('suggested', CartItem.fromJson))
-        : const <CartItem>[];
-    _put(
-      Col.prescriptions,
-      rx.copyWith(
-        status: approve ? RxStatus.approved : RxStatus.rejected,
-        reviewNote: note,
-        doctorName: Engine._text(args, 'doctorName', or: rx.doctorName, max: 60),
-        doctorAddress: Engine._text(args, 'doctorAddress', or: rx.doctorAddress, max: 200),
-        reviewedBy: () => me.name,
-        reviewedAt: () => now,
-        validUntil: () => approve ? DateTime(now.year, now.month, now.day + days) : null,
-        suggested: suggested,
-      ),
+    return rx.copyWith(
+      status: RxStatus.rejected,
+      validUntil: () => null,
+      suggested: const [],
+      covers: const [],
+      lacks: const [],
+      onceOnly: false,
+      usedOn: () => null,
     );
-    _markRead(rx.id, (user) => user != rx.userId);
-    final waiting = db
-        .all(Col.orders)
-        .where((o) => o.prescriptionId == rx.id && o.status == OrderStatus.placed)
-        .firstOrNull;
-    if (!approve && waiting != null) {
+  }
+
+  /// What is left out stays as it was, so that a second look for one medicine changes nothing
+  /// about the others.
+  Prescription _approved(Prescription rx, Json args, Map<String, bool> found, Order? waiting) {
+    final isGood = rx.status == RxStatus.approved && !rx.expiredOn(now);
+    final days = args.integer('validDays', or: 90);
+    if (days < 1 || days > 365) Engine._refuse('bad-input', 'Choose between 1 day and a year.');
+    final keepsDate = isGood && args['validDays'] == null;
+    final suggested = args['suggested'] == null
+        ? rx.suggested
+        : _basket(args.list('suggested', CartItem.fromJson));
+    final basket = {for (final i in suggested) i.productId};
+    final onceOnly = args.flag('onceOnly', or: rx.onceOnly);
+    // What the pharmacist took out of the basket again may not be on the paper after all.
+    final takenOut = {for (final i in rx.suggested) i.productId}.difference(basket);
+    return rx
+        .copyWith(
+          status: RxStatus.approved,
+          validUntil: () =>
+              keepsDate ? rx.validUntil : DateTime(now.year, now.month, now.day + days),
+          suggested: suggested,
+          covers: [...rx.covers.where((id) => !takenOut.contains(id))],
+          onceOnly: onceOnly,
+          usedOn: () => onceOnly ? waiting?.number ?? rx.usedOn : null,
+        )
+        .withFound({
+          ...found,
+          for (final id in basket)
+            if (db.get(Col.products, id).needsRx) id: true,
+        }, _product);
+  }
+
+  /// Tells the customer which of their orders cannot go on with the prescription [id], with the
+  /// words of the pharmacist in [note] if there are any. Returns whether there is one.
+  bool _askForAnother(String id, {required String note}) {
+    final rx = db.get(Col.prescriptions, id);
+    var any = false;
+    for (final o in db.all(Col.orders).toList()) {
+      if (o.prescriptionId != id || o.status != OrderStatus.placed) continue;
+      if (rxNeedOf(o, rx, _product) != RxNeed.another) {
+        _dropRxNews(o);
+        continue;
+      }
+      any = true;
       _notify(
-        rx.userId,
+        o.customer.id,
         NoticeKind.prescription,
-        '${waiting.number} needs another prescription',
-        body: note,
-        route: Paths.customerOrder(waiting.id),
+        '${o.number} needs another prescription',
+        body: note.isNotEmpty
+            ? note
+            : rx.whyNotFor(o.onRx, _product, now: o.createdAt, order: o.number) ?? '',
+        route: Paths.customerOrder(o.id),
+        instead: _anotherRx(o),
       );
-      return null;
     }
-    _notify(
-      rx.userId,
-      NoticeKind.prescription,
-      approve ? 'Prescription approved' : 'Please check your prescription',
-      body: approve
-          ? (suggested.isEmpty
-                ? 'You can now order the medicines on it.'
-                : 'Your basket is ready. Review it and order in one tap.')
-          : note,
-      route: Paths.customerPrescription(rx.id),
-    );
-    return null;
+    return any;
+  }
+
+  static String _anotherRx(Order o) => 'rx_${o.id}';
+
+  /// What a pharmacist approved before the shop wrote down what is on each prescription: they had
+  /// read what they put in the basket, and what the shop handed out on it. Once is enough.
+  void _readOldPapers() {
+    const done = 'papers-read';
+    if (db.counters.containsKey(done) || db.all(Col.prescriptions).isEmpty) return;
+    db.counters[done] = 1;
+    final handedOut = <String?, Set<String>>{};
+    for (final o in db.all(Col.orders)) {
+      if (o.status == OrderStatus.placed || o.status.isFailed) continue;
+      for (final l in o.lines.where((l) => l.needsRx)) {
+        (handedOut[o.prescriptionId] ??= {}).add(l.productId);
+      }
+    }
+    for (final rx in db.all(Col.prescriptions).toList()) {
+      if (rx.status != RxStatus.approved || rx.covers.isNotEmpty) continue;
+      final covers = {
+        for (final i in rx.suggested)
+          if (_product(i.productId)?.needsRx ?? false) i.productId,
+        ...?handedOut[rx.id],
+      };
+      if (covers.isNotEmpty) _put(Col.prescriptions, rx.copyWith(covers: [...covers]));
+    }
   }
 
   // ── Money with riders ─────────────────────────────────────────────────────

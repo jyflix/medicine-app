@@ -59,15 +59,21 @@ const demoDoctors = <String, String>{
   'Dr. K. Srinivas': '3, Old Airport Road, Murugeshpalya, Bengaluru 560017',
 };
 
-/// What the doctor wrote on each built-in sample prescription, as packs to dispense. The
-/// artwork should show the same medicines: the shop fills baskets from this.
-const samplePrescriptions = <String, ({String doctor, Map<String, int> packs})>{
+/// What the doctor wrote on each built-in sample prescription, as packs to dispense, and whether
+/// that is bought once and not again. The artwork should show the same medicines: the shop fills
+/// baskets from this.
+const samplePrescriptions = <String, ({String doctor, Map<String, int> packs, bool once})>{
   'sample:1': (
     doctor: 'Dr. S. Hegde',
     packs: {'metformin-500': 4, 'telmisartan-40': 2, 'atorvastatin-10': 2},
+    once: false,
   ),
-  'sample:2': (doctor: 'Dr. Anita Paul', packs: {'azithromycin-500': 1, 'cetirizine-10': 1}),
-  'sample:3': (doctor: 'Dr. K. Srinivas', packs: {'salbutamol-inhaler': 1}),
+  'sample:2': (
+    doctor: 'Dr. Anita Paul',
+    packs: {'azithromycin-500': 1, 'cetirizine-10': 1},
+    once: true,
+  ),
+  'sample:3': (doctor: 'Dr. K. Srinivas', packs: {'salbutamol-inhaler': 1}, once: false),
 };
 
 /// Who wrote [rx] and where they work, the way the demo's pharmacist reads it off the paper.
@@ -85,6 +91,9 @@ String demoPaper(String doctor, String days, List<(String medicine, String dose)
       days,
       for (final (medicine, dose) in lines) ...[medicine, dose],
     ].join('|')}';
+
+/// What people like to add to an order on prescription, whether the doctor wrote it down or not.
+const demoExtras = ['cetirizine-10', 'pantoprazole-40', 'azithromycin-500'];
 
 /// Things people buy together without a prescription, in packs.
 const demoBaskets = <Map<String, int>>[

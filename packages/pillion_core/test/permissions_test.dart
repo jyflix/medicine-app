@@ -231,7 +231,7 @@ final class Lived {
       ),
     )).id;
     it.rx = (await cust.addPrescription(patientName: 'Kavya', photos: ['pic_rx'])).id;
-    await w.as('shop1').reviewPrescription(it.rx, approve: true);
+    await w.as('shop1').reviewPrescription(it.rx, approve: true, found: {'amox': true});
     it.order = (await cust.placeOrder(
       OrderDraft(
         items: const [
@@ -373,6 +373,8 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
         'doctorName': 'Dr. Mehta',
         'doctorAddress': '4 Lake Road',
         'validDays': 30,
+        'onceOnly': true,
+        'found': {'amox': true},
         'suggested': [
           {'productId': 'para', 'qty': 1},
         ],
@@ -909,6 +911,15 @@ void _checkEveryone(World w, String when) {
   }
   for (final o in db.all(Col.orders)) {
     expect(o.refunded <= o.bill.total, isTrue, reason: '${o.number} refunded, $when');
+  }
+  for (final rx in db.all(Col.prescriptions)) {
+    final on = [
+      for (final o in db.all(Col.orders))
+        if (o.prescriptionId == rx.id && o.needsRx && !o.status.isFailed) o.number,
+    ];
+    final isUsed = rx.onceOnly && on.isNotEmpty;
+    expect(rx.usedOn, isUsed ? isIn(on) : isNull, reason: 'the order ${rx.id} went to, $when');
+    if (rx.status != RxStatus.approved) expect(rx.covers, isEmpty, reason: '${rx.id}, $when');
   }
   for (final t in db.all(Col.threads)) {
     final o = t.kind == ThreadKind.order ? db.get(Col.orders, t.orderId!) : null;

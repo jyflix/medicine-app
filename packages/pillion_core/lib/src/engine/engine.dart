@@ -263,6 +263,8 @@ final class Engine {
     return text;
   }
 
+  Product? _product(String id) => db.find(Col.products, id);
+
   Iterable<AppUser> _activeUsers(Role role) =>
       db.all(Col.users).where((u) => u.role == role && u.isActive).toList();
 
@@ -356,6 +358,7 @@ final class Engine {
   /// Housekeeping that depends on the time: refills that fall due, orders that are stuck and
   /// old news. Call it at start-up and every minute. It costs nothing when nothing is due.
   void tick() => transact(() {
+    _readOldPapers();
     _remindRefills();
     _dropOldNews(still: _remindShop());
   });

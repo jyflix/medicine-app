@@ -316,6 +316,13 @@ Iterable<String> _prescriptions(Db db, DateTime now) sync* {
       yield '${o.number} was accepted before the prescription was';
     }
     if (rx.validUntil!.isBefore(o.createdAt)) yield '${o.number} has an old prescription';
+    for (final l in o.lines.where((l) => l.needsRx)) {
+      final isOn = rx.lists(l.productId, (id) => db.find(Col.products, id));
+      if (!isOn) yield '${o.number} has ${l.name}, which is not on its prescription';
+    }
+    if (rx.onceOnly && !o.status.isFailed && rx.usedOn != o.number) {
+      yield '${o.number} came after ${rx.usedOn} on the same prescription';
+    }
   }
   for (final p in db.all(Col.prescriptions)) {
     if (p.photos.isEmpty) yield '${p.id} has no photo';
@@ -325,7 +332,10 @@ Iterable<String> _prescriptions(Db db, DateTime now) sync* {
           f.startsWith('sample:') &&
           !samplePrescriptions.containsKey(f) &&
           !(f.startsWith('sample:${p.doctorName}|') &&
-              p.suggested.every((i) => f.contains(db.get(Col.products, i.productId).salt))),
+              {
+                for (final i in p.suggested) i.productId,
+                ...p.covers,
+              }.every((id) => f.contains(db.get(Col.products, id).salt))),
     )) {
       yield '${p.id} has a photo of something else';
     }

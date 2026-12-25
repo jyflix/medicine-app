@@ -21,7 +21,13 @@ void main() {
   /// A checked prescription with everything the register asks for, or only what is given.
   Future<String> approved({String? doctor = 'Dr. Mehta', String? address = '4 Lake Road'}) async {
     final rx = await w.as('cust').addPrescription(patientName: 'Asha', photos: ['photo-1']);
-    await shop.reviewPrescription(rx.id, approve: true, doctorName: doctor, doctorAddress: address);
+    await shop.reviewPrescription(
+      rx.id,
+      approve: true,
+      doctorName: doctor,
+      doctorAddress: address,
+      found: const {'cefi': true, 'amox': true},
+    );
     return rx.id;
   }
 

@@ -280,8 +280,8 @@ final class _Builder {
     try {
       if (now().status == OrderStatus.placed) {
         final rx = db.find(Col.prescriptions, left.prescriptionId);
-        if (rx != null && rx.status == RxStatus.pending) {
-          final doctor = demoDoctorOn(rx);
+        if (rxNeedOf(left, rx, (id) => db.find(Col.products, id)) == RxNeed.check) {
+          final doctor = demoDoctorOn(rx!);
           run(3, demoShopkeeperId, 'reviewPrescription', {
             'id': rx.id,
             'approve': true,
@@ -396,11 +396,18 @@ final class _Builder {
 
   void _regularPrescriptions() {
     const morning = '1 - 0 - 0', night = '0 - 0 - 1', twice = '1 - 0 - 1';
-    // The packs last a month, and the doctor wants them taken for three.
-    const long = '90 days';
+    // The packs last a month, and the doctor wants them taken for three. A course of antibiotics
+    // is bought once.
+    const long = '90 days', course = '5 days';
     final regulars =
         <String, (String doctor, String days, List<(String, String)>, Map<String, int>)>{
-          'usr_zoya': (_menon, long, [('Tab Levothyroxine 50', morning)], {'levothyroxine-50': 2}),
+          // Two of them never ordered everything that is on their paper.
+          'usr_zoya': (
+            _menon,
+            long,
+            [('Tab Levothyroxine 50', morning), ('Tab Cetirizine 10', night)],
+            {'levothyroxine-50': 2},
+          ),
           'usr_thomas': (
             _hegde,
             long,
@@ -410,7 +417,11 @@ final class _Builder {
           'usr_harish': (
             _hegde,
             long,
-            [('Tab Metformin 500', twice), ('Tab Glimepiride 1', morning)],
+            [
+              ('Tab Metformin 500', twice),
+              ('Tab Glimepiride 1', morning),
+              ('Tab Pantoprazole 40', morning),
+            ],
             {'metformin-500': 4, 'glimepiride-1': 2},
           ),
           'usr_meenakshi': (
@@ -421,7 +432,7 @@ final class _Builder {
           ),
           'usr_sunita': (
             'Dr. Anita Paul',
-            '5 days',
+            course,
             [('Cap Amoxicillin 500', '1 - 0 - 1  × 5 days')],
             {'amoxicillin-500': 1},
           ),
@@ -454,7 +465,8 @@ final class _Builder {
       final user = db.get(Col.users, userId);
       final at = _after(_ago(_days + 1, 9), 0, 600);
       final patient = user.patients.firstOrNull?.name ?? user.name;
-      _approved(user, patient, demoPaper(doctor, days, lines), doctor, packs, at);
+      final paper = demoPaper(doctor, days, lines);
+      _approved(user, patient, paper, doctor, packs, at, onceOnly: days == course);
     });
     final sample = samplePrescriptions['sample:1']!;
     _approved(
@@ -478,6 +490,7 @@ final class _Builder {
     DateTime at, {
     String note = '',
     String reply = '',
+    bool onceOnly = false,
   }) {
     final id = 'rx_${user.id.substring(4)}';
     final reviewed = _after(at, 4, 25);
@@ -500,6 +513,8 @@ final class _Builder {
         reviewedAt: reviewed,
         validUntil: DateTime(reviewed.year, reviewed.month, reviewed.day + 90),
         suggested: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
+        covers: [...packs.keys],
+        onceOnly: onceOnly,
         createdAt: at,
       ),
     );
@@ -569,10 +584,10 @@ final class _Builder {
         final home = _any(free);
         lastOrder[home.userId] = at;
         final before = lastRefill[home.userId];
-        // Sunita's son needed one course of antibiotics. The others refill every month.
-        final due =
-            before == null || home.userId != 'usr_sunita' && at.difference(before).inDays > 24;
-        final refill = due && _rxOf.containsKey(home.userId) && _chance(60);
+        // One course of antibiotics is all there is of it. The others refill every month.
+        final rx = db.find(Col.prescriptions, _rxOf[home.userId]);
+        final due = before == null || !(rx?.onceOnly ?? false) && at.difference(before).inDays > 24;
+        final refill = due && rx != null && _chance(60);
         if (refill) lastRefill[home.userId] = at;
         yield _neighbourPlan(home, at, refill: refill);
       }
@@ -773,10 +788,11 @@ final class _Builder {
 
   /// Leaves out anything the customer has no prescription for, and more than one order may hold.
   List<PricedItem> _items(_Plan p) {
-    final mayHaveRx = p.to == null || _rxOf.containsKey(p.to!.userId);
+    final rx = db.find(Col.prescriptions, _rxOf[p.to?.userId]);
     return [
       for (final MapEntry(key: id, value: qty) in p.basket.entries)
-        if (db.get(Col.products, id) case final product when !product.needsRx || mayHaveRx)
+        if (db.get(Col.products, id) case final product
+            when !product.needsRx || p.to == null || (rx?.covers.contains(id) ?? false))
           (product: product, qty: min(qty, product.maxPerOrder)),
     ];
   }
@@ -868,6 +884,10 @@ final class _Builder {
     final bill = _price(p, items, slot, code).bill;
     final done = p.end == OrderStatus.delivered;
     final rx = items.any((i) => i.product.needsRx) ? db.find(Col.prescriptions, _rxOf[me]) : null;
+
+    if (rx != null && rx.onceOnly && !p.end.isFailed) {
+      db.put(Col.prescriptions, rx.copyWith(usedOn: () => number));
+    }
 
     final riderId = _any(_riders);
     final events = _events(p, slot, km, riderId);
