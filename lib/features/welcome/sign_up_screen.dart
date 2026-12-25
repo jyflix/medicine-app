@@ -9,6 +9,7 @@ import '../../app/reveal.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/account_rules.dart';
+import '../common/privacy_row.dart';
 import '../common/vehicle_fields.dart';
 
 /// Making an account. One page for everybody: the tab decides whose colours it wears, and
@@ -118,6 +119,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             _About(_role),
             // One piece, so that fields further down are checked before anyone has seen them.
             _fields(),
+            if (ref.watch(privacyUrlProvider).value case final policy? when policy.isNotEmpty)
+              PanelGroup(children: [PrivacyRow(policy)]),
           ],
         ),
       ),

@@ -81,12 +81,16 @@ final class Api {
 
   // ── What can be asked for ─────────────────────────────────────────────────
 
-  Future<Response> _hello() async => _json({
-    'app': 'pillion',
-    'protocol': protocolVersion,
-    'name': _shop.db.shop.name,
-    'open': _shop.db.shop.openOn(_shop.now()),
-  });
+  Future<Response> _hello() async {
+    final shop = _shop.db.shop;
+    return _json({
+      'app': 'pillion',
+      'protocol': protocolVersion,
+      'name': shop.name,
+      'open': shop.openOn(_shop.now()),
+      if (shop.privacyUrl.isNotEmpty) 'privacy': shop.privacyUrl,
+    });
+  }
 
   Future<Response> _signIn(Request request) async {
     final form = await _read(request, _shortBody);

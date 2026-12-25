@@ -40,7 +40,8 @@ List<({IconData icon, String question, String answer})> commonQuestions(
     answer:
         'With cash, UPI or card when the order is at your door, or from your wallet when '
         'you order.\n\nThe bill is shown before you order. It only changes if something turns '
-        'out to be missing, and then it gets smaller.',
+        'out to be missing. Then it gets smaller, or we ask you whether something else will do. '
+        'You see what that costs before you say yes.',
   ),
   (
     icon: Icons.undo_rounded,
@@ -64,9 +65,10 @@ List<({IconData icon, String question, String answer})> commonQuestions(
       onThisPhone
           ? 'This is a demo, so everything stays on this phone.'
           : 'Everything is kept by ${shop.name}, and goes nowhere else.',
-      'The pharmacist sees prescriptions, allergies and conditions. The help team sees your '
-          'orders and messages, but none of those. A rider sees your address and phone number, '
-          'and only while bringing your order. Your reminders are yours alone.',
+      'Whoever checks and packs your orders sees prescriptions, allergies and conditions. The '
+          'help team sees your orders and what you write in messages, also in a question to the '
+          'pharmacist. A rider sees your address and phone number, and only while bringing your '
+          'order. Your reminders are yours alone.',
       'If you delete your account, all of this goes with it. For medicines on prescription, the '
           'pharmacy has to keep the names of the patient and the doctor.',
     ].join('\n\n'),

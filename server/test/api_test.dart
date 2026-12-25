@@ -18,6 +18,15 @@ void main() {
     expect((await server.send('GET', '/v1/hello')).json['open'], isFalse);
   });
 
+  test('tells anybody where to read about privacy', () async {
+    const page = 'https://example.com/privacy';
+    final boss = await server.signIn('boss@example.com', secret);
+    await boss.saveSettings(
+      (await server.onDisk()).books.db.shop.copyWith(privacyUrl: 'example.com/privacy'),
+    );
+    expect((await server.send('GET', '/v1/hello')).json['privacy'], page);
+  });
+
   group('signing in', () {
     test('works with a phone number in any form and with an email address', () async {
       for (final login in ['9000000001', '+91 90000 00001', ' CUST@example.com ']) {

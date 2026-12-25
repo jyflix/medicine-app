@@ -91,7 +91,10 @@ Then sign in as the admin and work through this list before the first customer o
 - **Your papers.** Invoices show the tax for each rate and your licence number. They do not have HSN
   codes. The prescription register is kept even when a customer deletes their account. Ask your
   accountant and your drug inspector whether that is enough where you are.
-- **Your privacy policy.** Both app stores ask for one, and customers should be able to read it.
+- **Your privacy policy.** Both app stores ask for one. Put it on a web page and enter its address
+  under Manage, Shop settings, Shop. From then on everybody can open it from Settings, from About and
+  before they make an account. Google Play also wants a web page on which people can ask for their
+  account to be deleted. A line about that on the same page, with your email address, is enough.
 
 ## Put it on phones
 
@@ -147,9 +150,10 @@ built to prove that it can be, and is not signed.
 
 - **The iPhone app has not been built yet.** It was written and tested on Linux, where that is not
   possible. The code is the same for both, and every plugin supports iOS 15 and later.
-- **News only arrives while the app runs.** Medicine reminders are planned on the phone and ring
-  anyway. For news about orders to reach a closed app, it needs push messages, which take a free
-  Firebase account and an Apple key that belong to you.
+- **News only arrives while the app runs.** Leave it open on the phone at the counter, or that will
+  not ring for new orders. Medicine reminders are planned on the phone and ring anyway. For news to
+  reach a closed app, it needs push messages, which take a free Firebase account and an Apple key
+  that belong to you.
 - **Reminders are planned seven days ahead.** Whoever does not open the app for a week is asked to
   come back.
 - **Phone numbers are not confirmed.** Somebody can sign up with a made-up number, and collect the

@@ -820,7 +820,9 @@ void main() {
         expect(seen.all(Col.notices).every((n) => n.userId == user), isTrue, reason: user);
         final about = seen.find(Col.users, 'cust');
         expect(about?.favourites ?? const [], isEmpty, reason: user);
-        if (user != 'shop1') expect(about?.patients ?? const [], isEmpty, reason: user);
+        // The owner sells at the till too, and has to be warned of an allergy there.
+        final dispenses = user == 'shop1' || user == 'boss';
+        if (!dispenses) expect(about?.patients ?? const [], isEmpty, reason: user);
       });
       final shop = it.phone('shop1');
       expect(shop.find(Col.threads, it.ticket), isNull);

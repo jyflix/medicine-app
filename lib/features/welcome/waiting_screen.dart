@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
+import '../common/delete_account.dart';
 import '../common/layout.dart' show wholeTimes;
 import '../common/role_switch.dart';
 import '../common/sign_out.dart';
@@ -77,6 +78,14 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
               tone: Tone.bad,
               onTap: () => signOut(context, ref),
             ),
+            // The shop answers nothing to somebody it has blocked, so they have to call.
+            if (status != UserStatus.blocked)
+              PanelRow(
+                title: 'Delete account',
+                icon: Icons.delete_forever_rounded,
+                tone: Tone.bad,
+                onTap: () => deleteAccount(context, ref),
+              ),
           ],
         ),
       ],

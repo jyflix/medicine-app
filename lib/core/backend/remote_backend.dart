@@ -232,6 +232,12 @@ final class RemoteBackend implements Backend {
   @override
   Future<Session> signUp(SignUp form) => _enter('/v1/signup', form.toJson(), retry: false);
 
+  @override
+  Future<String> privacyUrl() async {
+    final answer = await _send('GET', '/v1/hello');
+    return answer.json?.str('privacy', or: '') ?? '';
+  }
+
   Future<Session> _enter(String path, Json form, {bool retry = true}) async {
     final answer = await _send(
       'POST',

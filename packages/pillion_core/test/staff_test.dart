@@ -35,6 +35,7 @@ void main() {
           email: ' Hello@LakeView.in ',
           gstin: '29abcde1234f1z5',
           upiId: ' lakeview@okbank ',
+          privacyUrl: ' LakeView.in/privacy ',
           radiusKm: 5,
         ),
       );
@@ -48,6 +49,7 @@ void main() {
         (s.gstin, s.upiId, s.radiusKm, s.updatedAt),
         ('29ABCDE1234F1Z5', 'lakeview@okbank', 5, w.time),
       );
+      expect(s.privacyUrl, 'https://lakeview.in/privacy');
     });
 
     test('spell out where payments go when that changes', () async {
@@ -133,6 +135,10 @@ void main() {
         s.copyWith(currency: ' '),
         s.copyWith(upiId: '9876543210'),
         s.copyWith(upiId: 'name@ bank'),
+        s.copyWith(privacyUrl: 'ask at the counter'),
+        s.copyWith(privacyUrl: 'http://lakeview.in/privacy'),
+        s.copyWith(privacyUrl: 'javascript:alert(1)'),
+        s.copyWith(privacyUrl: 'https://lakeview'),
         s.copyWith(radiusKm: 0.5),
         s.copyWith(opensAt: 600, closesAt: 600),
         // Worth more than the purchase that earned them.

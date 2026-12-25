@@ -19,6 +19,19 @@ String? tidy(String typed, {required int max, bool lines = false, bool code = fa
   return text.length > max && text.characters.length > max ? null : text;
 }
 
+/// The address of a web page the way it is kept, or null when [typed] is none. People leave out
+/// the beginning, which their browser does not show.
+String? webAddress(String typed) {
+  final text = typed.trim();
+  final page = Uri.tryParse(text.contains('://') ? text : 'https://$text');
+  final isPage =
+      page != null &&
+      page.isScheme('https') &&
+      page.userInfo.isEmpty &&
+      RegExp(r'^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$').hasMatch(page.host);
+  return isPage ? '$page' : null;
+}
+
 /// For comparing: small letters, each written in one way, and no marks that some have in a word
 /// and others do not.
 String comparable(String text) {

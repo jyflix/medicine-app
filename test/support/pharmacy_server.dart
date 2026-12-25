@@ -31,6 +31,8 @@ base class PharmacyServer implements Backend {
   @override
   Future<void> signOut() => inner.signOut();
   @override
+  Future<String> privacyUrl() => inner.privacyUrl();
+  @override
   Future<String> putPhoto(Uint8List bytes) => inner.putPhoto(bytes);
   @override
   Future<Uint8List?> photo(String id) => inner.photo(id);

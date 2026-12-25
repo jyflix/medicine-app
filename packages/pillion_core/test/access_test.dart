@@ -301,7 +301,7 @@ void main() {
       AppUser as(String id) => device(id).get(Col.users, 'cust');
       expect([as('cust').patients.length, as('cust').favourites.length], [1, 1]);
       expect([as('shop1').patients.length, as('shop1').favourites.length], [1, 0]);
-      expect([as('boss').patients.length, as('boss').favourites.length], [0, 0]);
+      expect([as('boss').patients.length, as('boss').favourites.length], [1, 0]);
       expect([as('help').patients.length, as('help').favourites.length], [0, 0]);
     });
 

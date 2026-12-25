@@ -216,7 +216,13 @@ final class FakeServer {
     Json json() => asJson(jsonDecode(utf8.decode(body)));
     switch (path) {
       case '/v1/hello':
-        return ok({'app': 'pillion', 'protocol': protocol, 'name': db.shop.name, 'open': true});
+        return ok({
+          'app': 'pillion',
+          'protocol': protocol,
+          'name': db.shop.name,
+          'open': true,
+          if (db.shop.privacyUrl.isNotEmpty) 'privacy': db.shop.privacyUrl,
+        });
       case '/v1/signin':
         final j = json();
         return ok(_begin(engine.signIn(j.str('login'), j.str('password'))));

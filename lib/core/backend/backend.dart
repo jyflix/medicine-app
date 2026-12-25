@@ -29,6 +29,10 @@ abstract interface class Backend implements Rpc {
   Future<Session> signUp(SignUp form);
   Future<void> signOut();
 
+  /// The shop's page about privacy, for somebody who has no account there yet and so nothing in
+  /// [db]. Empty when it has none.
+  Future<String> privacyUrl();
+
   /// Stores a photo and returns the id to put in a record.
   Future<String> putPhoto(Uint8List bytes);
 

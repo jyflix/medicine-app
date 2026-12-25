@@ -35,6 +35,7 @@ final class ShopSettings implements Entity {
     this.pointValue = const Money(100),
     this.referralReward = Money.zero,
     this.upiId = '',
+    this.privacyUrl = '',
     bool? wholeBills,
     required this.updatedAt,
   }) : wholeBills = wholeBills ?? currency == '₹';
@@ -69,6 +70,7 @@ final class ShopSettings implements Entity {
     pointValue: j.money('pointValue', or: const Money(100)),
     referralReward: j.money('referralReward', or: Money.zero),
     upiId: j.str('upiId', or: ''),
+    privacyUrl: j.str('privacyUrl', or: ''),
     wholeBills: j['wholeBills'] == null ? null : j.flag('wholeBills'),
     updatedAt: j.date('updatedAt'),
   );
@@ -122,6 +124,10 @@ final class ShopSettings implements Entity {
   /// UPI address customers pay to, such as `shop@bank`.
   final String upiId;
 
+  /// Where the pharmacy says what it does with what it knows about people. Both app stores want
+  /// to see it. Empty until there is one.
+  final String privacyUrl;
+
   /// Whether bills are rounded to whole units, so that they can be paid in coins. Usual for
   /// rupees, unless the shop decides otherwise.
   final bool wholeBills;
@@ -160,6 +166,7 @@ final class ShopSettings implements Entity {
     'pointValue': pointValue.minor,
     'referralReward': referralReward.minor,
     'upiId': upiId,
+    'privacyUrl': privacyUrl,
     if (wholeBills != (currency == '₹')) 'wholeBills': wholeBills,
     'updatedAt': updatedAt.millisecondsSinceEpoch,
   };
@@ -195,6 +202,7 @@ final class ShopSettings implements Entity {
     Money? pointValue,
     Money? referralReward,
     String? upiId,
+    String? privacyUrl,
     bool? wholeBills,
     DateTime? updatedAt,
   }) => ShopSettings(
@@ -227,6 +235,7 @@ final class ShopSettings implements Entity {
     pointValue: pointValue ?? this.pointValue,
     referralReward: referralReward ?? this.referralReward,
     upiId: upiId ?? this.upiId,
+    privacyUrl: privacyUrl ?? this.privacyUrl,
     wholeBills:
         wholeBills ?? ((currency ?? this.currency) == this.currency ? this.wholeBills : null),
     updatedAt: updatedAt ?? this.updatedAt,

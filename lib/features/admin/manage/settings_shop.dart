@@ -156,7 +156,7 @@ class _ShopFieldsState extends State<ShopFields> {
             icon: Icons.qr_code_rounded,
             controller: text,
             keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.done,
+            textInputAction: TextInputAction.next,
             maxLength: 100,
             validator: SettingsRules.upi,
             onChanged: (upi) => edit((s) => s.copyWith(upiId: upi.trim())),
@@ -178,6 +178,23 @@ class _ShopFieldsState extends State<ShopFields> {
                     onPressed: () => setState(() => _test = true),
                   ),
                 ),
+        ),
+        Following(
+          now.privacyUrl,
+          builder: (text) => AppField(
+            label: 'Privacy policy',
+            hint: 'yourshop.com/privacy',
+            helper:
+                'A web page that says what you do with people’s details. Both app stores ask '
+                'for one, and everybody can open it from the app.',
+            icon: Icons.policy_rounded,
+            controller: text,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
+            maxLength: 300,
+            validator: SettingsRules.privacy,
+            onChanged: (page) => edit((s) => s.copyWith(privacyUrl: page.trim())),
+          ),
         ),
       ],
     );

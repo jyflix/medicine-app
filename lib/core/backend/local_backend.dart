@@ -173,6 +173,9 @@ final class LocalBackend implements Backend {
     return engine.run(me.userId, method, args);
   }
 
+  @override
+  Future<String> privacyUrl() async => engine.db.shop.privacyUrl;
+
   // ── Photos ────────────────────────────────────────────────────────────────
 
   @override

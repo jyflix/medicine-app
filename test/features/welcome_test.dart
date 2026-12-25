@@ -257,6 +257,24 @@ void main() {
       await type(tester, 'Choose a password', password);
     }
 
+    testWidgets('says first what the pharmacy does with their details', (tester) async {
+      final app = await open(tester);
+      expect(find.text('Privacy policy'), findsNothing);
+      app.as(
+        'usr_nandini',
+        'saveSettings',
+        app.all.shop.copyWith(privacyUrl: 'shop.example/privacy').toJson(),
+      );
+      await tap(app, find.bySemanticsLabel('Back'));
+      await tap(app, find.text('Create an account'));
+      await tester.dragUntilVisible(
+        find.text('Privacy policy'),
+        find.byType(CustomScrollView).last,
+        const Offset(0, -200),
+      );
+      expect(find.text('What the pharmacy does with your details'), findsOneWidget);
+    });
+
     testWidgets('lets a customer in at once, with the invite counted', (tester) async {
       final app = await open(tester);
       final code = app.person(Role.customer).referralCode;
@@ -410,6 +428,17 @@ void main() {
       expect(app.path, Paths.signIn);
       expect(app.container.read(sessionProvider), isNull);
     });
+
+    testWidgets('can be ended by deleting the account', (tester) async {
+      final app = await rider(tester);
+      final id = app.me.id;
+      await tap(app, find.text('Delete account'));
+      await tester.enterText(find.byType(EditableText).last, 'three blue boats');
+      await tester.pump();
+      await tap(app, find.text('Delete account').last, 2400);
+      expect(app.path, Paths.signIn);
+      expect(app.all.find(Col.users, id), isNull);
+    });
   });
 
   group('settings', () {
@@ -496,9 +525,54 @@ void main() {
 
     testWidgets('signs out', (tester) async {
       final app = await open(tester, role: Role.support, calm: false);
-      expect(find.text('Delete account'), findsNothing);
       await tap(app, find.text('Sign out'), 2400);
       expect(app.path, Paths.signIn);
+    });
+
+    testWidgets('lets staff delete their account too, once nothing waits for them', (tester) async {
+      final app = await open(tester, role: Role.support);
+      final id = app.me.id;
+      await tap(app, find.text('Delete account'));
+      expect(find.textContaining('your name stays in its list of who did what'), findsOneWidget);
+      await tester.enterText(find.byType(EditableText).last, demoPassword);
+      await tester.pump();
+      await tap(app, find.text('Delete account').last, 1600);
+      expect(app.path, Paths.signIn);
+      expect(app.all.find(Col.users, id), isNull);
+    });
+
+    testWidgets('tells a rider what has to be settled first', (tester) async {
+      final app = await open(tester, role: Role.rider);
+      await tap(app, find.text('Delete account'));
+      await tester.enterText(find.byType(EditableText).last, demoPassword);
+      await tester.pump();
+      await tap(app, find.text('Delete account').last, 1600);
+      expect(app.path, Paths.settings);
+      expect(find.textContaining(RegExp('^Please |^The shop still owes you')), findsOneWidget);
+      expect(app.all.find(Col.users, app.me.id), isNotNull);
+    });
+
+    testWidgets('leads to what the pharmacy says about privacy, when it says something', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      expect(find.text('Privacy policy'), findsNothing);
+      app.as(
+        'usr_nandini',
+        'saveSettings',
+        app.all.shop.copyWith(privacyUrl: 'shop.example/privacy').toJson(),
+      );
+      await app.settle(300);
+      final opened = <Uri>[], before = Launch.opener;
+      Launch.opener = (uri, _) async {
+        opened.add(uri);
+        return true;
+      };
+      addTearDown(() => Launch.opener = before);
+      await tap(app, find.text('Privacy policy'), 600);
+      await app.push(Paths.about);
+      await tap(app, find.text('Privacy policy').last, 600);
+      expect(opened.map((page) => '$page'), List.filled(2, 'https://shop.example/privacy'));
     });
 
     testWidgets('keeps an account that still has open orders', (tester) async {
@@ -652,13 +726,16 @@ void main() {
       await app.connect(Role.customer);
       await app.go(Paths.settings);
       expect(find.text('Start the demo again', skipOffstage: false), findsNothing);
+      await tap(app, find.text('Asha Medicals'));
+      expect(find.textContaining('will not ring on this phone'), findsOneWidget);
+      await tap(app, find.bySemanticsLabel('Close').last);
+
+      // Customers do it at the end of their account page.
+      await app.go(Paths.customerAccount);
       await tap(app, find.text('Sign out'));
       expect(find.textContaining('will not ring on this phone'), findsOneWidget);
       await tap(app, find.text('Stay'));
       expect(app.container.read(sessionProvider), isNotNull);
-      await tap(app, find.text('Asha Medicals'));
-      expect(find.textContaining('will not ring on this phone'), findsOneWidget);
-      await tap(app, find.bySemanticsLabel('Close').last);
       await tap(app, find.text('Sign out'));
       await tap(app, find.widgetWithText(CapsuleButton, 'Sign out'));
       expect(app.path, Paths.signIn);

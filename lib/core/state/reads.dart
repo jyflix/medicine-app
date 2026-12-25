@@ -127,6 +127,17 @@ final class ShopDetails extends Notifier<ShopSettings> {
   ShopSettings build() => ref.row(Col.settings, 'shop') ?? stateOrNull!;
 }
 
+/// The pharmacy's page about privacy, also for somebody who has no account there yet. Empty when
+/// it has none, and while nobody can say.
+final privacyUrlProvider = FutureProvider.autoDispose<String>((ref) async {
+  if (ref.row(Col.settings, 'shop') case final shop?) return shop.privacyUrl;
+  try {
+    return await ref.watch(backendProvider).privacyUrl();
+  } on Object {
+    return '';
+  }
+});
+
 final currencyProvider = Provider<String>((ref) => ref.row(Col.settings, 'shop')?.currency ?? '₹');
 
 /// Looks a product up for the rules that compare medicines. Those do not change once they are

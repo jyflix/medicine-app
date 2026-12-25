@@ -19,7 +19,7 @@ Future<void> askPharmacist(
   final question = await askText(
     context,
     title: 'Ask the pharmacist',
-    body: 'The answer comes as a message in the app.',
+    body: 'The answer comes as a message in the app. The help team can read along.',
     hint: 'What would you like to know?',
     confirm: 'Send',
     initial: text,

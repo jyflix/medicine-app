@@ -767,6 +767,15 @@ void main() {
       expect(find.textContaining('the names of the patient and the doctor'), findsOne);
     });
 
+    testWidgets('does not promise that a bill never goes up', (tester) async {
+      final app = await customer(tester, Paths.help);
+      await app.pressText('How can I pay?');
+      // The shop may offer something dearer for what is missing.
+      final answer = tester.widget<Text>(find.textContaining('It only changes if')).data!;
+      expect(answer, contains('Then it gets smaller, or we ask you whether something else'));
+      expect(answer, endsWith('You see what that costs before you say yes.'));
+    });
+
     testWidgets('promises no delivery faster than the pharmacy does', (tester) async {
       final app = await customer(tester, Paths.help);
       await app.pressText('How long does delivery take?');

@@ -77,6 +77,14 @@ extension StaffWork on Engine {
     if (upiId.isNotEmpty && !RegExp(r'^[\w.-]{2,}@[A-Za-z][\w.-]+$').hasMatch(upiId)) {
       Engine._refuse('bad-input', 'Check the UPI ID. It looks like name@bank.');
     }
+    final policy = Engine._text(args, 'privacyUrl', or: '', max: 300, code: true);
+    final privacyUrl = policy.isEmpty ? '' : webAddress(policy);
+    if (privacyUrl == null) {
+      Engine._refuse(
+        'bad-input',
+        'Check the address of the privacy policy. It looks like yourshop.com/privacy.',
+      );
+    }
     final saved = _put(
       Col.settings,
       s.copyWith(
@@ -105,6 +113,7 @@ extension StaffWork on Engine {
           need: 'Choose a currency symbol.',
         ),
         upiId: upiId,
+        privacyUrl: privacyUrl,
         closedWeekdays: args.containsKey('closedWeekdays') ? daysOff : old?.closedWeekdays,
         closedDates: args.containsKey('closedDates') ? holidays : old?.closedDates,
         // The shutter has its own switch. A form that was open for a while must not undo it.

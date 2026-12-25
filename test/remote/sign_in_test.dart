@@ -52,6 +52,14 @@ void main() {
     expect(server.asked('GET /v1/live'), 0);
   });
 
+  test('the page about privacy can be read before there is an account', () async {
+    final app = await server.phone().start();
+    expect(await app.privacyUrl(), '');
+    const page = 'https://example.com/privacy';
+    server.db.put(Col.settings, server.db.shop.copyWith(privacyUrl: page));
+    expect(await app.privacyUrl(), page);
+  });
+
   test('a command needs someone who is signed in', () async {
     final app = await server.phone().start();
     await expectLater(app.toggleFavourite('p0'), throwsFault('signed-out'));

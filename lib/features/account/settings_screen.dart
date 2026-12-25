@@ -4,15 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../app/backends.dart';
-import '../../app/reveal.dart';
 import '../../core/brand.dart';
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/connect_sheet.dart';
+import '../common/delete_account.dart';
 import '../common/demo_restart.dart';
 import '../common/look_picker.dart';
+import '../common/privacy_row.dart';
 import '../common/sign_out.dart';
 import '../common/text_size_panel.dart';
 import 'widgets/language_row.dart';
@@ -28,6 +28,7 @@ class SettingsScreen extends ConsumerWidget {
         ref.read(settingsProvider.notifier).change(edit);
     final isDemo = ref.watch(backendProvider).isDemo;
     final isCustomer = ref.watch(roleProvider) == Role.customer;
+    final policy = ref.watch(privacyUrlProvider).value ?? '';
     // Somebody who asked their phone for less motion has already asked this app too.
     final phoneIsCalm = MediaQuery.disableAnimationsOf(context) && !settings.lessMotion;
     return AppPage(
@@ -77,6 +78,7 @@ class SettingsScreen extends ConsumerWidget {
               value: settings.streetMap,
               onChanged: (on) => change((s) => s.copyWith(streetMap: on)),
             ),
+            if (policy.isNotEmpty) PrivacyRow(policy),
           ],
         ),
         SectionTitle(isDemo ? 'Demo' : 'Pharmacy'),
@@ -123,14 +125,13 @@ class SettingsScreen extends ConsumerWidget {
                 icon: Icons.logout_rounded,
                 tone: Tone.bad,
                 onTap: () => signOut(context, ref),
-              )
-            else
-              PanelRow(
-                title: 'Delete account',
-                icon: Icons.delete_forever_rounded,
-                tone: Tone.bad,
-                onTap: () => _deleteAccount(context, ref),
               ),
+            PanelRow(
+              title: 'Delete account',
+              icon: Icons.delete_forever_rounded,
+              tone: Tone.bad,
+              onTap: () => deleteAccount(context, ref),
+            ),
           ],
         ),
         PanelGroup(
@@ -145,51 +146,5 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ],
     );
-  }
-}
-
-Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
-  if (ref.read(openOrdersProvider).isNotEmpty) {
-    Toast.show(
-      context,
-      'Your account can go once your open orders are finished.',
-      tone: Tone.warn,
-      action: 'View',
-      onAction: () => context.go(Paths.customerOrders),
-    );
-    return;
-  }
-  final money = Money(ref.read(balanceProvider(LedgerKind.wallet)));
-  final points = ref.read(balanceProvider(LedgerKind.points));
-  final lost = joinWords([
-    if (money > Money.zero) '$money in your wallet',
-    if (points > 0) count(points, 'point'),
-  ]);
-  final password = await askText(
-    context,
-    title: 'Delete your account?',
-    body: [
-      'Your addresses, family, prescriptions, reminders and messages are erased for good. The '
-          'pharmacy has to keep past bills, but without your name and number. For medicines on '
-          'prescription it also has to keep the names of the patient and the doctor.',
-      if (lost.isNotEmpty) 'You also give up $lost.',
-    ].join(' '),
-    hint: 'Your password',
-    confirm: 'Delete account',
-    danger: true,
-    secret: true,
-  );
-  if (password == null || !context.mounted) return;
-  final pal = context.pal;
-  final api = ref.read(apiProvider);
-  final overlay = Overlay.of(context, rootOverlay: true);
-  final gone = await attempt(
-    context,
-    () =>
-        RevealHost.of(context)
-            .doors(a: pal.primary, b: pal.accent, work: () => api.deleteAccount(password)),
-  );
-  if (gone && overlay.mounted) {
-    Toast.show(overlay.context, 'Your account is deleted', on: overlay);
   }
 }

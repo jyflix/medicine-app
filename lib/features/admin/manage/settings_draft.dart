@@ -32,6 +32,7 @@ final class SettingsDraft {
     'licenceNo': (SettingsGroup.shop, 'licence number'),
     'gstin': (SettingsGroup.shop, 'GSTIN'),
     'upiId': (SettingsGroup.shop, 'UPI ID'),
+    'privacyUrl': (SettingsGroup.shop, 'privacy policy'),
     'opensAt': (SettingsGroup.hours, 'opening hours'),
     'closesAt': (SettingsGroup.hours, 'opening hours'),
     'closedWeekdays': (SettingsGroup.hours, 'days off'),
@@ -124,6 +125,9 @@ abstract final class SettingsRules {
   static String? upi(String? text) =>
       _isBlank(text) || _upi.hasMatch(text!.trim()) ? null : 'It looks like name@bank.';
 
+  static String? privacy(String? text) =>
+      _isBlank(text) || webAddress(text!) != null ? null : 'It looks like yourshop.com/privacy.';
+
   static String? hours(ShopSettings s) => s.opensAt == s.closesAt
       ? 'It opens and closes at the same time. Choose another time, or open all day.'
       : s.closedWeekdays.length == 7
@@ -154,6 +158,7 @@ abstract final class SettingsRules {
       email(s.email),
       address(s.addressLine),
       upi(s.upiId),
+      privacy(s.privacyUrl),
     ];
     if (shop.any((problem) => problem != null)) return SettingsGroup.shop;
     if (hours(s) != null) return SettingsGroup.hours;

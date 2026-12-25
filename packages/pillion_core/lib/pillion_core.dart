@@ -34,3 +34,4 @@ export 'src/seed/demo_people.dart' show demoIds, demoLogins, demoPassword, demoP
 export 'src/seed/demo_world.dart' show DemoWorld, buildDemoWorld, carryOnDemo;
 export 'src/session.dart';
 export 'src/supply.dart';
+export 'src/text.dart' show webAddress;

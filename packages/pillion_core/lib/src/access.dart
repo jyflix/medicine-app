@@ -33,11 +33,12 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
     case AppUser():
       final u = row.copyWith(past: const []);
       if (u.id == me) return u;
-      if (isAdmin) return u.copyWith(patients: [], favourites: []);
+      // Allergies matter to whoever hands out medicines, which is the pharmacist and, at the
+      // till, also the owner. Nobody else sees them.
+      if (isAdmin) return u.copyWith(favourites: []);
       // The licence is between the rider and the admin who checks it.
       final rider = u.rider?.copyWith(licenceNo: '', at: isShop ? null : () => null);
       final shown = u.copyWith(favourites: [], rider: () => rider);
-      // Allergies matter to the pharmacist who dispenses, and to nobody else.
       if (isShop) return u.role == Role.customer || u.role == Role.rider ? shown : null;
       return isSupport && u.role != Role.admin ? shown.copyWith(patients: []) : null;
 

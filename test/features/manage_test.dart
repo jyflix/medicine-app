@@ -774,6 +774,7 @@ void main() {
       await app.press(find.text('Shop'));
       await app.type('Email', 'nobody');
       await app.type('UPI ID', 'shop');
+      await app.type('Privacy policy', 'ask us');
       await app.type('Name', '');
       // Closed again, and still found.
       await app.press(find.text('Shop'));
@@ -782,15 +783,18 @@ void main() {
       expect(app.page('Give the shop a name.'), isTrue);
       expect(app.page('Check the email address, or leave it empty.'), isTrue);
       expect(app.page('It looks like name@bank.'), isTrue);
+      expect(app.page('It looks like yourshop.com/privacy.'), isTrue);
       expect(shop(app).name, isNotEmpty);
       await app.type('Name', 'Corner Pharmacy');
       await app.type('Email', 'hello@corner.example');
       await app.type('UPI ID', 'corner@okbank');
       expect(find.byType(UpiQr), findsOneWidget);
+      await app.type('Privacy policy', 'corner.example/privacy');
       await tester.tap(button('Save changes'));
       await app.rest();
       expect(shop(app).upiId, 'corner@okbank');
       expect(shop(app).email, 'hello@corner.example');
+      expect(shop(app).privacyUrl, 'https://corner.example/privacy');
       expect(app.log.first.details, 'UPI payments now go to corner@okbank');
     });
 

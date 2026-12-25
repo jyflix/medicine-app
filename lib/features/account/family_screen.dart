@@ -63,7 +63,8 @@ class _Why extends StatelessWidget {
       const SizedBox(width: Gap.m),
       Expanded(
         child: Text(
-          'The pharmacist sees allergies and conditions when checking an order. Nobody else does.',
+          'The pharmacy sees allergies and conditions when it checks an order. Riders and the help '
+          'team do not.',
           style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
         ),
       ),

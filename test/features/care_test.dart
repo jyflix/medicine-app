@@ -152,6 +152,8 @@ final class _Line implements Backend {
   @override
   Future<void> signOut() => _inner.signOut();
   @override
+  Future<String> privacyUrl() => _inner.privacyUrl();
+  @override
   Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
   @override
   Future<Uint8List?> photo(String id) => _inner.photo(id);
