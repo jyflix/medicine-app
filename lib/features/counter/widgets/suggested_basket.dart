@@ -6,6 +6,8 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/pickers.dart';
 import '../../staff/cautions.dart';
+import '../../staff/large_text.dart';
+import 'directions_sheet.dart';
 import 'folding_group.dart';
 
 /// The medicines on a prescription, put together by the pharmacist so that the customer can
@@ -15,12 +17,18 @@ class SuggestedBasket extends ConsumerWidget {
     super.key,
     required this.items,
     required this.onChanged,
+    required this.howTo,
+    required this.onTold,
     this.family = const [],
     this.patient = '',
   });
 
   final List<CartItem> items;
   final ValueChanged<List<CartItem>> onChanged;
+
+  /// How a product is taken, and what to do when that was written down.
+  final Directions? Function(String productId) howTo;
+  final void Function(String productId, Directions how) onTold;
 
   /// Whose allergies count.
   final List<Patient> family;
@@ -81,6 +89,8 @@ class SuggestedBasket extends ConsumerWidget {
                     if (i.product.id != product.id) i,
                 ],
                 onChanged: (to) => _set(product.id, to),
+                how: howTo(product.id),
+                onTold: (how) => onTold(product.id, how),
               ),
             PanelRow(
               key: const ValueKey('add'),
@@ -104,33 +114,46 @@ class _Suggested extends StatelessWidget {
     required this.left,
     required this.others,
     required this.onChanged,
+    required this.how,
+    required this.onTold,
   });
 
   final Product product;
   final int qty, left;
   final List<PricedItem> others;
   final ValueChanged<int> onChanged;
+  final Directions? how;
+  final ValueChanged<Directions> onTold;
 
   @override
-  Widget build(BuildContext context) => PanelRow(
-    leading: MedicineArt.product(product, size: 48),
-    title: product.name,
-    subtitle: [
-      product.pack,
-      if (left <= 0)
-        'Out of stock'
-      else if (left < qty)
-        'Only $left left'
-      else
-        '${product.price * qty}',
-    ].join('\n'),
-    trailing: QuantityStepper(
-      small: true,
-      name: product.name,
-      value: qty,
-      max: product.roomBeside(others),
-      onChanged: onChanged,
-      onFull: () => Toast.show(context, product.limitBeside(others)),
-    ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      PanelRow(
+        leading: MedicineArt.product(product, size: 48),
+        title: product.name,
+        subtitle: [
+          product.pack,
+          if (left <= 0)
+            'Out of stock'
+          else if (left < qty)
+            'Only $left left'
+          else
+            '${product.price * qty}',
+        ].join('\n'),
+        trailing: QuantityStepper(
+          small: true,
+          name: product.name,
+          value: qty,
+          max: product.roomBeside(others),
+          onChanged: onChanged,
+          onFull: () => Toast.show(context, product.limitBeside(others)),
+        ),
+      ),
+      Padding(
+        // Below the name, not below the picture.
+        padding: EdgeInsets.fromLTRB(isLargeText(context) ? 18 : 80, 0, 18, 6),
+        child: DirectionsLine(product.name, how, onChanged: onTold),
+      ),
+    ],
   );
 }

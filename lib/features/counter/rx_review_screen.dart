@@ -8,6 +8,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/on_paper.dart';
 import '../common/order_parts.dart';
 import '../common/rx_stamp.dart';
 import '../staff/cautions.dart';
@@ -18,6 +19,7 @@ import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_look.dart';
 import '../staff/rx_register.dart';
+import 'widgets/directions_sheet.dart';
 import 'widgets/rx_paper.dart';
 import 'widgets/suggested_basket.dart';
 import 'widgets/tick_ring.dart';
@@ -42,6 +44,7 @@ typedef _Draft = ({
   bool once,
   int? days,
   Set<String> absent,
+  Map<String, Directions> how,
 });
 
 class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
@@ -165,6 +168,9 @@ class _RxPageState extends ConsumerState<_RxPage> {
   /// What was ordered on it, but is not on the paper.
   Set<String> _absent = const {};
 
+  /// How each medicine is taken, by product, copied from the paper.
+  Map<String, Directions> _how = const {};
+
   /// A decision that was made before is being changed.
   bool _again = false;
 
@@ -206,6 +212,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
       _once = draft.once;
       _days = draft.days;
       _absent = draft.absent;
+      _how = draft.how;
       return;
     }
     _doctor.text = rx.doctorName;
@@ -215,6 +222,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
     _note = wasGood ? rx.reviewNote : '';
     _once = !wasGood || rx.onceOnly;
     _days = null;
+    _how = rx.directions;
     final order = ref.read(orderHeldUpByProvider(rx.id)), find = ref.read(findProductProvider);
     _absent = {
       for (final id in order?.onRx.keys ?? const <String>[])
@@ -237,8 +245,21 @@ class _RxPageState extends ConsumerState<_RxPage> {
     return now.isEmpty || now == before ? null : now;
   }
 
-  _Draft get _draft =>
-      (doctor: _doctor.text, items: _items, note: _note, once: _once, days: _days, absent: _absent);
+  _Draft get _draft => (
+    doctor: _doctor.text,
+    items: _items,
+    note: _note,
+    once: _once,
+    days: _days,
+    absent: _absent,
+    how: _how,
+  );
+
+  /// How [productId] is taken, as far as it was written down.
+  Directions? _howTo(Prescription rx, String productId) =>
+      _how[productId] ?? rx.directionsFor(productId, ref.read(findProductProvider));
+
+  void _tell(String productId, Directions how) => setState(() => _how = {..._how, productId: how});
 
   /// Whether [order] can go on with a yes to all of the paper. What only goes over the counter has
   /// to come off first.
@@ -250,8 +271,14 @@ class _RxPageState extends ConsumerState<_RxPage> {
   void _approve(Prescription rx, Order? order) {
     final now = ref.read(clockProvider)(), doctor = _changed(_doctor, rx.doctorName);
     final draft = _draft;
-    final (doctor: _, :items, :note, :once, :days, :absent) = draft;
+    final (doctor: _, :items, :note, :once, :days, :absent, :how) = draft;
     final found = {for (final id in order?.onRx.keys ?? const <String>[]) id: !absent.contains(id)};
+    // Only what is new, and only for what the customer gets on it.
+    final told = {
+      for (final MapEntry(key: id, value: d) in how.entries)
+        if (!identical(d, rx.directions[id]))
+          if (found[id] ?? items.any((i) => i.productId == id)) id: d,
+    };
     ref
         .read(decisionsProvider.notifier)
         .approve(
@@ -267,6 +294,10 @@ class _RxPageState extends ConsumerState<_RxPage> {
                 suggested: items,
                 onceOnly: once,
                 usedOn: () => once ? order?.number ?? rx.usedOn : null,
+                directions: {
+                  for (final e in {...rx.directions, ...told}.entries)
+                    if (!e.value.isEmpty) e.key: e.value,
+                },
               )
               .withFound(found, ref.read(findProductProvider)),
           accepts: absent.isEmpty && _goesOn(order) ? order : null,
@@ -280,6 +311,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
             validDays: days,
             onceOnly: once,
             found: found,
+            directions: told.isEmpty ? null : told,
           ),
           onUndo: () => widget.onUndo(rx.id, draft),
         );
@@ -497,6 +529,8 @@ class _RxPageState extends ConsumerState<_RxPage> {
           onMark: (id) => setState(
             () => _absent = _absent.contains(id) ? _absent.difference({id}) : {..._absent, id},
           ),
+          howTo: (id) => _howTo(rx, id),
+          onTold: _tell,
         ),
       ),
     ];
@@ -536,6 +570,8 @@ class _RxPageState extends ConsumerState<_RxPage> {
           family: family,
           patient: rx.patientName,
           onChanged: (items) => setState(() => _items = items),
+          howTo: (id) => _howTo(rx, id),
+          onTold: _tell,
         ),
       ],
       const SectionTitle('Valid for'),
@@ -593,6 +629,13 @@ class _RxPageState extends ConsumerState<_RxPage> {
       for (final i in rx.suggested)
         if (ref.row(Col.products, i.productId) case final p?) (product: p, qty: i.qty),
     ];
+    // What is in the basket has its directions there.
+    final told = [
+      for (final MapEntry(key: id, value: how) in rx.directions.entries)
+        if (orders.any((o) => o.onRx.containsKey(id)) &&
+            !rx.suggested.any((i) => i.productId == id))
+          if (ref.row(Col.products, id) case final p?) (product: p, words: capital(how.words)),
+    ];
     return [
       Panel(
         child: Column(
@@ -619,7 +662,23 @@ class _RxPageState extends ConsumerState<_RxPage> {
               PanelRow(
                 leading: MedicineArt.product(product, size: 48),
                 title: product.name,
-                subtitle: '$qty x ${product.pack}',
+                subtitle: [
+                  '$qty x ${product.pack}',
+                  if (rx.directions[product.id] case final how?) capital(how.words),
+                ].join('\n'),
+              ),
+          ],
+        ),
+      ],
+      if (told.isNotEmpty) ...[
+        const SectionTitle('Directions'),
+        PanelGroup(
+          children: [
+            for (final (:product, :words) in told)
+              PanelRow(
+                leading: MedicineArt.product(product, size: 48),
+                title: product.name,
+                subtitle: words,
               ),
           ],
         ),
@@ -656,7 +715,14 @@ class _RxPageState extends ConsumerState<_RxPage> {
 /// What the customer ordered on this paper, close together and right below it. Of several
 /// medicines each can be marked as not being there.
 class _Ordered extends StatelessWidget {
-  const _Ordered(this.order, {required this.isNew, required this.absent, required this.onMark});
+  const _Ordered(
+    this.order, {
+    required this.isNew,
+    required this.absent,
+    required this.onMark,
+    required this.howTo,
+    required this.onTold,
+  });
 
   final Order order;
 
@@ -669,6 +735,10 @@ class _Ordered extends StatelessWidget {
 
   /// Turns the answer for one product round.
   final ValueChanged<String> onMark;
+
+  /// How a product is taken, and what to do when that was written down.
+  final Directions? Function(String productId) howTo;
+  final void Function(String productId, Directions how) onTold;
 
   @override
   Widget build(BuildContext context) {
@@ -713,6 +783,15 @@ class _Ordered extends StatelessWidget {
               isNew: isNew.contains(line.productId),
               isThere: !absent.contains(line.productId),
               onMark: canMark && isOpen(line) ? () => onMark(line.productId) : null,
+            ),
+            Unfold(
+              child: absent.contains(line.productId)
+                  ? null
+                  : DirectionsLine(
+                      line.name,
+                      howTo(line.productId),
+                      onChanged: (how) => onTold(line.productId, how),
+                    ),
             ),
           ],
         ],

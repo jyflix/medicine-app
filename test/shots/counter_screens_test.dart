@@ -113,7 +113,12 @@ void main() {
     'review_how': (
       (app) async {
         await app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil')));
-        await tapOn(app, find.text('Add directions'));
+        final offer = find.text('Add directions');
+        for (var i = 0; i < 20 && offer.evaluate().isEmpty; i++) {
+          await app.tester.drag(find.byType(CustomScrollView).last, const Offset(0, -240));
+          await app.settle(300);
+        }
+        await tapOn(app, offer.first);
         for (final (time, much) in [(0, '1'), (2, '½')]) {
           final wells = find.byType(CapsuleTabs<double>).at(time);
           await tapOn(app, find.descendant(of: wells, matching: find.text(much)).first);
@@ -143,10 +148,16 @@ void main() {
           },
         });
         await app.push(Paths.shopPrescription(paper));
-        await tapOn(app, find.text('Change the decision'));
-        final offer = app.tester.element(find.text('Add directions'));
-        await Scrollable.ensureVisible(offer, alignment: 0.6);
-        await app.settle(300);
+        for (final words in ['Change the decision', 'Add directions']) {
+          final what = find.text(words);
+          for (var i = 0; i < 20 && what.evaluate().isEmpty; i++) {
+            await app.tester.drag(find.byType(CustomScrollView).last, const Offset(0, -240));
+            await app.settle(300);
+          }
+          await Scrollable.ensureVisible(app.tester.element(what.first), alignment: 0.6);
+          await app.settle(300);
+          if (words != 'Add directions') await tapOn(app, what);
+        }
       },
       1,
     ),

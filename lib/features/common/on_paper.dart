@@ -81,13 +81,14 @@ final toRemindProvider = Provider.autoDispose.family<ToRemind, ({String rxId, St
   if (rx == null) return (written: const [], others: const []);
   // A paper that is over no longer says what to take today.
   final now = ref.watch(clockProvider)(), isOver = rx.expiredOn(now);
-  // Checking a paper begins a course, and so does every order on it. What was started after that
-  // has had its turn: nobody is asked to begin once more because it is finished, or paused.
+  // Checking a paper begins a course, and so does every order on it. What was started since then,
+  // or in the two days before, has had its turn: nobody is asked to begin once more because it is
+  // finished, or paused.
   final since = [
     rx.reviewedAt ?? rx.createdAt,
     for (final o in ref.watch(ordersProvider))
       if (o.prescriptionId == rx.id && !o.status.isFailed) o.createdAt,
-  ].reduce((a, b) => a.isAfter(b) ? a : b);
+  ].reduce((a, b) => a.isAfter(b) ? a : b).subtract(const Duration(days: 2));
   final taken = [
     for (final r in ref.watch(remindersProvider))
       if (r.patientId == key.who)

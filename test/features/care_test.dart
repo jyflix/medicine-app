@@ -2327,13 +2327,16 @@ void main() {
             .where((o) => o.prescriptionId == 'rx_ananya' && !o.status.isFailed)
             .map((o) => o.createdAt)
             .reduce((a, b) => a.isAfter(b) ? a : b);
-        final before = latest.subtract(const Duration(days: 1));
-        final after = latest.add(const Duration(days: 1));
+        final before = latest.subtract(const Duration(days: 10));
         expect(await offers(before), findsOne);
         expect(await offers(before, paused: true), findsOne);
-        expect(await offers(after), findsNothing);
-        expect(find.text('Start 2 reminders'), findsOne, reason: 'It has had its turn.');
-        expect(await offers(after, paused: true), findsNothing);
+        // Started with the medicines, or shortly before they were ordered, it has had its turn.
+        for (final hours in [-20, 20]) {
+          final then = latest.add(Duration(hours: hours));
+          expect(await offers(then), findsNothing);
+          expect(find.text('Start 2 reminders'), findsOne);
+          expect(await offers(then, paused: true), findsNothing);
+        }
       });
 
       testWidgets('is there at once without motion', (tester) async {

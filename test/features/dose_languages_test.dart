@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pillion/core/dose_languages.dart';
 import 'package:pillion/features/care/reminder_edit_screen.dart' show doseChoices;
-import 'package:pillion/features/common/dose_languages.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 void main() {
