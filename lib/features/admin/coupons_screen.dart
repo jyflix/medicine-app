@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../account/widgets/living_list.dart';
+import '../common/living_list.dart';
 import 'manage/coupon_card.dart';
 import 'manage/coupon_reads.dart';
 import 'manage/coupon_words.dart';

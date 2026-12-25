@@ -8,6 +8,7 @@ import '../../core/state/reads.dart';
 import 'doses.dart';
 import 'widgets/care_row.dart';
 import 'widgets/history.dart';
+import 'widgets/living_panel.dart';
 import 'widgets/share_list.dart';
 import 'widgets/ticking.dart';
 
@@ -59,18 +60,20 @@ class RemindersScreen extends ConsumerWidget {
                 for (final (i, MapEntry(key: person, value: own)) in groups.entries.indexed) ...[
                   if (named)
                     PageSliver(
+                      key: ValueKey('${person.id} is'),
                       top: i == 0 ? Gap.s : Gap.xl,
                       child: SliverToBoxAdapter(
                         child: Arrive(index: i, child: _PersonTitle(person, me!)),
                       ),
                     ),
                   PageSliver(
+                    key: ValueKey('${person.id} takes'),
                     top: named ? Gap.m : Gap.s,
                     child: SliverToBoxAdapter(
                       child: Arrive(
                         index: i,
-                        child: PanelGroup(
-                          children: [
+                        child: LivingPanel(
+                          rows: [
                             for (final r in own)
                               _ReminderRow(r, today: today, alike: longest, key: ValueKey(r.id)),
                           ],

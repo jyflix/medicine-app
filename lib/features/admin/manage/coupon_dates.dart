@@ -83,6 +83,7 @@ class CouponDates extends ConsumerWidget {
           options: [for (final (days, label) in _lengths) Choice(days, label)],
           value: days,
           onChanged: (days) => onChanged(coupon.startsAt, endAfter(coupon.startsAt, days)),
+          wraps: true,
         ),
       ],
     );

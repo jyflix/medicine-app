@@ -8,6 +8,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../doses.dart';
+import 'letters.dart';
+import 'small_button.dart';
 import 'ticking.dart';
 
 /// One dose of the day: a capsule in its medicine's colours that is pulled apart when the dose
@@ -63,6 +65,9 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
   );
   final _capsule = GlobalKey();
 
+  /// Keeps the words as they move into and out of what makes them a button, so that they fade.
+  final _words = GlobalKey();
+
   /// Kept while the capsule comes back, so it returns the way it went.
   late bool _skipped = widget.dose.isSkipped;
 
@@ -84,7 +89,8 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
     final open = widget.dose.isOpen;
     if (!open) _skipped = widget.dose.isSkipped;
     if (oldWidget.dose.isOpen == open) return;
-    _choices = false;
+    _choices = _armed = false;
+    _pulled = 0;
     if (Motion.reduced(context)) {
       _gap.value = 0;
       _pop.value = open ? 0 : 1;
@@ -140,14 +146,15 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    if (!_live) return _row(context, null);
+    final live = _live;
+    // The same widgets before and after the answer, so that the buttons fold away.
     return GestureDetector(
       excludeFromSemantics: true,
-      onHorizontalDragStart: (_) => _gap.stop(),
-      onHorizontalDragUpdate: _pull,
-      onHorizontalDragEnd: (d) => _letGo(d.primaryVelocity ?? 0),
-      onHorizontalDragCancel: () => _letGo(0),
-      child: Ticking<Timing>(read: widget.dose.timing, builder: _row),
+      onHorizontalDragStart: live ? (_) => _gap.stop() : null,
+      onHorizontalDragUpdate: live ? _pull : null,
+      onHorizontalDragEnd: live ? (d) => _letGo(d.primaryVelocity ?? 0) : null,
+      onHorizontalDragCancel: live ? () => _letGo(0) : null,
+      child: Ticking<Timing?>(read: (now) => live ? widget.dose.timing(now) : null, builder: _row),
     );
   }
 
@@ -156,6 +163,7 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
     final dose = widget.dose, opens = timing != null && !widget.asks;
     void toggle() => setState(() => _choices = !_choices);
     final facts = ClipRect(
+      key: _words,
       child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 12, 12), child: _facts(context)),
     );
     final spoken = [
@@ -204,14 +212,10 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
     );
   }
 
-  /// The words beside the capsule. The half that is being pulled pushes them along.
+  /// The words beside the capsule, where the half that is being pulled pushes them along. Large
+  /// ones go under it.
   Widget _facts(BuildContext context) {
     final pal = context.pal, dose = widget.dose, r = dose.reminder;
-    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
-    final time = Text(
-      clockLabel(dose.dueAt),
-      style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
-    );
     final undo = Pressable(
       onTap: () => answer(null),
       label: 'Undo, ${r.medicine}',
@@ -245,16 +249,46 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
                 ? 'Let go to mark it taken'
                 : dose.isOpen
                 ? doseWords(r)
-                : dose.outcome,
+                : wholeTimes(dose.outcome),
             key: ValueKey((_armed, dose.isOpen, dose.outcome)),
             style: context.text.bodySmall,
           ),
         ),
         if (widget.person case final p? when widget.showPerson)
           Padding(padding: const EdgeInsets.only(top: 5), child: PersonLine(p)),
-        if (large && dose.isOpen) Padding(padding: const EdgeInsets.only(top: 4), child: time),
       ],
     );
+    final end = Swap(
+      alignment: Alignment.centerRight,
+      child: dose.isOpen
+          ? Padding(
+              key: const ValueKey('time'),
+              padding: const EdgeInsets.only(right: 6),
+              child: AnimatedBuilder(
+                animation: _gap,
+                builder: (_, child) =>
+                    Opacity(opacity: (1 - _gap.value / 36).clamp(0, 1), child: child),
+                child: Text(
+                  clockLabel(dose.dueAt),
+                  style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
+                ),
+              ),
+            )
+          : KeyedSubtree(key: const ValueKey('undo'), child: undo),
+    );
+    if (context.largeLetters) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Align(alignment: Alignment.centerRight, heightFactor: 1, child: end),
+          ),
+          const SizedBox(height: 2),
+          words,
+        ],
+      );
+    }
     return Row(
       children: [
         const SizedBox(width: CapsuleSize.long + 14),
@@ -273,24 +307,8 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
             ),
           ),
         ),
-        if (!large || !dose.isOpen) ...[
-          const SizedBox(width: 8),
-          Swap(
-            alignment: Alignment.centerRight,
-            child: dose.isOpen
-                ? Padding(
-                    key: const ValueKey('time'),
-                    padding: const EdgeInsets.only(right: 6),
-                    child: AnimatedBuilder(
-                      animation: _gap,
-                      builder: (_, child) =>
-                          Opacity(opacity: (1 - _gap.value / 36).clamp(0, 1), child: child),
-                      child: time,
-                    ),
-                  )
-                : KeyedSubtree(key: const ValueKey('undo'), child: undo),
-          ),
-        ],
+        const SizedBox(width: 8),
+        end,
       ],
     );
   }
@@ -329,7 +347,9 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
         children: [
           if (timing != Timing.due)
             Text(
-              late ? 'Did $who take it?' : 'This one is due at ${clockLabel(widget.dose.dueAt)}.',
+              late
+                  ? 'Did $who take it?'
+                  : wholeTimes('This one is due at ${clockLabel(widget.dose.dueAt)}.'),
               style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
             ),
           AnswerButtons(
@@ -367,20 +387,10 @@ class AnswerButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buttons = [
-      CapsuleButton(
-        label: take,
-        tone: loud ? ButtonTone.primary : ButtonTone.soft,
-        small: true,
-        onPressed: () => onAnswer(DoseState.taken),
-      ),
-      CapsuleButton(
-        label: skip,
-        tone: ButtonTone.soft,
-        small: true,
-        onPressed: () => onAnswer(DoseState.skipped),
-      ),
+      SmallButton(take, loud: loud, expand: true, onPressed: () => onAnswer(DoseState.taken)),
+      SmallButton(skip, expand: true, onPressed: () => onAnswer(DoseState.skipped)),
     ];
-    return MediaQuery.textScalerOf(context).scale(10) > 14
+    return context.largeLetters
         ? Column(spacing: 10, children: buttons)
         : Row(spacing: 10, children: [for (final b in buttons) Expanded(child: b)]);
   }

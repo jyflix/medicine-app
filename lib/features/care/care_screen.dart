@@ -96,7 +96,7 @@ class _CareViewState extends ConsumerState<_CareView> {
       onLand: () {
         if (mounted) setState(() => _airborne.remove(dose.id));
       },
-    ).ignore();
+    );
   }
 
   /// Where the ring fills next. With the ring out of sight, somewhere above the page.
@@ -161,7 +161,19 @@ class _CareViewState extends ConsumerState<_CareView> {
                   ),
                 ),
               ],
-              if (ref.watch(runningLowProvider).isNotEmpty) piece(2, const RunningLow()),
+              piece(
+                2,
+                Unfold(
+                  child: ref.watch(runningLowProvider).isEmpty
+                      ? null
+                      : const Padding(
+                          key: ValueKey('low'),
+                          padding: EdgeInsets.only(top: Gap.xl),
+                          child: RunningLow(),
+                        ),
+                ),
+                top: 0,
+              ),
               piece(3, RefillPlans(today: today)),
               piece(4, const PrescriptionSummary()),
             ],
@@ -171,18 +183,22 @@ class _CareViewState extends ConsumerState<_CareView> {
   Widget _dayCard(DateTime day) {
     final today = widget.today;
     DateTime at(int days) => DateTime(today.year, today.month, today.day + days);
+    // Always a few days to look back on, whatever day of the week it is.
+    final days = [
+      for (var i = -5; i <= 1; i++) tally(at(i), _landed(ref.watch(dosesProvider(at(i))))),
+    ];
     return Panel(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 18),
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 18),
       child: Column(
         children: [
-          // Always a few days to look back on, whatever day of the week it is.
-          WeekStrip(
-            today: today,
-            selected: day,
-            onPick: _pick,
-            days: [
-              for (var i = -5; i <= 1; i++) tally(at(i), _landed(ref.watch(dosesProvider(at(i))))),
-            ],
+          LayoutBuilder(
+            builder: (context, box) => WeekStrip(
+              today: today,
+              selected: day,
+              onPick: _pick,
+              // On a small phone rather fewer days than ones that take aiming at.
+              days: days.sublist(days.length - (box.maxWidth ~/ 48).clamp(4, days.length)),
+            ),
           ),
           const SizedBox(height: Gap.l),
           DaySlide(
@@ -220,8 +236,8 @@ class _RingAndWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final beside = box.maxWidth >= 296 && MediaQuery.textScalerOf(context).scale(10) < 12.6;
-      final size = beside ? (box.maxWidth * 0.44).clamp(128.0, 184.0) : 176.0;
+      final beside = box.maxWidth >= 304 && MediaQuery.textScalerOf(context).scale(10) < 12.6;
+      final size = beside ? (box.maxWidth * 0.434).clamp(128.0, 184.0) : 176.0;
       final day = tally(this.day, doses);
       final ring = DoseRing(
         key: ringKey,
@@ -238,7 +254,7 @@ class _RingAndWords extends StatelessWidget {
         onToday: onToday,
       );
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: beside
             ? Row(
                 children: [

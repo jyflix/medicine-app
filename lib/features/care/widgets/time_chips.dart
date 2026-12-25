@@ -4,6 +4,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/pickers.dart';
 import '../doses.dart';
+import 'letters.dart';
 
 /// The times of day a medicine is taken. Tap one to move it, or add another.
 class TimeChips extends StatelessWidget {
@@ -50,11 +51,13 @@ class TimeChips extends StatelessWidget {
       Widget? after,
     }) => Container(
       constraints: const BoxConstraints(minHeight: 48),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: Corner.large,
-        border: fill == null ? Border.all(color: pal.line, width: 1.5) : null,
-      ),
+      decoration: BoxDecoration(color: fill, borderRadius: Corner.large),
+      foregroundDecoration: fill != null
+          ? null
+          : BoxDecoration(
+              borderRadius: Corner.large,
+              border: Border.all(color: pal.line, width: 1.5),
+            ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -66,7 +69,7 @@ class TimeChips extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
-                  padding: EdgeInsets.only(left: 16, right: after == null ? 16 : 2),
+                  padding: EdgeInsets.fromLTRB(16, 8, after == null ? 16 : 2, 8),
                   child: Align(widthFactor: 1, heightFactor: 1, child: child),
                 ),
               ),
@@ -77,62 +80,57 @@ class TimeChips extends StatelessWidget {
       ),
     );
 
-    return AnimatedSize(
-      duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-      curve: Motion.out,
-      alignment: Alignment.topLeft,
-      clipBehavior: Clip.none,
-      child: Wrap(
-        spacing: Gap.s,
-        runSpacing: Gap.s,
-        children: [
-          for (final t in times)
-            chip(
-              label: '${DayPart.of(t).label}, ${minuteLabel(t)}',
-              hint: 'Changes the time',
-              fill: pal.soft,
-              onTap: () => _set(context, old: t),
-              after: times.length == 1
-                  ? null
-                  : Pressable(
-                      onTap: () => onChanged([...times]..remove(t)),
-                      label: 'Remove ${minuteLabel(t)}',
-                      shape: const CircleBorder(),
-                      child: SizedBox.square(
-                        dimension: 48,
-                        child: Icon(Icons.close_rounded, size: 18, color: pal.onSoft),
-                      ),
+    final chips = Wrap(
+      spacing: Gap.s,
+      runSpacing: Gap.s,
+      children: [
+        for (final t in times)
+          chip(
+            label: '${DayPart.of(t).label}, ${minuteLabel(t)}',
+            hint: 'Changes the time',
+            fill: pal.soft,
+            onTap: () => _set(context, old: t),
+            after: times.length == 1
+                ? null
+                : Pressable(
+                    onTap: () => onChanged([...times]..remove(t)),
+                    label: 'Remove ${minuteLabel(t)}',
+                    shape: const CircleBorder(),
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Icon(Icons.close_rounded, size: 18, color: pal.onSoft),
                     ),
-              child: Text.rich(
-                TextSpan(
-                  text: '${DayPart.of(t).label}  ',
-                  children: [
-                    TextSpan(
-                      text: minuteLabel(t),
-                      style: numberStyle(16, weight: FontWeight.w700, color: pal.onSoft),
-                    ),
-                  ],
-                ),
-                style: words.copyWith(color: pal.onSoft, fontWeight: FontWeight.w500),
-              ),
-            ),
-          if (times.length < _most)
-            chip(
-              label: 'Add a time',
-              onTap: () => _set(context),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
+                  ),
+            child: Text.rich(
+              TextSpan(
+                text: '${DayPart.of(t).label}  ',
                 children: [
-                  Icon(Icons.add_rounded, size: 19, color: pal.primaryText),
-                  Flexible(
-                    child: Text('Add a time', style: words.copyWith(color: pal.primaryText)),
+                  TextSpan(
+                    text: wholeTimes(minuteLabel(t)),
+                    style: numberStyle(16, weight: FontWeight.w700, color: pal.onSoft),
                   ),
                 ],
               ),
+              style: words.copyWith(color: pal.onSoft, fontWeight: FontWeight.w500),
             ),
-        ],
-      ),
+          ),
+        if (times.length < _most)
+          chip(
+            label: 'Add a time',
+            onTap: () => _set(context),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                Icon(Icons.add_rounded, size: 19, color: pal.primaryText),
+                Flexible(
+                  child: Text('Add a time', style: words.copyWith(color: pal.primaryText)),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
+    return Stretch(alignment: Alignment.topLeft, child: chips);
   }
 }

@@ -324,6 +324,16 @@ final papersProvider = Provider<List<Prescription>>((ref) {
   return [...ref.watch(prescriptionsProvider).where((rx) => !gone.contains(rx.id))];
 });
 
+/// Orders that cannot go on before they have another prescription, because the pharmacist did
+/// not accept the one with this id.
+final stuckOrdersProvider = Provider.autoDispose.family<List<Order>, String>((ref, rxId) {
+  if (ref.row(Col.prescriptions, rxId)?.status != RxStatus.rejected) return const [];
+  return [
+    for (final o in ref.watch(ordersProvider))
+      if (o.prescriptionId == rxId && o.status == OrderStatus.placed) o,
+  ];
+});
+
 /// Reminders whose medicine is running out, the most urgent first.
 final runningLowProvider = Provider<List<Reminder>>(
   (ref) =>

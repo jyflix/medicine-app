@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import '../chats.dart' show DayLine, Say;
 
 /// How a message gets into the conversation: out of the field it was typed in, or out of the
 /// capsule in which the other side's grains were bouncing.
@@ -29,6 +30,52 @@ final class Arrival {
   bool _over = false;
 }
 
+/// Notices messages that were not there a moment ago and finds a way in for each.
+final class Arrivals {
+  final _known = <String>{};
+  final _ways = <String, Arrival>{};
+  bool _begun = false, _wrote = false;
+
+  /// For the next message of mine, which is just leaving the field.
+  Arrival? leaving;
+
+  /// How the line with this key got here. Null when it has always been there.
+  Arrival? operator [](String key) => _ways[key];
+
+  /// Returns how many came in below what somebody is reading further up.
+  int meet(
+    List<Say> says, {
+    required String me,
+    required bool atEnd,
+    required bool writing,
+    required Arrival Function() fromGrains,
+  }) {
+    // Those that are there when the conversation opens have been there before.
+    final before = !_begun, answered = _wrote && !writing;
+    _begun = true;
+    _wrote = writing;
+    var below = 0;
+    String? day;
+    for (final (:key, :message) in says) {
+      final today = DayLine(message.at).key, begins = today != day;
+      day = today;
+      if (!_known.add(key) || before) continue;
+      if (message.senderId == me) {
+        _ways[key] = leaving ?? Arrival();
+        leaving = null;
+      } else if (atEnd) {
+        _ways[key] = answered ? fromGrains() : Arrival();
+      } else {
+        below++;
+        continue;
+      }
+      // The first message of a day brings the day along.
+      if (begins) _ways[today] = Arrival();
+    }
+    return below;
+  }
+}
+
 /// Makes room for a new message while its bubble travels there.
 class Landing extends StatefulWidget {
   const Landing({super.key, required this.arrival, required this.builder});
@@ -36,8 +83,10 @@ class Landing extends StatefulWidget {
   /// Null for messages that have been there before.
   final Arrival? arrival;
 
-  /// Gets the bubble's way from 0 to 1, which swings a little past the end.
-  final Widget Function(BuildContext context, Animation<double> way) builder;
+  /// Gets the bubble's way from 0 to 1, which swings a little past the end. What belongs to
+  /// a bubble but does not travel with it shows [after] that, also from 0 to 1.
+  final Widget Function(BuildContext context, Animation<double> way, Animation<double> after)
+  builder;
 
   @override
   State<Landing> createState() => _LandingState();
@@ -45,6 +94,7 @@ class Landing extends StatefulWidget {
 
 class _LandingState extends State<Landing> with TickerProviderStateMixin {
   AnimationController? _room, _way;
+  Animation<double> _after = kAlwaysCompleteAnimation;
 
   @override
   void didChangeDependencies() {
@@ -53,7 +103,8 @@ class _LandingState extends State<Landing> with TickerProviderStateMixin {
     if (arrival == null || arrival._over || _way != null) return;
     arrival._over = true;
     if (Motion.reduced(context)) return;
-    _room = AnimationController(vsync: this, duration: Motion.base)..forward();
+    final room = _room = AnimationController(vsync: this, duration: Motion.base)..forward();
+    _after = room.drive(CurveTween(curve: const Interval(0.62, 1)));
     _way = AnimationController.unbounded(vsync: this, value: 0)
       ..animateWith(SpringSimulation(_spring, 0, 1, 0, snapToEnd: true));
   }
@@ -73,7 +124,7 @@ class _LandingState extends State<Landing> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final content = widget.builder(context, _way ?? kAlwaysCompleteAnimation);
+    final content = widget.builder(context, _way ?? kAlwaysCompleteAnimation, _after);
     return _Room(
       way: _room ?? kAlwaysCompleteAnimation,
       start: widget.arrival?.room ?? 0,

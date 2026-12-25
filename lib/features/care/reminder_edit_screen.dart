@@ -7,9 +7,12 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/leave_guard.dart';
 import '../common/pickers.dart';
 import 'doses.dart';
+import 'widgets/care_row.dart';
 import 'widgets/form_parts.dart';
+import 'widgets/letters.dart';
 import 'widgets/live_capsule.dart';
 import 'widgets/people_chips.dart';
 import 'widgets/removals.dart';
@@ -207,7 +210,8 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
     return LeaveGuard(
-      dirty: _touched || _note.text != widget.start.note,
+      fields: [_note],
+      dirty: () => _touched || _note.text != widget.start.note,
       child: Form(
         key: _form,
         child: AppPage(
@@ -409,7 +413,7 @@ class _EditorState extends ConsumerState<_Editor> {
 
   Widget _rest(BuildContext context, DateTime now) {
     final today = dayOf(now), counts = _draft.stockLeft != null;
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final large = context.largeLetters;
     Widget date(String title, IconData icon, String day, VoidCallback onTap) => PanelRow(
       icon: icon,
       title: title,
@@ -469,7 +473,6 @@ class _EditorState extends ConsumerState<_Editor> {
           maxLines: 4,
           maxLength: 300,
           capitalization: TextCapitalization.sentences,
-          onChanged: (_) => setState(() {}),
         ),
         Ask(
           'Capsule colours',
@@ -561,9 +564,12 @@ class _EditorState extends ConsumerState<_Editor> {
             warnAt,
           ],
           const SizedBox(height: Gap.s),
-          Text(
-            '${stockWords(_draft)}. The warning comes at ${count(_draft.refillAt, unit)}.',
-            style: context.text.bodySmall,
+          Semantics(
+            container: true,
+            child: Text(
+              '${stockWords(_draft)}. The warning comes at ${count(_draft.refillAt, unit)}.',
+              style: context.text.bodySmall,
+            ),
           ),
         ],
       ),
@@ -615,12 +621,15 @@ class _Preview extends StatelessWidget {
         LiveCapsule(a: Color(draft.colorA), b: Color(draft.colorB)),
         const SizedBox(height: Gap.m),
         Text(
-          [
-            draft.dose,
-            'at ${timesWords(draft.times)}',
-            if (draft.weekdays.isNotEmpty) 'on ${daysWords(draft.weekdays)}',
-            if (draft.meal != MealTiming.any) draft.meal.label.toLowerCase(),
-          ].join(', ').replaceFirst(', at', ' at'),
+          wholeTimes(
+            [
+              '${draft.dose} at ${timesWords(draft.times)}',
+              if (draft.weekdays.isNotEmpty) 'on ${daysWords(draft.weekdays)}',
+              // In one piece, or "food" could end up in a line of its own.
+              if (draft.meal != MealTiming.any)
+                draft.meal.label.toLowerCase().replaceAll(' ', '\u00a0'),
+            ].join(', '),
+          ),
           textAlign: TextAlign.center,
           style: context.text.titleMedium,
         ),
@@ -642,17 +651,21 @@ class _Offers extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final offers = ref.watch(_offersProvider(typed.trim()));
     if (offers.isEmpty) return const SizedBox(width: double.infinity);
+    final shown = offers.take(_most), longest = CareRow.longestWord(shown.map((p) => p.name));
     return Padding(
       padding: const EdgeInsets.only(top: Gap.s),
       child: PanelGroup(
         children: [
-          for (final p in offers.take(_most))
-            PanelRow(
+          for (final p in shown)
+            CareRow(
               key: ValueKey(p.id),
-              leading: MedicineArt.product(p, size: 42),
+              picture: MedicineArt.product(p, size: 42),
+              alike: longest,
               title: p.name,
-              subtitle: typed.isEmpty ? 'Bought before' : p.pack,
-              trailing: Icon(Icons.north_west_rounded, size: 18, color: context.pal.muted),
+              // Two makers may sell the same medicine under the same name.
+              subtitle: typed.isEmpty ? 'Bought before' : '${p.pack}, ${p.maker}',
+              control: Icon(Icons.north_west_rounded, size: 18, color: context.pal.muted),
+              room: 18,
               onTap: () => onChosen(p),
             ),
         ],

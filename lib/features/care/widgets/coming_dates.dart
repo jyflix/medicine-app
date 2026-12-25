@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../doses.dart';
+import 'letters.dart';
 
 /// The next date of a refill plan and the three after it, as leaves of a calendar. The first
 /// can be moved, and the others follow.
@@ -26,7 +27,7 @@ class ComingDates extends StatelessWidget {
       for (var i = 0; i < 4; i++) DateTime(next.year, next.month, next.day + i * every),
     ];
     // Large letters leave no room for four leaves side by side.
-    if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+    if (context.largeLetters) {
       return PanelGroup(
         children: [
           PanelRow(title: dayTitle(next, now), subtitle: 'Next', onTap: onPick),
@@ -48,6 +49,7 @@ class ComingDates extends StatelessWidget {
                       child: _Leaf(day, first: true),
                     )
                   : Semantics(
+                      container: true,
                       label: 'Then ${dayTitle(day, now)}',
                       excludeSemantics: true,
                       child: DecoratedBox(

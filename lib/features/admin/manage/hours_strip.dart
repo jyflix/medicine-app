@@ -89,10 +89,7 @@ class _HoursPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const inset = 5.0;
-    final track = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(size.height / 2),
-    );
+    final track = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2));
     canvas
       ..drawRRect(track, Paint()..color = pal.sunken)
       ..save()

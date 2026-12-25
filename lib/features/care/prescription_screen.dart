@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,14 +40,66 @@ class PrescriptionScreen extends ConsumerWidget {
   }
 }
 
-class _Paper extends ConsumerWidget {
+class _Paper extends ConsumerStatefulWidget {
   const _Paper(this.rx, this.now);
 
   final Prescription rx;
   final DateTime now;
 
+  @override
+  ConsumerState<_Paper> createState() => _PaperState();
+}
+
+class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMixin {
+  /// How far the story is told: 1 while the pharmacist is reading, 2 with the answer.
+  late final _story = AnimationController.unbounded(vsync: this, value: _end)..addListener(_tell);
+
+  /// An answer that comes in while somebody looks is told by the story first. What follows from
+  /// it waits until then, and arrives piece by piece.
+  bool _told = true, _live = false;
+
+  Prescription get rx => widget.rx;
+  DateTime get now => widget.now;
+
+  double get _end => rx.status == RxStatus.pending ? 1 : 2;
+
+  static final _flow = SpringDescription.withDurationAndBounce(
+    duration: const Duration(milliseconds: 900),
+    bounce: 0,
+  );
+
+  @override
+  void didUpdateWidget(_Paper old) {
+    super.didUpdateWidget(old);
+    if (old.rx.status == rx.status) return;
+    if (Motion.reduced(context)) {
+      _story.value = _end;
+      _feel();
+    } else {
+      _told = false;
+      _story.animateWith(SpringSimulation(_flow, _story.value, _end, 0, snapToEnd: true));
+    }
+  }
+
+  void _tell() {
+    if (_told || !RxStory.answered(_story.value)) return;
+    _feel();
+    setState(() => _told = _live = true);
+  }
+
+  void _feel() => rx.status == RxStatus.rejected ? Haptics.error() : Haptics.success();
+
+  @override
+  void dispose() {
+    _story.dispose();
+    super.dispose();
+  }
+
+  Widget _arriving(int index, Widget child) =>
+      _live ? Arrive(key: child.key, index: index, child: child) : child;
+
   /// What the pharmacist put together and the shop still sells.
-  List<PricedItem> _suggested(WidgetRef ref) => [
+  List<PricedItem> get _suggested => [
     if (rx.status == RxStatus.approved)
       for (final i in rx.suggested)
         if (ref.row(Col.products, i.productId) case final p? when p.active)
@@ -54,10 +107,10 @@ class _Paper extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final items = _suggested(ref), pal = context.pal;
-    final longest = CareRow.longestWord(items.map((i) => i.product.name));
-    final usable = rx.usableOn(now);
+  Widget build(BuildContext context) {
+    final answered = _told && rx.status != RxStatus.pending;
+    final items = answered ? _suggested : const <PricedItem>[];
+    final stuck = answered ? ref.watch(stuckOrdersProvider(rx.id)) : const <Order>[];
     // The shop has to keep what it handed medicines out on.
     final order = ref
         .watch(ordersProvider)
@@ -67,56 +120,42 @@ class _Paper extends ConsumerWidget {
       title: rx.patientName,
       subtitle: rx.doctorName.isEmpty ? 'Prescription' : 'From ${rx.doctorName}',
       actions: const [BasketButton()],
-      bottom: _action(context, ref, items),
+      bottom: answered ? _arriving(0, _action(items)) : null,
       gap: 0,
       children: [
         _Pages(rx.photos),
         const SizedBox(height: Gap.xl),
-        Panel(child: RxStory(rx, now: now)),
-        if (rx.reviewNote.isNotEmpty) ...[
-          const SizedBox(height: Gap.m),
-          _Said(rx.reviewNote, by: rx.reviewedBy, bad: rx.status == RxStatus.rejected),
-        ],
-        if (rx.status == RxStatus.pending)
-          Padding(
-            padding: const EdgeInsets.only(top: Gap.m),
-            child: Text(
-              'You can order on it already. The pharmacist checks it before anything is packed.',
-              style: context.text.bodySmall,
-            ),
+        Panel(
+          child: RxStory(rx, line: _story, now: now, stuck: [for (final o in stuck) o.number]),
+        ),
+        Unfold(
+          child: Column(
+            key: ValueKey(answered),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: answered
+                ? _answer(items)
+                : [
+                    const SizedBox(height: Gap.m),
+                    Text(
+                      'You can order on it already. The pharmacist checks it before anything is '
+                      'packed.',
+                      style: context.text.bodySmall,
+                    ),
+                  ],
           ),
-        if (items.isNotEmpty) ...[
-          const SizedBox(height: Gap.xl),
-          const SectionTitle('Your medicines'),
-          const SizedBox(height: Gap.m),
-          PanelGroup(
-            children: [
-              for (final i in items)
-                _Suggestion(i, enabled: usable, alike: longest, key: ValueKey(i.product.id)),
-            ],
-          ),
-          const SizedBox(height: Gap.m),
-          PanelGroup(
-            children: [
-              PanelRow(
-                icon: Icons.alarm_add_rounded,
-                title: 'Set reminders for these',
-                subtitle: 'One after another, each with its own times.',
-                onTap: () => _remind(context, ref, items).ignore(),
-              ),
-            ],
-          ),
-        ],
+        ),
         if (rx.note.isNotEmpty) ...[
           const SizedBox(height: Gap.xl),
           const SectionTitle('What you wrote'),
           const SizedBox(height: Gap.s),
-          Text(rx.note, style: context.text.bodyMedium!.copyWith(color: pal.muted)),
+          Text(rx.note, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
         ],
         const SizedBox(height: Gap.xl),
         if (order != null)
           Text(
-            'The pharmacy keeps this prescription, because ${order.number} was ordered on it.',
+            stuck.isEmpty
+                ? 'The pharmacy keeps this prescription, because ${order.number} was ordered on it.'
+                : 'You can delete this one after you have sent a new photo.',
             textAlign: TextAlign.center,
             style: context.text.bodySmall,
           )
@@ -125,20 +164,56 @@ class _Paper extends ConsumerWidget {
             label: 'Delete prescription',
             icon: Icons.delete_outline_rounded,
             tone: ButtonTone.danger,
-            onPressed: () => _delete(context, ref),
+            onPressed: _delete,
           ),
       ],
     );
   }
 
-  /// The one thing to do next. While the pharmacist is reading there is nothing.
-  Widget? _action(BuildContext context, WidgetRef ref, List<PricedItem> items) {
-    if (rx.status == RxStatus.pending) return null;
+  /// What the pharmacist wrote, and the medicines that can be ordered now.
+  List<Widget> _answer(List<PricedItem> items) {
+    final longest = CareRow.longestWord(items.map((i) => i.product.name));
+    final usable = rx.usableOn(now);
+    return [
+      if (rx.reviewNote.isNotEmpty) ...[
+        const SizedBox(height: Gap.m),
+        _Said(rx.reviewNote, by: rx.reviewedBy, bad: rx.status == RxStatus.rejected),
+      ],
+      if (items.isNotEmpty) ...[
+        const SizedBox(height: Gap.xl),
+        const SectionTitle('Your medicines'),
+        const SizedBox(height: Gap.m),
+        PanelGroup(
+          children: [
+            for (final (n, i) in items.indexed)
+              _arriving(
+                n + 2,
+                _Suggestion(i, enabled: usable, alike: longest, key: ValueKey(i.product.id)),
+              ),
+          ],
+        ),
+        const SizedBox(height: Gap.m),
+        PanelGroup(
+          children: [
+            PanelRow(
+              icon: Icons.alarm_add_rounded,
+              title: 'Set reminders for these',
+              subtitle: 'One after another, each with its own times.',
+              onTap: () => _remind(items).ignore(),
+            ),
+          ],
+        ),
+      ],
+    ];
+  }
+
+  /// The one thing to do next.
+  Widget _action(List<PricedItem> items) {
     if (!rx.usableOn(now)) {
       return CapsuleButton(
         label: rx.status == RxStatus.rejected ? 'Send a new photo' : 'Add a new prescription',
         icon: Icons.add_a_photo_outlined,
-        onPressed: () => addPrescription(context, like: rx),
+        onPressed: () => addPrescription(context, instead: rx),
       );
     }
     if (items.isEmpty) {
@@ -146,7 +221,7 @@ class _Paper extends ConsumerWidget {
         label: 'Find the medicines',
         icon: Icons.search_rounded,
         onPressed: () {
-          _orderOn(ref);
+          _orderOn();
           context.push<void>(Paths.search).ignore();
         },
       );
@@ -166,10 +241,9 @@ class _Paper extends ConsumerWidget {
               key: const ValueKey('add'),
               builder: (context) => CapsuleButton(
                 label: 'Add all to basket',
-                // Large letters leave no room for both.
-                trailing: MediaQuery.textScalerOf(context).scale(10) > 14 ? null : '$total',
+                trailing: '$total',
                 onPressed: () {
-                  _orderOn(ref);
+                  _orderOn();
                   fillBasket(context, ref, [
                     for (final i in items) CartItem(productId: i.product.id, qty: i.qty),
                   ]).ignore();
@@ -180,11 +254,11 @@ class _Paper extends ConsumerWidget {
   }
 
   /// Checkout then knows which prescription these medicines are on.
-  void _orderOn(WidgetRef ref) =>
+  void _orderOn() =>
       ref.read(cartProvider.notifier).change((c) => c.copyWith(prescriptionId: () => rx.id));
 
   /// Opens the page for a new reminder once for every medicine, until somebody has enough.
-  Future<void> _remind(BuildContext context, WidgetRef ref, List<PricedItem> items) async {
+  Future<void> _remind(List<PricedItem> items) async {
     final me = ref.read(meProvider);
     final who = me == null
         ? null
@@ -210,15 +284,15 @@ class _Paper extends ConsumerWidget {
           step: open.length == 1 ? '' : '${n + 1} of ${open.length}',
         ).extra,
       );
-      if (!context.mounted || how == null) break;
+      if (!mounted || how == null) break;
       if (how == ReminderMade.saved) made++;
     }
-    if (made > 1 && context.mounted) {
+    if (made > 1 && mounted) {
       Toast.show(context, '${count(made, 'reminder')} set', tone: Tone.good);
     }
   }
 
-  void _delete(BuildContext context, WidgetRef ref) {
+  void _delete() {
     final api = ref.read(apiProvider);
     deleteWithUndo(
       context,

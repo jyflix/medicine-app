@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/leave_guard.dart';
 import '../common/pickers.dart';
 import 'doses.dart';
 import 'widgets/basket_button.dart';
@@ -13,6 +14,7 @@ import 'widgets/care_row.dart';
 import 'widgets/care_sections.dart';
 import 'widgets/coming_dates.dart';
 import 'widgets/form_parts.dart';
+import 'widgets/living_panel.dart';
 import 'widgets/removals.dart';
 
 /// A basket that is needed again and again: what is in it and how often. The app reminds and
@@ -175,7 +177,8 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)(), empty = _draft.items.isEmpty;
     return LeaveGuard(
-      dirty: _touched || _title.text != widget.start.title,
+      fields: [_title],
+      dirty: () => _touched || _title.text != widget.start.title,
       child: Form(
         key: _form,
         child: AppPage(
@@ -201,9 +204,13 @@ class _EditorState extends ConsumerState<_Editor> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'We remind you and put these in your basket. Nothing is ordered until you do it.',
-                  style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                Semantics(
+                  container: true,
+                  child: Text(
+                    'On the day we remind you and fill your basket. '
+                    'Nothing is ordered until you do it.',
+                    style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                  ),
                 ),
                 const SizedBox(height: Gap.xl),
                 Swap(
@@ -229,14 +236,14 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                 ],
                 Ask(
-                  'How often?',
+                  'Repeat every',
                   child: ChoiceChips<int?>(
                     wraps: true,
                     value: _draft.everyDays,
                     onChanged: (days) => days == null ? _otherDays().ignore() : _every(days),
                     options: [
                       for (final d in {..._usual, _draft.everyDays}.toList()..sort())
-                        Choice(d, 'Every $d days'),
+                        Choice(d, count(d, 'day')),
                       const Choice(null, 'Other', icon: Icons.edit_rounded),
                     ],
                   ),
@@ -259,7 +266,6 @@ class _EditorState extends ConsumerState<_Editor> {
                   maxLength: 60,
                   capitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.done,
-                  onChanged: (_) => setState(() {}),
                 ),
                 if (!_isNew) ...[
                   const SizedBox(height: Gap.m),
@@ -311,14 +317,16 @@ class _StartFrom extends ConsumerWidget {
         ],
       );
     }
+    final longest = CareRow.longestWord(orders.map((entry) => entry.$1.summary));
     return Ask(
       'Start from a past order',
       top: 0,
       child: PanelGroup(
         children: [
           for (final (order, items) in orders)
-            PanelRow(
-              leading: PackStack(items, size: 46),
+            CareRow(
+              picture: PackStack(items, size: 46),
+              alike: longest,
               title: order.summary,
               subtitle: switch (dayLabel(order.createdAt, now)) {
                 final day && ('Today' || 'Yesterday') => 'Ordered ${day.toLowerCase()}',
@@ -370,31 +378,46 @@ class _Contents extends ConsumerWidget {
       for (final i in items)
         if (i.productId != id) i else if (qty > 0) CartItem(productId: id, qty: qty),
     ]);
-    return PanelGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (:product, :qty) in priced)
-          CareRow(
-            key: ValueKey(product.id),
-            picture: MedicineArt.product(product, size: 46),
-            alike: longest,
-            title: product.name,
-            subtitle: product.active ? product.pack : 'Not sold any more',
-            onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
-            room: 104,
-            control: QuantityStepper(
-              small: true,
-              name: product.name,
-              value: qty,
-              max: product.roomBeside(priced),
-              onChanged: (qty) => set(product.id, qty),
-              onFull: () => Toast.show(context, product.limitBeside(priced), tone: Tone.warn),
+        LivingPanel(
+          rows: [
+            for (final (:product, :qty) in priced)
+              CareRow(
+                key: ValueKey(product.id),
+                picture: MedicineArt.product(product, size: 46),
+                alike: longest,
+                title: product.name,
+                subtitle: product.active ? product.pack : 'Not sold any more',
+                onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
+                room: 104,
+                control: QuantityStepper(
+                  small: true,
+                  name: product.name,
+                  value: qty,
+                  max: product.roomBeside(priced),
+                  onChanged: (qty) => set(product.id, qty),
+                  onFull: () => Toast.show(context, product.limitBeside(priced), tone: Tone.warn),
+                ),
+              ),
+            PanelRow(
+              key: const ValueKey('more'),
+              icon: Icons.add_rounded,
+              title: 'Add more',
+              onTap: onAdd,
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, Gap.s, 18, 0),
+          child: Semantics(
+            container: true,
+            child: Text(
+              'About $total each time, at today\'s prices.',
+              style: context.text.bodySmall,
             ),
           ),
-        PanelRow(
-          icon: Icons.add_rounded,
-          title: 'Add more',
-          subtitle: 'About $total each time, at today\'s prices.',
-          onTap: onAdd,
         ),
       ],
     );
@@ -430,16 +453,18 @@ class _DaysSheetState extends State<_DaysSheet> {
         liveRegion: true,
         label: count(_days, 'day'),
         excludeSemantics: true,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            RollingNumber(
-              value: _days,
-              style: numberStyle(56, weight: FontWeight.w700),
-            ),
-            const SizedBox(width: 10),
-            Text('days', style: context.text.headlineSmall),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            children: [
+              RollingNumber(
+                value: _days,
+                style: numberStyle(56, weight: FontWeight.w700),
+              ),
+              const SizedBox(width: 10),
+              Text('days', style: context.text.headlineSmall),
+            ],
+          ),
         ),
       ),
       const SizedBox(height: Gap.l),

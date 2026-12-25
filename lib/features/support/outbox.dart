@@ -38,15 +38,8 @@ final class Outgoing {
 
   bool get failed => why != null;
 
-  Outgoing _now({String? why, bool done = false}) => Outgoing(
-    key: key,
-    text: text,
-    photo: photo,
-    at: at,
-    after: after,
-    why: why,
-    done: done,
-  );
+  Outgoing _now({String? why, bool done = false}) =>
+      Outgoing(key: key, text: text, photo: photo, at: at, after: after, why: why, done: done);
 }
 
 /// The messages this phone has sent to a conversation since the app was opened.
@@ -148,17 +141,16 @@ final class Outbox extends Notifier<List<Outgoing>> {
   );
 }
 
-/// What somebody began to write and has not sent, kept on this phone for each conversation.
+/// What somebody began to write and has not sent.
 typedef ChatDraft = ({String text, String? photo});
 
-/// Reads and keeps drafts of the person [userId].
+/// The drafts of whoever is signed in, one for each conversation.
 final class Drafts {
-  const Drafts(this._store, this.userId);
+  const Drafts(this._store);
 
   final Store _store;
-  final String userId;
 
-  String _key(String threadId) => 'draft.$userId.$threadId';
+  String _key(String threadId) => 'draft.$threadId';
 
   ChatDraft read(String threadId) {
     try {

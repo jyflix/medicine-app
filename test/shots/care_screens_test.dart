@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/state/reads.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
@@ -39,6 +40,9 @@ void main() {
     testWidgets('reminder form $mode', (tester) async {
       final app = await startApp(tester, role: Role.customer, path: Paths.newReminder, dark: dark);
       await shot(tester, 'care_reminder_new_$mode');
+      await tester.enterText(find.byType(EditableText).first, 'telmi');
+      await app.settle();
+      await shot(tester, 'care_reminder_offers_$mode');
       app.router.go(Paths.reminder('rem_sugar'));
       await app.settle();
       await shot(tester, 'care_reminder_edit_$mode');
@@ -155,14 +159,31 @@ void main() {
     app.as('usr_ravi', 'reviewPrescription', {
       'id': sent.id,
       'approve': true,
-      'note': 'Both are in stock. Take the tablets with food.',
+      'note': 'Both are in stock.',
       'validDays': 90,
       'suggested': [
         {'productId': 'metformin-500', 'qty': 2},
         {'productId': 'vitamin-c-500', 'qty': 1},
       ],
     });
-    await filmstrip(tester, 'care_approved', [0, 100, 250, 400, 600, 850, 1100, 1500], columns: 8);
+    await filmstrip(tester, 'care_approved', [
+      0,
+      120,
+      260,
+      420,
+      560,
+      640,
+      720,
+      800,
+      880,
+      960,
+      1060,
+      1160,
+      1280,
+      1400,
+      1600,
+      1900,
+    ], columns: 8);
     await app.settle();
     await tester.tap(find.text('Add all to basket'));
     await filmstrip(tester, 'care_add_all', [0, 100, 200, 350, 500, 700, 900, 1300], columns: 8);
@@ -173,6 +194,9 @@ void main() {
     await tester.tap(find.text('16').first);
     await filmstrip(tester, 'care_day', [0, 48, 96, 160, 240, 336, 480, 700], columns: 8);
     await shot(tester, 'care_day_before');
+    await tester.tap(find.text('15').first);
+    await app.settle();
+    await shot(tester, 'care_day_skipped');
     await tester.tap(find.text('19').first);
     await app.settle();
     await shot(tester, 'care_day_after');
@@ -217,9 +241,49 @@ void main() {
     await shot(tester, 'care_gone');
   });
 
+  testWidgets('an order waits for a better photo', (tester) async {
+    final app = await startApp(tester, role: Role.customer);
+    final rx = app.all
+        .all(Col.prescriptions)
+        .firstWhere((rx) => rx.userId == app.me.id && rx.status == RxStatus.pending);
+    final now = app.container.read(clockProvider)();
+    app.as(
+      app.me.id,
+      'placeOrder',
+      OrderDraft(
+        items: const [CartItem(productId: 'metformin-500', qty: 1)],
+        addressId: 'adr_home',
+        slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+        payMethod: PayMethod.cash,
+        prescriptionId: rx.id,
+      ).toJson(),
+    );
+    app.as('usr_ravi', 'reviewPrescription', {
+      'id': rx.id,
+      'approve': false,
+      'note': 'The lower half is out of focus. Please take it again in daylight.',
+    });
+    await app.go(Paths.customerPrescription(rx.id));
+    await shot(tester, 'care_prescription_stuck');
+    await down(tester, app, 600);
+    await shot(tester, 'care_prescription_stuck_2');
+  });
+
+  testWidgets('rows come and go', (tester) async {
+    final app = await startApp(tester, role: Role.customer, path: Paths.reminders);
+    await tester.tap(find.text('Telmisartan 40'));
+    await app.settle();
+    await down(tester, app, 3000);
+    await tester.tap(find.text('Delete reminder'));
+    await app.settle();
+    await tester.tap(find.text('Undo'));
+    await filmstrip(tester, 'care_undo', [0, 60, 120, 200, 300, 420, 560, 800], columns: 8);
+  });
+
   for (final (name, size, text) in [
     ('big', phone, 2.0),
     ('small', const Size(320, 640), 1.0),
+    ('tiny', const Size(320, 640), 2.0),
     ('tablet', const Size(834, 1112), 1.0),
   ]) {
     testWidgets('$name screens', (tester) async {

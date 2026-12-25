@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../care/widgets/form_parts.dart';
+import '../../common/leave_guard.dart';
 import 'banner_paint.dart';
 import 'leads.dart';
 
@@ -56,11 +59,8 @@ class _EditorState extends ConsumerState<_Editor> {
 
   void _edit(Promo Function(Promo p) change) => setState(() => _draft = change(_draft));
 
-  Promo get _finished => _draft.copyWith(
-    title: _title.text.trim(),
-    body: _body.text.trim(),
-    cta: _cta.text.trim(),
-  );
+  Promo get _finished =>
+      _draft.copyWith(title: _title.text.trim(), body: _body.text.trim(), cta: _cta.text.trim());
 
   bool get _dirty => !_leaving && !mapEquals(_finished.toJson(), _before.toJson());
 
@@ -99,7 +99,8 @@ class _EditorState extends ConsumerState<_Editor> {
 
   @override
   Widget build(BuildContext context) => LeaveGuard(
-    dirty: _dirty,
+    fields: [_title, _body, _cta],
+    dirty: () => _dirty,
     child: LayoutBuilder(
       builder: (context, box) {
         // While somebody types there is little room, so the preview steps back.
@@ -111,7 +112,9 @@ class _EditorState extends ConsumerState<_Editor> {
         );
         final high = PromoCard.heightFor(context, wide, [shown]);
         final pinned = MediaQuery.textScalerOf(context).scale(10) < 15;
-        final share = pinned ? (box.maxHeight * 0.38 / high).clamp(0.55, 1.0) : 1.0;
+        // The button and one field with its helper always have their place.
+        final room = math.min(box.maxHeight * 0.38, box.maxHeight - 200);
+        final share = pinned ? (math.max(room, 56) / high).clamp(0.0, 1.0) : 1.0;
         final preview = AnimatedContainer(
           duration: Motion.reduced(context) ? Duration.zero : Motion.base,
           curve: Motion.out,

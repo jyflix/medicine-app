@@ -13,12 +13,16 @@ class TicketPaper extends StatelessWidget {
     required this.words,
     required this.stub,
     this.quiet = false,
+    this.hangs = false,
     this.onTap,
     this.label,
   });
 
   final Widget words;
   final Widget stub;
+
+  /// Still in the printer, so its upper edge is straight.
+  final bool hangs;
 
   /// Drawn in grey, for a coupon nobody can use.
   final bool quiet;
@@ -39,7 +43,7 @@ class TicketPaper extends StatelessWidget {
         final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
         final tall = isTall(context, box.maxWidth);
         final main = ClipPath(
-          clipper: TicketClipper(tall ? TicketEdge.bottom : TicketEdge.right),
+          clipper: TicketClipper(tall ? TicketEdge.bottom : TicketEdge.right, hangs: hangs),
           child: _Tinted(
             color: quiet ? pal.sunken : pal.surface,
             child: Padding(padding: const EdgeInsets.fromLTRB(20, 18, 18, 18), child: words),
@@ -50,7 +54,10 @@ class TicketPaper extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: tall ? 76 : 0),
             child: ClipPath(
-              clipper: TicketClipper(tall ? TicketEdge.top : TicketEdge.left),
+              clipper: TicketClipper(
+                tall ? TicketEdge.top : TicketEdge.left,
+                hangs: hangs && !tall,
+              ),
               child: _Tinted(
                 color: quiet ? pal.sunken : pal.accent,
                 child: Padding(
@@ -108,9 +115,12 @@ enum TicketEdge { left, top, right, bottom }
 /// Round corners on three sides, and a row of half holes on the fourth, where the other
 /// part is. Two of them side by side make the perforation.
 class TicketClipper extends CustomClipper<Path> {
-  const TicketClipper(this.edge);
+  const TicketClipper(this.edge, {this.hangs = false});
 
   final TicketEdge edge;
+
+  /// Cut straight at the top, where it comes out of a printer.
+  final bool hangs;
 
   static const double _notch = 9, _hole = 2.2, _step = 9;
 
@@ -118,7 +128,8 @@ class TicketClipper extends CustomClipper<Path> {
   Path getClip(Size size) {
     const round = Radius.circular(24);
     final down = edge == TicketEdge.left || edge == TicketEdge.right;
-    Radius corner(TicketEdge a, TicketEdge b) => edge == a || edge == b ? Radius.zero : round;
+    Radius corner(TicketEdge a, TicketEdge b) =>
+        edge == a || edge == b || (hangs && b == TicketEdge.top) ? Radius.zero : round;
     final sheet = Path()
       ..addRRect(
         RRect.fromRectAndCorners(
@@ -136,9 +147,8 @@ class TicketClipper extends CustomClipper<Path> {
       TicketEdge.bottom => size.height,
     };
     Offset at(double along) => down ? Offset(across, along) : Offset(along, across);
-    final holes = Path()
-      ..addOval(Rect.fromCircle(center: at(0), radius: _notch))
-      ..addOval(Rect.fromCircle(center: at(long), radius: _notch));
+    final holes = Path()..addOval(Rect.fromCircle(center: at(long), radius: _notch));
+    if (!hangs || !down) holes.addOval(Rect.fromCircle(center: at(0), radius: _notch));
     final n = math.max(1, ((long - 2 * _notch - 6) / _step).round());
     for (var i = 0; i <= n; i++) {
       final along = lerpDouble(_notch + 5, long - _notch - 5, i / n)!;
@@ -148,7 +158,7 @@ class TicketClipper extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(TicketClipper old) => old.edge != edge;
+  bool shouldReclip(TicketClipper old) => old.edge != edge || old.hangs != hangs;
 }
 
 /// The code on a stub, always on one line.

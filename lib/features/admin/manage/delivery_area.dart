@@ -16,8 +16,7 @@ final recentDoorsProvider = Provider.autoDispose.family<List<GeoPoint>, DateTime
   final since = DateTime(today.year, today.month, today.day - 30);
   return [
     for (final o in ref.watch(ordersProvider))
-      if (!o.status.isFailed && !o.createdAt.isBefore(since))
-        ?o.address?.at,
+      if (!o.status.isFailed && !o.createdAt.isBefore(since)) ?o.address?.at,
   ];
 });
 
@@ -73,6 +72,8 @@ class _DeliveryAreaState extends State<DeliveryArea> with SingleTickerProviderSt
     super.didUpdateWidget(old);
     if (old.shop != widget.shop) _plane = MapPlane(widget.shop);
     if (old.shop == widget.shop && old.radiusKm == widget.radiusKm) return;
+    // On a long way there is nothing to see but sea and hills.
+    final far = old.shop.kmTo(widget.shop) > 2 * widget.radiusKm;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _mover.go(
@@ -80,7 +81,7 @@ class _DeliveryAreaState extends State<DeliveryArea> with SingleTickerProviderSt
         _zoomFor(widget.radiusKm),
         duration: Motion.scene,
         curve: Motion.out,
-        jump: Motion.reduced(context),
+        jump: far || Motion.reduced(context),
       );
     });
   }
@@ -122,7 +123,7 @@ class _DeliveryAreaState extends State<DeliveryArea> with SingleTickerProviderSt
                   children: [
                     if (_zoomFor(widget.radiusKm) > _leastZoom)
                       MapGround(area: widget.shop, street: _street),
-                    _Reach(plane: _plane, radius: math.max(0.1, km) * 1000, doors: doors),
+                    ReachRing(plane: _plane, radius: math.max(0.1, km) * 1000, doors: doors),
                     MapSpots(
                       plane: _plane,
                       spots: [(at: () => Offset.zero, hold: MapPin.tipOf)],
@@ -147,11 +148,12 @@ class _DeliveryAreaState extends State<DeliveryArea> with SingleTickerProviderSt
   );
 }
 
-/// The area: clear inside, misty outside, with capsules marking the edge.
-class _Reach extends StatelessWidget {
-  const _Reach({required this.plane, required this.radius, required this.doors});
+/// The delivery area on a map: clear inside, misty outside, with capsules marking the edge.
+class ReachRing extends StatelessWidget {
+  const ReachRing({super.key, this.plane, required this.radius, this.doors = const []});
 
-  final MapPlane plane;
+  /// The ground around the shop. Without it the shop is wherever the middle of the map is.
+  final MapPlane? plane;
 
   /// In metres, like [doors].
   final double radius;
@@ -159,7 +161,10 @@ class _Reach extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final camera = MapCamera.of(context), pal = context.pal, scale = plane.scaleAt(camera.zoom);
+    final camera = MapCamera.of(context), pal = context.pal;
+    final middle = camera.center;
+    final plane = this.plane ?? MapPlane(GeoPoint(middle.latitude, middle.longitude));
+    final scale = plane.scaleAt(camera.zoom);
     return CustomPaint(
       size: Size.infinite,
       painter: _ReachPainter(
@@ -202,6 +207,8 @@ class _ReachPainter extends CustomPainter {
         Paint()..color = mist,
       )
       ..drawOval(circle, Paint()..color = edge.withValues(alpha: 0.07));
+    // Close up the edge is far outside of the picture.
+    if (radius > size.longestSide * 1.5) return;
 
     // Doubles or halves with the size, so in between the capsules only slide apart.
     final count = math.pow(2, (math.log(2 * math.pi * radius / 20) / math.ln2).round()).toInt();

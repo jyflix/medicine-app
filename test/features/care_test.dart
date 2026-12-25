@@ -1,11 +1,21 @@
+import 'dart:ui' show BoxHeightStyle;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/backend/backend.dart';
+import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/care/doses.dart';
+import 'package:pillion/features/care/widgets/care_sections.dart';
 import 'package:pillion/features/care/widgets/dose_row.dart';
+import 'package:pillion/features/care/widgets/letters.dart';
+import 'package:pillion/features/care/widgets/rx_look.dart';
+import 'package:pillion/features/care/widgets/share_list.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
@@ -28,6 +38,9 @@ Finder spoken(String label) => find.byWidgetPredicate(
   (w) => w is Semantics && w.properties.label == label,
   description: 'something that says "$label"',
 );
+
+/// [words] with "about 2 days" held together, the way rows break their lines.
+String tied(String words) => words.replaceAll(' ', '\u00a0').replaceAll(',\u00a0', ', ');
 
 /// Everything Ananya has in [col].
 Iterable<T> _hers<T extends Entity>(Db db, Col<T> col) =>
@@ -64,6 +77,83 @@ void Function(Db db) _onlyTaken([List<DateTime> taken = const []]) => (db) {
     }
   }
 };
+
+/// Packs of the medicine that is running low came yesterday.
+void _delivered(Db db) {
+  final p = db.get(Col.products, 'metformin-500');
+  final order = db
+      .all(Col.orders)
+      .firstWhere((o) => o.customer.id == _ananya && o.status == OrderStatus.delivered);
+  db.put(
+    Col.orders,
+    order.copyWith(
+      lines: [
+        OrderLine(
+          productId: p.id,
+          name: p.name,
+          pack: p.pack,
+          form: p.form,
+          colorA: p.colorA,
+          colorB: p.colorB,
+          qty: 2,
+          price: p.price,
+          mrp: p.mrp,
+        ),
+      ],
+      events: [
+        ...order.events.where((e) => e.status != OrderStatus.delivered),
+        OrderEvent(status: OrderStatus.delivered, at: _at(18, 0, 17)),
+      ],
+    ),
+  );
+}
+
+/// The demo pharmacy at the end of a connection that can fail.
+final class _Line implements Backend {
+  _Line(this._inner);
+
+  final LocalBackend _inner;
+
+  /// Commands that do not get through, once for each time they are in here.
+  final lost = <String>[];
+
+  /// Every command that was sent, also those that did not get through.
+  final sent = <String>[];
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    sent.add(method);
+    if (lost.remove(method)) throw const AppFault.offline();
+    return _inner.call(method, args);
+  }
+
+  @override
+  bool get isDemo => _inner.isDemo;
+  @override
+  Db get db => _inner.db;
+  @override
+  Stream<Set<Col<Entity>>> get changes => _inner.changes;
+  @override
+  ValueListenable<Session?> get session => _inner.session;
+  @override
+  ValueListenable<Link> get link => _inner.link;
+  @override
+  Future<void> open() => _inner.open();
+  @override
+  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
+  @override
+  Future<Session> signUp(SignUp form) => _inner.signUp(form);
+  @override
+  Future<void> signOut() => _inner.signOut();
+  @override
+  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
+  @override
+  Future<Uint8List?> photo(String id) => _inner.photo(id);
+  @override
+  void setActive(bool active) => _inner.setActive(active);
+  @override
+  Future<void> dispose() => _inner.dispose();
+}
 
 extension on TestApp {
   /// Lets [ms] pass in larger steps than [settle], which is enough for anything but a picture.
@@ -111,6 +201,35 @@ extension on TestApp {
       all.find(Col.doses, 'dose_${reminder}_${due.millisecondsSinceEpoch}');
   Map<String, int> get basket => container.read(cartProvider).items;
 
+  /// The pharmacist's answer to the prescription with this [id].
+  void review(String id, {bool approve = true, Map<String, int> packs = const {}}) =>
+      as('usr_ravi', 'reviewPrescription', {
+        'id': id,
+        'approve': approve,
+        'note': approve ? '' : 'The photo is blurred.',
+        'validDays': 90,
+        'suggested': [
+          for (final MapEntry(key: id, value: qty) in packs.entries) {'productId': id, 'qty': qty},
+        ],
+      });
+
+  /// Orders something on the prescription with this [id], as if from another phone.
+  Order orderOn(String id) {
+    final now = container.read(clockProvider)();
+    final made = as(
+      _ananya,
+      'placeOrder',
+      OrderDraft(
+        items: const [CartItem(productId: 'metformin-500', qty: 1)],
+        addressId: 'adr_home',
+        slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+        payMethod: PayMethod.cash,
+        prescriptionId: id,
+      ).toJson(),
+    );
+    return Order.fromJson(asJson(made));
+  }
+
   /// What the ring counts: taken, skipped and all of them.
   (int, int, int) get ring {
     final ring = tester.widget<DoseRing>(find.byType(DoseRing));
@@ -121,6 +240,23 @@ extension on TestApp {
   Finder row(String medicine, DateTime due) => find.byWidgetPredicate(
     (w) => w is DoseRow && w.dose.reminder.medicine == medicine && w.dose.dueAt == due,
   );
+
+  /// Words on this [page] that go on in the next line, "Morni" above "ng".
+  Set<String> brokenWords(Finder page) => {
+    for (final text in tester.renderObjectList<RenderParagraph>(
+      find.descendant(of: page, matching: find.byType(RichText)),
+    ))
+      for (final word in RegExp(r'[^\s/-]+').allMatches(text.text.toPlainText()))
+        if ({
+              for (final box in text.getBoxesForSelection(
+                TextSelection(baseOffset: word.start, extentOffset: word.end),
+                boxHeightStyle: BoxHeightStyle.max,
+              ))
+                box.top.round(),
+            }.length >
+            1)
+          word[0]!,
+  };
 
   /// The capsule at the start of a [row].
   Future<void> tapCapsule(Finder row) async {
@@ -161,7 +297,7 @@ void main() {
       expect(app.log('rem_sugar', _at(20, 30))!.state, DoseState.taken);
       expect(app.reminder('rem_sugar').stockLeft, 3);
       expect(app.ring, (3, 0, 4));
-      expect(find.text('Taken at 8:25 pm'), findsOne);
+      expect(find.text(wholeTimes('Taken at 8:25 pm')), findsOne);
       expect(find.text('Take now'), findsOne);
 
       await app.press(named('Undo, Metformin 500'));
@@ -180,6 +316,39 @@ void main() {
       expect(app.ring, (2, 0, 4), reason: 'They are still in the air.');
       await app.rest();
       expect(app.ring, (3, 0, 4));
+    });
+
+    testWidgets('its buttons fold away, and unfold when it is undone', (tester) async {
+      final app = await customer(tester, now: evening, prepare: _onlyTaken(morning));
+      final row = app.row('Metformin 500', _at(20, 30));
+      await app.reach(row);
+      final open = tester.getSize(row).height;
+
+      /// How high the row is shortly after a tap, and once everything is still.
+      Future<(double, double)> after(Finder button) async {
+        await tester.tap(button);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final soon = tester.getSize(row).height;
+        await app.rest();
+        return (soon, tester.getSize(row).height);
+      }
+
+      final (folding, shut) = await after(find.text('Take now').first);
+      expect(shut, lessThan(open - 50));
+      expect(folding, inExclusiveRange(shut + 4, open - 4));
+      final (unfolding, again) = await after(named('Undo, Metformin 500'));
+      expect(unfolding, inExclusiveRange(shut + 4, open - 4));
+      expect(again, open);
+    });
+
+    testWidgets('the app may close while the grains fly', (tester) async {
+      final app = await customer(tester, now: evening, prepare: _onlyTaken(morning));
+      await app.reach(find.text('Take now'));
+      await tester.tap(find.text('Take now').first);
+      await app.rest(300);
+      await tester.pumpWidget(const SizedBox());
+      expect(app.log('rem_sugar', _at(20, 30))!.state, DoseState.taken);
     });
 
     testWidgets('without motion it counts at once', (tester) async {
@@ -206,7 +375,7 @@ void main() {
       await app.rest(2000);
       expect(app.ring, (4, 0, 4));
       expect(find.text('All done for today'), findsOne);
-      expect(find.text('Next: Levothyroxine 50 tomorrow at 6:30 am'), findsOne);
+      expect(find.text(wholeTimes('Next: Levothyroxine 50 tomorrow at 6:30 am')), findsOne);
     });
 
     testWidgets('a tap on the capsule takes a dose that is due', (tester) async {
@@ -220,16 +389,16 @@ void main() {
       final row = app.row('Metformin 500', _at(20, 30));
       await app.tapCapsule(row);
       expect(app.log('rem_sugar', _at(20, 30)), isNull);
-      expect(find.text('This one is due at 8:30 pm.'), findsOne);
+      expect(find.text(wholeTimes('This one is due at 8:30 pm.')), findsOne);
 
       // Another tap means it was only a look.
       await app.tapCapsule(row);
-      expect(find.text('This one is due at 8:30 pm.'), findsNothing);
+      expect(find.text(wholeTimes('This one is due at 8:30 pm.')), findsNothing);
 
       await app.tapCapsule(row);
       await app.pressText('Took it early');
       expect(app.log('rem_sugar', _at(20, 30))!.state, DoseState.taken);
-      expect(find.text('Taken early at 11:20 am'), findsOne);
+      expect(find.text(wholeTimes('Taken early at 11:20 am')), findsOne);
     });
 
     testWidgets('pulling the halves apart takes it, a short pull does not', (tester) async {
@@ -280,7 +449,7 @@ void main() {
       expect(find.text('Did Lakshmi take it?'), findsOne);
       await app.pressText('Took it');
       expect(app.log('rem_sugar', _at(8, 30))!.state, DoseState.taken);
-      expect(find.text('Marked taken at 1:10 pm'), findsOne);
+      expect(find.text(wholeTimes('Marked taken at 1:10 pm')), findsOne);
       await app.press(named('Undo, Metformin 500'));
       await app.pressText('Skipped');
       expect(app.log('rem_sugar', _at(8, 30))!.state, DoseState.skipped);
@@ -312,7 +481,7 @@ void main() {
       final app = await customer(tester, prepare: _onlyTaken(morning));
       await app.pressText('19');
       expect(app.ring, (0, 0, 4));
-      expect(find.text('From 6:30 am. You can tick them off on the day.'), findsOne);
+      expect(find.text(wholeTimes('From 6:30 am. You can tick them off on the day.')), findsOne);
       final row = app.row('Levothyroxine 50', _at(6, 30, 19));
       await app.tapCapsule(row);
       await tester.drag(row, const Offset(140, 0));
@@ -328,8 +497,8 @@ void main() {
       final app = await customer(tester, prepare: _without(const [Col.doses]));
       await app.pressText('16');
       expect(app.ring, (0, 0, 4));
-      expect(find.text('0 of 4 taken'), findsOne);
       expect(find.text('4 without an answer'), findsOne);
+      expect(find.text('You can still tick them off.'), findsOne);
       await app.pressText('Took both');
       await app.rest(600);
       expect(app.log('rem_thyroid', _at(6, 30, 16))!.state, DoseState.taken);
@@ -361,7 +530,7 @@ void main() {
       expect(row, findsNothing);
       await app.pressText('Morning');
       expect(row, findsOne);
-      expect(find.text('Taken at 6:34 am'), findsOne);
+      expect(find.text(wholeTimes('Taken at 6:34 am')), findsOne);
       await app.pressText('Morning');
       expect(row, findsNothing);
     });
@@ -428,41 +597,14 @@ void main() {
   group('running low', () {
     const pack = 'Metformin 500';
 
-    /// Packs of the medicine that is running low came yesterday.
-    void delivered(Db db) {
-      final p = db.get(Col.products, 'metformin-500');
-      final order = db
-          .all(Col.orders)
-          .firstWhere((o) => o.customer.id == _ananya && o.status == OrderStatus.delivered);
-      db.put(
-        Col.orders,
-        order.copyWith(
-          lines: [
-            OrderLine(
-              productId: p.id,
-              name: p.name,
-              pack: p.pack,
-              form: p.form,
-              colorA: p.colorA,
-              colorB: p.colorB,
-              qty: 2,
-              price: p.price,
-              mrp: p.mrp,
-            ),
-          ],
-          events: [
-            ...order.events.where((e) => e.status != OrderStatus.delivered),
-            OrderEvent(status: OrderStatus.delivered, at: _at(18, 0, 17)),
-          ],
-        ),
-      );
-    }
-
     testWidgets('what runs out goes into the basket from here', (tester) async {
       final app = await customer(tester);
       await app.press(find.bySemanticsLabel('Add $pack'));
       expect(app.basket, {'metformin-500': 1});
-      expect(find.text('4 tablets left, about 2 days\nFor Lakshmi\nStrip of 15 tablets'), findsOne);
+      expect(
+        find.text('${tied('4 tablets left, about 2 days')}\nFor Lakshmi\nStrip of 15 tablets'),
+        findsOne,
+      );
       await app.press(find.bySemanticsLabel('One more $pack'));
       expect(app.basket, {'metformin-500': 2});
       expect(find.bySemanticsLabel('Basket, 2 items'), findsOne);
@@ -510,7 +652,7 @@ void main() {
     });
 
     testWidgets('what came is counted in with one tap', (tester) async {
-      final app = await customer(tester, prepare: delivered);
+      final app = await customer(tester, prepare: _delivered);
       await app.reach(find.text('Count them'));
       expect(find.textContaining('30 tablets came yesterday'), findsOne);
       await app.pressText('Count them');
@@ -521,6 +663,21 @@ void main() {
       expect(app.reminder('rem_sugar').stockLeft, 4);
       expect(find.text('Count them'), findsOne);
       await app.rest(5000);
+    });
+
+    testWidgets('what is below moves up gently when a row is done', (tester) async {
+      final app = await customer(tester, prepare: _delivered);
+      final below = find.text('Refill plans');
+      await app.reach(find.text('Count them'));
+      final before = tester.getTopLeft(below).dy;
+      await tester.tap(find.text('Count them'));
+      await app.rest(200);
+      final halfway = tester.getTopLeft(below).dy;
+      await app.rest();
+      final after = tester.getTopLeft(below).dy;
+      expect(after, lessThan(before - 40));
+      expect(halfway, inExclusiveRange(after, before));
+      await app.rest(4000);
     });
 
     testWidgets('what the shop no longer sells can be looked for', (tester) async {
@@ -560,7 +717,7 @@ void main() {
         (find.bySemanticsLabel('Basket, empty'), Paths.cart),
         (find.text('All reminders'), Paths.reminders),
         (app.row('Metformin 500', _at(20, 30)), null),
-        (find.textContaining('tablets left, about'), Paths.reminder('rem_sugar')),
+        (find.textContaining(tied('tablets left, about')), Paths.reminder('rem_sugar')),
         (find.text("Amma's monthly tablets"), Paths.refill('ref_amma')),
         (find.text('New plan'), Paths.newRefill),
         (find.text(waiting.patientName), Paths.customerPrescription(waiting.id)),
@@ -646,7 +803,7 @@ void main() {
       expect(spoken('Then Mon, 17 Aug'), findsOne);
       expect(spoken('Then Wed, 16 Sep'), findsOne);
       expect(spoken('Then Fri, 16 Oct'), findsOne);
-      await app.press(named('Every 15 days'));
+      await app.press(named('15 days'));
       expect(named('Next on Fri, 3 Jul'), findsOne);
       await app.pressText('Save plan');
       final saved = newest(app);
@@ -727,7 +884,7 @@ void main() {
       await app.rest(300);
       await app.pressText('OK');
       expect(named('Next on Sat, 25 Jul'), findsOne);
-      await app.press(named('Every 60 days'));
+      await app.press(named('60 days'));
       expect(named('Next on Sat, 25 Jul'), findsOne);
       expect(spoken('Then Wed, 23 Sep'), findsOne);
     });
@@ -739,7 +896,7 @@ void main() {
       await app.pressText('Save plan');
       expect(plan(app, 'ref_amma').active, isFalse);
       expect(find.text('Saved and paused'), findsOne);
-      await app.reach(find.text('3 medicines, paused'));
+      await app.reach(find.text(tied('3 medicines, paused')));
       expect(find.text('Add all'), findsNothing);
       await app.rest(4000);
     });
@@ -804,7 +961,7 @@ void main() {
       await app.press(named('Back'));
       expect(app.path, Paths.customerCare);
       await app.pressText("Amma's monthly tablets");
-      await app.press(named('Every 60 days'));
+      await app.press(named('60 days'));
       await app.press(named('Back'));
       expect(find.text('Leave without saving?'), findsOne);
       await app.pressText('Keep editing');
@@ -1093,7 +1250,7 @@ void main() {
       await app.press(named('Add a time'));
       await app.pressText('OK');
       expect(named('Evening, 8 pm'), findsOne);
-      expect(find.text('1 tablet at 8 am and 8 pm'), findsOne);
+      expect(find.text(wholeTimes('1 tablet at 8 am and 8 pm')), findsOne);
 
       // Moving one onto the other is not a change.
       await app.press(named('Evening, 8 pm'));
@@ -1109,6 +1266,17 @@ void main() {
       await app.rest(4000);
     });
 
+    testWidgets('without motion the times change all the same', (tester) async {
+      final app = await customer(tester, path: Paths.newReminder, lessMotion: true);
+      for (final time in ['Evening, 8 pm', 'Afternoon, 2 pm', 'Night, 10 pm']) {
+        await app.press(named('Add a time'));
+        await app.pressText('OK');
+        expect(named(time), findsOne);
+      }
+      await app.press(named('Remove 2 pm'));
+      expect(find.text(wholeTimes('1 tablet at 8 am, 8 pm and 10 pm')), findsOne);
+    });
+
     testWidgets('days, food and how much', (tester) async {
       final app = await fresh(tester);
       await app.type('Medicine', 'Thyme drops');
@@ -1116,7 +1284,11 @@ void main() {
       await app.press(named('Mon'));
       await app.press(named('Thu'));
       await app.press(named('Mon'));
-      expect(find.text('1 tablet at 8 am, on Mon'), findsOne, reason: 'One day has to stay.');
+      expect(
+        find.text(wholeTimes('1 tablet at 8 am, on Mon')),
+        findsOne,
+        reason: 'One day has to stay.',
+      );
       await app.press(named('Before food'));
       await app.press(named('Other'));
       await tester.enterText(find.byType(EditableText).last, 'Two spoons');
@@ -1375,7 +1547,7 @@ void main() {
   });
 
   group('prescriptions', () {
-    const lakshmi = Paths.customerPrescriptions + '/rx_ananya';
+    final lakshmi = Paths.customerPrescription('rx_ananya');
 
     Prescription rx(TestApp app, [String id = 'rx_ananya']) => app.all.get(Col.prescriptions, id);
     Iterable<Prescription> hers(Db db) => _hers(db, Col.prescriptions);
@@ -1383,19 +1555,6 @@ void main() {
         hers(app.all).firstWhere((rx) => rx.status == RxStatus.pending);
     Prescription newest(TestApp app) =>
         hers(app.all).reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b);
-
-    /// The pharmacist's answer to [id].
-    void review(TestApp app, String id, {bool approve = true, Map<String, int> packs = const {}}) =>
-        app.as('usr_ravi', 'reviewPrescription', {
-          'id': id,
-          'approve': approve,
-          'note': approve ? '' : 'The photo is blurred.',
-          'validDays': 90,
-          'suggested': [
-            for (final MapEntry(key: id, value: qty) in packs.entries)
-              {'productId': id, 'qty': qty},
-          ],
-        });
 
     Future<void> addSample(TestApp app, int n) async {
       await app.press(find.text(app.page('Add a page') ? 'Add a page' : 'Add a photo'));
@@ -1416,7 +1575,7 @@ void main() {
       expect(app.path, lakshmi);
       expect(find.text('Valid until 5 Aug, 48 more days.'), findsOne);
       expect(find.text('Checked. A month of each is in your basket.'), findsOne);
-      expect(find.text('For my mother. Same tablets every month.'), findsOne);
+      await app.reach(find.text('For my mother. Same tablets every month.'));
     });
 
     testWidgets('one is sent with its pages in order', (tester) async {
@@ -1434,6 +1593,7 @@ void main() {
       expect(named('Page 2 of 2'), findsOne);
 
       // Hold the first page and carry it behind the second.
+      await app.reach(named('Page 1 of 2'));
       final finger = await tester.startGesture(tester.getCenter(named('Page 1 of 2')));
       await app.rest(700);
       for (var i = 0; i < 6; i++) {
@@ -1473,6 +1633,17 @@ void main() {
       expect(got, newest(app).id);
       expect(app.path, Paths.customerCare);
       await app.rest(4000);
+    });
+
+    testWidgets('the app may close while the paper folds', (tester) async {
+      final app = await customer(tester, path: Paths.newPrescription);
+      final before = hers(app.all).length;
+      await addSample(app, 1);
+      await app.reach(find.text('Send to the pharmacist'));
+      await tester.tap(find.text('Send to the pharmacist'));
+      await app.rest(500);
+      await tester.pumpWidget(const SizedBox());
+      expect(hers(app.all), hasLength(before + 1));
     });
 
     testWidgets('without motion it is sent all the same', (tester) async {
@@ -1550,10 +1721,15 @@ void main() {
       expect(find.text('Being checked'), findsOne);
       expect(find.byType(CapsuleButton).hitTestable(), findsNothing, reason: 'Nothing to do yet.');
 
-      review(app, id, packs: {'azithromycin-500': 1, 'cetirizine-10': 2});
+      app.review(id, packs: {'azithromycin-500': 1, 'cetirizine-10': 2});
+      await app.rest(300);
+      expect(find.text('Checked'), findsOne);
+      expect(find.text('Approved'), findsNothing, reason: 'The line is on its way there.');
+      expect(find.text('Your medicines'), findsNothing);
       await app.rest(1600);
       expect(find.text('Being checked'), findsNothing);
       expect(find.text('Approved'), findsOne);
+      expect(find.text('Add all to basket').hitTestable(), findsOne);
       await app.reach(find.text('Your medicines'));
       await app.pressText('Add all to basket');
       expect(app.basket, {'azithromycin-500': 1, 'cetirizine-10': 2});
@@ -1561,6 +1737,19 @@ void main() {
       await app.rest(4000);
       await app.pressText('Go to your basket');
       expect(app.path, Paths.cart);
+    });
+
+    testWidgets('without motion the answer is there at once', (tester) async {
+      final app = await customer(tester, lessMotion: true);
+      final id = waiting(app).id;
+      app.router.push<void>(Paths.customerPrescription(id)).ignore();
+      await app.rest();
+      app.review(id, packs: {'cetirizine-10': 2});
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Approved'), findsOne);
+      expect(find.text('Add all to basket').hitTestable(), findsOne);
+      await app.rest(4000);
     });
 
     testWidgets('a suggestion can be changed once it is in the basket', (tester) async {
@@ -1582,7 +1771,7 @@ void main() {
       final id = waiting(app).id;
       app.router.push<void>(Paths.customerPrescription(id)).ignore();
       await app.rest();
-      review(app, id, approve: false);
+      app.review(id, approve: false);
       await app.rest(1600);
       expect(find.text('Not accepted'), findsOne);
       expect(find.text('The photo is blurred.'), findsOne);
@@ -1592,6 +1781,39 @@ void main() {
       expect(find.text('Dr. Anita Paul'), findsOne);
       await app.reach(named('Karthik Rao'));
       expect(tester.widget<Pressable>(named('Karthik Rao')).selected, isTrue);
+    });
+
+    testWidgets('an order that got stuck on it goes on with the new photo', (tester) async {
+      final app = await customer(tester);
+      final id = waiting(app).id, order = app.orderOn(id);
+      app.router.push<void>(Paths.customerPrescription(id)).ignore();
+      await app.rest();
+      await app.reach(
+        find.text(
+          'The pharmacy keeps this prescription, because ${order.number} was ordered on it.',
+        ),
+      );
+      app.review(id, approve: false);
+      await app.rest(1600);
+      await app.reach(find.text('${order.number} waits for a new photo.'));
+      await app.reach(find.text('You can delete this one after you have sent a new photo.'));
+      expect(find.text('Delete prescription'), findsNothing);
+
+      await app.pressText('Send a new photo');
+      await addSample(app, 1);
+      await app.pressText('Send to the pharmacist');
+      await app.rest();
+      final sent = newest(app);
+      expect(sent.patientName, 'Karthik Rao');
+      expect(app.all.get(Col.orders, order.id).prescriptionId, sent.id);
+      expect(find.text('Sent. ${order.number} can go on once it is checked.'), findsOne);
+      expect(app.path, Paths.customerPrescription(sent.id));
+
+      await app.rest(4000);
+      app.router.pop();
+      await app.rest();
+      expect(find.text('Send a new photo, and we look again.'), findsOne);
+      await app.reach(find.text('Delete prescription'));
     });
 
     testWidgets('one that is over can no longer be ordered from', (tester) async {
@@ -1687,7 +1909,7 @@ void main() {
       final app = await customer(tester, path: lakshmi);
       await app.pressText('Set reminders for these');
       expect(find.text('Atorvastatin 10'), findsOne);
-      expect(find.textContaining(' of '), findsNothing, reason: 'It is the only one.');
+      expect(find.textContaining(RegExp(r'^\d of \d$')), findsNothing, reason: 'The only one.');
       await app.pressText('Save reminder');
       await app.rest(4000);
       await app.pressText('Set reminders for these');
@@ -1713,25 +1935,19 @@ void main() {
     });
 
     testWidgets('one that something was ordered on stays', (tester) async {
-      final app = await customer(tester, path: lakshmi);
-      void order() {
-        final now = app.container.read(clockProvider)();
-        app.as(
-          _ananya,
-          'placeOrder',
-          OrderDraft(
-            items: const [CartItem(productId: 'metformin-500', qty: 1)],
-            addressId: 'adr_home',
-            slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
-            payMethod: PayMethod.cash,
-            prescriptionId: 'rx_ananya',
-          ).toJson(),
-        );
-      }
-
+      final app = await customer(
+        tester,
+        path: lakshmi,
+        prepare: (db) {
+          for (final o
+              in db.all(Col.orders).where((o) => o.prescriptionId == 'rx_ananya').toList()) {
+            db.put(Col.orders, o.copyWith(prescriptionId: () => null));
+          }
+        },
+      );
       // Ordered on another phone, just after it was deleted here.
       await app.pressText('Delete prescription');
-      order();
+      app.orderOn('rx_ananya');
       await app.rest(6500);
       expect(find.text('An open order uses this prescription.'), findsOne);
       expect(rx(app).patientName, 'Lakshmi Rao');
@@ -1763,6 +1979,547 @@ void main() {
       expect(find.byType(CapsuleButton), findsOne);
       await app.pressText('Add a prescription');
       expect(app.path, Paths.newPrescription);
+    });
+  });
+
+  group('without a connection', () {
+    const reason = 'No connection. Check your internet and try again.';
+
+    /// Opens [path] over a connection on which [lost] does not get through at first.
+    Future<_Line> open(TestApp app, String path, String lost) async {
+      final inner = LocalBackend.inMemory(
+        app.all,
+        app.backend.engine.vault,
+        clock: app.container.read(clockProvider),
+      );
+      await inner.signIn(demoLogins[Role.customer]!, demoPassword);
+      final line = _Line(inner)..lost.add(lost);
+      app.container.read(backendProvider.notifier).use(line).ignore();
+      await app.rest();
+      await app.go(path);
+      return line;
+    }
+
+    testWidgets('a dose is not ticked off, and says why', (tester) async {
+      final app = await customer(
+        tester,
+        now: evening,
+        prepare: _onlyTaken([_at(6, 30), _at(8, 30)]),
+      );
+      await open(app, Paths.customerCare, 'logDose');
+      await app.press(find.text('Take now'));
+      await app.rest();
+      expect(find.text(reason), findsOne);
+      expect(app.ring, (2, 0, 4));
+      expect(find.text('Take now'), findsNWidgets(2));
+      await app.rest(6000);
+      await app.press(find.text('Take now'));
+      expect(app.ring, (3, 0, 4));
+      await app.rest(4000);
+    });
+
+    testWidgets('a reminder keeps what was typed for the next try', (tester) async {
+      final app = await customer(tester);
+      final line = await open(app, Paths.newReminder, 'saveReminder');
+      final before = _hers(app.all, Col.reminders).length;
+      await app.type('Medicine', 'Calcium 500');
+      await app.pressText('Save reminder');
+      expect(find.text(reason), findsOne);
+      expect(app.path, Paths.newReminder);
+      expect(_hers(app.all, Col.reminders), hasLength(before));
+      await app.rest(6000);
+      await app.pressText('Save reminder');
+      expect(line.sent.where((c) => c == 'saveReminder'), hasLength(2));
+      expect(_hers(app.all, Col.reminders).where((r) => r.medicine == 'Calcium 500'), hasLength(1));
+      await app.rest(4000);
+    });
+
+    testWidgets('a plan that could not be deleted is back', (tester) async {
+      final app = await customer(tester);
+      await open(app, Paths.refill('ref_amma'), 'deleteRefill');
+      await app.pressText('Delete plan');
+      expect(app.path, Paths.customerCare);
+      await app.rest(6500);
+      expect(find.text(reason), findsOne);
+      await app.reach(find.text(app.all.get(Col.refills, 'ref_amma').title));
+      await app.rest(6000);
+    });
+
+    testWidgets('a prescription is sent once, whatever fails after it', (tester) async {
+      final app = await customer(tester);
+      final old = _hers(
+        app.all,
+        Col.prescriptions,
+      ).firstWhere((rx) => rx.status == RxStatus.pending);
+      final order = app.orderOn(old.id);
+      app.review(old.id, approve: false);
+      final line = await open(app, Paths.customerPrescription(old.id), 'swapPrescription');
+      final before = _hers(app.all, Col.prescriptions).length;
+      await app.pressText('Send a new photo');
+      await app.pressText('Add a photo');
+      await app.press(find.bySemanticsLabel('Sample prescription 1'));
+      await app.pressText('Send to the pharmacist');
+      expect(find.text(reason), findsOne);
+      expect(app.path, Paths.newPrescription);
+      await app.rest(6000);
+
+      await app.pressText('Send to the pharmacist');
+      await app.rest();
+      expect(line.sent.where((c) => c == 'addPrescription'), hasLength(1));
+      expect(_hers(app.all, Col.prescriptions), hasLength(before + 1));
+      final now = app.all.get(Col.orders, order.id).prescriptionId!;
+      expect(now, isNot(old.id));
+      expect(app.path, Paths.customerPrescription(now));
+      await app.rest(4000);
+    });
+  });
+
+  group('every page', () {
+    /// The gallery has one of each kind: checked, waiting and not accepted.
+    List<String> pages(TestApp app) => [
+      Paths.customerCare,
+      Paths.reminders,
+      Paths.newReminder,
+      Paths.reminder('rem_sugar'),
+      Paths.reminder('gone'),
+      Paths.newRefill,
+      Paths.refill('ref_amma'),
+      Paths.refill('gone'),
+      Paths.customerPrescriptions,
+      for (final rx in _hers(app.all, Col.prescriptions)) Paths.customerPrescription(rx.id),
+      Paths.customerPrescription('gone'),
+      Paths.newPrescription,
+    ];
+
+    /// Names, notes and amounts as long as they get in life.
+    void stretch(Db db) {
+      const long = 'Venkatanarasimharajuvaripeta Subrahmanyam';
+      const words =
+          'Please send the same strips as last time, because the others were hard to open. ';
+      final me = db.get(Col.users, _ananya);
+      db.put(
+        Col.users,
+        me.copyWith(
+          name: long,
+          patients: [for (final p in me.patients) p.copyWith(name: '$long ${p.name}')],
+        ),
+      );
+      final p = db.get(Col.products, 'metformin-500');
+      // ₹1,28,450 for the four packs in the plan.
+      db.put(
+        Col.products,
+        p.copyWith(
+          name: 'Methylcobalamin, Pregabalin and Nortriptyline 1500',
+          price: const Money(3211250),
+          mrp: const Money(3300000),
+        ),
+      );
+      for (final r in _hers(db, Col.reminders).toList()) {
+        db.put(
+          Col.reminders,
+          r.copyWith(
+            medicine: '${r.medicine} Methylcobalamin, Pregabalin and Nortriptyline',
+            dose: 'What the small spoon in the box holds',
+            times: const [390, 510, 630, 750, 870, 990, 1110, 1230],
+            stockLeft: () => 3,
+            note: words * 3,
+          ),
+        );
+      }
+      for (final plan in _hers(db, Col.refills).toList()) {
+        db.put(
+          Col.refills,
+          plan.copyWith(title: '${plan.title} for the whole house and more', everyDays: 180),
+        );
+      }
+      for (final rx in _hers(db, Col.prescriptions).toList()) {
+        db.put(
+          Col.prescriptions,
+          rx.copyWith(
+            patientName: '$long Rao',
+            doctorName: 'Dr. $long',
+            note: words * 6,
+            photos: ['sample:1', 'sample:2', 'sample:3', 'sample:1', 'sample:2'],
+          ),
+        );
+      }
+    }
+
+    for (final (name, size, text, dark, prepare) in [
+      ('a small phone with large text', const Size(320, 640), 2.0, true, stretch),
+      // Ordinary names stand beside their buttons, where long ones move those down.
+      (
+        'a small phone with large text and short names',
+        const Size(320, 640),
+        2.0,
+        false,
+        _delivered,
+      ),
+      ('a small phone with larger text', const Size(320, 640), 1.5, false, _delivered),
+      ('a small phone with somewhat larger text', const Size(320, 640), 1.3, false, _delivered),
+      ('a phone with large text', phone, 2.0, false, _delivered),
+      ('a small phone', const Size(320, 640), 1.0, false, _delivered),
+      ('a phone', phone, 1.0, false, stretch),
+      ('a tablet', const Size(834, 1112), 1.3, false, stretch),
+      ('a tablet with large text', const Size(834, 1112), 2.0, false, _delivered),
+    ]) {
+      testWidgets('fits $name from top to bottom', (tester) async {
+        final app = await startApp(
+          tester,
+          role: Role.customer,
+          size: size,
+          text: text,
+          dark: dark,
+          prepare: prepare,
+        );
+        final broken = <String>{};
+        for (final path in pages(app)) {
+          await app.go(path);
+          final page = find.byType(AppPage).last;
+          for (var i = 0; i < 12; i++) {
+            expect(tester.takeException(), isNull, reason: '$path, $i screens down');
+            broken.addAll({for (final word in app.brokenWords(page)) '$word on $path'});
+            await tester.dragFrom(
+              tester.getBottomLeft(page) + const Offset(8, -150),
+              Offset(0, -size.height * 0.5),
+            );
+            await app.rest(200);
+          }
+        }
+        // The names made up above are longer than any line.
+        if (prepare != stretch) expect(broken, isEmpty);
+      });
+    }
+
+    testWidgets('its questions fit a small phone with large text too', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.customer,
+        size: const Size(320, 640),
+        text: 2,
+        prepare: stretch,
+      );
+      Future<void> asks(String path, Finder button) async {
+        await app.go(path);
+        await app.press(button);
+        expect(tester.takeException(), isNull, reason: '$path, $button');
+        expect(find.byType(AppPage).last.hitTestable(), findsNothing, reason: '$path, $button');
+        app.router.pop();
+        await app.rest();
+      }
+
+      await asks(Paths.reminders, named('Share this list'));
+      await asks(Paths.newReminder, named('Someone else'));
+      await asks(Paths.newReminder, named('Add a time'));
+      await asks(Paths.reminder('rem_sugar'), named('Other'));
+      await asks(Paths.reminder('rem_sugar'), find.text('Ends'));
+      await asks(Paths.refill('ref_amma'), named('Other'));
+      await asks(Paths.newPrescription, find.text('Add a photo'));
+    });
+
+    testWidgets('can be used by touch and by ear', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.customer,
+        // As tall as the longest page: what an edge cuts off would count as too small.
+        size: const Size(390, 3400),
+        now: _at(20, 25),
+        lessMotion: true,
+      );
+      // Everything is 48 by 48, except that seven days share the width of the calendar.
+      const touch = MinimumTapTargetGuideline(size: Size(46, 48), link: '');
+      for (final path in pages(app)) {
+        await app.go(path);
+        await expectLater(tester, meetsGuideline(touch), reason: path);
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: path);
+      }
+    });
+  });
+
+  group('the rules', () {
+    final day = _at(0);
+
+    Reminder reminder({
+      String medicine = 'Metformin 500',
+      List<int> times = const [8 * 60, 20 * 60],
+      List<int> weekdays = const [],
+      String dose = '1 tablet',
+      DosageForm form = DosageForm.tablet,
+      MealTiming meal = MealTiming.any,
+      DateTime? startsOn,
+      DateTime? endsOn,
+      DateTime? createdAt,
+      int? left,
+      String note = '',
+      bool active = true,
+    }) => Reminder(
+      id: medicine,
+      userId: _ananya,
+      medicine: medicine,
+      times: times,
+      weekdays: weekdays,
+      dose: dose,
+      form: form,
+      meal: meal,
+      startsOn: startsOn ?? _at(0, 0, 1),
+      endsOn: endsOn,
+      createdAt: createdAt ?? _at(9, 0, 1),
+      stockLeft: left,
+      note: note,
+      active: active,
+    );
+
+    Map<String, List<DoseLog>> logs(Reminder r, List<DateTime> taken) => {
+      r.id: [
+        for (final due in taken)
+          DoseLog(
+            id: '$due',
+            userId: _ananya,
+            reminderId: r.id,
+            dueAt: due,
+            state: DoseState.taken,
+            at: due,
+          ),
+      ],
+    };
+
+    List<DateTime> due(List<Dose> doses) => [for (final d in doses) d.dueAt];
+
+    test('a day has parts, and a night runs past midnight', () {
+      expect(
+        [
+          for (final h in [0, 3, 4, 11, 12, 16, 17, 20, 21, 23]) DayPart.of(h * 60).label,
+        ],
+        [
+          'Night', 'Night', 'Morning', 'Morning', 'Afternoon', //
+          'Afternoon', 'Evening', 'Evening', 'Night', 'Night',
+        ],
+      );
+    });
+
+    test('a dose is early, due or late, an hour to either side', () {
+      final Dose dose = (reminder: reminder(), dueAt: _at(8), log: null);
+      expect(dose.timing(_at(6, 59)), Timing.early);
+      expect(dose.timing(_at(7)), Timing.due);
+      expect(dose.timing(_at(9)), Timing.due);
+      expect(dose.timing(_at(9, 1)), Timing.late);
+      expect(dose.isLate(_at(9, 1)), isTrue);
+    });
+
+    test('an answer says when, or that it came later', () {
+      String said(DateTime at, [DoseState state = DoseState.taken]) => (
+        reminder: reminder(),
+        dueAt: _at(8),
+        log: DoseLog(id: '', userId: _ananya, reminderId: '', dueAt: _at(8), state: state, at: at),
+      ).outcome;
+      expect(said(_at(8, 4)), 'Taken at 8:04 am');
+      expect(said(_at(6, 30)), 'Taken early at 6:30 am');
+      expect(said(_at(13, 10)), 'Marked taken at 1:10 pm');
+      expect(said(_at(7, 0, 20)), 'Marked taken later');
+      expect(said(_at(8), DoseState.skipped), 'Skipped');
+    });
+
+    test('nothing was missed before a reminder was there', () {
+      final r = reminder(startsOn: day, createdAt: _at(10));
+      List<DateTime> on(List<int> times) => due(
+        dosesOf(
+          day,
+          today: day,
+          reminders: [r.copyWith(times: times)],
+          logs: const {},
+        ),
+      );
+      expect(on([8 * 60, 20 * 60]), [_at(20)]);
+      expect(on([9 * 60 + 30]), [_at(9, 30)], reason: 'That one can still be taken.');
+    });
+
+    test('moving a time does not turn the past into missed doses', () {
+      final r = reminder(times: const [9 * 60, 20 * 60]), before = _at(0, 0, 17);
+      final doses = dosesOf(
+        before,
+        today: day,
+        reminders: [r],
+        logs: logs(r, [_at(8, 0, 17), _at(20, 0, 17)]),
+      );
+      expect(due(doses), [_at(8, 0, 17), _at(20, 0, 17)]);
+      expect(tally(before, doses).isDone, isTrue);
+    });
+
+    test('a paused reminder keeps what was taken and asks for nothing', () {
+      final r = reminder(active: false);
+      final doses = dosesOf(day, today: day, reminders: [r], logs: logs(r, [_at(8)]));
+      expect(due(doses), [_at(8)]);
+      expect(doses.single.isTaken, isTrue);
+    });
+
+    test('next is everything due at the first moment that is not over', () {
+      final a = reminder(), b = reminder(medicine: 'Amlodipine 5', times: const [20 * 60]);
+      List<Dose> next(DateTime now, [List<Reminder>? of]) => upNext(
+        now,
+        (day) => dosesOf(day, today: dayOf(now), reminders: of ?? [a, b], logs: const {}),
+      );
+      expect(due(next(_at(8, 30))), [_at(8)], reason: 'Half an hour late is still due.');
+      expect(
+        [for (final d in next(_at(9, 30))) d.reminder.medicine],
+        ['Amlodipine 5', 'Metformin 500'],
+      );
+      expect(due(next(_at(21, 30))), [_at(8, 0, 19)]);
+      expect(
+        due(
+          next(_at(9), [
+            reminder(weekdays: const [3]),
+          ]),
+        ).first,
+        _at(8, 0, 24),
+      );
+      expect(next(_at(9), const []), isEmpty);
+    });
+
+    test('a reminder is first due after now, or never', () {
+      expect(nextDue(reminder(), _at(9)), _at(20));
+      expect(nextDue(reminder(startsOn: _at(0, 0, 25)), _at(9)), _at(8, 0, 25));
+      expect(nextDue(reminder(active: false), _at(9)), isNull);
+      expect(nextDue(reminder(endsOn: _at(0, 0, 17)), _at(9)), isNull);
+    });
+
+    test('what is left is counted the way the pharmacy counts it', () {
+      for (final (dose, units) in [
+        ('1 tablet', 1),
+        ('2 tablets', 2),
+        ('1½ tablets', 2),
+        ('1 1/2 tablets', 2),
+        ('½ tablet', 1),
+        ('2', 2),
+        ('500 mg', 1),
+      ]) {
+        expect(unitsPerDose(reminder(dose: dose)), units, reason: dose);
+      }
+      expect(unitsPerDose(reminder(dose: '10 ml', form: DosageForm.syrup)), 1);
+
+      expect(daysLeft(reminder()), isNull);
+      expect(daysLeft(reminder(left: 15)), 7);
+      expect(daysLeft(reminder(left: 6, times: const [480], weekdays: const [7])), 42);
+      expect(stockWords(reminder(left: 15)), '15 tablets left, about 7 days');
+      expect(stockWords(reminder(left: 3)), '3 tablets left, about 1 day');
+      expect(stockWords(reminder(left: 1)), '1 tablet left, less than a day');
+      expect(stockWords(reminder(left: 0)), 'None left at home');
+      expect(
+        stockWords(reminder(left: 9, form: DosageForm.syrup, dose: '10 ml')),
+        '9 doses left, about 4 days',
+      );
+    });
+
+    test('a pack says how many it holds', () {
+      final world = buildDemoWorld(_at(11)).db;
+      int? inPack(String words) =>
+          unitsInPack(world.get(Col.products, 'metformin-500').copyWith(pack: words));
+      expect(inPack('Strip of 15 tablets'), 15);
+      expect(inPack('Strip of 10 chewable tablets'), 10);
+      expect(inPack('Box of 1,000 capsules'), isNot(1), reason: 'Better none than a wrong one.');
+      expect(inPack('Bottle of 100 ml'), isNull);
+      expect(inPack('1 device'), isNull);
+    });
+
+    test('times, days and dates read like speech', () {
+      final r = reminder(times: const [510, 1230], meal: MealTiming.withFood);
+      expect(scheduleWords(r), '8:30 am and 8:30 pm');
+      expect(
+        scheduleWords(r.copyWith(weekdays: const [1, 3, 5])),
+        startsWith('Mon, Wed and Fri at'),
+      );
+      expect(daysWords(const [1, 2, 3, 4, 5]), 'Monday to Friday');
+      expect(daysWords(const [6, 7]), 'Weekends');
+      expect(daysWords(const [1, 2, 3, 4, 5, 6, 7]), 'Every day');
+      expect(doseWords(r), '1 tablet, with food');
+      expect(dayTitle(_at(9), _at(11)), 'Today, 18 Jun');
+      expect(dayTitle(_at(9, 0, 15), _at(11)), 'Mon, 15 Jun');
+      expect(whenWords(_at(20), _at(11)), 'at 8 pm');
+      expect(whenWords(_at(8, 0, 19), _at(11)), 'tomorrow at 8 am');
+      expect(whenWords(_at(8, 0, 21), _at(11)), 'on Sunday at 8 am');
+      expect(standing(r, day), isEmpty);
+      expect(standing(r.copyWith(active: false), day), 'Paused');
+      expect(standing(reminder(startsOn: _at(0, 0, 22)), day), 'Starts on 22 Jun');
+      expect(standing(reminder(endsOn: _at(0, 0, 22)), day), 'Until 22 Jun');
+      expect(standing(reminder(endsOn: _at(0, 0, 12)), day), 'Ended on 12 Jun');
+    });
+
+    test('a plan says when it comes round', () {
+      RefillPlan plan(DateTime next) => RefillPlan(
+        id: 'ref',
+        userId: _ananya,
+        title: 'Regular medicines',
+        items: const [],
+        nextOn: next,
+        createdAt: _at(9, 0, 1),
+      );
+      for (final (next, words, fills) in [
+        (_at(0), 'due today', true),
+        (_at(0, 0, 19), 'due tomorrow', true),
+        (_at(0, 0, 21), 'next on Sunday', true),
+        (_at(0, 0, 22), 'next on Monday', false),
+        (DateTime(2026, 7, 9), 'next on 9 Jul', false),
+        // The date moves on by itself on the day, when the reminder is sent.
+        (DateTime(2026, 7, 18), 'due today', true),
+        (DateTime(2026, 7, 17), 'was due just now', true),
+      ]) {
+        expect(plan(next).nextWords(day), words, reason: '$next');
+        expect(plan(next).isDue(day), fills, reason: '$next');
+      }
+      expect(plan(_at(0)).copyWith(active: false).isDue(day), isFalse);
+    });
+
+    test('a prescription says where it stands', () {
+      Prescription rx(RxStatus status, {DateTime? sent, DateTime? until}) => Prescription(
+        id: 'rx',
+        userId: _ananya,
+        customerName: 'Ananya Rao',
+        patientName: 'Lakshmi Rao',
+        photos: const ['sample:1'],
+        createdAt: sent ?? _at(9),
+        status: status,
+        validUntil: until,
+      );
+      final now = _at(11);
+      for (final (rx, label, about) in [
+        (rx(RxStatus.pending, sent: _at(10, 59)), 'Being checked', 'Sent 1 min ago'),
+        (rx(RxStatus.pending, sent: _at(9, 0, 17)), 'Being checked', 'Sent yesterday, 9 am'),
+        (rx(RxStatus.pending, sent: _at(9, 0, 1)), 'Being checked', 'Sent 1 Jun, 9 am'),
+        (rx(RxStatus.rejected), 'Not accepted', 'Open it to see why'),
+        (rx(RxStatus.approved), 'Approved', 'Ready to order from'),
+        (rx(RxStatus.approved, until: _at(9)), 'Approved', 'Valid until 18 Jun'),
+        (rx(RxStatus.approved, until: _at(9, 0, 17)), 'Expired', 'Was valid until 17 Jun'),
+      ]) {
+        expect(rx.label(now), label, reason: about);
+        expect(rx.about(now), about);
+      }
+    });
+
+    test('the shared list has what a doctor asks for', () {
+      expect(
+        medicineList({
+          'Ananya Rao': [
+            reminder(
+              medicine: 'Azithromycin 500',
+              times: const [9 * 60],
+              weekdays: const [1, 4],
+              meal: MealTiming.after,
+              startsOn: _at(0, 0, 22),
+              endsOn: _at(0, 0, 26),
+              note: ' Finish the strip. ',
+            ),
+          ],
+        }, day),
+        'Medicines for Ananya Rao\n'
+        '\n'
+        'Azithromycin 500 (tablet)\n'
+        '1 tablet, after food\n'
+        'Mon and Thu at 9 am\n'
+        'From 22 Jun 2026\n'
+        'Until 26 Jun 2026\n'
+        'Note: Finish the strip.\n'
+        '\n'
+        'As of 18 Jun 2026',
+      );
     });
   });
 }

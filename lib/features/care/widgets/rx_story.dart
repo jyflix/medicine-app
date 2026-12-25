@@ -1,4 +1,3 @@
-import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -7,114 +6,97 @@ import '../../../core/kit.dart';
 import '../doses.dart';
 import 'rx_look.dart';
 
-/// What happened to a prescription so far: sent, being checked, approved or not. When the
-/// answer comes in while somebody is looking, the line runs down to it.
-class RxStory extends StatefulWidget {
-  const RxStory(this.rx, {super.key, required this.now});
+/// What happened to a prescription so far: sent, being checked, approved or not.
+class RxStory extends StatelessWidget {
+  const RxStory(this.rx, {super.key, required this.line, required this.now, this.stuck = const []});
 
   final Prescription rx;
+
+  /// How far down the line is filled: 1 at the second step, 2 at the last one. The answer shows
+  /// once the line gets there.
+  final Animation<double> line;
   final DateTime now;
 
-  @override
-  State<RxStory> createState() => _RxStoryState();
-}
+  /// The numbers of the orders that wait for another one, when this one was not accepted.
+  final List<String> stuck;
 
-class _RxStoryState extends State<RxStory> with SingleTickerProviderStateMixin {
-  /// How far down the line is filled: 1 at the second step, 2 at the last one.
-  late final _line = AnimationController.unbounded(vsync: this, value: _goal);
-
-  double get _goal => widget.rx.status == RxStatus.pending ? 1 : 2;
+  /// Whether a [line] that is filled this far shows the answer.
+  static bool answered(double line) => line > 1.9;
 
   @override
-  void didUpdateWidget(RxStory old) {
-    super.didUpdateWidget(old);
-    if (old.rx.status == widget.rx.status) return;
-    if (widget.rx.status == RxStatus.approved) Haptics.success();
-    if (widget.rx.status == RxStatus.rejected) Haptics.error();
-    if (Motion.reduced(context)) {
-      _line.value = _goal;
-    } else {
-      _line.animateWith(SpringSimulation(_flow, _line.value, _goal, 0, snapToEnd: true));
-    }
-  }
-
-  static final _flow = SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 900),
-    bounce: 0,
-  );
-
-  @override
-  void dispose() {
-    _line.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rx = widget.rx, now = widget.now, pal = context.pal;
-    final waiting = rx.status == RxStatus.pending, refused = rx.status == RxStatus.rejected;
-    final by = rx.reviewedBy, at = rx.reviewedAt;
-    return AnimatedBuilder(
-      animation: _line,
+  Widget build(BuildContext context) => Stretch(
+    child: AnimatedBuilder(
+      animation: line,
       builder: (context, _) {
-        final arrived = _line.value > 1.9;
+        final waiting = rx.status == RxStatus.pending, told = !waiting && answered(line.value);
+        final by = rx.reviewedBy, at = rx.reviewedAt, pal = context.pal;
         return Column(
           children: [
             _Step(
-              fill: _line.value,
+              fill: line.value,
               mark: const _Mark(Icons.check_rounded),
               title: 'Sent',
               body: dayTimeLabel(rx.createdAt, now),
             ),
             _Step(
-              fill: _line.value - 1,
-              mark: _Mark(
-                waiting ? Icons.hourglass_top_rounded : Icons.check_rounded,
-                waits: waiting,
+              fill: line.value - 1,
+              mark: Swap(
+                child: waiting
+                    ? const _Mark(Icons.hourglass_top_rounded, key: ValueKey('waits'), waits: true)
+                    : const _Mark(Icons.check_rounded, key: ValueKey('done')),
               ),
               title: waiting ? 'Being checked' : 'Checked',
               body: waiting
-                  ? 'The pharmacist reads it. You hear from us as soon as it is done.'
+                  ? 'We tell you as soon as it is done.'
                   : [if (by != null) 'By $by', if (at != null) dayTimeLabel(at, now)].join(', '),
             ),
-            _Step(
-              last: true,
-              mark: Springy(
-                target: !waiting && arrived ? 1 : 0,
-                spring: Motion.bouncy,
-                builder: (context, t, child) => Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const _Mark(null),
-                    if (t > 0) Transform.scale(scale: t, child: child),
-                  ],
+            // Told to those who hear the page, too.
+            Semantics(
+              liveRegion: true,
+              child: _Step(
+                last: true,
+                mark: Springy(
+                  target: told ? 1 : 0,
+                  spring: Motion.bouncy,
+                  builder: (context, t, child) => Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      const _Mark(null),
+                      if (t > 0) Transform.scale(scale: t, child: child),
+                    ],
+                  ),
+                  child: rx.status == RxStatus.rejected
+                      ? _Mark(Icons.close_rounded, color: pal.bad)
+                      : _Mark(rx.icon(now), color: rx.isOver(now) ? pal.muted : pal.good),
                 ),
-                child: _Mark(
-                  refused ? Icons.close_rounded : rx.icon(now),
-                  color: refused ? pal.bad : (rx.isOver(now) ? pal.muted : pal.good),
-                ),
+                title: told ? rx.label(now) : 'Ready to order from',
+                body: told ? _answer : 'With its medicines in a basket for you.',
+                ahead: !told,
               ),
-              title: waiting ? 'Ready to order from' : rx.label(now),
-              body: switch (rx.status) {
-                RxStatus.pending => 'With the medicines on it in a basket for you.',
-                RxStatus.rejected => 'Send a new photo, and we look again.',
-                RxStatus.approved => switch (rx.validUntil) {
-                  null => 'You can order from it.',
-                  final until when rx.isOver(now) =>
-                    'It was valid until ${dateLabel(until, now)}. Ask your doctor for a new one.',
-                  final until => switch (daysBetween(now, until)) {
-                    0 => 'Today is the last day to order from it.',
-                    final days =>
-                      'Valid until ${dateLabel(until, now)}, ${count(days, 'more day')}.',
-                  },
-                },
-              },
-              ahead: waiting,
             ),
           ],
         );
       },
-    );
+    ),
+  );
+
+  String get _answer {
+    if (rx.status == RxStatus.rejected) {
+      return switch (stuck) {
+        [] => 'Send a new photo, and we look again.',
+        [final order] => '$order waits for a new photo.',
+        final orders => '${joinWords(orders)} wait for a new photo.',
+      };
+    }
+    final until = rx.validUntil;
+    if (until == null) return 'You can order from it.';
+    if (rx.isOver(now)) {
+      return 'It was valid until ${dateLabel(until, now)}. Ask your doctor for a new one.';
+    }
+    final days = daysBetween(now, until);
+    return days == 0
+        ? 'Today is the last day to order from it.'
+        : 'Valid until ${dateLabel(until, now)}, ${count(days, 'more day')}.';
   }
 }
 
@@ -193,7 +175,7 @@ class _Step extends StatelessWidget {
 
 /// The round sign of a step. Without an [icon] it is still to come.
 class _Mark extends StatelessWidget {
-  const _Mark(this.icon, {this.color, this.waits = false});
+  const _Mark(this.icon, {super.key, this.color, this.waits = false});
 
   final IconData? icon;
   final Color? color;

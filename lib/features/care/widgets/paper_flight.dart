@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import 'flight.dart';
 
 /// Folds a sheet of paper twice, rolls it into a capsule and sends that off the screen.
 abstract final class PaperFlight {
@@ -17,42 +18,24 @@ abstract final class PaperFlight {
     if (overlay == null || box is! RenderBox || !box.hasSize || Motion.reduced(context)) {
       return Future.value();
     }
-    final from = box.localToGlobal(Offset.zero) & box.size;
-    final run = AnimationController(vsync: overlay, duration: const Duration(milliseconds: 1250));
-    final away = Completer<void>();
-    void watch() {
-      if (!away.isCompleted && run.value > _Flight.leaves) {
+    final from = box.localToGlobal(Offset.zero) & box.size, away = Completer<void>();
+    Flight.launch(
+      overlay,
+      time: const Duration(milliseconds: 1250),
+      at: _Sheet.leaves,
+      onReach: () {
         Haptics.success();
         away.complete();
-      }
-    }
-
-    run.addListener(watch);
-    final entry = OverlayEntry(
-      builder: (_) => IgnorePointer(
-        child: ExcludeSemantics(
-          child: _Flight(run, from: from, photo: photo),
-        ),
-      ),
+      },
+      builder: (way) => _Sheet(way, from: from, photo: photo),
     );
-    overlay.insert(entry);
-    Future<void> fly() async {
-      await run.forward().orCancel.catchError((_) {});
-      if (!away.isCompleted) away.complete();
-      entry
-        ..remove()
-        ..dispose();
-      run.dispose();
-    }
-
-    unawaited(fly());
     return away.future;
   }
 }
 
-class _Flight extends AnimatedWidget {
-  const _Flight(Animation<double> run, {required this.from, required this.photo})
-    : super(listenable: run);
+class _Sheet extends AnimatedWidget {
+  const _Sheet(Animation<double> way, {required this.from, required this.photo})
+    : super(listenable: way);
 
   final Rect from;
   final String photo;

@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:pillion_core/pillion_core.dart';
 
 /// The groups of the shop's settings, in the order of the page.
 enum SettingsGroup { shop, hours, delivery, riders, points, currency }
+
+/// Changes one or more settings of the draft.
+typedef EditSettings = void Function(ShopSettings Function(ShopSettings now) change);
 
 /// Changes to the shop's settings that are not saved yet. What nobody touched here goes on
 /// following the record, also when somebody changes it on another phone meanwhile.
@@ -30,6 +34,7 @@ final class SettingsDraft {
     'upiId': (SettingsGroup.shop, 'UPI ID'),
     'opensAt': (SettingsGroup.hours, 'opening hours'),
     'closesAt': (SettingsGroup.hours, 'opening hours'),
+    'at': (SettingsGroup.delivery, 'place on the map'),
     'radiusKm': (SettingsGroup.delivery, 'delivery area'),
     'deliveryFee': (SettingsGroup.delivery, 'delivery fee'),
     'freeDeliveryAbove': (SettingsGroup.delivery, 'free delivery'),
@@ -47,9 +52,12 @@ final class SettingsDraft {
   Iterable<(SettingsGroup, String)> get _changed sync* {
     final before = _base.toJson(), after = _now.toJson();
     for (final MapEntry(:key, :value) in _fields.entries) {
-      if (before[key] != after[key]) yield value;
+      if (!_same(before[key], after[key])) yield value;
     }
   }
+
+  /// The place on the map is made of two numbers, everything else is one value.
+  static bool _same(Object? a, Object? b) => a is Map && b is Map ? mapEquals(a, b) : a == b;
 
   bool get isEmpty => _changed.isEmpty;
 
@@ -80,7 +88,7 @@ final class SettingsDraft {
   }) {
     final before = from.toJson(), after = to.toJson(), next = live.toJson();
     for (final key in _fields.keys) {
-      if (after[key] != before[key]) next[key] = after[key];
+      if (!_same(after[key], before[key])) next[key] = after[key];
     }
     return ShopSettings.fromJson(next);
   }

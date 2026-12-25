@@ -3,33 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 
-/// Asks before something half filled in is thrown away.
-class LeaveGuard extends StatelessWidget {
-  const LeaveGuard({super.key, required this.dirty, required this.child});
-
-  /// Whether there is anything to lose.
-  final bool dirty;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => PopScope<Object?>(
-    canPop: !dirty,
-    onPopInvokedWithResult: (gone, _) async {
-      if (gone) return;
-      final leave = await askFirst(
-        context,
-        title: 'Leave without saving?',
-        body: 'What you filled in here will be lost.',
-        confirm: 'Leave',
-        cancel: 'Keep editing',
-        danger: true,
-      );
-      if (leave && context.mounted) Navigator.pop(context);
-    },
-    child: child,
-  );
-}
-
 /// The question over a part of a form.
 class Ask extends StatelessWidget {
   const Ask(this.title, {super.key, this.hint, required this.child, this.top = Gap.xl});
@@ -45,12 +18,18 @@ class Ask extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(header: true, child: Text(title, style: context.text.titleLarge)),
-        if (hint case final hint?)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(hint, style: context.text.bodySmall),
+        Semantics(
+          container: true,
+          header: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(title, style: context.text.titleLarge),
+              if (hint case final hint?) Text(hint, style: context.text.bodySmall),
+            ],
           ),
+        ),
         const SizedBox(height: Gap.s),
         child,
       ],

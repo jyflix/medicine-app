@@ -9,6 +9,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../doses.dart';
 import 'dose_row.dart';
+import 'letters.dart';
 import 'ticking.dart';
 
 /// Moves from one day to another in the direction somebody looked: later days come in from the
@@ -267,26 +268,40 @@ class _PartTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, quiet = context.text.bodySmall;
+    final pal = context.pal, done = this.done;
     final name = Semantics(
       header: true,
       child: Text(part.label, style: context.text.titleSmall!.copyWith(color: pal.muted)),
     );
     final taken = done?.where((d) => d.isTaken).length ?? 0;
+    final result = done == null
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.check_rounded, size: 17, color: pal.primaryText),
+              const SizedBox(width: 5),
+              Text(
+                taken == done.length ? '$taken taken' : '$taken of ${done.length} taken',
+                style: context.text.bodySmall,
+              ),
+            ],
+          );
+    final below = context.largeLetters;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(
         children: [
           SkyMark(part, color: pal.muted),
           const SizedBox(width: 8),
-          Expanded(child: name),
-          if (done case final done?) ...[
-            Icon(Icons.check_rounded, size: 17, color: pal.primaryText),
-            const SizedBox(width: 5),
-            Text(
-              taken == done.length ? '$taken taken' : '$taken of ${done.length} taken',
-              style: quiet,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, if (below) ?result],
             ),
+          ),
+          if (result != null) ...[
+            if (!below) result,
             const SizedBox(width: 6),
             AnimatedRotation(
               turns: open ? 0.5 : 0,

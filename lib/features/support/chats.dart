@@ -1,6 +1,9 @@
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
+import '../counter/orders.dart' show firstNameOf;
+
+export '../counter/orders.dart' show firstNameOf;
 
 /// What a conversation is made of from top to bottom, who is on the other side of it and
 /// which words are usually needed. Nothing in here draws anything.
@@ -53,12 +56,14 @@ final class SaidLine extends ChatLine {
 /// A message with the key it has on the screen.
 typedef Say = ({String key, ChatMessage message});
 
-/// The lines of a conversation, oldest first.
-///
-/// [newFrom] is the message that was the first new one, if there was any. [fixed] messages
-/// were there from the start: what is added below them never changes how they look, so
+/// The lines of a conversation, oldest first: those that were there when it was opened and
+/// those that came in below.
+typedef ChatLines = ({List<ChatLine> older, List<ChatLine> newer});
+
+/// [newFrom] is the message that was the first new one, if there was any. The first [fixed]
+/// messages were there from the start: what is added below never changes how they look, so
 /// nobody's reading place moves.
-List<ChatLine> chatLines(
+ChatLines chatLines(
   List<Say> says, {
   required String me,
   String? newFrom,
@@ -66,41 +71,45 @@ List<ChatLine> chatLines(
   int fixed = 0,
   String? aboutWhom,
 }) {
-  final people = {me, for (final s in says) s.message.senderId};
+  Set<String> peopleIn(Iterable<Say> some) => {me, for (final s in some) s.message.senderId};
+  final before = peopleIn(says.take(fixed)), people = peopleIn(says);
   bool together(int a, int b) {
     if (a < 0 || b >= says.length || b == fixed) return false;
     final x = says[a].message, y = says[b].message;
     return x.senderId == y.senderId && y.id != newFrom && _minuteOf(x.at) == _minuteOf(y.at);
   }
 
-  return [
-    for (final (i, s) in says.indexed) ...[
-      if (i == 0 || dayOf(says[i - 1].message.at) != dayOf(s.message.at)) DayLine(s.message.at),
-      if (s.message.id == newFrom) NewLine(howManyNew),
+  final older = <ChatLine>[], newer = <ChatLine>[];
+  for (final (i, s) in says.indexed) {
+    final m = s.message, first = !together(i - 1, i);
+    // Names are only needed when it could be somebody else.
+    final many = (i < fixed ? before : people).length > 2 || m.senderId != aboutWhom;
+    (i < fixed ? older : newer).addAll([
+      if (i == 0 || dayOf(says[i - 1].message.at) != dayOf(m.at)) DayLine(m.at),
+      if (m.id == newFrom) NewLine(howManyNew),
       SaidLine(
         s.key,
-        message: s.message,
-        mine: s.message.senderId == me,
-        first: !together(i - 1, i),
+        message: m,
+        mine: m.senderId == me,
+        first: first,
         last: !together(i, i + 1),
-        named:
-            s.message.senderId != me &&
-            !together(i - 1, i) &&
-            (people.length > 2 || s.message.senderId != aboutWhom),
+        named: m.senderId != me && first && many,
       ),
-    ],
-  ];
+    ]);
+  }
+  return (older: older, newer: newer);
 }
 
 int _minuteOf(DateTime t) => t.millisecondsSinceEpoch ~/ 60000;
 
 // ── Who is who ──────────────────────────────────────────────────────────────
 
-String firstNameOf(String name) => name.trim().split(RegExp(r'\s+')).first;
-
 /// Who is on the other side, for the top of the page.
 typedef ChatFace = ({
   String title,
+
+  /// The title in one word.
+  String short,
   String subtitle,
 
   /// Whoever the title names. Null when it names nobody.
@@ -126,23 +135,32 @@ ChatFace faceOf(
     return t.kind == ThreadKind.support
         ? (
             title: t.agentName ?? 'Support',
+            short: firstNameOf(t.agentName ?? 'Support'),
             subtitle: t.subject,
             personId: t.agentId,
             call: reach(pharmacy),
           )
         : (
             title: 'Order ${t.orderNumber}',
-            subtitle: joinWords([shop.name, if (rider != null) firstNameOf(rider.name)]),
+            short: t.orderNumber ?? 'Order',
+            subtitle: rider == null ? shop.name : 'Pharmacy and ${firstNameOf(rider.name)}',
             personId: null,
             // Whoever has the bag knows more about it than the shop.
             call: rider != null && rider.phone.isNotEmpty ? rider : reach(pharmacy),
           );
   }
   final phone = customer?.phone ?? order?.customer.phone ?? '';
-  final helper = rider != null && rider.id != me.id ? ', with ${firstNameOf(rider.name)}' : '';
   return (
     title: t.customerName,
-    subtitle: t.kind == ThreadKind.support ? t.subject : '${t.orderNumber}$helper',
+    short: firstNameOf(t.customerName),
+    subtitle: t.kind == ThreadKind.support
+        ? t.subject
+        // The strip below says which order it is, as long as the order is on this phone.
+        : order == null
+        ? 'Order ${t.orderNumber}'
+        : phone.isEmpty
+        ? 'Customer'
+        : phoneLabel(phone),
     personId: t.customerId,
     call: reach(Contact(id: t.customerId, name: t.customerName, phone: phone)),
   );
@@ -154,18 +172,42 @@ bool wasSeen(ChatThread t, String me, DateTime at) =>
 
 // ── Writing back ────────────────────────────────────────────────────────────
 
-/// When the people of the demo are busy writing, counted from the last message. They take
-/// longer to answer support, who has a list of people to look after.
-({Duration from, Duration to}) writingTime(Role reader) => reader == Role.support
-    ? (from: const Duration(milliseconds: 3200), to: const Duration(milliseconds: 21500))
-    : (from: const Duration(milliseconds: 1500), to: const Duration(milliseconds: 10500));
-
-/// Whether the demo's people answer the last word in [t]: it is mine, and it is not the
-/// goodbye on a ticket that is solved.
-bool isAnswered(ChatThread t, String me) {
+/// Whether the people of the demo are busy with an answer [now], and how long until that
+/// changes.
+///
+/// They answer when the last word in [t] is mine, except for the goodbye on a ticket that is
+/// solved. Support looks after several people at once, so its customers take longer.
+({bool writing, Duration? until}) writingAt(DateTime now, ChatThread t, {required AppUser me}) {
   final last = t.last;
-  if (last == null || last.senderId != me) return false;
-  return t.status != TicketStatus.resolved || t.customerId == me;
+  if (last == null ||
+      last.senderId != me.id ||
+      t.status == TicketStatus.resolved && t.customerId != me.id) {
+    return (writing: false, until: null);
+  }
+  final (from, to) = me.role == Role.support
+      ? (const Duration(milliseconds: 3200), const Duration(milliseconds: 21500))
+      : (const Duration(milliseconds: 1500), const Duration(milliseconds: 10500));
+  final gone = now.difference(last.at);
+  return gone < from
+      ? (writing: false, until: from - gone)
+      : gone < to
+      ? (writing: true, until: to - gone)
+      : (writing: false, until: null);
+}
+
+/// The part whoever answers next plays, as far as the demo is concerned.
+Role writerOf(ChatThread t, {required AppUser me, Order? order}) {
+  if (t.kind == ThreadKind.support) {
+    if (t.customerId == me.id) return Role.support;
+    return t.messages.where((m) => m.senderId == t.customerId).firstOrNull?.senderRole ??
+        Role.customer;
+  }
+  final onRoad = order?.status == OrderStatus.pickedUp || order?.status == OrderStatus.arrived;
+  return switch (me.role) {
+    Role.customer => onRoad && order?.rider != null ? Role.rider : Role.shopkeeper,
+    Role.rider => onRoad ? Role.customer : Role.shopkeeper,
+    _ => Role.customer,
+  };
 }
 
 // ── Words to start from ─────────────────────────────────────────────────────
@@ -230,7 +272,11 @@ List<String> quickReplies(ChatThread t, {required AppUser me, Order? order}) {
         'One item is not available. Shall we send the rest?',
         'Sorry for the delay',
       ],
-      final s? when s.isOpen => const ['It is on its way', 'Are you at home?', 'Sorry for the delay'],
+      final s? when s.isOpen => const [
+        'It is on its way',
+        'Are you at home?',
+        'Sorry for the delay',
+      ],
       _ => const ['Thank you for your order', 'I am sorry about that'],
     },
   };

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import 'letters.dart';
 
 /// Three small pictures of what makes a photo of a prescription easy to read.
 class PhotoTips extends StatelessWidget {
@@ -16,7 +17,7 @@ class PhotoTips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final large = context.largeLetters;
     final tips = [
       for (final (tip, words) in _tips)
         Flex(
@@ -37,13 +38,16 @@ class PhotoTips extends StatelessWidget {
           ],
         ),
     ];
-    return large
-        ? Column(spacing: 10, children: tips)
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [for (final tip in tips) Expanded(child: tip)],
-          );
+    return Semantics(
+      container: true,
+      child: large
+          ? Column(spacing: 10, children: tips)
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [for (final tip in tips) Expanded(child: tip)],
+            ),
+    );
   }
 }
 

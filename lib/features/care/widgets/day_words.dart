@@ -6,6 +6,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../doses.dart';
+import 'letters.dart';
 import 'ticking.dart';
 
 /// What the words beside the ring say: a small line, the main one, when, and the details.
@@ -87,19 +88,24 @@ class DayWords extends StatelessWidget {
             : 'From ${clockLabel(doses.first.dueAt)}. You can tick them off on the day.',
       );
     }
+    // How many were taken is in the ring.
     final open = day.total - day.taken - day.skipped;
     return (
       over: '',
       main: day.total == 0
           ? 'Nothing was due'
-          : day.isDone
-          ? 'All taken'
-          : '${day.taken} of ${day.total} taken',
+          : open > 0
+          ? '$open without an answer'
+          : day.skipped > 0
+          ? '${day.skipped} skipped'
+          : 'Nothing missed',
       soon: '',
-      more: [
-        if (day.skipped > 0) '${day.skipped} skipped',
-        if (open > 0) '$open without an answer',
-      ].join(', '),
+      more: open == 0
+          ? ''
+          : [
+              if (day.skipped > 0) '${day.skipped} skipped.',
+              'You can still tick ${open == 1 ? 'it' : 'them'} off.',
+            ].join('\n'),
     );
   }
 
@@ -161,7 +167,7 @@ class _Lines extends StatelessWidget {
               ),
             if (more.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(more, textAlign: align, style: context.text.bodySmall),
+              Text(wholeTimes(more), textAlign: align, style: context.text.bodySmall),
             ],
             if (onToday case final back?)
               Padding(

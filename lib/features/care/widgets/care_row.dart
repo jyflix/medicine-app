@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import 'letters.dart';
 
 /// A [PanelRow] with a picture and a control, in which the name of a medicine is never broken
 /// in the middle. Where there is too little room for it, on a small phone or with large
@@ -32,22 +35,51 @@ class CareRow extends StatelessWidget {
       .expand((title) => title.split(' '))
       .fold('', (longest, word) => word.length > longest.length ? word : longest);
 
+  /// [words] that go on to the next line after a comma rather than in the middle of a part, so
+  /// that "about 2 days" is only torn where it is longer than a line.
+  static String _tied(String words, bool Function(String part) fits) => [
+    for (final line in words.split('\n'))
+      if (line.split(', ') case final parts when parts.length > 1)
+        [
+          for (final part in parts)
+            if (part.replaceAll(' ', '\u00a0') case final whole) fits('$whole,') ? whole : part,
+        ].join(', ')
+      else
+        line,
+  ].join('\n');
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final words = TextPainter(
-        text: TextSpan(text: '$title $alike', style: context.text.titleMedium),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
       // As wide as the longest word, because lines only break between them.
-      final longest = words.minIntrinsicWidth;
-      words.dispose();
+      double widest(String words, TextStyle? style) {
+        final painter = TextPainter(
+          text: TextSpan(text: words, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final width = painter.minIntrinsicWidth;
+        painter.dispose();
+        return width;
+      }
 
-      final free = box.maxWidth - 2 * 18 - (control == null ? 28 : room + 12);
-      if (longest < free) {
+      final small = context.text.bodySmall;
+      final longest = math.max(
+        widest('$title $alike', context.text.titleMedium),
+        widest(this.subtitle, small),
+      );
+      final whole = box.maxWidth - 2 * 18;
+      final free = whole - (control == null ? 28 : room + 12);
+      final pictured = longest < free - 62, below = longest >= free;
+      final line = below
+          ? whole
+          : pictured
+          ? free - 62
+          : free;
+      final subtitle = wholeTimes(_tied(this.subtitle, (part) => widest(part, small) < line));
+      if (!below) {
         return PanelRow(
-          leading: longest < free - 62 ? picture : null,
+          leading: pictured ? picture : null,
           title: title,
           subtitle: subtitle,
           trailing: control,
@@ -66,10 +98,18 @@ class CareRow extends StatelessWidget {
               Text(subtitle, style: context.text.bodySmall),
               const SizedBox(height: 10),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 12,
                 children: [
                   picture,
-                  control ?? Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 22),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child:
+                          control ??
+                          Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 22),
+                    ),
+                  ),
                 ],
               ),
             ],

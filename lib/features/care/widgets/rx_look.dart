@@ -25,7 +25,7 @@ extension RxLook on Prescription {
 
   /// "Valid until 8 Aug", "Sent yesterday".
   String about(DateTime now) => switch (status) {
-    RxStatus.pending => 'Sent ${agoLabel(createdAt, now).toLowerCase()}',
+    RxStatus.pending => 'Sent ${midSentence(agoLabel(createdAt, now))}',
     RxStatus.approved => switch (validUntil) {
       null => 'Ready to order from',
       final until when isOver(now) => 'Was valid until ${dateLabel(until, now)}',

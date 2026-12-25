@@ -13,57 +13,68 @@ class LiveTicket extends StatelessWidget {
   final Coupon coupon;
   final DateTime now;
 
+  /// Everything on it, to be read aloud.
+  static String spoken(Coupon c, DateTime now) =>
+      'The ticket so far. ${c.worth}. ${c.details} ${c.datesOn(now)}. '
+      '${c.code.isEmpty ? 'No code yet' : 'Code ${c.code}'}';
+
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal, c = coupon;
-    final dates = c.datesOn(now);
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label:
-          'The ticket so far. ${c.worth}. ${c.details} $dates. '
-          '${c.code.isEmpty ? 'No code yet' : 'Code ${c.code}'}',
-      child: TicketPaper(
-        words: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TicketWorth(c),
-            const SizedBox(height: 2),
-            AnimatedSize(
-              duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-              curve: Motion.out,
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: double.infinity,
-                child: Text(c.details, style: context.text.bodySmall),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(Icons.event_rounded, size: 17, color: pal.ink),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Swap(
-                    alignment: Alignment.centerLeft,
-                    child: Text(dates, key: ValueKey(dates), style: context.text.labelMedium),
-                  ),
-                ),
-              ],
-            ),
-          ],
+  Widget build(BuildContext context) => TicketPaper(
+    hangs: true,
+    words: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TicketWorth(coupon),
+        const SizedBox(height: 2),
+        AnimatedSize(
+          duration: Motion.reduced(context) ? Duration.zero : Motion.base,
+          curve: Motion.out,
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(coupon.details, style: context.text.bodySmall),
+          ),
         ),
-        stub: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Use', style: context.text.headlineSmall!.copyWith(color: pal.onAccent)),
-            StampedCode(c.code),
-          ],
+        const SizedBox(height: 10),
+        TicketDates(coupon.datesOn(now)),
+      ],
+    ),
+    stub: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [const TicketUse(), StampedCode(coupon.code)],
+    ),
+  );
+}
+
+/// The days a ticket is good for.
+class TicketDates extends StatelessWidget {
+  const TicketDates(this.words, {super.key});
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(Icons.event_rounded, size: 17, color: context.pal.ink),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Swap(
+          alignment: Alignment.centerLeft,
+          child: Text(words, key: ValueKey(words), style: context.text.labelMedium),
         ),
       ),
-    );
-  }
+    ],
+  );
+}
+
+/// The button of the customer's ticket, as a picture.
+class TicketUse extends StatelessWidget {
+  const TicketUse({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      Text('Use', style: context.text.headlineSmall!.copyWith(color: context.pal.onAccent));
 }
 
 /// What a ticket gives, in large figures that roll when they change.

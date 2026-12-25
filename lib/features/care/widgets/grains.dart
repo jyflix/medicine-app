@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import 'flight.dart';
 
 /// Sends what was inside a capsule up into the ring that counts the doses of the day.
 abstract final class GrainFlight {
@@ -11,43 +12,27 @@ abstract final class GrainFlight {
   ///
   /// [onLand] runs once, as the first of them arrive. When less movement is asked for nothing
   /// flies, and it runs at once.
-  static Future<void> launch(
+  static void launch(
     BuildContext context, {
     required Offset from,
     required Offset Function() to,
     required (Color, Color) own,
     required (Color, Color) ring,
     required VoidCallback onLand,
-  }) async {
+  }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null || Motion.reduced(context)) return onLand();
-    final run = AnimationController(vsync: overlay, duration: const Duration(milliseconds: 860));
-    var landed = false;
-    void land() {
-      if (landed || run.value < _GrainPainter.firstLanding) return;
-      landed = true;
-      onLand();
-    }
-
-    run.addListener(land);
-    final entry = OverlayEntry(
-      builder: (_) => Positioned.fill(
-        child: IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _GrainPainter(run, from: from, to: to, own: own, ring: ring),
-            ),
-          ),
+    Flight.launch(
+      overlay,
+      time: const Duration(milliseconds: 860),
+      at: _GrainPainter.firstLanding,
+      onReach: onLand,
+      builder: (way) => RepaintBoundary(
+        child: CustomPaint(
+          painter: _GrainPainter(way, from: from, to: to, own: own, ring: ring),
         ),
       ),
     );
-    overlay.insert(entry);
-    await run.forward().orCancel.catchError((_) {});
-    if (!landed) onLand();
-    entry
-      ..remove()
-      ..dispose();
-    run.dispose();
   }
 }
 
@@ -56,14 +41,14 @@ typedef _Grain = ({double wait, double side, double rise, double size, Offset se
 
 class _GrainPainter extends CustomPainter {
   _GrainPainter(
-    this.run, {
+    this.way, {
     required this.from,
     required this.to,
     required this.own,
     required this.ring,
-  }) : super(repaint: run);
+  }) : super(repaint: way);
 
-  final Animation<double> run;
+  final Animation<double> way;
   final Offset from;
   final Offset Function() to;
   final (Color, Color) own, ring;
@@ -89,7 +74,7 @@ class _GrainPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final end = to(), away = (end - from).distance;
     for (final (i, g) in _grains.indexed) {
-      final t = ((run.value - g.wait) / (1 - _spread)).clamp(0.0, 1.0);
+      final t = ((way.value - g.wait) / (1 - _spread)).clamp(0.0, 1.0);
       if (t <= 0 || t >= 1) continue;
       // Thrown out of the capsule, then drawn in from the side, so the stream has a belly.
       final start = from + g.seat;

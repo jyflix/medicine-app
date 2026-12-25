@@ -48,12 +48,7 @@ class _Hop extends CustomPainter {
       final flat = math.max(0.0, 1 - (t - 0.5).abs() * 14) * 0.28;
       final wide = 10.0 * (1 + flat), high = 10.0 * (1 - flat);
       canvas.drawOval(
-        Rect.fromLTWH(
-          size.width / 2 + (i - 1) * 15 - wide / 2,
-          floor - high - up * 11,
-          wide,
-          high,
-        ),
+        Rect.fromLTWH(size.width / 2 + (i - 1) * 15 - wide / 2, floor - high - up * 11, wide, high),
         Paint()..color = i == 1 ? pal.accent : pal.primary,
       );
     }

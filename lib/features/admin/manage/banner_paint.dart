@@ -58,11 +58,13 @@ class _PaintedBannerState extends State<PaintedBanner> with SingleTickerProvider
           if (t == 1) return top;
           final under = _under.copyWith(title: promo.title, body: promo.body, cta: promo.cta);
           return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.none,
             children: [
-              ExcludeSemantics(child: PromoCard(promo: under, onTap: () {})),
-              Positioned.fill(
-                child: ClipPath(clipper: _Strokes(t), child: top),
+              ExcludeSemantics(
+                child: PromoCard(promo: under, onTap: () {}),
               ),
+              ClipPath(clipper: _Strokes(t), child: top),
             ],
           );
         },
@@ -90,10 +92,11 @@ class _Strokes extends CustomClipper<Path> {
       // Every other stroke goes back the way the first one came.
       final reach = (size.width + wide * 2) * way;
       final left = i.isEven ? -wide : size.width + wide - reach;
-      // Strokes overlap, and the last ones reach over the edge.
+      // Strokes overlap. The first one is broad enough for pictures that stick out at the top.
+      final above = wide * (i == 0 ? 1.25 : 0.25);
       path.addRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(left, i * wide - wide * 0.25, math.max(reach, wide), wide * 1.5),
+          Rect.fromLTRB(left, i * wide - above, left + math.max(reach, wide), (i + 1.25) * wide),
           round,
         ),
       );

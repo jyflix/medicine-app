@@ -50,12 +50,8 @@ class ChatScroll extends ScrollController {
 }
 
 class _ChatPosition extends ScrollPositionWithSingleContext {
-  _ChatPosition(
-    this._scroll, {
-    required super.physics,
-    required super.context,
-    super.oldPosition,
-  }) : super(keepScrollOffset: false);
+  _ChatPosition(this._scroll, {required super.physics, required super.context, super.oldPosition})
+    : super(keepScrollOffset: false);
 
   final ChatScroll _scroll;
   bool _placed = false;
@@ -79,7 +75,8 @@ class _ChatPosition extends ScrollPositionWithSingleContext {
 
   @override
   bool correctForNewDimensions(ScrollMetrics oldPosition, ScrollMetrics newPosition) {
-    final above = oldPosition.pixels - oldPosition.minScrollExtent;
+    // A finger may have moved it since the last time, so where it is now counts.
+    final above = newPosition.pixels - oldPosition.minScrollExtent;
     if (above > ChatScroll._slack) return super.correctForNewDimensions(oldPosition, newPosition);
     final to = newPosition.minScrollExtent + above;
     if ((to - pixels).abs() < 0.1) return true;

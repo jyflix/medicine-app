@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,11 +10,12 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../chats.dart';
 import 'landing.dart';
+import 'linked_text.dart';
 import 'read_mark.dart';
 
 /// The space around the words of a bubble. The field has the same, so the words stay where
 /// they are when a message leaves it.
-const kWordsPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 11);
+const kWordsPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
 
 /// One message with its photo, and under the last one of a group the time and how far it
 /// has come. Press long to copy it.
@@ -55,50 +55,36 @@ class MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = line.message, mine = line.mine, pal = context.pal;
-    final theirs = Pal.of(m.senderRole, pal.isDark ? Brightness.dark : Brightness.light);
+    final theirs = Pal.of(m.senderRole, pal.brightness);
     final color = mine ? pal.primary : theirs.soft;
     final ink = mine ? pal.onPrimary : pal.ink;
     final who = mine ? 'You' : m.senderName;
-    return Padding(
-      padding: EdgeInsets.only(top: line.first ? Gap.m : 3),
-      child: Column(
-        crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          if (line.named)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
-              child: ExcludeSemantics(
-                child: Text.rich(
-                  TextSpan(
-                    text: m.senderName,
-                    children: [
-                      if (_workOf(m.senderRole) case final work?)
-                        TextSpan(
-                          text: ', $work',
-                          style: TextStyle(fontWeight: FontWeight.w400, color: pal.muted),
-                        ),
-                    ],
-                  ),
-                  style: context.text.labelMedium!.copyWith(color: theirs.primaryText),
-                ),
+    return Landing(
+      arrival: arrival,
+      builder: (context, way, after) => Padding(
+        padding: EdgeInsets.only(top: line.first ? Gap.m : 3),
+        child: Column(
+          crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          children: [
+            if (line.named)
+              FadeTransition(
+                opacity: after,
+                child: _Name(m, color: theirs.primaryText),
               ),
-            ),
-          LayoutBuilder(
-            builder: (context, box) => ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: math.min(box.maxWidth * 0.84, 460)),
-              child: Semantics(
-                container: true,
-                label: '$who, ${clockLabel(m.at)}',
-                customSemanticsActions: {
-                  if (m.text.isNotEmpty)
-                    const CustomSemanticsAction(label: 'Copy'): () => _copy(context),
-                },
-                child: GestureDetector(
-                  excludeFromSemantics: true,
-                  onLongPress: m.text.isEmpty ? null : () => _copy(context),
-                  child: Landing(
-                    arrival: arrival,
-                    builder: (context, way) => BubbleShape(
+            LayoutBuilder(
+              builder: (context, box) => ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: math.min(box.maxWidth * 0.84, 460)),
+                child: Semantics(
+                  container: true,
+                  label: '$who, ${clockLabel(m.at)}',
+                  customSemanticsActions: {
+                    if (m.text.isNotEmpty)
+                      const CustomSemanticsAction(label: 'Copy'): () => _copy(context),
+                  },
+                  child: GestureDetector(
+                    excludeFromSemantics: true,
+                    onLongPress: m.text.isEmpty ? null : () => _copy(context),
+                    child: BubbleShape(
                       way: way,
                       arrival: arrival,
                       color: color,
@@ -107,7 +93,8 @@ class MessageBubble extends StatelessWidget {
                       child: _Content(
                         message: m,
                         ink: ink,
-                        way: mine ? way : null,
+                        mine: mine,
+                        way: way,
                         onPhoto: onPhoto,
                         orderOf: orderOf,
                         onOrder: onOrder,
@@ -117,20 +104,24 @@ class MessageBubble extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-          Unfold(
-            alignment: mine ? Alignment.topRight : Alignment.topLeft,
-            child: line.last && why == null
-                ? _Footer(at: m.at, state: state, inWords: newest, mine: mine)
-                : null,
-          ),
-          Unfold(
-            alignment: Alignment.topRight,
-            child: why == null
-                ? null
-                : _Failed(why!, key: const ValueKey('failed'), onRetry: onRetry, onDrop: onDrop),
-          ),
-        ],
+            Unfold(
+              alignment: mine ? Alignment.topRight : Alignment.topLeft,
+              child: line.last && why == null
+                  ? FadeTransition(
+                      opacity: after,
+                      key: const ValueKey('footer'),
+                      child: _Footer(at: m.at, state: state, inWords: newest, mine: mine),
+                    )
+                  : null,
+            ),
+            Unfold(
+              alignment: Alignment.topRight,
+              child: why == null
+                  ? null
+                  : _Failed(why!, key: const ValueKey('failed'), onRetry: onRetry, onDrop: onDrop),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -149,6 +140,14 @@ class MessageBubble extends StatelessWidget {
     unawaited(Clipboard.setData(ClipboardData(text: line.message.text)));
     Toast.show(context, 'Message copied', icon: Icons.copy_rounded);
   }
+}
+
+/// Who wrote it and what they do here.
+class _Name extends StatelessWidget {
+  const _Name(this.message, {required this.color});
+
+  final ChatMessage message;
+  final Color color;
 
   /// Customers know who they are.
   static String? _workOf(Role role) => switch (role) {
@@ -158,6 +157,26 @@ class MessageBubble extends StatelessWidget {
     Role.support => 'support',
     Role.admin => 'admin',
   };
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
+    child: ExcludeSemantics(
+      child: Text.rich(
+        TextSpan(
+          text: message.senderName,
+          children: [
+            if (_workOf(message.senderRole) case final work?)
+              TextSpan(
+                text: ', $work',
+                style: TextStyle(fontWeight: FontWeight.w400, color: context.pal.muted),
+              ),
+          ],
+        ),
+        style: context.text.labelMedium!.copyWith(color: color),
+      ),
+    ),
+  );
 }
 
 /// The photo and the words.
@@ -165,6 +184,7 @@ class _Content extends StatelessWidget {
   const _Content({
     required this.message,
     required this.ink,
+    required this.mine,
     required this.way,
     required this.onPhoto,
     required this.orderOf,
@@ -173,19 +193,20 @@ class _Content extends StatelessWidget {
 
   final ChatMessage message;
   final Color ink;
-
-  /// Words that come from the field change their colour on the way.
-  final Animation<double>? way;
+  final bool mine;
+  final Animation<double> way;
   final ValueChanged<String> onPhoto;
   final String? Function(String number) orderOf;
   final ValueChanged<String> onOrder;
 
-  static const _photo = Size(216, 268);
+  /// A photo and the words below it are equally wide.
+  static const _photo = Size(236, 290), _frame = 5.0;
 
   @override
   Widget build(BuildContext context) {
     final style = context.text.bodyLarge!, before = context.pal.ink;
     final photo = message.photo;
+    final photoFrom = mine ? 'Your photo' : 'Photo from ${firstNameOf(message.senderName)}';
     final words = message.text.isEmpty
         ? null
         : Padding(
@@ -198,11 +219,11 @@ class _Content extends StatelessWidget {
       children: [
         if (photo != null)
           Padding(
-            padding: const EdgeInsets.all(5),
+            padding: const EdgeInsets.all(_frame),
             child: Pressable(
               onTap: () => onPhoto(photo),
               depth: 0.98,
-              label: 'Photo from ${firstNameOf(message.senderName)}',
+              label: photoFrom,
               hint: 'Opens it',
               shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
               child: StoredPhoto(
@@ -210,104 +231,34 @@ class _Content extends StatelessWidget {
                 width: _photo.width,
                 height: _photo.height,
                 radius: 18,
-                label: 'Photo from ${firstNameOf(message.senderName)}',
+                label: photoFrom,
               ),
             ),
           ),
         ?words,
       ],
     );
-    return way == null
-        ? DefaultTextStyle(
-            style: style.copyWith(color: ink),
-            child: content,
-          )
-        : AnimatedBuilder(
-            animation: way!,
-            builder: (context, child) => DefaultTextStyle(
-              style: style.copyWith(
-                color: Color.lerp(before, ink, part(way!.value.clamp(0, 1), 0, 0.45)),
-              ),
-              child: child!,
+    return AnimatedBuilder(
+      animation: way,
+      builder: (context, child) {
+        final t = part(way.value.clamp(0, 1), 0, 0.45);
+        // My words were in the field already and change their colour on the way. Those of
+        // others take the place of the grains.
+        return Opacity(
+          opacity: mine ? 1 : t,
+          child: DefaultTextStyle(
+            style: style.copyWith(color: mine ? Color.lerp(before, ink, t) : ink),
+            child: child!,
+          ),
+        );
+      },
+      child: photo == null
+          ? content
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: _photo.width + 2 * _frame),
+              child: content,
             ),
-            child: content,
-          );
-  }
-}
-
-/// Words with links, phone numbers and order numbers that can be tapped.
-class LinkedText extends StatefulWidget {
-  const LinkedText(this.text, {super.key, required this.orderOf, required this.onOrder});
-
-  final String text;
-  final String? Function(String number) orderOf;
-  final ValueChanged<String> onOrder;
-
-  @override
-  State<LinkedText> createState() => _LinkedTextState();
-}
-
-class _LinkedTextState extends State<LinkedText> {
-  late List<MessagePart> _parts = partsOf(widget.text);
-  final _taps = <TapGestureRecognizer>[];
-
-  void _forget() {
-    for (final tap in _taps) {
-      tap.dispose();
-    }
-    _taps.clear();
-  }
-
-  @override
-  void didUpdateWidget(LinkedText old) {
-    super.didUpdateWidget(old);
-    if (old.text != widget.text) _parts = partsOf(widget.text);
-  }
-
-  @override
-  void dispose() {
-    _forget();
-    super.dispose();
-  }
-
-  VoidCallback? _actionOf(MessagePart part) => switch (part.kind) {
-    PartKind.words => null,
-    PartKind.link => () => Launch.web(context, part.text),
-    PartKind.email => () => Launch.email(context, part.text),
-    PartKind.phone => () => Launch.call(context, part.text),
-    PartKind.order => switch (widget.orderOf(part.text.toUpperCase())) {
-      final id? => () => widget.onOrder(id),
-      _ => null,
-    },
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    _forget();
-    return Text.rich(
-      TextSpan(
-        children: [
-          for (final part in _parts)
-            if (_actionOf(part) case final action?)
-              TextSpan(
-                text: part.text,
-                recognizer: _tap(action),
-                style: const TextStyle(
-                  decoration: TextDecoration.underline,
-                  fontWeight: FontWeight.w700,
-                ),
-              )
-            else
-              TextSpan(text: part.text),
-        ],
-      ),
     );
-  }
-
-  TapGestureRecognizer _tap(VoidCallback action) {
-    final tap = TapGestureRecognizer()..onTap = action;
-    _taps.add(tap);
-    return tap;
   }
 }
 
@@ -323,7 +274,6 @@ class _Footer extends StatelessWidget {
   Widget build(BuildContext context) {
     final quiet = context.text.bodySmall!.copyWith(fontSize: 13);
     return Align(
-      key: const ValueKey('footer'),
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
