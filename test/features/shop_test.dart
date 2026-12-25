@@ -454,6 +454,30 @@ void main() {
       expect(_bar(tester), isNull);
     });
 
+    testWidgets('leaves as it was, and starts from nothing the next time', (tester) async {
+      final app = await open(tester, Paths.customerHome);
+      Iterable<Money> shown() => tester
+          .widgetList<RollingMoney>(
+            find.descendant(of: find.byType(BasketBar), matching: find.byType(RollingMoney)),
+          )
+          .map((r) => r.value);
+      final product = app.all.get(Col.products, 'metformin-500');
+      await app.tap(_stepper(product.name).first);
+      expect(shown(), contains(product.price));
+      app.cart.setQty(product, 0);
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(shown(), contains(product.price));
+      await app.settle();
+      expect(shown(), isEmpty);
+      await tester.tap(_stepper(product.name).first);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(shown(), contains(Money.zero));
+      await app.settle(700);
+      expect(shown(), contains(product.price));
+    });
+
     testWidgets('holds back the news until the pack has landed', (tester) async {
       final app = await open(tester, Paths.customerHome);
       Finder shown(String words) =>
@@ -1195,6 +1219,26 @@ void main() {
       expect(promoPath('route:${Paths.newPrescription}'), Paths.newPrescription);
       expect(promoPath('route:/admin'), Paths.offers);
       expect(promoPath('anything'), Paths.offers);
+    });
+
+    test('the hours of a shop in another time zone are by the clock of this phone', () {
+      DateTime june(int day, int hour) => DateTime(2026, 6, day, hour);
+      // There it is an hour and a half later than here.
+      final shop = world
+          .all(Col.settings)
+          .first
+          .copyWith(
+            opensAt: 8 * 60,
+            closesAt: 22 * 60,
+            open: true,
+            closedDates: [june(19, 0)],
+            utcOffset: () => june(18, 0).timeZoneOffset.inMinutes + 90,
+          );
+      expect(openWords(shop, june(18, 10)), 'Open until 8:30 pm');
+      expect(openWords(shop, june(18, 11)), 'Open until 8:30 pm, closed tomorrow');
+      expect(closedWords(shop, june(18, 6)), 'Closed now. We open at 6:30 am');
+      expect(closedWords(shop, june(18, 21)), 'Closed now. We open on Saturday at 6:30 am');
+      expect(daysOffWords(shop, june(18, 12)), 'Closed on 19 Jun.');
     });
 
     test('closed words', () {

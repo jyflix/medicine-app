@@ -132,8 +132,16 @@ class _BasketBarState extends ConsumerState<BasketBar>
     final wasUp = _now.units > 0, isUp = next.units > 0;
     // Taking something out shows at once. News about a pack in the air waits for it.
     final less = next.units < _now.units;
-    setState(() => _now = next);
+    setState(() {
+      if (!wasUp) {
+        _shown = _now;
+        _level.value = _now.level;
+      }
+      _now = next;
+    });
     if (wasUp != isUp) _spring(_up, isUp ? 1 : 0, isUp ? Motion.bouncy : Motion.snappy);
+    // It leaves as it was. Nobody needs to read on its way out that nothing costs nothing.
+    if (!isUp) return;
     // The pack takes off after the basket has changed, so look again once it had the chance.
     if (less) {
       _show(next);

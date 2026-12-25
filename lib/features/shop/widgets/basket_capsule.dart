@@ -112,7 +112,7 @@ class _Middle extends StatelessWidget {
     final free = !glance.toFree.isPositive;
     final units = RollingNumber(
       value: glance.units,
-      suffix: glance.units == 1 ? ' item' : ' items',
+      suffix: glance.units == 1 ? ' pack' : ' packs',
       style: big,
     );
     return Column(

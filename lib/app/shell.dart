@@ -7,6 +7,7 @@ import '../core/state/reads.dart';
 import '../core/theme/tokens.dart';
 import '../core/widgets/nav_bar.dart';
 import '../features/common/doses.dart';
+import '../features/staff/decisions.dart' show openOrdersNowProvider;
 import '../features/support/tickets.dart';
 import 'work_tray.dart';
 
@@ -136,10 +137,10 @@ final activeOrdersBadge = Provider<int>((ref) => ref.watch(openOrdersProvider).l
 /// Doses whose time has come today and that nobody has answered.
 final dosesBadge = Provider.autoDispose<int>((ref) => ref.watch(waitingDosesProvider).length);
 
-/// Orders waiting for the shop to act.
+/// Orders waiting for the shop to act. One that was packed a moment ago does not count any more.
 final shopQueueBadge = Provider<int>(
   (ref) => ref
-      .watch(openOrdersProvider)
+      .watch(openOrdersNowProvider)
       .where((o) => o.status == OrderStatus.placed || o.status == OrderStatus.accepted)
       .length,
 );
