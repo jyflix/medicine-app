@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import 'detail_panels.dart';
@@ -12,6 +13,18 @@ import 'older_orders.dart';
 Money refundLeft(Order order) => order.isCounter || order.status != OrderStatus.delivered
     ? Money.zero
     : order.bill.total - order.refunded;
+
+/// The points of an order that was paid with nothing else, as long as they can go back.
+int refundPoints(Order order) =>
+    order.isCounter ||
+        order.status != OrderStatus.delivered ||
+        order.payStatus == PayStatus.refunded ||
+        !order.bill.total.isZero
+    ? 0
+    : order.bill.pointsUsed;
+
+/// Whether there is anything to give back for an order.
+bool canRefund(Order order) => refundLeft(order).isPositive || refundPoints(order) > 0;
 
 /// Gives money back for a delivered order: all of it, what one item cost, or any amount.
 Future<void> showRefund(BuildContext context, Order order) => showAppSheet<void>(
@@ -55,7 +68,8 @@ class _RefundState extends ConsumerState<_Refund> {
 
   Future<void> _send(Order order) async {
     // Trying again sends the very same words, so nothing is ever paid twice.
-    final amount = _amount!, reason = _reason.text.trim();
+    final points = refundPoints(order);
+    final amount = points > 0 ? Money.zero : _amount!, reason = _reason.text.trim();
     _sent = order;
     try {
       await ref.read(apiProvider).refundOrder(order.id, amount, reason);
@@ -64,15 +78,20 @@ class _RefundState extends ConsumerState<_Refund> {
       rethrow;
     }
     if (!mounted) return;
-    Toast.show(context, '$amount is back in the wallet', tone: Tone.good);
+    Toast.show(
+      context,
+      points > 0
+          ? '${count(points, 'point')} ${points == 1 ? 'is' : 'are'} back'
+          : '$amount is back in the wallet',
+      tone: Tone.good,
+    );
     Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final order = _sent ?? ref.watch(anyOrderProvider(widget.orderId));
-    final left = order == null ? Money.zero : refundLeft(order);
-    if (order == null || !left.isPositive) {
+    if (order == null || !canRefund(order)) {
       return const EmptyState(
         art: Spot(SpotKind.wallet, size: 140),
         title: 'Nothing left to refund',
@@ -80,6 +99,7 @@ class _RefundState extends ConsumerState<_Refund> {
       );
     }
     final who = order.customer.name.split(' ').first;
+    final left = refundLeft(order), points = refundPoints(order);
     final amount = _amount ?? Money.zero, total = order.bill.total;
     final stays = (left - amount).clamp(Money.zero, left);
     return Form(
@@ -87,42 +107,60 @@ class _RefundState extends ConsumerState<_Refund> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text("It goes into $who's wallet straight away."),
-          const SizedBox(height: Gap.l),
-          MoneyField(
-            key: ValueKey(_filled),
-            label: 'Amount',
-            value: _amount,
-            helper: order.refunded.isPositive
-                ? 'Up to $left. ${order.refunded} was refunded before.'
-                : 'Up to $left',
-            validator: (typed) => typed == null || !typed.isPositive
-                ? 'How much should go back?'
-                : typed > left
-                ? 'No more than $left can go back.'
-                : null,
-            onChanged: (typed) => setState(() {
-              _amount = typed;
-              _picked = null;
-            }),
-          ),
-          const SizedBox(height: Gap.m),
-          ChoiceChips<int>(
-            options: [
-              const Choice(_everything, 'Full amount'),
-              if (order.lines.length > 1)
-                for (final (i, line) in order.lines.indexed) Choice(i, line.name),
-            ],
-            value: _picked,
-            onChanged: (i) => setState(() {
-              _picked = i;
-              _amount = i == _everything ? left : Money.min(order.lines[i].total, left);
-              _filled++;
-            }),
+          Text(
+            points > 0
+                ? 'This order was paid with ${count(points, 'point')}. All of them go back to $who.'
+                : "It goes into $who's wallet straight away.",
           ),
           const SizedBox(height: Gap.l),
-          _Stays(stays: stays, share: total.isZero ? 0 : stays.ratioOf(total)),
-          const SizedBox(height: Gap.xl),
+          if (points == 0) ...[
+            MoneyField(
+              key: ValueKey(_filled),
+              label: 'Amount',
+              value: _amount,
+              helper: order.refunded.isPositive
+                  ? 'Up to $left. ${order.refunded} was refunded before.'
+                  : 'Up to $left',
+              validator: (typed) => typed == null || !typed.isPositive
+                  ? 'How much should go back?'
+                  : typed > left
+                  ? 'No more than $left can go back.'
+                  : null,
+              onChanged: (typed) => setState(() {
+                _amount = typed;
+                _picked = null;
+              }),
+            ),
+            const SizedBox(height: Gap.m),
+            ChoiceChips<int>(
+              options: [
+                const Choice(_everything, 'Full amount'),
+                if (order.lines.length > 1)
+                  for (final (i, line) in order.lines.indexed) Choice(i, line.name),
+              ],
+              value: _picked,
+              onChanged: (i) => setState(() {
+                _picked = i;
+                _amount = i == _everything ? left : Money.min(order.lines[i].total, left);
+                _filled++;
+              }),
+            ),
+            const SizedBox(height: Gap.l),
+            _Stays(stays: stays, share: total.isZero ? 0 : stays.ratioOf(total)),
+            Unfold(
+              child: order.bill.pointsUsed > 0 && amount == left
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: Gap.m),
+                      child: Text(
+                        'The ${count(order.bill.pointsUsed, 'point')} from this order '
+                        '${order.bill.pointsUsed == 1 ? 'goes' : 'go'} back too.',
+                        style: context.text.bodySmall,
+                      ),
+                    )
+                  : null,
+            ),
+            const SizedBox(height: Gap.xl),
+          ],
           AppField(
             label: 'Reason',
             hint: '$who reads this in a message',
@@ -141,7 +179,11 @@ class _RefundState extends ConsumerState<_Refund> {
           ),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
-            label: amount.isPositive ? 'Refund $amount' : 'Refund',
+            label: points > 0
+                ? 'Give ${count(points, 'point')} back'
+                : amount.isPositive
+                ? 'Refund $amount'
+                : 'Refund',
             onPressed: () => checkForm(_form) ? _send(order) : null,
           ),
         ],

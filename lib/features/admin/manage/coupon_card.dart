@@ -22,7 +22,7 @@ class CouponCard extends ConsumerWidget {
     final stage = c.stageOn(now);
     final over = stage == CouponStage.ended;
     final quiet = over || !c.active;
-    final lately = ref.watch(couponUsesProvider.select((uses) => uses[c.code] ?? 0));
+    final lately = ref.watch(couponUsesProvider.select((uses) => uses[c.id] ?? 0));
     final used = usedWords(c.used, lately);
     final dates = c.active || over ? c.datesOn(now) : 'Switched off';
     final ink = quiet ? pal.muted : pal.ink;

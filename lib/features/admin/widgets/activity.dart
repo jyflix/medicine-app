@@ -5,24 +5,16 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import 'section.dart';
 
-/// What [person] did, and what was done to their account, newest first. The log knows other
-/// people by name only, so a name has to stand there the way the pharmacy writes it.
-List<AuditEntry> activityOf(AppUser person, Iterable<AuditEntry> log) {
-  final about = RegExp('(^|from |to )${RegExp.escape(person.name)}(\$|[,.])');
-  return [
-    for (final e in log)
-      if (e.actorId == person.id || about.hasMatch(e.details)) e,
-  ]..sort((a, b) => b.at.compareTo(a.at));
-}
+/// What [person] did, and what was done to their account, newest first.
+List<AuditEntry> activityOf(AppUser person, Iterable<AuditEntry> log) =>
+    _newestFirst(log.where((e) => e.actorId == person.id || e.subjectId == person.id));
 
 /// What the log has about an order, newest first.
-List<AuditEntry> activityOn(Order order, Iterable<AuditEntry> log) {
-  final about = RegExp('(^|[^\\w-])${RegExp.escape(order.number)}(\$|[^\\w-])');
-  return [
-    for (final e in log)
-      if (about.hasMatch(e.details)) e,
-  ]..sort((a, b) => b.at.compareTo(a.at));
-}
+List<AuditEntry> activityOn(Order order, Iterable<AuditEntry> log) =>
+    _newestFirst(log.where((e) => e.subjectId == order.id));
+
+List<AuditEntry> _newestFirst(Iterable<AuditEntry> entries) =>
+    [...entries]..sort((a, b) => b.at.compareTo(a.at));
 
 /// Lines from the audit log. A long list starts with the latest ones.
 class ActivityPanel extends StatefulWidget {

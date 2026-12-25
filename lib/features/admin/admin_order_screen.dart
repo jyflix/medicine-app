@@ -115,7 +115,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
         icon: Icons.call_rounded,
         onPressed: () => Launch.call(context, _phoneOf(rider)).ignore(),
       ),
-      OrderStatus.delivered when refundLeft(order).isPositive => CapsuleButton(
+      OrderStatus.delivered when canRefund(order) => CapsuleButton(
         label: 'Refund',
         icon: Icons.undo_rounded,
         tone: ButtonTone.soft,

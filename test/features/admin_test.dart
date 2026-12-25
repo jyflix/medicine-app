@@ -709,30 +709,28 @@ void main() {
   });
 
   group('words and rules', () {
-    test('the log is matched by whole names and numbers', () {
+    test('the log belongs to whoever it is about, whatever they are called', () {
       final ravi = person('Ravi Rao', role: Role.rider);
-      AuditEntry entry(String details, {String by = 'usr_admin'}) => AuditEntry(
-        id: details,
+      AuditEntry entry(int minutes, {String by = 'usr_admin', String? about}) => AuditEntry(
+        id: '$minutes',
         actorId: by,
         actorName: 'Nandini Bhat',
         actorRole: Role.admin,
         action: 'Did something',
-        details: details,
-        at: now,
+        details: 'Ravi Rao, P-10',
+        subjectId: about,
+        at: now.subtract(Duration(minutes: minutes)),
       );
-      final about = [
-        entry('Ravi Rao, Delivery partner'),
-        entry('Ravi Rao'),
-        entry('₹500 from Ravi Rao'),
-        entry('₹50 to Ravi Rao. Sorry for the delay'),
-        entry('Something else', by: ravi.id),
-      ];
-      final others = [entry('Ravi Raoji, Customer'), entry('₹500 from Baravi Rao'), entry('')];
-      expect(activityOf(ravi, [...about, ...others]), unorderedEquals(about));
-
       final o = order(now).copyWith(number: 'P-10');
-      final on = [entry('₹5 on P-10. Late'), entry('P-10')];
-      expect(activityOn(o, [...on, entry('P-100'), entry('AP-10')]), unorderedEquals(on));
+      final log = [
+        entry(4, about: ravi.id),
+        entry(3, by: ravi.id),
+        // Somebody else with the same name, and an order that only mentions the number.
+        entry(2, about: 'usr_other'),
+        entry(1, about: o.id),
+      ];
+      expect([for (final e in activityOf(ravi, log)) e.id], ['3', '4']);
+      expect([for (final e in activityOn(o, log)) e.id], ['1']);
     });
 
     test('suggested passwords are taken by the pharmacy and never the same', () {
@@ -752,6 +750,27 @@ void main() {
       expect(refundLeft(order(now, counter: true)), Money.zero);
       expect(refundLeft(order(now, status: OrderStatus.pickedUp)), Money.zero);
       expect(refundLeft(order(now, status: OrderStatus.cancelled)), Money.zero);
+      expect(canRefund(order(now, rupees: 100, refunded: 30)), isTrue);
+      expect(canRefund(order(now, rupees: 100, refunded: 100)), isFalse);
+    });
+
+    test('points that paid for all of an order can go back, once', () {
+      Order paid({OrderStatus status = OrderStatus.delivered, PayStatus pay = PayStatus.paid}) =>
+          order(now, rupees: 0, status: status, pay: pay).copyWith(
+            bill: Bill(
+              mrpTotal: rs(120),
+              subtotal: rs(120),
+              pointsUsed: 120,
+              pointsOff: rs(120),
+              total: Money.zero,
+            ),
+          );
+      expect(refundPoints(paid()), 120);
+      expect(canRefund(paid()), isTrue);
+      expect(canRefund(paid(pay: PayStatus.refunded)), isFalse);
+      expect(canRefund(paid(status: OrderStatus.pickedUp)), isFalse);
+      // Points beside money go back with the last of the money.
+      expect(refundPoints(order(now, rupees: 100)), 0);
     });
 
     test('blocking says what it does to the orders somebody has', () {
@@ -769,8 +788,12 @@ void main() {
       expect(both, contains('Kiran is still paid for the trip.'));
       expect(
         consequencesOfBlocking(person('Zoya Khan'), const []),
-        contains('Orders that are open are still delivered'),
+        endsWith('The wallet keeps its money.'),
       );
+      final customer = consequencesOfBlocking(person('Zoya Khan'), [waiting, waiting, riding]);
+      expect(customer, contains('2 orders in the shop are cancelled.'));
+      expect(customer, contains('1 delivery on the way is closed.'));
+      expect(customer, contains('goes back into the wallet'));
     });
 
     test('what somebody bought or brought', () {
@@ -1436,6 +1459,13 @@ void main() {
       await app.say('Turn down');
       await app.say('Turn down');
       expect(app.who('usr_mohit').status, UserStatus.blocked);
+      app.router.pop();
+      await app.settle(5000);
+      // Never let in, so it is not "unblock" when the answer changes.
+      await app.push(Paths.adminPerson('usr_mohit'));
+      expect(find.textContaining('Unblock'), findsNothing);
+      await app.say('Approve');
+      expect(app.who('usr_mohit').status, UserStatus.active);
       app.router.pop();
       await app.settle(5000);
       await app.push(Paths.adminPerson('usr_divya'));

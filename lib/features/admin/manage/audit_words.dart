@@ -207,6 +207,12 @@ final Map<String, _Saying> _sayings = {
     'Now (.+)',
     (p) => 'changed their name to ${p[0]}',
   ),
+  'Changed their licence number': _saying(
+    AuditKind.people,
+    '(?:(.+) to (.+))?',
+    (p) => 'changed their licence number',
+    note: (p) => p[1].isEmpty ? '' : 'From ${p[0]} to ${p[1]}',
+  ),
   'Deleted their account': _saying(
     AuditKind.people,
     '(.*)',

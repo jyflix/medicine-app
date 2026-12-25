@@ -591,6 +591,27 @@ void main() {
       expect(app.cart.isEmpty, isTrue);
     });
 
+    testWidgets('a code that the shop refuses can be taken off', (tester) async {
+      final app = await customer(tester);
+      final server = await app.connect();
+      app
+        ..fill(_everyday)
+        ..edit((c) => c.copyWith(couponCode: () => 'FREERIDE'));
+      await app.push(Paths.checkout);
+      expect(app.view.bill.couponCode, 'FREERIDE');
+      server
+        ..arrives = false
+        ..faults.add(const AppFault('coupon', 'FREERIDE is not for this number.'));
+      await app.swipe();
+      expect(find.textContaining('not for this number'), findsOne);
+      expect(find.byType(SwipeToConfirm), findsNothing);
+      await app.say('Take FREERIDE off');
+      expect(app.cart.couponCode, isNull);
+      await app.swipe();
+      expect(app.orders.first.bill.couponCode, isNull);
+      expect(app.path, Paths.orderPlaced(app.orders.first.id));
+    });
+
     testWidgets('something sells out at the last moment', (tester) async {
       final app = await customer(tester);
       app.fill(_everyday);

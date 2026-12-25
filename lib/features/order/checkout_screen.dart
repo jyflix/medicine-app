@@ -46,6 +46,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// does not change any more while the next one takes over.
   SentOrder? _going;
 
+  /// A code that the shop has refused, although it looked fine here: only the shop knows that a
+  /// number has ordered before. Taking it off is the way on.
+  String? _refused;
+
   @override
   void initState() {
     super.initState();
@@ -128,7 +132,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         action: 'Follow it',
         path: Paths.customerOrder(placed.id),
       );
-    } on Object {
+    } on Object catch (fault) {
       if (!mounted) {
         Haptics.error();
         return _tellElsewhere(
@@ -139,7 +143,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           path: Paths.checkout,
         );
       }
-      setState(() => _going = null);
+      setState(() {
+        _going = null;
+        if (fault case AppFault(code: 'coupon')) _refused = order.draft.couponCode;
+      });
       // It may have turned up by itself while we waited for the answer.
       if (_lookForOrder(ref.read(ordersProvider))) return;
       _keepTimePossible();
@@ -388,6 +395,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ? ('Choose another address', () => pickAddress(context).ignore())
         : view.needsRx && rx == null
         ? ('Add a prescription', () => _addRx().ignore())
+        : _refused != null && _refused == view.bill.couponCode
+        ? ('Take $_refused off', () => _change((c) => c.copyWith(couponCode: () => null)))
         : cart.payMethod == PayMethod.wallet && view.bill.payable.isPositive
         ? (
             'Pay the other ${view.bill.payable} in cash',

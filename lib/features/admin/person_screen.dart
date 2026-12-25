@@ -91,6 +91,8 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
 
   /// What to do next, always in the same place.
   Widget _next(AppUser person) => switch (person.status) {
+    // Somebody who was turned down has never been let in, so this is not "unblock".
+    UserStatus.blocked when person.needsApproval => _approval(person),
     UserStatus.pending => TwoButtons(
       quiet: CapsuleButton(
         label: 'Turn down',
@@ -99,14 +101,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
         celebrate: false,
         onPressed: () => _turnDown(person),
       ),
-      main: CapsuleButton(
-        label: 'Approve',
-        onPressed: () async {
-          await approve(ref, person);
-          if (!mounted) return;
-          Toast.show(context, '${person.firstName} can start now', tone: Tone.good);
-        },
-      ),
+      main: _approval(person),
     ),
     UserStatus.blocked => CapsuleButton(
       label: 'Unblock ${person.firstName}',
@@ -123,6 +118,15 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
       onPressed: () => Launch.call(context, person.phone).ignore(),
     ),
   };
+
+  Widget _approval(AppUser person) => CapsuleButton(
+    label: 'Approve',
+    onPressed: () async {
+      await approve(ref, person);
+      if (!mounted) return;
+      Toast.show(context, '${person.firstName} can start now', tone: Tone.good);
+    },
+  );
 
   /// There is no way to delete somebody's account, so a no means that it stays blocked.
   Future<void> _turnDown(AppUser person) async {
@@ -515,11 +519,13 @@ class _Access extends ConsumerWidget {
   );
 
   Future<void> _block(BuildContext context, WidgetRef ref) async {
-    final jobs = ref.read(openOrdersProvider).where((o) => o.rider?.id == person.id);
+    final orders = ref
+        .read(openOrdersProvider)
+        .where((o) => o.rider?.id == person.id || o.customer.id == person.id);
     final sure = await askFirst(
       context,
       title: 'Block ${person.name}?',
-      body: consequencesOfBlocking(person, jobs),
+      body: consequencesOfBlocking(person, orders),
       confirm: 'Block ${person.firstName}',
       cancel: 'Keep access',
       danger: true,
@@ -533,15 +539,27 @@ class _Access extends ConsumerWidget {
   }
 }
 
-/// What happens when [person] is blocked right now, with [jobs] being what a rider has.
-String consequencesOfBlocking(AppUser person, Iterable<Order> jobs) {
+/// What happens when [person] is blocked right now. [orders] are the open ones of a customer, or
+/// the jobs a rider has.
+String consequencesOfBlocking(AppUser person, Iterable<Order> orders) {
   final who = person.firstName;
-  final waiting = jobs.where((o) => o.status.index < OrderStatus.pickedUp.index).length;
-  final riding = jobs.length - waiting;
+  final waiting = orders.where((o) => o.status.index < OrderStatus.pickedUp.index).length;
+  final riding = orders.length - waiting;
+  if (person.role == Role.customer) {
+    return [
+      '$who can no longer use the app until you unblock them.',
+      if (waiting > 0)
+        '${count(waiting, 'order')} in the shop ${waiting == 1 ? 'is' : 'are'} cancelled.',
+      if (riding > 0)
+        '${count(riding, 'delivery', 'deliveries')} on the way ${riding == 1 ? 'is' : 'are'} '
+            'closed. The rider brings the bag back and is still paid for the trip.',
+      orders.isEmpty
+          ? 'The wallet keeps its money.'
+          : 'What was paid goes back into the wallet, which keeps its money.',
+    ].join('\n\n');
+  }
   return [
     '$who can no longer use the app until you unblock them.',
-    if (person.role == Role.customer)
-      'Orders that are open are still delivered, and the wallet keeps its money.',
     if (waiting > 0)
       '${count(waiting, 'order')} not collected yet ${waiting == 1 ? 'is' : 'are'} offered to '
           'the other riders.',

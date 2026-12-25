@@ -102,7 +102,7 @@ class _Next extends ConsumerWidget {
         if (context.mounted) context.push<void>(Paths.chat(thread.id)).ignore();
       },
     );
-    if (!refundLeft(order).isPositive) return write;
+    if (!canRefund(order)) return write;
     final refund = CapsuleButton(
       label: 'Refund',
       icon: Icons.undo_rounded,

@@ -28,15 +28,16 @@ String couponFact(Iterable<Coupon> all, DateTime now) {
   ].join(', ');
 }
 
-/// How often each code was used in the last seven days. Cancelled orders do not count.
+/// How often each coupon was used in the last seven days, by its id. Cancelled orders do not
+/// count.
 final couponUsesProvider = Provider.autoDispose<Map<String, int>>((ref) {
   final now = ref.watch(clockProvider)();
   final since = DateTime(now.year, now.month, now.day - 6);
   final uses = <String, int>{};
   for (final o in ref.watch(ordersProvider)) {
-    final code = o.bill.couponCode;
-    if (code == null || o.status.isFailed || o.createdAt.isBefore(since)) continue;
-    uses.update(code, (n) => n + 1, ifAbsent: () => 1);
+    final id = o.bill.couponId;
+    if (id == null || o.status.isFailed || o.createdAt.isBefore(since)) continue;
+    uses.update(id, (n) => n + 1, ifAbsent: () => 1);
   }
   return uses;
 });

@@ -202,11 +202,13 @@ class _Inside extends ConsumerWidget {
         if (open != null) OrderStrip(open, role: Role.support),
         PanelGroup(
           children: [
-            if (about != null && refundLeft(about).isPositive)
+            if (about != null && canRefund(about))
               PanelRow(
                 icon: Icons.undo_rounded,
                 title: 'Refund ${about.number}',
-                subtitle: about.refunded.isPositive
+                subtitle: refundPoints(about) > 0
+                    ? 'Paid with ${count(refundPoints(about), 'point')}'
+                    : about.refunded.isPositive
                     ? '${about.refunded} refunded, up to ${refundLeft(about)} more'
                     : 'Up to ${refundLeft(about)}',
                 onTap: () => showRefund(context, about),
