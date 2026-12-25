@@ -850,7 +850,7 @@ void main() {
       await tester.tap(_button('Accept order'));
       await app.settle(2000);
       expect(app.from(_pooja).status, OrderStatus.placed);
-      expect(find.text('Check and approve the prescription first.'), findsOne);
+      expect(find.text('A shopkeeper has to check the prescription first.'), findsOne);
     });
   });
 

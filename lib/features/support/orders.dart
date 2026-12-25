@@ -66,8 +66,6 @@ final orderDeskProvider = Provider.autoDispose.family<OrderDesk, DateTime>((ref,
   final trouble = <({Order order, List<Trouble> troubles})>[];
   final open = <Order>[], done = <Order>[];
   for (final o in ref.watch(everyOrderProvider)) {
-    // Sales over the counter are settled there.
-    if (o.isCounter) continue;
     final troubles = troubleWith(o, now: now, asked: asked[o.id]);
     if (troubles.isNotEmpty) {
       trouble.add((order: o, troubles: troubles));

@@ -75,10 +75,10 @@ void main() {
         people[who] = (phone, back);
       }
       // From here on they hear of everything as ever.
-      await shop1.setProductActive('amox', true);
+      await shop1.setShopOpen(false);
       for (final (_, back) in people.values) {
         await back.reach(shop1.seq);
-        expect(back.db.find(Col.products, 'amox')?.active, isTrue);
+        expect(back.db.shop.open, isFalse);
       }
 
       Iterable<String> orders(String who) => people[who]!.$2.db.all(Col.orders).map((o) => o.id);
@@ -142,11 +142,11 @@ void main() {
         await boss.broadcast(title: 'Hello', body: '', roles: {Role.customer, Role.shopkeeper});
         final [back as LivePhone, ...] = await Future.wait([
           shop1.live(before: live),
-          for (var i = 0; i < 6; i++) cust.order(),
+          for (var i = 0; i < 3; i++) cust.order(),
         ]);
         expect(isEverything(await back.opening), isFalse);
         await back.reach(cust.seq);
-        expect(back.db.all(Col.orders), hasLength(6 * (round + 1)));
+        expect(back.db.all(Col.orders), hasLength(3 * (round + 1)));
         expect(back.db.all(Col.notices).where((n) => n.title == 'Hello'), hasLength(round + 1));
         live = back;
       }

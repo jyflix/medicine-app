@@ -62,6 +62,14 @@ extension ShopWork on Engine {
           .firstOrNull;
       if (holder != null) Engine._refuse('taken', '${holder.name} already has this barcode.');
     }
+    final photo = _photoRef(typed.photo);
+    if (photo != null && photo != old?.photo && _isPrivatePhoto(photo)) {
+      Engine._refuse(
+        'bad-input',
+        'That photo is from a prescription or a chat, and everybody would see it here. '
+            'Take a new one.',
+      );
+    }
     final saved = _put(
       Col.products,
       typed.copyWith(
@@ -78,7 +86,7 @@ extension ShopWork on Engine {
         sideEffects: Accounts._labels(args, 'sideEffects', max: 200),
         warnings: Accounts._labels(args, 'warnings', max: 300),
         storage: Engine._text(args, 'storage', or: typed.storage, max: 300),
-        photo: () => _photoRef(typed.photo),
+        photo: () => photo,
         barcode: () => barcode.isEmpty ? null : barcode,
         // Stock and sales history only change through their own commands.
         batches: old?.batches ?? typed.batches.fold<List<StockBatch>>(const [], _shelve),
@@ -116,6 +124,10 @@ extension ShopWork on Engine {
 
   void _logOnSale(AppUser me, Product p) =>
       _log(me, p.active ? 'Put a product on sale' : 'Took a product off sale', p.name);
+
+  bool _isPrivatePhoto(String ref) =>
+      db.all(Col.prescriptions).any((p) => p.photos.contains(ref)) ||
+      db.all(Col.threads).any((t) => t.messages.any((m) => m.photo == ref));
 
   /// Null when there is no photo. Records hold a short reference to a stored photo, never
   /// the picture itself.
@@ -231,14 +243,44 @@ extension ShopWork on Engine {
         createdAt: now,
       ),
     );
-    _notifyRole(
-      Role.shopkeeper,
+    _notifyPharmacists(
       NoticeKind.prescription,
       'New prescription to check',
       body: 'From ${me.name}, for ${rx.patientName}.',
       route: Paths.shopPrescription(rx.id),
     );
     return rx.toJson();
+  }
+
+  /// Tells the shopkeepers about a prescription, which only they may open and check. When there
+  /// are none the admins hear that somebody has to be added, once until they have read it.
+  void _notifyPharmacists(
+    NoticeKind kind,
+    String title, {
+    required String body,
+    required String route,
+    String? once,
+  }) {
+    if (_activeUsers(Role.shopkeeper).isNotEmpty) {
+      _notifyRole(Role.shopkeeper, kind, title, body: body, route: route, once: once);
+      return;
+    }
+    final told = {
+      for (final n in db.all(Col.notices))
+        if (!n.read && n.route == Paths.newStaff) n.userId,
+    };
+    for (final admin in _activeUsers(Role.admin).where((u) => !told.contains(u.id))) {
+      _notify(
+        admin.id,
+        NoticeKind.prescription,
+        'A prescription is waiting',
+        body:
+            'Only a shopkeeper account can check it, and there is none yet. '
+            'Add one under People.',
+        route: Paths.newStaff,
+        once: once,
+      );
+    }
   }
 
   Object? _deletePrescription(AppUser me, Json args) {
@@ -248,16 +290,16 @@ extension ShopWork on Engine {
     if (uses.any((o) => o.status.isOpen)) {
       Engine._refuse('in-use', 'An open order uses this prescription.');
     }
-    // The shop must be able to show what it dispensed these medicines on.
     if (uses.firstOrNull case final o?) {
-      Engine._refuse('in-use', 'The pharmacy has to keep this prescription for ${o.number}.');
+      Engine._refuse(
+        'in-use',
+        '${o.number} was filled with this prescription, so it stays with that order.',
+      );
     }
     _remove(Col.prescriptions, rx.id);
+    _dropNotices((n) => n.route.endsWith('/${rx.id}'));
     return null;
   }
-
-  static bool _canStillStop(Order o) =>
-      o.status == OrderStatus.accepted || o.status == OrderStatus.packed;
 
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
@@ -269,12 +311,16 @@ extension ShopWork on Engine {
     final days = args.integer('validDays', or: 90);
     if (days < 1 || days > 365) Engine._refuse('bad-input', 'Choose between 1 day and a year.');
     // Turning it down now would leave these medicines on their way without a prescription.
-    final packing = db
+    final accepted = db
         .all(Col.orders)
-        .where((o) => o.prescriptionId == rx.id && _canStillStop(o))
+        .where(
+          (o) => o.prescriptionId == rx.id && o.status.isOpen && o.status != OrderStatus.placed,
+        )
         .firstOrNull;
-    if (!approve && packing != null) {
-      Engine._refuse('in-use', 'Cancel ${packing.number} first. You accepted it with this one.');
+    if (!approve && accepted != null) {
+      final onRoad = accepted.status.index >= OrderStatus.pickedUp.index;
+      final stop = onRoad ? 'Close the delivery of' : 'Cancel';
+      Engine._refuse('in-use', '$stop ${accepted.number} first. You accepted it with this one.');
     }
     final suggested = approve
         ? _basket(args.list('suggested', CartItem.fromJson))
@@ -341,7 +387,7 @@ extension ShopWork on Engine {
       '$amount cash received by the shop',
       route: Paths.riderEarnings,
     );
-    _log(me, 'Received cash', '$amount from ${rider.name}');
+    _log(me, 'Received cash', '$amount from ${rider.name}', rider.id);
     return null;
   }
 
@@ -353,7 +399,7 @@ extension ShopWork on Engine {
     if (amount > owed) Engine._refuse('bad-input', '${rider.firstName} is only owed $owed.');
     _enter(rider.id, LedgerKind.earning, -amount.minor, 'Paid out');
     _notify(rider.id, NoticeKind.wallet, 'You were paid $amount', route: Paths.riderEarnings);
-    _log(me, 'Paid a rider', '$amount to ${rider.name}');
+    _log(me, 'Paid a rider', '$amount to ${rider.name}', rider.id);
     return null;
   }
 }

@@ -205,6 +205,7 @@ final class AuditEntry implements Entity {
     required this.actorRole,
     required this.action,
     this.details = '',
+    this.subjectId,
     required this.at,
   });
 
@@ -215,6 +216,7 @@ final class AuditEntry implements Entity {
     actorRole: j.pick('actorRole', Role.values),
     action: j.str('action'),
     details: j.str('details', or: ''),
+    subjectId: j.strOrNull('subjectId'),
     at: j.date('at'),
   );
 
@@ -225,6 +227,10 @@ final class AuditEntry implements Entity {
   final Role actorRole;
   final String action;
   final String details;
+
+  /// Id of the account or the order that this was done to. [details] only say its name or number,
+  /// and names can change or belong to two people.
+  final String? subjectId;
   final DateTime at;
 
   @override
@@ -235,9 +241,11 @@ final class AuditEntry implements Entity {
     'actorRole': actorRole.name,
     'action': action,
     'details': details,
+    if (subjectId != null) 'subjectId': subjectId,
     'at': at.millisecondsSinceEpoch,
   };
 
+  /// Nullable fields take a closure so they can be cleared: `copyWith(subjectId: () => null)`.
   AuditEntry copyWith({
     String? id,
     String? actorId,
@@ -245,6 +253,7 @@ final class AuditEntry implements Entity {
     Role? actorRole,
     String? action,
     String? details,
+    String? Function()? subjectId,
     DateTime? at,
   }) => AuditEntry(
     id: id ?? this.id,
@@ -253,6 +262,7 @@ final class AuditEntry implements Entity {
     actorRole: actorRole ?? this.actorRole,
     action: action ?? this.action,
     details: details ?? this.details,
+    subjectId: subjectId == null ? this.subjectId : subjectId(),
     at: at ?? this.at,
   );
 }

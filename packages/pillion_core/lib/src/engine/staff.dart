@@ -107,7 +107,7 @@ extension StaffWork on Engine {
     if (db.all(Col.coupons).any((o) => o.id != c.id && o.code == code)) {
       Engine._refuse('taken', 'There is already a coupon called $code.');
     }
-    // Orders remember the code, so under a new one everybody could use it all over again.
+    // Bills show the code, and people look for the one they used.
     final renamed = old != null && old.code != code;
     if (renamed && old.used > 0) {
       Engine._refuse('in-use', '${old.code} has been used, so its code has to stay.');
@@ -210,16 +210,18 @@ extension StaffWork on Engine {
     if (user.id == me.id) Engine._refuse('bad-input', 'You cannot change your own access.');
     if (status == UserStatus.pending) Engine._refuse('bad-input', 'Choose active or blocked.');
     if (user.status == status) return null;
-    final approved = user.status == UserStatus.pending && status == UserStatus.active;
-    final offline = status == UserStatus.blocked && user.rider != null;
+    final approved = user.needsApproval && status == UserStatus.active;
+    final blocked = status == UserStatus.blocked, offline = blocked && user.rider != null;
     final next = _put(
       Col.users,
       user.copyWith(
         status: status,
+        turnedDown: user.needsApproval && blocked,
         rider: offline ? () => user.rider!.copyWith(online: false) : null,
       ),
     );
     if (offline) _releaseJobs(next, me);
+    if (blocked) _stopOrders(user, me);
     _markRead(user.id, (_) => true);
     if (approved) {
       _notify(user.id, NoticeKind.account, 'You are approved', body: 'Welcome to the team.');
@@ -228,12 +230,22 @@ extension StaffWork on Engine {
       me,
       approved
           ? 'Approved an account'
-          : status == UserStatus.blocked
+          : blocked
           ? 'Blocked an account'
           : 'Unblocked an account',
       '${user.name}, ${user.role.label.toLowerCase()}',
+      user.id,
     );
     return null;
+  }
+
+  /// A blocked customer has no code for the rider any more, so nothing else goes out to them.
+  void _stopOrders(AppUser customer, AppUser by) {
+    final open = db.all(Col.orders).where((o) => o.customer.id == customer.id && o.status.isOpen);
+    for (final o in open.toList()) {
+      final stop = o.status.index < OrderStatus.pickedUp.index ? _cancelOrder : _failDelivery;
+      stop(by, {'id': o.id, 'reason': 'The account was blocked.'});
+    }
   }
 
   /// A blocked rider cannot finish anything, and the customers would wait for ever. Orders
@@ -245,14 +257,12 @@ extension StaffWork on Engine {
         _failDelivery(by, {'id': o.id, 'reason': reason});
         continue;
       }
-      final next = _edit(o.copyWith(rider: () => null));
-      _refreshChat(next);
-      _offerToRiders(next);
+      _freeJob(o);
       _notifyRole(
         Role.shopkeeper,
         NoticeKind.order,
         '${o.number} needs a new rider',
-        body: '${rider.firstName} can no longer deliver it.',
+        body: 'The rider can no longer deliver it.',
         route: Paths.shopOrder(o.id),
       );
     }
@@ -268,7 +278,7 @@ extension StaffWork on Engine {
       password: args.str('password'),
       rider: role == Role.rider ? const RiderInfo(vehicle: VehicleType.scooter) : null,
     );
-    _log(me, 'Added a team member', '${user.name}, ${role.label.toLowerCase()}');
+    _log(me, 'Added a team member', '${user.name}, ${role.label.toLowerCase()}', user.id);
     return null;
   }
 
@@ -287,7 +297,7 @@ extension StaffWork on Engine {
       'Your password was reset',
       body: 'The pharmacy set a new one for you. Contact us if you did not ask for this.',
     );
-    _log(me, 'Reset a password', user.name);
+    _log(me, 'Reset a password', user.name, user.id);
     return null;
   }
 
@@ -345,7 +355,7 @@ extension StaffWork on Engine {
       body: reason,
       route: Paths.customerWallet,
     );
-    _log(me, 'Credited a wallet', '$amount to ${user.name}. $reason');
+    _log(me, 'Credited a wallet', '$amount to ${user.name}. $reason', user.id);
     return null;
   }
 
@@ -357,39 +367,38 @@ extension StaffWork on Engine {
     if (o.status != OrderStatus.delivered) {
       Engine._refuse('wrong-step', 'Only delivered orders can be refunded here.');
     }
+    if (o.payStatus == PayStatus.refunded) {
+      Engine._refuse('bad-input', '${o.number} is already refunded in full.');
+    }
     final amount = args.money('amount');
-    final most = o.bill.total - o.refunded;
-    if (!most.isPositive) Engine._refuse('bad-input', '${o.number} is already refunded in full.');
-    if (!amount.isPositive || amount > most) {
+    final most = o.bill.total - o.refunded, points = o.bill.pointsUsed;
+    if (most.isZero && points == 0) {
+      Engine._refuse('bad-input', '${o.number} cost nothing, so there is nothing to give back.');
+    }
+    // Points can have paid for everything. Then they are all that goes back.
+    if (most.isZero ? !amount.isZero : !amount.isPositive || amount > most) {
       Engine._refuse('bad-input', 'You can refund up to $most on this order.');
     }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
-    _edit(
+    final isAll = amount == most;
+    final next = _edit(
       o.copyWith(
         refunded: o.refunded + amount,
-        payStatus: amount == most ? PayStatus.refunded : o.payStatus,
+        payStatus: isAll ? PayStatus.refunded : o.payStatus,
       ),
     );
-    final title = 'Refund for ${o.number}';
-    _enter(o.customer.id, LedgerKind.wallet, amount.minor, title, orderId: o.id);
-    if (amount == most) {
-      // Nothing was bought in the end, so points used come back and points earned go,
-      // unless they are already spent.
-      final moved = db
-          .all(Col.ledger)
-          .where((e) => e.orderId == o.id && e.kind == LedgerKind.points)
-          .fold(0, (t, e) => t + e.amount);
-      final left = _balance(o.customer.id, LedgerKind.points);
-      _enter(o.customer.id, LedgerKind.points, max(-moved, -left), title, orderId: o.id);
-    }
+    _enter(o.customer.id, LedgerKind.wallet, amount.minor, 'Refund for ${o.number}', orderId: o.id);
+    // Nothing was bought in the end, so points earned go as well.
+    if (isAll) _returnPoints(next, points, 'Points back from ${o.number}');
+    final back = amount.isPositive ? '$amount' : '$points ${points == 1 ? 'point' : 'points'}';
     _notify(
       o.customer.id,
       NoticeKind.wallet,
-      '$amount refunded for ${o.number}',
+      '$back refunded for ${o.number}',
       body: reason,
       route: Paths.customerWallet,
     );
-    _log(me, 'Refunded an order', '$amount on ${o.number}. $reason');
+    _log(me, 'Refunded an order', '$back on ${o.number}. $reason', o.id);
     return null;
   }
 

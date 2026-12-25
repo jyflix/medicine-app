@@ -26,10 +26,11 @@ one that was not used for the longest time. Signing out, deleting the account an
 end sessions. Only the device on which someone changes their own password stays signed in.
 
 Somebody who waits for approval or was blocked can stay signed in and connected. They see the
-details of the shop, their own profile and notices, and their medicine reminders with the doses
-taken, but nothing else. Whoever waits can change their profile, vehicle and password, tidy up
-their notices and delete the account. Whoever is blocked can only sign out, and not sign in again.
-The rest is refused with 403.
+details of the shop, their own profile, and their medicine reminders with the doses taken, but
+nothing else. Customers keep their notices as well, everybody else only those about their account
+and those sent to a whole team. Whoever waits can change their profile, vehicle and password, tidy
+up their notices and delete the account. Whoever is blocked can only sign out, and not sign in
+again. The rest is refused with 403.
 
 `protocol` goes up when an older app could no longer cope. An app refuses a number that is higher
 than the one it knows.

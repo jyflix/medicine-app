@@ -59,16 +59,13 @@ String? couponProblem(
   return null;
 }
 
-/// What a customer's own [orders] mean for [coupon]. Cancelled ones do not count, and neither
-/// do uses of an earlier coupon that had the same code.
+/// What a customer's own [orders] mean for [coupon]. Cancelled ones do not count.
 ({int uses, bool firstOrder}) couponHistory(Iterable<Order> orders, Coupon? coupon) {
   final kept = orders.where((o) => !o.status.isFailed);
-  final uses = coupon == null
-      ? const <Order>[]
-      : kept.where(
-          (o) => o.bill.couponCode == coupon.code && !o.createdAt.isBefore(coupon.startsAt),
-        );
-  return (uses: uses.length, firstOrder: kept.isEmpty);
+  return (
+    uses: coupon == null ? 0 : kept.where((o) => o.bill.couponId == coupon.id).length,
+    firstOrder: kept.isEmpty,
+  );
 }
 
 /// Whole paise, half rounded up. Going through a fraction would lose some of the halves.
@@ -152,6 +149,7 @@ Quote quote({
     bill: Bill(
       mrpTotal: mrpTotal,
       subtotal: subtotal,
+      couponId: applied?.id,
       couponCode: applied?.code,
       couponPercent: applied?.kind == CouponKind.percent ? applied!.value : 0,
       couponOff: couponOff,

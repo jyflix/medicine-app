@@ -48,10 +48,9 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
     final tickets = [...ref.watch(deskProvider).where((t) => t.orderId == order.id)];
     return AppPage(
       title: order.number,
-      subtitle:
-          '${order.isCounter ? 'Sold' : 'Placed'} ${midSentence(dayTimeLabel(order.createdAt, now))}',
+      subtitle: 'Placed ${midSentence(dayTimeLabel(order.createdAt, now))}',
       hero: Unfold(child: onRoad && order.address != null ? _Road(order) : null),
-      bottom: order.isCounter ? null : _Next(order),
+      bottom: _Next(order),
       children: [
         if (order.status.isOpen) ProgressPanel(order, now: now) else EndPanel(order, now: now),
         if (tickets.isNotEmpty)
@@ -74,7 +73,7 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
         _People(order),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
         Section(count(order.units, 'item'), child: OrderLinesPanel(lines: order.lines)),
-        BillPanel(bill: order.bill, refunded: order.refunded, atCounter: order.isCounter),
+        BillPanel(bill: order.bill, refunded: order.refunded),
         Section(
           'What happened',
           child: Panel(
@@ -108,7 +107,7 @@ class _Next extends ConsumerWidget {
       label: 'Refund',
       icon: Icons.undo_rounded,
       tone: ButtonTone.soft,
-      onPressed: () => showRefund(context, order),
+      onPressed: () => showRefund(context, order).ignore(),
     );
     // Side by side as long as the words fit.
     return MediaQuery.textScalerOf(context).scale(16) < 21 && MediaQuery.widthOf(context) > 350
@@ -151,18 +150,10 @@ class _People extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final customer = order.customer, rider = order.rider;
     return PanelGroup(
       children: [
-        if (order.isCounter && ref.row(Col.users, customer.id) == null)
-          PanelRow(
-            icon: Icons.person_rounded,
-            title: customer.name.isEmpty ? 'Walk-in customer' : customer.name,
-            subtitle: customer.phone.isEmpty ? 'Bought at the counter' : phoneLabel(customer.phone),
-          )
-        else
-          _person(context, ref, customer, 'Customer'),
-        if (rider != null)
+        _person(context, ref, order.customer, 'Customer'),
+        if (order.rider case final rider?)
           _person(context, ref, rider, 'Delivery partner')
         else if (order.status.isOpen)
           const PanelRow(icon: Icons.two_wheeler_rounded, title: 'No rider yet'),

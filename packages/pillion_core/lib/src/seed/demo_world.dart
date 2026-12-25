@@ -366,7 +366,7 @@ final class _Builder {
     ),
   );
 
-  void _log(String actorId, String action, String details, DateTime at) {
+  void _log(String actorId, String action, String details, DateTime at, [String? subjectId]) {
     final actor = db.get(Col.users, actorId);
     db.put(
       Col.audit,
@@ -377,6 +377,7 @@ final class _Builder {
         actorRole: actor.role,
         action: action,
         details: details,
+        subjectId: subjectId,
         at: at,
       ),
     );
@@ -1086,10 +1087,10 @@ final class _Builder {
       final rider = db.get(Col.users, riderId), amount = Money(held);
       if (kind == LedgerKind.cash) {
         _enter(riderId, kind, -held, 'Handed to Ravi', at);
-        _log(demoShopkeeperId, 'Received cash', '$amount from ${rider.name}', at);
+        _log(demoShopkeeperId, 'Received cash', '$amount from ${rider.name}', at, riderId);
       } else {
         _enter(riderId, kind, -held, 'Paid out', at);
-        _log(demoShopkeeperId, 'Paid a rider', '$amount to ${rider.name}', at);
+        _log(demoShopkeeperId, 'Paid a rider', '$amount to ${rider.name}', at, riderId);
       }
     }
 
@@ -1432,7 +1433,14 @@ final class _Builder {
     final paracetamol = product('paracetamol-650'), ors = product('ors-orange');
     final lotion = product('moisturiser-lotion-200');
 
-    _log(demoAdminId, 'Approved an account', 'Kiran Gowda, delivery partner', _ago(44, 12, 10));
+    final kiran = db.get(Col.users, demoOtherRiders[1]);
+    _log(
+      demoAdminId,
+      'Approved an account',
+      '${kiran.name}, ${kiran.role.label.toLowerCase()}',
+      _ago(44, 12, 10),
+      kiran.id,
+    );
     _log(demoAdminId, 'Changed shop settings', '', _ago(20, 11));
     for (final c in db.all(Col.coupons).take(2)) {
       _log(demoAdminId, 'Created a coupon', c.code, c.startsAt.isBefore(now) ? c.startsAt : now);

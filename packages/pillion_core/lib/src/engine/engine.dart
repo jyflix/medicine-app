@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import '../access.dart';
 import '../api.dart';
@@ -100,7 +103,12 @@ final class Engine {
   /// everyone hears about those once they have heard about this one.
   Stream<Touched> get changes => _changes.stream;
 
-  DateTime get now => _clock();
+  /// When the command that is running began.
+  DateTime? _moment;
+
+  /// The time now. It stands still while a command runs, or a sale at midnight could find a pack
+  /// on the shelf and then leave it there because its last day is over.
+  DateTime get now => _moment ?? _clock();
 
   late final Map<String, _Command> _commands = {
     ..._accountCommands,
@@ -145,6 +153,7 @@ final class Engine {
   T transact<T>(T Function() work) {
     if (_before != null) return work();
     final before = _before = {};
+    _moment = _clock();
     final counters = {...db.counters};
     final hashes = {...vault};
     final T result;
@@ -180,6 +189,7 @@ final class Engine {
       Error.throwWithStackTrace(fault, stack);
     } finally {
       _before = null;
+      _moment = null;
       _places.clear();
     }
     final touched = {for (final e in before.entries) e.key: e.value.keys.toSet()};
@@ -254,7 +264,7 @@ final class Engine {
     String? once,
   }) {
     if (userId.isEmpty || db.find(Col.users, userId) == null) return;
-    final id = once == null ? _newId('ntc') : 'ntc_${once}_$userId';
+    final id = once == null ? _newId('ntc') : _onceId(once, userId);
     if (once != null && db.find(Col.notices, id) != null) return;
     _put(
       Col.notices,
@@ -279,6 +289,13 @@ final class Engine {
     }
   }
 
+  /// Takes back the notices that are no longer true, or lead to something that is gone.
+  void _dropNotices(bool Function(Notice n) which) {
+    for (final n in db.all(Col.notices).where(which).toList()) {
+      _remove(Col.notices, n.id);
+    }
+  }
+
   void _enter(String userId, LedgerKind kind, int amount, String title, {String? orderId}) {
     if (amount == 0) return;
     _put(
@@ -297,7 +314,9 @@ final class Engine {
 
   int _balance(String userId, LedgerKind kind) => balanceOf(db, userId, kind);
 
-  void _log(AppUser actor, String action, [String details = '']) {
+  /// Writes down that [actor] did something. Give the id of the account or the order it was done
+  /// to as [subjectId] whenever [details] name one.
+  void _log(AppUser actor, String action, [String details = '', String? subjectId]) {
     _put(
       Col.audit,
       AuditEntry(
@@ -307,6 +326,7 @@ final class Engine {
         actorRole: actor.role,
         action: action,
         details: details,
+        subjectId: subjectId,
         at: now,
       ),
     );
@@ -316,24 +336,27 @@ final class Engine {
   /// old news. Call it at start-up and every minute. It costs nothing when nothing is due.
   void tick() => transact(() {
     _remindRefills();
-    _remindShop();
-    _dropOldNews();
+    _dropOldNews(still: _remindShop());
   });
 
-  /// Everybody keeps their latest notices. Nobody scrolls back through a year of them, and
-  /// they are all sent again whenever a phone connects.
-  void _dropOldNews() {
+  /// Everybody keeps their latest notices, and those that are [still] true. Nobody scrolls back
+  /// through a year of them, and they are all sent again whenever a phone connects.
+  void _dropOldNews({required Set<String> still}) {
     final everyone = <String, List<Notice>>{};
     for (final n in db.all(Col.notices)) {
       (everyone[n.userId] ??= []).add(n);
     }
-    for (final news in everyone.values.where((l) => l.length > noticesKept)) {
+    for (final MapEntry(key: userId, value: news) in everyone.entries) {
+      if (news.length <= noticesKept) continue;
+      final kept = {for (final once in still) _onceId(once, userId)};
       news.sort((a, b) => b.at.compareTo(a.at));
       for (final n in news.skip(noticesKept)) {
-        _remove(Col.notices, n.id);
+        if (!kept.contains(n.id)) _remove(Col.notices, n.id);
       }
     }
   }
+
+  static String _onceId(String once, String userId) => 'ntc_${once}_$userId';
 
   Delta snapshot(Actor who) => snapshotFor(who, db, from: phonesFrom);
   Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched, from: phonesFrom);

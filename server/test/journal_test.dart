@@ -271,7 +271,7 @@ void main() {
       final server = await TestServer.start(longestJournal: 5000);
       final cust = await server.phone('cust');
       final confirmed = <String>{};
-      for (var i = 0; i < 15; i++) {
+      for (var i = 0; i < 10; i++) {
         confirmed.add((await cust.order()).id);
         final saved = await server.onDisk();
         expect(saved.seq, cust.seq);

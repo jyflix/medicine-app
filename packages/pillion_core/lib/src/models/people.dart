@@ -136,6 +136,30 @@ int tintOf(String id) =>
     // Not [String.hashCode], which can differ from one phone to the next.
     id.codeUnits.fold(0, (hash, unit) => (hash * 31 + unit) % 1000003) % 8;
 
+/// What somebody's profile said until they changed it.
+final class PastProfile {
+  const PastProfile({required this.name, required this.phone, this.email, required this.until});
+
+  factory PastProfile.fromJson(Json j) => PastProfile(
+    name: j.str('name'),
+    phone: j.str('phone'),
+    email: j.strOrNull('email'),
+    until: j.date('until'),
+  );
+
+  final String name;
+  final String phone;
+  final String? email;
+  final DateTime until;
+
+  Json toJson() => {
+    'name': name,
+    'phone': phone,
+    if (email != null) 'email': email,
+    'until': until.millisecondsSinceEpoch,
+  };
+}
+
 final class AppUser implements Entity {
   const AppUser({
     required this.id,
@@ -144,11 +168,13 @@ final class AppUser implements Entity {
     required this.phone,
     this.email,
     this.status = UserStatus.active,
+    this.turnedDown = false,
     this.favourites = const [],
     this.patients = const [],
     this.rider,
     this.referralCode = '',
     this.referredBy,
+    this.past = const [],
     required this.createdAt,
   });
 
@@ -159,11 +185,13 @@ final class AppUser implements Entity {
     phone: j.str('phone'),
     email: j.strOrNull('email'),
     status: j.pick('status', UserStatus.values, or: UserStatus.active),
+    turnedDown: j.flag('turnedDown', or: false),
     favourites: j.strings('favourites'),
     patients: j.list('patients', Patient.fromJson),
     rider: j.objOrNull('rider', RiderInfo.fromJson),
     referralCode: j.str('referralCode', or: ''),
     referredBy: j.strOrNull('referredBy'),
+    past: j.list('past', PastProfile.fromJson),
     createdAt: j.date('createdAt'),
   );
 
@@ -174,6 +202,9 @@ final class AppUser implements Entity {
   final String phone;
   final String? email;
   final UserStatus status;
+
+  /// Blocked before anybody had approved them.
+  final bool turnedDown;
   final List<String> favourites;
   final List<Patient> patients;
   final RiderInfo? rider;
@@ -181,6 +212,10 @@ final class AppUser implements Entity {
   /// Code this customer shares to invite others.
   final String referralCode;
   final String? referredBy;
+
+  /// Their earlier names, numbers and email addresses, oldest first. Without them, records that
+  /// mention one would be missed when the account goes. No phone ever gets this.
+  final List<PastProfile> past;
   final DateTime createdAt;
 
   /// Their avatar colour. See [tintOf].
@@ -194,11 +229,13 @@ final class AppUser implements Entity {
     'phone': phone,
     if (email != null) 'email': email,
     'status': status.name,
+    if (turnedDown) 'turnedDown': true,
     'favourites': favourites,
     'patients': [for (final e in patients) e.toJson()],
     if (rider != null) 'rider': rider!.toJson(),
     'referralCode': referralCode,
     if (referredBy != null) 'referredBy': referredBy,
+    if (past.isNotEmpty) 'past': [for (final e in past) e.toJson()],
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -210,11 +247,13 @@ final class AppUser implements Entity {
     String? phone,
     String? Function()? email,
     UserStatus? status,
+    bool? turnedDown,
     List<String>? favourites,
     List<Patient>? patients,
     RiderInfo? Function()? rider,
     String? referralCode,
     String? Function()? referredBy,
+    List<PastProfile>? past,
     DateTime? createdAt,
   }) => AppUser(
     id: id ?? this.id,
@@ -223,11 +262,13 @@ final class AppUser implements Entity {
     phone: phone ?? this.phone,
     email: email == null ? this.email : email(),
     status: status ?? this.status,
+    turnedDown: turnedDown ?? this.turnedDown,
     favourites: favourites ?? this.favourites,
     patients: patients ?? this.patients,
     rider: rider == null ? this.rider : rider(),
     referralCode: referralCode ?? this.referralCode,
     referredBy: referredBy == null ? this.referredBy : referredBy(),
+    past: past ?? this.past,
     createdAt: createdAt ?? this.createdAt,
   );
 }

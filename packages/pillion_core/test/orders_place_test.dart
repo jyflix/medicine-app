@@ -328,16 +328,13 @@ void main() {
     });
 
     test('is not held against a new coupon with the code of an old one', () async {
-      final spring = w.time;
       w.addCoupon('SALE', CouponKind.flat, value: 1000);
       await cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE'));
       await w.refuses('coupon', () => cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE')));
 
-      w.db.remove(Col.coupons, 'coupon-SALE');
-      w
-        ..time = spring.add(const Duration(days: 90))
-        ..addCoupon('SALE', CouponKind.flat, value: 2000);
-      w.db.put(Col.coupons, w.coupon('SALE').copyWith(startsAt: w.time));
+      final spring = w.coupon('SALE');
+      await w.as('boss').deleteCoupon(spring.id);
+      await w.as('boss').saveCoupon(spring.copyWith(id: '', value: 2000));
       final o = await cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE'));
       expect(o.bill.couponOff, Money.of(20));
       await w.refuses('coupon', () => cust.placeOrder(w.draft({'para': 1}, coupon: 'SALE')));

@@ -244,6 +244,39 @@ void main() {
     });
   });
 
+  test('the trail holds the id of everybody and every order it names', () async {
+    w.addProduct('soap', price: 40, mrp: 50, stock: 20);
+    w.addUser('new', Role.rider, '9845012345', status: UserStatus.pending);
+    await boss.setUserStatus('new', UserStatus.active);
+    await boss.resetPassword('new', 'mango tree');
+    await help.creditWallet('cust', Money.of(20), 'Late order');
+
+    final both = await w.orderAt(OrderStatus.accepted, of: w.draft({'para': 1, 'soap': 1}));
+    await shop.dropLine(both.id, 'soap');
+    await w.advance(both.id, OrderStatus.arrived);
+    await shop.failDelivery(both.id, 'Nobody was home');
+    final done = await w.orderAt(OrderStatus.delivered);
+    await shop.settleCash('ride1', done.bill.payable);
+    await shop.payRider('ride1', done.riderPay);
+    await help.refundOrder(done.id, Money.of(10), 'One was broken');
+    const items = [CartItem(productId: 'para', qty: 1)];
+    final sale = await shop.counterSale(items: items, method: PayMethod.cash);
+    await shop.cancelOrder(sale.id, 'Wrong item');
+
+    final ids = {
+      for (final u in w.db.all(Col.users)) u.name: u.id,
+      for (final o in w.db.all(Col.orders)) o.number: o.id,
+    };
+    for (final a in w.db.all(Col.audit)) {
+      final named = {
+        for (final e in ids.entries)
+          if (a.details.contains(e.key)) e.value,
+      };
+      expect({?a.subjectId}, named, reason: '${a.action}: ${a.details}');
+    }
+    expect(w.db.all(Col.audit).where((a) => a.subjectId != null), hasLength(9));
+  });
+
   group('letting people in and out', () {
     test('approves someone who signed up, and tells them', () async {
       w.addUser('new', Role.rider, '9845012345', status: UserStatus.pending);
@@ -279,6 +312,22 @@ void main() {
         'Blocked an account: Person cust, customer',
         'Unblocked an account: Person cust, customer',
       ]);
+    });
+
+    test('says "approved" when somebody may work here for the first time', () async {
+      w.addUser('new', Role.rider, '9845012345', status: UserStatus.pending);
+      await boss.setUserStatus('new', UserStatus.blocked);
+      expect(w.user('new').needsApproval, isTrue, reason: 'The button should not say "Unblock"');
+      await boss.setUserStatus('new', UserStatus.active);
+      expect(noticesOf('new').single.title, 'You are approved');
+      await boss.setUserStatus('new', UserStatus.blocked);
+      expect(w.user('new').needsApproval, isFalse);
+      await boss.setUserStatus('new', UserStatus.active);
+      expect(noticesOf('new'), hasLength(1));
+      expect(
+        [for (final a in w.db.all(Col.audit)) a.action],
+        ['Blocked an account', 'Approved an account', 'Blocked an account', 'Unblocked an account'],
+      );
     });
 
     test('refuses what would lock everybody out', () async {

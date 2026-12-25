@@ -214,7 +214,6 @@ void main() {
           Col.settings: {'shop'},
           Col.users: {'ride1'},
           Col.categories: {'cat'},
-          Col.products: {'para', 'amox'},
           Col.coupons: {'coupon-ON'},
           Col.promos: {'promo-on'},
           Col.reviews: {'rev-cust'},
@@ -239,7 +238,6 @@ void main() {
           Col.settings: {'shop'},
           Col.users: {'cust', 'other', 'shop1', 'ride1', 'ride2', 'help', 'newshop', 'badride'},
           Col.categories: {'cat'},
-          Col.products: {'para', 'amox'},
           Col.coupons: {'coupon-ON'},
           Col.promos: {'promo-on'},
           Col.reviews: {'rev-cust'},
@@ -523,9 +521,7 @@ void main() {
       });
       expect(heard['ride1']!.puts[Col.orders], hasLength(1));
       heard = await news(() => w.as('ride1').passJob(o.id));
-      expect(heard['ride1']!.removes, {
-        Col.orders: [o.id],
-      });
+      expect(heard['ride1']!.removes[Col.orders], [o.id]);
       expect(heard['ride2']!.puts[Col.orders], hasLength(1), reason: 'It is on offer again');
     });
 
@@ -547,7 +543,10 @@ void main() {
         (Col.reviews, review.id, (on) => boss.setReviewHidden(review.id, !on)),
       ]) {
         var heard = await news(() => show(false));
-        for (final who in ['other', 'ride1', 'help']) {
+        for (final who in [
+          'other',
+          if (col != Col.products) ...['ride1', 'help'],
+        ]) {
           expect(heard[who]!.removes[col], [id], reason: '${col.name} for $who');
         }
         expect(heard['boss']!.puts[col], hasLength(1), reason: col.name);
@@ -572,10 +571,12 @@ void main() {
 
     test('does not mention what is none of their business', () async {
       final heard = await news(() => w.as('cust').placeOrder(w.draft({'para': 1})));
-      // Stock is public, the order is not.
+      // Other customers have to know what is left, but not who took it.
       expect(heard['other']!.puts.keys, [Col.products]);
       expect(heard['other']!.removes, isEmpty);
       expect(heard['help']!.removes, isEmpty);
+      final Delta(:puts, :removes) = heard['ride1']!;
+      expect({...puts.keys, ...removes.keys}, isNot(contains(Col.products)), reason: 'A hint');
       expect(heard['cust']!.puts.keys, {Col.products, Col.orders});
       expect(heard['shop1']!.puts.keys, {Col.products, Col.orders, Col.notices});
       final quiet = await news(() => w.as('cust').addPrescription(patientName: 'A', photos: ['p']));

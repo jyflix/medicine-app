@@ -28,7 +28,7 @@ final unsolvedOfProvider = Provider<Map<String, List<ChatThread>>>((ref) {
 final openOrderOfProvider = Provider<Map<String, Order>>((ref) {
   final by = <String, Order>{};
   for (final o in ref.watch(openOrdersProvider)) {
-    if (!o.isCounter) by.putIfAbsent(o.customer.id, () => o);
+    by.putIfAbsent(o.customer.id, () => o);
   }
   return by;
 });

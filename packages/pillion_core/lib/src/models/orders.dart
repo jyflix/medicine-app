@@ -126,6 +126,7 @@ final class Bill {
   const Bill({
     required this.mrpTotal,
     required this.subtotal,
+    this.couponId,
     this.couponCode,
     this.couponPercent = 0,
     this.couponOff = Money.zero,
@@ -143,6 +144,7 @@ final class Bill {
   factory Bill.fromJson(Json j) => Bill(
     mrpTotal: j.money('mrpTotal'),
     subtotal: j.money('subtotal'),
+    couponId: j.strOrNull('couponId'),
     couponCode: j.strOrNull('couponCode'),
     couponPercent: j.integer('couponPercent', or: 0),
     couponOff: j.money('couponOff', or: Money.zero),
@@ -162,6 +164,9 @@ final class Bill {
 
   /// Sum of shop prices.
   final Money subtotal;
+
+  /// Tells coupons apart that had the same code one after the other.
+  final String? couponId;
   final String? couponCode;
 
   /// The percentage [couponOff] was worked out from. 0 for any other kind of coupon.
@@ -186,6 +191,7 @@ final class Bill {
   Json toJson() => {
     'mrpTotal': mrpTotal.minor,
     'subtotal': subtotal.minor,
+    if (couponId != null) 'couponId': couponId,
     if (couponCode != null) 'couponCode': couponCode,
     if (couponPercent != 0) 'couponPercent': couponPercent,
     'couponOff': couponOff.minor,
@@ -204,6 +210,7 @@ final class Bill {
   Bill copyWith({
     Money? mrpTotal,
     Money? subtotal,
+    String? Function()? couponId,
     String? Function()? couponCode,
     int? couponPercent,
     Money? couponOff,
@@ -219,6 +226,7 @@ final class Bill {
   }) => Bill(
     mrpTotal: mrpTotal ?? this.mrpTotal,
     subtotal: subtotal ?? this.subtotal,
+    couponId: couponId == null ? this.couponId : couponId(),
     couponCode: couponCode == null ? this.couponCode : couponCode(),
     couponPercent: couponPercent ?? this.couponPercent,
     couponOff: couponOff ?? this.couponOff,

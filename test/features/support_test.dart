@@ -1279,15 +1279,11 @@ void main() {
       expect(find.text('Write to Harish'), findsOne);
     });
 
-    testWidgets('a sale at the counter has nobody to write to', (tester) async {
+    testWidgets('a sale at the counter stays there, with the name of the patient', (tester) async {
       final app = await _support(tester);
       final sale = app.all.all(Col.orders).firstWhere((o) => o.isCounter);
       await app.push(Paths.supportOrder(sale.id));
-      expect(app.shows(sale.number), isTrue);
-      expect(find.textContaining('Write to'), findsNothing);
-      expect(find.text('Refund'), findsNothing);
-      await app.reveal(find.text('Total'));
-      expect(find.text('Delivery'), findsNothing, reason: 'nothing was delivered');
+      expect(app.shows('This order is not here'), isTrue);
     });
 
     testWidgets('an unknown order leads back to the list', (tester) async {

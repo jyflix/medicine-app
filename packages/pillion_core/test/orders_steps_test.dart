@@ -134,6 +134,7 @@ void main() {
             leads: {
               OrderStatus.placed: OrderStatus.placed,
               OrderStatus.accepted: OrderStatus.accepted,
+              OrderStatus.packed: OrderStatus.packed,
             },
             codes: {},
           ),
@@ -693,6 +694,57 @@ void main() {
       expect(w.order(o.id).rider!.detail, 'Motorbike · KA01AB1234');
       expect(w.order(old.id).rider!.detail, 'Scooter', reason: 'That is what they rode then');
       expect(w.user('ride1').rider!.online, isTrue);
+    });
+
+    test('that change their licence number are checked again', () async {
+      for (final no in ['ka-42', 'KA-42 ', '']) {
+        await ride1.updateVehicle(VehicleType.scooter, plate: 'A', licenceNo: no);
+      }
+      final trail = w.db.all(Col.audit).where((a) => a.actorId == 'ride1');
+      expect(
+        [for (final a in trail) (a.action, a.details)],
+        [
+          ('Changed their licence number', 'none to KA-42'),
+          ('Changed their licence number', 'KA-42 to none'),
+        ],
+      );
+      final told = w.notices('boss').single;
+      expect(
+        (told.title, told.body, told.route),
+        ('Person changed their licence number', 'There is none now.', Paths.adminPerson('ride1')),
+      );
+      // Nobody has looked at theirs yet.
+      w.addUser('new', Role.rider, '55501 00001', status: UserStatus.pending);
+      await w.as('new').updateVehicle(VehicleType.scooter, licenceNo: 'KA-43');
+      expect(w.notices('boss'), hasLength(1));
+      // Every change is kept, so there is an end to it.
+      for (var i = 2; i < 10; i++) {
+        await ride1.updateVehicle(VehicleType.scooter, licenceNo: 'KA-$i');
+      }
+      await w.refuses(
+        'too-many',
+        () => ride1.updateVehicle(VehicleType.scooter, licenceNo: 'KA-1'),
+      );
+      expect(w.user('ride1').rider!.licenceNo, 'KA-9');
+      await ride1.updateVehicle(VehicleType.motorbike, licenceNo: 'KA-9');
+    });
+
+    test('are only announced for as long as the job is theirs', () async {
+      final o = await at(OrderStatus.accepted);
+      Iterable<String> heard() =>
+          w.notices('cust').where((n) => n.title.contains('will bring')).map((n) => n.title);
+      expect(heard(), ['Person will bring ${o.number}']);
+      await ride1.passJob(o.id);
+      expect(heard(), isEmpty);
+      await shop.assignRider(o.id, 'ride1');
+      await shop.assignRider(o.id, 'ride2');
+      expect(heard(), hasLength(1));
+      await w.as('boss').setUserStatus('ride2', UserStatus.blocked);
+      expect(heard(), isEmpty);
+      Iterable<Notice> asked() => w.notices('shop1').where((n) => n.title.contains('needs a'));
+      expect(asked().single.body, 'The rider can no longer deliver it.');
+      await shop.assignRider(o.id, 'ride1');
+      expect(asked(), isEmpty, reason: 'It has one');
     });
 
     test('are followed on the map only between the shop and the door', () async {

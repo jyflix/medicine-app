@@ -34,24 +34,48 @@ void main() {
   Future<void> refundAll(Order o) => w.as('help').refundOrder(o.id, o.bill.total, 'Broken');
 
   group('medicine on its last day', () {
-    /// An express order for packs that are good until tonight.
-    Future<Order> lastDay(OrderStatus status) {
+    /// An express order for packs that are good until tonight, with [more] in the bag.
+    Future<Order> lastDay(OrderStatus status, {Map<String, int> more = const {}}) {
       w.addProduct('syrup', price: 90, mrp: 99, stock: 5, expiry: w.time);
-      return w.orderAt(status, of: w.draft({'syrup': 1}));
+      return w.orderAt(status, of: w.draft({'syrup': 1, ...more}));
     }
 
     test('is not packed the next morning, when its order waited', () async {
-      final o = await lastDay(OrderStatus.placed);
+      final shop = w.as('shop1');
+      final alone = await lastDay(OrderStatus.accepted);
+      final o = await lastDay(OrderStatus.accepted, more: {'para': 1});
+      for (final (id, item) in [(alone.id, 'syrup'), (o.id, 'syrup'), (o.id, 'para')]) {
+        await shop.setLinePacked(id, item, true);
+      }
       w.time = w.time.add(const Duration(days: 1));
-      await expectLater(w.advance(o.id, OrderStatus.packed), throwsA(isA<AppFault>()));
-      expect(w.order(o.id).status, isNot(OrderStatus.packed));
+      final last = await w.refuses('expired', () => shop.packOrder(alone.id));
+      expect(
+        last.message,
+        'syrup will be out of date when ${alone.number} arrives. Cancel the order.',
+      );
+      final fault = await w.refuses('expired', () => shop.packOrder(o.id));
+      expect(fault.message, contains('Take it off the order, or cancel the order.'));
+      await shop.dropLine(o.id, 'syrup');
+      await shop.packOrder(o.id);
     });
 
     test('does not leave the shop when it was packed the day before', () async {
-      final o = await lastDay(OrderStatus.packed);
+      final o = await lastDay(OrderStatus.packed, more: {'para': 1});
       w.time = w.time.add(const Duration(days: 1));
-      await expectLater(w.advance(o.id, OrderStatus.pickedUp), throwsA(isA<AppFault>()));
-      expect(w.order(o.id).status, OrderStatus.packed);
+      Future<void> collect() => w.as('ride1').pickUp(o.id, o.pickupCode!);
+      final fault = await w.refuses('expired', collect);
+      expect(fault.message, endsWith('Leave it here and ask the shop to look at it.'));
+      await w.as('shop1').dropLine(o.id, 'syrup');
+      await collect();
+      expect(w.order(o.id).lines.single.productId, 'para');
+    });
+
+    test('is not packed tonight for a door it reaches tomorrow', () async {
+      w.setShop((s) => s.copyWith(opensAt: 0, closesAt: 1440));
+      final o = await lastDay(OrderStatus.accepted);
+      await w.as('shop1').setLinePacked(o.id, 'syrup', true);
+      w.time = DateTime(2026, 6, 15, 23, 58);
+      await w.refuses('expired', () => w.as('shop1').packOrder(o.id));
     });
 
     test('is not sold for a delivery after midnight', () async {
@@ -67,14 +91,16 @@ void main() {
   final ways = <String, Future<void> Function(String userId)>{
     'left': (id) => w.as(id).deleteAccount('mango tree'),
     'moved to another number': (id) =>
-        w.as(id).updateProfile(phone: '98460000${10 + w.db.all(Col.users).length}'),
+        w.as(id).updateProfile(phone: '55501 990${10 + w.db.all(Col.users).length}'),
   };
   for (final MapEntry(key: how, value: free) in ways.entries) {
     group('signing up again with the number of a customer who $how', () {
       test('does not bring the invite rewards again', () async {
-        final asha = await join('9845000001');
+        final asha = await join('55501 00001');
         for (var i = 0; i < 3; i++) {
-          final friend = await join('9845000002', code: asha.referralCode);
+          final friend = await join('55501 00002', code: asha.referralCode);
+          final news = [for (final n in w.notices(friend.id)) n.title];
+          expect(news, [if (i > 0) 'Your invite code brings no reward this time']);
           await strip(friend.id);
           await free(friend.id);
         }
@@ -83,26 +109,75 @@ void main() {
 
       test('does not make the next order a first order', () async {
         w.addCoupon('HELLO', CouponKind.flat, value: 3000, firstOrderOnly: true);
-        final first = await join('9845000002');
+        final first = await join('55501 00002');
         await strip(first.id, coupon: 'HELLO');
         await free(first.id);
-        final again = await join('9845000002');
-        await w.refuses('coupon', () => strip(again.id, coupon: 'HELLO'));
+        final again = await join('+91 55501-00002');
+        final fault = await w.refuses('coupon', () => strip(again.id, coupon: 'HELLO'));
+        // Their phone still shows the code as good, so this is all they have to go by.
+        expect(fault.message, allOf(startsWith('HELLO is for first'), contains('Take the code')));
+        await strip(again.id);
       });
     });
   }
 
-  test('invite rewards go back with the order that earned them', () async {
+  test('an order that is on its way counts as the first of the number it came from', () async {
+    w.addCoupon('HELLO', CouponKind.flat, value: 3000, firstOrderOnly: true);
+    Future<Order> first(String id) =>
+        w.as(id).placeOrder(w.draft({'para': 1}, address: homeOf(id), coupon: 'HELLO'));
+    final me = await join('55501 00002');
+    await first(me.id);
+    await w.as(me.id).updateProfile(phone: '55501 00003');
+    final again = await join('55501 00002');
+    await w.refuses('coupon', () => first(again.id));
+  });
+
+  test('a number that somebody gave up without an order is new to the shop', () async {
+    final asha = await join('55501 00001');
+    final me = await join('55501 00002');
+    final o = await w.as(me.id).placeOrder(w.draft({'para': 1}, address: homeOf(me.id)));
+    await w.as(me.id).cancelOrder(o.id, 'Changed my mind');
+    await w.as(me.id).deleteAccount('mango tree');
+    final next = await join('55501 00002', code: asha.referralCode);
+    expect(next.referredBy, asha.id);
+  });
+
+  test('what is kept of a number does not tell whose it is, and outlasts a restart', () async {
+    final me = await join('55501 23456');
+    await strip(me.id);
+    await w.as(me.id).deleteAccount('mango tree');
+    final books = jsonEncode(w.db.toJson());
+    expect(books, isNot(contains('23456')));
+    final again = Engine(db: Db.fromJson(asJson(jsonDecode(books))), clock: () => w.time);
+    final asha = again.signUp(
+      const SignUp(name: 'Asha Rao', phone: '55501 00001', password: 'mango tree'),
+    );
+    final next = again.signUp(
+      SignUp(
+        name: 'Vikram Shah',
+        phone: '55501 23456',
+        password: 'mango tree',
+        referralCode: asha.referralCode,
+      ),
+    );
+    expect(next.referredBy, isNull);
+  });
+
+  test('a refund does not take back the invite rewards, as it is the shop that gives it', () async {
     w.db.put(Col.users, w.user('cust').copyWith(referredBy: () => 'other'));
     final o = await w.orderAt(OrderStatus.delivered);
     await refundAll(o);
-    expect(w.wallet('cust') + w.wallet('other'), o.bill.total, reason: 'Nothing was bought');
+    final reward = w.db.shop.referralReward;
+    expect(w.wallet('cust'), o.bill.total + reward);
+    expect(w.wallet('other'), reward, reason: 'Whoever invited them did nothing wrong');
   });
 
   group('after a refund in full nothing was bought, so', () {
     late Order first;
     setUp(() async {
-      w.setShop((s) => s.copyWith(pointsPer100: 5));
+      w
+        ..setShop((s) => s.copyWith(pointsPer100: 5))
+        ..addProduct('soap', price: 10, mrp: 10, stock: 5);
       first = await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 10}));
       expect(w.points('cust'), 20);
     });
@@ -120,6 +195,20 @@ void main() {
       await refundAll(second);
       expect(w.points('cust'), 0);
     });
+
+    test('points earned on it cannot be saved in an item that is missing', () async {
+      final second = await w.as('cust').placeOrder(w.draft({'para': 3, 'soap': 1}, points: 20));
+      await refundAll(first);
+      await w.as('shop1').dropLine(second.id, 'para');
+      expect(w.order(second.id).bill.pointsUsed, 10, reason: 'All that one soap costs');
+      expect(w.points('cust'), 0);
+      await w.as('cust').cancelOrder(second.id, 'Changed my mind');
+      expect(w.points('cust'), 0);
+      w.give('cust', LedgerKind.points, 5);
+      final third = await w.as('cust').placeOrder(w.draft({'para': 1}, points: 5));
+      await w.as('cust').cancelOrder(third.id, 'Changed my mind');
+      expect(w.points('cust'), 5, reason: 'Nothing is taken twice');
+    });
   });
 
   test('an order that points paid for can be refunded', () async {
@@ -132,8 +221,23 @@ void main() {
     await w.advance(o.id, OrderStatus.delivered);
     final left = w.order(o.id).bill;
     expect((left.subtotal, left.pointsUsed, left.total), (Money.of(80), 80, Money.zero));
-    await w.as('help').refundOrder(o.id, Money.zero, 'Broken');
+    Future<void> refund(num rupees) => w.as('help').refundOrder(o.id, Money.of(rupees), 'Broken');
+    await w.refuses('bad-input', () => refund(1));
+    await refund(0);
     expect(w.points('cust'), 80);
+    expect(w.notices('cust').last.title, '80 points refunded for ${o.number}');
+    expect(w.db.all(Col.audit).last.details, '80 points on ${o.number}. Broken');
+    final fault = await w.refuses('bad-input', () => refund(0));
+    expect(fault.message, contains('already refunded in full'));
+  });
+
+  test('there is nothing to refund on an order that cost nothing', () async {
+    w
+      ..addCoupon('GIFT', CouponKind.flat, value: 100000)
+      ..setShop((s) => s.copyWith(deliveryFee: Money.zero));
+    final o = await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 1}, coupon: 'GIFT'));
+    expect(o.bill.total, Money.zero);
+    await w.refuses('bad-input', () => w.as('help').refundOrder(o.id, Money.zero, 'Broken'));
   });
 
   group('a coupon', () {
@@ -168,24 +272,41 @@ void main() {
       await w.as('boss').deleteCoupon(old.id);
       w.time = w.time.add(const Duration(minutes: 5));
       final next = await save(rain());
-      final friend = await join('9845000002');
+      final friend = await join('55501 00002');
       await w.as(friend.id).placeOrder(w.draft(order, coupon: 'RAIN', address: homeOf(friend.id)));
       await w.as('cust').cancelOrder(o.id, 'Changed my mind');
       expect(w.db.get(Col.coupons, next.id).used, 1);
     });
   });
 
-  test('one customer cannot take the whole shelf with orders nobody paid for', () async {
-    w.addProduct('syrup', price: 90, mrp: 99, stock: 500);
-    AppFault? refused;
-    while (refused == null && w.product('syrup').stockOn(w.time) > 0) {
-      try {
-        await w.as('cust').placeOrder(w.draft({'syrup': 10}));
-      } on AppFault catch (fault) {
-        refused = fault;
+  group('one customer', () {
+    late List<Order> orders;
+    Future<Order> order() => w.as('cust').placeOrder(w.draft({'syrup': 10}));
+    setUp(() async {
+      w.addProduct('syrup', price: 90, mrp: 99, stock: 500);
+      orders = [for (var i = 0; i < 10; i++) await order()];
+    });
+
+    test('cannot take the whole shelf with orders nobody paid for', () async {
+      final fault = await w.refuses('too-many', order);
+      expect(fault.message, contains('Wait until one arrives, or call us'));
+      await w.advance(orders.first.id, OrderStatus.delivered);
+      await order();
+    });
+
+    test('cannot order and cancel for ever', () async {
+      Future<void> cancel(Order o) => w.as('cust').cancelOrder(o.id, 'Changed my mind');
+      for (final o in orders.take(9)) {
+        await cancel(o);
       }
-    }
-    expect(refused?.code, 'too-many', reason: 'They hold every strip in the shop');
+      // What the shop calls off is not held against them.
+      await w.as('shop1').cancelOrder(orders.last.id, 'We ran out');
+      await cancel(await order());
+      final fault = await w.refuses('too-many', order);
+      expect(fault.message, contains('Please call us'));
+      w.time = w.time.add(const Duration(days: 1));
+      await order();
+    });
   });
 
   test('a prescription cannot be turned down while its medicines are on the road', () async {
@@ -193,12 +314,54 @@ void main() {
     final o = await w.orderAt(OrderStatus.pickedUp, of: w.draft({'amox': 1}, rx: rx));
     final shop = w.as('shop1');
     Future<void> reject() => shop.reviewPrescription(rx, approve: false, note: 'Forged');
-    await w.refuses('in-use', reject);
+    final fault = await w.refuses('in-use', reject);
+    expect(fault.message, startsWith('Close the delivery of ${o.number} first.'));
     await w.advance(o.id, OrderStatus.arrived);
     await w.refuses('in-use', reject);
     await shop.failDelivery(o.id, 'The prescription is not real');
     await reject();
     expect(w.db.get(Col.prescriptions, rx).status, RxStatus.rejected);
+  });
+
+  test('blocking a customer gives back what their open orders took, and tells everybody', () async {
+    w
+      ..addProduct('soap', price: 500, mrp: 500, stock: 5)
+      ..addCoupon('ONCE', CouponKind.flat, value: 1000, perUser: 0)
+      ..give('cust', LedgerKind.wallet, 5000)
+      ..give('cust', LedgerKind.points, 30);
+    final shelf = {for (final p in w.db.all(Col.products)) p.id: p.stockOn(w.time)};
+    final draft = w.draft({'soap': 1}, coupon: 'ONCE', points: 10, useWallet: true);
+    final inShop = await w.orderAt(OrderStatus.accepted, of: draft);
+    final onRoad = await w.orderAt(OrderStatus.pickedUp, of: draft, rider: 'ride2');
+    final paid = await w.orderAt(OrderStatus.arrived);
+    await w.as('shop1').markPaid(paid.id, PayMethod.upi);
+
+    await w.as('boss').setUserStatus('cust', UserStatus.blocked);
+    expect(w.order(inShop.id).status, OrderStatus.cancelled);
+    expect(w.order(onRoad.id).status, OrderStatus.returned);
+    expect(w.order(paid.id).status, OrderStatus.returned);
+    expect({for (final p in w.db.all(Col.products)) p.id: p.stockOn(w.time)}, shelf);
+    expect(w.coupon('ONCE').used, 0);
+    expect(w.points('cust'), 30);
+    expect(w.wallet('cust'), Money.of(50) + paid.bill.total);
+    expect(w.entries('ride2', LedgerKind.earning).single.amount, onRoad.riderPay.minor);
+    String told(String id) => [for (final n in w.notices(id)) n.title].join(', ');
+    for (final o in [inShop, onRoad]) {
+      expect(told('cust'), contains(o.number));
+      expect(told('shop1'), contains('${o.number} ${o == inShop ? 'was cancelled' : 'is coming'}'));
+    }
+    expect(told('ride1'), contains('${inShop.number} was cancelled'));
+    expect(told('ride2'), contains('The shop closed ${onRoad.number}'));
+  });
+
+  test('the shop hears of an order that an admin called off', () async {
+    final o = await w.orderAt(OrderStatus.placed);
+    await w.as('boss').cancelOrder(o.id, 'We are closed today');
+    final Notice(:title, :body) = w.notices('shop1').last;
+    expect((title, body), ('${o.number} was cancelled', 'We are closed today'));
+    final next = await w.orderAt(OrderStatus.placed), before = w.notices('shop1').length;
+    await w.as('shop1').cancelOrder(next.id, 'We ran out');
+    expect(w.notices('shop1').length, before, reason: 'They did it themselves');
   });
 
   group('blocking a customer does not strand their order that is', () {
@@ -229,9 +392,45 @@ void main() {
           w.engine.tick();
         }
         final heard = [for (final n in w.notices('shop1').skip(before)) n.title];
-        expect(heard, contains(contains(o.number)), reason: 'Six hours went by');
+        expect(heard.single, contains(o.number), reason: 'Six hours went by');
       });
     }
+
+    test('because the next rider does not come either', () async {
+      final o = await w.orderAt(OrderStatus.packed);
+      List<String> heard() => [
+        for (final n in w.notices('shop1'))
+          if (n.title == 'Nobody has collected ${o.number} yet') n.body,
+      ];
+      w
+        ..time = w.time.add(const Duration(minutes: 74))
+        ..engine.tick();
+      expect(heard(), isEmpty);
+      await w.as('shop1').assignRider(o.id, 'ride2');
+      w
+        ..time = w.time.add(const Duration(minutes: 74))
+        ..engine.tick();
+      expect(heard(), isEmpty, reason: 'It is not long that they have it');
+      for (final id in ['ride2', 'ride1']) {
+        if (id == 'ride1') await w.as('shop1').assignRider(o.id, id);
+        w
+          ..time = w.time.add(const Duration(minutes: 75))
+          ..engine.tick()
+          ..engine.tick();
+        expect(heard(), ['Call Person $id, or give it to another rider.']);
+      }
+    });
+
+    test('but not about one that is packed for tomorrow', () async {
+      final slot = slotsFrom(w.db.shop, w.time).last;
+      await w.orderAt(OrderStatus.packed, of: w.draft({'para': 1}, slot: slot), rider: null);
+      await w.as('shop1').assignRider(w.db.all(Col.orders).single.id, 'ride1');
+      final before = w.notices('shop1').length;
+      w
+        ..time = w.time.add(const Duration(hours: 5))
+        ..engine.tick();
+      expect(w.notices('shop1').length, before);
+    });
   });
 
   test('a rider cannot take a job again and again to ring everybody', () async {
@@ -242,6 +441,8 @@ void main() {
     final seen = Db()..apply(w.engine.snapshot((id: 'ride1', role: Role.rider)));
     expect(seen.find(Col.orders, o.id), isNull, reason: 'It is not on offer to them any more');
     await w.refuses('gone', () => ride1.takeJob(o.id));
+    await w.as('shop1').assignRider(o.id, 'ride1');
+    expect(w.order(o.id).rider?.id, 'ride1', reason: 'The shop asked them');
   });
 
   test('a sale over the counter takes its units off the shelf, also at midnight', () async {
@@ -328,7 +529,7 @@ Future<void> _upheaval(Crowd crowd) async {
         final friend = w.engine.signUp(
           SignUp(
             name: 'Meera Rao',
-            phone: '97${10000000 + crowd.random.nextInt(89999999)}',
+            phone: '55501${10000 + crowd.random.nextInt(89999)}',
             password: 'secret1x',
             referralCode: known.lastOrNull?.referralCode ?? '',
           ),
@@ -369,15 +570,11 @@ final class _Books {
   final _orders = <String, Order>{};
   final _balances = <(String, LedgerKind), int>{};
 
-  /// Points that came with each order, and who got a reward for it.
-  final _earned = <String, int>{}, _thanked = <String, List<String>>{};
+  /// Points that came with each order, and points of refunded orders that were spent by then.
+  final _earned = <String, int>{}, _owed = <String, int>{};
 
   /// Customers who had a delivery.
   final _served = <String>{};
-
-  /// Balances that may be lower than written here. After a refund in full the shop may take back
-  /// an invite reward, and points that were already spent as soon as they are there again.
-  final _less = <(String, LedgerKind)>{};
 
   String _when = '';
 
@@ -389,6 +586,15 @@ final class _Books {
 
   void _add(String who, LedgerKind kind, int amount) =>
       _balances.update((who, kind), (n) => n + amount, ifAbsent: () => amount);
+
+  /// Points that were used come back, and what is owed goes with them.
+  void _pointsBack(String who, int points, {int owed = 0}) {
+    _add(who, LedgerKind.points, points);
+    final due = owed + (_owed[who] ?? 0);
+    final gone = min(due, _balances[(who, LedgerKind.points)]!);
+    _add(who, LedgerKind.points, -gone);
+    _owed[who] = due - gone;
+  }
 
   void check(String when) {
     _when = when;
@@ -438,27 +644,21 @@ final class _Books {
     Money given(Bill bill) => paid ? bill.total : bill.walletUsed;
     if (to.lines.length < from.lines.length) {
       wallet(given(from.bill) - given(b));
-      points(from.bill.pointsUsed - b.pointsUsed);
+      _pointsBack(who, from.bill.pointsUsed - b.pointsUsed);
     } else {
       _same(b.total, from.bill.total, '${to.number} changed its price');
     }
     if (from.status == to.status) {
       wallet(to.refunded - from.refunded);
       if (from.payStatus != to.payStatus && to.payStatus == PayStatus.refunded) {
-        final has = _balances[(who, LedgerKind.points)] ?? 0;
-        final back = b.pointsUsed - (_earned[to.id] ?? 0);
-        points(max(back, -has));
-        if (has + back < 0) _less.add((who, LedgerKind.points));
-        _less.addAll([
-          for (final id in _thanked[to.id] ?? const <String>[]) (id, LedgerKind.wallet),
-        ]);
+        _pointsBack(who, b.pointsUsed, owed: _earned[to.id] ?? 0);
       }
       return;
     }
     switch (to.status) {
       case OrderStatus.cancelled || OrderStatus.returned:
         wallet(given(b));
-        points(b.pointsUsed);
+        _pointsBack(who, b.pointsUsed);
         if (to.status == OrderStatus.cancelled) return;
         _add(to.rider!.id, LedgerKind.earning, to.riderPay.minor);
       case OrderStatus.delivered:
@@ -472,8 +672,7 @@ final class _Books {
         final reward = _db.shop.referralReward;
         if (!_served.add(who) || inviter == null || reward.isZero) return;
         rewards++;
-        _thanked[to.id] = [who, if (_db.find(Col.users, inviter) != null) inviter];
-        for (final id in _thanked[to.id]!) {
+        for (final id in [who, if (_db.find(Col.users, inviter) != null) inviter]) {
           _add(id, LedgerKind.wallet, reward.minor);
         }
       default:
@@ -488,9 +687,9 @@ final class _Books {
       sums.update((e.userId, e.kind), (n) => n + e.amount, ifAbsent: () => e.amount);
     }
     for (final of in {..._balances.keys, ...sums.keys}) {
-      final got = sums[of] ?? 0, most = _balances[of] ?? 0;
+      final got = sums[of] ?? 0;
       if (got < 0) fail('$of is below zero, $_when');
-      if (!_less.contains(of) || got > most) _same(got, most, '$of');
+      _same(got, _balances[of] ?? 0, '$of');
     }
 
     final orders = _db.all(Col.orders).toList();
@@ -504,8 +703,8 @@ final class _Books {
       _same(p.sold, units((o) => o.status == OrderStatus.delivered), '${p.id} sold');
     }
     for (final c in _db.all(Col.coupons)) {
-      final uses = orders.where((o) => !o.status.isFailed && o.bill.couponCode == c.code).length;
-      if (c.used < 0 || c.used > uses) fail('${c.code} used ${c.used} of $uses times, $_when');
+      final uses = orders.where((o) => !o.status.isFailed && o.bill.couponId == c.id).length;
+      _same(c.used, uses, 'uses of ${c.code}');
     }
     for (final o in orders.where((o) => o.status.isOpen && o.rider != null)) {
       final rider = _db.find(Col.users, o.rider!.id);

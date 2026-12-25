@@ -57,7 +57,10 @@ void main() {
         'out-of-stock',
         () => cust.placeOrder(w.draft({'para': 1}, slot: slot)),
       );
-      expect(fault.message, 'Our para expires before that delivery. Pick an earlier slot.');
+      expect(
+        fault.message,
+        'Our para expires before that delivery. Pick an earlier slot or leave it out.',
+      );
       // Today it is still perfectly good.
       expect(taken(await cust.placeOrder(w.draft({'para': 1}))), ['1 SOON']);
     });

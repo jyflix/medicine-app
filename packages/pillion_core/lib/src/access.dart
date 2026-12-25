@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'db.dart';
 import 'enums.dart';
 import 'geo.dart';
 import 'json.dart';
+import 'models/care.dart';
 import 'models/catalog.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
@@ -25,20 +28,25 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
   final isSupport = role == Role.support;
 
   switch (row) {
-    case final AppUser u:
+    case AppUser():
+      final u = row.copyWith(past: const []);
       if (u.id == me) return u;
-      // Allergies matter to the pharmacist who dispenses, and to nobody else.
-      if (isShop) {
-        return u.role == Role.customer || u.role == Role.rider ? u.copyWith(favourites: []) : null;
-      }
       if (isAdmin) return u.copyWith(patients: [], favourites: []);
-      if (isSupport && u.role != Role.admin) return u.copyWith(patients: [], favourites: []);
-      return null;
+      // The licence is between the rider and the admin who checks it.
+      final rider = u.rider?.copyWith(licenceNo: '', at: isShop ? null : () => null);
+      final shown = u.copyWith(favourites: [], rider: () => rider);
+      // Allergies matter to the pharmacist who dispenses, and to nobody else.
+      if (isShop) return u.role == Role.customer || u.role == Role.rider ? shown : null;
+      return isSupport && u.role != Role.admin ? shown.copyWith(patients: []) : null;
 
     case final Product p:
-      return p.active || isShop || isAdmin ? p : null;
+      if (isShop || isAdmin) return p;
+      // Riders and support have no use for the shelves, and what just left them would tell a
+      // rider what is in the bag.
+      return role == Role.customer && p.active ? _onSale(p) : null;
     case final Coupon c:
-      return c.active || isShop || isAdmin ? c : null;
+      if (isShop || isAdmin) return c;
+      return c.active ? c.copyWith(used: 0) : null;
     case final Promo p:
       return p.active || isAdmin ? p : null;
     case final Review r:
@@ -58,9 +66,12 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
       final open =
           t.members.contains(me) || isSupport || isAdmin || (isShop && t.kind == ThreadKind.order);
       if (!open) return null;
+      // How urgent the team finds a question is for the team.
+      final priority = isSupport || isAdmin ? null : TicketPriority.normal;
       final since = t.joinedAt[me];
-      if (since == null) return t;
+      if (since == null) return t.copyWith(priority: priority);
       return t.copyWith(
+        priority: priority,
         messages: [
           for (final m in t.messages)
             if (m.at.millisecondsSinceEpoch >= since) m,
@@ -73,14 +84,39 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
           e.userId == me || isAdmin || (isShop && riderMoney) || (isSupport && !riderMoney);
       return open ? e : null;
 
+    case final ShopSettings s:
+      // What the shop pays its riders is between them.
+      return isAdmin ? s : s.copyWith(riderBase: Money.zero, riderPerKm: Money.zero);
+    case Category():
+      return row;
+    case AuditEntry():
+      return isAdmin ? row : null;
+
+    // The rest belongs to one person.
+    case Address(:final userId) ||
+        Reminder(:final userId) ||
+        DoseLog(:final userId) ||
+        RefillPlan(:final userId) ||
+        Notice(:final userId):
+      return userId == me ? row : null;
     default:
-      return switch (col) {
-        Col.settings || Col.categories => row,
-        Col.audit => isAdmin ? row : null,
-        // Addresses, reminders, doses, refills and notices belong to one person.
-        _ => (row.toJson()['userId'] == me) ? row : null,
-      };
+      throw ArgumentError.value(row, 'row', 'Nobody decided who may see ${col.name}');
   }
+}
+
+/// What a customer sees of a product. How much the shop has and sells is its own business. An
+/// order only needs to know that there is enough, and the shelves what sells best.
+Product _onSale(Product p) {
+  final enough = max(20, p.maxPerOrder);
+  var tens = 1;
+  while (p.sold >= tens * 10) {
+    tens *= 10;
+  }
+  return p.copyWith(
+    batches: [for (final b in p.batches) b.copyWith(qty: min(b.qty, enough))],
+    lowAt: 0,
+    sold: p.sold ~/ tens * tens,
+  );
 }
 
 Order? _orderFor(Actor who, Order o) {
@@ -92,8 +128,9 @@ Order? _orderFor(Actor who, Order o) {
       if (o.customer.id != who.id) return null;
       return o.copyWith(
         pickupCode: () => null,
-        // What the shop pays its riders is between them.
+        // What the shop pays its riders is between them, and so is who said no.
         riderPay: Money.zero,
+        declinedBy: const [],
         // The rider can be called while they are on the job, not for ever after.
         rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
       );
@@ -101,37 +138,49 @@ Order? _orderFor(Actor who, Order o) {
       // Admins can run the counter too, and the rider needs this code from whoever does.
       return o.copyWith(deliveryCode: () => null);
     case Role.support:
-      return _withoutRegister(o).copyWith(pickupCode: () => null, deliveryCode: () => null);
-    case Role.rider:
-      final hidden = _withoutRegister(
+      // At the counter the buyer is the patient, and whatever is wrong is put right there.
+      if (o.isCounter) return null;
+      return _withoutRegister(
         o,
-      ).copyWith(pickupCode: () => null, deliveryCode: () => null, prescriptionId: () => null);
+      ).copyWith(pickupCode: () => null, deliveryCode: () => null, declinedBy: const []);
+    case Role.rider:
+      final hidden = _withoutRegister(o).copyWith(
+        pickupCode: () => null,
+        deliveryCode: () => null,
+        prescriptionId: () => null,
+        declinedBy: const [],
+      );
       if (o.rider?.id == who.id) {
         // Once the job is over the rider keeps the record of the trip and nothing more.
-        return o.status.isOpen ? hidden : _tripOnly(hidden);
+        return o.status.isOpen ? hidden : _tripOnly(hidden, who.id);
       }
       final offered = o.isOpenJob && !o.declinedBy.contains(who.id);
-      return offered ? _tripOnly(hidden) : null;
+      return offered ? _tripOnly(hidden, who.id) : null;
   }
 }
 
 /// The register names patients and their doctors, for the pharmacy alone.
 Order _withoutRegister(Order o) => o.copyWith(patientName: '', doctorName: '', checkedBy: '');
 
-/// What a rider sees of a job that is not theirs at the moment: how far, how much and
+/// What [rider] sees of a job that is not theirs at the moment: how far, how much and
 /// roughly where, but not who it is for or what is in the bag.
 ///
-/// That also drops where the rider stood when they arrived, notes that may repeat any of
+/// That also drops where the rider stood when they arrived, whatever anybody else wrote about
 /// it, and ids that would show which jobs are for the same person.
-Order _tripOnly(Order o) {
+Order _tripOnly(Order o, String rider) {
   final a = o.address;
   double near(double v) => (v * 500).round() / 500;
   return o.copyWith(
-    customer: Contact(id: '', name: o.customer.name.split(' ').first, phone: ''),
+    customer: Contact(id: '', name: givenNameOf(o.customer.name), phone: ''),
     lines: [for (final l in o.lines) _unnamed(l)],
+    // What to collect and what they get. The other sums would tell a medicine by its price.
+    bill: Bill(mrpTotal: Money.zero, subtotal: Money.zero, tip: o.bill.tip, total: o.bill.payable),
     customerNote: '',
     shopNote: '',
-    events: [for (final e in o.events) e.copyWith(byUserId: '')],
+    // Why it failed is their own story only if they told it.
+    cancelReason: o.events.lastOrNull?.byUserId == rider ? null : '',
+    events: [for (final e in o.events) e.copyWith(byUserId: '', note: '')],
+    rating: () => o.rating?.copyWith(comment: ''),
     riderAt: () => null,
     riderHeading: 0,
     address: a == null
@@ -171,8 +220,16 @@ OrderLine _unnamed(OrderLine l) => OrderLine(
 /// blocked, it gets its own profile and notices and the shop's details. Medicine reminders stay
 /// too, with the doses taken: nobody should miss a dose over a quarrel with the shop.
 Entity? seenBy(AppUser user, Col<Entity> col, Entity row) {
-  const always = {Col.settings, Col.notices, Col.reminders, Col.doses};
-  final isOpen = user.isActive || always.contains(col) || row.id == user.id;
+  final isOpen =
+      user.isActive ||
+      row.id == user.id ||
+      switch (row) {
+        ShopSettings() || Reminder() || DoseLog() => true,
+        // News from work names patients and repeats what they wrote.
+        Notice(:final kind) =>
+          user.role == Role.customer || kind == NoticeKind.account || kind == NoticeKind.system,
+        _ => false,
+      };
   return isOpen ? viewOf((id: user.id, role: user.role), col, row) : null;
 }
 
@@ -191,7 +248,10 @@ final class FirstLoad {
   final DateTime? _from;
   final _before = <(String, LedgerKind), int>{};
 
-  /// Ask this once about every record.
+  /// Ids of the prescriptions that the orders on the phone were filled with.
+  final _needed = <String?>{};
+
+  /// Ask this once about every record, in the order of [Col.values].
   bool takes(Entity row) {
     final from = _from;
     if (from == null) return true;
@@ -203,9 +263,12 @@ final class FirstLoad {
         t.updatedAt.isBefore(from) &&
             (t.kind == ThreadKind.order || t.status == TicketStatus.resolved),
       final Prescription p =>
-        p.status != RxStatus.pending && (p.validUntil ?? p.createdAt).isBefore(from),
+        p.status != RxStatus.pending &&
+            (p.validUntil ?? p.createdAt).isBefore(from) &&
+            !_needed.contains(p.id),
       _ => false,
     };
+    if (!isOld && row is Order) _needed.add(row.prescriptionId);
     if (isOld && row is LedgerEntry) {
       _before.update((row.userId, row.kind), (n) => n + row.amount, ifAbsent: () => row.amount);
     }
@@ -248,8 +311,8 @@ Delta snapshotFor(Actor who, Db db, {DateTime? from}) {
 /// The part of a change that [who] may see. A record they can no longer see is removed.
 Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTime? from}) {
   // Approving, blocking or deleting an account changes what every record looks like to its
-  // owner, so their device starts again. Changing someone's access is the only thing that
-  // touches both a person and the audit log.
+  // owner, so their device starts again. Apart from a new name or licence, this is the only
+  // thing that touches both a person and the audit log.
   if (touched[Col.users]?.contains(who.id) ?? false) {
     final active = db.find(Col.users, who.id)?.isActive ?? false;
     if (!active || touched.containsKey(Col.audit)) return snapshotFor(who, db, from: from);
@@ -286,7 +349,8 @@ Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTim
 /// takes it. Everything else belongs to the same people for good, so there is nothing to
 /// remove, and other people's devices need not hear that it changed.
 bool _mayHaveSeen(Role role, Col<Entity> col) => switch (col) {
-  Col.products || Col.coupons || Col.promos || Col.reviews => true,
+  Col.products => role == Role.customer,
+  Col.coupons || Col.promos || Col.reviews => true,
   Col.orders || Col.threads => role == Role.rider,
   _ => false,
 };

@@ -145,10 +145,11 @@ void main() {
 
   test('long answers are packed for phones that can unpack them', () async {
     final cust = await server.phone('cust'), help = await server.phone('help');
+    final shop1 = await server.phone('shop1');
     for (var i = 0; i < 40; i++) {
       server.pass(const Duration(seconds: 1));
       final order = await cust.order();
-      await cust.cancelOrder(order.id, 'Changed my mind');
+      await shop1.cancelOrder(order.id, 'We ran out');
     }
     final month = {
       'from': server.time.subtract(const Duration(days: 1)).millisecondsSinceEpoch,

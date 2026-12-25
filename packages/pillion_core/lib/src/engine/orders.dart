@@ -33,6 +33,9 @@ extension Orders on Engine {
   /// Jobs a rider may carry at once.
   static const maxJobs = 3;
 
+  /// Open orders one customer may have, and orders they may cancel in a day.
+  static const maxOrders = 10;
+
   /// How long a sale over the counter can be taken back.
   static const undoSaleFor = Duration(hours: 24);
 
@@ -45,10 +48,8 @@ extension Orders on Engine {
     final draft = OrderDraft.fromJson(args);
     final shop = db.shop;
     _checkSlot(shop, draft.slot);
-    final scheduled = draft.slot.kind == SlotKind.scheduled;
-    // Packs that expire before a later slot must not be promised for it.
-    final day = scheduled ? draft.slot.end : now;
-    final items = _pricedItems(draft.items, day: day);
+    final mine = db.all(Col.orders).where((o) => o.customer.id == me.id).toList();
+    _checkPace(me, mine);
 
     final address = db.find(Col.addresses, draft.addressId);
     if (address == null || address.userId != me.id) {
@@ -62,13 +63,28 @@ extension Orders on Engine {
       Engine._refuse('bad-input', 'Tips can be up to $maxTip.');
     }
 
+    final path = _planner(shop.at, address.at);
+    final km = pathKm(path);
+    final scheduled = draft.slot.kind == SlotKind.scheduled;
+    final eta = scheduled ? draft.slot.end : now.add(Duration(minutes: 10 + etaMinutes(km)));
+    // Packs that expire before they arrive must not be promised.
+    final items = _pricedItems(draft.items, day: eta);
+
     final rxId = _prescriptionFor(me, [
       for (final i in items)
         if (i.product.needsRx) i.product.name,
     ], draft.prescriptionId);
 
     final coupon = draft.couponCode == null ? null : _coupon(draft.couponCode!);
-    final history = couponHistory(db.all(Col.orders).where((o) => o.customer.id == me.id), coupon);
+    final history = couponHistory(mine, coupon);
+    // Their phone cannot know this and shows the code as good, so the words say what to do.
+    if (coupon != null && coupon.firstOrderOnly && history.firstOrder && _hasOrdered(me.phone)) {
+      Engine._refuse(
+        'coupon',
+        '${coupon.code} is for first orders, and your number has ordered here before. '
+            'Take the code off to go on.',
+      );
+    }
     final result = quote(
       shop: shop,
       items: items,
@@ -98,16 +114,13 @@ extension Orders on Engine {
       Engine._refuse('wallet-low', 'Your wallet is ${bill.payable} short for this order.');
     }
 
-    final path = _planner(shop.at, address.at);
-    final km = pathKm(path);
-    final eta = scheduled ? draft.slot.end : now.add(Duration(minutes: 10 + etaMinutes(km)));
     final order = _put(
       Col.orders,
       Order(
         id: _newId('ord'),
         number: 'P-${_next('order', 1001)}',
         customer: Contact(id: me.id, name: address.recipient, phone: address.phone),
-        lines: [for (final i in items) _takeFromShelf(i, day: day)],
+        lines: [for (final i in items) _takeFromShelf(i, day: eta)],
         bill: bill,
         payMethod: draft.payMethod,
         payStatus: bill.payable.isZero ? PayStatus.paid : PayStatus.due,
@@ -153,6 +166,26 @@ extension Orders on Engine {
     return _asSeenBy(me, order);
   }
 
+  /// An order takes its units off the shelf and stays in the books for good. One customer could
+  /// empty the shop with orders nobody pays for, or go on ordering and cancelling for ever.
+  void _checkPace(AppUser me, List<Order> mine) {
+    if (mine.where((o) => o.status.isOpen).length >= maxOrders) {
+      Engine._refuse(
+        'too-many',
+        'You have $maxOrders orders on the way. Wait until one arrives, or call us.',
+      );
+    }
+    final dayAgo = now.subtract(const Duration(days: 1));
+    bool cancelledIt(OrderEvent e) =>
+        e.status == OrderStatus.cancelled && e.byUserId == me.id && e.at.isAfter(dayAgo);
+    if (mine.where((o) => o.events.any(cancelledIt)).length >= maxOrders) {
+      Engine._refuse(
+        'too-many',
+        'You cancelled $maxOrders orders since yesterday. Please call us to order again today.',
+      );
+    }
+  }
+
   /// An order as a reply to [who], with the same parts left out as in their own data.
   Json _asSeenBy(AppUser who, Order o) =>
       viewOf((id: who.id, role: who.role), Col.orders, o)!.toJson();
@@ -184,7 +217,8 @@ extension Orders on Engine {
             Engine._refuse(
               'out-of-stock',
               p.stockOn(now) >= qty
-                  ? 'Our ${p.name} expires before that delivery. Pick an earlier slot.'
+                  ? 'Our ${p.name} expires before that delivery. Pick an earlier slot or leave it '
+                        'out.'
                   : have == 0
                   ? '${p.name} just went out of stock.'
                   : 'Only $have of ${p.name} left.',
@@ -344,12 +378,31 @@ extension Orders on Engine {
   }
 
   /// Nothing on prescription leaves the shelf until a pharmacist has approved it.
-  void _requireRx(Order o) {
+  void _requireRx(AppUser me, Order o) {
     if (!o.needsRx) return;
     if (db.find(Col.prescriptions, o.prescriptionId)?.status != RxStatus.approved) {
-      Engine._refuse('needs-rx', 'Check and approve the prescription first.');
+      Engine._refuse(
+        'needs-rx',
+        me.role == Role.shopkeeper
+            ? 'Check and approve the prescription first.'
+            : 'A shopkeeper has to check the prescription first.',
+      );
     }
   }
+
+  /// Nothing leaves the shop that is out of date by the time it arrives. An order may have waited
+  /// for longer than anybody thought. [todo] tells whoever is asking what to do.
+  void _requireFresh(Order o, String todo) {
+    final soonest = now.add(_ride(o.distanceKm)), promised = o.eta ?? soonest;
+    final day = promised.isAfter(soonest) ? promised : soonest;
+    final old = o.lines.where((l) => l.batches.any((b) => b.expiredOn(day))).firstOrNull;
+    if (old == null) return;
+    Engine._refuse('expired', '${old.name} will be out of date when ${o.number} arrives. $todo');
+  }
+
+  /// What the counter can do about an item that must not go out.
+  static String _leaveOut(Order o) =>
+      o.lines.length > 1 ? 'Take it off the order, or cancel the order.' : 'Cancel the order.';
 
   /// Puts another prescription on an order that is still waiting, because the pharmacist could
   /// not use the first one.
@@ -365,8 +418,7 @@ extension Orders on Engine {
     ], args.str('prescriptionId'));
     if (id == null || id == o.prescriptionId) return null;
     _edit(o.copyWith(prescriptionId: () => id));
-    _notifyRole(
-      Role.shopkeeper,
+    _notifyPharmacists(
       NoticeKind.prescription,
       'New prescription for ${o.number}',
       body: 'From ${me.name}.',
@@ -377,7 +429,7 @@ extension Orders on Engine {
 
   Object? _acceptOrder(AppUser me, Json args) {
     final o = _order(args);
-    if (o.status == OrderStatus.placed) _requireRx(o);
+    if (o.status == OrderStatus.placed) _requireRx(me, o);
     var next = _move(o, OrderStatus.accepted, me);
     // Express counts from the shop's yes, however long the order waited for it.
     if (!o.isScheduled) {
@@ -430,7 +482,7 @@ extension Orders on Engine {
 
   Object? _dropLine(AppUser me, Json args) {
     final o = _order(args);
-    if (o.status != OrderStatus.placed && o.status != OrderStatus.accepted) {
+    if (o.status.index > OrderStatus.packed.index) {
       Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
     }
     final id = args.str('productId');
@@ -479,7 +531,7 @@ extension Orders on Engine {
     final back = o.payStatus == PayStatus.paid ? old.total - total : old.walletUsed - walletUsed;
     final why = '${line.name} was unavailable';
     _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
-    _enter(o.customer.id, LedgerKind.points, old.pointsUsed - pointsUsed, why, orderId: o.id);
+    _returnPoints(o, old.pointsUsed - pointsUsed, why);
     // `refunded` counts money given back out of the bill as it stands. This money is
     // already off the bill, so counting it there too would block a later refund.
     _edit(
@@ -498,7 +550,7 @@ extension Orders on Engine {
           : 'We took it off ${o.number}. Your new total is $total.',
       route: Paths.customerOrder(o.id),
     );
-    _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}');
+    _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}', o.id);
     return null;
   }
 
@@ -506,7 +558,8 @@ extension Orders on Engine {
     final o = _order(args);
     if (o.status == OrderStatus.accepted) {
       if (!o.allPacked) Engine._refuse('not-packed', 'Tick off every item first.');
-      _requireRx(o);
+      _requireRx(me, o);
+      _requireFresh(o, _leaveOut(o));
     }
     final next = _move(o, OrderStatus.packed, me);
     if (o.rider case final rider?) {
@@ -566,7 +619,7 @@ extension Orders on Engine {
         route: Paths.riderJob(o.id),
       );
     }
-    _log(me, 'Marked an order as paid', '$paid for ${o.number}');
+    _log(me, 'Marked an order as paid', '$paid for ${o.number}', o.id);
     return null;
   }
 
@@ -588,15 +641,15 @@ extension Orders on Engine {
     if (o.isCounter) return _undoSale(me, o, reason);
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
     final back = _undo(next.copyWith(cancelReason: reason));
-    if (byCustomer) {
-      _notifyRole(
-        Role.shopkeeper,
-        NoticeKind.order,
-        '${o.number} was cancelled',
-        body: reason,
-        route: Paths.shopOrder(o.id),
-      );
-    } else {
+    _notifyRole(
+      Role.shopkeeper,
+      NoticeKind.order,
+      '${o.number} was cancelled',
+      body: reason,
+      route: Paths.shopOrder(o.id),
+      except: me.id,
+    );
+    if (!byCustomer) {
       _notify(
         o.customer.id,
         NoticeKind.order,
@@ -622,16 +675,9 @@ extension Orders on Engine {
     _refreshChat(o);
     final paid = o.payStatus == PayStatus.paid ? o.bill.total : o.bill.walletUsed;
     _enter(o.customer.id, LedgerKind.wallet, paid.minor, 'Refund for ${o.number}', orderId: o.id);
-    _enter(
-      o.customer.id,
-      LedgerKind.points,
-      o.bill.pointsUsed,
-      'Points back from ${o.number}',
-      orderId: o.id,
-    );
-    if (o.bill.couponCode case final code?) {
-      final c = db.all(Col.coupons).where((c) => c.code == code).firstOrNull;
-      if (c != null) _put(Col.coupons, c.copyWith(used: max(0, c.used - 1)));
+    _returnPoints(o, o.bill.pointsUsed, 'Points back from ${o.number}');
+    if (db.find(Col.coupons, o.bill.couponId) case final c?) {
+      _put(Col.coupons, c.copyWith(used: max(0, c.used - 1)));
     }
     _edit(
       o.copyWith(
@@ -640,6 +686,27 @@ extension Orders on Engine {
       ),
     );
     return paid;
+  }
+
+  /// Gives back [points] that were used on [o]. Some of them may have come with an order that was
+  /// refunded in full while they were spent. Those go now.
+  void _returnPoints(Order o, int points, String title) {
+    final who = o.customer.id;
+    _enter(who, LedgerKind.points, points, title, orderId: o.id);
+    final kept = <String?, int>{};
+    for (final e in db.all(Col.ledger)) {
+      if (e.userId != who || e.kind != LedgerKind.points) continue;
+      kept.update(e.orderId, (n) => n + e.amount, ifAbsent: () => e.amount);
+    }
+    var left = kept.values.fold(0, (t, n) => t + n);
+    for (final MapEntry(key: id, value: amount) in kept.entries) {
+      final from = db.find(Col.orders, id);
+      final undone = from?.status == OrderStatus.delivered && from?.payStatus == PayStatus.refunded;
+      final back = undone ? min(amount, left) : 0;
+      if (back <= 0) continue;
+      _enter(who, LedgerKind.points, -back, 'Refund for ${from!.number}', orderId: id);
+      left -= back;
+    }
   }
 
   // ── Riders ────────────────────────────────────────────────────────────────
@@ -679,16 +746,32 @@ extension Orders on Engine {
 
   Object? _updateVehicle(AppUser me, Json args) {
     final info = me.rider ?? const RiderInfo(vehicle: VehicleType.scooter);
+    final licence = Engine._text(args, 'licenceNo', or: '', max: 30).toUpperCase();
     final updated = _put(
       Col.users,
       me.copyWith(
         rider: () => info.copyWith(
           vehicle: args.pick('vehicle', VehicleType.values),
           plate: Engine._text(args, 'plate', or: '', max: 20).toUpperCase(),
-          licenceNo: Engine._text(args, 'licenceNo', or: '', max: 30).toUpperCase(),
+          licenceNo: licence,
         ),
       ),
     );
+    // An admin checked the old one before they let this rider in.
+    if (me.isActive && licence != info.licenceNo) {
+      _put(Col.users, _withPast(updated, me));
+      String named(String number) => number.isEmpty ? 'none' : number;
+      _log(me, Accounts._newLicence, '${named(info.licenceNo)} to ${named(licence)}');
+      final route = Paths.adminPerson(me.id);
+      _dropNotices((n) => n.route == route);
+      _notifyRole(
+        Role.admin,
+        NoticeKind.account,
+        '${me.firstName} changed their licence number',
+        body: licence.isEmpty ? 'There is none now.' : 'Please check the new one.',
+        route: route,
+      );
+    }
     // Customers look for this plate at their door.
     for (final o in _openJobsOf(me.id).toList()) {
       _edit(o.copyWith(rider: () => _riderContact(updated)));
@@ -710,6 +793,7 @@ extension Orders on Engine {
   /// Their position is not on the order until they collect it. When they say yes to a job
   /// they may still be at home.
   void _giveJob(Order o, AppUser rider) {
+    _dropRiderNews(o);
     final next = _edit(
       o.copyWith(
         rider: () => _riderContact(rider),
@@ -725,6 +809,26 @@ extension Orders on Engine {
     );
   }
 
+  /// Takes the rider off [o] and offers it to the others.
+  void _freeJob(Order o) {
+    _dropRiderNews(o);
+    final next = _edit(o.copyWith(rider: () => null));
+    _refreshChat(next);
+    _offerToRiders(next);
+  }
+
+  /// Takes back what people were told about who brings [o]. It is out of date as soon as the job
+  /// changes hands.
+  void _dropRiderNews(Order o) => _dropNotices(
+    (n) =>
+        n.route.endsWith('/${o.id}') &&
+        (n.title.endsWith(' will bring ${o.number}') ||
+            n.title.startsWith('${o.number} needs a ') ||
+            n.title == _notCollected(o)),
+  );
+
+  static String _notCollected(Order o) => 'Nobody has collected ${o.number} yet';
+
   Object? _takeJob(AppUser me, Json args) {
     final o = _order(args);
     // A second tap, or a retry after a lost reply, is not a second rider.
@@ -735,6 +839,10 @@ extension Orders on Engine {
         'gone',
         o.rider == null ? 'This job is no longer available.' : 'Another rider got there first.',
       );
+    }
+    // Taking it back would ring everybody again and again. The shop can still give it to them.
+    if (o.declinedBy.contains(me.id)) {
+      Engine._refuse('gone', 'You passed on this job. Ask the shop if you want it after all.');
     }
     if (_openJobsOf(me.id).length >= maxJobs) {
       Engine._refuse('too-many', 'You can carry up to $maxJobs orders at a time.');
@@ -753,15 +861,11 @@ extension Orders on Engine {
     if (mine && o.status.index >= OrderStatus.pickedUp.index) {
       Engine._refuse('wrong-step', 'You already collected this order.');
     }
-    final next = _edit(
-      o.copyWith(
-        rider: () => null,
-        declinedBy: [...o.declinedBy.where((id) => id != me.id), me.id],
-      ),
-    );
+    final next = o.copyWith(declinedBy: [...o.declinedBy.where((id) => id != me.id), me.id]);
     if (mine) {
-      _refreshChat(next);
-      _offerToRiders(next);
+      _freeJob(next);
+    } else {
+      _edit(next);
     }
     // Once everybody has said no, no rider can see the job and nobody would take it.
     final nobody = _onlineRiders().every((r) => next.declinedBy.contains(r.id));
@@ -816,6 +920,9 @@ extension Orders on Engine {
     if (o.status == OrderStatus.packed && args.str('code').trim() != o.pickupCode) {
       Engine._refuse('bad-code', 'That code does not match. Ask the shopkeeper to read it again.');
     }
+    if (o.status == OrderStatus.packed) {
+      _requireFresh(o, 'Leave it here and ask the shop to look at it.');
+    }
     final next = _move(o, OrderStatus.pickedUp, me);
     _edit(next.copyWith(riderAt: () => db.shop.at, eta: () => now.add(_ride(o.distanceKm))));
     _notify(
@@ -833,6 +940,8 @@ extension Orders on Engine {
 
   Object? _moveRider(AppUser me, Json args) {
     final at = args.obj('at', GeoPoint.fromJson);
+    // A phone that does not know where it is often says 0, 0, which is in the sea off Africa.
+    if (db.shop.at.kmTo(at) > 200) return null;
     final heading = args.number('heading', or: 0) % 360;
     final info = me.rider ?? const RiderInfo(vehicle: VehicleType.scooter);
     _put(
@@ -841,14 +950,23 @@ extension Orders on Engine {
         rider: () => info.copyWith(at: () => at, heading: heading),
       ),
     );
+    // Whoever is waiting must not see at whose door the rider stops first, also not while they
+    // are still standing there after handing over the bag.
+    final justNow = now.subtract(const Duration(minutes: 15));
+    final near = [
+      for (final o in db.all(Col.orders))
+        if (o.rider?.id == me.id && (o.status.isOpen || o.updatedAt.isAfter(justNow)))
+          if (o.address case final a? when a.at.kmTo(at) < 0.3) o.customer.id,
+    ];
     for (final o in _openJobsOf(me.id).toList()) {
       if (o.status != OrderStatus.pickedUp) continue;
       final to = o.address?.at;
+      final isHidden = near.any((id) => id != o.customer.id);
       _put(
         Col.orders,
         o.copyWith(
-          riderAt: () => at,
-          riderHeading: heading,
+          riderAt: isHidden ? null : () => at,
+          riderHeading: isHidden ? null : heading,
           // Roads run about a third longer than the straight line.
           eta: () => to == null ? o.eta : now.add(_ride(at.kmTo(to) * 1.35)),
         ),
@@ -995,7 +1113,7 @@ extension Orders on Engine {
         body: 'Please bring it back. You are still paid for the trip.',
         route: Paths.riderEarnings,
       );
-      _log(me, 'Closed a delivery', '${o.number}. $reason');
+      _log(me, 'Closed a delivery', '${o.number}. $reason', o.id);
     }
     return null;
   }
@@ -1155,7 +1273,15 @@ extension Orders on Engine {
       if (p != null) _put(Col.products, p.copyWith(sold: max(0, p.sold - l.qty)));
     }
     _edit(
-      undone.copyWith(cancelReason: reason, refunded: o.bill.total, payStatus: PayStatus.refunded),
+      undone.copyWith(
+        cancelReason: reason,
+        refunded: o.bill.total,
+        payStatus: PayStatus.refunded,
+        // No medicine was sold, so the register has no use for these.
+        patientName: '',
+        doctorName: '',
+        checkedBy: '',
+      ),
     );
     // Money left the till, so the owner hears of it.
     _notifyRole(
@@ -1166,7 +1292,7 @@ extension Orders on Engine {
       route: Paths.adminOrder(o.id),
       except: me.id,
     );
-    _log(me, 'Undid a counter sale', '${o.number}, ${o.bill.total}. $reason');
+    _log(me, 'Undid a counter sale', '${o.number}, ${o.bill.total}. $reason', o.id);
     return null;
   }
 
@@ -1185,46 +1311,74 @@ extension Orders on Engine {
         if (!o.status.isOpen && (!onlyRx || o.needsRx))
           if (o.timeOf(o.status) ?? o.updatedAt case final at
               when !at.isBefore(from) && at.isBefore(to))
-            _asSeenBy(me, o),
+            ?viewOf((id: me.id, role: me.role), Col.orders, o)?.toJson(),
     ];
   }
 
   // ── Reminders ─────────────────────────────────────────────────────────────
 
-  /// Speaks up about orders that are stuck, once for each step, while the shop is open.
-  void _remindShop() {
-    if (!db.shop.openOn(now)) return;
+  /// Speaks up about orders that are stuck, once for each step, while the shop is open. Returns
+  /// the names of the notices that are due. They have to stay, or they would be sent again.
+  Set<String> _remindShop() {
+    final isOpen = db.shop.openOn(now);
+    final due = <String>{};
     bool leavesWithin(Order o, int minutes) =>
         !o.isScheduled || !now.isBefore(o.slot!.start.subtract(Duration(minutes: minutes)));
 
     for (final o in db.all(Col.orders).where((o) => o.status.isOpen).toList()) {
       final waited = now.difference(o.timeOf(o.status) ?? o.createdAt).inMinutes;
+      // The rider may have got it long after it was packed.
+      final untouched = now.difference(o.updatedAt).inMinutes;
       final words = switch (o.status) {
         OrderStatus.placed when waited >= 5 => ('${o.number} is waiting for your yes', o.summary),
         OrderStatus.accepted when o.isScheduled && leavesWithin(o, 60) => (
           'Time to pack ${o.number}',
           'Riders are offered it once it is packed.',
         ),
+        OrderStatus.accepted when !o.isScheduled && waited >= 45 => (
+          '${o.number} is still not packed',
+          'The customer is waiting for it.',
+        ),
         OrderStatus.packed when o.rider == null && waited >= 10 && leavesWithin(o, 30) => (
           'Nobody has taken ${o.number} yet',
           'Choose a rider for it yourself.',
+        ),
+        OrderStatus.packed when o.rider != null && untouched >= 75 && leavesWithin(o, 0) => (
+          _notCollected(o),
+          'Call ${o.rider!.name}, or give it to another rider.',
         ),
         OrderStatus.pickedUp when waited >= 90 => (
           '${o.number} has been on the road for a long time',
           'Call ${o.rider?.name ?? 'the rider'} to ask how it is going.',
         ),
+        OrderStatus.arrived when waited >= 30 => (
+          '${o.number} has been at the door for a long time',
+          'Call ${o.rider?.name ?? 'the rider'} to ask what is wrong.',
+        ),
         _ => null,
       };
       if (words case (final title, final body)) {
-        _notifyRole(
-          Role.shopkeeper,
-          NoticeKind.order,
-          title,
-          body: body,
-          route: Paths.shopOrder(o.id),
-          once: '${o.id}_${o.status.name}',
-        );
+        // Waiting for a rider and waiting for this rider are two things.
+        final isLate = o.status == OrderStatus.packed && o.rider != null;
+        final once = '${o.id}_${isLate ? 'late' : o.status.name}';
+        due.add(once);
+        if (!isOpen) continue;
+        final rx = db.find(Col.prescriptions, o.prescriptionId);
+        final route = Paths.shopOrder(o.id);
+        if (o.status == OrderStatus.placed && rx?.status == RxStatus.pending) {
+          _notifyPharmacists(NoticeKind.order, title, body: body, route: route, once: once);
+        } else {
+          _notifyRole(
+            Role.shopkeeper,
+            NoticeKind.order,
+            title,
+            body: body,
+            route: route,
+            once: once,
+          );
+        }
       }
     }
+    return due;
   }
 }

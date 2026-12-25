@@ -45,7 +45,7 @@ void main() {
       Paths.about,
       for (final id in [...threads.take(2), gone]) Paths.chat(id),
     ];
-    final shop = [
+    List<String> shop() => [
       for (final id in [...rx((_) => true), gone]) Paths.shopPrescription(id),
       for (final id in [first(Col.products), gone]) ...[
         Paths.shopProduct(id),
@@ -99,7 +99,7 @@ void main() {
         Paths.shopStock,
         Paths.shopMore,
         for (final id in [...orders(app), gone]) Paths.shopOrder(id),
-        ...shop,
+        ...shop(),
         ...everyone,
       ],
       Role.rider => [
@@ -130,7 +130,7 @@ void main() {
         Paths.adminAudit,
         // Admins use the shop's own screens too.
         Paths.shopOrder(orders(app).first),
-        ...shop,
+        ...shop(),
         ...everyone,
       ],
       Role.support => [

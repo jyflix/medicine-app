@@ -16,11 +16,17 @@ import 'pricing.dart';
 
 DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
 
+/// Medicines are sellable through the last day of their [expiry] date.
+bool _isPast(DateTime expiry, DateTime now) => dayOf(now).isAfter(dayOf(expiry));
+
 extension StockBatchRules on StockBatch {
-  /// Medicines are sellable through the last day of their expiry date.
-  bool expiredOn(DateTime now) => dayOf(now).isAfter(dayOf(expiry));
+  bool expiredOn(DateTime now) => _isPast(expiry, now);
   bool expiresWithin(DateTime now, int days) =>
       !expiredOn(now) && expiry.isBefore(now.add(Duration(days: days)));
+}
+
+extension BatchUseRules on BatchUse {
+  bool expiredOn(DateTime now) => _isPast(expiry, now);
 }
 
 extension ProductRules on Product {
@@ -89,6 +95,9 @@ extension CouponRules on Coupon {
 /// The name left on the reviews and orders of someone who deleted their account.
 const formerCustomer = 'Former customer';
 
+/// "Asha" for "Asha Rao", whichever kind of space is between them.
+String givenNameOf(String name) => name.trim().split(RegExp(r'\s+')).first;
+
 /// "Asha R.", for places other customers can read.
 String publicName(String name) {
   final parts = name.trim().split(RegExp(r'\s+'));
@@ -100,7 +109,7 @@ String publicName(String name) {
 String _firstLetter(String word) => String.fromCharCode(word.runes.first);
 
 extension AppUserRules on AppUser {
-  String get firstName => name.trim().split(RegExp(r'\s+')).first;
+  String get firstName => givenNameOf(name);
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '?';
@@ -109,6 +118,10 @@ extension AppUserRules on AppUser {
   }
 
   bool get isActive => status == UserStatus.active;
+
+  /// Whether making this account active approves somebody who has never worked here, instead of
+  /// letting them back in.
+  bool get needsApproval => status == UserStatus.pending || turnedDown;
 }
 
 extension AddressRules on Address {
