@@ -2189,8 +2189,9 @@ void main() {
       });
 
       test('that the rider has change for a note', () {
+        final cash = order.copyWith(payMethod: PayMethod.cash, payWith: () => Money.of(500));
         expect(
-          doorText(order.copyWith(payWith: () => Money.of(500)), sampleShop),
+          doorText(cash, sampleShop),
           contains('₹321 is still to pay, cash or UPI. Kiran has change for ₹500.'),
         );
       });

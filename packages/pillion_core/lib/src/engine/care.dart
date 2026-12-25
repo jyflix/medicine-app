@@ -94,8 +94,9 @@ extension CareWork on Engine {
     }
 
     final mine = db.all(Col.reminders).where((r) => r.userId == me.id).toList();
-    final ids = <String>[];
+    final ids = <String>{};
     final fresh = <Reminder>[];
+    var hasTimes = false;
     for (final id in asked ?? {...rx.directions.keys}) {
       final p = db.get(Col.products, id), how = rx.directionsFor(id, _product);
       if (how == null || !how.hasTimes) {
@@ -105,8 +106,16 @@ extension CareWork on Engine {
           'The pharmacist wrote down no times for ${p.name}. Set that reminder yourself.',
         );
       }
-      // Two reminders for one medicine would have somebody take it twice.
-      final known = mine.where((r) => r.active && r.patientId == patientId && r.productId == p.id);
+      hasTimes = true;
+      // Two reminders for one medicine would have somebody take it twice, whoever makes it.
+      bool isFor(Reminder r) => switch (db.find(Col.products, r.productId)) {
+        null => false,
+        final other => other.id == p.id || p.strength.isNotEmpty && other.isSameMedicine(p),
+      };
+      if (fresh.any(isFor)) continue;
+      final known = mine.where(
+        (r) => r.active && !r.isOverOn(now) && r.patientId == patientId && isFor(r),
+      );
       if (known.isEmpty) {
         fresh.addAll(_remindersFor(p, how, times, rx, patientId));
       } else {
@@ -118,6 +127,12 @@ extension CareWork on Engine {
         ]);
       }
     }
+    if (!hasTimes) {
+      Engine._refuse(
+        'no-directions',
+        'The pharmacist wrote down no times on this prescription. Set the reminders yourself.',
+      );
+    }
     if (fresh.isEmpty && ids.isEmpty) {
       Engine._refuse('nothing-new', 'All of these have a reminder already.');
     }
@@ -125,7 +140,7 @@ extension CareWork on Engine {
     for (final r in fresh) {
       ids.add(_put(Col.reminders, r.copyWith(id: _newId('rem'), userId: me.id)).id);
     }
-    return {'ids': ids};
+    return {'ids': ids.toList()};
   }
 
   /// One reminder for a medicine, or more when the times differ in how much is taken. A course of

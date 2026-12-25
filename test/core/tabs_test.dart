@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/features/stock/counter_screen.dart';
@@ -49,6 +50,20 @@ void main() {
       await app.settle();
       expect(away(tester, 'Orders'), first);
     });
+  });
+
+  testWidgets('a page opens over the second tab of a very narrow phone', (tester) async {
+    final app = await startApp(
+      tester,
+      role: Role.shopkeeper,
+      path: Paths.shopStock,
+      size: const Size(320, 640),
+    );
+    await tester.tap(find.text('Make an order list'));
+    await app.settle();
+    // The page below used to break the tree for screen readers in the first frame.
+    expect(tester.takeException(), isNull);
+    expect(find.text('Order list'), findsOne);
   });
 
   group('the owner in the shop', () {

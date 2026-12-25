@@ -1045,6 +1045,18 @@ void main() {
       expect(s.answerIn(t.id, within: 152).senderId, t.customerId);
     });
 
+    test('the pharmacist copies how to take it from a sample, ready to be reminded of', () {
+      final s = Stage(Role.customer)..play(1);
+      final rx = s.addPrescription(photo: 'sample:2');
+      s.until('checked', () => s.rx(rx).status == RxStatus.approved);
+      expect(
+        {for (final e in s.rx(rx).directions.entries) e.key: e.value.short},
+        {'azithromycin-500': '1-0-0, 5 days', 'cetirizine-10': '0-0-1, 10 days'},
+      );
+      final made = s.run(demoCustomerId, 'startReminders', {'prescriptionId': rx});
+      expect(asJson(made).strings('ids'), hasLength(2));
+    });
+
     test('thanking support closes the ticket', () {
       final s = Stage(Role.customer)..play(1);
       final ticket = s.idOf(

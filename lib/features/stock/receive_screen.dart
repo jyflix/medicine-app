@@ -505,7 +505,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
               Text(
                 [
                   if (product != null) ...[product.pack, product.maker],
-                  if (item.ordered > 0) '${item.ordered} ordered',
+                  if (item.ordered > 0) item.howMany,
                 ].join(', '),
                 style: context.text.bodySmall,
               ),
@@ -533,7 +533,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           : item.isSeen
           ? 'Not in the box'
           : item.ordered > 0
-          ? [?product?.maker, '${item.ordered} ordered'].join(', ')
+          ? [?product?.maker, item.howMany].join(', ')
           : 'Nobody ordered it',
       trailing: TickMark(isDone),
       onTap: () => _show(item, item.batches.first),
@@ -553,6 +553,9 @@ final class _Item {
   /// Packs that were ordered.
   final int ordered;
   final List<_Batch> batches;
+
+  /// "40 ordered", which never tears apart at the end of a line.
+  String get howMany => '$ordered\u00A0ordered';
 
   /// Somebody had it in front of them and went on.
   bool isSeen = false;

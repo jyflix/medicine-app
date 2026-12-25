@@ -551,6 +551,28 @@ void main() {
       expect(fault.message, 'All of these have a reminder already.');
     });
 
+    test('are not made twice for one medicine by two makers', () async {
+      w.db.put(Col.products, w.product('para').copyWith(strength: '650 mg'));
+      w.db.put(Col.products, w.product('para').copyWith(id: 'twin', maker: 'Another'));
+      await write(const {'para': Directions(morning: 1)});
+      final made = await me.startReminders(rx, productIds: ['para', 'twin']);
+      expect(made, hasLength(1));
+      expect(await me.startReminders(rx, productIds: ['para', 'twin']), made);
+      w.time = w.time.add(const Duration(hours: 1));
+      await w.refuses('nothing-new', () => me.startReminders(rx, productIds: ['twin']));
+    });
+
+    test('start again once the course before is over', () async {
+      await write(const {'para': Directions(morning: 1, days: 5)});
+      await me.startReminders(rx);
+      final last = w.db.all(Col.reminders).single.endsOn!;
+      w.time = last.add(const Duration(hours: 22));
+      await w.refuses('nothing-new', () => me.startReminders(rx));
+      w.time = w.time.add(const Duration(hours: 10));
+      expect(await me.startReminders(rx), hasLength(1));
+      expect(w.db.all(Col.reminders), hasLength(2));
+    });
+
     test('can be taken back, also twice', () async {
       await write(const {'para': Directions(morning: 1)});
       final other = await me.saveReminder(reminder());
@@ -569,7 +591,8 @@ void main() {
         () => me.startReminders(rx, productIds: ['amox']),
       );
       expect(fault.message, contains('Set that reminder yourself.'));
-      await w.refuses('nothing-new', () => me.startReminders(rx));
+      final none = await w.refuses('no-directions', () => me.startReminders(rx));
+      expect(none.message, contains('no times on this prescription'));
       await w.refuses('no-directions', () => me.startReminders(rx, productIds: ['para']));
       await w.refuses('not-found', () => w.as('other').startReminders(rx));
       await write(const {'amox': Directions(morning: 1)});

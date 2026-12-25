@@ -88,13 +88,11 @@ class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
       index: widget.index,
       children: [
         for (final (i, page) in widget.pages.indexed)
-          Offstage(
-            offstage: i != widget.index,
-            // Nothing moves on a page that nobody sees, and nothing flies out of it.
-            child: TickerMode(
-              enabled: i == widget.index,
-              child: HeroMode(enabled: i == widget.index, child: page),
-            ),
+          // Nothing moves on a page that nobody sees, and nothing flies out of it. The stack alone
+          // hides it: with an Offstage as well, the words for screen readers break on narrow phones.
+          TickerMode(
+            enabled: i == widget.index,
+            child: HeroMode(enabled: i == widget.index, child: page),
           ),
       ],
     ),

@@ -621,10 +621,12 @@ Order? orderWaitingOn(Prescription rx, Iterable<Order> orders, FindProduct find)
 typedef Dose = ({Reminder reminder, DateTime dueAt, DoseLog? log});
 
 extension ReminderRules on Reminder {
+  /// Whether its last day has passed on [day].
+  bool isOverOn(DateTime day) => endsOn != null && dayOf(day).isAfter(dayOf(endsOn!));
+
   bool dueOnDay(DateTime day) {
     final d = dayOf(day);
-    if (!active || d.isBefore(dayOf(startsOn))) return false;
-    if (endsOn != null && d.isAfter(dayOf(endsOn!))) return false;
+    if (!active || d.isBefore(dayOf(startsOn)) || isOverOn(d)) return false;
     return weekdays.isEmpty || weekdays.contains(d.weekday);
   }
 
