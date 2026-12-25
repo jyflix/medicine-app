@@ -161,7 +161,10 @@ class _Step extends StatelessWidget {
                         style: context.text.titleMedium!.copyWith(color: ahead ? pal.muted : null),
                       ),
                     ),
-                    if (body.isNotEmpty) Text(body, style: context.text.bodySmall),
+                    Swap(
+                      alignment: Alignment.topLeft,
+                      child: Text(body, key: ValueKey(body), style: context.text.bodySmall),
+                    ),
                   ],
                 ),
               ),

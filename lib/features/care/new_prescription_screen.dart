@@ -9,6 +9,7 @@ import '../../core/state/reads.dart';
 import '../common/leave_guard.dart';
 import 'doses.dart';
 import 'widgets/form_parts.dart';
+import 'widgets/letters.dart';
 import 'widgets/paper_flight.dart';
 import 'widgets/people_chips.dart';
 import 'widgets/photo_pages.dart';
@@ -203,7 +204,7 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
                   _doctorField(),
                   const SizedBox(height: Gap.m),
                   AppField(
-                    label: 'Note to the pharmacist',
+                    label: context.largeLetters ? 'Note' : 'Note to the pharmacist',
                     hint: 'Only the first two medicines, please',
                     icon: Icons.sticky_note_2_outlined,
                     controller: _note,
