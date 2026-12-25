@@ -86,6 +86,25 @@ void main() {
       });
     }
 
+    for (final (how, go) in <(String, Future<void> Function(Order o))>[
+      ('rides off', (o) => w.as('ride1').moveRider(w.db.shop.at.lerp(o.address!.at, 0.5))),
+      ('stands at a door', (o) => w.as('ride1').arrive(o.id)),
+    ]) {
+      test('is not waiting for the bag they left there when he $how', () async {
+        final taken = await bag(OrderStatus.packed), left = await bag(OrderStatus.accepted);
+        await rider.atCounter();
+        await rider.moveRider(w.db.shop.at.lerp(taken.address!.at, 0.5));
+        expect(w.order(left.id).riderHereAt, isNotNull, reason: 'They have no bag to ride with');
+        await rider.pickUp(taken.id, taken.pickupCode!);
+        await rider.moveRider(w.db.shop.at);
+        expect(here(), isNotEmpty);
+        await go(taken);
+        expect(w.order(left.id).riderHereAt, isNull);
+        expect(w.order(left.id).rider?.id, 'ride1', reason: 'It is still their job');
+        expect(here(), isEmpty);
+      });
+    }
+
     test('waits for one more when the shop gives them another', () async {
       await bag(OrderStatus.packed);
       await rider.atCounter();

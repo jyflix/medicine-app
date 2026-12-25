@@ -1370,6 +1370,13 @@ extension Orders on Engine {
     }
   }
 
+  /// Whoever is on the road does not wait in the shop, also not for a bag that they left there.
+  void _leaveCounter(String riderId) {
+    for (final o in _openJobsOf(riderId).toList()) {
+      if (o.riderHereAt != null) _edit(o.copyWith(riderHereAt: () => null));
+    }
+  }
+
   Object? _pickUp(AppUser me, Json args) {
     final o = _myJob(me, args);
     if (o.status == OrderStatus.accepted) {
@@ -1445,6 +1452,7 @@ extension Orders on Engine {
     // Whoever is waiting must not see at whose door the rider stops first, also not while they
     // are still standing there after handing over the bag.
     final justNow = now.subtract(const Duration(minutes: 15));
+    if (db.shop.at.kmTo(at) > 0.5 && _openJobsOf(me.id).any((o) => o.isOut)) _leaveCounter(me.id);
     final near = [
       for (final o in db.all(Col.orders))
         if (o.rider?.id == me.id && (o.status.isOpen || o.updatedAt.isAfter(justNow)))
@@ -1461,6 +1469,7 @@ extension Orders on Engine {
   Object? _arrive(AppUser me, Json args) {
     final o = _move(_myJob(me, args), OrderStatus.arrived, me);
     _edit(o.copyWith(riderAt: () => o.address?.at, eta: () => now, stopsBefore: 0));
+    _leaveCounter(me.id);
     _timeStops(me.id, o.address?.at);
     _notify(
       o.customer.id,

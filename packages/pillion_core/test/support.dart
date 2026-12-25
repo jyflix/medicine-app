@@ -357,6 +357,9 @@ final class Crowd {
   final World world;
   final Random random;
 
+  /// Whose reminders were started last from a prescription, and which.
+  (String?, List<String>) _begun = (null, const []);
+
   /// How often each command went through.
   final Map<String, int> done = {};
 
@@ -832,9 +835,9 @@ final class Crowd {
       },
       () async {
         final rx = pickOrNull(_db.all(Col.prescriptions));
-        final ids = await owner(rx?.userId).startReminders(rx?.id ?? '');
-        if (chance(50)) await owner(rx?.userId).removeReminders(ids);
+        _begun = (rx?.userId, await owner(rx?.userId).startReminders(rx?.id ?? ''));
       },
+      () => owner(_begun.$1).removeReminders(_begun.$2),
       () => me().saveRefill(
         RefillPlan(
           id: '',
