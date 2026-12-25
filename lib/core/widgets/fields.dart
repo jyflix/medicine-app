@@ -194,16 +194,21 @@ class _AppFieldState extends FormFieldState<String> {
       builder: (context, _) {
         final field = _editable(active: _focus.hasFocus);
         final note = _note();
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Shaker(
-              key: _shaker,
-              child: Semantics(hint: errorText, child: field),
-            ),
-            Unfold(child: note),
-          ],
+        // One thing for a screen reader, as large as it looks. Without a node of its own a text
+        // field spreads over the whole form around it.
+        return Semantics(
+          container: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Shaker(
+                key: _shaker,
+                child: Semantics(hint: errorText, child: field),
+              ),
+              Unfold(child: note),
+            ],
+          ),
         );
       },
     ),

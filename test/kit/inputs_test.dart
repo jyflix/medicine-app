@@ -323,6 +323,25 @@ void main() {
       expect(find.text('Fill this in.'), findsNothing);
     });
 
+    testWidgets('are as large for a screen reader as they look', (tester) async {
+      await tester.pumpWidget(
+        host(
+          Semantics(
+            container: true,
+            child: const Column(
+              children: [
+                AppField(label: 'Medicine', helper: 'As it says on the pack'),
+                SizedBox(height: 300),
+              ],
+            ),
+          ),
+        ),
+      );
+      final node = tester.getSemantics(find.byType(EditableText));
+      expect(node.label, startsWith('Medicine'));
+      expect(node.rect.size, tester.getSize(find.byType(AppField)));
+    });
+
     testWidgets('a problem from outside shows up and shakes', (tester) async {
       final felt = feel(tester);
       await tester.pumpWidget(host(const AppField(label: 'Email')));
