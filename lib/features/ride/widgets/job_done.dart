@@ -9,7 +9,6 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../rides.dart';
-import 'figure_row.dart';
 import 'offer_card.dart';
 
 /// The moment after the door code was right. The door opens, the bag hops over, and what the
@@ -74,7 +73,7 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
     final pal = context.pal, order = widget.order;
     final size = MediaQuery.sizeOf(context);
     // Large letters need the room, and the total matters more than the picture.
-    final height = (size.height * (context.hasRoom ? 0.4 : 0.24)).clamp(150.0, 420.0);
+    final height = (size.height * (context.roomy ? 0.4 : 0.24)).clamp(150.0, 420.0);
     final today = ref.watch(dayProvider(dayOf(ref.watch(clockProvider)())));
     // Nothing counts this trip before its money has landed.
     final earned = _landed ? today.earned : Money.max(today.earned - order.earned, Money.zero);

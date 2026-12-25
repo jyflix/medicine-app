@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../doses.dart';
+import '../../common/doses.dart';
 
 /// Gives somebody the current medicines as plain text. With reminders for several people it
 /// first asks whose, because a doctor needs one list and a relative perhaps all of them.

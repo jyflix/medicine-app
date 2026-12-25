@@ -9,7 +9,6 @@ import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
 import '../common/tickets.dart';
 import 'rides.dart';
-import 'widgets/figure_row.dart';
 import 'widgets/rider_help.dart';
 import 'widgets/vehicle_card.dart';
 
@@ -124,7 +123,7 @@ class _Person extends StatelessWidget {
       depth: 0.98,
       child: Padding(
         padding: const EdgeInsets.only(bottom: Gap.xs),
-        child: context.hasRoom
+        child: context.roomy
             ? Row(
                 children: [
                   face,
@@ -171,7 +170,7 @@ class _Rating extends StatelessWidget {
       ],
     );
     return Panel(
-      child: context.hasRoom
+      child: context.roomy
           ? Row(
               children: [
                 figure,
@@ -204,8 +203,8 @@ class _NewsRow extends StatelessWidget {
     return PanelRow(
       icon: icon,
       title: title,
-      subtitle: none || context.hasRoom ? null : '$unread new',
-      trailing: none || !context.hasRoom
+      subtitle: none || context.roomy ? null : '$unread new',
+      trailing: none || !context.roomy
           ? null
           : Semantics(
               label: '$unread new',

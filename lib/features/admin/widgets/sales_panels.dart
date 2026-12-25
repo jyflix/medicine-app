@@ -173,8 +173,9 @@ class _Bars extends StatelessWidget {
   }
 }
 
-/// What was sold in the chosen time, added up as it went by, over the same line for the time
-/// before. Whichever is on top is doing better. For more than a day also what each day brought.
+/// What was sold in the chosen days, added up as they went by, over the same line for the days
+/// before. Whichever is on top is doing better. Below it what each day brought. Today has its
+/// own place at the top of the page.
 class SalesPanel extends StatelessWidget {
   const SalesPanel({super.key, required this.figures});
 
@@ -182,7 +183,7 @@ class SalesPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final f = figures, names = f.sliceNames, today = f.period == Period.today;
+    final f = figures, names = f.sliceNames;
     final quiet = context.text.bodySmall!.copyWith(color: context.pal.muted);
     const empty = 'Nothing sold in this time';
     return Panel(
@@ -221,23 +222,13 @@ class SalesPanel extends StatelessWidget {
                 ChartPoint(names[i].short, sum.minor, name: names[i].long),
             ],
             before: f.runningBefore?.map((sum) => sum.minor).toList(),
-            series: today
-                ? ('Today', asLine(f.then))
-                : ('These ${f.period.days} days', asLine(f.then)),
+            series: ('These ${f.period.days} days', asLine(f.then)),
             format: ChartFormat.money,
             height: 190,
             empty: empty,
           ),
-          // The hours of today have their own chart at the top of the page.
-          Unfold(
-            child: today
-                ? null
-                : Padding(
-                    key: const ValueKey('days'),
-                    padding: const EdgeInsets.only(top: Gap.l),
-                    child: _Bars(f, label: 'Sales by the day', empty: empty),
-                  ),
-          ),
+          const SizedBox(height: Gap.l),
+          _Bars(f, label: 'Sales by the day', empty: empty),
         ],
       ),
     );

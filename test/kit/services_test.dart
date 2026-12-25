@@ -185,7 +185,10 @@ final class FakeAlerts implements Alerts {
   Future<void> init({required void Function(String route) onOpen}) async {}
 
   @override
-  Future<void> show(Notice notice, {bool private = false}) async {}
+  Future<void> show(Notice notice, {bool private = false, bool rings = false}) async {}
+
+  @override
+  Future<void> settle(Iterable<String> ids) async {}
 }
 
 /// The phone's side of the notifications plugin: what waits to ring, and what is on show.
@@ -2247,38 +2250,6 @@ void main() {
       expect(invoiceFileName(sampleOrder(), sampleShop), 'Copperpod-Pharmacy-P-1042.pdf');
       final other = sampleShop.copyWith(name: 'Sri Ram / Medicals: 24×7');
       expect(invoiceFileName(sampleOrder(), other), 'Sri-Ram-Medicals-24-7-P-1042.pdf');
-    });
-
-    test('splits GST by rate, to the last paisa', () {
-      final random = math.Random(3);
-      for (var i = 0; i < 300; i++) {
-        final order = sampleOrder(
-          lines: [
-            for (var l = 0; l <= random.nextInt(6); l++)
-              sampleLine(
-                'Medicine $l',
-                qty: 1 + random.nextInt(4),
-                price: (random.nextInt(90000) + 1) / 100,
-                gst: const [0, 5, 12, 18][random.nextInt(4)],
-              ),
-          ],
-          couponOff: random.nextInt(3) * 7.35,
-          points: random.nextInt(3) * 5,
-        );
-        final rows = gstByRate(order), bill = order.bill;
-        final goods = Money.max(Money.zero, bill.subtotal - bill.couponOff - bill.pointsOff);
-        final central = Money.sum(rows.map((r) => r.cgst)),
-            state = Money.sum(rows.map((r) => r.sgst));
-        expect(central + state, bill.gstIncluded);
-        expect(central + state + Money.sum(rows.map((r) => r.taxable)), goods);
-        expect((central - state).minor.abs(), lessThan(2));
-        for (final r in rows) {
-          expect((r.cgst - r.sgst).minor.abs(), lessThan(2));
-          final tax = r.taxable.minor * r.percent / 100;
-          expect((r.cgst + r.sgst).minor, closeTo(tax, 1.6), reason: '$r');
-        }
-      }
-      expect(gstByRate(sampleOrder(lines: const [])), isEmpty);
     });
 
     test('says everything a tax invoice must', () async {

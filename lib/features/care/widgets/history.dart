@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../doses.dart';
+import '../../common/doses.dart';
 import 'dose_row.dart';
 
 /// How well the reminders were kept: the last 30 days in one number, and every month as a

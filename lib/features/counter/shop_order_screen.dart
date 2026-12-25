@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,10 +12,14 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import '../staff/cautions.dart';
+import '../staff/decisions.dart';
 import '../staff/order_facts.dart';
 import '../staff/order_sheets.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
+import '../staff/recalled_packs.dart';
+import '../staff/scanner.dart';
+import '../staff/shelves.dart';
 import '../staff/step_button.dart';
 import 'widgets/order_top.dart';
 import 'widgets/packing_bag.dart';
@@ -47,25 +52,25 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
 
   /// The picture of each item in the list, where its pack sets off.
   final _pictures = <String, GlobalKey>{};
+  final _rows = <String, GlobalKey<ShakerState>>{};
 
   /// Ticks that are on their way to the shop's records. They show at once.
   final _ticks = <String, bool>{};
   final _saving = <Future<void>>{};
-
-  /// Whether the packing starts while this page is open, so that the bag makes an entrance.
-  bool _sawItNew = false;
 
   /// The bag has folded shut, so the code can come out.
   bool _shut = false;
   bool _codeOpen = false;
   Timer? _popCode;
 
+  /// The rider has just typed the code, and the scooter fetches the bag.
+  bool _leaving = false;
+
   @override
   void initState() {
     super.initState();
     final order = ref.read(backendProvider).db.find(Col.orders, widget.id);
-    _sawItNew = order?.status == OrderStatus.placed;
-    _shut = _codeOpen = order?.allPacked ?? false;
+    _shut = _codeOpen = order != null && order.allPacked && !order.hasRecalled;
   }
 
   @override
@@ -75,12 +80,15 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     super.dispose();
   }
 
+  /// What lies in the bag. A pack that is recalled has to come out again.
   Set<String> _packed(Order order) => {
     for (final l in order.lines)
-      if (_ticks[l.productId] ?? l.packed) l.productId,
+      if (!l.hasRecalled && (_ticks[l.productId] ?? l.packed)) l.productId,
   };
 
   GlobalKey _pictureOf(String productId) => _pictures.putIfAbsent(productId, GlobalKey.new);
+
+  GlobalKey<ShakerState> _rowOf(String productId) => _rows.putIfAbsent(productId, GlobalKey.new);
 
   Rect? _spotOf(String productId) {
     final context = _pictures[productId]?.currentContext;
@@ -89,14 +97,19 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
 
   /// Shows the tick straight away. If the shop's rules refuse it, the pack hops back out.
   void _tick(Order order, OrderLine line, bool on) {
+    if (on && line.hasRecalled) {
+      _rowOf(line.productId).currentState?.play();
+      attempt(context, () => _save(order, line, on)).ignore();
+      return;
+    }
     Haptics.tap();
     setState(() => _ticks[line.productId] = on);
     if (_packed(order).length == order.lines.length) _toTop();
     late final Future<void> work;
-    work = ref
-        .read(apiProvider)
-        .setLinePacked(order.id, line.productId, on)
-        .then<void>((_) {}, onError: (Object error) => mounted ? showFault(context, error) : null)
+    work = _save(order, line, on)
+        .catchError((Object error) {
+          if (mounted) showFault(context, error);
+        })
         .whenComplete(() {
           _saving.remove(work);
           // A later tap on the same line counts, not this one.
@@ -107,15 +120,45 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     _saving.add(work);
   }
 
-  void _toTop() {
-    if (!_scroll.hasClients || _scroll.offset == 0) return;
-    if (Motion.reduced(context)) return _scroll.jumpTo(0);
-    _scroll.animateTo(0, duration: Motion.slow, curve: Motion.travel).ignore();
+  /// The shop may not know yet that the order was accepted a moment ago.
+  Future<void> _save(Order order, OrderLine line, bool on) async {
+    await ref.read(decisionsProvider.notifier).send();
+    await ref.read(apiProvider).setLinePacked(order.id, line.productId, on);
   }
 
-  /// Goes to the first item that is not in the bag yet.
-  void _toNextItem(Order order, Set<String> packed) {
-    final line = order.lines.firstWhere((l) => !packed.contains(l.productId));
+  /// A pack was held in front of the scanner. The right one goes into the bag, at a wrong one
+  /// the row it was taken for shakes its head.
+  void _onScan(Order order, String code) {
+    final shelf = ref.read(shelvesProvider), found = byBarcode(shelf, code);
+    final line = order.lines.where((l) => l.productId == found?.id).firstOrNull;
+    if (line != null) {
+      _show(line);
+      if (!_packed(order).contains(line.productId)) return _tick(order, line, true);
+      Haptics.tick();
+      return Toast.show(context, '${line.name} is in the bag already');
+    }
+    final twins = {
+      for (final p in shelf)
+        if (found != null && p.isSameMedicine(found)) p.id,
+    };
+    final meant = order.lines.where((l) => twins.contains(l.productId)).firstOrNull;
+    if (meant != null) _show(meant);
+    for (final l in order.lines) {
+      if (meant == null || l == meant) _rowOf(l.productId).currentState?.play();
+    }
+    Haptics.error();
+    Toast.show(
+      context,
+      found == null
+          ? 'No product has the barcode $code'
+          : meant == null
+          ? '${found.name} is not on this order'
+          : 'This is ${found.name} by ${found.maker}',
+      tone: Tone.bad,
+    );
+  }
+
+  void _show(OrderLine line) {
     final row = _pictures[line.productId]?.currentContext;
     if (row == null) return;
     Scrollable.ensureVisible(
@@ -124,6 +167,12 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
       curve: Motion.travel,
     ).ignore();
+  }
+
+  void _toTop() {
+    if (!_scroll.hasClients || _scroll.offset == 0) return;
+    if (Motion.reduced(context)) return _scroll.jumpTo(0);
+    _scroll.animateTo(0, duration: Motion.slow, curve: Motion.travel).ignore();
   }
 
   void _onShut(bool shut) {
@@ -135,13 +184,21 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
 
   Future<void> _finish(Order order) async {
     // The last ticks may still be on their way.
-    await Future.wait([..._saving]);
-    await ref.read(apiProvider).packOrder(order.id);
+    if (_saving.isNotEmpty) await Future.wait([..._saving]);
+    if (mounted) ref.read(decisionsProvider.notifier).pack(context, order);
+  }
+
+  /// Lets the bag be fetched in front of the eyes of whoever packed it.
+  void _onStep(Order? before, Order? now) {
+    if (before?.status != OrderStatus.packed || now?.status != OrderStatus.pickedUp) return;
+    if (Motion.reduced(context) || !TickerMode.valuesOf(context).enabled) return;
+    setState(() => _leaving = true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final order = ref.row(Col.orders, widget.id);
+    ref.listen<Order?>(orderNowProvider(widget.id), _onStep);
+    final order = ref.watch(orderNowProvider(widget.id));
     if (order == null) {
       return AppPage(
         title: 'Order',
@@ -185,7 +242,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
 
   Widget _delivery(Order order) {
     final now = ref.watch(clockProvider)(), me = ref.watch(meProvider);
-    final rx = ref.row(Col.prescriptions, order.prescriptionId);
+    final rx = ref.watch(prescriptionNowProvider(order.prescriptionId));
     final gate = rxGateOf(order, rx, ref.watch(roleProvider));
     final customer = ref.row(Col.users, order.customer.id);
     final family = customer?.patients ?? const <Patient>[];
@@ -193,6 +250,8 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     final status = order.status, packed = _packed(order);
     final early = status == OrderStatus.placed || status == OrderStatus.accepted;
     final inShop = early || status == OrderStatus.packed;
+    final hasBag = inShop && status != OrderStatus.placed || _leaving;
+    final onRoad = status == OrderStatus.pickedUp || status == OrderStatus.arrived;
     final cautions = inShop
         ? cautionsFor(
             [for (final l in order.lines) ?shelf[l.productId]],
@@ -212,26 +271,25 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     final blocks = <Widget>[
       _Block(switch (status) {
         OrderStatus.placed => WaitingPanel(order, key: const ValueKey('waiting')),
-        OrderStatus.accepted || OrderStatus.packed when _shut && order.pickupCode != null => Column(
+        _ when hasBag && _shut && order.pickupCode != null => PickupPanel(
           key: const ValueKey('code'),
-          children: [
-            PickupPanel(order: order, open: _codeOpen),
-            if (status == OrderStatus.packed) ...[
-              const SizedBox(height: Gap.m),
-              PanelGroup(children: [RiderLine(order)]),
-            ],
-          ],
+          order: order,
+          open: _codeOpen,
+          used: _leaving,
         ),
-        OrderStatus.pickedUp ||
-        OrderStatus.arrived => RoadPanel(order, key: const ValueKey('road')),
         _ when status.isDone => OverPanel(order, key: const ValueKey('over')),
         _ => null,
       }),
+      _Block(onRoad && !_leaving ? RoadPanel(order) : null),
+      _Block(
+        status == OrderStatus.packed || onRoad ? PanelGroup(children: [RiderLine(order)]) : null,
+      ),
       _Block(
         inShop && gate != RxGate.open
             ? RxStop(order: order, gate: gate, rx: rx, key: ValueKey((gate, rx?.id)))
             : null,
       ),
+      _Block(inShop && order.hasRecalled ? RecalledPacks(order) : null),
       _Block(
         inShop && (cautions.isNotEmpty || familyAllergies(family).isNotEmpty)
             ? CautionList(cautions: cautions, family: family)
@@ -239,17 +297,18 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ),
       _Block(status.isOpen && order.customerNote.isNotEmpty ? CustomerNote(order) : null),
       _Block(
-        status == OrderStatus.accepted
-            ? PackingList(
-                key: const ValueKey('packing'),
-                lines: order.lines,
-                packed: packed,
-                pictureOf: _pictureOf,
-                flagged: {for (final c in cautions) ...c.productIds},
-                onTick: (line, on) => _tick(order, line, on),
-                onMissing: (line) => takeOffOrder(context, order, productId: line.productId),
-              )
-            : OrderLinesPanel(key: const ValueKey('lines'), lines: order.lines),
+        PackingList(
+          lines: order.lines,
+          packed: packed,
+          pictureOf: _pictureOf,
+          shakerOf: _rowOf,
+          // Orders from before lines had one have to ask the shelf.
+          makerOf: (line) => line.maker.isEmpty ? shelf[line.productId]?.maker ?? '' : line.maker,
+          batches: status != OrderStatus.placed,
+          flagged: {for (final c in cautions) ...c.productIds},
+          onTick: status == OrderStatus.accepted ? (line, on) => _tick(order, line, on) : null,
+          onMissing: (line) => takeOffOrder(context, order, productId: line.productId),
+        ),
       ),
       _Block(
         early
@@ -284,7 +343,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ),
     ];
 
-    return AppPage(
+    final page = AppPage(
       controller: _scroll,
       title: order.number,
       subtitle: '${order.customer.name}, ${_about(order, now)}',
@@ -300,23 +359,34 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       ],
       bottom: inShop ? _next(order, gate, packed) : null,
       slivers: [
-        if (status == OrderStatus.accepted || status == OrderStatus.packed)
-          BagHeader(
-            grows: _sawItNew,
-            child: PackingBag(order: order, packed: packed, spotOf: _spotOf, onShut: _onShut),
-          ),
+        BagHeader(
+          !hasBag
+              ? null
+              : PackingBag(
+                  order: order,
+                  packed: packed,
+                  spotOf: _spotOf,
+                  onShut: _onShut,
+                  leaves: _leaving,
+                  onGone: () => setState(() => _leaving = false),
+                ),
+        ),
         PageSliver(
           child: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, block) in blocks.indexed)
-                  i < 6 ? Arrive(index: i, child: block) : block,
+                  i < 8 ? Arrive(index: math.max(0, i - 2), child: block) : block,
               ],
             ),
           ),
         ),
       ],
+    );
+    return ScanListener(
+      onScan: status == OrderStatus.accepted ? (code) => _onScan(order, code) : null,
+      child: page,
     );
   }
 
@@ -328,8 +398,8 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
 
   /// What comes next. The button never moves, only its words change.
   Widget _next(Order order, RxGate gate, Set<String> packed) {
-    final api = ref.read(apiProvider);
     final left = order.lines.length - packed.length;
+    final toTick = order.lines.where((l) => !l.hasRecalled && !packed.contains(l.productId));
     return switch (NextStep.of(order, gate)) {
       NextStep.check => StepButton(
         step: NextStep.check,
@@ -340,13 +410,19 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       NextStep.accept => StepButton(
         step: NextStep.accept,
         label: 'Accept order',
-        onPressed: () => api.acceptOrder(order.id),
+        onPressed: () => ref.read(decisionsProvider.notifier).accept(context, order),
       ),
-      NextStep.pack when left > 0 => StepButton(
+      NextStep.pack || NextStep.swap when toTick.isNotEmpty => StepButton(
         step: 'ticking',
         label: '${count(left, 'item')} left',
         tone: ButtonTone.soft,
-        onPressed: () => _toNextItem(order, packed),
+        onPressed: () => _show(toTick.first),
+      ),
+      NextStep.swap => StepButton(
+        step: NextStep.swap,
+        label: 'Swap the batch',
+        icon: Icons.swap_horiz_rounded,
+        onPressed: () => swapRecalled(context, ref, order),
       ),
       NextStep.pack => StepButton(
         step: NextStep.pack,

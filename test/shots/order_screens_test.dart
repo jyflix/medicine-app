@@ -65,6 +65,37 @@ void main() {
     });
   }
 
+  for (final (text, name) in const [(1.3, 'larger'), (1.5, 'largest')]) {
+    testWidgets('$name letters on a small phone', (tester) async {
+      final app = await open(tester, size: const Size(360, 780), text: text);
+      await shot(tester, 'order_${name}_list_1');
+      await scrollTo(app, 560);
+      await shot(tester, 'order_${name}_list_2');
+      final past = app.container
+          .read(ordersProvider)
+          .firstWhere((o) => o.status == OrderStatus.delivered && o.rating == null);
+      await app.push(Paths.customerOrder(past.id));
+      await shot(tester, 'order_${name}_past_1');
+      await scrollTo(app, 560);
+      await shot(tester, 'order_${name}_past_2');
+      fill(app, const {
+        'paracetamol-650': 2,
+        'metformin-500': 1,
+        'cough-syrup-100': 1,
+        'nasal-spray-10': 1,
+      });
+      await app.go(Paths.customerHome);
+      await app.push(Paths.cart);
+      await shot(tester, 'order_${name}_cart_1');
+      await scrollTo(app, 560);
+      await shot(tester, 'order_${name}_cart_2');
+      await app.push(Paths.checkout);
+      await shot(tester, 'order_${name}_checkout_1');
+      await scrollTo(app, 560);
+      await shot(tester, 'order_${name}_checkout_2');
+    });
+  }
+
   testWidgets('basket, large text on a small phone', (tester) async {
     final app = await open(tester, size: const Size(320, 640), text: 2);
     fill(app, onPrescription);

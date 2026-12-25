@@ -7,11 +7,19 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_words.dart' show StoryWords, rideShare, storyOf;
 import '../../staff/every_minute.dart';
+import '../../staff/pack_chips.dart';
 import '../../staff/words.dart';
 
 /// The order a conversation is about: where it is right now, in a line that opens it.
 class OrderStrip extends ConsumerWidget {
-  const OrderStrip(this.order, {super.key, required this.role, this.numbered = true});
+  const OrderStrip(
+    this.order, {
+    super.key,
+    required this.role,
+    this.numbered = true,
+    this.onItem,
+    this.item,
+  });
 
   final Order order;
 
@@ -21,59 +29,88 @@ class OrderStrip extends ConsumerWidget {
   /// Leave the number out where the title says it already.
   final bool numbered;
 
+  /// Shows what was in the bag instead of the road, which says nothing more once the order is
+  /// at the door. Gets the place of the line that was tapped.
+  final ValueChanged<int>? onItem;
+
+  /// The line that something is being done with.
+  final int? item;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider.select((s) => s.at));
     return EveryMinute(
       builder: (context, now) {
         final words = _wordsFor(ref, now);
-        return Panel(
-          radius: Corner.m,
-          padding: const EdgeInsets.fromLTRB(16, 11, 10, 11),
-          onTap: () => context.push<void>(Paths.orderFor(role, order.id)).ignore(),
-          label: 'Order ${order.number}, $words. Opens the order',
-          child: Row(
-            children: [
-              Expanded(
-                child: !context.roomy
-                    ? _Large(number: numbered ? order.number : null, words: words)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 7,
-                        children: [
-                          Row(
-                            spacing: Gap.s,
-                            children: [
-                              if (numbered) Text(order.number, style: context.text.titleSmall),
-                              Expanded(
-                                child: Swap(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: Text(
-                                    words,
-                                    key: ValueKey(words),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: numbered
-                                        ? context.text.bodySmall
-                                        : context.text.titleSmall,
-                                  ),
+        final line = Row(
+          children: [
+            Expanded(
+              child: !context.roomy
+                  ? _Large(number: numbered ? order.number : null, words: words)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 7,
+                      children: [
+                        Row(
+                          spacing: Gap.s,
+                          children: [
+                            if (numbered) Text(order.number, style: context.text.titleSmall),
+                            Expanded(
+                              child: Swap(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  words,
+                                  key: ValueKey(words),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: numbered
+                                      ? context.text.bodySmall
+                                      : context.text.titleSmall,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
+                        ),
+                        if (onItem == null)
                           OrderTrack(
                             status: order.status,
                             ride: rideShare(order, shop),
                             compact: true,
                           ),
-                        ],
+                      ],
+                    ),
+            ),
+            const SizedBox(width: Gap.s),
+            Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+          ],
+        );
+        return Panel(
+          radius: Corner.m,
+          padding: const EdgeInsets.fromLTRB(16, 11, 10, 11),
+          onTap: () => context.push<void>(Paths.orderFor(role, order.id)).ignore(),
+          label: 'Order ${order.number}, $words. Opens the order',
+          nested: onItem != null,
+          child: onItem == null
+              ? line
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Gap.s,
+                  children: [
+                    ExcludeSemantics(child: line),
+                    Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: 'Give something back for one item',
+                      child: ChoiceChips<int>(
+                        options: packChoices(context, order),
+                        value: item,
+                        wraps: true,
+                        onChanged: onItem,
                       ),
-              ),
-              const SizedBox(width: Gap.s),
-              Icon(Icons.chevron_right_rounded, color: context.pal.muted),
-            ],
-          ),
+                    ),
+                  ],
+                ),
         );
       },
     );

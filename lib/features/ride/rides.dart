@@ -181,19 +181,24 @@ final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
   }
 }
 
+/// A job on offer, and when it goes away by itself.
+typedef ShownOffer = ({Order order, DateTime until});
+
 /// The offers on the screen in the order they came up. A new one goes to the end, so that a
 /// card never moves away from under somebody's thumb.
-final shownOffersProvider = Provider<List<({Order order, DateTime until})>>((ref) {
+final shownOffersProvider = Provider<List<ShownOffer>>((ref) {
   if (!ref.watch(onRoadProvider)) return const [];
   final board = ref.watch(offerBoardProvider);
   return [
     for (final o in ref.watch(offersProvider))
       if (board[o.id] case (place: OfferPlace.shown, :final until)) (order: o, until: until),
-  ]..sort((a, b) {
-    final first = a.until.compareTo(b.until);
-    return first != 0 ? first : a.order.createdAt.compareTo(b.order.createdAt);
-  });
+  ]..sort(byArrival);
 });
+
+int byArrival(ShownOffer a, ShownOffer b) {
+  final first = a.until.compareTo(b.until);
+  return first != 0 ? first : a.order.createdAt.compareTo(b.order.createdAt);
+}
 
 /// How many offers ran out and are still there to be taken.
 final asideOffersProvider = Provider<int>(

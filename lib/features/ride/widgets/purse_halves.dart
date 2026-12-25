@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'figure_row.dart';
 
 /// The money between a rider and the pharmacy as the two halves of a capsule: what the
 /// pharmacy owes them, and the cash in their pocket that belongs to it. The halves click
@@ -15,7 +14,7 @@ class PurseHalves extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final beside = context.hasRoom;
+    final beside = context.roomy;
     const round = Radius.circular(44), lip = Radius.circular(8);
     final halves = [
       _Half(
@@ -49,11 +48,15 @@ class PurseHalves extends StatelessWidget {
         // Past closed they would overlap, so there they only touch.
         final gap = 3 + (open < 0 ? 0.0 : open);
         return beside
-            ? IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: gap,
-                  children: [for (final half in halves) Expanded(child: half)],
+            // The titles keep to one line, so that the two amounts stand on the same one.
+            ? MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: gap,
+                    children: [for (final half in halves) Expanded(child: half)],
+                  ),
                 ),
               )
             : Column(

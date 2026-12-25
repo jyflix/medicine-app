@@ -192,23 +192,21 @@ class _TicketsState extends State<_Tickets> {
         if (tickets.length > _few)
           PanelRow(
             title: _all ? 'Show less' : 'Show all ${tickets.length}',
-            trailing: AnimatedRotation(
-              turns: _all ? 0.5 : 0,
-              duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-              curve: Motion.out,
-              child: const Icon(Icons.expand_more_rounded),
-            ),
+            open: _all,
             onTap: () => setState(() => _all = !_all),
           ),
       ],
     );
   }
 
-  Tag _standing(ChatThread t) => switch (t.status) {
-    TicketStatus.open => const Tag('Open', tone: Tone.warn),
-    TicketStatus.waiting => const Tag('Answered'),
-    TicketStatus.resolved => const Tag('Solved', tone: Tone.good),
-  };
+  Tag _standing(ChatThread t) => Tag(
+    t.status.atDesk,
+    tone: switch (t.status) {
+      TicketStatus.open => Tone.warn,
+      TicketStatus.waiting => null,
+      TicketStatus.resolved => Tone.good,
+    },
+  );
 }
 
 /// What they buy, what is in the wallet, and the way to put something in.

@@ -109,18 +109,23 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
             ),
           ),
         PageSliver(
-          child: SliverList.builder(
-            itemCount: rows.length,
-            itemBuilder: (context, i) => switch (rows[i]) {
-              final Order order => Padding(
-                key: ValueKey(order.id),
-                padding: const EdgeInsets.only(bottom: Gap.m),
-                child: _PastOrder(order, now: now),
-              ),
-              final month => Padding(
-                padding: const EdgeInsets.only(top: Gap.s, bottom: Gap.m),
-                child: SectionTitle('$month'),
-              ),
+          child: SliverLayoutBuilder(
+            builder: (context, box) {
+              final beside = _PastOrder.fitsBeside(context, past, box.crossAxisExtent);
+              return SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, i) => switch (rows[i]) {
+                  final Order order => Padding(
+                    key: ValueKey(order.id),
+                    padding: const EdgeInsets.only(bottom: Gap.m),
+                    child: _PastOrder(order, now: now, beside: beside),
+                  ),
+                  final month => Padding(
+                    padding: const EdgeInsets.only(top: Gap.s, bottom: Gap.m),
+                    child: SectionTitle('$month'),
+                  ),
+                },
+              );
             },
           ),
         ),
@@ -165,33 +170,59 @@ class _OpenOrder extends ConsumerWidget {
 }
 
 class _PastOrder extends StatelessWidget {
-  const _PastOrder(this.order, {required this.now});
+  const _PastOrder(this.order, {required this.now, required this.beside});
 
   final Order order;
   final DateTime now;
 
+  /// Whether a picture, the name, the amount and "Order again" stand side by side.
+  final bool beside;
+
+  static const _again = 'Order again';
+
+  /// Whether there is room for that in a card this [wide], for each of [orders]. Asked once for
+  /// the whole list, so that its cards look alike.
+  static bool fitsBeside(BuildContext context, List<Order> orders, double wide) {
+    if (!context.roomy) return false;
+    final text = context.text, scaler = MediaQuery.textScalerOf(context);
+    String longest(Iterable<String> words) =>
+        words.fold('', (most, word) => word.length > most.length ? word : most);
+    double widthOf(String words, TextStyle style) => lineWidth(words, style, scaler);
+    // The picture and the gap after it.
+    final room = wide - 2 * 14 - 70;
+    final name = longest(orders.expand((o) => o.summary.split(' ')));
+    final amount = longest(orders.map((o) => '${o.bill.total}'));
+    final status = longest(orders.map((o) => o.status.labelFor(o)));
+    return widthOf(name, text.titleMedium!) + 10 + widthOf(amount, numberStyle(16)) < room &&
+        // The sign and the margins of the tag, and a gap.
+        widthOf(status, text.labelSmall!) + 35 + 12 + widthOf(_again, text.labelLarge!) < room;
+  }
+
   @override
   Widget build(BuildContext context) {
     void open() => context.push<void>(Paths.customerOrder(order.id)).ignore();
-    if (context.roomy) {
+    if (beside) {
       return Stack(
         children: [
           OrderTile(order: order, now: now, onTap: open),
-          // On the line of the status, where there is room for it.
+          // On the line of the status.
           Positioned(right: 2, bottom: 1, child: _Again(order, inset: 14)),
         ],
       );
     }
-    // Between a picture and an amount very large words would break.
+    // Between a picture and an amount long words would be torn.
+    final amount = '${order.bill.total}', day = midSentence(dayLabel(order.createdAt, now));
     return Panel(
+      onTap: open,
+      label: '${order.summary}, ${order.status.labelFor(order)}, $amount, $day',
+      nested: true,
+      padding: const EdgeInsets.fromLTRB(18, 16, 4, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Pressable(
-            onTap: open,
-            depth: 0.985,
-            child: SizedBox(
-              width: double.infinity,
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -201,17 +232,20 @@ class _PastOrder extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: context.text.titleMedium,
                   ),
-                  Text(
-                    '${order.bill.total}, ${midSentence(dayLabel(order.createdAt, now))}',
-                    style: context.text.bodySmall,
-                  ),
-                  const SizedBox(height: Gap.s),
-                  StatusTag(order),
+                  Text('$amount, $day', style: context.text.bodySmall),
                 ],
               ),
             ),
           ),
-          _Again(order),
+          // In the next line where it does not fit beside the status.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ExcludeSemantics(child: StatusTag(order)),
+              _Again(order, inset: 14),
+            ],
+          ),
         ],
       ),
     );
@@ -234,7 +268,7 @@ class _Again extends ConsumerWidget {
     child: Padding(
       padding: EdgeInsets.symmetric(horizontal: inset, vertical: 15),
       child: Text(
-        'Order again',
+        _PastOrder._again,
         style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
       ),
     ),

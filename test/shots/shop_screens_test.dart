@@ -152,6 +152,27 @@ void main() {
     });
   }
 
+  for (final (text, name) in const [(1.3, 'larger'), (1.5, 'largest')]) {
+    testWidgets('$name letters on a small phone', (tester) async {
+      final app = await open(tester, Paths.customerHome, text: text, size: const Size(360, 780));
+      for (var i = 1; i <= 4; i++) {
+        await shot(tester, 'shop_${name}_home_$i');
+        await scroll(tester, app, 560);
+      }
+      await app.go(Paths.customerHome);
+      await app.push(Paths.search);
+      await tester.enterText(find.byType(TextField), 'fever');
+      await app.settle();
+      await shot(tester, 'shop_${name}_search');
+      await app.push(Paths.product('paracetamol-650'));
+      await shot(tester, 'shop_${name}_product_1');
+      await scroll(tester, app, 560);
+      await shot(tester, 'shop_${name}_product_2');
+      await scroll(tester, app, 560);
+      await shot(tester, 'shop_${name}_product_3');
+    });
+  }
+
   testWidgets('home, the first time and closed', (tester) async {
     final app = await open(
       tester,

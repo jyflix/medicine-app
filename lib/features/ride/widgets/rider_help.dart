@@ -88,7 +88,7 @@ class _Help extends ConsumerWidget {
                 PanelRow(
                   icon: t.state.icon,
                   title: t.subject,
-                  subtitle: '${t.state.label}, ${agoLabel(t.updatedAt, now).toLowerCase()}',
+                  subtitle: '${t.state.label}, ${midSentence(agoLabel(t.updatedAt, now))}',
                   trailing: t.unreadFor(me) == 0
                       ? null
                       : Tag('${t.unreadFor(me)} new', color: pal.accent, ink: pal.onAccent),

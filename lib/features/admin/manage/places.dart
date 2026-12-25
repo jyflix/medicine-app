@@ -59,12 +59,6 @@ Future<GeoPoint?> whereAmI(BuildContext context) async {
   }
 }
 
-/// Where a new shop begins: a spot in the sea, so that nobody can order before the owner has
-/// put it on the map.
-extension ShopPlace on GeoPoint {
-  bool get isSomewhere => this != const GeoPoint(0, 0);
-}
-
 /// Latitude and longitude as map apps write them, maybe with letters for the directions.
 final _pair = RegExp(
   r'(?<![\d.])(-?\d{1,2}\.\d{2,})\s*°?\s*([NS]?)[\s,/]+(-?\d{1,3}\.\d{2,})\s*°?\s*([EW]?)',
@@ -85,5 +79,5 @@ GeoPoint? placeIn(String text) {
   // The maps end a little before the poles.
   if (lat.abs() > 85 || lng.abs() > 180) return null;
   final place = GeoPoint(lat, lng);
-  return place.isSomewhere ? place : null;
+  return place == const GeoPoint(0, 0) ? null : place;
 }

@@ -18,6 +18,7 @@ class PinMap extends StatefulWidget {
     required this.start,
     required this.radiusKm,
     required this.onMoved,
+    this.padding = EdgeInsets.zero,
     this.button,
   });
 
@@ -27,6 +28,9 @@ class PinMap extends StatefulWidget {
 
   /// Hears where the pin is going to stand, before it gets there.
   final ValueChanged<GeoPoint> onMoved;
+
+  /// The part of the map that is covered.
+  final EdgeInsets padding;
   final Widget? button;
 
   @override
@@ -185,7 +189,8 @@ class PinMapState extends State<PinMap> with TickerProviderStateMixin {
             ),
           ),
         ),
-        if (town != null) MapFooter(street: _street, button: widget.button),
+        if (town != null)
+          MapFooter(street: _street, padding: widget.padding, button: widget.button),
       ],
     );
   }

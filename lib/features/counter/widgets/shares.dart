@@ -3,22 +3,23 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../staff/sales_figures.dart';
 
-/// Two halves of the business as the two halves of a capsule, each as long as what it
-/// brings in.
+/// One side of a [SplitCapsule], with a few words about it.
+typedef Half = ({String label, Money amount, String note});
+
+/// Two amounts that belong together as the two halves of a capsule, each as long as its share
+/// of both.
 class SplitCapsule extends StatelessWidget {
   const SplitCapsule({super.key, required this.left, required this.right});
 
-  final ({String label, Sales sales}) left, right;
+  final Half left, right;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final all = left.sales.total + right.sales.total;
-    final share = all.isZero ? 0.5 : left.sales.total.minor / all.minor;
+    final all = left.amount + right.amount;
+    final share = all.isZero ? 0.5 : left.amount.minor / all.minor;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -48,21 +49,16 @@ class SplitCapsule extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _words(context, left, share, pal.primary)),
+            Expanded(child: _words(context, left, pal.primary)),
             const SizedBox(width: Gap.m),
-            Expanded(child: _words(context, right, 1 - share, pal.accent)),
+            Expanded(child: _words(context, right, pal.accent)),
           ],
         ),
       ],
     );
   }
 
-  Widget _words(
-    BuildContext context,
-    ({String label, Sales sales}) half,
-    double share,
-    Color color,
-  ) => MergeSemantics(
+  Widget _words(BuildContext context, Half half, Color color) => MergeSemantics(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -80,14 +76,11 @@ class SplitCapsule extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: RollingMoney(
-            value: half.sales.total,
+            value: half.amount,
             style: numberStyle(20, color: context.pal.ink),
           ),
         ),
-        Text(
-          '${ChartFormat.percent(share)}, ${count(half.sales.orders, 'order')}',
-          style: context.text.bodySmall,
-        ),
+        Text(half.note, style: context.text.bodySmall),
       ],
     ),
   );

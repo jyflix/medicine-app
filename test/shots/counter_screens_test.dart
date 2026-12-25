@@ -5,8 +5,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
 
-/// Pictures of every page at the counter: light and dark, with very large text on a small
-/// phone, on a tablet, and strips of what moves.
+/// Pictures of every page at the counter: light and dark, on a small phone, there with very
+/// large text too, on a tablet, and strips of what moves.
 void main() {
   setUpAll(loadFonts);
 
@@ -54,6 +54,25 @@ void main() {
       ('usr_gurpreet', 'road', 3),
     ])
       'order_$name': ((app) => app.push(Paths.shopOrder(latestOf(app, customer).id)), screens),
+    for (final (customer, name) in [
+      ('usr_rohan', 'new'),
+      ('usr_lalitha', 'packing'),
+      ('usr_meenakshi', 'packed'),
+    ])
+      'recalled_$name': (
+        (app) async {
+          final order = latestOf(app, customer), line = order.lines.first;
+          app.as('usr_ravi', 'recallBatch', {
+            'id': line.productId,
+            'batchNo': line.batches.first.batchNo,
+            'reason': 'The seal may be broken.',
+          });
+          await app.push(Paths.shopOrder(order.id));
+          // The bag has to be opened first.
+          await app.settle(1500);
+        },
+        2,
+      ),
     'order_done': (
       (app) => app.push(Paths.shopOrder(past(app, (o) => !o.isCounter && o.rating != null).id)),
       2,
@@ -66,6 +85,18 @@ void main() {
     'review': (
       (app) => app.push(Paths.shopPrescription(rxOf(app, (r) => r.status == RxStatus.pending))),
       3,
+    ),
+    'review_order': (
+      (app) => app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil'))),
+      2,
+    ),
+    'paper_open': (
+      (app) async {
+        await app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Pooja Patil')));
+        await app.tester.tap(find.byIcon(Icons.zoom_in_rounded).first);
+        await app.settle();
+      },
+      1,
     ),
     'review_rejected': (
       (app) => app.push(Paths.shopPrescription(rxOf(app, (r) => r.status == RxStatus.rejected))),
@@ -118,7 +149,7 @@ void main() {
     'refuse': (
       (app) async {
         await app.push(Paths.shopPrescription(rxOf(app, (r) => r.status == RxStatus.pending)));
-        await app.tester.tap(find.text('Not accepted'));
+        await app.tester.tap(find.text('Refuse'));
         await app.settle();
       },
       1,
@@ -161,6 +192,7 @@ void main() {
       'large $name',
       (t) => picture(t, name, tail: 'large', text: 2, size: const Size(320, 640)),
     );
+    testWidgets('small $name', (t) => picture(t, name, tail: 'small', size: const Size(360, 640)));
     testWidgets(
       'tablet $name',
       (t) => picture(t, name, tail: 'tablet', size: const Size(834, 1112)),
@@ -208,8 +240,52 @@ void main() {
       0, 150, 300, 450, 600, 750, 900, 1050, 1200, 1400, 1700, 2200, //
     ]);
     await tester.tap(button('Packed'));
-    await filmstrip(tester, 'counter_film_packed', const [0, 150, 350, 600, 900, 1300]);
+    await filmstrip(tester, 'counter_film_packed', const [
+      0, 60, 120, 180, 240, 300, 360, 450, 600, 800, 1100, 1500, //
+    ]);
   });
+
+  testWidgets('film a recall, and packs that are swapped', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopHome);
+    final order = latestOf(app, 'usr_lalitha'), line = order.lines.first;
+    await app.push(Paths.shopOrder(order.id));
+    app.as('usr_ravi', 'recallBatch', {
+      'id': line.productId,
+      'batchNo': line.batches.first.batchNo,
+      'reason': 'The seal may be broken.',
+    });
+    await filmstrip(tester, 'counter_film_recalled', const [
+      0, 80, 160, 260, 400, 600, 800, 1100, //
+    ]);
+    await tester.tap(button('Swap it'));
+    await filmstrip(tester, 'counter_film_swapped', const [
+      0, 80, 160, 260, 400, 600, 800, 1100, //
+    ]);
+  });
+
+  for (final (tail, size, down) in [
+    ('', phone, 0.0),
+    ('_small', const Size(320, 640), 0.0),
+    ('_low', phone, 300.0),
+  ]) {
+    testWidgets('film leaving$tail', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopHome, size: size);
+      final order = latestOf(app, 'usr_meenakshi');
+      app
+        ..as('usr_santhosh', 'setOnline', {'online': true})
+        ..as('usr_ravi', 'assignRider', {'id': order.id, 'riderId': 'usr_santhosh'});
+      await app.push(Paths.shopOrder(order.id));
+      if (down > 0) {
+        await tester.drag(find.byType(CustomScrollView).last, Offset(0, -down));
+        await app.settle();
+      }
+      app.as('usr_santhosh', 'pickUp', {'id': order.id, 'code': order.pickupCode});
+      await filmstrip(tester, 'counter_film_leaving$tail', const [
+        0, 80, 160, 240, 320, 360, 400, 440, 480, 520, 560, 600, 640, 680, 720, 760, 800, 860, //
+        920, 980, 1040, 1100, 1160, 1220, 1280, 1340, 1420, 1500, 1600, 1700, 1900, 2200,
+      ], columns: 8);
+    });
+  }
 
   testWidgets('film accepting', (tester) async {
     final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
@@ -236,7 +312,7 @@ void main() {
     await app.push(Paths.shopOrder(latestOf(app, 'usr_rohan').id));
     await tester.tap(button('Accept order'));
     await filmstrip(tester, 'counter_film_start', const [
-      0, 100, 200, 300, 400, 550, 750, 1000, 1300, 1700, 2100, 2600, //
+      0, 60, 120, 180, 240, 300, 400, 550, 750, 1000, 1500, 2600, //
     ]);
   });
 
@@ -245,7 +321,20 @@ void main() {
     await app.push(Paths.shopPrescription(rxOf(app, (r) => r.patientName == 'Karthik Rao')));
     await tester.tap(button('Approve'));
     await filmstrip(tester, 'counter_film_review', const [
-      0, 80, 160, 240, 400, 700, 850, 950, 1050, 1150, 1300, 1600, //
+      0, 80, 160, 240, 400, 780, 860, 940, 1040, 1300, 1900, 2300, //
+    ]);
+    await tester.tap(button('Undo'));
+    await filmstrip(tester, 'counter_film_undone', const [0, 80, 160, 240, 400, 700]);
+  });
+
+  testWidgets('film approving and accepting', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
+    await tester.tap(button('Check prescription'));
+    await app.settle();
+    await tester.tap(button('Approve and accept'));
+    await filmstrip(tester, 'counter_film_both', const [
+      0, 160, 400, 780, 880, 980, 1100, 1250, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2200, //
+      2500, 3000,
     ]);
   });
 }

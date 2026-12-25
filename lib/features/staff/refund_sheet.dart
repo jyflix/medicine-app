@@ -7,6 +7,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'detail_panels.dart';
 import 'older_orders.dart';
+import 'pack_chips.dart';
 
 /// What can still be given back for an order. Nothing for sales at the counter, which are
 /// undone there, and for orders that were never delivered.
@@ -26,24 +27,38 @@ int refundPoints(Order order) =>
 /// Whether there is anything to give back for an order.
 bool canRefund(Order order) => refundLeft(order).isPositive || refundPoints(order) > 0;
 
-/// Gives money back for a delivered order: all of it, what one item cost, or any amount.
-Future<void> showRefund(BuildContext context, Order order) => showAppSheet<void>(
-  context,
-  title: 'Refund for ${order.number}',
-  builder: (context) => _Refund(orderId: order.id),
-);
+/// What went back to a customer, for whoever has to tell them.
+typedef GivenBack = ({
+  Money amount,
+  int points,
+
+  /// "Zinc 20 and 2 packs of Baby wipes". Empty when it was not about single items.
+  String what,
+  String reason,
+});
+
+/// Gives money back for a delivered order: what was paid for some of its items, any amount, or
+/// all of it. Opens with the line [item] of the order chosen, if there is one. Completes with
+/// null when nothing went back.
+Future<GivenBack?> showRefund(BuildContext context, Order order, {int? item}) =>
+    showAppSheet<GivenBack>(
+      context,
+      title: 'Refund for ${order.number}',
+      builder: (context) => _Refund(orderId: order.id, item: item),
+    );
 
 class _Refund extends ConsumerStatefulWidget {
-  const _Refund({required this.orderId});
+  const _Refund({required this.orderId, required this.item});
 
   final String orderId;
+  final int? item;
 
   @override
   ConsumerState<_Refund> createState() => _RefundState();
 }
 
 class _RefundState extends ConsumerState<_Refund> {
-  /// The first shortcut. The others are the places of the items.
+  /// The last shortcut. The others are the places of the items.
   static const _everything = -1;
 
   static const _reasons = ['Wrong item', 'Item missing', 'Damaged pack', 'Arrived too late'];
@@ -51,7 +66,10 @@ class _RefundState extends ConsumerState<_Refund> {
   final _form = GlobalKey<FormState>();
   final _reason = TextEditingController();
   Money? _amount;
-  int? _picked;
+  Set<int> _picked = const {};
+
+  /// How many packs of an item, where it is not all of them.
+  final _packs = <int, int>{};
 
   /// How often a shortcut has filled in the amount. The field starts over each time, because a
   /// form does not take a new text for a field while it is building.
@@ -61,9 +79,62 @@ class _RefundState extends ConsumerState<_Refund> {
   Order? _sent;
 
   @override
+  void initState() {
+    super.initState();
+    final order = ref.read(anyOrderProvider(widget.orderId)), item = widget.item;
+    if (order == null || item == null || !refundLeft(order).isPositive) return;
+    _picked = {item};
+    _fill(order);
+  }
+
+  @override
   void dispose() {
     _reason.dispose();
     super.dispose();
+  }
+
+  int _packsOf(Order order, int item) => _packs[item] ?? order.lines[item].qty;
+
+  /// All of it is one thing, single items are another.
+  void _pick(Order order, Set<int> picked) => setState(() {
+    final all = picked.contains(_everything) && !_picked.contains(_everything);
+    _picked = all ? const {_everything} : picked.difference(const {_everything});
+    _fill(order);
+  });
+
+  /// Writes down what was paid for whatever is chosen.
+  void _fill(Order order) {
+    final left = refundLeft(order);
+    _filled++;
+    _amount = _picked.isEmpty
+        ? null
+        : _picked.contains(_everything)
+        ? left
+        : Money.min(
+            Money.sum([
+              for (final i in _picked) paidFor(order, order.lines[i], _packsOf(order, i)),
+            ]),
+            left,
+          );
+  }
+
+  /// Why the amount is not the price on the pack, or how much there is to give back.
+  String _helper(Order order) {
+    final bill = order.bill, items = _picked.difference(const {_everything});
+    final price = Money.sum([for (final i in items) order.lines[i].price * _packsOf(order, i)]);
+    final paid = Money.sum([
+      for (final i in items) paidFor(order, order.lines[i], _packsOf(order, i)),
+    ]);
+    if (paid < price && _amount == paid) {
+      final with_ = joinWords([
+        if (bill.couponOff.isPositive) bill.couponCode ?? 'the coupon',
+        if (bill.pointsOff.isPositive) 'points',
+      ]);
+      return 'With $with_ ${items.length == 1 ? 'it' : 'they'} cost $paid instead of $price.';
+    }
+    return order.refunded.isPositive
+        ? 'Up to ${refundLeft(order)}. ${order.refunded} was refunded before.'
+        : 'Up to ${refundLeft(order)}';
   }
 
   Future<void> _send(Order order) async {
@@ -85,7 +156,13 @@ class _RefundState extends ConsumerState<_Refund> {
           : '$amount is back in the wallet',
       tone: Tone.good,
     );
-    Navigator.pop(context);
+    final items = _picked.difference(const {_everything}).toList()..sort();
+    Navigator.pop<GivenBack>(context, (
+      amount: amount,
+      points: points,
+      what: joinWords([for (final i in items) packsOf(order.lines[i], _packsOf(order, i))]),
+      reason: reason,
+    ));
   }
 
   @override
@@ -114,13 +191,37 @@ class _RefundState extends ConsumerState<_Refund> {
           ),
           const SizedBox(height: Gap.l),
           if (points == 0) ...[
+            ChoiceChips<int>.multi(
+              options: [
+                if (order.lines.length > 1 || order.lines.any((l) => l.qty > 1))
+                  ...packChoices(context, order),
+                const Choice(_everything, 'Full amount'),
+              ],
+              values: _picked,
+              wraps: true,
+              onChanged: (picked) => _pick(order, picked),
+            ),
+            for (final (i, line) in order.lines.indexed)
+              if (line.qty > 1)
+                Unfold(
+                  key: ValueKey(line.productId),
+                  child: !_picked.contains(i)
+                      ? null
+                      : _HowMany(
+                          of: line,
+                          packs: _packsOf(order, i),
+                          onChanged: (packs) => setState(() {
+                            _packs[i] = packs;
+                            _fill(order);
+                          }),
+                        ),
+                ),
+            const SizedBox(height: Gap.m),
             MoneyField(
               key: ValueKey(_filled),
               label: 'Amount',
               value: _amount,
-              helper: order.refunded.isPositive
-                  ? 'Up to $left. ${order.refunded} was refunded before.'
-                  : 'Up to $left',
+              helper: _helper(order),
               validator: (typed) => typed == null || !typed.isPositive
                   ? 'How much should go back?'
                   : typed > left
@@ -128,21 +229,7 @@ class _RefundState extends ConsumerState<_Refund> {
                   : null,
               onChanged: (typed) => setState(() {
                 _amount = typed;
-                _picked = null;
-              }),
-            ),
-            const SizedBox(height: Gap.m),
-            ChoiceChips<int>(
-              options: [
-                const Choice(_everything, 'Full amount'),
-                if (order.lines.length > 1)
-                  for (final (i, line) in order.lines.indexed) Choice(i, line.name),
-              ],
-              value: _picked,
-              onChanged: (i) => setState(() {
-                _picked = i;
-                _amount = i == _everything ? left : Money.min(order.lines[i].total, left);
-                _filled++;
+                _picked = _picked.difference(const {_everything});
               }),
             ),
             const SizedBox(height: Gap.l),
@@ -190,6 +277,32 @@ class _RefundState extends ConsumerState<_Refund> {
       ),
     );
   }
+}
+
+/// Usually only one of three is broken.
+class _HowMany extends StatelessWidget {
+  const _HowMany({required this.of, required this.packs, required this.onChanged});
+
+  final OrderLine of;
+  final int packs;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.s),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Gap.xs,
+      children: [
+        Text('How many packs of ${of.name}?', style: context.text.bodySmall),
+        ChoiceChips<int>(
+          options: [for (var n = 1; n <= of.qty; n++) Choice(n, '$n')],
+          value: packs,
+          onChanged: onChanged,
+        ),
+      ],
+    ),
+  );
 }
 
 /// What is left of the sale once this has gone back.

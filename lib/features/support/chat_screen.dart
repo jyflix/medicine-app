@@ -24,7 +24,8 @@ class ChatScreen extends ConsumerWidget {
     if (me == null) return Scaffold(backgroundColor: context.pal.bg);
     if (thread == null) return _Closed(me.role);
     // Whoever helps with it has more to do there than to write.
-    if (me.role == Role.support && thread.kind == ThreadKind.support) return TicketScreen(id: id);
+    final helps = me.role == Role.support || me.role == Role.admin;
+    if (helps && thread.kind == ThreadKind.support) return TicketScreen(id: id);
     final order = ref.row(Col.orders, thread.orderId);
     final customer = ref.row(Col.users, thread.customerId);
     final face = faceOf(
@@ -54,7 +55,7 @@ class ChatScreen extends ConsumerWidget {
               threadId: id,
               header: order == null
                   ? null
-                  : LayoutBuilder(
+                  : (_) => LayoutBuilder(
                       builder: (context, box) {
                         final side = pageInset(box.maxWidth);
                         return Padding(

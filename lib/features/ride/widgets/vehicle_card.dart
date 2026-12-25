@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'figure_row.dart';
 
 /// What the rider comes on, with the number plate customers look for at their door.
 class VehicleCard extends StatelessWidget {
@@ -43,7 +42,7 @@ class VehicleCard extends StatelessWidget {
               ],
             ),
           ),
-          if (context.hasRoom) ...const [
+          if (context.roomy) ...const [
             SizedBox(width: Gap.m),
             Scooter(size: 112, rider: false, stand: 1),
           ],

@@ -6,18 +6,22 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/layout.dart' show Part;
 import '../staff/detail_panels.dart';
 import '../staff/figures.dart';
 import '../staff/people_views.dart';
 import '../staff/pulse.dart';
 import '../staff/section.dart';
 import '../staff/tiles.dart';
+import '../staff/when_seen.dart';
 import '../staff/words.dart';
 import 'widgets/figures_sheet.dart';
 import 'widgets/needs.dart';
 import 'widgets/needs_panel.dart';
+import 'widgets/next_need.dart';
 import 'widgets/order_views.dart';
 import 'widgets/pulse_map.dart';
+import 'widgets/remembered.dart';
 import 'widgets/sale_drop.dart';
 import 'widgets/sales_panels.dart';
 
@@ -32,7 +36,7 @@ class AdminHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMinute {
-  final _map = GlobalKey(), _total = GlobalKey();
+  final _map = GlobalKey(), _total = GlobalKey(), _needs = GlobalKey();
   Period _period = Period.today;
 
   /// How many times an amount has landed in the total.
@@ -41,6 +45,21 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMin
   void _orders(OrderView view) {
     ref.read(orderViewProvider.notifier).show(view);
     context.go(Paths.adminOrders);
+  }
+
+  void _open(Need need) {
+    if (need.kind == NeedKind.rating) ref.read(seenRatingsProvider.notifier).add(need.id);
+    context.push<void>(need.path).ignore();
+  }
+
+  void _toNeeds() {
+    if (_needs.currentContext case final list?) {
+      Scrollable.ensureVisible(
+        list,
+        duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
+        curve: Motion.out,
+      ).ignore();
+    }
   }
 
   void _customers() {
@@ -53,16 +72,18 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMin
     final now = this.now;
     final today = ref.watch(figuresProvider((Period.today, now)));
     final figures = ref.watch(figuresProvider((_period, now)));
-    // Leaves room for the total and the chart, so that a phone shows all of it at once.
+    final needs = ref.watch(needsProvider(now));
+    // Leaves room for the total, what is most pressing and the bar of this hour, so that a
+    // phone shows all of it at once.
     final room = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical;
-    final height = (room - 392).clamp(200.0, 400.0);
+    final height = (room - 470).clamp(200.0, 400.0);
     return Stack(
       children: [
         AppPage(
           title: 'Overview',
           subtitle: pulseWords(
             open: ref.watch(openOrdersProvider.select((orders) => orders.length)),
-            needs: ref.watch(needsProvider(now).select((needs) => needs.length)),
+            needs: needs.length,
           ),
           actions: [
             RoundButton(
@@ -83,22 +104,57 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> with EveryMin
             child: TodayTotal(today: today, number: _total, hits: _hits),
           ),
           children: [
-            HoursPanel(today: today),
-            NeedsPanel(now: now),
+            // What was dealt with elsewhere folds away when somebody is back to see it.
+            WhenSeen(
+              value: needs,
+              builder: (context, needs) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Part(
+                    needs.isEmpty ? null : NextNeed(needs: needs, onOpen: _open, onAll: _toNeeds),
+                    gap: Gap.m,
+                  ),
+                  HoursPanel(today: today),
+                  const SizedBox(height: Gap.l),
+                  NeedsPanel(key: _needs, needs: needs, onOpen: _open),
+                ],
+              ),
+            ),
             // Right above everything it changes, so that people see it change.
             Section(
               'How it is going',
-              child: CapsuleTabs(
-                options: [for (final p in Period.values) Choice(p, p.label)],
-                value: _period,
-                onChanged: (period) => setState(() => _period = period),
+              child: Column(
+                children: [
+                  CapsuleTabs(
+                    options: [for (final p in Period.values) Choice(p, p.label)],
+                    value: _period,
+                    onChanged: (period) => setState(() => _period = period),
+                  ),
+                  // The sales of today are at the top of the page.
+                  Unfold(
+                    child: _period == Period.today
+                        ? null
+                        : Padding(
+                            key: const ValueKey('sales'),
+                            padding: const EdgeInsets.only(top: Gap.l),
+                            child: SalesPanel(figures: figures),
+                          ),
+                  ),
+                ],
               ),
             ),
-            SalesPanel(figures: figures),
             _Tiles(figures: figures, onOrders: _orders, onCustomers: _customers),
             StepsPanel(steps: figures.steps),
-            SellersPanel(sellers: figures.sellers),
-            BusyPanel(figures: figures),
+            PanelGroup(
+              children: [
+                PanelRow(
+                  icon: Icons.insights_rounded,
+                  title: 'Best sellers and busy hours',
+                  subtitle: 'In the reports, with GST and how people paid',
+                  onTap: () => context.push<void>(Paths.shopReports).ignore(),
+                ),
+              ],
+            ),
           ],
         ),
         Positioned.fill(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,19 +9,22 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
+import '../common/rx_stamp.dart';
 import '../staff/cautions.dart';
+import '../staff/decisions.dart';
 import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_look.dart';
 import '../staff/rx_register.dart';
+import '../staff/shelves.dart';
 import 'widgets/rx_paper.dart';
 import 'widgets/suggested_basket.dart';
 
-/// Checks one prescription after another: the paper first and as large as it gets, then
-/// which doctor signed it and what the customer can order on it. A decision comes down as a
-/// stamp, and the next one that waits slides in.
+/// Checks one prescription after another. When an order waits for it, the paper and what was
+/// ordered on it are on show together. A decision comes down as a stamp, and the next one that
+/// waits slides in.
 class RxReviewScreen extends ConsumerStatefulWidget {
   const RxReviewScreen({super.key, required this.id});
 
@@ -29,8 +34,18 @@ class RxReviewScreen extends ConsumerStatefulWidget {
   ConsumerState<RxReviewScreen> createState() => _RxReviewScreenState();
 }
 
+/// What the pharmacist filled in for a paper.
+typedef _Draft = ({String doctor, String address, List<CartItem> items, String note, int days});
+
 class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
   late String _id = widget.id;
+
+  /// The paper on show took the place of another one, and a thumb may still be on its way to
+  /// the buttons of that.
+  bool _followed = false;
+
+  /// It is back from the pile, because its approval was undone. This is how it was filled in.
+  _Draft? _undone;
 
   @override
   void didUpdateWidget(RxReviewScreen old) {
@@ -41,28 +56,58 @@ class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
   void _next() {
     final back = cameFromOrder(context);
     final waiting = ref.read(rxWaitingProvider).where((rx) => rx.id != _id);
-    if (!back && waiting.isNotEmpty) return setState(() => _id = waiting.first.id);
-    if (!back) Toast.show(context, 'Every prescription is checked', tone: Tone.good);
+    if (!back && waiting.isNotEmpty) {
+      return setState(() {
+        _id = waiting.first.id;
+        _followed = true;
+        _undone = null;
+      });
+    }
+    // Not in the place of "Undo".
+    if (!back && ref.read(decisionsProvider).isEmpty) {
+      Toast.show(context, 'Every prescription is checked', tone: Tone.good);
+    }
     context.canPop() ? context.pop() : context.go(Paths.shopPrescriptions);
+  }
+
+  void _bringBack(String id, _Draft draft) {
+    // The last paper took the whole screen with it.
+    if (!mounted || id == _id) return;
+    setState(() {
+      _id = id;
+      _followed = false;
+      _undone = draft;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     if (ref.watch(roleProvider) == Role.admin) return const RxForShopkeepers();
-    final current = ValueKey(_id);
-    return AnimatedSwitcher(
-      duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
-      switchInCurve: Motion.out,
-      switchOutCurve: Motion.out.flipped,
-      transitionBuilder: (page, animation) => SlideTransition(
-        // Like a pile of papers: the one that is done goes to the left.
-        position: Tween(
-          begin: Offset(page.key == current ? 1.04 : -1.04, 0),
-          end: Offset.zero,
-        ).animate(animation),
-        child: page,
+    final current = ValueKey(_id), side = _undone == null ? 1.04 : -1.04;
+    return ColoredBox(
+      // Shows between two papers.
+      color: context.pal.bg,
+      child: AnimatedSwitcher(
+        duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
+        switchInCurve: Motion.out,
+        switchOutCurve: Motion.out.flipped,
+        transitionBuilder: (page, animation) => SlideTransition(
+          // Like a pile: what is done goes to the left, and comes back from there.
+          position: Tween(
+            begin: Offset(page.key == current ? side : -side, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: page,
+        ),
+        child: _RxPage(
+          key: current,
+          id: _id,
+          followed: _followed,
+          draft: _undone,
+          onDone: _next,
+          onUndo: _bringBack,
+        ),
       ),
-      child: _RxPage(key: current, id: _id, onDone: _next),
     );
   }
 }
@@ -70,12 +115,26 @@ class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
 /// One prescription, with everything the decision needs. When it was decided it only tells
 /// how, until somebody wants to change that.
 class _RxPage extends ConsumerStatefulWidget {
-  const _RxPage({super.key, required this.id, required this.onDone});
+  const _RxPage({
+    super.key,
+    required this.id,
+    required this.followed,
+    required this.draft,
+    required this.onDone,
+    required this.onUndo,
+  });
 
   final String id;
 
+  /// It came in after another one, so its buttons wake up a little later.
+  final bool followed;
+  final _Draft? draft;
+
   /// Called when one that was waiting is decided.
   final VoidCallback onDone;
+
+  /// Called when that is taken back.
+  final void Function(String id, _Draft draft) onUndo;
 
   @override
   ConsumerState<_RxPage> createState() => _RxPageState();
@@ -83,7 +142,8 @@ class _RxPage extends ConsumerStatefulWidget {
 
 class _RxPageState extends ConsumerState<_RxPage> {
   final _scroll = ScrollController();
-  final _doctor = TextEditingController();
+  final _doctor = TextEditingController(), _address = TextEditingController();
+  final _doctorField = FocusNode(), _addressField = FocusNode();
   List<CartItem> _items = const [];
   String _note = '';
 
@@ -93,17 +153,45 @@ class _RxPageState extends ConsumerState<_RxPage> {
   /// A decision that was made before is being changed.
   bool _again = false;
 
-  /// The decision is on its way, so the page keeps its shape until the stamp is down.
+  /// The answer is on its way to the customer, so the page keeps its shape.
   bool _sending = false;
+
+  /// The decision has come down on the paper. Until the page goes away it shows what was
+  /// decided about, even though that has moved on.
   bool? _stamp;
+  ({Prescription rx, Order? order})? _under;
 
   bool _filled = false;
+
+  /// Nothing is decided by a tap that was meant for the paper before.
+  late bool _awake = !widget.followed;
+  Timer? _wake;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_awake) return;
+    _wake = Timer(
+      Motion.slow + const Duration(milliseconds: 800),
+      () => setState(() => _awake = true),
+    );
+  }
 
   /// Starts the form from what is known: when the record is here, which can be later than the
   /// page, and when a decision is changed, because a colleague can have made it meanwhile.
   void _fill(Prescription rx) {
     _filled = true;
+    if (widget.draft case final draft? when !_again) {
+      _doctor.text = draft.doctor;
+      _address.text = draft.address;
+      _items = draft.items;
+      _note = draft.note;
+      _days = draft.days;
+      return;
+    }
     _doctor.text = rx.doctorName;
+    _address.text = rx.doctorAddress;
+    _findAddress();
     _items = rx.suggested;
     // Whoever changes one thing about an approval keeps the rest of it.
     _note = rx.status == RxStatus.approved ? rx.reviewNote : '';
@@ -116,42 +204,106 @@ class _RxPageState extends ConsumerState<_RxPage> {
   static int _nearest(int days) =>
       _choices.reduce((a, b) => (days - a).abs() <= (days - b).abs() ? a : b);
 
+  /// Where a doctor is has to be written down only once.
+  void _findAddress() {
+    final doctor = _doctor.text.trim().toLowerCase();
+    if (doctor.isEmpty || _address.text.isNotEmpty) return;
+    for (final rx in ref.read(backendProvider).db.all(Col.prescriptions)) {
+      if (rx.doctorAddress.isEmpty || rx.doctorName.trim().toLowerCase() != doctor) continue;
+      _address.text = rx.doctorAddress;
+      return;
+    }
+  }
+
+  /// The medicines this paper is for: what was ordered on it, or what goes into the basket.
+  List<Scheduled> _forWhat(Order? order) =>
+      order?.lines ?? [for (final i in _items) ?ref.read(onShelfProvider(i.productId))];
+
   @override
   void dispose() {
+    _wake?.cancel();
     _scroll.dispose();
     _doctor.dispose();
+    _address.dispose();
+    _doctorField.dispose();
+    _addressField.dispose();
     super.dispose();
   }
 
-  Future<void> _decide(Prescription rx, {required bool approve, String note = ''}) async {
-    final doctor = _doctor.text.trim();
-    setState(() => _sending = true);
-    try {
-      await ref
-          .read(apiProvider)
-          .reviewPrescription(
-            rx.id,
-            approve: approve,
-            note: note,
-            doctorName: doctor.isEmpty || doctor == rx.doctorName ? null : doctor,
-            suggested: approve ? _items : const [],
-            validDays: _days,
-          );
-    } on Object {
-      if (mounted) setState(() => _sending = false);
-      rethrow;
+  /// What was typed, when it says something new.
+  static String? _changed(TextEditingController typed, String before) {
+    final now = typed.text.trim();
+    return now.isEmpty || now == before ? null : now;
+  }
+
+  /// Says yes, to the paper and to the [order] that waits for it.
+  void _approve(Prescription rx, Order? order) {
+    final missing = missingForRegister(
+      _forWhat(order),
+      patient: rx.patientName,
+      doctor: _doctor.text,
+      doctorAddress: _address.text,
+    );
+    if (missing != null) {
+      (_doctor.text.trim().isEmpty ? _doctorField : _addressField).requestFocus();
+      throw AppFault('needs-doctor', missing);
     }
-    if (!mounted) return;
+    final now = ref.read(clockProvider)();
+    final doctor = _changed(_doctor, rx.doctorName), address = _changed(_address, rx.doctorAddress);
+    final (items, note, days) = (_items, _note, _days);
+    final draft = (
+      doctor: _doctor.text,
+      address: _address.text,
+      items: items,
+      note: note,
+      days: days,
+    );
+    ref
+        .read(decisionsProvider.notifier)
+        .approve(
+          context,
+          rx.copyWith(
+            status: RxStatus.approved,
+            doctorName: doctor,
+            doctorAddress: address,
+            reviewNote: note,
+            reviewedBy: () => ref.read(meProvider)?.name,
+            reviewedAt: () => now,
+            validUntil: () => _until(now),
+            suggested: items,
+          ),
+          accepts: order,
+          pause: RxStamp.stay,
+          review: (api) => api.reviewPrescription(
+            rx.id,
+            approve: true,
+            note: note,
+            doctorName: doctor,
+            doctorAddress: address,
+            suggested: items,
+            validDays: days,
+          ),
+          onUndo: () => widget.onUndo(rx.id, draft),
+        );
+    _bringDown(rx, order, approved: true);
+  }
+
+  /// Lets the stamp fall and be seen. Nobody waits for it.
+  void _bringDown(Prescription rx, Order? order, {required bool approved}) {
     FocusScope.of(context).unfocus();
-    setState(() => _stamp = approve);
-    await Future<void>.delayed(RxStamp.stay);
-    if (!mounted) return;
-    if (!_again) return widget.onDone();
     setState(() {
-      _again = _sending = false;
-      _stamp = null;
+      _stamp = approved;
+      _under = (rx: rx, order: order);
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    Timer(RxStamp.stay, () {
+      if (!mounted) return;
+      if (!_again) return widget.onDone();
+      setState(() {
+        _again = _sending = false;
+        _stamp = _under = null;
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    });
   }
 
   Future<void> _refuse(Prescription rx) async {
@@ -171,7 +323,21 @@ class _RxPageState extends ConsumerState<_RxPage> {
       maxLength: 500,
     );
     if (reason == null || !mounted) return;
-    await attempt(context, () => _decide(rx, approve: false, note: reason));
+    final order = ref.read(orderHeldUpByProvider(rx.id));
+    setState(() => _sending = true);
+    final sent = await attempt(context, () async {
+      await ref.read(decisionsProvider.notifier).send();
+      await ref
+          .read(apiProvider)
+          .reviewPrescription(
+            rx.id,
+            approve: false,
+            note: reason,
+            doctorName: _changed(_doctor, rx.doctorName),
+          );
+    });
+    if (!mounted) return;
+    sent ? _bringDown(rx, order, approved: false) : setState(() => _sending = false);
   }
 
   Future<void> _writeNote(Prescription rx) async {
@@ -187,12 +353,21 @@ class _RxPageState extends ConsumerState<_RxPage> {
     if (note != null && mounted) setState(() => _note = note);
   }
 
+  /// How much of the screen the paper takes. With an order below it, two items of that are
+  /// in sight as well.
+  double _shareOf(Order? order) => switch (MediaQuery.sizeOf(context).height) {
+    _ when order == null => 0.5,
+    < 700 => 0.29,
+    _ => 0.36,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final rx = ref.row(Col.prescriptions, widget.id);
+    final rx = _under?.rx ?? ref.watch(prescriptionNowProvider(widget.id));
     if (rx == null) return const _Gone();
     if (!_filled) _fill(rx);
-    final deciding = rx.status == RxStatus.pending || _again || _sending;
+    final order = _under == null ? ref.watch(orderHeldUpByProvider(rx.id)) : _under!.order;
+    final deciding = rx.status == RxStatus.pending || _again || _sending || _under != null;
     final page = EveryMinute(
       since: rx.createdAt,
       builder: (context, now) => AppPage(
@@ -212,13 +387,22 @@ class _RxPageState extends ConsumerState<_RxPage> {
         ],
         bottom: deciding
             ? _Verdict(
-                onApprove: () => _decide(rx, approve: true, note: _note),
+                awake: _awake,
+                accepts: order != null,
+                onApprove: () => _approve(rx, order),
                 onRefuse: () => _refuse(rx).ignore(),
               )
             : _nextOne(),
         children: [
-          Arrive(child: RxPhotos(rx.photos)),
-          ...deciding ? _form(rx, now) : _outcome(rx, now),
+          Arrive(
+            child: RxPhotos(
+              rx.photos,
+              share: _shareOf(deciding ? order : null),
+              beside: order == null ? '' : _namesIn(order),
+              approved: deciding ? null : rx.status == RxStatus.approved,
+            ),
+          ),
+          ...deciding ? _form(rx, order, now) : _outcome(rx, now),
         ],
       ),
     );
@@ -233,6 +417,12 @@ class _RxPageState extends ConsumerState<_RxPage> {
     );
   }
 
+  /// What has to be on the paper: "Azithromycin 500 x 1, Cetirizine 10 x 1".
+  static String _namesIn(Order order) => [
+    for (final l in order.lines)
+      if (l.needsRx) '${l.name} x ${l.qty}',
+  ].join(', ');
+
   /// Somebody else was faster, or this is an old one. The queue is still there.
   Widget? _nextOne() {
     final waiting = ref.watch(rxWaitingProvider);
@@ -245,36 +435,53 @@ class _RxPageState extends ConsumerState<_RxPage> {
           );
   }
 
-  List<Widget> _form(Prescription rx, DateTime now) {
+  List<Widget> _form(Prescription rx, Order? order, DateTime now) {
     final customer = ref.row(Col.users, rx.userId);
     final family = customer?.patients ?? const <Patient>[];
-    final order = ref.watch(orderHeldUpByProvider(rx.id));
+    final cautions = order == null ? const <Caution>[] : _cautionsIn(order, rx, family);
     final who = firstNameOf(rx.customerName);
     return [
+      if (cautions.isNotEmpty) Arrive(index: 1, child: CautionList(cautions: cautions)),
+      if (order != null) Arrive(index: 1, child: _Ordered(order)),
       Arrive(
-        index: 1,
-        child: AppField(
-          label: 'Doctor',
-          helper: 'As written on the paper. It goes into the register.',
-          icon: Icons.medical_information_outlined,
-          controller: _doctor,
-          capitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          maxLength: 60,
+        index: 2,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppField(
+              label: 'Doctor',
+              icon: Icons.medical_information_outlined,
+              controller: _doctor,
+              focusNode: _doctorField,
+              onChanged: (_) => _findAddress(),
+              capitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              maxLength: 60,
+            ),
+            Unfold(
+              child: switch (_forWhat(order).where((m) => m.schedule.namesDoctor).firstOrNull) {
+                null => null,
+                final strict => Padding(
+                  padding: const EdgeInsets.only(top: Gap.m),
+                  child: AppField(
+                    label: 'Where the doctor is',
+                    icon: Icons.place_outlined,
+                    controller: _address,
+                    focusNode: _addressField,
+                    helper: 'The register needs it. ${strict.name} is on ${strict.schedule.label}.',
+                    capitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    maxLength: 200,
+                  ),
+                ),
+              },
+            ),
+          ],
         ),
       ),
       if (_AboutPatient.of(rx, customer) case final facts when facts.isNotEmpty)
-        Arrive(index: 2, child: _AboutPatient(facts)),
-      if (order != null) ...[
-        SectionTitle(
-          'Ordered on it',
-          action: order.number,
-          onAction: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
-        ),
-        _Hint('$who waits for this one. Compare the order with the paper.'),
-        CautionList(cautions: _cautionsIn(order, rx, family)),
-        OrderLinesPanel(lines: [...order.lines.where((l) => l.needsRx)]),
-      ] else ...[
+        Arrive(index: 3, child: _AboutPatient(facts)),
+      if (order == null) ...[
         const SectionTitle('Basket for the customer'),
         SuggestedBasket(
           items: _items,
@@ -330,8 +537,8 @@ class _RxPageState extends ConsumerState<_RxPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RxTag(rx, now),
-            const SizedBox(height: Gap.m),
+            // The stamp on the paper says all the rest.
+            if (rx.isOver(now)) ...[RxTag(rx, now), const SizedBox(height: Gap.m)],
             Text(rx.doctor, style: context.text.titleLarge),
             const SizedBox(height: 4),
             Text(rx.story(now)),
@@ -385,32 +592,129 @@ class _RxPageState extends ConsumerState<_RxPage> {
   }
 }
 
-/// The two answers, always in the same place. The good one is where the thumb is.
-class _Verdict extends StatelessWidget {
-  const _Verdict({required this.onApprove, required this.onRefuse});
+/// What the customer ordered on this paper, close together and right below it.
+class _Ordered extends StatelessWidget {
+  const _Ordered(this.order);
 
-  final Future<void> Function() onApprove;
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Ordered on it',
+                  style: context.text.labelMedium!.copyWith(color: context.pal.muted),
+                ),
+              ),
+            ),
+            Pressable(
+              shape: const StadiumBorder(),
+              label: 'Open order ${order.number}',
+              onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                child: Text(
+                  order.number,
+                  style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+                ),
+              ),
+            ),
+          ],
+        ),
+        for (final line in order.lines)
+          if (line.needsRx) ...[const Divider(), _OrderedLine(line)],
+      ],
+    ),
+  );
+}
+
+class _OrderedLine extends StatelessWidget {
+  const _OrderedLine(this.line);
+
+  final OrderLine line;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      alignment: Alignment.center,
+      // How much stands at the right, or below a name that needs the whole line.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Gap.m,
+          children: [
+            Text(line.name, style: context.text.titleMedium),
+            Text(
+              [
+                if (line.schedule.namesDoctor) line.schedule.label,
+                '${line.qty} x ${line.pack}',
+              ].join(', '),
+              style: context.text.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The two answers, always in the same place. The good one is where the thumb is. Until they
+/// are [awake] they are pale, and a tap does nothing.
+class _Verdict extends StatelessWidget {
+  const _Verdict({
+    required this.awake,
+    required this.accepts,
+    required this.onApprove,
+    required this.onRefuse,
+  });
+
+  final bool awake;
+
+  /// An order waits for this paper, and goes on with the same tap.
+  final bool accepts;
+  final VoidCallback onApprove;
   final VoidCallback onRefuse;
 
   @override
   Widget build(BuildContext context) {
     final approve = CapsuleButton(
-      label: 'Approve',
-      icon: Icons.check_rounded,
-      // The stamp says that it worked.
-      celebrate: false,
+      label: accepts ? 'Approve and accept' : 'Approve',
+      icon: accepts ? null : Icons.check_rounded,
       onPressed: onApprove,
     );
-    final refuse = CapsuleButton(label: 'Not accepted', tone: ButtonTone.soft, onPressed: onRefuse);
-    return isLargeText(context)
-        ? Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [approve, refuse])
-        : Row(
-            spacing: 10,
-            children: [
-              Expanded(flex: 5, child: refuse),
-              Expanded(flex: 6, child: approve),
-            ],
-          );
+    final refuse = CapsuleButton(label: 'Refuse', tone: ButtonTone.soft, onPressed: onRefuse);
+    return Springy(
+      target: awake ? 1 : 0,
+      spring: Motion.bouncy,
+      builder: (context, t, child) => Opacity(
+        opacity: 0.45 + 0.55 * t.clamp(0, 1),
+        child: Transform.scale(scale: 0.96 + 0.04 * t, child: child),
+      ),
+      child: AbsorbPointer(
+        absorbing: !awake,
+        child: isLargeText(context)
+            ? Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [approve, refuse])
+            : Row(
+                spacing: 10,
+                children: [
+                  Expanded(child: refuse),
+                  Expanded(flex: accepts ? 2 : 1, child: approve),
+                ],
+              ),
+      ),
+    );
   }
 }
 

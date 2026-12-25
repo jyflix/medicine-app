@@ -5,12 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/kit.dart';
 
 extension Room on BuildContext {
-  /// Whether letters are small enough for two things side by side. Large ones need the whole
-  /// width, so what would stand beside goes below.
-  bool get hasRoom => MediaQuery.textScalerOf(this).scale(10) < 14;
-
-  /// Whether a row with words and a figure can start with an icon as well.
-  bool get hasRoomForIcons => hasRoom && MediaQuery.sizeOf(this).width >= 360;
+  /// Whether an icon, words and a figure fit side by side. Names of places do not break.
+  bool get roomForThree =>
+      MediaQuery.textScalerOf(this).scale(10) < 14 && MediaQuery.sizeOf(this).width >= 360;
 }
 
 /// Large words that may be long, such as the name of a place. With the largest letters they
@@ -57,11 +54,9 @@ class FigureRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final room = context.hasRoom, icon = this.icon;
+    final room = context.roomy, icon = this.icon;
     return PanelRow(
-      leading: context.hasRoomForIcons && icon != null
-          ? IconWell(icon, color: color, ink: ink)
-          : null,
+      leading: context.roomForThree && icon != null ? IconWell(icon, color: color, ink: ink) : null,
       title: title,
       subtitle: room ? subtitle : [value, ?subtitle].join(', '),
       value: room ? value : null,

@@ -14,6 +14,7 @@ import '../../core/widgets/page.dart';
 import '../../core/widgets/panel.dart';
 import '../../core/widgets/sheet.dart';
 import '../../core/widgets/toast.dart';
+import 'layout.dart';
 
 /// The pieces of an order that look the same for everyone: a row in a list, what is in
 /// the bag, the bill, and the people involved.
@@ -26,6 +27,7 @@ class OrderTile extends StatelessWidget {
     required this.now,
     this.onTap,
     this.showCustomer = false,
+    this.showContents = false,
     this.footer,
   });
 
@@ -35,6 +37,9 @@ class OrderTile extends StatelessWidget {
 
   /// Staff know orders by who they are for; customers by what is in them.
   final bool showCustomer;
+
+  /// Says what is in it instead of how far it is, for a list in which all are equally far.
+  final bool showContents;
 
   /// The next thing to do with this order, such as an "Accept" button.
   final Widget? footer;
@@ -48,7 +53,7 @@ class OrderTile extends StatelessWidget {
         ? 'Walk-in customer'
         : order.customer.name;
     final what = '${count(order.units, 'item')}, ${order.number}';
-    final status = order.status.labelFor(order, staff: showCustomer);
+    final status = showContents ? order.summary : order.status.labelFor(order, staff: showCustomer);
     final aloud = '$name, $status, $what, ${order.bill.total}';
     final total = Text(
       '${order.bill.total}',
@@ -62,28 +67,50 @@ class OrderTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.titleMedium,
-                    ),
-                  ),
-                  if (roomy) ...[const SizedBox(width: 10), total],
-                ],
+              LayoutBuilder(
+                builder: (context, box) {
+                  final words = Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.titleMedium,
+                  );
+                  final scaler = MediaQuery.textScalerOf(context);
+                  // Below the name where a word of it would be torn beside the amount.
+                  final beside =
+                      roomy &&
+                      longestWord(name, words.style!, scaler) + 10 <
+                          box.maxWidth - lineWidth(total.data!, total.style!, scaler);
+                  return beside
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 10,
+                          children: [
+                            Expanded(child: words),
+                            total,
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [words, const SizedBox(height: 2), total],
+                        );
+                },
               ),
               const SizedBox(height: 2),
-              if (!roomy) total,
               Text(
                 '$what, ${midSentence(agoLabel(order.createdAt, now))}',
                 style: context.text.bodySmall,
               ),
-              const SizedBox(height: 10),
-              StatusTag(order, staff: showCustomer),
+              SizedBox(height: showContents ? 6 : 10),
+              if (showContents)
+                Text(
+                  status,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.bodyMedium,
+                )
+              else
+                StatusTag(order, staff: showCustomer),
             ],
           ),
         ),
@@ -152,7 +179,7 @@ class OrderLinesPanel extends StatelessWidget {
     children: [
       for (final line in lines)
         PanelRow(
-          leading: context.roomy ? MedicineArt.line(line, size: 48) : null,
+          leading: MedicineArt.line(line, size: 48),
           title: line.name,
           subtitle: '${line.qty} x ${line.pack}${line.needsRx ? '\nPrescription item' : ''}',
           value: trailing == null ? '${line.total}' : null,

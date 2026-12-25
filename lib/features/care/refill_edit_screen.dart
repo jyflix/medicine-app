@@ -6,16 +6,16 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/doses.dart';
 import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
 import '../common/pickers.dart';
-import 'doses.dart';
+import '../common/removals.dart';
 import 'widgets/basket_button.dart';
 import 'widgets/care_row.dart';
 import 'widgets/care_sections.dart';
 import 'widgets/coming_dates.dart';
 import 'widgets/living_panel.dart';
-import 'widgets/removals.dart';
 
 /// A basket that is needed again and again: what is in it and how often. The app reminds and
 /// fills the basket, and the person orders.
@@ -185,20 +185,12 @@ class _EditorState extends ConsumerState<_Editor> {
           title: _isNew ? 'New refill plan' : 'Refill plan',
           actions: [if (!_isNew) const BasketButton()],
           // The next step is always the button at the bottom.
-          bottom: Swap(
-            child: empty
-                ? CapsuleButton(
-                    key: const ValueKey('choose'),
-                    label: 'Choose products',
-                    icon: Icons.add_rounded,
-                    onPressed: () => _choose().ignore(),
-                  )
-                : CapsuleButton(
-                    key: const ValueKey('save'),
-                    label: 'Save plan',
-                    celebrate: false,
-                    onPressed: _save,
-                  ),
+          bottom: CapsuleButton(
+            step: empty,
+            label: empty ? 'Choose products' : 'Save plan',
+            icon: empty ? Icons.add_rounded : null,
+            celebrate: false,
+            onPressed: empty ? () => _choose().ignore() : _save,
           ),
           children: [
             Column(
@@ -281,12 +273,7 @@ class _EditorState extends ConsumerState<_Editor> {
                     ],
                   ),
                   const SizedBox(height: Gap.xl),
-                  CapsuleButton(
-                    label: 'Delete plan',
-                    icon: Icons.delete_outline_rounded,
-                    tone: ButtonTone.danger,
-                    onPressed: _delete,
-                  ),
+                  RemoveRow('Delete plan', onTap: _delete),
                 ],
               ],
             ),

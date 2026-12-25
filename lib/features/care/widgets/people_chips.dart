@@ -4,7 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../doses.dart';
+import '../../common/doses.dart';
 
 /// Chooses who something is for. Somebody who is not there yet can be added on the way.
 class PeopleChips extends ConsumerStatefulWidget {

@@ -743,7 +743,13 @@ class _TubePainter extends CustomPainter {
 /// It fills from the left in the role's two colours, and the second one always sits on what
 /// is happening now. On the last stretch it rides along with the scooter as [ride] grows.
 class OrderTrack extends StatefulWidget {
-  const OrderTrack({super.key, required this.status, this.ride = 0, this.compact = false});
+  const OrderTrack({
+    super.key,
+    required this.status,
+    this.ride = 0,
+    this.compact = false,
+    this.startsHere = false,
+  });
 
   final OrderStatus status;
 
@@ -753,6 +759,10 @@ class OrderTrack extends StatefulWidget {
 
   /// A slimmer one for rows and small cards.
   final bool compact;
+
+  /// Whether the page before showed this track already. Then everything is where it was from the
+  /// start, and only news moves it. Otherwise the scooter sets off from the shop to its place.
+  final bool startsHere;
 
   @override
   State<OrderTrack> createState() => _OrderTrackState();
@@ -777,8 +787,8 @@ class _OrderTrackState extends State<OrderTrack> with TickerProviderStateMixin {
     _ => _Road.scooter,
   };
 
-  void _go() {
-    final still = Motion.reduced(context);
+  void _go({bool atOnce = false}) {
+    final still = atOnce || Motion.reduced(context);
     // Once the liquid has caught up with the scooter they go on together.
     final joined = _riding && (_flow.front.value - _scooter.value).abs() < 0.2;
     _flow.go(still: still, together: joined ? _Flow.drive : null, switch (widget.status) {
@@ -805,7 +815,7 @@ class _OrderTrackState extends State<OrderTrack> with TickerProviderStateMixin {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _go();
+    _go(atOnce: widget.startsHere);
   }
 
   @override

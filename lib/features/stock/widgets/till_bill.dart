@@ -10,38 +10,88 @@ import '../../common/living_list.dart';
 import '../../common/swipe_away.dart';
 import '../bill.dart';
 import '../till.dart';
+import 'aside_bills.dart';
+import 'landing.dart';
 import 'till_sheets.dart';
 
-/// The running total. Everything that is put on the bill flies here.
-class BillTotal extends ConsumerWidget {
+/// The packs that are falling onto the bill, and how many have landed. The bill knows at once
+/// what is on it, but the total waits for them: first the pack, then the money.
+final fallingProvider = NotifierProvider<Falling, ({int packs, int landed})>(Falling.new);
+
+final class Falling extends Notifier<({int packs, int landed})> {
+  @override
+  ({int packs, int landed}) build() => (packs: 0, landed: 0);
+
+  void drop() => state = (packs: state.packs + 1, landed: state.landed);
+
+  void land() {
+    Haptics.tick();
+    if (ref.mounted) state = (packs: state.packs - 1, landed: state.landed + 1);
+  }
+}
+
+/// The running total, and the way to put the whole bill aside.
+class BillTotal extends ConsumerStatefulWidget {
   const BillTotal({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BillTotal> createState() => _BillTotalState();
+}
+
+class _BillTotalState extends ConsumerState<BillTotal> {
+  late BillView _shown = ref.read(billViewProvider);
+  int _landed = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final pal = context.pal;
-    final view = ref.watch(billViewProvider);
-    return MergeSemantics(
-      child: Row(
+    final view = ref.watch(billViewProvider), falling = ref.watch(fallingProvider);
+    if (falling.packs == 0 || falling.landed != _landed) _shown = view;
+    _landed = falling.landed;
+    return LayoutBuilder(
+      builder: (context, box) => Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Bill', style: context.text.titleLarge),
-                Text(
-                  view.isEmpty ? 'Nothing on it yet' : count(view.units, 'item'),
-                  style: context.text.bodySmall,
-                ),
-              ],
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Bill', style: context.text.titleLarge),
+                  Text(
+                    _shown.isEmpty ? 'Nothing on it yet' : count(_shown.units, 'item'),
+                    style: context.text.bodySmall,
+                  ),
+                ],
+              ),
             ),
           ),
+          const SizedBox(width: Gap.s),
+          Swap(
+            child: view.isEmpty
+                ? const SizedBox()
+                : _hasRoomForWords(context, box.maxWidth, view.total)
+                ? CapsuleButton(
+                    key: const ValueKey('words'),
+                    label: 'Put aside',
+                    tone: ButtonTone.light,
+                    small: true,
+                    onPressed: () => putBillAside(context, ref),
+                  )
+                : RoundButton(
+                    key: const ValueKey('icon'),
+                    icon: Icons.push_pin_outlined,
+                    label: 'Put aside',
+                    onTap: () => putBillAside(context, ref),
+                  ),
+          ),
           const SizedBox(width: Gap.m),
-          CartTarget(
+          Landing(
+            'total',
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.4,
               child: RollingMoney(
-                value: view.total,
-                style: numberStyle(34, color: view.isEmpty ? pal.muted : pal.ink),
+                value: _shown.total,
+                style: numberStyle(34, color: _shown.isEmpty ? pal.muted : pal.ink),
               ),
             ),
           ),
@@ -49,6 +99,14 @@ class BillTotal extends ConsumerWidget {
       ),
     );
   }
+
+  /// Beside "12 items" and the total, whose figures are about 20 wide.
+  static bool _hasRoomForWords(BuildContext context, double width, Money total) =>
+      MediaQuery.textScalerOf(context).scale(66 + 64 + 20.0 * '$total'.length) +
+          2 * Gap.l +
+          Gap.s +
+          Gap.m <=
+      width;
 }
 
 /// The bill as it grows: a slip of paper with a line for everything on it, and underneath who
@@ -84,18 +142,23 @@ class BillSlip extends ConsumerWidget {
               key: const ValueKey('bill'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ReceiptPaper(
-                  padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
-                  child: ClipRect(
-                    child: LivingList(
-                      items: lines,
-                      idOf: (l) => l.product.id,
-                      gap: 0,
-                      builder: (context, l) => Column(
-                        children: [
-                          if (l != lines.first) const Divider(indent: 18, endIndent: 18),
-                          _Line(l),
-                        ],
+                Landing(
+                  billPaper,
+                  under: 'total',
+                  long: true,
+                  child: ReceiptPaper(
+                    padding: const EdgeInsets.fromLTRB(0, 6, 0, 16),
+                    child: ClipRect(
+                      child: LivingList(
+                        items: lines,
+                        idOf: (l) => l.product.id,
+                        gap: 0,
+                        builder: (context, l) => Column(
+                          children: [
+                            if (l != lines.first) const Divider(indent: 18, endIndent: 18),
+                            _Line(l),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -115,7 +178,7 @@ class BillSlip extends ConsumerWidget {
                         ),
                         title: bill.rxSeen ? 'Prescription seen' : 'Prescription not seen yet',
                         subtitle: bill.rxSeen && bill.doctor.isNotEmpty ? bill.doctor : null,
-                        onTap: () => askForPrescription(context),
+                        onTap: () => askForPrescription(context, ref),
                       ),
                     PanelRow(
                       icon: Icons.person_rounded,
@@ -125,7 +188,7 @@ class BillSlip extends ConsumerWidget {
                           : bill.customer.isEmpty
                           ? 'A name for the invoice'
                           : null,
-                      onTap: () => askForCustomer(context),
+                      onTap: () => askForCustomer(context, ref),
                     ),
                     PanelRow(
                       icon: Icons.delete_outline_rounded,
@@ -141,11 +204,16 @@ class BillSlip extends ConsumerWidget {
   }
 }
 
+/// The [Landing] of a product on the bill.
+String lineOf(String productId) => 'line/$productId';
+
 /// One product on the bill.
 class _Line extends ConsumerWidget {
   const _Line(this.line);
 
   final BillLine line;
+
+  static const _art = 46.0;
 
   void _remove(BuildContext context, WidgetRef ref) {
     final keeper = ref.read(counterBillProvider.notifier);
@@ -206,7 +274,12 @@ class _Line extends ConsumerWidget {
               if (roomy)
                 Row(
                   children: [
-                    MedicineArt.product(product, size: 46),
+                    Landing(
+                      lineOf(product.id),
+                      under: 'total',
+                      bounces: true,
+                      child: MedicineArt.product(product, size: _art),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(child: words),
                     const SizedBox(width: 8),
@@ -320,31 +393,37 @@ class _Waiting extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final last = ref.watch(lastSaleProvider);
     final now = ref.watch(clockProvider)();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Center(child: Spot(SpotKind.basket, size: 92)),
-        const SizedBox(height: Gap.s),
-        Text(
-          'Tap a product, search for one or scan its barcode.',
-          textAlign: TextAlign.center,
-          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-        ),
-        if (last != null) ...[
-          const SizedBox(height: Gap.l),
-          PanelGroup(
-            children: [
-              PanelRow(
-                icon: Icons.receipt_long_rounded,
-                title: 'Last sale',
-                subtitle: dayTimeLabel(last.createdAt, now),
-                value: '${last.bill.total}',
-                onTap: () => context.push<void>(Paths.shopOrder(last.id)).ignore(),
-              ),
-            ],
+    final going = ref.watch(billViewProvider.select((v) => !v.isEmpty));
+    return AnimatedOpacity(
+      // The first line comes where this was, so it leaves at once.
+      opacity: going ? 0 : 1,
+      duration: Motion.tap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(child: Spot(SpotKind.basket, size: 92)),
+          const SizedBox(height: Gap.s),
+          Text(
+            'Tap a product, search for one or scan its barcode.',
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
           ),
+          if (last != null) ...[
+            const SizedBox(height: Gap.l),
+            PanelGroup(
+              children: [
+                PanelRow(
+                  icon: Icons.receipt_long_rounded,
+                  title: 'Last sale',
+                  subtitle: dayTimeLabel(last.createdAt, now),
+                  value: '${last.bill.total}',
+                  onTap: () => context.push<void>(Paths.shopOrder(last.id)).ignore(),
+                ),
+              ],
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

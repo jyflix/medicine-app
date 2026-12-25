@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/theme/app_theme.dart';
+import 'package:pillion/core/widgets/capsule_button.dart';
 import 'package:pillion/core/widgets/nav_bar.dart';
 import 'package:pillion/core/widgets/page.dart';
 import 'package:pillion_core/pillion_core.dart' show Role;
@@ -40,6 +41,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
   }
 
   bool isCut(WidgetTester tester, String title) => tester
@@ -138,5 +140,126 @@ void main() {
     await show(tester, endless);
     expect(isCut(tester, endless), isTrue);
     expect(tester.getRect(find.text(endless)).height, greaterThan(20));
+  });
+
+  group('while a page is open', () {
+    const button = ValueKey('action');
+    Widget action(String label, {Key key = button, VoidCallback? onPressed}) =>
+        CapsuleButton(key: key, label: label, onPressed: onPressed ?? () {});
+
+    Future<void> turn(
+      WidgetTester tester, {
+      String title = 'Trip',
+      Widget? bottom,
+      bool still = false,
+    }) async {
+      usePhone(tester, size: const Size(320, 640));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Role.rider, Brightness.light),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: still),
+            child: child!,
+          ),
+          home: AppPage(
+            title: title,
+            bottom: bottom,
+            onBack: () {},
+            children: const [SizedBox(height: 900)],
+          ),
+        ),
+      );
+    }
+
+    /// How far the page scrolls, which includes the room below the content.
+    double length(WidgetTester tester) =>
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.maxScrollExtent;
+
+    testWidgets('its action rises from the edge and sinks back below it', (tester) async {
+      var pressed = 0;
+      await turn(tester);
+      final bare = length(tester);
+      double top() => tester.getRect(find.byKey(button)).top;
+
+      await turn(tester, bottom: action('Go', onPressed: () => pressed++));
+      await tester.pump(const Duration(milliseconds: 20));
+      final start = top();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(top(), inExclusiveRange(500, start), reason: 'on its way up');
+      await tester.pumpAndSettle();
+      final rest = top();
+      expect(rest, lessThan(start - 30));
+      expect(length(tester), greaterThan(bare + 50), reason: 'nothing stays hidden behind it');
+      await tester.tap(find.byKey(button));
+      expect(pressed, 1);
+
+      await turn(tester);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(top(), greaterThan(rest), reason: 'on its way down');
+      await tester.tap(find.byKey(button), warnIfMissed: false);
+      expect(pressed, 1, reason: 'too late');
+      await tester.pumpAndSettle();
+      expect(find.byKey(button), findsNothing);
+      expect(length(tester), bare);
+    });
+
+    testWidgets('another action waits until the one before it is gone', (tester) async {
+      await turn(tester, bottom: action('First', key: const ValueKey(1)));
+      expect(find.text('First'), findsOneWidget, reason: 'what is there from the start is there');
+      await turn(tester, bottom: action('Second', key: const ValueKey(2)));
+      var both = 0;
+      for (var ms = 0; ms < 700; ms += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+        final shown = find.text('First').evaluate().length + find.text('Second').evaluate().length;
+        if (shown > 1) both++;
+      }
+      expect(both, 0);
+      expect(find.text('Second').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('an action that changes its mind halfway comes back', (tester) async {
+      await turn(tester, bottom: action('Go'));
+      final rest = tester.getRect(find.byKey(button));
+      await turn(tester);
+      await tester.pump(const Duration(milliseconds: 150));
+      await turn(tester, bottom: action('Go'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(button)), rest);
+    });
+
+    testWidgets('a new title pushes the old one out, and only one can be read', (tester) async {
+      double seen(String title) {
+        final fades = find.ancestor(of: find.text(title), matching: find.byType(Opacity));
+        if (fades.evaluate().isEmpty) return 0;
+        return tester.widgetList<Opacity>(fades).fold(1, (through, fade) => through * fade.opacity);
+      }
+
+      await turn(tester, title: 'Go to the pharmacy');
+      final at = tester.getRect(find.text('Go to the pharmacy')).left;
+      await turn(tester, title: 'Ride to Anjali');
+      expect(find.bySemanticsLabel('Go to the pharmacy'), findsNothing);
+      expect(find.bySemanticsLabel('Ride to Anjali'), findsOneWidget);
+      for (var ms = 0; ms < 340; ms += 20) {
+        final old = seen('Go to the pharmacy'), next = seen('Ride to Anjali');
+        expect(old == 0 || next == 0, isTrue, reason: '$old and $next after $ms ms');
+        if (next > 0 && next < 1) {
+          expect(tester.getRect(find.text('Ride to Anjali')).left, greaterThan(at));
+        }
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(find.text('Go to the pharmacy'), findsNothing);
+      expect(seen('Ride to Anjali'), 1);
+      expect(tester.getRect(find.text('Ride to Anjali')).left, closeTo(at, 0.5));
+    });
+
+    testWidgets('everything is in place at once with less movement', (tester) async {
+      await turn(tester, title: 'One', still: true);
+      await turn(tester, title: 'Two', bottom: action('Go'), still: true);
+      expect(find.text('One'), findsNothing);
+      expect(find.text('Go').hitTestable(), findsOneWidget);
+      await turn(tester, title: 'Two', still: true);
+      await tester.pump();
+      expect(find.text('Go'), findsNothing);
+    });
   });
 }

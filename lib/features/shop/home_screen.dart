@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,34 +8,38 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/due_doses.dart';
+import '../common/open_hours.dart';
 import '../common/promo_pager.dart';
 import '../common/shelf.dart';
+import 'category_screen.dart' show popularShelf;
 import 'kept.dart';
 import 'widgets/home_header.dart';
 import 'widgets/live_order.dart';
+import 'widgets/needs.dart';
 import 'widgets/product_card.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_page.dart';
 
-/// The customer's front door: what is on its way, what they buy again and again, and the
-/// shelves.
+/// The customer's front door: what is due and what is on its way, what they buy again and
+/// again, and the shelves.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Someone who has bought before most likely wants the same again. Someone new needs to
-    // see what the shop can do for them.
+    // Whoever has bought before most likely wants the same again. For somebody new, that
+    // others buy a thing says something.
     final regular = ref.watch(buyAgainProvider.select((all) => all.isNotEmpty));
     final sections = <Widget>[
       const _Closed(),
+      const DueDoses(),
       const LiveOrders(),
       const _BackInStock(),
       if (regular) const _BuyAgain(),
+      const _PrescriptionCard(),
       const PromoPager(),
-      if (!regular) const _PrescriptionCard(),
-      const _Needs(),
-      if (regular) const _PrescriptionCard(),
+      const _Inset(top: _Inset.section - Gap.s, child: ShopByNeed()),
       const _GoodPrices(),
     ];
     return ShopPage(
@@ -44,17 +47,27 @@ class HomeScreen extends ConsumerWidget {
       slivers: [
         for (final (i, section) in sections.indexed)
           SliverToBoxAdapter(
-            child: i < 6 ? Arrive(index: i, child: section) : section,
+            child: i < 7 ? Arrive(index: i, child: section) : section,
           ),
-        const SliverToBoxAdapter(
-          child: _Inset(top: _Inset.section, child: SectionTitle('Popular')),
-        ),
-        PageSliver(
-          top: Gap.m,
-          child: Consumer(
-            builder: (context, ref, _) => ShelfGrid(products: ref.watch(popularProvider)),
+        if (!regular) ...[
+          SliverToBoxAdapter(
+            child: _Inset(
+              top: _Inset.section - Gap.s,
+              child: SectionTitle(
+                'Popular',
+                action: 'See all',
+                onAction: () => context.push<void>(Paths.category(popularShelf.id)).ignore(),
+              ),
+            ),
           ),
-        ),
+          PageSliver(
+            top: Gap.m,
+            child: Consumer(
+              builder: (context, ref, _) =>
+                  ShelfGrid(products: ref.watch(popularProvider), least: 6),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -77,7 +90,8 @@ class _Inset extends StatelessWidget {
   }
 }
 
-/// Says when the shop opens again, and that ordering for later still works.
+/// Says when the shop opens again, and that ordering for later still works. Or that nobody
+/// can order yet.
 class _Closed extends ConsumerStatefulWidget {
   const _Closed();
 
@@ -106,8 +120,11 @@ class _ClosedState extends ConsumerState<_Closed> {
     final shop = ref.watch(shopProvider);
     final now = ref.watch(clockProvider)();
     final pal = context.pal;
+    final (title, body) = shop.onTheMap
+        ? (closedWords(shop, now), 'You can still order and choose a time.')
+        : (notReadyTitle, notReadyBody);
     return Unfold(
-      child: shop.openOn(now)
+      child: shop.onTheMap && shop.openOn(now)
           ? null
           : _Inset(
               key: const ValueKey('closed'),
@@ -117,17 +134,18 @@ class _ClosedState extends ConsumerState<_Closed> {
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    IconWell(Icons.bedtime_rounded, color: pal.surface, ink: pal.info),
+                    IconWell(
+                      shop.onTheMap ? Icons.bedtime_rounded : Icons.handyman_rounded,
+                      color: pal.surface,
+                      ink: pal.info,
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(closedWords(shop, now), style: context.text.titleMedium),
-                          Text(
-                            'You can still order and choose a time.',
-                            style: context.text.bodySmall,
-                          ),
+                          Text(title, style: context.text.titleMedium),
+                          Text(body, style: context.text.bodySmall),
                         ],
                       ),
                     ),
@@ -137,14 +155,6 @@ class _ClosedState extends ConsumerState<_Closed> {
             ),
     );
   }
-}
-
-/// "Closed now. We open at 8 am", as exact as the shop's own settings allow.
-String closedWords(ShopSettings shop, DateTime now) {
-  // The shutter is down during opening hours, and only the shopkeeper knows for how long.
-  if (shop.withinHours(now)) return 'Closed for the moment';
-  final later = now.hour * 60 + now.minute >= shop.opensAt;
-  return 'Closed now. We open ${later ? 'tomorrow ' : ''}at ${minuteLabel(shop.opensAt)}';
 }
 
 /// Saved things that had run out and can be bought again.
@@ -267,103 +277,6 @@ class _PrescriptionCard extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-/// The shelves by what they are good for: the first eight here, all of them in a sheet.
-class _Needs extends ConsumerWidget {
-  const _Needs();
-
-  static const _few = 8;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(categoriesProvider);
-    if (all.isEmpty) return const SizedBox.shrink();
-    return _Inset(
-      top: _Inset.section - Gap.s,
-      child: Column(
-        spacing: Gap.m,
-        children: [
-          SectionTitle(
-            'Shop by need',
-            action: all.length > _few ? 'See all' : null,
-            onAction: () => showAppSheet<void>(
-              context,
-              title: 'Shop by need',
-              builder: (sheet) => Padding(
-                padding: const EdgeInsets.only(bottom: Gap.l),
-                child: _NeedsGrid(
-                  all,
-                  onOpen: (path) {
-                    Navigator.pop(sheet);
-                    context.push<void>(path).ignore();
-                  },
-                ),
-              ),
-            ).ignore(),
-          ),
-          _NeedsGrid(all.take(_few).toList(), onOpen: (path) => context.push<void>(path).ignore()),
-        ],
-      ),
-    );
-  }
-}
-
-class _NeedsGrid extends StatelessWidget {
-  const _NeedsGrid(this.all, {required this.onOpen});
-
-  final List<Category> all;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final scale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.7);
-      // Four in a row on a phone and eight on a tablet, so the first eight always fill
-      // their rows.
-      final fit = box.maxWidth ~/ (68 * scale);
-      final across = fit >= 8
-          ? 8
-          : fit >= 4
-          ? 4
-          : math.max(fit, 2);
-      final width = box.maxWidth / across;
-      return Wrap(
-        runSpacing: Gap.l,
-        children: [
-          for (final c in all)
-            SizedBox(
-              width: width,
-              child: Pressable(
-                onTap: () => onOpen(Paths.category(c.id)),
-                label: c.name,
-                depth: 0.93,
-                shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
-                child: Column(
-                  children: [
-                    CategoryArt(c.art, tint: Color(c.tint), size: math.min(68, width - 14)),
-                    const SizedBox(height: 7),
-                    Text(
-                      c.name,
-                      textAlign: TextAlign.center,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.7),
-                      style: context.text.bodySmall!.copyWith(
-                        fontSize: 13,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                        color: context.pal.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      );
-    },
   );
 }
 

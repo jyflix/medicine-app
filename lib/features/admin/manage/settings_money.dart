@@ -8,7 +8,6 @@ import '../../staff/settings_parts.dart';
 import 'capsule_slider.dart';
 import 'delivery_area.dart';
 import 'pin_map.dart';
-import 'places.dart';
 import 'settings_draft.dart';
 import 'settings_words.dart';
 import 'shop_place.dart';
@@ -39,7 +38,7 @@ class DeliveryFields extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Swap(
-          child: now.at.isSomewhere
+          child: now.onTheMap
               ? ClipRRect(
                   key: const ValueKey('map'),
                   borderRadius: Corner.medium,
@@ -86,7 +85,7 @@ class DeliveryFields extends ConsumerWidget {
           onChanged: (step) => edit((s) => s.copyWith(radiusKm: steps[step])),
         ),
         const SizedBox(height: Gap.xs),
-        if (now.at.isSomewhere)
+        if (now.onTheMap)
           Swap(
             alignment: Alignment.centerLeft,
             child: Text(

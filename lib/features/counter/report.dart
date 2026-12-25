@@ -1,44 +1,131 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
+import '../../core/kit.dart' show OrderStatusLook;
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
 import '../staff/sales_figures.dart';
 
-/// How the shop did over a number of days, worked out once and kept until something is sold.
-final reportProvider = Provider.autoDispose.family<Report, int>(
-  (ref, days) => Report.over(
-    days,
-    ref.watch(clockProvider)(),
-    orders: ref.watch(salesProvider),
-    products: ref.rows(Col.products),
-    categories: ref.rows(Col.categories),
-  ),
-);
+/// What a report is about: the last [days], today included, or a [month] of the calendar,
+/// given by its first day.
+typedef ReportTime = ({int? days, DateTime? month});
 
-/// One step along the sales chart: a day, or a week in a long report.
-typedef SalesStep = ({DateTime first, DateTime last, Money sales, Money? before});
+/// How the shop did in that time, worked out once and kept until something is sold.
+final reportProvider = Provider.autoDispose.family<AsyncValue<Report>, ReportTime>((ref, time) {
+  final now = ref.watch(clockProvider)(), live = ref.watch(salesProvider);
+  final products = ref.rows(Col.products), categories = ref.rows(Col.categories);
+  final month = time.month;
+  if (month == null) {
+    return AsyncData(
+      Report.over(time.days!, now, orders: live, products: products, categories: categories),
+    );
+  }
+  Report of(List<Order> orders) =>
+      Report.month(month, now, orders: orders, products: products, categories: categories);
+  if (_missing(month, now).isEmpty) return AsyncData(of(live));
+  return ref.watch(_recordsProvider(month)).whenData((past) {
+    // One that was changed lately is on the phone again, and that is the one to go by.
+    final known = {for (final o in live) o.id};
+    return of(
+      [...live, ...past.where((o) => !known.contains(o.id))]
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+    );
+  });
+});
 
-/// The figures of the last days, today included, beside those of the same number of days
-/// before.
+/// Asks for the records of a month again after they could not be had.
+void askAgain(WidgetRef ref, DateTime month) => ref.invalidate(_recordsProvider(month));
+
+/// The stretches of a month, and of the one before it, that phones no longer carry.
+List<(DateTime from, DateTime to)> _missing(DateTime month, DateTime now) {
+  final next = DateTime(month.year, month.month + 1);
+  final onPhones = daysAfter(dayOf(now), 1 - Engine.daysOnPhones);
+  return [
+    for (final (from, to) in [
+      (DateTime(month.year, month.month - 1), month),
+      (month, next),
+      // What was ordered on the last evening came to the door in the month after.
+      (next, daysAfter(next, 7)),
+    ])
+      if (from.isBefore(onPhones)) (from, to),
+  ];
+}
+
+/// The finished orders of those stretches, from the shop's records.
+final _recordsProvider = FutureProvider.autoDispose.family<List<Order>, DateTime>((
+  ref,
+  month,
+) async {
+  final api = ref.watch(apiProvider), now = ref.read(clockProvider)();
+  final found = await Future.wait([
+    for (final (from, to) in _missing(month, now)) api.pastOrders(from: from, to: to),
+  ]);
+  return [for (final orders in found) ...orders];
+}, retry: (_, _) => null);
+
+/// One step along the sales chart. [before] is null when the time before had no such day.
+typedef SalesDay = ({DateTime day, Money sales, Money? before});
+
+/// What it takes to bring orders to the door, and what customers pay for that.
+typedef DeliveryCost = ({
+  Money fromCustomers,
+
+  /// Without tips, which were never the shop's.
+  Money toRiders,
+  int trips,
+
+  /// Trips without a delivery fee.
+  int free,
+});
+
+/// How the prices on the packs become the sales: [off] and [refunds] are taken away, the
+/// others are added.
+typedef AddingUp = ({
+  Money goods,
+
+  /// Coupons and points.
+  Money off,
+
+  /// For delivery and packing.
+  Money fees,
+  Money rounded,
+  Money refunds,
+
+  /// What riders were given on top. It was never counted.
+  Money tips,
+});
+
+/// The figures of some days beside those of as many days before them.
 final class Report {
-  const Report._({
+  Report._({
     required this.from,
     required this.to,
-    required this.orders,
-    required this.sales,
-    required this.before,
-    required this.steps,
-    required this.categories,
-    required this.sellers,
-    required this.payments,
-    required this.app,
-    required this.counter,
-    required this.gst,
-    required this.hours,
-  });
+    required this.month,
+    required this.runs,
+    required DateTime earlier,
+    required DateTime until,
+    required bool Function(DateTime first) compares,
+    required DateTime Function(DateTime first) comparesFrom,
+    required Iterable<Order> orders,
+    required this._products,
+    required this._categories,
+  }) : bills = [...placedBetween(orders, from, daysAfter(to, 1))],
+       _earlier = earlier {
+    DateTime? first;
+    for (final o in orders) {
+      if (first == null || o.createdAt.isBefore(first)) first = o.createdAt;
+    }
+    if (first != null && compares(first)) {
+      _before = [...placedBetween(orders, earlier, until)];
+    } else if (first != null) {
+      this.comparesFrom = comparesFrom(first);
+    }
+  }
 
+  /// The last [days], today included, beside as many before them.
   factory Report.over(
     int days,
     DateTime now, {
@@ -46,92 +133,161 @@ final class Report {
     required Iterable<Product> products,
     required Iterable<Category> categories,
   }) {
-    final today = dayOf(now), from = daysAfter(today, 1 - days);
-    final mine = [
-      ...placedBetween(orders, from, daysAfter(today, 1)).where((o) => !o.status.isFailed),
-    ];
-    // Phones do not go back far enough to look at the 90 days before these.
-    final compares = days <= 30;
-    // Today is not over, so the last of the days before counts up to the same time.
-    final then = DateTime(now.year, now.month, now.day - days, now.hour, now.minute, now.second);
-    final earlier = [if (compares) ...placedBetween(orders, daysAfter(from, -days), then)];
-    final daily = dailySales(mine, from, days);
-    final dailyBefore = dailySales(earlier, daysAfter(from, -days), days);
-    final counter = Sales.of(mine.where((o) => o.isCounter));
+    final today = dayOf(now), from = daysAfter(today, 1 - days), earlier = daysAfter(from, -days);
     return Report._(
       from: from,
       to: today,
-      orders: mine,
-      sales: Sales.of(mine),
-      before: compares ? Sales.of(earlier) : null,
-      steps: days <= 31
-          ? [
-              for (var i = 0; i < days; i++)
-                (
-                  first: daysAfter(from, i),
-                  last: daysAfter(from, i),
-                  sales: daily[i],
-                  before: compares ? dailyBefore[i] : null,
-                ),
-            ]
-          : _weeks(from, daily),
-      categories: salesByCategory(mine, products: products, categories: categories),
-      sellers: bestSellers(mine),
-      payments: salesByPayment(mine),
-      app: Sales.of(mine.where((o) => !o.isCounter)),
-      counter: counter,
-      gst: gstTotals(mine),
-      hours: busyHours(mine),
+      month: null,
+      runs: true,
+      earlier: earlier,
+      // Today is not over, so the last of the days before counts up to the same time.
+      until: DateTime(now.year, now.month, now.day - days, now.hour, now.minute, now.second),
+      compares: (first) => covers(first, earlier),
+      comparesFrom: (first) => daysAfter(dayOf(first), 2 * days),
+      orders: orders,
+      products: products,
+      categories: categories,
+    );
+  }
+
+  /// A whole [month], or what there is of it so far, beside the one before.
+  factory Report.month(
+    DateTime month,
+    DateTime now, {
+    required Iterable<Order> orders,
+    required Iterable<Product> products,
+    required Iterable<Category> categories,
+  }) {
+    final today = dayOf(now), last = daysAfter(DateTime(month.year, month.month + 1), -1);
+    final earlier = DateTime(month.year, month.month - 1), runs = !today.isAfter(last);
+    final sameTime = DateTime(now.year, now.month - 1, now.day, now.hour, now.minute, now.second);
+    // It may have opened after a holiday, so a few days without an order prove nothing.
+    bool wasThere(DateTime first, DateTime month) => covers(first, daysAfter(month, 3));
+    return Report._(
+      from: month,
+      to: runs ? today : last,
+      month: month,
+      runs: runs,
+      earlier: earlier,
+      // The month before may have fewer days than today is the number of.
+      until: runs && sameTime.isBefore(month) ? sameTime : month,
+      compares: (first) => wasThere(first, earlier),
+      comparesFrom: (first) {
+        final its = DateTime(first.year, first.month);
+        return DateTime(its.year, its.month + (wasThere(first, its) ? 1 : 2));
+      },
+      orders: orders,
+      products: products,
+      categories: categories,
     );
   }
 
   /// First and last day.
   final DateTime from, to;
 
-  /// Every bill that stands, newest first. All of the money may have gone back since.
-  final List<Order> orders;
-  final Sales sales;
+  /// Null when it is about the last days.
+  final DateTime? month;
 
-  /// The same number of days before these. Null when phones do not go back that far.
-  final Sales? before;
-  final List<SalesStep> steps;
-  final List<({String name, Money total})> categories;
-  final List<Seller> sellers;
-  final Map<PayMethod, Money> payments;
-  final Sales app, counter;
-  final List<GstTotal> gst;
+  /// Whether the last day is today, and more may still come in.
+  final bool runs;
+
+  /// Every bill of these days, newest first, also those that came to nothing.
+  final List<Order> bills;
+  final Iterable<Product> _products;
+  final Iterable<Category> _categories;
+  final DateTime _earlier;
+  List<Order>? _before;
+
+  /// The day, or the first day of the month, from which on there will be something to compare
+  /// with. Null when there is already, and when nothing was ever sold.
+  DateTime? comparesFrom;
+
+  /// How many days it is about.
+  late final int days =
+      DateTime.utc(
+        to.year,
+        to.month,
+        to.day,
+      ).difference(DateTime.utc(from.year, from.month, from.day)).inDays +
+      1;
+
+  late final Sales sales = Sales.of(bills);
+
+  /// The same for the time before. Null without anything fair to compare with.
+  late final Sales? before = _before == null ? null : Sales.of(_before!);
+
+  /// Day by day.
+  late final List<SalesDay> steps = () {
+    final daily = dailySales(bills, from, days);
+    // February has no 30th.
+    final had = month == null ? days : DateTime(from.year, from.month, 0).day;
+    final then = _before == null
+        ? const <Money>[]
+        : dailySales(_before!, _earlier, math.min(days, had));
+    return [
+      for (final (i, sold) in daily.indexed)
+        (day: daysAfter(from, i), sales: sold, before: then.elementAtOrNull(i)),
+    ];
+  }();
+
+  late final categories = salesByCategory(bills, products: _products, categories: _categories);
+  late final List<Seller> sellers = bestSellers(bills);
+  late final Map<PayMethod, Money> payments = salesByPayment(bills);
+  late final Sales app = Sales.of(bills.where((o) => !o.isCounter));
+  late final Sales counter = Sales.of(bills.where((o) => o.isCounter));
+  late final List<GstTotal> gst = gstTotals(bills);
+
+  late final AddingUp adding = () {
+    final sold = [...bills.where((o) => o.isSale)];
+    Money all(Money Function(Bill bill) of) => Money.sum(sold.map((o) => of(o.bill)));
+    final goods = all((b) => b.subtotal), off = all((b) => b.couponOff + b.pointsOff);
+    final fees = all((b) => b.deliveryFee + b.expressFee + b.handlingFee);
+    final tips = all((b) => b.tip), billed = all((b) => b.total) - tips;
+    return (
+      goods: goods,
+      off: off,
+      fees: fees,
+      rounded: billed - (goods - off + fees),
+      refunds: billed - sales.total,
+      tips: tips,
+    );
+  }();
 
   /// Orders for each hour of each weekday, Monday first.
-  final List<List<int>> hours;
+  late final List<List<int>> hours = busyHours(bills);
 
-  /// Ninety days one by one are only noise, so each step is the average day of a week. They
-  /// are counted back from today, and the first one may be shorter.
-  static List<SalesStep> _weeks(DateTime from, List<Money> daily) {
-    final short = daily.length % 7;
-    final starts = [if (short > 0) 0, for (var i = short; i < daily.length; i += 7) i];
-    return [
-      for (final (n, start) in starts.indexed)
-        if (n + 1 < starts.length ? starts[n + 1] : daily.length case final end)
-          (
-            first: daysAfter(from, start),
-            last: daysAfter(from, end - 1),
-            sales: Money((Money.sum(daily.sublist(start, end)).minor / (end - start)).round()),
-            before: null,
-          ),
+  /// Null as long as nothing was brought to anybody.
+  late final DeliveryCost? delivery = () {
+    // Riders are paid for a trip also when nobody was at home.
+    final trips = [
+      ...bills.where((o) => o.timeOf(OrderStatus.pickedUp) != null && o.status.isDone),
     ];
-  }
+    if (trips.isEmpty) return null;
+    Money fee(Order o) => o.bill.deliveryFee + o.bill.expressFee;
+    return (
+      fromCustomers: Money.sum([
+        for (final o in trips)
+          if (o.isSale) fee(o) + o.bill.handlingFee,
+      ]),
+      toRiders: Money.sum(trips.map((o) => o.riderPay)),
+      trips: trips.length,
+      free: trips.where((o) => fee(o).isZero).length,
+    );
+  }();
 
   // ── Tables for a spreadsheet ──────────────────────────────────────────────
 
-  /// Goes into the name of a file: "2026-05-20 to 2026-06-18".
-  String get span => '${_date(from)} to ${_date(to)}';
+  /// Goes into the name of a file: "2026-05-20 to 2026-06-18", or "2026-05" for a month that
+  /// is over.
+  String get span =>
+      month != null && !runs ? _date(from).substring(0, 7) : '${_date(from)} to ${_date(to)}';
 
   static String _date(DateTime t) => t.toIso8601String().substring(0, 10);
 
   /// A row for each day, oldest first.
   List<List<Object?>> get dayTable {
     final app = <String, Sales>{}, counter = <String, Sales>{};
-    for (final o in orders.where((o) => o.isSale)) {
+    for (final o in bills.where((o) => o.isSale)) {
       final book = o.isCounter ? counter : app, day = _date(o.createdAt);
       final so = book[day] ?? const Sales(Money.zero, 0);
       book[day] = Sales(so.total + o.sale, so.orders + 1);
@@ -164,22 +320,45 @@ final class Report {
     for (final (:percent, :taxable, :tax) in gst) [percent, taxable, tax],
   ];
 
-  /// A row for each bill, oldest first. Names stay in the app. The columns with sales and GST
-  /// add up to those of the other tables, so a bill that was paid back has nothing in them.
+  /// A row for each bill, oldest first and with every number, so that nobody has to look for
+  /// one: a bill that came to nothing is there with nothing in it. Names stay in the app. The
+  /// columns with sales and GST add up to those of the other tables.
   List<List<Object?>> get billTable => [
-    const ['Date', 'Bill', 'Sold', 'Items', 'Total', 'Tip', 'Refunded', 'Sales', 'GST', 'Paid by'],
-    for (final o in orders.reversed)
+    const [
+      'Date',
+      'Bill',
+      'Sold',
+      'Status',
+      'Items',
+      'Total',
+      'Tip',
+      'Refunded',
+      'Sales',
+      'GST',
+      'Paid by',
+      'From wallet',
+    ],
+    for (final o in bills.reversed)
       [
         o.createdAt,
         o.number,
-        if (o.isCounter) 'Counter' else 'App',
-        o.units,
-        o.bill.total,
-        o.bill.tip,
-        o.refunded,
-        o.sale,
-        if (o.isSale) o.bill.gstIncluded else Money.zero,
-        o.payMethod.label,
+        o.channel.label,
+        if (o.payStatus == PayStatus.refunded && !o.status.isFailed)
+          PayStatus.refunded.label
+        else
+          o.status.labelFor(o, staff: true),
+        ...o.status.isFailed
+            ? [0, for (var i = 0; i < 5; i++) Money.zero, '', Money.zero]
+            : [
+                o.units,
+                o.bill.total,
+                o.bill.tip,
+                o.refunded,
+                o.sale,
+                if (o.isSale) o.bill.gstIncluded else Money.zero,
+                o.payMethod.label,
+                o.bill.walletUsed,
+              ],
       ],
   ];
 }

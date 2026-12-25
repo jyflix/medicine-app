@@ -7,7 +7,9 @@ import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/admin/person_screen.dart';
 import 'package:pillion/features/admin/widgets/activity.dart';
 import 'package:pillion/features/admin/widgets/needs.dart';
+import 'package:pillion/features/admin/widgets/needs_panel.dart';
 import 'package:pillion/features/admin/widgets/new_password.dart';
+import 'package:pillion/features/admin/widgets/next_need.dart';
 import 'package:pillion/features/admin/widgets/order_views.dart';
 import 'package:pillion/features/admin/widgets/sales_panels.dart';
 import 'package:pillion/features/common/ledger.dart';
@@ -453,23 +455,6 @@ void main() {
       expect((ten.app, ten.counter), (rs(30), rs(12)));
     });
 
-    test('busy hours count everything that came in, cancelled or not', () {
-      final orders = [
-        order(ago(0, 9)),
-        order(ago(0, 9, 30), status: OrderStatus.cancelled),
-        order(ago(6, 12)),
-        order(ago(7, 11, 21)),
-        order(ago(7, 11, 20)),
-        order(ago(20, 15)),
-      ];
-      int all(Figures f) => f.busy.expand((day) => day).fold(0, (a, b) => a + b);
-      final week = figures(orders, period: Period.week);
-      expect(all(week), 4);
-      expect(week.busy[DateTime.thursday - 1][9 - week.firstHour], 2);
-      expect(week.busy[DateTime.friday - 1][12 - week.firstHour], 1);
-      expect(all(figures(orders, period: Period.month)), 6);
-    });
-
     test('order steps say how far orders got and how long it usually takes', () {
       final f = figures([
         for (final minutes in const [2, 4, 30])
@@ -515,19 +500,6 @@ void main() {
       expect(f.steps[1].usual, const Duration(minutes: 4));
     });
 
-    test('best products come by what they brought in', () {
-      final f = figures([
-        order(ago(0), lines: [line('Syrup', qty: 2, price: 90), line('Plaster', qty: 9, price: 5)]),
-        order(ago(0), counter: true, lines: [line('Plaster', qty: 1, price: 5)]),
-        order(ago(0), status: OrderStatus.cancelled, lines: [line('Scale', price: 5000)]),
-        order(ago(3), lines: [line('Mask', price: 5000)]),
-      ]);
-      expect(
-        [for (final s in f.sellers) (s.line.name, s.units, s.sales)],
-        [('Syrup', 2, rs(180)), ('Plaster', 10, rs(50))],
-      );
-    });
-
     test('new customers are accounts, not staff', () {
       final f = figures(
         const [],
@@ -568,8 +540,18 @@ void main() {
       customerName: 'Zoya Khan',
       members: const ['usr_zoya'],
       priority: urgent ? TicketPriority.high : TicketPriority.normal,
-      createdAt: now,
-      updatedAt: now.subtract(Duration(minutes: minutes)),
+      createdAt: now.subtract(Duration(minutes: minutes)),
+      updatedAt: now,
+      messages: [
+        ChatMessage(
+          id: '$subject 1',
+          senderId: 'usr_zoya',
+          senderName: 'Zoya Khan',
+          senderRole: Role.customer,
+          text: 'Hello?',
+          at: now.subtract(Duration(minutes: minutes)),
+        ),
+      ],
     );
 
     test('the most pressing comes first', () {
@@ -582,7 +564,7 @@ void main() {
             rating: OrderRating(shopStars: 1, riderStars: 5, comment: 'Wrong box', at: ago(1)),
           ),
         ],
-        threads: [ticket('Old', minutes: 90), ticket('Pressing', urgent: true)],
+        threads: [ticket('Old', minutes: 90), ticket('New'), ticket('Pressing', urgent: true)],
         people: [person('Mohit Verma', role: Role.rider, status: UserStatus.pending)],
       );
       expect(
@@ -592,6 +574,7 @@ void main() {
           NeedKind.waiting,
           NeedKind.ticket,
           NeedKind.ticket,
+          NeedKind.ticket,
           NeedKind.approval,
           NeedKind.rating,
         ],
@@ -599,9 +582,13 @@ void main() {
       expect(list[0].title, endsWith('is 50 min late'));
       expect(list[0].note, 'Zoya Khan, packed, Kiran collects it');
       expect(list[1].note, 'Zoya Khan, waiting for 20 min');
-      expect(list[2].note, startsWith('Urgent. Zoya Khan'));
-      expect(list[4].title, 'Mohit Verma wants to join');
-      expect(list[5].note, 'Zoya Khan: Wrong box');
+      expect(list[1].brief, 'Zoya, 20 min');
+      expect(list[2].note, 'Urgent. Zoya Khan, waiting for 10 min');
+      expect([for (final n in list.sublist(2, 5)) n.title], ['Pressing', 'Old', 'New']);
+      expect(list[3].brief, 'Zoya, 1 h 30 min');
+      expect(list[5].title, 'Mohit Verma wants to join');
+      expect(list[6].note, 'Zoya Khan: Wrong box');
+      expect(list[6].brief, 'Wrong box');
     });
 
     test('nobody is bothered before it is time', () {
@@ -894,7 +881,7 @@ void main() {
 
     testWidgets('a period changes every figure', (tester) async {
       final app = await admin(tester, size: const Size(390, 3500));
-      expect(app._amountIn(SalesPanel), app.total);
+      expect(find.byType(SalesPanel), findsNothing, reason: 'today is at the top of the page');
       for (final period in [Period.week, Period.month]) {
         await app.say(period.label);
         final f = Figures.of(
@@ -906,17 +893,91 @@ void main() {
         expect(app._amountIn(SalesPanel), whole(f.total.sales));
         expect(find.text(f.compared), findsOne);
         expect(find.text('${f.total.kept} of ${f.total.promises} deliveries'), findsOne);
-        expect(find.text(f.sellers.first.line.name), findsOne);
       }
       expect(app.total, whole(app.sold), reason: 'the large number is always about today');
+      await app.say('Best sellers and busy hours');
+      expect(app.path, Paths.shopReports);
     });
 
     testWidgets('what needs somebody opens where it can be dealt with', (tester) async {
       final app = await admin(tester);
       const subject = 'Wrong item in my bag';
       final ticket = app.all.all(Col.threads).firstWhere((t) => t.subject == subject);
-      await app.say(subject);
+      await app.press(find.descendant(of: find.byType(NeedsPanel), matching: find.text(subject)));
       expect(app.path, Paths.chat(ticket.id));
+    });
+
+    testWidgets('the most pressing thing is right below the total', (tester) async {
+      final app = await admin(tester);
+      final first = find.byType(NextNeed);
+      List<Need> needs() => tester.widget<NextNeed>(first).needs;
+      final all = needs().length;
+      expect(tester.getRect(first).bottom, lessThan(tester.getRect(find.byType(HoursPanel)).top));
+      expect(find.descendant(of: first, matching: find.text(needs().first.title)), findsOne);
+
+      // The capsule at its end goes to the list with all of them.
+      await app.press(find.descendant(of: first, matching: find.byType(RollingNumber)));
+      expect(
+        tester.getTopLeft(find.byType(NeedsPanel)).dy,
+        lessThan(844 / 2),
+        reason: 'the page went there',
+      );
+      await app.top();
+
+      // Dealt with somewhere else, and the next one is there.
+      final done = needs().first, next = needs()[1];
+      expect(done.kind, NeedKind.ticket);
+      app.as('usr_farah', 'updateTicket', {
+        'id': done.id,
+        'status': 'resolved',
+        'assignToMe': true,
+      });
+      await app.settle();
+      expect(needs().first.key, next.key);
+      expect(needs(), hasLength(all - 1));
+      expect(find.descendant(of: first, matching: find.text(done.title)), findsNothing);
+      await app.press(find.descendant(of: first, matching: find.text(next.title)));
+      expect(app.path, next.path);
+    });
+
+    testWidgets('the owner answers a ticket and closes it', (tester) async {
+      final app = await admin(tester);
+      ChatThread ticket() =>
+          app.all.all(Col.threads).firstWhere((t) => t.subject == 'Wrong item in my bag');
+      int needs() => tester.widget<NeedsPanel>(find.byType(NeedsPanel)).needs.length;
+      final before = needs(), who = ticket().customerId;
+      await app.press(find.byType(NextNeed));
+      expect(app.path, Paths.chat(ticket().id));
+
+      app.as(app.me.id, 'sendMessage', {'id': ticket().id, 'text': 'I am sorry about that.'});
+      expect(ticket().status, TicketStatus.waiting);
+      app.as(who, 'sendMessage', {'id': ticket().id, 'text': 'Thank you!'});
+      expect(ticket().status, TicketStatus.open, reason: 'a thank you alone does not close it');
+      await app.settle();
+
+      await app.press(round('Mark as solved'));
+      expect(find.text('Undo'), findsOne);
+      app.router.pop();
+      await app.settle();
+      expect(needs(), before - 1, reason: 'the list is one shorter at once');
+      expect(ticket().status, TicketStatus.open);
+      await app.settle(6000);
+      expect(ticket().status, TicketStatus.resolved);
+      expect(ticket().agentId, app.me.id);
+    });
+
+    testWidgets('a ticket that was closed by mistake is back on the list', (tester) async {
+      final app = await admin(tester);
+      int needs() => tester.widget<NeedsPanel>(find.byType(NeedsPanel)).needs.length;
+      final before = needs();
+      await app.press(find.byType(NextNeed));
+      await app.press(round('Mark as solved'));
+      await app.say('Undo');
+      app.router.pop();
+      await app.settle();
+      expect(needs(), before);
+      await app.settle(6000);
+      expect(needs(), before);
     });
 
     testWidgets('a low rating leaves the list once somebody has looked', (tester) async {
@@ -1136,7 +1197,8 @@ void main() {
             o.status == OrderStatus.delivered &&
             !o.isCounter &&
             o.refunded.isZero &&
-            o.lines.length > 1,
+            o.lines.length > 1 &&
+            o.lines.first.qty == 1,
       );
       final wallet = app.wallet(o.customer.id);
       await app.push(Paths.adminOrder(o.id));
@@ -1149,7 +1211,7 @@ void main() {
       expect(find.text('No more than ${o.bill.total} can go back.'), findsOne);
       expect(app.at(o.id).refunded, Money.zero);
 
-      final first = Money.min(o.lines.first.total, o.bill.total);
+      final first = paidFor(o, o.lines.first);
       await app.press(
         find.descendant(of: find.byType(ChoiceChips<int>), matching: find.text(o.lines.first.name)),
       );
@@ -1169,6 +1231,57 @@ void main() {
       expect(find.text('Refund'), findsNothing);
       await app.top();
       expect(find.text('${o.bill.total} went back to the wallet.'), findsOne);
+    });
+
+    testWidgets('an item goes back for what was paid, not for its price', (tester) async {
+      // Three packs of one thing and one of another, with a coupon.
+      final app = await open(
+        tester,
+        (o) =>
+            o.status == OrderStatus.delivered &&
+            o.bill.couponCode == 'CARE15' &&
+            o.lines.length == 2 &&
+            o.lines.first.qty == 3,
+      );
+      final o = app.at(app.path.split('/').last);
+      final [wipes, zinc] = o.lines;
+      await app.say('Refund');
+      Money? amount() => tester.widget<MoneyField>(find.byType(MoneyField)).value;
+      String? helper() => tester.widget<MoneyField>(find.byType(MoneyField)).helper;
+
+      await app.say(zinc.name);
+      expect(amount(), paidFor(o, zinc));
+      expect(amount()! < zinc.total, isTrue);
+      expect(helper(), 'With CARE15 it cost ${amount()} instead of ${zinc.total}.');
+
+      await app.say('3 x ${wipes.name}');
+      // All of the items together are the goods. What it cost to bring them stays.
+      final goods = o.bill.subtotal - o.bill.couponOff;
+      expect(amount(), goods);
+      expect(helper(), 'With CARE15 they cost $goods instead of ${o.bill.subtotal}.');
+      expect(goods < o.bill.total, isTrue);
+
+      // Only one of the three was broken.
+      expect(find.text('How many packs of ${wipes.name}?'), findsOne);
+      await app.say('1');
+      expect(amount(), paidFor(o, wipes, 1) + paidFor(o, zinc));
+      await app.say(zinc.name);
+      expect(amount(), paidFor(o, wipes, 1));
+      await app.say('Damaged pack');
+      await app.say('Refund ${paidFor(o, wipes, 1)}');
+      expect(app.at(o.id).refunded, paidFor(o, wipes, 1));
+      expect(app.at(o.id).payStatus, PayStatus.paid);
+
+      // All of it is another thing than single items.
+      await app.settle(5000);
+      await app.say('Refund');
+      await app.say(zinc.name);
+      await app.say('Full amount');
+      expect(amount(), o.bill.total - paidFor(o, wipes, 1));
+      await app.say(zinc.name);
+      expect(amount(), paidFor(o, zinc));
+      await app.say(zinc.name);
+      expect(amount(), isNull);
     });
 
     testWidgets('a refund that got lost is sent again word for word', (tester) async {

@@ -14,6 +14,9 @@ import 'widgets/picture_header.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_page.dart';
 
+/// The shelf that is on no wall: what most people buy, from all the others.
+const popularShelf = Category(id: 'popular', name: 'Popular', art: 'capsule');
+
 /// One shelf of the shop, in its own colour.
 class CategoryScreen extends ConsumerStatefulWidget {
   const CategoryScreen({super.key, required this.id});
@@ -54,7 +57,8 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final category = ref.row(Col.categories, widget.id);
+    final popular = widget.id == popularShelf.id;
+    final category = popular ? popularShelf : ref.row(Col.categories, widget.id);
     if (category == null) {
       return AppPage(
         children: [
@@ -67,7 +71,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         ],
       );
     }
-    final all = ref.watch(inCategoryProvider(widget.id));
+    final all = ref.watch(popular ? popularProvider : inCategoryProvider(widget.id));
     // A filter that every product or none of them passes is no choice at all.
     final filters = [
       for (final f in ShelfFilter.values)

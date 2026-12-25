@@ -25,6 +25,7 @@ export 'map/live_map.dart';
 export 'map/map_style.dart';
 export 'map/place_picker.dart';
 export 'services/alerts.dart';
+export 'services/bell.dart';
 export 'services/haptics.dart';
 export 'services/invoice.dart';
 export 'services/launch.dart';

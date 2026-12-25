@@ -5,7 +5,6 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../../core/state/reads.dart';
 import '../../staff/large_text.dart';
 import '../../staff/order_steps.dart';
 import '../../staff/prescriptions.dart';
@@ -15,18 +14,13 @@ import 'wait_ring.dart';
 /// Everything that waits for a person at the counter, the most pressing on top. Each line is
 /// one tap away from the place where it gets done, and folds up once it is.
 class NeedsYou extends ConsumerWidget {
-  const NeedsYou({super.key, required this.now});
+  const NeedsYou(this.waiting, {super.key, required this.now});
 
+  final Waiting waiting;
   final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final waiting = waitingAt(
-      now,
-      orders: ref.watch(openOrdersProvider),
-      prescriptions: ref.watch(prescriptionsProvider),
-      riders: ref.watch(riderBooksProvider),
-    );
     final (:fresh, :rx, :pack, :bags, :cash) = waiting;
 
     /// One thing opens itself. Several open the list they are in.

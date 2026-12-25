@@ -9,16 +9,15 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
-import '../doses.dart';
+import '../../common/doses.dart';
+import '../../common/every_minute.dart';
 import '../new_prescription_screen.dart';
 import 'basket_button.dart';
 import 'care_row.dart';
 import 'letters.dart';
 import 'living_panel.dart';
-import 'removals.dart';
 import 'rx_look.dart';
 import 'small_button.dart';
-import 'ticking.dart';
 
 /// One of the lists below the doses.
 class _Section extends StatelessWidget {
@@ -147,17 +146,16 @@ class _LowRow extends ConsumerWidget {
     }
 
     // Counted in, the medicine is no longer low and this row is gone.
-    final overlay = Overlay.of(context, rootOverlay: true);
-    attemptOn(overlay, () async {
+    final anywhere = Overlay.of(context, rootOverlay: true).context;
+    attempt(anywhere, () async {
       final saved = await add(units);
-      if (saved == null || !overlay.mounted) return;
+      if (saved == null || !anywhere.mounted) return;
       Toast.show(
-        overlay.context,
+        anywhere,
         '${saved.medicine}: ${stockWords(saved)}',
-        on: overlay,
         tone: Tone.good,
         action: 'Undo',
-        onAction: () => attemptOn(overlay, () => add(-units)).ignore(),
+        onAction: () => attempt(anywhere, () => add(-units)).ignore(),
       );
     }).ignore();
   }
@@ -327,7 +325,7 @@ class PrescriptionSummary extends ConsumerWidget {
       onAction: () => context.push<void>(Paths.customerPrescriptions).ignore(),
       children: [
         for (final rx in all.take(2))
-          Ticking<DateTime>(
+          EveryMinute<DateTime>(
             key: ValueKey(rx.id),
             read: minuteOf,
             builder: (context, now) => CareRow(

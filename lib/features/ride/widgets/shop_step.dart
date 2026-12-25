@@ -50,7 +50,7 @@ class ShopStep extends ConsumerWidget {
                       padding: const EdgeInsets.only(bottom: Gap.s),
                       child: JobFact(
                         Icons.schedule_rounded,
-                        'Deliver ${_middle(slotLabel(order.slot, ref.watch(clockProvider)()))}',
+                        'Deliver ${midSentence(slotLabel(order.slot, ref.watch(clockProvider)()))}',
                         strong: true,
                       ),
                     ),
@@ -73,8 +73,6 @@ class ShopStep extends ConsumerWidget {
     address: shop.addressLine,
     twoWheeler: true,
   ).ignore();
-
-  static String _middle(String words) => words[0].toLowerCase() + words.substring(1);
 }
 
 /// At the counter before the bag is: the shop ticks off one item after the other.

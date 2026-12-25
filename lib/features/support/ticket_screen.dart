@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../staff/desk_views.dart';
 import 'chat_view.dart';
 import 'chats.dart';
 import 'tickets.dart';
@@ -12,6 +13,7 @@ import 'widgets/chat_bar.dart';
 import 'widgets/help_panel.dart';
 
 /// One request for help: the conversation, and everything needed to help without leaving it.
+/// Support works here, and so do the admins of a pharmacy that has nobody for support.
 class TicketScreen extends ConsumerWidget {
   const TicketScreen({super.key, required this.id});
 
@@ -28,8 +30,8 @@ class TicketScreen extends ConsumerWidget {
             art: const Spot(SpotKind.messages),
             title: 'This ticket is gone',
             body: 'The customer may have closed the account.',
-            action: 'See all tickets',
-            onAction: () => context.go(Paths.supportHome),
+            action: me.role == Role.support ? 'See all tickets' : 'Go to the overview',
+            onAction: () => context.go(Paths.homeOf(me.role)),
           ),
         ],
       );
@@ -57,12 +59,12 @@ class TicketScreen extends ConsumerWidget {
             child: ChatView(
               key: ValueKey(id),
               threadId: id,
-              header: HelpPanel(ticket),
+              header: (suggest) => HelpPanel(ticket, suggest: suggest),
               next: !done || next == null
                   ? null
                   : (
                       label: 'Next: ${firstNameOf(next.customerName)}',
-                      onTap: () => context.pushReplacement(Paths.supportTicket(next.id)),
+                      onTap: () => context.pushReplacement(ticketPath(me.role, next.id)),
                     ),
             ),
           ),
@@ -70,14 +72,10 @@ class TicketScreen extends ConsumerWidget {
             title: ticket.customerName,
             short: name,
             subtitle: ticket.subject,
-            face: Avatar(
-              name: ticket.customerName,
-              tint: asker?.tint ?? tintOf(ticket.customerId),
-              size: 42,
-            ),
+            face: TicketFace(ticket, size: 42),
             onTitle: asker == null
                 ? null
-                : () => context.push<void>(Paths.supportPerson(asker.id)).ignore(),
+                : () => context.push<void>(personPath(me.role, asker.id)).ignore(),
             titleHint: 'Opens the account',
             actions: [
               if (phone.isNotEmpty)
@@ -93,7 +91,8 @@ class TicketScreen extends ConsumerWidget {
                 ink: solved ? null : context.pal.surface,
                 onTap: () {
                   final hand = TicketHand.of(context, ref);
-                  solved ? hand.reopen(ticket) : hand.solve(ticket);
+                  // The conversation shows it, with the way back.
+                  solved ? hand.reopen(ticket, quiet: true) : hand.solve(ticket, quiet: true);
                 },
               ),
             ],

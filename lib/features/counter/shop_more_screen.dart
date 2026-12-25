@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
+import '../staff/decisions.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_register.dart';
@@ -18,11 +19,17 @@ class ShopMoreScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void open(String path) => context.push<void>(path).ignore();
+    // From here people sign out, and a yes has to be sent by whoever gave it.
+    if (TickerMode.valuesOf(context).enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ref.read(decisionsProvider.notifier).send().ignore();
+      });
+    }
     final me = ref.watch(meProvider);
     final waiting = ref.watch(rxWaitingProvider).length;
     final books = ref.watch(riderBooksProvider);
     final cash = Money.sum(books.map((b) => b.cash).where((c) => c.isPositive));
-    final onDuty = books.where((b) => b.onDuty).length;
+    final riders = books.where((b) => b.rider.isActive), onDuty = riders.where((b) => b.onDuty);
     final unread = ref.watch(unreadNoticesProvider);
     return AppPage(
       title: 'More',
@@ -65,7 +72,11 @@ class ShopMoreScreen extends ConsumerWidget {
               PanelRow(
                 icon: Icons.two_wheeler_rounded,
                 title: 'Riders and cash',
-                subtitle: onDuty == 0 ? 'Nobody is on duty' : '${count(onDuty, 'rider')} on duty',
+                subtitle: riders.isEmpty
+                    ? 'No riders yet'
+                    : onDuty.isEmpty
+                    ? 'Nobody is on duty'
+                    : '${count(onDuty.length, 'rider')} on duty',
                 value: cash.isZero ? null : '$cash',
                 onTap: () => open(Paths.shopRiders),
               ),

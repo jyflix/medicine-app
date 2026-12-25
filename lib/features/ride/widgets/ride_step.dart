@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/brand.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
@@ -121,7 +122,7 @@ class _ShareAsk extends StatelessWidget {
         'Turn it on and $name can watch you come closer.',
       ),
       RideShare.blocked => (
-        'Pillion may not see your location',
+        '$appName may not see your location',
         'Allow it in the settings of your phone, and $name can watch you come closer.',
       ),
       _ => (
@@ -229,7 +230,7 @@ class _ArrivedState extends State<_Arrived> {
 
   @override
   Widget build(BuildContext context) => SwipeToConfirm(
-    label: context.hasRoom ? 'I have arrived' : 'Arrived',
+    label: context.roomy ? 'I have arrived' : 'Arrived',
     done: 'You are there',
     icon: Icons.door_front_door_rounded,
     onConfirmed: widget.onArrived,

@@ -5,11 +5,11 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../common/open_hours.dart';
+
+export '../../common/open_hours.dart' show isAllDay;
 
 const _day = 24 * 60;
-
-/// Whether the shop never closes.
-bool isAllDay(ShopSettings shop) => shop.opensAt == 0 && shop.closesAt == _day;
 
 /// "8 am to 10 pm", "Day and night".
 String hoursWords(ShopSettings shop) => isAllDay(shop)

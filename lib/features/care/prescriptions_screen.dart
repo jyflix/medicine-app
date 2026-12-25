@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
-import 'doses.dart';
+import '../common/doses.dart';
+import '../common/every_minute.dart';
 import 'new_prescription_screen.dart';
 import 'widgets/rx_look.dart';
-import 'widgets/ticking.dart';
 
 /// Every prescription as the sheet of paper it is, because that is what people recognise.
 class PrescriptionsScreen extends ConsumerWidget {
@@ -44,7 +44,7 @@ class PrescriptionsScreen extends ConsumerWidget {
             ]
           : [
               PageSliver(
-                child: Ticking<DateTime>(
+                child: EveryMinute<DateTime>(
                   read: minuteOf,
                   builder: (context, now) => SliverLayoutBuilder(
                     builder: (context, box) {

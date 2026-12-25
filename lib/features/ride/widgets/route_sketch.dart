@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import 'figure_row.dart';
 
 /// A trip in one line: from the pharmacy, along a winding road, to the part of town where the
 /// order goes. A scooter rides it once when the sketch appears.
@@ -63,26 +62,30 @@ class RouteSketch extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Gap.xs),
-          if (context.hasRoom)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(
-                  child: Text('Pharmacy', style: name.copyWith(color: pal.muted)),
-                ),
-                far,
-                const SizedBox(width: Gap.m),
-                Expanded(
-                  child: Text(
-                    area,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: name,
+          if (context.roomy)
+            // Any larger and the names under the two ends would break apart.
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.25,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    child: Text('Pharmacy', style: name.copyWith(color: pal.muted)),
                   ),
-                ),
-              ],
+                  far,
+                  const SizedBox(width: Gap.m),
+                  Expanded(
+                    child: Text(
+                      area,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: name,
+                    ),
+                  ),
+                ],
+              ),
             )
           else
             // The picture of a shop is enough. The name of the area may need a line of its own.

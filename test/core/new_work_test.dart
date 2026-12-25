@@ -1,0 +1,350 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/app/new_work.dart';
+import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/core/state/settings.dart';
+import 'package:pillion/features/counter/widgets/order_card.dart';
+import 'package:pillion/features/ride/widgets/offer_card.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../support/app_harness.dart';
+
+const _shop = 'usr_ravi', _ananya = 'usr_ananya';
+
+extension on TestApp {
+  Order order(String id) => all.get(Col.orders, id);
+
+  /// A customer orders something that needs no prescription. Returns the order's id.
+  String ordered() {
+    final now = container.read(clockProvider)();
+    final product = all.all(Col.products).firstWhere((p) => !p.needsRx && p.active && p.stock > 20);
+    final draft = OrderDraft(
+      items: [CartItem(productId: product.id, qty: 1)],
+      addressId: 'adr_home',
+      slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+      payMethod: PayMethod.cash,
+    );
+    return Order.fromJson(asJson(as(_ananya, 'placeOrder', draft.toJson()))).id;
+  }
+
+  void phoneIs({required bool inUse}) {
+    final steps = [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused];
+    for (final s in inUse ? [...steps.reversed.skip(1), AppLifecycleState.resumed] : steps) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
+  /// Lets time go by without anybody touching the phone.
+  Future<void> wait(Duration time) async {
+    for (var s = 0; s < time.inSeconds; s++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+  }
+}
+
+void main() {
+  final card = find.byType(OrderCard).hitTestable();
+
+  group('the bell', () {
+    testWidgets('rings for a new order until somebody touches the phone', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      app.ordered();
+      await app.settle(600);
+      expect(app.bell.rings, 1);
+      await app.wait(const Duration(seconds: 41));
+      expect(app.bell.rings, 3);
+      await tester.tapAt(const Offset(200, 600));
+      await app.wait(const Duration(seconds: 41));
+      expect(app.bell.rings, 3);
+    });
+
+    testWidgets('gives up when nobody comes for five minutes', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      app.ordered();
+      await app.wait(const Duration(minutes: 7));
+      expect(app.bell.rings, 16);
+    });
+
+    testWidgets('is quiet once somebody else has said yes', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final id = app.ordered();
+      await app.settle(600);
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.wait(const Duration(seconds: 41));
+      expect(app.bell.rings, 1);
+      expect(card, findsNothing);
+    });
+
+    testWidgets('leaves customers alone', (tester) async {
+      final app = await startApp(tester, role: Role.customer);
+      final id = app.ordered();
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.wait(const Duration(seconds: 41));
+      expect(app.bell.rings, 0);
+      app.phoneIs(inUse: false);
+      app.as(_shop, 'cancelOrder', {'id': id, 'reason': 'Out of stock'});
+      await app.settle(200);
+      expect(app.alerts.shown, isNotEmpty);
+      expect(app.alerts.rung, isEmpty);
+      app.phoneIs(inUse: true);
+    });
+
+    testWidgets('can be switched off', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      expect(app.bell.awake, isTrue);
+      app.container.read(settingsProvider.notifier).change((s) => s.copyWith(ringForWork: false));
+      app.ordered();
+      await app.settle(600);
+      expect(app.bell.awake, isFalse);
+      expect(app.bell.rings, 0);
+      expect(card, findsOneWidget, reason: 'It is still there to be seen');
+      app.phoneIs(inUse: false);
+      app.ordered();
+      await app.settle(200);
+      expect(app.alerts.shown, hasLength(1));
+      expect(app.alerts.rung, isEmpty);
+      app.phoneIs(inUse: true);
+    });
+
+    testWidgets('is the phone\'s own while the app is out of sight', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      app.phoneIs(inUse: false);
+      final id = app.ordered();
+      await app.wait(const Duration(seconds: 41));
+      expect(app.bell.rings, 0);
+      final about = app.alerts.rung.map((n) => n.route);
+      expect(about, List.filled(3, Paths.shopOrder(id)));
+      app.phoneIs(inUse: true);
+      await app.wait(const Duration(seconds: 41));
+      expect(app.alerts.rung, hasLength(3), reason: 'Somebody has the phone in their hand');
+      expect(app.bell.rings, 0);
+
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.settle(200);
+      expect(app.alerts.settled, contains(app.alerts.rung.first.id));
+    });
+
+    testWidgets('calls a rider when an offer comes, and once more before it goes', (tester) async {
+      final app = await startApp(tester, role: Role.rider, path: Paths.riderTrips);
+      final id = app.ordered();
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.wait(const Duration(seconds: 39));
+      expect(app.bell.rings, 1);
+      await app.wait(const Duration(seconds: 3));
+      expect(app.bell.rings, 2);
+      await app.wait(const Duration(seconds: 60));
+      expect(app.bell.rings, 2);
+    });
+
+    testWidgets('calls a rider to a job that the shop gave them', (tester) async {
+      final app = await startApp(tester, role: Role.rider, path: Paths.riderTrips);
+      final id = app.ordered();
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.wait(const Duration(seconds: 61));
+      await tester.tapAt(const Offset(200, 600));
+      final before = app.bell.rings;
+      app.as(_shop, 'assignRider', {'id': id, 'riderId': app.me.id});
+      await app.settle(600);
+      expect(app.bell.rings, before + 1);
+      expect(find.textContaining('The shop gave you'), findsOneWidget);
+    });
+  });
+
+  group('the phone stays awake', () {
+    testWidgets('in an open shop, until it closes', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.shopkeeper,
+        now: DateTime(2026, 6, 18, 21, 58),
+        prepare: (db) {
+          final shop = db.get(Col.settings, 'shop');
+          db.put(Col.settings, shop.copyWith(opensAt: 8 * 60, closesAt: 22 * 60));
+        },
+      );
+      expect(app.bell.awake, isTrue);
+      await app.wait(const Duration(minutes: 3));
+      expect(app.bell.awake, isFalse);
+    });
+
+    testWidgets('for a rider who is online, and for nobody who signed out', (tester) async {
+      final app = await startApp(tester, role: Role.rider);
+      expect(app.bell.awake, isTrue);
+      await app.backend.signOut();
+      await app.settle();
+      expect(app.bell.awake, isFalse);
+    });
+
+    testWidgets('but not for a customer', (tester) async {
+      final app = await startApp(tester, role: Role.customer);
+      expect(app.bell.awake, isFalse);
+    });
+  });
+
+  group('the card', () {
+    testWidgets('drops in on every tab, and its button says yes', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final id = app.ordered();
+      await app.settle(900);
+      expect(find.text('View'), findsNothing, reason: 'The card says it all');
+      expect(card, findsOneWidget);
+      expect(tester.getTopLeft(card).dy, lessThan(80));
+      await app.wait(const Duration(seconds: 30));
+      expect(card, findsOneWidget, reason: 'It stays');
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Accept'));
+      await app.settle();
+      expect(card, findsNothing);
+      await app.wait(const Duration(seconds: 7));
+      expect(app.order(id).status, OrderStatus.accepted);
+    });
+
+    testWidgets('comes back when the yes is taken back', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final id = app.ordered();
+      await app.settle(900);
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Accept'));
+      await app.settle(900);
+      await tester.tap(find.text('Undo'));
+      await app.settle(900);
+      expect(card, findsOneWidget);
+      expect(app.order(id).status, OrderStatus.placed);
+    });
+
+    testWidgets('goes away when it is pushed up, and only then', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      app.ordered();
+      await app.settle(900);
+      await tester.drag(card, const Offset(0, -30));
+      await app.settle(900);
+      expect(card, findsOneWidget, reason: 'That was not far enough');
+      await tester.drag(card, const Offset(0, -120));
+      await app.settle(900);
+      expect(card, findsNothing);
+      expect(
+        app.container.read(unreadNoticesProvider),
+        greaterThan(0),
+        reason: 'The order still waits',
+      );
+      await app.go(Paths.shopCounter);
+      expect(card, findsNothing);
+    });
+
+    testWidgets('has the others behind it, and leads to all of them', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      final first = app.ordered();
+      await app.settle(900);
+      app.ordered();
+      await app.settle(900);
+      expect(tester.widget<OrderCard>(card).order.id, first, reason: 'It waits longer');
+      await tester.tap(find.text('1 more waiting'));
+      await app.settle();
+      expect(app.path, Paths.shopOrders);
+      await app.go(Paths.shopStock);
+      expect(card, findsNothing, reason: 'Whoever was in the list has seen them');
+    });
+
+    testWidgets('stays out of the list of orders', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
+      final before = card.evaluate().length, id = app.ordered();
+      await app.settle(900);
+      expect(app.bell.rings, 1);
+      expect(find.text('View'), findsNothing);
+      expect(find.byType(OrderCard), findsNWidgets(before + 1));
+      expect(
+        find.byWidgetPredicate((w) => w is OrderCard && w.order.id == id),
+        findsOneWidget,
+        reason: 'Only the one in the list',
+      );
+    });
+
+    testWidgets('waits while another page is open or somebody types', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      await app.push(Paths.settings);
+      app.ordered();
+      await app.settle(900);
+      expect(card, findsNothing);
+      expect(find.text('View'), findsOneWidget);
+      app.router.pop();
+      await app.settle(900);
+      expect(card, findsOneWidget);
+
+      tester.view.viewInsets = FakeViewPadding(bottom: 300 * tester.view.devicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await app.settle(900);
+      expect(card, findsNothing);
+      tester.view.resetViewInsets();
+      await app.settle(900);
+      expect(card, findsOneWidget);
+    });
+
+    testWidgets('makes room for a message', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
+      app
+        ..ordered()
+        ..ordered();
+      await app.settle(900);
+      final top = tester.getTopLeft(card).dy;
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Accept'));
+      await app.settle(900);
+      expect(card, findsOneWidget, reason: 'The next one is there at once');
+      final message = tester.getRect(find.textContaining('accepted'));
+      expect(tester.getTopLeft(card).dy, greaterThan(message.bottom));
+      await app.wait(const Duration(seconds: 8));
+      expect(tester.getTopLeft(card).dy, moreOrLessEquals(top, epsilon: 1));
+    });
+
+    testWidgets('shows a prescription that came without an order', (tester) async {
+      final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
+      final photo = app.all.all(Col.prescriptions).firstWhere((rx) => rx.photos.isNotEmpty).photos;
+      app.as(_ananya, 'addPrescription', {'patientName': 'Kavya', 'photos': photo});
+      await app.settle(900);
+      expect(app.bell.rings, 1);
+      await tester.tap(find.text('Prescription to check'));
+      await app.settle();
+      expect(app.path, startsWith(Paths.shopPrescription('')));
+    });
+
+    testWidgets('of an offer is taken where it lands', (tester) async {
+      final app = await startApp(tester, role: Role.rider, path: Paths.riderTrips);
+      await app.settle(2000);
+      final offer = find.byType(OfferCard).hitTestable();
+      expect(offer, findsNothing, reason: 'Those from before are in the list');
+      final id = app.ordered();
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.settle(900);
+      expect(offer, findsOneWidget);
+      expect(find.text('View'), findsNothing);
+      final track = tester.getRect(find.byType(SwipeToConfirm).hitTestable());
+      await tester.dragFrom(track.centerLeft + const Offset(36, 0), Offset(track.width, 0));
+      await app.settle(2500);
+      expect(app.order(id).rider?.id, app.me.id);
+      expect(offer, findsNothing);
+    });
+  });
+
+  test('the phone is asked over its channel, and may have none', () async {
+    final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    final asked = <(String, Object?)>[];
+    const bell = PhoneBell();
+    expect(await bell.ring(), isFalse);
+    await bell.stayAwake(true);
+    messenger.setMockMethodCallHandler(PhoneBell.channel, (call) async {
+      asked.add((call.method, call.arguments));
+      return call.method == 'ring' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(PhoneBell.channel, null));
+    expect(await bell.ring(), isTrue);
+    await bell.stayAwake(false);
+    expect(asked, [('ring', null), ('stayAwake', false)]);
+    messenger.setMockMethodCallHandler(
+      PhoneBell.channel,
+      (call) => throw PlatformException(code: 'broken'),
+    );
+    expect(await bell.ring(), isFalse);
+  });
+
+  test('five minutes are a few rings', () {
+    expect(WorkBell.patience.inSeconds ~/ WorkBell.pause.inSeconds, 15);
+  });
+}

@@ -50,7 +50,8 @@ class AppPage extends StatelessWidget {
   /// Sits edge to edge under the title and scrolls away.
   final Widget? hero;
 
-  /// Pinned above the keyboard and the home indicator. Usually a CapsuleButton.
+  /// Pinned above the keyboard and the home indicator. Usually a CapsuleButton. While the page
+  /// is open it may come and go: it rises from the edge and sinks back.
   final Widget? bottom;
   final ScrollController? controller;
 
@@ -65,7 +66,7 @@ class AppPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: pal.bg,
       extendBody: true,
-      bottomNavigationBar: bottom == null ? null : PinnedBar(child: bottom!),
+      bottomNavigationBar: _Foot(bottom),
       body: LayoutBuilder(
         builder: (context, box) {
           final bar = _TitleBar(
@@ -256,30 +257,14 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Transform.translate(
-                      offset: Offset(0, (shrink - scale) * _titleHeight / 2),
-                      child: Transform.scale(
-                        scale: scale,
-                        alignment: Alignment.topLeft,
-                        // Scaled down, the title has room for more letters than its box.
-                        child: SizedBox(
-                          height: _titleHeight,
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            minWidth: 0,
-                            maxWidth: room / scale,
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: _titleStyle,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    _TitleWords(
+                      title,
+                      style: _titleStyle,
+                      height: _titleHeight,
+                      scale: scale,
+                      drop: (shrink - scale) * _titleHeight / 2,
+                      // Scaled down, the title has room for more letters than its box.
+                      room: room / scale,
                     ),
                     if (subtitle != null)
                       Opacity(
@@ -324,6 +309,103 @@ class _TitleBar extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_TitleBar old) => true;
+}
+
+/// The words of the title. When a page changes them, the old ones go to the left before the new
+/// ones come from the right, the way the steps of a job go.
+class _TitleWords extends StatefulWidget {
+  const _TitleWords(
+    this.title, {
+    required this.style,
+    required this.height,
+    required this.scale,
+    required this.drop,
+    required this.room,
+  });
+
+  final String title;
+  final TextStyle style;
+  final double height;
+  final double scale;
+
+  /// How far a title that had to get smaller moves down to stay in the middle.
+  final double drop;
+  final double room;
+
+  @override
+  State<_TitleWords> createState() => _TitleWordsState();
+}
+
+class _TitleWordsState extends State<_TitleWords> with SingleTickerProviderStateMixin {
+  late final _turn = AnimationController(vsync: this, duration: Motion.base, value: 1);
+  _TitleWords? _before;
+
+  static const _gone = Interval(0, 0.34, curve: Motion.exit);
+  static const _come = Interval(0.34, 1, curve: Motion.out);
+
+  @override
+  void didUpdateWidget(_TitleWords old) {
+    super.didUpdateWidget(old);
+    if (old.title == widget.title || old.title.isEmpty || Motion.reduced(context)) return;
+    // Changing again before the last one could be read, the first one is still on its way out.
+    if (_turn.value < _come.begin) return;
+    _before = old;
+    _turn.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _turn,
+    builder: (context, child) {
+      final t = _turn.value, gone = _gone.transform(t), come = _come.transform(t);
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (_before case final before? when gone < 1)
+            Positioned.fill(
+              child: ExcludeSemantics(
+                child: Opacity(
+                  opacity: 1 - gone,
+                  child: Transform.translate(offset: Offset(-12 * gone, 0), child: _words(before)),
+                ),
+              ),
+            ),
+          Opacity(
+            opacity: come,
+            alwaysIncludeSemantics: true,
+            child: Transform.translate(offset: Offset(20 * (1 - come), 0), child: child),
+          ),
+        ],
+      );
+    },
+    child: _words(widget),
+  );
+
+  static Widget _words(_TitleWords it) => Transform.translate(
+    offset: Offset(0, it.drop),
+    child: Transform.scale(
+      scale: it.scale,
+      alignment: Alignment.topLeft,
+      child: SizedBox(
+        height: it.height,
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: 0,
+          maxWidth: it.room,
+          child: Semantics(
+            header: true,
+            child: Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: it.style),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// A round icon button for bars and corners.
@@ -408,6 +490,93 @@ class RoundButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Keeps a place for the main action. What the page opens with is simply there; later one rises
+/// from the edge, and one that is no longer wanted sinks below it before the next one comes.
+class _Foot extends StatefulWidget {
+  const _Foot(this.action);
+
+  /// Null while there is nothing to do.
+  final Widget? action;
+
+  @override
+  State<_Foot> createState() => _FootState();
+}
+
+class _FootState extends State<_Foot> with SingleTickerProviderStateMixin {
+  Widget? _action;
+  late final AnimationController _run;
+  late final CurvedAnimation _up;
+
+  @override
+  void initState() {
+    super.initState();
+    _action = widget.action;
+    _run = AnimationController(
+      vsync: this,
+      duration: Motion.base,
+      reverseDuration: Motion.quick,
+      value: _action == null ? 0 : 1,
+    )..addStatusListener(_onStatus);
+    _up = CurvedAnimation(parent: _run, curve: Motion.out, reverseCurve: Motion.exit.flipped);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.dismissed) return;
+    setState(() => _action = widget.action);
+    if (_action != null) _run.forward();
+  }
+
+  /// Whether what is on the screen has to go before what the page wants now can come.
+  bool get _leaves {
+    final now = _action, next = widget.action;
+    return now != null && (next == null || !Widget.canUpdate(now, next));
+  }
+
+  @override
+  void didUpdateWidget(_Foot old) {
+    super.didUpdateWidget(old);
+    if (Motion.reduced(context)) {
+      _action = widget.action;
+      _run.value = _action == null ? 0 : 1;
+    } else if (_leaves) {
+      _run.reverse();
+    } else if (widget.action != null) {
+      _action = widget.action;
+      _run.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _up.dispose();
+    _run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Without an action the page still has to end above the edge of the phone or the tabs.
+    final edge = SizedBox(height: MediaQuery.paddingOf(context).bottom);
+    final action = _action;
+    if (action == null) return edge;
+    final bar = IgnorePointer(
+      ignoring: _leaves,
+      child: ExcludeSemantics(
+        excluding: _leaves,
+        child: PinnedBar(child: action),
+      ),
+    );
+    return AnimatedBuilder(
+      animation: _up,
+      builder: (context, child) => ConstrainedBox(
+        constraints: BoxConstraints(minHeight: edge.height!),
+        child: Align(alignment: Alignment.topCenter, heightFactor: _up.value, child: child),
+      ),
+      child: bar,
     );
   }
 }

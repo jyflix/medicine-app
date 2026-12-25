@@ -37,8 +37,9 @@ class ChatView extends ConsumerStatefulWidget {
   final String threadId;
 
   /// Sits on top of the conversation. It may change its height: the messages hold on to the
-  /// field below, so none of them moves.
-  final Widget? header;
+  /// field below, so none of them moves. It gets a way to put words into the field, which
+  /// does nothing once somebody has begun to write there.
+  final Widget Function(ValueChanged<String> suggest)? header;
 
   /// Where to go on once this conversation has its answer. First among the quick replies.
   final ({String label, VoidCallback onTap})? next;
@@ -73,6 +74,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
   final _away = ValueNotifier(false);
 
   bool _onTop = true, _awake = true, _reading = false;
+
+  /// Whether the ticket was solved when this was last built. Null before that.
+  bool? _solved;
 
   @override
   void initState() {
@@ -151,6 +155,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _focus.requestFocus();
   }
 
+  bool get _isEmpty => _field.text.trim().isEmpty && _photo == null;
+
+  /// Puts whole [words] into the field, unless there are others already.
+  void _suggest(String words) {
+    if (_isEmpty) _field.text = words;
+  }
+
   Future<void> _addPhoto() async {
     // The made-up prescriptions belong to the prescriptions page, not to a conversation.
     final photo = await Photos.pick(context, samples: false);
@@ -164,21 +175,27 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _keepDraft();
   }
 
-  void _send() {
+  /// Completes with whether it got through.
+  Future<bool> _send() {
+    if (_isEmpty) return Future.value(false);
     final text = _field.text.trim(), photo = _photo;
-    if (text.isEmpty && photo == null) return;
     Haptics.tap();
     _arrivals.leaving = Arrival(from: _placeOf(_fieldBox), color: context.pal.surface);
     _flying = true;
     _landed?.cancel();
     _landed = Timer(Motion.scene, () => setState(() => _flying = false));
-    ref.read(outboxProvider(widget.threadId).notifier).send(text: text, photo: photo);
+    final sent = ref.read(outboxProvider(widget.threadId).notifier).send(text: text, photo: photo);
     setState(() => _photo = null);
     _field.clear();
     _keepDraft();
     // The message shows the way, so the rest does not have to move as well.
     if (!_scroll!.atEnd) _scroll!.toEnd(still: true).ignore();
+    return sent;
   }
+
+  /// The last word. Below it stands the way back for a few seconds.
+  void _sendAndSolve(ChatThread ticket) =>
+      TicketHand.of(context, ref).solve(ticket, quiet: true, words: _send());
 
   Rect? _placeOf(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
@@ -274,17 +291,30 @@ class _ChatViewState extends ConsumerState<ChatView> {
     };
 
     final solved = thread.kind == ThreadKind.support && thread.status == TicketStatus.resolved;
+    // Whoever has just solved it sees that it is, wherever they were reading.
+    if (solved && _solved == false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _goToEnd() : null);
+    }
+    _solved = solved;
+    final held = ref.watch(heldChangesProvider.select((all) => all[widget.threadId]));
     final ending = [
       Unfold(
         child: !solved
             ? null
-            : SolvedMark(key: const ValueKey('solved'), mine: thread.customerId == me.id),
+            : SolvedMark(
+                key: const ValueKey('solved'),
+                mine: thread.customerId == me.id,
+                left: held?.status != TicketStatus.resolved
+                    ? null
+                    : held!.until.difference(ref.watch(clockProvider)()) - HeldChanges.spare,
+                onUndo: () => ref.read(heldChangesProvider.notifier).undo(widget.threadId),
+              ),
       ),
       if (writing) WritingMark(boxKey: _typingBox, pal: pal) else const SizedBox.shrink(),
     ];
 
     return ChatFrame(
-      header: widget.header,
+      header: widget.header?.call(_suggest),
       field: (side) => _writing(thread, me, order, side),
       messages: (side) => Stack(
         clipBehavior: Clip.none,
@@ -368,6 +398,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// The words to start from and the field.
   Widget _writing(ChatThread thread, AppUser me, Order? order, double side) {
     final helps = thread.kind == ThreadKind.support && thread.customerId != me.id;
+    // Very large letters next to a keyboard leave no room for more than the words.
+    final hasRoom = context.roomy || MediaQuery.viewInsetsOf(context).bottom == 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -375,11 +407,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
           listenable: _field,
           builder: (context, _) => Unfold(
             alignment: Alignment.bottomCenter,
-            child: _field.text.isNotEmpty || _photo != null
-                ? null
-                : Padding(
+            child: _field.text.isEmpty && _photo == null
+                ? Padding(
                     key: const ValueKey('quick'),
-                    padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.xs),
+                    padding: const EdgeInsets.symmetric(vertical: Gap.xs),
                     child: QuickReplies(
                       replies: quickReplies(thread, me: me, order: order),
                       side: side,
@@ -387,7 +418,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       onMore: helps ? () => _saved(thread, order) : null,
                       next: widget.next,
                     ),
-                  ),
+                  )
+                : helps && hasRoom && thread.status != TicketStatus.resolved
+                ? Padding(
+                    key: const ValueKey('solve'),
+                    padding: EdgeInsets.symmetric(horizontal: side - Gap.xs, vertical: Gap.xs),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: ReplyChip(
+                        label: 'Send and solve',
+                        icon: Icons.check_rounded,
+                        color: context.pal.goodSoft,
+                        ink: context.pal.good,
+                        onTap: _isEmpty ? null : () => _sendAndSolve(thread),
+                      ),
+                    ),
+                  )
+                : null,
           ),
         ),
         Padding(

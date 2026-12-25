@@ -1,17 +1,32 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../staff/refund_sheet.dart' show GivenBack;
 import '../chats.dart';
 
 /// Answers that support gives again and again.
 typedef SavedReply = ({String topic, String title, String text});
+
+/// What to write once something has gone back.
+String sorryFor(GivenBack back, {required String name}) {
+  final what = back.points > 0
+      ? 'Your ${count(back.points, 'point')} ${back.points == 1 ? 'is' : 'are'}'
+      : back.what.isEmpty
+      ? '${back.amount} is'
+      : '${back.amount} for ${back.what} is';
+  return 'I am sorry, $name. $what back in your wallet.';
+}
 
 /// The saved replies with the name and the order filled in.
 List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
   final name = firstNameOf(thread.customerName);
   final number = order?.number ?? thread.orderNumber;
   final bag = number == null ? 'your order' : 'order $number';
+  final refund = order != null && order.refunded.isPositive
+      ? 'refund of ${order.refunded}'
+      : 'refund';
   return [
     (
       topic: 'Hello',
@@ -51,7 +66,7 @@ List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
     (
       topic: 'Payment',
       title: 'Refund is done',
-      text: 'The refund for $bag is in your wallet now. You can use it for your next order.',
+      text: 'The $refund for $bag is in your wallet now. You can use it for your next order.',
     ),
     (
       topic: 'Payment',

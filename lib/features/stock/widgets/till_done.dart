@@ -8,7 +8,6 @@ import '../../../core/state/reads.dart';
 import '../../../core/state/store.dart';
 import '../../staff/cautions.dart';
 import '../../staff/order_sheets.dart';
-import '../../staff/order_steps.dart';
 import '../till.dart';
 import 'bill_printer.dart';
 import 'till_pay.dart';
@@ -92,7 +91,7 @@ class _TillDoneState extends ConsumerState<TillDone> {
             ]
           : [
               if (change.isPositive)
-                _fading(PayAmount('Give back', change, color: context.pal.good)),
+                _fading(PayAmount('Give back', change, color: context.pal.good, place: 'back')),
               // Painted from the bottom up, because the paper falls in front of the rest.
               Column(
                 verticalDirection: VerticalDirection.up,
@@ -108,7 +107,7 @@ class _TillDoneState extends ConsumerState<TillDone> {
                           title: 'Undo this sale',
                           subtitle:
                               'Until '
-                              '${midSentence(dayTimeLabel(order.createdAt.add(undoWithin), now))}',
+                              '${midSentence(dayTimeLabel(order.createdAt.add(undoSaleFor), now))}',
                           onTap: () => askToUndoSale(context, ref, order),
                         ),
                       ],

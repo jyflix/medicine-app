@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
+import '../../common/open_hours.dart';
 import '../../common/order_parts.dart';
 import '../../common/pickers.dart';
 
@@ -249,11 +250,6 @@ class HeadsUp extends StatelessWidget {
   }
 }
 
-/// Minutes until an order leaves the shop and reaches [address], as the shop plans it. Roads
-/// are about a third longer than a straight line.
-int minutesTo(ShopSettings shop, Address address) =>
-    10 + etaMinutes(shop.at.kmTo(address.at) * 1.35);
-
 /// What a time means: when it is at the door, or what a window of one's own is good for.
 String whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTime now) {
   if (slot != null) {
@@ -261,8 +257,7 @@ String whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTi
     return shop.expressFee.isPositive ? 'Without the ${shop.expressFee} express fee' : 'Two hours';
   }
   if (address == null) return 'Usually within the hour';
-  // Rounded, because a promise to the minute would be made up.
-  final minutes = (minutesTo(shop, address) / 5).round() * 5;
+  final minutes = aboutMinutesTo(shop, address);
   return 'About $minutes min, around ${clockLabel(now.add(Duration(minutes: minutes)))}';
 }
 

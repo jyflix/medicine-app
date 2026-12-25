@@ -152,7 +152,7 @@ class _Name extends StatelessWidget {
   /// Customers know who they are.
   static String? _workOf(Role role) => switch (role) {
     Role.customer => null,
-    Role.rider => 'delivery partner',
+    Role.rider => 'rider',
     Role.shopkeeper => 'pharmacy',
     Role.support => 'support',
     Role.admin => 'admin',

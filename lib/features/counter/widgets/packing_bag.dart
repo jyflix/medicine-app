@@ -10,7 +10,8 @@ import '../../../core/kit.dart';
 
 /// The paper bag an order is packed into. A ticked item leaves its place in the list, flies
 /// in an arc over the rim and drops in, and the bag stands a little fuller. When everything
-/// is inside, the bag folds shut by itself. Unticking takes the pack out again.
+/// is inside, the bag folds shut by itself. Unticking takes the pack out again. At last the
+/// rider's scooter fetches it.
 ///
 /// It needs room above and below: packs fly in from the list underneath, so nothing around
 /// it may clip.
@@ -21,6 +22,8 @@ class PackingBag extends StatefulWidget {
     required this.packed,
     required this.spotOf,
     this.onShut,
+    this.leaves = false,
+    this.onGone,
   });
 
   final Order order;
@@ -34,12 +37,21 @@ class PackingBag extends StatefulWidget {
   /// Called when the bag has folded shut, and with false when it opens again.
   final ValueChanged<bool>? onShut;
 
+  /// The rider has given the right code. Turning it true brings the scooter in, the bag jumps
+  /// into its box, and they ride off.
+  final bool leaves;
+
+  /// Called when they pull away. Nothing has to wait for the rest.
+  final VoidCallback? onGone;
+
   @override
   State<PackingBag> createState() => _PackingBagState();
 }
 
-class _PackingBagState extends State<PackingBag> with SingleTickerProviderStateMixin {
+class _PackingBagState extends State<PackingBag> with TickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
+  late final _ride = AnimationController(vsync: this, duration: _Ride.length);
+  double _rideBefore = 0;
   late final _World _world = _World(widget.order.lines, widget.packed);
   Duration _before = Duration.zero;
   bool _told = false;
@@ -48,11 +60,13 @@ class _PackingBagState extends State<PackingBag> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _told = _world.isShut;
+    _ride.addListener(_onRide);
   }
 
   @override
   void didUpdateWidget(PackingBag old) {
     super.didUpdateWidget(old);
+    if (widget.leaves && !old.leaves) _ride.forward(from: _rideBefore = 0);
     _world.follow(widget.order.lines, widget.packed, _spotIn);
     if (Motion.reduced(context)) {
       _world.finish();
@@ -84,6 +98,14 @@ class _PackingBagState extends State<PackingBag> with SingleTickerProviderStateM
     if (_world.resting) _ticker.stop();
   }
 
+  void _onRide() {
+    final now = _ride.value;
+    bool passes(double moment) => _rideBefore < _Ride.share(moment) && now >= _Ride.share(moment);
+    if (passes(_Ride.shuts)) Haptics.snap();
+    if (passes(_Ride.goes)) widget.onGone?.call();
+    _rideBefore = now;
+  }
+
   void _tell() {
     if (_told == _world.isShut) return;
     _told = _world.isShut;
@@ -98,6 +120,7 @@ class _PackingBagState extends State<PackingBag> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _ride.dispose();
     _ticker.dispose();
     _world.dispose();
     super.dispose();
@@ -105,10 +128,14 @@ class _PackingBagState extends State<PackingBag> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final ink = _Ink.of(context.pal);
+    final pal = context.pal, ink = _Ink.of(pal), look = ScooterLook.of(pal);
+    final screen = MediaQuery.sizeOf(context).width;
     return Semantics(
       container: true,
-      label: widget.packed.length == widget.order.lines.length
+      liveRegion: widget.leaves,
+      label: widget.leaves
+          ? 'The rider has the bag'
+          : widget.packed.length == widget.order.lines.length
           ? 'Everything is in the bag'
           : '${widget.packed.length} of ${count(widget.order.lines.length, 'item')} in the bag',
       excludeSemantics: true,
@@ -116,25 +143,43 @@ class _PackingBagState extends State<PackingBag> with SingleTickerProviderStateM
         builder: (context, box) {
           final size = box.biggest;
           return AnimatedBuilder(
-            animation: _world,
+            animation: Listenable.merge([_world, _ride]),
             builder: (context, label) {
-              final bag = _Bag(_world, size);
+              final ride = widget.leaves ? _Ride(_ride.value, size, screen) : null;
+              final bag = _Bag(_world, size, crouch: ride?.crouch ?? 0);
+              final front = _Front(bag, ink);
               Widget show(_Pack p) => _place(p, bag);
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned.fill(child: CustomPaint(painter: _Back(bag, ink))),
+                  Positioned.fill(
+                    child: CustomPaint(painter: _Back(bag, ink, road: ride?.road ?? 0)),
+                  ),
+                  if (ride != null)
+                    Positioned.fill(child: CustomPaint(painter: _Fetch(ride, look, front))),
                   for (final p in _world.packs)
                     if (!p.isAhead && !_world.isHidden(p)) show(p),
-                  Positioned.fill(child: CustomPaint(painter: _Front(bag, ink))),
-                  Positioned(
-                    left: bag.label.dx,
-                    top: bag.label.dy,
-                    child: FractionalTranslation(
-                      translation: const Offset(-0.5, -0.5),
-                      child: Transform.scale(scale: bag.k / _Bag.most, child: label),
+                  if (ride == null || !ride.isIn)
+                    Positioned.fill(
+                      child: Transform(
+                        origin: bag.point(0, 0),
+                        transform: ride?.jump(bag) ?? Matrix4.identity(),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned.fill(child: CustomPaint(painter: front)),
+                            Positioned(
+                              left: bag.label.dx,
+                              top: bag.label.dy,
+                              child: FractionalTranslation(
+                                translation: const Offset(-0.5, -0.5),
+                                child: Transform.scale(scale: bag.k / _Bag.most, child: label),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
                   for (final p in _world.packs)
                     if (p.isAhead) show(p),
                 ],
@@ -441,14 +486,130 @@ final class _World extends ChangeNotifier {
   }
 }
 
+/// The scooter that fetches the bag, at one moment. It comes in from the left behind the
+/// counter, its box snaps up the bag, and it rides off to the right.
+final class _Ride {
+  _Ride(double value, this.size, this.screen) : now = value * length.inMilliseconds;
+
+  static const length = Duration(milliseconds: 1240);
+
+  /// When things happen, in milliseconds.
+  static const _stops = 400.0, _jumps = 350.0, _lands = 660.0, shuts = 750.0, goes = 1060.0;
+
+  static double share(double moment) => moment / length.inMilliseconds;
+
+  final double now;
+  final Size size;
+
+  /// How wide the phone is. The bag stands in the middle of it.
+  final double screen;
+
+  /// Pixels per unit of the scooter.
+  late final double s = math.min(1.08, (size.height - _Bag._ground - 6) / ScooterPainter.height);
+
+  /// How wide the box opens. At 1 a bag would not fit through.
+  static const _wide = 1.5;
+
+  /// The middle of the open box and the bag's bottom in it, in units of the scooter, and how
+  /// large the bag is there.
+  static const _box = Offset(-92, -84), _fits = 0.76;
+
+  /// The road is where the counter is.
+  double get _ground => size.height - _Bag._ground;
+
+  /// The middle between the wheels.
+  late final double x = () {
+    final stop = size.width / 2 - (_box.dx + 5) * s, half = screen / 2;
+    return stop -
+        (stop - size.width / 2 + half + 110 * s) * (1 - part(now, 0, _stops, Curves.easeOutCubic)) +
+        (half + 130 * s) * part(now, shuts + 10, 1240, Curves.easeInQuad);
+  }();
+
+  /// The line under the bag runs out to both sides and is a road for a moment.
+  double get road => part(now, 0, 260, Motion.out);
+
+  double get crouch => 0.5 * toss(now, _jumps - 110, _jumps + 20);
+
+  double get _hop => part(now, _jumps, _lands);
+
+  /// From where it falls into the box, one half of that is in front of it.
+  bool get isIn => _hop > 0.7;
+
+  /// The bottom of the bag, seen from the middle between the wheels, in units of the scooter.
+  Offset get _bagAt {
+    final from = Offset((size.width / 2 - x) / s, 0), t = _hop;
+    return Offset.lerp(from, _box, t)!.translate(0, -4 * 84 * t * (1 - t));
+  }
+
+  double get _turn => -0.3 * math.sin(math.pi * _hop);
+
+  /// Takes the bag from its place on the counter up into the air.
+  Matrix4 jump(_Bag bag) {
+    final at = _bagAt * s;
+    final fits = lerpDouble(1, _fits * s / bag.k, Curves.easeInOut.transform(part(_hop, 0, 0.7)))!;
+    return Matrix4.translationValues(at.dx + x - size.width / 2, at.dy, 0)
+      ..rotateZ(_turn)
+      ..scaleByDouble(fits, fits, 1, 1);
+  }
+
+  void paint(Canvas canvas, ScooterLook look, _Front bag) {
+    final open = _wide * (part(now, 170, 390, Motion.pop) - part(now, shuts - 90, shuts));
+    // As the box closes the bag goes with the half that moves.
+    final tucked = part(now, shuts - 90, shuts);
+    final landed = now > _lands ? wobble((now - _lands) / 1000, speed: 26, fade: 9) : 0.0;
+    canvas
+      ..save()
+      ..translate(x, _ground)
+      ..scale(s);
+    ScooterPainter(
+      look: look,
+      cargo: !isIn
+          ? null
+          : (canvas) {
+              final at = Offset.lerp(_bagAt, _box + const Offset(19, 2), tucked)!;
+              final fits = lerpDouble(_fits, 0.6, tucked)!;
+              canvas
+                ..translate(at.dx - ScooterPainter.pillion.dx, at.dy - ScooterPainter.pillion.dy)
+                ..rotate(_turn)
+                ..scale(fits);
+              bag.draw(canvas);
+            },
+      pose: ScooterPose(
+        wheels: x / s / ScooterPainter.wheelRadius,
+        lean: 0.9 * toss(now, _stops - 200, _stops + 160) - 1.1 * toss(now, shuts, shuts + 420),
+        squash: 1.2 * landed,
+        foot: part(now, _stops - 60, _stops + 40) - part(now, shuts, shuts + 90),
+        wind: 1 - part(now, _stops - 160, _stops + 60) + part(now, shuts + 60, shuts + 260),
+        time: now / 1000,
+        open: math.max(0, open),
+      ),
+    ).draw(canvas);
+    canvas.restore();
+  }
+}
+
+class _Fetch extends CustomPainter {
+  const _Fetch(this.ride, this.look, this.bag);
+
+  final _Ride ride;
+  final ScooterLook look;
+  final _Front bag;
+
+  @override
+  void paint(Canvas canvas, Size size) => ride.paint(canvas, look, bag);
+
+  @override
+  bool shouldRepaint(_Fetch old) => true;
+}
+
 // ── What it looks like ──────────────────────────────────────────────────────
 
 /// The bag at one moment. It is drawn in units of which it is about 55 high when open, with
 /// the origin in the middle of its bottom edge.
 final class _Bag {
-  _Bag(_World world, this.size)
+  _Bag(_World world, this.size, {double crouch = 0})
     : full = world.full.at,
-      squash = world.squash.at,
+      squash = world.squash.at + crouch,
       fold = world.fold,
       puff = part(world.sinceLanding, 0, 0.42),
       k = math.min(most, (size.height - _ground - 4) / 73);
@@ -508,10 +669,13 @@ final class _Ink {
 
 /// The pale capsule everything stands in front of, and the inside of the bag.
 class _Back extends CustomPainter {
-  const _Back(this.bag, this.ink);
+  const _Back(this.bag, this.ink, {this.road = 0});
 
   final _Bag bag;
   final _Ink ink;
+
+  /// How far the line it stands on runs out to the edges.
+  final double road;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -533,9 +697,10 @@ class _Back extends CustomPainter {
         Paint()..color = color,
       );
     }
+    final line = lerpDouble(31, 420 / bag.k, road)!;
     canvas
       ..restore()
-      ..pill(-31, -0.6, 31, 1.8, ink.inks.mid)
+      ..pill(-line, -0.6, line, 1.8, ink.inks.mid)
       ..restore();
 
     if (bag.turn >= 0.5) return;
@@ -570,6 +735,13 @@ class _Front extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     bag.enter(canvas);
+    draw(canvas);
+    canvas.restore();
+    if (bag.puff > 0 && bag.puff < 1) _sparks(canvas);
+  }
+
+  /// The bag in its own units, with the middle of its bottom edge at the origin.
+  void draw(Canvas canvas) {
     final fill = Paint();
     final up = math.max(0.0, bag.lift);
     final sheet = _sheet(up);
@@ -619,8 +791,6 @@ class _Front extends CustomPainter {
         ..capsule(0, 0, 15.5, 0, ink.inks.a, ink.inks.b)
         ..restore();
     }
-    canvas.restore();
-    if (bag.puff > 0 && bag.puff < 1) _sparks(canvas);
   }
 
   static const strip = _Bag.strip;

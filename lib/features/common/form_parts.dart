@@ -62,6 +62,36 @@ Future<void> sayWhatIsNext(
   }
 }
 
+/// Takes something away for good. Quiet words at the very end of its page: nobody comes for this,
+/// and it can be undone.
+class RemoveRow extends StatelessWidget {
+  const RemoveRow(this.label, {super.key, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Center(
+      child: Pressable(
+        onTap: onTap,
+        shape: const StadiumBorder(),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: Gap.s),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: context.text.labelLarge!.copyWith(color: pal.muted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// What stands where a record was that somebody deleted, here or on another phone.
 class GonePage extends StatelessWidget {
   const GonePage({

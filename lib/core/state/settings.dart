@@ -18,6 +18,7 @@ final class AppSettings {
     this.lively = true,
     this.streetMap = true,
     this.privateAlerts = false,
+    this.ringForWork = true,
     this.server = '',
     this.serverName = '',
   });
@@ -42,6 +43,7 @@ final class AppSettings {
     lively: j.flag('lively', or: true),
     streetMap: j.flag('streetMap', or: true),
     privateAlerts: j.flag('privateAlerts', or: false),
+    ringForWork: j.flag('ringForWork', or: true),
     server: j.str('server', or: ''),
     serverName: j.str('serverName', or: ''),
   );
@@ -67,6 +69,9 @@ final class AppSettings {
   /// Reminders on the lock screen do not name the medicine.
   final bool privateAlerts;
 
+  /// At work the phone rings for what comes in, and stays awake to be seen.
+  final bool ringForWork;
+
   /// Address of the pharmacy's server. Empty means demo mode.
   final String server;
 
@@ -82,6 +87,7 @@ final class AppSettings {
     'lively': lively,
     'streetMap': streetMap,
     'privateAlerts': privateAlerts,
+    'ringForWork': ringForWork,
     'server': server,
     'serverName': serverName,
   };
@@ -95,6 +101,7 @@ final class AppSettings {
     bool? lively,
     bool? streetMap,
     bool? privateAlerts,
+    bool? ringForWork,
     String? server,
     String? serverName,
   }) => AppSettings(
@@ -106,6 +113,7 @@ final class AppSettings {
     lively: lively ?? this.lively,
     streetMap: streetMap ?? this.streetMap,
     privateAlerts: privateAlerts ?? this.privateAlerts,
+    ringForWork: ringForWork ?? this.ringForWork,
     server: server ?? this.server,
     serverName: serverName ?? this.serverName,
   );

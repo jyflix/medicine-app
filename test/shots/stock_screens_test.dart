@@ -6,8 +6,8 @@ import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/stock/bill.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../features/stock_test.dart' show LossyServer;
 import '../support/app_harness.dart';
+import '../support/lossy_server.dart';
 
 const _small = Size(320, 640), _tablet = Size(834, 1112), _wide = Size(1112, 834);
 
@@ -354,10 +354,60 @@ void main() {
     await filmstrip(tester, 'stock_film_paint', const [40, 120, 200, 300, 420, 700]);
   });
 
-  testWidgets('film of a tile landing on the bill', (tester) async {
-    await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
-    await tester.tap(spoken('Add Paracetamol 650').first);
-    await tester.pump();
-    await filmstrip(tester, 'stock_film_add', const [60, 140, 220, 300, 400, 500, 650, 900]);
+  testWidgets('film of packs dropping onto the bill', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
+    await app.settle(1000);
+    await tester.tap(spoken('Add ORS orange'));
+    await filmstrip(tester, 'stock_film_add', const [
+      0, 40, 80, 120, 160, 200, 240, 280, 320, 400, 520, 700, //
+    ]);
+    await tester.tap(spoken('Add Paracetamol 650, Kolvanta'));
+    await tester.pump(const Duration(milliseconds: 90));
+    await tester.tap(spoken('Add ORS orange'));
+    await tester.pump(const Duration(milliseconds: 90));
+    await tester.tap(spoken('Add ORS orange'));
+    await filmstrip(tester, 'stock_film_add_more', const [0, 60, 120, 180, 240, 300, 400, 600]);
+    await tester.enterText(find.byType(TextField), 'vitamin');
+    await app.settle();
+    await tester.tap(find.textContaining('Vitamin C').first);
+    await filmstrip(tester, 'stock_film_choose', const [0, 40, 80, 120, 160, 200, 260, 400]);
+  });
+
+  testWidgets('film of a bill put aside and opened again', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
+    final keeper = app.container.read(counterBillProvider.notifier)
+      ..restore(
+        const CounterBill(items: {'paracetamol-650': 2, 'ors-orange': 4}, customer: 'Asha Rao'),
+      );
+    await app.settle(1000);
+    await tester.tap(spoken('Put aside'));
+    await filmstrip(tester, 'stock_film_aside', const [
+      0, 40, 80, 120, 160, 200, 240, 280, 320, 400, 520, 700, //
+    ]);
+    keeper.restore(const CounterBill(items: {'ibuprofen-400': 1}));
+    await app.settle(1000);
+    await tester.tap(spoken('Bill of'));
+    await filmstrip(tester, 'stock_film_aside_back', const [
+      0, 40, 80, 120, 160, 200, 240, 280, 320, 400, 520, 700, //
+    ]);
+  });
+
+  testWidgets('film of the amount going along', (tester) async {
+    final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
+    app.container
+        .read(counterBillProvider.notifier)
+        .restore(const CounterBill(items: {'paracetamol-650': 2, 'ors-orange': 4}));
+    await app.settle(1000);
+    await tester.tap(find.text('Take payment'));
+    await filmstrip(tester, 'stock_film_to_pay', const [
+      0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 420, 600, //
+    ]);
+    await tester.tap(find.bySemanticsLabel('₹200 more'));
+    await app.settle();
+    await tester.tap(find.text('Finish sale'));
+    await filmstrip(tester, 'stock_film_to_receipt', const [
+      0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 420, 600, //
+    ]);
+    await app.settle(3000);
   });
 }

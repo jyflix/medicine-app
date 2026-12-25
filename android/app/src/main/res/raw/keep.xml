@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Named only in Dart, so release builds would throw it away as unused. -->
+<!-- Named only in Dart, so release builds would throw them away as unused. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_notification" />
+    tools:keep="@drawable/ic_notification,@raw/new_work" />

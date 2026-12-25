@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,13 +61,12 @@ class _JobState extends ConsumerState<_Job> {
     super.dispose();
   }
 
-  /// Does the [work] of a step and then rides on to the next one, after [rest].
-  Future<void> _finish(
-    Order order,
-    Future<void> Function() work,
-    Duration rest, {
-    bool last = false,
-  }) async {
+  /// The strip on top, and the middle of its last stop when the last step was done.
+  final _strip = GlobalKey();
+  Offset _door = Offset.zero;
+
+  /// Does the [work] of a step and then rides on to the next one.
+  Future<void> _finish(Order order, Future<void> Function() work, {bool last = false}) async {
     setState(() {
       _held = order;
       // Even without an answer it may have worked, which the page finds out a moment later.
@@ -78,11 +79,22 @@ class _JobState extends ConsumerState<_Job> {
       rethrow;
     }
     // Whoever went back in the meantime does not need the next step.
-    if (mounted) _onward = Timer(rest, () => setState(() => _held = null));
+    if (mounted) _onward = Timer(_rest, _goOn);
   }
 
-  static const _afterCode = Duration(milliseconds: 750);
-  static const _afterSwipe = Duration(milliseconds: 1400);
+  void _goOn() {
+    if (_strip.currentContext?.findRenderObject() case final RenderBox strip when strip.hasSize) {
+      final all = context.findRenderObject();
+      _door = strip.localToGlobal(
+        strip.size.centerRight(const Offset(-JobStrip.stop / 2, 0)),
+        ancestor: all,
+      );
+    }
+    setState(() => _held = null);
+  }
+
+  /// Long enough to see it click shut, and not a moment longer.
+  static const _rest = Duration(milliseconds: 750);
 
   JobStep _stepOf(Order order) => switch (JobStep.at(order)) {
     JobStep.shop when _atCounter => JobStep.code,
@@ -107,17 +119,23 @@ class _JobState extends ConsumerState<_Job> {
       Order(status: OrderStatus.delivered || OrderStatus.cancelled) => JobPast(order),
       _ => _guide(order),
     };
-    // Whatever happens to the job, the page turns softly.
-    return AnimatedSwitcher(
-      duration: Motion.base,
-      child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
+    // Whatever happens to the job, the page turns softly. The old one stays solid below, or the
+    // screen would turn grey halfway.
+    return ColoredBox(
+      color: context.pal.bg,
+      child: AnimatedSwitcher(
+        duration: page is JobFinished ? Motion.slow : Motion.base,
+        switchOutCurve: const Interval(0, 0.01),
+        transitionBuilder: (child, way) => child.key == const ValueKey(JobFinished)
+            ? _DoorOpens(way: way, at: _door, child: child)
+            : FadeTransition(opacity: way, child: child),
+        child: KeyedSubtree(key: ValueKey(page.runtimeType), child: page),
+      ),
     );
   }
 
-  Widget _offer(Order order) => JobOffer(
-    order,
-    onTake: () => _finish(order, () => ref.read(apiProvider).takeJob(order.id), _afterSwipe),
-  );
+  Widget _offer(Order order) =>
+      JobOffer(order, onTake: () => _finish(order, () => ref.read(apiProvider).takeJob(order.id)));
 
   Widget _guide(Order order) {
     final shop = ref.row(Col.settings, 'shop');
@@ -141,7 +159,7 @@ class _JobState extends ConsumerState<_Job> {
           pageInset(MediaQuery.sizeOf(context).width),
           Gap.l,
         ),
-        child: JobStrip(steps: JobStep.of(order), step: step),
+        child: JourneyStrip(key: _strip, order, step: step),
       ),
       slivers: [
         SliverToBoxAdapter(
@@ -159,11 +177,8 @@ class _JobState extends ConsumerState<_Job> {
                     from: const {Role.shopkeeper, Role.admin},
                     who: shop?.name ?? 'the pharmacy',
                     phone: shop?.phone ?? '',
-                    onCode: (code) => _finish(
-                      order,
-                      () => ref.read(apiProvider).pickUp(order.id, code),
-                      _afterCode,
-                    ),
+                    onCode: (code) =>
+                        _finish(order, () => ref.read(apiProvider).pickUp(order.id, code)),
                   ),
                 ),
                 JobStep.ride => RideStep(
@@ -207,7 +222,6 @@ class _JobState extends ConsumerState<_Job> {
                                 code,
                                 paidBy: order.dueAtDoor.isPositive ? method : null,
                               ),
-                          _afterCode,
                           last: true,
                         ),
                       ),
@@ -245,8 +259,7 @@ class _JobState extends ConsumerState<_Job> {
           arriving: arriving,
           onSkip: () => setState(() => _skipsSharing = true),
           onThere: () => setState(() => _thereAlready = true),
-          onArrived: () =>
-              _finish(order, () => ref.read(apiProvider).arrive(order.id), _afterSwipe),
+          onArrived: () => _finish(order, () => ref.read(apiProvider).arrive(order.id)),
         ),
         JobStep.pay => CapsuleButton(
           label: switch (method) {
@@ -321,14 +334,14 @@ class _Onward extends StatelessWidget {
     return ClipRect(
       child: AnimatedSwitcher(
         duration: Motion.slow,
-        switchInCurve: Motion.out,
-        switchOutCurve: Motion.out.flipped,
+        switchInCurve: const Interval(0.1, 1, curve: Motion.out),
+        // Gone before the next one is there, or nobody could read either of them.
+        switchOutCurve: const Interval(0.7, 1),
         layoutBuilder: (current, previous) => Stack(
           alignment: Alignment.topCenter,
           children: [
-            // Whatever leaves no longer counts for the height of the page.
-            for (final p in previous) Positioned(left: 0, right: 0, top: 0, child: p),
-            ?current,
+            for (final p in previous) _part(p, leaving: true),
+            if (current != null) _part(current),
           ],
         ),
         transitionBuilder: (child, animation) => FadeTransition(
@@ -340,7 +353,7 @@ class _Onward extends StatelessWidget {
                   builder: (context, child) => FractionalTranslation(
                     translation: Offset(
                       (1 - animation.value) *
-                          (animation.status == AnimationStatus.reverse ? -0.6 : 0.6),
+                          (animation.status == AnimationStatus.reverse ? -0.3 : 0.6),
                       0,
                     ),
                     child: child,
@@ -352,6 +365,59 @@ class _Onward extends StatelessWidget {
       ),
     );
   }
+
+  /// Whatever leaves no longer counts for the height of the page. It has the same widgets around
+  /// it as before, or it would start again from the beginning: a code that was right would be
+  /// empty once more.
+  static Widget _part(Widget child, {bool leaving = false}) => Positioned(
+    key: child.key,
+    top: leaving ? 0 : null,
+    left: leaving ? 0 : null,
+    right: leaving ? 0 : null,
+    child: IgnorePointer(
+      ignoring: leaving,
+      child: ExcludeSemantics(excluding: leaving, child: child),
+    ),
+  );
+}
+
+/// The last stop of the strip is a door, and what lies behind it opens out of there.
+class _DoorOpens extends StatelessWidget {
+  const _DoorOpens({required this.way, required this.at, required this.child});
+
+  final Animation<double> way;
+  final Offset at;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Motion.reduced(context)
+      ? FadeTransition(opacity: way, child: child)
+      : AnimatedBuilder(
+          animation: way,
+          builder: (context, child) => ClipOval(
+            clipper: _Circle(at, Motion.travel.transform(way.value)),
+            // At the end there is nothing left to cut off.
+            clipBehavior: way.isCompleted ? Clip.none : Clip.antiAlias,
+            child: child,
+          ),
+          child: child,
+        );
+}
+
+class _Circle extends CustomClipper<Rect> {
+  const _Circle(this.at, this.t);
+
+  final Offset at;
+  final double t;
+
+  @override
+  Rect getClip(Size size) {
+    final far = Offset(math.max(at.dx, size.width - at.dx), math.max(at.dy, size.height - at.dy));
+    return Rect.fromCircle(center: at, radius: lerpDouble(JobStrip.stop / 2, far.distance, t)!);
+  }
+
+  @override
+  bool shouldReclip(_Circle old) => t != old.t || at != old.at;
 }
 
 /// How to get rid of a job. Quiet, but no smaller than a glove can hit.

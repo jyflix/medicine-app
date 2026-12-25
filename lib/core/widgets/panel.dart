@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../theme/app_theme.dart';
-import 'motion.dart';
 import 'pressable.dart';
+import 'row_parts.dart' show RowsAlike;
 import 'toast.dart' show Tone;
 
+export 'panel_row.dart' show FoldArrow, IconWell, PanelRow;
 export 'toast.dart' show Tone;
 
 /// A white card on the page. The building block of most screens.
@@ -66,154 +67,15 @@ class PanelGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Panel(
     padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Column(
-      children: [
-        for (final (i, child) in children.indexed) ...[
-          if (i > 0) const Divider(indent: 18, endIndent: 18),
-          child,
-        ],
-      ],
-    ),
-  );
-}
-
-/// One line in a [PanelGroup]: an icon, words and something on the right.
-class PanelRow extends StatelessWidget {
-  const PanelRow({
-    super.key,
-    required this.title,
-    this.subtitle,
-    this.icon,
-    this.leading,
-    this.trailing,
-    this.value,
-    this.onTap,
-    this.open,
-    this.tone = Tone.plain,
-    this.enabled = true,
-  });
-
-  final String title;
-  final String? subtitle;
-
-  /// Left out when text is very large, so that long words have room.
-  final IconData? icon;
-
-  /// Replaces [icon] with any small widget, such as an avatar.
-  final Widget? leading;
-
-  /// Replaces the arrow shown when the row is tappable.
-  final Widget? trailing;
-
-  /// Short text on the right, such as an amount. Below the title when text is very large.
-  final String? value;
-  final VoidCallback? onTap;
-
-  /// For a row that opens something right below itself: whether that is open now. The arrow turns
-  /// over, and screen readers say it too.
-  final bool? open;
-
-  /// [Tone.bad] for rows such as "Sign out".
-  final Tone tone;
-
-  /// Whether it can be used now. A row that cannot is quieter, but still easy to read.
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final (ink, well, iconInk) = tone == Tone.bad
-        ? (pal.bad, pal.badSoft, pal.bad)
-        : enabled
-        ? (pal.ink, pal.soft, pal.onSoft)
-        : (pal.muted, pal.line, pal.muted);
-    final roomy = context.roomy;
-    final figure = value == null
-        ? null
-        : Text(
-            value!,
-            style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
-          );
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Row(
-          children: [
-            if (leading ??
-                    (icon == null || !roomy ? null : IconWell(icon!, color: well, ink: iconInk))
-                case final lead?) ...[
-              lead,
-              const SizedBox(width: 14),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(title, style: context.text.titleMedium!.copyWith(color: ink)),
-                  if (!roomy) ?figure,
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 1),
-                    Text(subtitle!, style: context.text.bodySmall),
-                  ],
-                ],
-              ),
-            ),
-            if (roomy && figure != null) ...[const SizedBox(width: 12), figure],
-            if (trailing ?? (open == null ? null : FoldArrow(open: open!)) case final end?) ...[
-              const SizedBox(width: 12),
-              end,
-            ] else if (onTap != null && tone != Tone.bad) ...[
-              const SizedBox(width: 6),
-              Icon(Icons.chevron_right_rounded, color: pal.muted, size: 22),
-            ],
+    child: RowsAlike(
+      child: Column(
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const Divider(indent: 18, endIndent: 18),
+            child,
           ],
-        ),
+        ],
       ),
-    );
-    if (onTap == null || !enabled) return row;
-    final button = Pressable(onTap: onTap, depth: 0.985, child: row);
-    if (open == null) return button;
-    return MergeSemantics(
-      child: Semantics(expanded: open, child: button),
-    );
-  }
-}
-
-/// Points down at what a tap opens, and up again once it is open.
-class FoldArrow extends StatelessWidget {
-  const FoldArrow({super.key, required this.open, this.size = 24});
-
-  final bool open;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Springy(
-      target: open ? 0.5 : 0,
-      builder: (context, turn, arrow) =>
-          RotationTransition(turns: AlwaysStoppedAnimation(turn), child: arrow),
-      child: Icon(Icons.expand_more_rounded, size: size, color: context.pal.muted),
-    ),
-  );
-}
-
-/// An icon sitting in a soft circle.
-class IconWell extends StatelessWidget {
-  const IconWell(this.icon, {super.key, this.color, this.ink, this.size = 42});
-
-  final IconData icon;
-  final Color? color;
-  final Color? ink;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(shape: BoxShape.circle, color: color ?? context.pal.soft),
-    child: SizedBox.square(
-      dimension: size,
-      child: Icon(icon, size: size * 0.52, color: ink ?? context.pal.onSoft),
     ),
   );
 }

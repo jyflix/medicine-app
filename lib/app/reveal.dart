@@ -70,27 +70,38 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
   }) async {
     if (busy || Motion.reduced(context)) return work();
     final opening = ValueNotifier(false);
+    // The curve has the screen covered long before the run is over. That is when it clicks.
+    final (closing, covered) = from == null ? (Motion.travel, 0.998) : (Motion.out, 0.985);
+    final shut = Completer<void>();
+    void click() {
+      if (shut.isCompleted || closing.transform(_run.value) < covered) return;
+      shut.complete();
+      Haptics.snap();
+    }
+
     _run
       ..value = 0
-      ..duration = Duration(milliseconds: from == null ? 420 : 560);
+      ..duration = Duration(milliseconds: from == null ? 300 : 360)
+      ..addListener(click);
     setState(
       () =>
           _cover = _DoorsPainter(run: _run, wait: _wait, opening: opening, from: from, a: a, b: b),
     );
     final slow = Timer(const Duration(milliseconds: 1000), _wait.repeat);
     try {
-      await _run.forward();
-      Haptics.snap();
+      final closed = _run.forward();
+      await shut.future;
       await work();
+      await closed;
       slow.cancel();
       if (_wait.isAnimating) await _wait.forward();
       // One beat with the doors shut, so the new screen is ready behind them.
-      await Future<void>.delayed(const Duration(milliseconds: 260));
+      await Future<void>.delayed(const Duration(milliseconds: 90));
       if (!mounted) return;
       opening.value = true;
       _run
         ..value = 0
-        ..duration = const Duration(milliseconds: 620);
+        ..duration = const Duration(milliseconds: 480);
       await _run.forward();
     } on Object {
       if (mounted) {
@@ -100,6 +111,7 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
       rethrow;
     } finally {
       slow.cancel();
+      _run.removeListener(click);
       if (mounted) {
         _wait.value = 0;
         setState(() => _cover = null);

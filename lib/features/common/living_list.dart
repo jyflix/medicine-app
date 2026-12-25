@@ -14,6 +14,7 @@ class LivingList<T> extends StatefulWidget {
     required this.builder,
     this.gap = Gap.m,
     this.corner,
+    this.firstOnTop = false,
   });
 
   final List<T> items;
@@ -25,6 +26,10 @@ class LivingList<T> extends StatefulWidget {
   /// rows that lie on one panel: they have no edges of their own.
   final BorderRadius? corner;
 
+  /// Whether a card higher up passes in front of the ones below it, for lists in which cards go
+  /// up. Otherwise it passes behind them.
+  final bool firstOnTop;
+
   @override
   State<LivingList<T>> createState() => _LivingListState<T>();
 }
@@ -34,8 +39,9 @@ typedef _Card<T> = ({String id, T item, bool leaving});
 class _LivingListState<T> extends State<LivingList<T>> {
   late List<_Card<T>> _cards = _present;
 
-  /// Cards from the first build are simply there. Later ones unfold.
-  late final Set<String> _first = {for (final c in _cards) c.id};
+  /// Cards from the first build are simply there. Later ones unfold, also in a list that was
+  /// empty until then.
+  late final Set<String> _first;
 
   /// Goes up each time cards change places.
   int _shuffles = 0;
@@ -43,6 +49,12 @@ class _LivingListState<T> extends State<LivingList<T>> {
   List<_Card<T>> get _present => [
     for (final item in widget.items) (id: widget.idOf(item), item: item, leaving: false),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _first = {for (final c in _cards) c.id};
+  }
 
   @override
   void didUpdateWidget(LivingList<T> old) {
@@ -74,8 +86,8 @@ class _LivingListState<T> extends State<LivingList<T>> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
+  Widget build(BuildContext context) {
+    final cards = [
       for (final card in _cards)
         _Glide(
           key: ValueKey(card.id),
@@ -92,8 +104,12 @@ class _LivingListState<T> extends State<LivingList<T>> {
             ),
           ),
         ),
-    ],
-  );
+    ];
+    // A column paints its last child on top, so this one starts with it.
+    return widget.firstOnTop
+        ? Column(verticalDirection: VerticalDirection.up, children: cards.reversed.toList())
+        : Column(children: cards);
+  }
 }
 
 /// Unfolds when it is new and folds up when it is no longer [open].

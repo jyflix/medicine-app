@@ -3,13 +3,22 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import '../../common/rx_stamp.dart';
 
-/// The pages of a prescription, as large as the screen allows. A tap opens one for a closer
-/// look, a swipe turns to the next.
+/// The pages of a prescription. A tap opens one for a closer look, a swipe turns to the next.
 class RxPhotos extends StatefulWidget {
-  const RxPhotos(this.photos, {super.key});
+  const RxPhotos(this.photos, {super.key, this.share = 0.5, this.beside = '', this.approved});
 
   final List<String> photos;
+
+  /// How much of the screen's height they may take.
+  final double share;
+
+  /// What to compare them with. It stays beside a page that was opened.
+  final String beside;
+
+  /// The decision that was stamped on it. Null for a paper that waits for one.
+  final bool? approved;
 
   @override
   State<RxPhotos> createState() => _RxPhotosState();
@@ -27,27 +36,45 @@ class _RxPhotosState extends State<RxPhotos> {
 
   @override
   Widget build(BuildContext context) {
-    final photos = widget.photos, pal = context.pal;
+    final photos = widget.photos;
+    final well = LayoutBuilder(
+      builder: (context, box) => ClipRRect(
+        borderRadius: Corner.large,
+        child: ColoredBox(
+          color: context.pal.sunken,
+          child: AnimatedContainer(
+            duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
+            curve: Motion.out,
+            height: math.min(box.maxWidth * 1.25, MediaQuery.sizeOf(context).height * widget.share),
+            child: photos.isEmpty
+                ? const EmptyState(title: 'No photo', body: 'It was sent without one.')
+                : PageView.builder(
+                    controller: _pages,
+                    itemCount: photos.length,
+                    onPageChanged: (page) => setState(() => _page = page),
+                    itemBuilder: (context, i) =>
+                        _Page(photos: photos, index: i, beside: widget.beside),
+                  ),
+          ),
+        ),
+      ),
+    );
     return Column(
       children: [
-        LayoutBuilder(
-          builder: (context, box) => ClipRRect(
-            borderRadius: Corner.large,
-            child: ColoredBox(
-              color: pal.sunken,
-              child: SizedBox(
-                height: math.min(box.maxWidth * 1.25, MediaQuery.sizeOf(context).height * 0.5),
-                child: photos.isEmpty
-                    ? const EmptyState(title: 'No photo', body: 'It was sent without one.')
-                    : PageView.builder(
-                        controller: _pages,
-                        itemCount: photos.length,
-                        onPageChanged: (page) => setState(() => _page = page),
-                        itemBuilder: (context, i) => _Page(photos: photos, index: i),
-                      ),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            well,
+            if (widget.approved case final approved?)
+              Positioned(
+                left: -6,
+                bottom: 22,
+                child: _OnFirstPage(
+                  pages: _pages,
+                  child: RxStamp(approved: approved, width: RxStamp.kept, still: true),
+                ),
               ),
-            ),
-          ),
+          ],
         ),
         if (photos.length > 1) ...[
           const SizedBox(height: Gap.m),
@@ -58,11 +85,35 @@ class _RxPhotosState extends State<RxPhotos> {
   }
 }
 
+/// Goes away with the first page when somebody turns to the next.
+class _OnFirstPage extends StatelessWidget {
+  const _OnFirstPage({required this.pages, required this.child});
+
+  final PageController pages;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: pages,
+      builder: (context, child) {
+        final at = pages.hasClients && pages.position.haveDimensions ? pages.page ?? 0.0 : 0.0;
+        return Opacity(
+          opacity: (1 - at.abs() * 2.5).clamp(0, 1),
+          child: Transform.translate(offset: Offset(-160 * at, 0), child: child),
+        );
+      },
+      child: child,
+    ),
+  );
+}
+
 class _Page extends StatelessWidget {
-  const _Page({required this.photos, required this.index});
+  const _Page({required this.photos, required this.index, required this.beside});
 
   final List<String> photos;
   final int index;
+  final String beside;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +121,7 @@ class _Page extends StatelessWidget {
         ? 'Photo of the prescription'
         : 'Page ${index + 1} of ${photos.length}';
     return Pressable(
-      onTap: () => PhotoViewer.open(context, photos, index).ignore(),
+      onTap: () => PhotoViewer.read(context, photos, index, beside: beside).ignore(),
       depth: 0.985,
       label: name,
       hint: 'Opens it large',
@@ -125,110 +176,4 @@ class _Dots extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// A rubber stamp that comes down on the paper: the decision, seen without reading.
-class RxStamp extends StatefulWidget {
-  const RxStamp({super.key, required this.approved});
-
-  final bool approved;
-
-  /// How long it takes to land and to be seen before the paper goes away.
-  static const stay = Duration(milliseconds: 780);
-
-  @override
-  State<RxStamp> createState() => _RxStampState();
-}
-
-class _RxStampState extends State<RxStamp> with SingleTickerProviderStateMixin {
-  late final _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
-  bool _thumped = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _run.addListener(() {
-      if (_thumped || _run.value < _lands) return;
-      _thumped = true;
-      widget.approved ? Haptics.success() : Haptics.snap();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_run.isAnimating || _run.isCompleted) return;
-    Motion.reduced(context) ? _run.value = 1 : _run.forward();
-  }
-
-  @override
-  void dispose() {
-    _run.dispose();
-    super.dispose();
-  }
-
-  /// The share of the time after which it touches the paper. Then it gives a little.
-  static const _lands = 0.45;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final ink = widget.approved ? pal.good : pal.bad;
-    final words = widget.approved ? 'Approved' : 'Not accepted';
-    return Semantics(
-      liveRegion: true,
-      label: words,
-      excludeSemantics: true,
-      child: AnimatedBuilder(
-        animation: _run,
-        builder: (context, child) {
-          final falls = Curves.easeInQuad.transform(part(_run.value, 0, _lands));
-          final gives = part(_run.value, _lands, 1);
-          return Opacity(
-            opacity: part(falls, 0, 0.4),
-            child: Transform.rotate(
-              angle: -0.13 - 0.12 * (1 - falls),
-              child: Transform.scale(
-                scale: 2.1 - 1.1 * falls + 0.07 * wobble(gives, speed: 9, fade: 5),
-                child: child,
-              ),
-            ),
-          );
-        },
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: pal.surface.withValues(alpha: 0.94),
-            borderRadius: Corner.medium,
-            border: Border.all(color: ink, width: 5),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: Corner.small,
-                border: Border.all(color: ink, width: 1.5),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 22, 10),
-                child: MediaQuery.withNoTextScaling(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        widget.approved ? Icons.check_rounded : Icons.close_rounded,
-                        size: 34,
-                        color: ink,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(words, style: numberStyle(28, color: ink)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

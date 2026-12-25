@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/admin/admin_paths.dart';
 import 'package:pillion/features/admin/manage/audience.dart';
 import 'package:pillion/features/admin/manage/audit_reads.dart';
 import 'package:pillion/features/admin/manage/audit_words.dart';
@@ -521,11 +522,11 @@ void main() {
 
     testWidgets('are shown as customers see them, and all of them in a list', (tester) async {
       final app = await _admin(tester, Paths.adminPromos);
-      expect(app.page('4 showing'), isTrue);
+      expect(app.page('3 showing'), isTrue);
       expect(find.byType(PromoCard), findsWidgets);
-      expect(find.byType(BannerCard), findsNWidgets(4));
+      expect(find.byType(BannerCard), findsNWidgets(3));
       expect(app.page('Shows the coupon FREERIDE'), isTrue);
-      expect(app.page('Opens the prescription upload'), isTrue);
+      expect(app.page('Opens Vitamins'), isTrue);
     });
 
     testWidgets('one is dragged to another place', (tester) async {
@@ -541,12 +542,9 @@ void main() {
       await app.rest(300);
       await hand.up();
       await app.rest(1500);
-      expect(order(app), ['prm_prescription', 'prm_delivery', 'prm_vitamins', 'prm_pressure']);
-      expect([for (final p in app.all.all(Col.promos)) p.sort]..sort(), [1, 2, 3, 4]);
-      expect(
-        tester.widgetList<BannerCard>(find.byType(BannerCard)).first.promo.id,
-        'prm_prescription',
-      );
+      expect(order(app), ['prm_vitamins', 'prm_delivery', 'prm_pressure']);
+      expect([for (final p in app.all.all(Col.promos)) p.sort]..sort(), [1, 2, 3]);
+      expect(tester.widgetList<BannerCard>(find.byType(BannerCard)).first.promo.id, 'prm_vitamins');
     });
 
     testWidgets('one is moved without dragging', (tester) async {
@@ -557,27 +555,25 @@ void main() {
       const start = CustomSemanticsAction(label: 'Move to the start');
       const end = CustomSemanticsAction(label: 'Move to the end');
       // The card is read as its title and where it leads.
-      final card = find.semantics.byLabel(
-        'Send us your prescription\nOpens the prescription upload',
-      );
+      final card = find.semantics.byLabel('Vitamins for every day\nOpens Vitamins');
       Future<void> ask(CustomSemanticsAction what) async {
-        await app.reach(find.widgetWithText(BannerCard, 'Send us your prescription'));
+        await app.reach(find.widgetWithText(BannerCard, 'Vitamins for every day'));
         tester.semantics.customAction(card, what);
         await app.rest(1500);
       }
 
-      await app.reach(find.widgetWithText(BannerCard, 'Send us your prescription'));
+      await app.reach(find.widgetWithText(BannerCard, 'Vitamins for every day'));
       expect(
         card,
         isSemantics(isButton: true, hasTapAction: true, customActions: [start, up, down, end]),
       );
       await ask(up);
-      expect(order(app), ['prm_prescription', 'prm_delivery', 'prm_vitamins', 'prm_pressure']);
+      expect(order(app), ['prm_vitamins', 'prm_delivery', 'prm_pressure']);
       expect(card, isSemantics(customActions: [down, end]));
       await ask(end);
-      expect(order(app), ['prm_delivery', 'prm_vitamins', 'prm_pressure', 'prm_prescription']);
+      expect(order(app), ['prm_delivery', 'prm_pressure', 'prm_vitamins']);
       await ask(up);
-      expect(order(app), ['prm_delivery', 'prm_vitamins', 'prm_prescription', 'prm_pressure']);
+      expect(order(app), ['prm_delivery', 'prm_vitamins', 'prm_pressure']);
 
       tester.semantics.tap(card);
       await app.rest();
@@ -616,13 +612,13 @@ void main() {
       expect(saved.target, 'category:${shelf.id}');
       expect((saved.art, saved.colorA, saved.colorB), ('heart', 0xFF2358D6, 0xFFB8F2D8));
       expect(saved.cta, 'Shop now');
-      expect(saved.sort, 5);
-      expect(app.page('5 showing'), isTrue);
+      expect(saved.sort, 4);
+      expect(app.page('4 showing'), isTrue);
     });
 
     testWidgets('keeps its size while the brush goes over it', (tester) async {
       final app = await _admin(tester, Paths.adminPromos);
-      await app.pressText('Send us your prescription');
+      await app.pressText('Vitamins for every day');
       final cards = find.descendant(
         of: find.byType(PaintedBanner),
         matching: find.byType(PromoCard),
@@ -660,7 +656,7 @@ void main() {
       app.as(_shop, 'setProductActive', {'id': product.id, 'active': false});
       await app.rest();
       expect(app.page('Not shown. Crepe bandage is off sale'), isTrue);
-      expect(app.page('3 showing'), isTrue);
+      expect(app.page('2 showing'), isTrue);
     });
 
     testWidgets('one is switched off, and another deleted', (tester) async {
@@ -670,7 +666,7 @@ void main() {
       await tester.tap(button('Save banner'));
       await app.rest();
       expect(app.all.get(Col.promos, 'prm_vitamins').active, isFalse);
-      expect(app.page('3 showing'), isTrue);
+      expect(app.page('2 showing'), isTrue);
       expect(app.page('Switched off'), isTrue);
 
       await app.pressText('Vitamins for every day');
@@ -678,7 +674,7 @@ void main() {
       await tester.tap(button('Delete banner'));
       await app.rest();
       expect(app.all.find(Col.promos, 'prm_vitamins'), isNull);
-      expect(find.byType(BannerCard), findsNWidgets(3));
+      expect(find.byType(BannerCard), findsNWidgets(2));
     });
 
     testWidgets('says why one is not shown, and what to do when there is none', (tester) async {
@@ -945,14 +941,17 @@ void main() {
       await tester.tap(button(here));
       await app.rest(1500);
       expect(find.byType(NotOnMap), findsNothing);
-      expect(tester.widget<DeliveryArea>(find.byType(DeliveryArea)).shop.isSomewhere, isTrue);
+      expect(
+        tester.widget<DeliveryArea>(find.byType(DeliveryArea)).shop,
+        isNot(const GeoPoint(0, 0)),
+      );
       expect(app.page('Place on the map changed'), isTrue);
 
       // A shop needs an address too. The page goes there by itself.
       await tester.tap(button('Save changes'));
       await app.rest();
       expect(app.page("Add the shop's address."), isTrue);
-      expect(shop(app).at.isSomewhere, isFalse);
+      expect(shop(app).onTheMap, isFalse);
       await app.type('Address', '4 Temple Road');
       await tester.tap(button('Save changes'));
       await app.rest();
@@ -1571,6 +1570,24 @@ void main() {
           'The coupon was deleted',
         ),
         ('Blocked an account', 'Zoya Khan, customer', 'blocked Zoya Khan, customer', ''),
+        (
+          'Recalled a batch',
+          'Crocin 650, batch PC2611. Some strips have the wrong label',
+          'recalled batch PC2611 of Crocin 650',
+          'Some strips have the wrong label',
+        ),
+        (
+          'Took back a recall',
+          'Crocin 650, batch PC2611',
+          'took back the recall of batch PC2611 of Crocin 650',
+          '',
+        ),
+        (
+          'Swapped a batch',
+          '2 × Crocin 650, PL-1042: PC2611 for PC2702',
+          'swapped 2 × Crocin 650 in PL-1042',
+          'Batch PC2611 for PC2702',
+        ),
         // Details that look different, and something nobody thought of, are still readable.
         ('Changed a price', 'Everything', 'changed a price', 'Everything'),
         ('Watered the plants', 'All three', 'watered the plants', 'All three'),
@@ -1994,6 +2011,11 @@ void main() {
 
     testWidgets('a shop on its first day says what is missing and what to do', (tester) async {
       final app = await _admin(tester, Paths.adminMore, prepare: _firstDay);
+      expect(app.page('No riders yet'), isTrue);
+      expect(app.page('Owed to you'), isFalse, reason: 'nobody can owe anything yet');
+      await app.press(find.text('Customer wallets'));
+      expect(app.page('Nothing in the wallets yet'), isTrue);
+      await app.back();
       for (final (tool, fact, words) in [
         ('Coupons', 'None yet', 'No coupons yet'),
         ('Banners', 'None showing', 'No banners yet'),
@@ -2001,6 +2023,7 @@ void main() {
         ('Message everyone', 'No customers yet', 'Nobody to write to yet'),
         ('Reviews', 'None yet', 'No reviews yet'),
         ('Activity log', 'Nothing yet', 'Nothing has happened yet'),
+        ('Tickets', 'Nobody is waiting', 'Everybody has an answer'),
       ]) {
         await app.press(named('$tool, $fact'));
         expect(app.page(words), isTrue, reason: tool);
@@ -2008,12 +2031,13 @@ void main() {
       }
       await app.reach(find.text('Categories'));
       expect(app.page('No products yet'), isTrue);
-      expect(app.page('No riders yet'), isTrue);
     });
 
     testWidgets('every tool and every screen of the shop opens', (tester) async {
       final app = await _admin(tester, Paths.adminMore);
       for (final (title, path) in [
+        ('Customer wallets', AdminPaths.wallets),
+        ('Tickets', AdminPaths.tickets),
         ('Coupons', Paths.adminCoupons),
         ('Banners', Paths.adminPromos),
         ('Shop settings', Paths.adminSettings),

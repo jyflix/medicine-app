@@ -8,6 +8,7 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/ride/ride_tracker.dart';
 import 'package:pillion/features/ride/rides.dart';
+import 'package:pillion/features/ride/widgets/job_card.dart';
 import 'package:pillion/features/ride/widgets/job_strip.dart';
 import 'package:pillion/features/ride/widgets/offer_card.dart';
 import 'package:pillion/features/ride/widgets/pay_step.dart';
@@ -169,10 +170,14 @@ extension on TestApp {
 
   Future<void> say(String words) => press(find.text(words));
 
-  Future<void> swipe([Finder? which]) async {
-    final track = tester.getRect(which ?? find.byType(SwipeToConfirm).first);
+  /// Swipes the one that stands highest on the page, and looks away for [rest] milliseconds.
+  Future<void> swipe({int rest = 2600}) async {
+    final swipes = find.byType(SwipeToConfirm);
+    final track = [
+      for (var i = 0; i < swipes.evaluate().length; i++) tester.getRect(swipes.at(i)),
+    ].reduce((a, b) => a.top <= b.top ? a : b);
     await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
-    await settle(2600);
+    if (rest > 0) await settle(rest);
   }
 
   Future<void> type(String code) async {
@@ -356,6 +361,66 @@ void main() {
       expect(app.order(job.id).rider!.id, _me);
       expect(app.path, Paths.riderJob(job.id));
       expect(app.shows('Go to the pharmacy'), isTrue);
+    });
+
+    testWidgets('turn into the job where they lie, and only once the answer was seen', (
+      tester,
+    ) async {
+      final app = await _ride(tester);
+      final job = app.cashJob;
+      final offer = find.byWidgetPredicate((w) => w is OfferCard && w.order.id == job.id);
+      final lies = tester.getRect(offer);
+
+      await app.swipe(rest: 0);
+      await app.settle(300);
+      expect(app.order(job.id).rider!.id, _me);
+      expect(tester.getRect(offer), lies, reason: 'nothing moves under the thumb');
+      expect(find.byType(JobCard), findsNothing);
+
+      await app.settle(300);
+      expect(find.byType(JobCard), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(JobCard)), lies.topLeft, reason: 'the same card');
+      expect(app.path, Paths.riderHome);
+      await app.settle(350);
+      expect(app.path, Paths.riderJob(job.id), reason: 'the page is there before a second is over');
+      await app.settle(1500);
+    });
+
+    testWidgets('taken on a delivery wait below it, and the page stays', (tester) async {
+      final app = await _ride(tester);
+      final first = app.take(app.cashJob, OrderStatus.pickedUp), second = app.upiJob;
+      await app.settle(5000);
+      expect(find.byType(JobCard), findsOneWidget);
+      expect(app.shows('Collect ${second.number}'), isFalse);
+      await app.swipe(rest: 5000);
+      expect(app.order(second.id).rider!.id, _me);
+      expect(app.path, Paths.riderHome, reason: 'they are on their way to ${first.number}');
+      expect(find.byType(OfferCard), findsNothing);
+      expect(row('Collect ${second.number}'), findsOneWidget);
+      expect(app.shows('${second.areaName}, being packed'), isTrue);
+      app.pack(second.id);
+      await app.settle();
+      expect(app.shows('${second.areaName}, ready to collect'), isTrue);
+      expect(
+        tester.getTopLeft(find.byType(JobCard)).dy,
+        lessThan(tester.getTopLeft(row('Collect ${second.number}')).dy),
+      );
+    });
+
+    testWidgets('and the work stand above the bar', (tester) async {
+      final app = await _ride(tester);
+      final bar = tester.getTopLeft(find.byType(CapsuleNavBar)).dy;
+      void fits(Finder what, String when) =>
+          expect(tester.getBottomLeft(what).dy, lessThanOrEqualTo(bar), reason: when);
+      fits(find.byType(SwipeToConfirm).last, 'the first of two offers');
+      app.take(app.cashJob, OrderStatus.pickedUp);
+      await app.settle(3000);
+      fits(find.byType(SwipeToConfirm), 'an offer below the job');
+      app.take(app.upiJob);
+      app.place();
+      await app.settle(3000);
+      expect(find.byType(OfferCard), findsOneWidget);
+      fits(find.byType(OfferCard), 'an offer below two jobs');
     });
 
     testWidgets('come in while the page is open, tip and slot included', (tester) async {
@@ -567,6 +632,52 @@ void main() {
       await app.say('Use ${job.deliveryCode}');
       await app.settle(6000);
       expect(app.order(job.id).status, OrderStatus.delivered);
+    });
+
+    testWidgets('a step that is done leaves whole, and nobody waits for it', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.push(Paths.riderJob(job.id));
+      await app.say('I am at the counter');
+      final code = find.byType(CodeInput);
+      final pills = tester.state(code);
+
+      Future<void> enter(String digits) async {
+        await tester.enterText(find.byType(TextField), digits);
+        await app.settle(700);
+      }
+
+      await enter(job.pickupCode!);
+      expect(app.shows('Directions'), isFalse, reason: 'the pills close first');
+      await app.settle(150);
+      expect(app.shows('Directions'), isTrue);
+      expect(tester.state(code), same(pills), reason: 'the closed pills are what goes away');
+      await app.settle(600);
+      expect(code, findsNothing);
+
+      app.as(_me, 'arrive', {'id': job.id});
+      await app.settle();
+      await app.say('I have the cash');
+      await enter(job.deliveryCode!);
+      await app.settle(300);
+      expect(app.shows('Delivered'), isTrue);
+      await app.settle(5000);
+    });
+
+    testWidgets('the steps ride along from the first page to the job', (tester) async {
+      final app = await _ride(tester);
+      final job = app.take(app.cashJob);
+      await app.settle(3000);
+      final strip = find.byType(JobStrip);
+      final before = tester.getRect(strip);
+      await tester.tap(find.byType(JobCard));
+      await tester.pump();
+      await app.settle(120);
+      final way = tester.getRect(strip);
+      expect(way.top, inExclusiveRange(0, before.top), reason: 'one strip, on its way up');
+      await app.settle();
+      expect(app.path, Paths.riderJob(job.id));
+      expect(tester.getRect(strip).top, lessThan(way.top));
     });
 
     testWidgets('ends well even when the answer gets lost', (tester) async {

@@ -3,12 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/doses.dart';
 import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
-import 'doses.dart';
 import 'widgets/letters.dart';
 import 'widgets/paper_flight.dart';
 import 'widgets/people_chips.dart';
@@ -119,13 +118,6 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
     setState(() => _sent = true);
     await flight;
     if (!mounted) return;
-    Toast.show(
-      context,
-      stuck.isEmpty
-          ? 'Sent. We tell you as soon as it is checked.'
-          : 'Sent. ${joinWords([for (final o in stuck) o.number])} can go on once it is checked.',
-      tone: Tone.good,
-    );
     final itself = Paths.customerPrescription(saved.id);
     if (!context.canPop()) {
       context.go(itself);
@@ -146,20 +138,12 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
         key: _form,
         child: AppPage(
           title: 'New prescription',
-          bottom: Swap(
-            child: empty
-                ? CapsuleButton(
-                    key: const ValueKey('photo'),
-                    label: 'Add a photo',
-                    icon: Icons.photo_camera_rounded,
-                    onPressed: () => _add().ignore(),
-                  )
-                : CapsuleButton(
-                    key: const ValueKey('send'),
-                    label: 'Send to the pharmacist',
-                    celebrate: false,
-                    onPressed: () => checkForm(_form) ? _send() : null,
-                  ),
+          bottom: CapsuleButton(
+            step: empty,
+            label: empty ? 'Add a photo' : 'Send to the pharmacist',
+            icon: empty ? Icons.photo_camera_rounded : null,
+            celebrate: false,
+            onPressed: empty ? () => _add().ignore() : () => checkForm(_form) ? _send() : null,
           ),
           children: [
             // What was sent stays as it was sent.

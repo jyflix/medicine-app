@@ -10,6 +10,9 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/every_minute.dart';
+import '../../common/layout.dart';
+import '../../common/open_hours.dart';
 import '../../common/pickers.dart';
 import 'search_ideas.dart';
 import 'shop_page.dart';
@@ -113,7 +116,7 @@ class HomeHeader extends ConsumerWidget {
   }
 }
 
-/// Where the basket goes. Opens the list of addresses.
+/// Where the basket goes and how soon that would be. Opens the list of addresses.
 class _AddressCapsule extends ConsumerWidget {
   const _AddressCapsule();
 
@@ -121,7 +124,8 @@ class _AddressCapsule extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal;
     final to = ref.watch(cartViewProvider.select((v) => v.address));
-    final far = to != null && !ref.watch(shopProvider).delivers(to.at);
+    final shop = ref.watch(shopProvider);
+    final far = to != null && shop.onTheMap && !shop.delivers(to.at);
     final area = to == null
         ? ''
         : [to.line2, to.city].firstWhere((part) => part.trim().isNotEmpty, orElse: () => to.line1);
@@ -130,52 +134,128 @@ class _AddressCapsule extends ConsumerWidget {
         : to.label.isEmpty
         ? to.line1
         : to.label;
-    return Pressable(
-      shape: const StadiumBorder(),
-      label: to == null
-          ? label
-          : 'Deliver to $label, $area${far ? ', outside our delivery area' : ''}. Change',
-      onTap: () => to == null
-          ? context.push<void>(Paths.newAddress).ignore()
-          : pickAddress(context).ignore(),
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconWell(
-              far ? Icons.wrong_location_rounded : Icons.place_rounded,
-              size: 34,
-              color: far ? pal.warnSoft : null,
-              ink: far ? pal.warn : null,
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: Text.rich(
-                  TextSpan(
-                    text: label,
-                    children: [
-                      if (area.isNotEmpty)
-                        TextSpan(
-                          text: far ? ', outside our area' : ', $area',
-                          style: context.text.bodyMedium!.copyWith(
-                            color: far ? pal.warn : pal.muted,
+    return EveryMinute(
+      read: (now) => shop.onTheMap && !far && shop.openOn(now),
+      builder: (context, open) {
+        final minutes = open && to != null ? aboutMinutesTo(shop, to) : null;
+        final soon = !open
+            ? ''
+            : minutes == null
+            ? openWords(shop)
+            : 'Open now, about $minutes min';
+        return Pressable(
+          shape: const StadiumBorder(),
+          label: [
+            to == null
+                ? label
+                : 'Deliver to $label, $area${far ? ', outside our delivery area' : ''}',
+            if (soon.isNotEmpty) soon,
+            if (to != null) 'Change',
+          ].join('. '),
+          onTap: () => to == null
+              ? context.push<void>(Paths.newAddress).ignore()
+              : pickAddress(context).ignore(),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconWell(
+                  far ? Icons.wrong_location_rounded : Icons.place_rounded,
+                  size: 34,
+                  color: far ? pal.warnSoft : null,
+                  ink: far ? pal.warn : null,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.3,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text.rich(
+                          TextSpan(
+                            text: label,
+                            children: [
+                              if (area.isNotEmpty)
+                                TextSpan(
+                                  text: far ? ', outside our area' : ', $area',
+                                  style: context.text.bodyMedium!.copyWith(
+                                    color: far ? pal.warn : pal.muted,
+                                  ),
+                                ),
+                            ],
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.titleSmall!.copyWith(height: 1.25),
                         ),
+                        Unfold(
+                          child: soon.isEmpty
+                              ? null
+                              : _Soon(words: soon, minutes: minutes, key: const ValueKey('soon')),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: pal.muted),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Open now, about 30 min". The number rolls when the bag would go somewhere else.
+class _Soon extends StatelessWidget {
+  const _Soon({super.key, required this.words, required this.minutes});
+
+  final String words;
+
+  /// The number in [words], if there is one.
+  final int? minutes;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.bodySmall!.copyWith(
+      height: 1.25,
+      fontWeight: FontWeight.w600,
+      color: context.pal.good,
+    );
+    final minutes = this.minutes;
+    return LayoutBuilder(
+      builder: (context, box) {
+        // On a small phone the number is what counts.
+        final tight = lineWidth(words, style, MediaQuery.textScalerOf(context)) + 2 > box.maxWidth;
+        return Swap(
+          alignment: Alignment.centerLeft,
+          child: minutes == null
+              ? Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)
+              : Text.rich(
+                  TextSpan(
+                    text: tight ? 'About ' : 'Open now, about ',
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        // The line it stands in already grows with the text size.
+                        child: MediaQuery.withNoTextScaling(
+                          child: RollingNumber(value: minutes, style: style),
+                        ),
+                      ),
+                      const TextSpan(text: ' min'),
                     ],
                   ),
+                  key: ValueKey(tight),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.titleSmall,
+                  style: style,
                 ),
-              ),
-            ),
-            Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: pal.muted),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

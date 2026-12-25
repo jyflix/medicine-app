@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, Share
 
 import '../support/app_harness.dart';
 import '../support/pharmacy_server.dart';
+import '../support/words.dart';
 
 const _ananya = 'usr_ananya', _shop = 'usr_ravi', _rider = 'usr_santhosh';
 
@@ -265,6 +266,44 @@ void main() {
         });
         await app.settle(5000);
         expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final text in const [1.0, 1.3, 1.5]) {
+      testWidgets('tears no word when letters are $text times as large', (tester) async {
+        final app = await startApp(
+          tester,
+          role: Role.customer,
+          path: Paths.customerOrders,
+          size: const Size(360, 780),
+          text: text,
+          lessMotion: true,
+        );
+        app.fill(const {
+          'paracetamol-650': 2,
+          'metformin-500': 1,
+          'cough-syrup-100': 1,
+          'nasal-spray-10': 1,
+          'calcium-d3-500': 1,
+        });
+        final torn = <String>{};
+        for (final path in [
+          Paths.customerOrders,
+          for (final status in [OrderStatus.pickedUp, OrderStatus.delivered, OrderStatus.cancelled])
+            Paths.customerOrder(app.orders.firstWhere((o) => o.status == status).id),
+          Paths.cart,
+          Paths.checkout,
+        ]) {
+          await app.go(Paths.customerHome);
+          await app.go(path);
+          for (var i = 0; i < 9; i++) {
+            final words = tornWords(tester, find.byType(Scaffold).last);
+            torn.addAll({for (final word in words) '$word on $path'});
+            await tester.dragFrom(const Offset(8, 600), const Offset(0, -400));
+            await app.settle(200);
+          }
+        }
+        expect(torn, isEmpty);
       });
     }
 

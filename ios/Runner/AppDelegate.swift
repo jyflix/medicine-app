@@ -1,9 +1,12 @@
+import AudioToolbox
 import Flutter
 import UIKit
 import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var bell: SystemSoundID = 0
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -28,5 +31,29 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // The other side of it is lib/core/services/bell.dart.
+    let channel = FlutterMethodChannel(
+      name: "pillion/bell", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "ring":
+        result(self?.ring() ?? false)
+      case "stayAwake":
+        UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// Rings for new work as loud as the phone rings, and not at all with its side switch on
+  /// silent. An app cannot see that switch, so the answer is only whether it has the sound.
+  private func ring() -> Bool {
+    if bell == 0, let sound = Bundle.main.url(forResource: "new_work", withExtension: "wav") {
+      AudioServicesCreateSystemSoundID(sound as CFURL, &bell)
+    }
+    if bell != 0 { AudioServicesPlayAlertSound(bell) }
+    return bell != 0
   }
 }

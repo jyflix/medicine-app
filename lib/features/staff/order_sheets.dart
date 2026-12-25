@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
+import 'decisions.dart';
 import 'large_text.dart';
 import 'order_steps.dart';
 
@@ -36,6 +37,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
   late String? _chosen = widget.start;
 
   Future<void> _take(Order order, OrderLine line) async {
+    await ref.read(decisionsProvider.notifier).send();
     await ref.read(apiProvider).dropLine(order.id, line.productId);
     if (!mounted) return;
     Navigator.pop(context);
@@ -48,9 +50,13 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
 
   @override
   Widget build(BuildContext context) {
-    final order = ref.row(Col.orders, widget.orderId);
+    final order = ref.watch(orderNowProvider(widget.orderId));
     if (order == null) return const _MovedOn('This order is no longer here.');
-    final open = order.status == OrderStatus.placed || order.status == OrderStatus.accepted;
+    // Recalled packs come out of a bag that is closed already.
+    final open =
+        order.status == OrderStatus.placed ||
+        order.status == OrderStatus.accepted ||
+        order.status == OrderStatus.packed && order.hasRecalled;
     if (!open) return _MovedOn('${order.number} is past packing, so its items stay as they are.');
     if (order.lines.length < 2) {
       return _OnlyItem(order, onCancel: () => askToCancel(context, ref, order));
@@ -103,7 +109,7 @@ class _NewBill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final after = dropPreview(order, line);
+    final after = billWithout(order, line.productId);
     final pal = context.pal, who = customerOf(order);
     final due = order.payStatus == PayStatus.due;
     return Panel(
@@ -117,7 +123,7 @@ class _NewBill extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               RollingMoney(
-                value: after.total,
+                value: after.bill.total,
                 style: numberStyle(28, color: pal.ink),
               ),
               Text(
@@ -131,10 +137,10 @@ class _NewBill extends StatelessWidget {
             [
               if (after.back.isPositive)
                 '${after.back} goes back to the wallet of $who straight away.',
-              if (due && after.payable < order.bill.payable)
-                after.payable.isZero
+              if (due && after.bill.payable < order.bill.payable)
+                after.bill.payable.isZero
                     ? '$who has nothing left to pay.'
-                    : '$who pays ${after.payable} at the door instead of ${order.bill.payable}.',
+                    : '$who pays ${after.bill.payable} at the door instead of ${order.bill.payable}.',
               if (after.points > 0) '${count(after.points, 'point')} go back too.',
               '$who gets a message about it.',
             ].join(' '),
@@ -233,7 +239,7 @@ class _Riders extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final order = ref.row(Col.orders, orderId);
+    final order = ref.watch(orderNowProvider(orderId));
     if (order == null) return const _MovedOn('This order is no longer here.');
     if (order.status != OrderStatus.accepted && order.status != OrderStatus.packed) {
       return _MovedOn('${order.number} has already left the shop.');
@@ -284,11 +290,10 @@ class _Riders extends ConsumerWidget {
   }
 
   Future<void> _give(BuildContext context, WidgetRef ref, Order order, AppUser rider) async {
-    final done = await attempt(
-      context,
-      () => ref.read(apiProvider).assignRider(order.id, rider.id),
-      done: '${order.number} goes with ${rider.firstName}',
-    );
+    final done = await attempt(context, () async {
+      await ref.read(decisionsProvider.notifier).send();
+      await ref.read(apiProvider).assignRider(order.id, rider.id);
+    }, done: '${order.number} goes with ${rider.firstName}');
     if (done && context.mounted) Navigator.pop(context);
   }
 }
@@ -313,14 +318,14 @@ class _RiderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rider = book.rider;
-    final full = book.carrying.length >= 3 && !has;
+    final full = book.carrying.length >= maxJobs && !has;
     return PanelRow(
       leading: Avatar(name: rider.name, tint: rider.tint, online: book.onDuty),
       title: rider.name,
       subtitle: [
         words,
         if (has) 'Has this order',
-        if (full) 'Cannot take more than 3 orders',
+        if (full) 'Cannot take more than $maxJobs orders',
         if (passed && !has) 'Passed on this one',
       ].join('\n'),
       enabled: !full && !has,

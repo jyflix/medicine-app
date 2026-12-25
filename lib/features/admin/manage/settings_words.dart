@@ -4,7 +4,6 @@ import '../../../core/format.dart';
 import '../../staff/coupon_words.dart' show basketOf;
 import 'delivery_area.dart' show kmWords;
 import 'hours_strip.dart';
-import 'places.dart';
 import 'settings_draft.dart';
 
 /// What the shop's settings mean, read back in plain sentences.
@@ -13,7 +12,7 @@ extension SettingsWords on ShopSettings {
   String summaryOf(SettingsGroup group) => switch (group) {
     SettingsGroup.shop => [name, phoneLabel(phone)].where((s) => s.isNotEmpty).join('\n'),
     SettingsGroup.hours => open ? hoursWords(this) : 'Closed for now, usually ${_inside(hours)}',
-    SettingsGroup.delivery when !at.isSomewhere => 'Not on the map yet',
+    SettingsGroup.delivery when !onTheMap => 'Not on the map yet',
     SettingsGroup.delivery => [
       'Up to ${kmWords(radiusKm)}',
       if (_alwaysFree) 'free for everybody' else '$deliveryFee, free from $freeDeliveryAbove',

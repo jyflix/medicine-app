@@ -144,6 +144,26 @@ final Map<String, _Saying> _sayings = {
     (p) => 'took ${p[0]} off sale',
     about: (p) => (AuditSubject.product, p[0]),
   ),
+  'Recalled a batch': _saying(
+    AuditKind.products,
+    r'(.+), batch (.+?)\. (.+)',
+    (p) => 'recalled batch ${p[1]} of ${p[0]}',
+    note: (p) => p[2],
+    about: (p) => (AuditSubject.product, p[0]),
+  ),
+  'Took back a recall': _saying(
+    AuditKind.products,
+    '(.+), batch (.+)',
+    (p) => 'took back the recall of batch ${p[1]} of ${p[0]}',
+    about: (p) => (AuditSubject.product, p[0]),
+  ),
+  'Swapped a batch': _saying(
+    AuditKind.orders,
+    r'(\d+ × .+), ([\w-]+): (.+) for (.+)',
+    (p) => 'swapped ${p[0]} in ${p[1]}',
+    note: (p) => 'Batch ${p[2]} for ${p[3]}',
+    about: (p) => (AuditSubject.order, p[1]),
+  ),
   'Added stock': _saying(
     AuditKind.products,
     r'(\d+) × (.+), batch (\S*)',

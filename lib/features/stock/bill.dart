@@ -139,6 +139,68 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
   void clear() => _keep(const CounterBill());
 }
 
+/// A bill that waits for its customer, who has gone to fetch their wallet.
+@immutable
+final class AsideBill {
+  const AsideBill(this.bill, this.since);
+
+  factory AsideBill.fromJson(Json j) =>
+      AsideBill(j.obj('bill', CounterBill.fromJson), j.date('since'));
+
+  final CounterBill bill;
+  final DateTime since;
+
+  String get id => '${since.millisecondsSinceEpoch}';
+
+  Json toJson() => {'bill': bill.toJson(), 'since': since.millisecondsSinceEpoch};
+}
+
+final asideBillsProvider = NotifierProvider<AsideBills, List<AsideBill>>(AsideBills.new);
+
+/// Bills that were put aside so that the queue can go on, the latest first. Like the one at the
+/// counter they stay on this phone, and they hold nothing back from the shelves.
+final class AsideBills extends Notifier<List<AsideBill>> {
+  static const _key = 'counter-bills-aside', _most = 5;
+
+  @override
+  List<AsideBill> build() {
+    final saved = ref.watch(myStoreProvider).read(_key);
+    if (saved == null) return const [];
+    try {
+      return [for (final j in jsonDecode(saved) as List) AsideBill.fromJson(asJson(j))];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  void _keep(List<AsideBill> bills) {
+    state = bills;
+    ref.read(myStoreProvider).write(_key, bills.isEmpty ? null : jsonEncode(bills));
+  }
+
+  AsideBill get _current => AsideBill(ref.read(counterBillProvider), ref.read(clockProvider)());
+
+  /// Makes room at the counter for the next customer. Null when enough bills are waiting.
+  AsideBill? putAside() {
+    if (state.length >= _most) return null;
+    final aside = _current;
+    _keep([aside, ...state]);
+    ref.read(counterBillProvider.notifier).clear();
+    return aside;
+  }
+
+  /// Opens one of them again. A bill that is at the counter takes its place, and is returned.
+  AsideBill? open(AsideBill aside) {
+    final current = _current, swap = !current.bill.isEmpty;
+    _keep([
+      for (final a in state)
+        if (a.id != aside.id) a else if (swap) current,
+    ]);
+    ref.read(counterBillProvider.notifier).restore(aside.bill);
+    return swap ? current : null;
+  }
+}
+
 /// One product on the bill, at today's price.
 typedef BillLine = ({Product product, int qty, int stock});
 
@@ -160,9 +222,18 @@ final class BillView {
   Iterable<BillLine> get short => lines.where((l) => l.qty > l.stock);
 }
 
-final billViewProvider = Provider<BillView>((ref) {
+final billViewProvider = Provider<BillView>(
+  (ref) => _workOut(ref, ref.watch(counterBillProvider.select((b) => b.items))),
+);
+
+/// A bill that was put aside, by its id.
+final asideViewProvider = Provider.autoDispose.family<BillView, String>((ref, id) {
+  final bills = ref.watch(asideBillsProvider);
+  return _workOut(ref, bills.where((a) => a.id == id).firstOrNull?.bill.items ?? const {});
+});
+
+BillView _workOut(Ref ref, Map<String, int> items) {
   final now = ref.watch(clockProvider)();
-  final items = ref.watch(counterBillProvider.select((b) => b.items));
   final lines = <BillLine>[
     for (final MapEntry(key: id, value: qty) in items.entries)
       if (ref.row(Col.products, id) case final p? when p.active)
@@ -178,7 +249,7 @@ final billViewProvider = Provider<BillView>((ref) {
     slot: SlotKind.scheduled,
   );
   return BillView(lines: lines.reversed.toList(), bill: result.bill);
-});
+}
 
 /// Doctors whose prescriptions came over this counter lately, the most frequent first.
 final knownDoctorsProvider = Provider<List<String>>((ref) {

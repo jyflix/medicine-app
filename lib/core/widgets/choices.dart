@@ -16,11 +16,14 @@ import 'toast.dart';
 /// One option in [CapsuleTabs] or [ChoiceChips].
 @immutable
 final class Choice<T> {
-  const Choice(this.value, this.label, {this.icon, this.badge});
+  const Choice(this.value, this.label, {this.icon, this.art, this.badge});
 
   final T value;
   final String label;
   final IconData? icon;
+
+  /// A small picture in front of the words of a chip. It brings its own size.
+  final Widget? art;
 
   /// A live count, such as orders waiting. Pops when it changes. Zero hides it.
   final int? badge;
@@ -399,6 +402,7 @@ class _Words extends StatelessWidget {
         Icon(option.icon, size: style.fontSize! * 1.25, color: ink, applyTextScaling: true),
         const SizedBox(width: _gap),
       ],
+      if (option.art case final art?) ...[art, const SizedBox(width: _gap)],
       Flexible(
         child: Text(option.label, style: style.copyWith(color: ink)),
       ),

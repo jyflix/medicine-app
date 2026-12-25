@@ -7,7 +7,6 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../common/order_parts.dart';
 import '../../staff/every_minute.dart';
 import '../../staff/large_text.dart';
 import '../../staff/order_steps.dart';
@@ -19,11 +18,11 @@ import 'wait_ring.dart';
 /// Keeps the bag in view while the list scrolls underneath. It gets smaller there, but
 /// every pack still visibly falls into it.
 class BagHeader extends StatefulWidget {
-  const BagHeader({super.key, required this.grows, required this.child});
+  const BagHeader(this.bag, {super.key});
 
-  /// Whether the packing starts just now. Otherwise the bag is simply there.
-  final bool grows;
-  final Widget child;
+  /// Null while there is nothing to pack. A page that opens with a bag simply shows it, later
+  /// it makes its own room, and gives that back when it is gone.
+  final Widget? bag;
 
   @override
   State<BagHeader> createState() => _BagHeaderState();
@@ -33,15 +32,28 @@ class _BagHeaderState extends State<BagHeader> with SingleTickerProviderStateMix
   late final _run = AnimationController(
     vsync: this,
     duration: Motion.slow,
-    value: widget.grows ? 0 : 1,
+    reverseDuration: Motion.base,
+    value: widget.bag == null ? 0 : 1,
   );
-  late final _t = CurvedAnimation(parent: _run, curve: Motion.out);
+  late final _t = CurvedAnimation(
+    parent: _run,
+    curve: Motion.out,
+    reverseCurve: Motion.out.flipped,
+  );
+
+  /// Stays while its room closes.
+  late Widget? _bag = widget.bag;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_run.value == 1 || _run.isAnimating) return;
-    Motion.reduced(context) ? _run.value = 1 : _run.forward();
+  void didUpdateWidget(BagHeader old) {
+    super.didUpdateWidget(old);
+    _bag = widget.bag ?? _bag;
+    if ((widget.bag == null) == (old.bag == null)) return;
+    if (Motion.reduced(context)) {
+      _run.value = widget.bag == null ? 0 : 1;
+    } else {
+      widget.bag == null ? _run.reverse() : _run.forward();
+    }
   }
 
   @override
@@ -56,17 +68,19 @@ class _BagHeaderState extends State<BagHeader> with SingleTickerProviderStateMix
     final most = (MediaQuery.sizeOf(context).height * 0.26).clamp(136.0, 216.0);
     return AnimatedBuilder(
       animation: _t,
-      builder: (context, child) => SliverPersistentHeader(
-        pinned: true,
-        delegate: _BagDelegate(
-          most: most,
-          least: math.min(most, 122),
-          shown: _t.value,
-          pal: context.pal,
-          child: child!,
-        ),
-      ),
-      child: widget.child,
+      builder: (context, child) => _run.isDismissed
+          ? const SliverToBoxAdapter()
+          : SliverPersistentHeader(
+              pinned: true,
+              delegate: _BagDelegate(
+                most: most,
+                least: math.min(most, 122),
+                shown: _t.value,
+                pal: context.pal,
+                child: child!,
+              ),
+            ),
+      child: _bag,
     );
   }
 }
@@ -158,23 +172,28 @@ class WaitingPanel extends StatelessWidget {
 
 /// The code the rider asks for, under a bag that is ready to go.
 class PickupPanel extends StatelessWidget {
-  const PickupPanel({super.key, required this.order, required this.open});
+  const PickupPanel({super.key, required this.order, required this.open, this.used = false});
 
   final Order order;
 
   /// Pops the code out of the blister. It stays open after that.
   final bool open;
 
+  /// The rider has typed it, so it closes for good.
+  final bool used;
+
   @override
-  Widget build(BuildContext context) => CodeBlister(
-    code: order.pickupCode!,
-    caption: switch (order.rider) {
-      null => 'Tell the rider this code at the counter',
-      final rider =>
-        'Tell ${firstNameOf(rider.name, unknown: 'the rider')} this code at the counter',
-    },
-    startOpen: open,
-  );
+  Widget build(BuildContext context) {
+    final rider = firstNameOf(order.rider?.name ?? '', unknown: 'the rider');
+    return CodeBlister(
+      code: order.pickupCode!,
+      caption: used
+          ? '${rider[0].toUpperCase()}${rider.substring(1)} has the bag'
+          : 'Tell $rider this code at the counter',
+      startOpen: open,
+      used: used,
+    );
+  }
 }
 
 /// An order on its way: where the rider is and when it will be there.
@@ -188,6 +207,7 @@ class RoadPanel extends ConsumerWidget {
     final there = order.status == OrderStatus.arrived;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.m,
       children: [
         Swap(
           alignment: Alignment.centerLeft,
@@ -199,8 +219,7 @@ class RoadPanel extends ConsumerWidget {
                       Text(_arrival(order, now), style: context.text.headlineSmall),
                 ),
         ),
-        const SizedBox(height: Gap.m),
-        if (order.address case final address?) ...[
+        if (order.address case final address?)
           LiveMap(
             shop: ref.watch(shopProvider).at,
             home: address.at,
@@ -210,12 +229,6 @@ class RoadPanel extends ConsumerWidget {
             height: 210,
             interactive: false,
           ),
-          const SizedBox(height: Gap.m),
-        ],
-        if (order.rider case final rider?)
-          PanelGroup(
-            children: [ContactRow(contact: rider, what: _since(order))],
-          ),
       ],
     );
   }
@@ -224,15 +237,6 @@ class RoadPanel extends ConsumerWidget {
     null => 'On the way',
     final left when left.inSeconds < 45 => 'There any moment now',
     final left => 'There in about ${spanLabel(left + const Duration(seconds: 30))}',
-  };
-
-  static String _since(Order order) => switch (order.status) {
-    OrderStatus.arrived when order.timeOf(OrderStatus.arrived) != null =>
-      'At the door since ${clockLabel(order.timeOf(OrderStatus.arrived)!)}',
-    _ => switch (order.timeOf(OrderStatus.pickedUp)) {
-      null => 'On the way',
-      final left => 'Left the shop at ${clockLabel(left)}',
-    },
   };
 }
 

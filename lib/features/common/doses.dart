@@ -1,14 +1,13 @@
-import 'dart:math' show max;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart' show DayDoses;
 import '../../core/state/reads.dart';
-import 'widgets/removals.dart';
+import 'every_minute.dart';
+import 'removals.dart';
 
-/// What the care screens work out from reminders and the doses that were ticked off.
+/// What the app works out from reminders and the doses that were ticked off.
 
 /// The parts of a day that doses are listed under.
 enum DayPart {
@@ -51,6 +50,9 @@ extension DoseFacts on Dose {
 
   /// Its time passed a while ago and nobody said what happened.
   bool isLate(DateTime now) => isOpen && timing(now) == Timing.late;
+
+  /// Its time has come, not long ago, and it waits for an answer.
+  bool isNow(DateTime now) => isOpen && !dueAt.isAfter(now) && timing(now) == Timing.due;
 
   DayPart get part => DayPart.of(dueAt.hour * 60 + dueAt.minute);
 
@@ -139,26 +141,6 @@ int daysBetween(DateTime a, DateTime b) =>
 
 // ── Counting what is left ───────────────────────────────────────────────────
 
-/// How many tablets a dose uses. The same sum as the engine does when a dose is ticked off:
-/// 2 for "2 tablets" and for "1½ tablets", and 1 for anything that is not counted out.
-int unitsPerDose(Reminder r) {
-  const byThePiece = {DosageForm.tablet, DosageForm.capsule, DosageForm.sachet};
-  if (!byThePiece.contains(r.form)) return 1;
-  final found = RegExp(
-    r'^(\d{1,2})(\s*[¼½¾]|\s+\d/\d|[.,]\d+)?\s*(?:$|x\b|tab|cap|pill|sachet)',
-    caseSensitive: false,
-  ).firstMatch(r.dose.trim());
-  return found == null ? 1 : max(1, int.parse(found[1]!) + (found[2] == null ? 0 : 1));
-}
-
-/// How many days the units at home last. Null when nobody counts them.
-int? daysLeft(Reminder r) {
-  final left = r.stockLeft;
-  if (left == null || r.times.isEmpty) return null;
-  final perWeek = unitsPerDose(r) * r.times.length * (r.weekdays.isEmpty ? 7 : r.weekdays.length);
-  return left * 7 ~/ perWeek;
-}
-
 /// How many tablets, capsules or sachets a pack holds, read from words such as "Strip of 15
 /// chewable tablets". Null for anything that is not counted out.
 int? unitsInPack(Product p) => int.tryParse(
@@ -180,7 +162,7 @@ String stockWords(Reminder r) {
   final left = r.stockLeft;
   if (left == null) return '';
   if (left == 0) return 'None left at home';
-  final days = daysLeft(r)!;
+  final days = r.daysLeft!;
   return '${count(left, unitOf(r.form))} left, '
       '${days == 0 ? 'less than a day' : 'about ${count(days, 'day')}'}';
 }
@@ -210,6 +192,13 @@ String stockWords(Reminder r) {
 }
 
 // ── Words ───────────────────────────────────────────────────────────────────
+
+/// What the button says that takes [doses] at once: "Take now", "Take both", "Take all 3".
+String takeWords(int doses) => switch (doses) {
+  1 => 'Take now',
+  2 => 'Take both',
+  _ => 'Take all $doses',
+};
 
 /// "1 tablet, with food".
 String doseWords(Reminder r) =>
@@ -338,7 +327,7 @@ final stuckOrdersProvider = Provider.autoDispose.family<List<Order>, String>((re
 final runningLowProvider = Provider<List<Reminder>>(
   (ref) =>
       [...ref.watch(remindersProvider).where((r) => r.active && r.needsRefill)]
-        ..sort((a, b) => daysLeft(a)!.compareTo(daysLeft(b)!)),
+        ..sort((a, b) => a.daysLeft!.compareTo(b.daysLeft!)),
 );
 
 /// An answer on its way to the pharmacy's records.
@@ -362,6 +351,10 @@ final class Answers extends Notifier<Map<String, Answer>> {
       if (ref.mounted && state[dose.id] == mine) state = {...state}..remove(dose.id);
     }
   }
+
+  /// The same answer for several doses at once.
+  Future<void> giveAll(Iterable<Dose> doses, DoseState? answer) =>
+      Future.wait([for (final dose in doses) give(dose, answer)]);
 }
 
 /// Everything ticked off, by day and reminder, so a look back does not search all of it.
@@ -399,5 +392,15 @@ final dosesProvider = Provider.autoDispose.family<List<Dose>, DateTime>((ref, da
           ),
         ),
       },
+  ];
+});
+
+/// Today's doses whose time has come and that nobody has answered, the earliest first.
+final waitingDosesProvider = Provider.autoDispose<List<Dose>>((ref) {
+  final now = ref.watch(minuteProvider);
+  return [
+    ...ref
+        .watch(dosesProvider(dayOf(now)))
+        .where((dose) => dose.isOpen && !dose.dueAt.isAfter(now)),
   ];
 });

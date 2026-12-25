@@ -6,12 +6,14 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/button_row.dart';
 import '../common/order_parts.dart';
+import '../staff/desk.dart';
+import '../staff/desk_views.dart';
 import '../staff/older_orders.dart';
 import '../staff/order_facts.dart' show CustomerNote, RiderLine;
 import '../staff/order_panels.dart';
 import '../staff/order_sheets.dart';
-import '../staff/order_steps.dart' show customerOf, undoWithin;
 import '../staff/pulse.dart';
 import '../staff/refund_sheet.dart';
 import '../staff/section.dart';
@@ -48,6 +50,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
     }
     final onRoad = order.status == OrderStatus.pickedUp || order.status == OrderStatus.arrived;
     final log = activityOn(order, ref.rows(Col.audit));
+    final asked = ref.watch(askedAboutProvider)[order.id];
     return AppPage(
       title: order.number,
       subtitle:
@@ -57,7 +60,11 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
           RoundButton(
             icon: Icons.chat_bubble_outline_rounded,
             label: 'Messages about this order',
-            onTap: () => openOrderChat(context, ref, order.id),
+            badge: asked?.status == TicketStatus.open ? 1 : 0,
+            badgeWords: asked?.status == TicketStatus.open
+                ? '${customerOf(order)} waits for an answer'
+                : null,
+            onTap: () => attempt(context, () => openConversation(context, ref, order)).ignore(),
           ),
       ],
       hero: Unfold(child: onRoad && order.address != null ? _Road(order) : null),
@@ -115,14 +122,23 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryM
         icon: Icons.call_rounded,
         onPressed: () => Launch.call(context, _phoneOf(rider)).ignore(),
       ),
-      OrderStatus.delivered when canRefund(order) => CapsuleButton(
-        label: 'Refund',
-        icon: Icons.undo_rounded,
-        tone: ButtonTone.soft,
-        onPressed: () => showRefund(context, order).ignore(),
-      ),
-      _ => null,
+      _ => _over(order),
     };
+  }
+
+  /// An order that is over needs nobody any more, unless its customer has asked something.
+  Widget? _over(Order order) {
+    final refund = !canRefund(order)
+        ? null
+        : CapsuleButton(
+            label: 'Refund',
+            icon: Icons.undo_rounded,
+            tone: ButtonTone.soft,
+            onPressed: () => showRefund(context, order).ignore(),
+          );
+    if (ref.watch(askedAboutProvider)[order.id]?.status != TicketStatus.open) return refund;
+    final answer = WriteButton(order);
+    return refund == null ? answer : ButtonRow(buttons: [(2, refund), (3, answer)]);
   }
 
   String _phoneOf(Contact contact) => contact.phone.isNotEmpty
@@ -223,7 +239,7 @@ class _More extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = order.status, shop = ref.watch(shopProvider);
     final inShop = status.index <= OrderStatus.packed.index;
-    final undoUntil = order.createdAt.add(undoWithin);
+    final undoUntil = order.createdAt.add(undoSaleFor);
     final rows = [
       if (inShop && status != OrderStatus.placed && order.rider == null)
         PanelRow(

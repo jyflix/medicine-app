@@ -13,7 +13,7 @@ String workOf(Role role) => switch (role) {
 String accessOf(Role role) => switch (role) {
   Role.customer => 'Customers see their own orders and nothing of anybody else.',
   Role.rider =>
-    'Delivery partners see the name, phone number and address on the orders they bring, and '
+    'Riders see the name, phone number and address on the orders they bring, and '
         'they carry the cash.',
   Role.shopkeeper =>
     'Shopkeepers see every order and prescription, change the stock and take payments.',

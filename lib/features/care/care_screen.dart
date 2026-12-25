@@ -3,14 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/format.dart';
 import '../../core/kit.dart';
-import 'doses.dart';
+import '../common/doses.dart';
+import '../common/every_minute.dart';
 import 'widgets/basket_button.dart';
 import 'widgets/care_sections.dart';
 import 'widgets/day_list.dart';
 import 'widgets/day_words.dart';
 import 'widgets/grains.dart';
-import 'widgets/ticking.dart';
 
 /// Today's medicines, and everything around them: the days before, what is running low,
 /// refill plans and prescriptions.
@@ -19,7 +20,7 @@ class CareScreen extends StatelessWidget {
 
   // Follows the clock, so that a phone left open overnight wakes up on the new day.
   @override
-  Widget build(BuildContext context) => Ticking<DateTime>(
+  Widget build(BuildContext context) => EveryMinute<DateTime>(
     read: dayOf,
     builder: (_, today) => _CareView(today: today),
   );
@@ -37,6 +38,7 @@ class _CareView extends ConsumerStatefulWidget {
 class _CareViewState extends ConsumerState<_CareView> {
   final _scroll = ScrollController();
   final _rings = <DateTime, GlobalKey>{};
+  final _lists = <DateTime, GlobalKey<DayListState>>{};
 
   /// Null is today, whichever day that is.
   DateTime? _picked;
@@ -99,6 +101,33 @@ class _CareViewState extends ConsumerState<_CareView> {
     );
   }
 
+  /// Takes what is due, with the button beside the ring: one after another, so that the ring
+  /// fills like a glass.
+  Future<void> _takeDue(List<Dose> due, Offset from) async {
+    Haptics.snap();
+    for (final dose in due) {
+      if (!mounted) return;
+      _answer(dose, DoseState.taken, from);
+      if (dose != due.last) await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    final list = _lists[_day]?.currentState;
+    if (list != null && due.every(list.shows)) return;
+    // Their own Undo is out of sight. First the ring, then the words.
+    await Future<void>.delayed(Motion.scene * 0.8);
+    if (!mounted) return;
+    Toast.show(
+      context,
+      '${due.length == 1 ? due.first.reminder.medicine : count(due.length, 'medicine')} taken',
+      icon: Icons.check_rounded,
+      action: 'Undo',
+      onAction: () {
+        if (!mounted) return;
+        attempt(context, () => ref.read(answersProvider.notifier).giveAll(due, null)).ignore();
+      },
+      stay: const Duration(seconds: 5),
+    );
+  }
+
   /// Where the ring fills next. With the ring out of sight, somewhere above the page.
   Offset _mouth(DateTime day, int seat, int total) {
     final box = _rings[day]?.currentContext?.findRenderObject();
@@ -157,7 +186,12 @@ class _CareViewState extends ConsumerState<_CareView> {
                   DaySlide(
                     day: day,
                     onward: _onward,
-                    child: DayList(day: day, today: today, onAnswer: _answer),
+                    child: DayList(
+                      key: _lists[day] ??= GlobalKey(),
+                      day: day,
+                      today: today,
+                      onAnswer: _answer,
+                    ),
                   ),
                 ),
               ],
@@ -188,31 +222,55 @@ class _CareViewState extends ConsumerState<_CareView> {
       for (var i = -5; i <= 1; i++) tally(at(i), _landed(ref.watch(dosesProvider(at(i))))),
     ];
     return Panel(
-      padding: const EdgeInsets.fromLTRB(6, 10, 6, 18),
-      child: Column(
-        children: [
-          LayoutBuilder(
-            builder: (context, box) => WeekStrip(
-              today: today,
-              selected: day,
-              onPick: _pick,
-              // On a small phone rather fewer days than ones that take aiming at.
-              days: days.sublist(days.length - (box.maxWidth ~/ 48).clamp(4, days.length)),
-            ),
-          ),
-          const SizedBox(height: Gap.l),
-          DaySlide(
-            day: day,
-            onward: _onward,
-            child: _RingAndWords(
-              ringKey: _rings[day] ??= GlobalKey(),
-              doses: _landed(ref.watch(dosesProvider(day))),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final beside = box.maxWidth >= 304 && MediaQuery.textScalerOf(context).scale(10) < 12.6;
+          final week = WeekStrip(
+            today: today,
+            selected: day,
+            onPick: _pick,
+            // On a small phone rather fewer days than ones that take aiming at.
+            days: days.sublist(days.length - (box.maxWidth ~/ 48).clamp(4, days.length)),
+          );
+          final ring = GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // Screen readers come to the list by themselves.
+            excludeFromSemantics: true,
+            onTap: () => _lists[day]?.currentState?.reveal(),
+            child: DaySlide(
               day: day,
-              today: today,
-              onToday: () => _pick(today),
+              onward: _onward,
+              child: _RingAndWords(
+                ringKey: _rings[day] ??= GlobalKey(),
+                beside: beside,
+                doses: _landed(ref.watch(dosesProvider(day))),
+                day: day,
+                today: today,
+                onToday: () => _pick(today),
+                onTake: (due, from) => _takeDue(due, from).ignore(),
+              ),
             ),
-          ),
-        ],
+          );
+          return Column(
+            children: beside
+                ? [
+                    const SizedBox(height: 10),
+                    week,
+                    const SizedBox(height: Gap.l),
+                    ring,
+                    const SizedBox(height: 18),
+                  ]
+                // What is due now comes first where there is little room.
+                : [
+                    const SizedBox(height: 18),
+                    ring,
+                    const SizedBox(height: Gap.xl),
+                    week,
+                    const SizedBox(height: 10),
+                  ],
+          );
+        },
       ),
     );
   }
@@ -222,22 +280,27 @@ class _CareViewState extends ConsumerState<_CareView> {
 class _RingAndWords extends StatelessWidget {
   const _RingAndWords({
     required this.ringKey,
+    required this.beside,
     required this.doses,
     required this.day,
     required this.today,
     required this.onToday,
+    required this.onTake,
   });
 
   final GlobalKey ringKey;
+  final bool beside;
   final List<Dose> doses;
   final DateTime day, today;
   final VoidCallback onToday;
+  final void Function(List<Dose> due, Offset from) onTake;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final beside = box.maxWidth >= 304 && MediaQuery.textScalerOf(context).scale(10) < 12.6;
-      final size = beside ? (box.maxWidth * 0.434).clamp(128.0, 184.0) : 176.0;
+      final size = beside
+          ? (box.maxWidth * 0.434).clamp(128.0, 184.0)
+          : (MediaQuery.sizeOf(context).height * 0.2).clamp(112.0, 176.0);
       final day = tally(this.day, doses);
       final ring = DoseRing(
         key: ringKey,
@@ -252,7 +315,10 @@ class _RingAndWords extends StatelessWidget {
         today: today,
         centred: !beside,
         onToday: onToday,
+        onTake: onTake,
       );
+      // With large letters on a small phone, what to do now has to come before everything.
+      final tight = !context.roomy && MediaQuery.sizeOf(context).height < 700;
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: beside
@@ -264,11 +330,8 @@ class _RingAndWords extends StatelessWidget {
                 ],
               )
             : Column(
-                children: [
-                  ring,
-                  const SizedBox(height: Gap.m),
-                  words,
-                ],
+                spacing: tight ? Gap.xl : Gap.m,
+                children: tight ? [words, ring] : [ring, words],
               ),
       );
     },

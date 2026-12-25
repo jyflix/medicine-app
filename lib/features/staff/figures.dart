@@ -125,9 +125,6 @@ typedef OrderStep = ({
   Duration? usual,
 });
 
-/// How well a product sold. [line] is one of its sales, for the name and the picture.
-typedef Seller = ({OrderLine line, int units, Money sales});
-
 /// Everything the overview shows about sales in one [period].
 @immutable
 final class Figures {
@@ -142,9 +139,6 @@ final class Figures {
     required this.running,
     required this.runningBefore,
     required this.steps,
-    required this.sellers,
-    required this.firstHour,
-    required this.busy,
   });
 
   factory Figures.of({
@@ -167,11 +161,11 @@ final class Figures {
       if (ago == 0 || _minuteOf(at) <= _minuteOf(now)) byNow[ago] += tally;
     }
 
-    var oldest = 0;
+    DateTime? first;
     final recent = <Order>[];
     for (final order in orders) {
-      final ago = daysAgo(order.createdAt);
-      oldest = math.max(oldest, ago);
+      final at = order.createdAt, ago = daysAgo(at);
+      if (first == null || at.isBefore(first)) first = at;
       if (ago >= byDay.length) continue;
       add(order.createdAt, Tally.of(order, now));
       if (ago < days) recent.add(order);
@@ -182,10 +176,9 @@ final class Figures {
 
     /// The period as it was [ago] days ago at this time of day.
     Tally ending(int ago) => byDay.skip(ago + 1).take(days - 1).fold(byNow[ago], (a, b) => a + b);
-    // A comparison with days before the first order would only show that the shop is new.
-    bool covers(int ago) => oldest >= ago + days;
+    bool covered(int ago) => covers(first, DateTime(now.year, now.month, now.day - ago - days + 1));
 
-    final before = covers(period.back) ? ending(period.back) : null;
+    final before = covered(period.back) ? ending(period.back) : null;
     final List<Slice> slices;
     final List<Money> then;
     final int reached;
@@ -213,10 +206,6 @@ final class Figures {
         byNow[period.back].sales,
       ];
     }
-    final weeks = period == Period.month ? 4 : 1;
-    final start = DateTime(now.year, now.month, now.day - weeks * 7, now.hour, now.minute);
-    final late = [...orders.where((o) => o.createdAt.isAfter(start))];
-    final busyHours = _atLeastEight(late.map((o) => o.createdAt.hour).followedBy([now.hour]));
     return Figures._(
       period: period,
       now: now,
@@ -224,16 +213,13 @@ final class Figures {
       before: before,
       trail: [
         for (var ago = period.trail; ago >= 0; ago--)
-          if (ago == 0 || covers(ago)) ending(ago),
+          if (ago == 0 || covered(ago)) ending(ago),
       ],
       slices: slices,
       current: reached - 1,
       running: _addUp(slices.take(reached).map((s) => s.app + s.counter)),
       runningBefore: before == null ? null : _addUp(then),
       steps: _steps(recent),
-      sellers: _sellers(recent),
-      firstHour: busyHours.first,
-      busy: _busy(late, busyHours),
     );
   }
 
@@ -260,16 +246,6 @@ final class Figures {
   final List<Money> running;
   final List<Money>? runningBefore;
   final List<OrderStep> steps;
-
-  /// Best first.
-  final List<Seller> sellers;
-
-  /// The hour that the lists in [busy] begin with.
-  final int firstHour;
-
-  /// How many orders came in, by weekday from Monday and then by hour. The last seven days,
-  /// or four whole weeks for a month, so that no weekday counts more often than another.
-  final List<List<int>> busy;
 }
 
 /// Counts the days of the calendar, whatever their length: one can have 23 or 25 hours.
@@ -368,32 +344,6 @@ List<OrderStep> _steps(Iterable<Order> orders) {
   ];
 }
 
-List<Seller> _sellers(Iterable<Order> orders) {
-  final sold = <String, Seller>{};
-  for (final o in orders.where((o) => o.isSale)) {
-    for (final line in o.lines) {
-      final so = sold[line.productId];
-      sold[line.productId] = (
-        line: so?.line ?? line,
-        units: (so?.units ?? 0) + line.qty,
-        sales: (so?.sales ?? Money.zero) + line.total,
-      );
-    }
-  }
-  return sold.values.toList()..sort((a, b) {
-    final by = b.sales.compareTo(a.sales);
-    return by != 0 ? by : a.line.name.compareTo(b.line.name);
-  });
-}
-
-List<List<int>> _busy(Iterable<Order> orders, _Hours hours) {
-  final grid = [for (var day = 0; day < 7; day++) List.filled(hours.last - hours.first + 1, 0)];
-  for (final o in orders) {
-    grid[o.createdAt.weekday - 1][o.createdAt.hour - hours.first]++;
-  }
-  return grid;
-}
-
 /// What the numbers mean, for the sheet behind the (i) on the overview. Change it together
 /// with the rules above.
 const figureNotes = <({String name, String note})>[
@@ -450,14 +400,6 @@ const figureNotes = <({String name, String note})>[
     note:
         'How many orders from the app got at least as far as each step. The minutes are the '
         'usual time from the step before, without orders for a later slot.',
-  ),
-  (
-    name: 'Best products',
-    note: 'What was sold of each at the price on the shelf, before coupons and refunds.',
-  ),
-  (
-    name: 'Busy hours',
-    note: 'Every order that came in, cancelled ones too, because each one is work.',
   ),
   (
     name: 'On the map',

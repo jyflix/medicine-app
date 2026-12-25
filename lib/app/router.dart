@@ -21,6 +21,7 @@ import '../features/admin/admin_home_screen.dart';
 import '../features/admin/admin_more_screen.dart';
 import '../features/admin/admin_order_screen.dart';
 import '../features/admin/admin_orders_screen.dart';
+import '../features/admin/admin_paths.dart';
 import '../features/admin/audit_screen.dart';
 import '../features/admin/broadcast_screen.dart';
 import '../features/admin/coupon_edit_screen.dart';
@@ -31,6 +32,7 @@ import '../features/admin/person_screen.dart';
 import '../features/admin/promos_screen.dart';
 import '../features/admin/reviews_screen.dart';
 import '../features/admin/shop_settings_screen.dart';
+import '../features/admin/wallets_screen.dart';
 import '../features/care/care_screen.dart';
 import '../features/care/new_prescription_screen.dart';
 import '../features/care/prescription_screen.dart';
@@ -161,7 +163,7 @@ final List<RouteBase> _routes = [
       icon: Icons.medication_outlined,
       active: Icons.medication_rounded,
       label: 'Care',
-      badge: null,
+      badge: dosesBadge,
     ),
     (
       path: Paths.customerAccount,
@@ -334,6 +336,8 @@ final List<RouteBase> _routes = [
   _page(Paths.adminBroadcast, (_, _) => const BroadcastScreen()),
   _page(Paths.adminReviews, (_, _) => const ReviewsScreen()),
   _page(Paths.adminAudit, (_, _) => const AuditScreen()),
+  _page(AdminPaths.tickets, (_, _) => const TicketInboxScreen()),
+  _page(AdminPaths.wallets, (_, _) => const WalletsScreen()),
 
   // ── Support ───────────────────────────────────────────────────────────────
   roleShell([

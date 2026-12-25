@@ -9,11 +9,12 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/promo_pager.dart' show promosProvider;
+import '../../staff/desk.dart';
+import '../admin_paths.dart';
 import 'audience.dart';
 import 'audit_reads.dart';
 import 'coupon_reads.dart';
 import 'hours_strip.dart';
-import 'places.dart';
 import 'review_facts.dart';
 import 'tool_glances.dart';
 
@@ -21,24 +22,31 @@ import 'tool_glances.dart';
 /// of the same.
 typedef _Tool = ({IconData icon, String title, String fact, String path, Widget? glance});
 
+/// What the tools of a [ToolGrid] are about.
+enum Tools { customers, shop }
+
 /// The tools of an admin, as many beside each other as can be read. What they say, and the
 /// small picture that says it again, are always up to date.
 class ToolGrid extends ConsumerWidget {
-  const ToolGrid({super.key, required this.now});
+  const ToolGrid(this.about, {super.key, required this.now});
+
+  final Tools about;
 
   /// To the minute.
   final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tools = [
-      _coupons(ref),
-      _banners(ref),
-      _settings(ref),
-      _message(ref),
-      _reviews(context, ref),
-      _log(ref),
-    ];
+    final tools = switch (about) {
+      Tools.customers => [
+        _tickets(ref),
+        _reviews(context, ref),
+        _coupons(ref),
+        _banners(ref),
+        _message(ref),
+      ],
+      Tools.shop => [_settings(ref), _log(ref)],
+    };
     return LayoutBuilder(
       builder: (context, box) {
         final large = math.max(1, MediaQuery.textScalerOf(context).scale(1) * 0.8);
@@ -55,19 +63,44 @@ class ToolGrid extends ConsumerWidget {
             for (var i = 0; i < tools.length; i += columns)
               Arrive(
                 index: i ~/ columns,
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: Gap.m,
-                    children: [
-                      for (final tool in tools.skip(i).take(columns)) Expanded(child: _Tile(tool)),
-                    ],
-                  ),
-                ),
+                // One that is left over takes the whole row, and lies down for it.
+                child: i == tools.length - 1
+                    ? _Line(tools[i])
+                    : IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: Gap.m,
+                          children: [
+                            for (final tool in tools.skip(i).take(columns))
+                              Expanded(child: _Tile(tool)),
+                          ],
+                        ),
+                      ),
               ),
           ],
         );
       },
+    );
+  }
+
+  _Tool _tickets(WidgetRef ref) {
+    final waiting = ref.watch(ticketsByStatusProvider)[TicketStatus.open]!;
+    return (
+      icon: Icons.forum_rounded,
+      title: 'Tickets',
+      fact: waiting.isEmpty ? 'Nobody is waiting' : '${waiting.length} to answer',
+      path: AdminPaths.tickets,
+      glance: AvatarStack(
+        people: [
+          for (final t in waiting)
+            (
+              name: t.customerName,
+              tint: ref.row(Col.users, t.customerId)?.tint ?? tintOf(t.customerId),
+            ),
+        ],
+        size: 30,
+        max: 3,
+      ),
     );
   }
 
@@ -98,7 +131,7 @@ class ToolGrid extends ConsumerWidget {
     return (
       icon: Icons.storefront_rounded,
       title: 'Shop settings',
-      fact: !shop.at.isSomewhere
+      fact: !shop.onTheMap
           ? 'Not on the map yet'
           : open
           ? isAllDay(shop)

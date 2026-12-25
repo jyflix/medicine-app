@@ -13,7 +13,7 @@ Future<GeoPoint?> pickShopPlace(BuildContext context, ShopSettings shop) => show
   context,
   title: 'Where is the shop?',
   tall: true,
-  builder: (_) => _ShopPlace(start: shop.at.isSomewhere ? shop.at : null, radiusKm: shop.radiusKm),
+  builder: (_) => _ShopPlace(start: shop.onTheMap ? shop.at : null, radiusKm: shop.radiusKm),
 );
 
 class _ShopPlace extends StatefulWidget {

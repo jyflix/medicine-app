@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show AppFault;
 
-import '../../../core/kit.dart';
-import '../../../core/state/reads.dart';
+import '../../core/kit.dart';
+import '../../core/state/reads.dart';
 
 /// What somebody deleted a moment ago. It is gone from the screens at once, and from the
 /// records when the chance to undo has passed. That way undo brings back all of it: a reminder
@@ -52,23 +51,6 @@ final class Removals extends Notifier<Set<String>> {
   }
 }
 
-/// [attempt] for work that may outlast the page it was asked on. What went wrong shows on
-/// [overlay], over whatever page is open by then.
-Future<void> attemptOn(OverlayState overlay, Future<void> Function() work) async {
-  try {
-    await work();
-  } on Object catch (error) {
-    if (!overlay.mounted) return;
-    Haptics.error();
-    Toast.show(
-      overlay.context,
-      error is AppFault ? error.message : 'Something went wrong. Please try again.',
-      tone: Tone.bad,
-      on: overlay,
-    );
-  }
-}
-
 /// Deletes the record with this [id] and offers to undo it for a few seconds. Safe to call
 /// right before the page closes. If [delete] is refused the record comes back, with the reason.
 void deleteWithUndo(
@@ -78,13 +60,12 @@ void deleteWithUndo(
   required String said,
   required Future<void> Function() delete,
 }) {
-  final overlay = Overlay.of(context, rootOverlay: true);
+  final anywhere = Overlay.of(context, rootOverlay: true).context;
   final removals = ref.read(removedProvider.notifier);
-  removals._add(id, () => attemptOn(overlay, delete));
+  removals._add(id, () => attempt(anywhere, delete));
   Toast.show(
-    overlay.context,
+    anywhere,
     said,
-    on: overlay,
     icon: Icons.delete_outline_rounded,
     action: 'Undo',
     onAction: () => removals._restore(id),

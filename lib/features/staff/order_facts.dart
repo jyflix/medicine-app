@@ -7,6 +7,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
 import 'cautions.dart';
+import 'decisions.dart';
 import 'large_text.dart';
 import 'order_sheets.dart';
 import 'order_steps.dart';
@@ -93,7 +94,8 @@ class DeliveryGroup extends ConsumerWidget {
   }
 }
 
-/// Who brings the order, or that nobody has said yes so far. A tap chooses somebody.
+/// Who brings the order, or that nobody has said yes so far. Until the bag has left, a tap
+/// chooses somebody.
 class RiderLine extends ConsumerWidget {
   const RiderLine(this.order, {super.key});
 
@@ -104,15 +106,24 @@ class RiderLine extends ConsumerWidget {
     if (order.rider case final rider?) {
       return ContactRow(
         contact: rider,
-        what: 'Collects it from you',
-        onTap: () => giveToRider(context, order),
+        what: _what,
+        onTap: _hasLeft ? null : () => giveToRider(context, order),
       );
     }
-    final onDuty = ref.watch(riderBooksProvider.select((all) => all.where((b) => b.onDuty).length));
+    final (riders, onDuty) = ref.watch(
+      riderBooksProvider.select(
+        (all) => (
+          all.where((b) => b.rider.isActive).length,
+          all.where((b) => b.rider.isActive && b.onDuty).length,
+        ),
+      ),
+    );
     return PanelRow(
       icon: Icons.two_wheeler_rounded,
-      title: 'No rider yet',
-      subtitle: !order.isOpenJob
+      title: riders == 0 ? 'No riders yet' : 'No rider yet',
+      subtitle: riders == 0
+          ? 'They appear here once the admin has approved them'
+          : !order.isOpenJob
           ? 'Offered to riders once it is packed'
           : onDuty == 0
           ? 'Nobody is on duty'
@@ -120,6 +131,16 @@ class RiderLine extends ConsumerWidget {
       onTap: () => giveToRider(context, order),
     );
   }
+
+  bool get _hasLeft => order.status.index > OrderStatus.packed.index;
+
+  String get _what =>
+      switch ((order.timeOf(OrderStatus.pickedUp), order.timeOf(OrderStatus.arrived))) {
+        _ when !_hasLeft => 'Collects it from you',
+        (_, final at?) => 'At the door since ${clockLabel(at)}',
+        (final at?, _) => 'Left the shop at ${clockLabel(at)}',
+        _ => 'On the way',
+      };
 }
 
 /// Stops the packing until the prescription is approved, and says what has to happen first.
@@ -286,7 +307,7 @@ class MoreActions extends ConsumerWidget {
     final printed = order.doctorName.isEmpty && rx != null
         ? order.copyWith(doctorName: rx!.doctorName)
         : order;
-    final undoUntil = order.createdAt.add(undoWithin);
+    final undoUntil = order.createdAt.add(undoSaleFor);
     return PanelGroup(
       children: [
         if (status.isOpen)
@@ -321,7 +342,11 @@ class MoreActions extends ConsumerWidget {
             icon: Icons.close_rounded,
             tone: Tone.bad,
             title: 'Cancel this order',
-            onTap: () => askToCancel(context, ref, order),
+            onTap: () {
+              // A yes of a moment ago arrives before the no.
+              ref.read(decisionsProvider.notifier).send().ignore();
+              askToCancel(context, ref, order).ignore();
+            },
           ),
         if (status == OrderStatus.pickedUp || status == OrderStatus.arrived)
           PanelRow(
@@ -426,7 +451,7 @@ class RegisterFacts extends StatelessWidget {
         PanelRow(title: known(order.patientName), subtitle: 'Patient', icon: Icons.person_rounded),
         PanelRow(
           title: known(order.doctorName),
-          subtitle: 'Doctor',
+          subtitle: ['Doctor', if (order.doctorAddress.isNotEmpty) order.doctorAddress].join(', '),
           icon: Icons.medical_information_rounded,
         ),
         PanelRow(

@@ -178,6 +178,23 @@ void main() {
     ], columns: 8);
   });
 
+  testWidgets('a ticket is dealt with, and the next one rolls up', (tester) async {
+    await admin(tester);
+    await tester.tap(find.text('Harish, 48 min'));
+    await filmstrip(tester, 'admin_need_open_film', const [
+      16, 80, 144, 208, 272, 336, 400, 500, //
+    ], columns: 8);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.bySemanticsLabel('Mark as solved'));
+    await filmstrip(tester, 'admin_need_solved_film', const [
+      16, 100, 200, 350, 600, 2000, 4500, 5300, 5700, 5900, //
+    ], columns: 10);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await filmstrip(tester, 'admin_need_next_film', const [
+      16, 100, 200, 300, 380, 440, 500, 560, 640, 720, 800, 1000, //
+    ], columns: 12);
+  });
+
   testWidgets('orders that stand out', (tester) async {
     final app = await admin(tester, path: Paths.adminOrders);
     await tester.pump(const Duration(minutes: 14));

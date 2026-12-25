@@ -273,26 +273,47 @@ final _shelfProvider = Provider((ref) => _Shelf());
 /// ```
 abstract final class PhotoViewer {
   /// Shows [ids], starting with the one at [initial]. Completes when it is closed.
-  static Future<void> open(BuildContext context, List<String> ids, [int initial = 0]) {
+  static Future<void> open(BuildContext context, List<String> ids, [int initial = 0]) =>
+      _show(context, ids, initial, null);
+
+  /// The same for a page that somebody has to read: it can be turned the right way round, and
+  /// [beside] stays at the lower edge to compare it with. Empty words leave only the button.
+  static Future<void> read(
+    BuildContext context,
+    List<String> ids,
+    int initial, {
+    required String beside,
+  }) => _show(context, ids, initial, beside);
+
+  static Future<void> _show(BuildContext context, List<String> ids, int initial, String? beside) {
     if (ids.isEmpty) return Future.value();
     return Navigator.of(context, rootNavigator: true).push(
       _ViewerRoute(
         ids: ids,
         initial: initial.clamp(0, ids.length - 1),
         behind: ModalRoute.of(context),
+        beside: beside,
       ),
     );
   }
 }
 
 class _ViewerRoute extends PageRoute<void> {
-  _ViewerRoute({required this.ids, required this.initial, required this.behind});
+  _ViewerRoute({
+    required this.ids,
+    required this.initial,
+    required this.behind,
+    required this.beside,
+  });
 
   final List<String> ids;
   final int initial;
 
   /// The route the photos were opened from, and grow out of.
   final ModalRoute<Object?>? behind;
+
+  /// What to compare them with. Null for photos that nobody has to read.
+  final String? beside;
 
   @override
   bool get opaque => false;
@@ -354,6 +375,10 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
   bool _zoomed = false;
   int _fingers = 0;
 
+  /// Quarter turns of each photo, by its place.
+  final _turns = <int, int>{};
+  bool get _turned => (_turns[_page] ?? 0) % 4 != 0;
+
   List<String> get _ids => widget.route.ids;
   RenderBox? get _screen => widget.route.navigator?.context.findRenderObject() as RenderBox?;
 
@@ -384,8 +409,9 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
 
   void _moved(AnimationStatus status) {
     switch (status) {
-      case AnimationStatus.reverse when _zoomed:
-        // From inside a photo there is no clean way back to its place. It fades instead.
+      case AnimationStatus.reverse when _zoomed || _turned:
+        // From inside a photo there is no clean way back to its place, nor from one that lies
+        // on its side. It fades instead.
         _giveBack(_home);
         _home = null;
       case AnimationStatus.reverse:
@@ -412,6 +438,11 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
 
   void _close() {
     if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
+  }
+
+  void _turn() {
+    Haptics.snap();
+    setState(() => _turns.update(_page, (n) => n + 1, ifAbsent: () => 1));
   }
 
   void _drag(DragUpdateDetails d) {
@@ -494,6 +525,7 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
                     child: _Page(
                       id: _ids[i],
                       preview: i == widget.route.initial ? _home?._image : null,
+                      turns: _turns[i] ?? 0,
                       onZoom: (zoomed) => setState(() => _zoomed = zoomed),
                     ),
                   ),
@@ -569,6 +601,9 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
       if (leaving) centre += pull * (1 - t);
     }
 
+    // What lies over the photo comes last, and leaves as soon as somebody pulls.
+    final around = (t * 2 - 1).clamp(0.0, 1.0) * (1 - pull.dy.abs() / 60).clamp(0.0, 1.0);
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -596,10 +631,18 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
         Align(
           alignment: Alignment.topCenter,
           child: Opacity(
-            opacity: (t * 2 - 1).clamp(0.0, 1.0) * (1 - pull.dy.abs() / 60).clamp(0.0, 1.0),
+            opacity: around,
             child: _Bar(page: _page, count: _ids.length, onClose: _close),
           ),
         ),
+        if (widget.route.beside case final beside?)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Opacity(
+              opacity: around,
+              child: _Beside(beside, onTurn: _turn),
+            ),
+          ),
       ],
     );
   }
@@ -668,23 +711,71 @@ class _Bar extends StatelessWidget {
   }
 }
 
+/// What to compare a page with, and the button that turns it the right way round.
+class _Beside extends StatelessWidget {
+  const _Beside(this.words, {required this.onTurn});
+
+  final String words;
+  final VoidCallback onTurn;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.all(Gap.l),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: words.isEmpty
+                ? const SizedBox.shrink()
+                : ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.3),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: context.pal.surface,
+                        borderRadius: Corner.medium,
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: Text(words, style: context.text.titleMedium),
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: Gap.m),
+          RoundButton(
+            icon: Icons.rotate_90_degrees_cw_outlined,
+            label: 'Turn the photo',
+            onTap: onTurn,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _Page extends ConsumerWidget {
-  const _Page({required this.id, required this.preview, required this.onZoom});
+  const _Page({required this.id, required this.preview, required this.turns, required this.onZoom});
 
   final String id;
 
   /// The thumbnail this grew out of. Shows until the full photo is ready.
   final ImageProvider? preview;
+
+  /// Quarter turns to the right.
+  final int turns;
   final ValueChanged<bool> onZoom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (SamplePrescription.standsFor(id)) {
-      return _Zoom(aspect: _upright, onZoom: onZoom, child: SamplePrescription(id));
+      return _Zoom(aspect: _upright, turns: turns, onZoom: onZoom, child: SamplePrescription(id));
     }
     return switch (ref.watch(_photoProvider(id))) {
       AsyncValue(value: (:final bytes, :final aspect)) => _Zoom(
         aspect: aspect,
+        turns: turns,
         onZoom: onZoom,
         child: Stack(
           fit: StackFit.expand,
@@ -725,9 +816,17 @@ typedef _View = ({double scale, Offset at});
 
 /// Pinch, drag and double-tap on one photo. Moves only as far as there is photo to see.
 class _Zoom extends StatefulWidget {
-  const _Zoom({required this.aspect, required this.onZoom, required this.child});
+  const _Zoom({
+    required this.aspect,
+    required this.turns,
+    required this.onZoom,
+    required this.child,
+  });
 
   final double aspect;
+
+  /// Quarter turns to the right. It springs over to each, and fits the screen again.
+  final int turns;
 
   /// Told when someone zooms in, and when the whole photo fits again.
   final ValueChanged<bool> onZoom;
@@ -758,7 +857,21 @@ class _ZoomState extends State<_Zoom> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(_Zoom old) {
+    super.didUpdateWidget(old);
+    if (old.turns == widget.turns || !_in) return;
+    // Whoever is told that the whole photo shows again is being built right now.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _glideTo(_whole);
+    });
+  }
+
   Size get _room => MediaQuery.sizeOf(context);
+
+  /// The whole photo in the [_room], upright and on its side.
+  Size get _standing => _fit(widget.aspect, _room);
+  Size get _lying => _fit(1 / widget.aspect, _room);
 
   void _show(_View view) {
     _view.value = view;
@@ -785,7 +898,7 @@ class _ZoomState extends State<_Zoom> with SingleTickerProviderStateMixin {
 
   /// Keeps an edge of the photo from coming away from the edge of the screen.
   Offset _within(Offset at, double scale) {
-    final photo = _fit(widget.aspect, _room) * scale;
+    final photo = (widget.turns.isOdd ? _lying : _standing) * scale;
     final x = math.max(0.0, (photo.width - _room.width) / 2);
     final y = math.max(0.0, (photo.height - _room.height) / 2);
     return Offset(at.dx.clamp(-x, x), at.dy.clamp(-y, y));
@@ -839,8 +952,22 @@ class _ZoomState extends State<_Zoom> with SingleTickerProviderStateMixin {
               ..scaleByDouble(view.scale, view.scale, 1, 1),
             child: child,
           ),
-          child: RepaintBoundary(
-            child: SizedBox.fromSize(size: _fit(widget.aspect, _room), child: widget.child),
+          child: Springy(
+            target: widget.turns.toDouble(),
+            builder: (context, turns, child) => Transform.rotate(
+              angle: turns * math.pi / 2,
+              child: Transform.scale(
+                scale: ui.lerpDouble(
+                  1,
+                  _lying.width / _standing.height,
+                  math.sin(turns * math.pi / 2).abs(),
+                ),
+                child: child,
+              ),
+            ),
+            child: RepaintBoundary(
+              child: SizedBox.fromSize(size: _standing, child: widget.child),
+            ),
           ),
         ),
       ),

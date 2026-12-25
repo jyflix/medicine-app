@@ -1,7 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show AppFault;
+import 'package:pillion_core/pillion_core.dart' show AppFault, Notice;
 
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
@@ -17,8 +18,19 @@ enum Tone { plain, good, warn, bad }
 abstract final class Toast {
   static ({GlobalKey<_ToastViewState> key, OverlayEntry entry, Object? about})? _now;
 
+  /// News that lets the message on show finish first.
+  static ({VoidCallback show, Object? about})? _next;
+
+  /// How far the message on show reaches down from the top edge, below the notch. Whatever
+  /// else lives up there makes room for it.
+  static ValueListenable<double> get room => _room;
+  static final _room = ValueNotifier(0.0);
+
   /// [about] is what the message is about, so that it can be taken down once the person sees
   /// that for themselves.
+  ///
+  /// News [waits] for as long as something else can be undone or done about the message on
+  /// show. Of several that wait only the last is told.
   static void show(
     BuildContext context,
     String message, {
@@ -29,10 +41,32 @@ abstract final class Toast {
     Duration stay = const Duration(milliseconds: 3200),
     OverlayState? on,
     Object? about,
+    bool waits = false,
   }) {
-    final overlay = on ?? Overlay.of(context, rootOverlay: true);
+    final overlay = on ?? _over(context);
     if (_now case final before?) {
       final view = before.key.currentState;
+      if (waits && (view?.isNeeded ?? false)) {
+        _next = (
+          show: () {
+            if (!overlay.mounted) return;
+            show(
+              overlay.context,
+              message,
+              tone: tone,
+              icon: icon,
+              action: action,
+              onAction: onAction,
+              stay: stay,
+              on: overlay,
+              about: about,
+              waits: true,
+            );
+          },
+          about: about,
+        );
+        return;
+      }
       // Tapping the same refused button again keeps the words up instead of dropping them
       // in once more.
       if (view != null && view.says(message, tone) && action == null) return view.stay();
@@ -52,9 +86,17 @@ abstract final class Toast {
         action: action,
         onAction: onAction,
         stay: stay,
+        isNews: waits,
+        onRoom: (room) {
+          if (_now?.key == key) _room.value = room;
+        },
         onGone: () {
-          if (_now?.key == key) _now = null;
           entry.remove();
+          if (_now?.key != key) return;
+          _now = null;
+          final next = _next;
+          _next = null;
+          next?.show();
         },
       ),
     );
@@ -62,12 +104,59 @@ abstract final class Toast {
     overlay.insert(entry);
   }
 
+  /// Above every page. The [context] may be its own, which is all that is left once the page
+  /// that asked is gone.
+  static OverlayState _over(BuildContext context) => switch (context) {
+    StatefulElement(state: final OverlayState itself) => itself,
+    _ => Overlay.of(context, rootOverlay: true),
+  };
+
   static void hide() => _now?.key.currentState?.leave();
 
   /// Takes down the message on show if it is [about] this.
   static void settled(Object about) {
+    if (_next?.about == about) _next = null;
     if (_now?.about == about) hide();
   }
+}
+
+/// Marks a part of a page that tells some news by itself. While it is in sight, no toast comes
+/// on top of that.
+class TellsNews extends StatefulWidget {
+  const TellsNews(this.which, {super.key, required this.child});
+
+  /// Whether the page tells this one.
+  final bool Function(Notice news) which;
+  final Widget child;
+
+  static final _inSight = <_TellsNewsState>{};
+
+  static bool of(Notice news) => _inSight.any((place) => place._tells(news));
+
+  @override
+  State<TellsNews> createState() => _TellsNewsState();
+}
+
+class _TellsNewsState extends State<TellsNews> {
+  @override
+  void initState() {
+    super.initState();
+    TellsNews._inSight.add(this);
+  }
+
+  @override
+  void dispose() {
+    TellsNews._inSight.remove(this);
+    super.dispose();
+  }
+
+  bool _tells(Notice news) =>
+      (ModalRoute.isCurrentOf(context) ?? true) &&
+      TickerMode.valuesOf(context).enabled &&
+      widget.which(news);
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Tells the person what went wrong, in the words the rule was written in.
@@ -104,6 +193,8 @@ class _ToastView extends StatefulWidget {
     required this.action,
     required this.onAction,
     required this.stay,
+    required this.isNews,
+    required this.onRoom,
     required this.onGone,
   });
 
@@ -114,6 +205,10 @@ class _ToastView extends StatefulWidget {
   final String? action;
   final VoidCallback? onAction;
   final Duration stay;
+
+  /// Newer news may take its place.
+  final bool isNews;
+  final ValueChanged<double> onRoom;
   final VoidCallback onGone;
 
   @override
@@ -121,6 +216,9 @@ class _ToastView extends StatefulWidget {
 }
 
 class _ToastViewState extends State<_ToastView> {
+  /// From the notch to the capsule.
+  static const _gap = 10.0;
+
   bool _in = true, _gone = false;
   double _drag = 0;
   Timer? _timer;
@@ -129,7 +227,13 @@ class _ToastViewState extends State<_ToastView> {
   void initState() {
     super.initState();
     stay();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _in) widget.onRoom(_gap + context.size!.height);
+    });
   }
+
+  /// Whether there is something to do about it that is lost with it.
+  bool get isNeeded => _in && widget.action != null && !widget.isNews;
 
   bool says(String message, Tone tone) =>
       _in && widget.message == message && widget.tone == tone && widget.action == null;
@@ -141,7 +245,9 @@ class _ToastViewState extends State<_ToastView> {
   }
 
   void leave() {
-    if (mounted && _in) setState(() => _in = false);
+    if (!mounted || !_in) return;
+    setState(() => _in = false);
+    widget.onRoom(0);
   }
 
   void _finish() {
@@ -153,6 +259,8 @@ class _ToastViewState extends State<_ToastView> {
   @override
   void dispose() {
     _timer?.cancel();
+    // Taken down with the whole app. Nothing may hear of it before that is over.
+    if (_in) Future.microtask(() => widget.onRoom(0)).ignore();
     super.dispose();
   }
 
@@ -168,7 +276,7 @@ class _ToastViewState extends State<_ToastView> {
     final plain = widget.tone == Tone.plain;
     final words = plain ? front : pal.ink;
     return Positioned(
-      top: MediaQuery.paddingOf(context).top + 10,
+      top: MediaQuery.paddingOf(context).top + _gap,
       left: 16,
       right: 16,
       child: Springy(

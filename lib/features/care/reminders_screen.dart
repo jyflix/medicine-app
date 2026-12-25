@@ -5,12 +5,12 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'doses.dart';
+import '../common/doses.dart';
+import '../common/every_minute.dart';
 import 'widgets/care_row.dart';
 import 'widgets/history.dart';
 import 'widgets/living_panel.dart';
 import 'widgets/share_list.dart';
-import 'widgets/ticking.dart';
 
 /// Every reminder by the person it is for, how well they were kept, and the list to share.
 class RemindersScreen extends ConsumerWidget {
@@ -26,7 +26,7 @@ class RemindersScreen extends ConsumerWidget {
     void add() => context.push<void>(Paths.newReminder).ignore();
     void share(BuildContext context) => shareReminders(context, ref).ignore();
 
-    return Ticking<DateTime>(
+    return EveryMinute<DateTime>(
       read: dayOf,
       builder: (context, today) => AppPage(
         title: 'Reminders',

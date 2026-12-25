@@ -7,6 +7,7 @@ import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../../staff/cautions.dart';
 import '../till.dart';
+import 'landing.dart';
 
 /// The customer pays: cash with the change worked out, a code to scan, or the amount to type
 /// into the card machine.
@@ -54,13 +55,16 @@ class TillPay extends ConsumerWidget {
   }
 }
 
-/// The amount, as large as it gets.
+/// The amount, as large as it gets. It comes from the page before this one.
 class PayAmount extends StatelessWidget {
-  const PayAmount(this.words, this.amount, {super.key, this.color});
+  const PayAmount(this.words, this.amount, {super.key, this.color, this.place = 'due'});
 
   final String words;
   final Money amount;
   final Color? color;
+
+  /// Which [Landing] it is.
+  final String place;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
@@ -68,9 +72,12 @@ class PayAmount extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(words, style: context.text.titleMedium!.copyWith(color: color ?? context.pal.muted)),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('$amount', style: numberStyle(56, color: color ?? context.pal.ink)),
+        Landing(
+          place,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('$amount', style: numberStyle(56, color: color ?? context.pal.ink)),
+          ),
         ),
       ],
     ),
@@ -239,14 +246,17 @@ class _Change extends StatelessWidget {
             short ? 'Still missing' : 'Give back',
             style: context.text.titleMedium!.copyWith(color: short ? pal.bad : pal.good),
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: change.isZero
-                ? Text('Nothing', style: numberStyle(48, color: pal.good))
-                : RollingMoney(
-                    value: short ? -change : change,
-                    style: numberStyle(48, color: short ? pal.bad : pal.good),
-                  ),
+          Landing(
+            'change',
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: change.isZero
+                  ? Text('Nothing', style: numberStyle(48, color: pal.good))
+                  : RollingMoney(
+                      value: short ? -change : change,
+                      style: numberStyle(48, color: short ? pal.bad : pal.good),
+                    ),
+            ),
           ),
         ],
       ),
@@ -272,9 +282,12 @@ class _Upi extends StatelessWidget {
                   size: box.maxWidth.clamp(200, 256),
                 ),
                 const SizedBox(height: Gap.m),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('$due', style: numberStyle(44, color: context.pal.ink)),
+                Landing(
+                  'due',
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('$due', style: numberStyle(44, color: context.pal.ink)),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(

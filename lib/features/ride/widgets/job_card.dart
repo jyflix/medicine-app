@@ -13,9 +13,12 @@ import 'offer_card.dart';
 
 /// The delivery that is under way, as the one thing to go on with.
 class JobCard extends ConsumerWidget {
-  const JobCard(this.order, {super.key});
+  const JobCard(this.order, {super.key, this.bare = false});
 
   final Order order;
+
+  /// Without a surface of its own, for as long as it is only just turning into this card.
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,7 +27,7 @@ class JobCard extends ConsumerWidget {
     final step = JobStep.at(order);
     final (what, more) = order.nextThing(now);
     return Panel(
-      color: pal.primary,
+      color: bare ? Colors.transparent : pal.primary,
       padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
       onTap: () => context.push<void>(Paths.riderJob(order.id)).ignore(),
       label: '$what. $more. Go on with ${order.number}.',
@@ -51,7 +54,7 @@ class JobCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (context.hasRoom) ...[
+              if (context.roomy) ...[
                 const SizedBox(width: Gap.m),
                 IconWell(
                   Icons.arrow_forward_rounded,
@@ -63,7 +66,7 @@ class JobCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: Gap.l),
-          JobStrip(steps: JobStep.of(order), step: step, onColor: true),
+          JourneyStrip(order, step: step, onColor: 1),
         ],
       ),
     );
@@ -72,19 +75,29 @@ class JobCard extends ConsumerWidget {
 
 /// Another job the rider took, waiting for its turn.
 class JobRow extends StatelessWidget {
-  const JobRow(this.order, {super.key, required this.now});
+  const JobRow(this.order, {super.key, required this.now, this.bare = false});
 
   final Order order;
   final DateTime now;
 
+  /// Without a surface of its own, for as long as it is only just turning into this row.
+  final bool bare;
+
   @override
   Widget build(BuildContext context) {
-    final (what, _) = order.nextThing(now);
-    return PanelRow(
-      icon: JobStep.at(order).icon,
-      title: order.isForLater(now) ? slotLabel(order.slot, now) : what,
-      subtitle: '${order.number}, ${order.areaName}, ${distanceLabel(order.distanceKm)}',
-      onTap: () => context.push<void>(Paths.riderJob(order.id)).ignore(),
+    final later = order.isForLater(now), packed = order.status == OrderStatus.packed;
+    return Panel(
+      color: bare ? Colors.transparent : null,
+      padding: EdgeInsets.zero,
+      child: PanelRow(
+        icon: JobStep.at(order).icon,
+        title: later ? slotLabel(order.slot, now) : order.nextThing(now).$1,
+        // The number is in the title of a bag that is still to be collected.
+        subtitle: order.isCollected || later
+            ? '${order.number}, ${order.areaName}, ${distanceLabel(order.distanceKm)}'
+            : '${order.areaName}, ${packed ? 'ready to collect' : 'being packed'}',
+        onTap: () => context.push<void>(Paths.riderJob(order.id)).ignore(),
+      ),
     );
   }
 }

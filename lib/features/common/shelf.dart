@@ -87,6 +87,24 @@ final shelvesFoundProvider = Provider.autoDispose.family<List<Category>, String>
 // row that recommends something. They are found by searching, on their shelves and under
 // "Buy again".
 
+/// The shelves for the front page: the eight with the most that anybody may buy, in the shop's
+/// own order.
+final frontShelvesProvider = Provider<List<Category>>((ref) {
+  final free = <String, int>{};
+  for (final p in ref.watch(productsProvider).where(ShelfFilter.noRx.fits)) {
+    free.update(p.categoryId, (n) => n + 1, ifAbsent: () => 1);
+  }
+  final all = ref.watch(categoriesProvider);
+  // Where they are equal, the shop's order decides here too.
+  final best = [for (final (i, c) in all.indexed) (at: i, size: free[c.id] ?? 0)]
+    ..sort((a, b) => a.size != b.size ? b.size - a.size : a.at - b.at);
+  final front = {for (final shelf in best.take(8)) shelf.at};
+  return [
+    for (final (i, c) in all.indexed)
+      if (front.contains(i)) c,
+  ];
+});
+
 /// The strongest price cuts among what is in stock.
 final goodPricesProvider = Provider<List<Product>>(
   (ref) =>

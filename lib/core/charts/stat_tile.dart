@@ -35,6 +35,7 @@ class StatTile extends StatelessWidget {
     this.trend,
     this.icon,
     this.onTap,
+    this.arrow = false,
   }) : assert((value == null) != (figure == null), 'Give a value or a figure, not both.');
 
   /// What the number counts: "Sales today".
@@ -60,6 +61,9 @@ class StatTile extends StatelessWidget {
   final List<num>? trend;
   final IconData? icon;
   final VoidCallback? onTap;
+
+  /// Shows that a tap leads further. For wide tiles, where there is room for it.
+  final bool arrow;
 
   /// How the big number is set. A [figure] of plain text has it already.
   static final figureStyle = numberStyle(26);
@@ -125,53 +129,61 @@ class StatTile extends StatelessWidget {
     );
     final words = value == null ? null : [label, spoken(value!), ?change?.words, ?note].join(', ');
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      // In a row of tiles the lines all sit at the foot.
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (icon != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: Gap.s,
+                  runSpacing: Gap.s,
+                  children: [IconWell(icon!, size: 38), ?tag],
+                ),
+              ),
+              const SizedBox(height: 14),
+              number,
+            ] else
+              Wrap(
+                spacing: Gap.s,
+                runSpacing: Gap.s,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [number, ?tag],
+              ),
+            const SizedBox(height: 3),
+            Text(label, style: context.text.bodySmall),
+            if (note != null) ...[
+              const SizedBox(height: 2),
+              Text(note!, style: context.text.bodySmall!.copyWith(fontSize: 13)),
+            ],
+          ],
+        ),
+        if (trend != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.m),
+            child: Sparkline(values: trend!),
+          ),
+      ],
+    );
     final tile = Panel(
       padding: const EdgeInsets.all(16),
       onTap: onTap,
       label: words,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        // In a row of tiles the lines all sit at the foot.
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (icon != null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: Gap.s,
-                    runSpacing: Gap.s,
-                    children: [IconWell(icon!, size: 38), ?tag],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                number,
-              ] else
-                Wrap(
-                  spacing: Gap.s,
-                  runSpacing: Gap.s,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [number, ?tag],
-                ),
-              const SizedBox(height: 3),
-              Text(label, style: context.text.bodySmall),
-              if (note != null) ...[
-                const SizedBox(height: 2),
-                Text(note!, style: context.text.bodySmall!.copyWith(fontSize: 13)),
+      child: !arrow
+          ? content
+          : Row(
+              children: [
+                Expanded(child: content),
+                Icon(Icons.chevron_right_rounded, color: pal.muted),
               ],
-            ],
-          ),
-          if (trend != null)
-            Padding(
-              padding: const EdgeInsets.only(top: Gap.m),
-              child: Sparkline(values: trend!),
             ),
-        ],
-      ),
     );
     return onTap != null || words == null
         ? MergeSemantics(child: tile)

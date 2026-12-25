@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -6,6 +9,7 @@ import '../../app/reveal.dart' show globalRect;
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../staff/decisions.dart';
 import '../staff/large_text.dart';
 import '../staff/moving_list.dart';
 import '../staff/notice_bell.dart';
@@ -35,11 +39,39 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
   final _airborne = <String, Stage>{};
   OrderChannel? _channel;
 
+  /// The lists as they were when a page was opened from them. They wait until it is gone, so
+  /// that what was done there is seen happening here.
+  Map<Stage, List<Order>>? _held;
+  Timer? _letGo;
+  late final GoRouter _router = GoRouter.of(context);
+
+  @override
+  void initState() {
+    super.initState();
+    _router.routerDelegate.addListener(_moved);
+  }
+
   @override
   void dispose() {
+    _router.routerDelegate.removeListener(_moved);
+    _letGo?.cancel();
     _scroll.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  void _moved() {
+    final path = _router.state.uri.path;
+    _letGo?.cancel();
+    if (path.startsWith(Paths.shopOrder('')) || path.startsWith(Paths.shopPrescription(''))) {
+      _held ??= ref.read(openByStageProvider);
+    } else if (_held case final before?) {
+      final back = path == Paths.shopOrders;
+      _letGo = Timer(back ? Motion.base : Duration.zero, () {
+        setState(() => _held = null);
+        if (back) _watch(before, ref.read(openByStageProvider));
+      });
+    }
   }
 
   void _show(Stage stage) {
@@ -53,10 +85,11 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
     if (before == null || Motion.reduced(context) || _search.text.isNotEmpty) return;
     if (!(ModalRoute.isCurrentOf(context) ?? true) || !TickerMode.valuesOf(context).enabled) return;
     final still = {for (final o in now[stage] ?? const <Order>[]) o.id};
-    for (final order in before[stage] ?? const <Order>[]) {
-      if (still.contains(order.id)) continue;
+    final leaving = before[stage]?.where((o) => !still.contains(o.id)) ?? const <Order>[];
+    // More than a few at once are nothing that somebody here just did.
+    for (final order in leaving.take(4)) {
       final card = _cards.remove(order.id)?.currentContext;
-      final latest = ref.read(backendProvider).db.find(Col.orders, order.id);
+      final latest = ref.read(orderNowProvider(order.id));
       if (card == null || latest == null) continue;
       final to = _airborne[order.id] = Stage.of(latest);
       final from = globalRect(card);
@@ -66,7 +99,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
         if (tab == null) return _landed(order.id);
         CardFlight.send(
           context,
-          card: OrderCard(order),
+          card: OrderCard(order, isNew: stage == Stage.fresh),
           from: from,
           to: tab,
           onLanding: () {
@@ -94,11 +127,13 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(openByStageProvider, _watch);
-    final stage = ref.watch(stageProvider), open = ref.watch(openByStageProvider);
+    ref.listen(openByStageProvider, (before, now) {
+      if (_held == null) _watch(before, now);
+    });
+    final live = ref.watch(openByStageProvider);
+    final stage = ref.watch(stageProvider), open = _held ?? live;
     final words = _search.text.trim();
-    int badge(Stage s) =>
-        (open[s]?.length ?? 0) - _airborne.values.where((to) => to == s && to != Stage.done).length;
+    int badge(Stage s) => open[s]!.where((o) => _airborne[o.id] != s).length;
 
     return AppPage(
       controller: _scroll,
@@ -116,7 +151,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
           ),
         ),
         if (words.isNotEmpty)
-          ..._found(findOrders(ref.watch(ordersProvider), words))
+          ..._found(findOrders(ref.watch(ordersNowProvider), words))
         else ...[
           PinnedHeaderSliver(
             child: ColoredBox(
@@ -153,8 +188,10 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
       child: MovingList(
         items: orders,
         idOf: (o) => o.id,
-        builder: (context, order) =>
-            KeyedSubtree(key: _cards.putIfAbsent(order.id, GlobalKey.new), child: OrderCard(order)),
+        builder: (context, order) => KeyedSubtree(
+          key: _cards.putIfAbsent(order.id, GlobalKey.new),
+          child: OrderCard(order, isNew: stage == Stage.fresh),
+        ),
       ),
     ),
     if (orders.isEmpty) SliverToBoxAdapter(child: Arrive(child: _nothing(stage, open))),

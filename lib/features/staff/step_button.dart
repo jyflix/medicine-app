@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/kit.dart';
 
-/// The one next thing to do with an order, always the same button in the same place. When
-/// its work is done it shows the check for a moment, and then turns into what comes next.
+/// The one next thing to do with an order, always the same button in the same place. When its
+/// work is done it shows the check for a moment, and then the words for what comes next push the
+/// check out.
 class StepButton extends StatefulWidget {
   const StepButton({
     super.key,
@@ -17,8 +18,8 @@ class StepButton extends StatefulWidget {
     this.celebrate = true,
   });
 
-  /// Which step this is. The button changes places with a new one when this changes, and
-  /// only gets new words when it does not.
+  /// Which step this is. When it changes, the words and the colours change softly. Other words
+  /// for the same step are simply there.
   final Object step;
   final String label;
   final IconData? icon;
@@ -63,15 +64,13 @@ class _StepButtonState extends State<StepButton> {
   @override
   Widget build(BuildContext context) {
     final show = _held ?? widget;
-    return Swap(
-      child: CapsuleButton(
-        key: ValueKey(show.step),
-        label: show.label,
-        icon: show.icon,
-        tone: show.tone,
-        celebrate: show.celebrate,
-        onPressed: show.onPressed == null ? null : _press,
-      ),
+    return CapsuleButton(
+      step: show.step,
+      label: show.label,
+      icon: show.icon,
+      tone: show.tone,
+      celebrate: show.celebrate,
+      onPressed: show.onPressed == null ? null : _press,
     );
   }
 }

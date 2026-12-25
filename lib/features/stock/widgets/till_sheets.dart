@@ -6,14 +6,34 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../bill.dart';
 
+/// How many sheets of the till lie over its page. While one does, a pack that is scanned goes
+/// on the bill behind it.
+final tillSheetsProvider = NotifierProvider<TillSheets, int>(TillSheets.new);
+
+final class TillSheets extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  Future<T?> _show<T>(BuildContext context, {required String title, required Widget body}) async {
+    state++;
+    try {
+      return await showAppSheet<T>(context, title: title, builder: (_) => body);
+    } finally {
+      if (ref.mounted) state--;
+    }
+  }
+}
+
 /// Asks once per bill whether somebody has looked at the paper, and who wrote it and for whom.
 /// True when it has been seen.
-Future<bool> askForPrescription(BuildContext context) async =>
-    await showAppSheet<bool>(
-      context,
-      title: 'Have you seen the prescription?',
-      builder: (_) => const _Prescription(),
-    ) ??
+Future<bool> askForPrescription(BuildContext context, WidgetRef ref) async =>
+    await ref
+        .read(tillSheetsProvider.notifier)
+        ._show<bool>(
+          context,
+          title: 'Have you seen the prescription?',
+          body: const _Prescription(),
+        ) ??
     false;
 
 class _Prescription extends ConsumerStatefulWidget {
@@ -100,8 +120,9 @@ class _PrescriptionState extends ConsumerState<_Prescription> {
 }
 
 /// Whose name goes on the invoice. Nobody has to give one.
-Future<void> askForCustomer(BuildContext context) =>
-    showAppSheet<void>(context, title: 'Customer', builder: (_) => const _Customer());
+Future<void> askForCustomer(BuildContext context, WidgetRef ref) => ref
+    .read(tillSheetsProvider.notifier)
+    ._show<void>(context, title: 'Customer', body: const _Customer());
 
 class _Customer extends ConsumerStatefulWidget {
   const _Customer();

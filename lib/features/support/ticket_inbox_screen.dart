@@ -7,11 +7,11 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../staff/moving_list.dart';
-import '../staff/tiles.dart';
 import 'tickets.dart';
 import 'widgets/ticket_card.dart';
 
-/// The desk of support: who waits for an answer, the most pressing one first.
+/// The desk: who waits for an answer, the most pressing one first. It is the home of support,
+/// and a page of its own for admins.
 class TicketInboxScreen extends ConsumerStatefulWidget {
   const TicketInboxScreen({super.key});
 
@@ -46,12 +46,13 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
           ? 'Nobody is waiting'
           : '${count(waiting, 'person', 'people')} waiting',
       actions: [
-        RoundButton(
-          icon: Icons.notifications_none_rounded,
-          label: 'Notifications',
-          badge: ref.watch(unreadNoticesProvider),
-          onTap: () => context.push<void>(Paths.notices).ignore(),
-        ),
+        if (ref.watch(roleProvider) == Role.support)
+          RoundButton(
+            icon: Icons.notifications_none_rounded,
+            label: 'Notifications',
+            badge: ref.watch(unreadNoticesProvider),
+            onTap: () => context.push<void>(Paths.notices).ignore(),
+          ),
       ],
       slivers: [
         PageSliver(
@@ -78,17 +79,8 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
                   ),
                   child: CapsuleTabs<TicketStatus>(
                     options: [
-                      Choice(TicketStatus.open, 'Open', badge: waiting),
-                      Choice(
-                        TicketStatus.waiting,
-                        'Waiting',
-                        badge: by[TicketStatus.waiting]!.length,
-                      ),
-                      Choice(
-                        TicketStatus.resolved,
-                        'Resolved',
-                        badge: by[TicketStatus.resolved]!.length,
-                      ),
+                      for (final status in TicketStatus.values)
+                        Choice(status, status.atDesk, badge: by[status]!.length),
                     ],
                     value: _tab,
                     onChanged: _show,
@@ -107,10 +99,6 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
             ),
           ),
           if (by[_tab]!.isEmpty) SliverToBoxAdapter(child: Arrive(child: _nothing(by))),
-          const PageSliver(
-            top: Gap.m,
-            child: SliverToBoxAdapter(child: _Today()),
-          ),
         ],
       ],
     );
@@ -124,9 +112,9 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
     ),
     TicketStatus.waiting => EmptyState(
       art: const Spot(SpotKind.waiting),
-      title: 'No answers to wait for',
-      body: 'After you have answered, tickets wait here for the customer.',
-      action: by[TicketStatus.open]!.isEmpty ? null : 'Go to the open ones',
+      title: 'Nobody has to write back',
+      body: 'Answered tickets wait here until the customer is happy.',
+      action: by[TicketStatus.open]!.isEmpty ? null : 'See whom to answer',
       onAction: () => _show(TicketStatus.open),
     ),
     TicketStatus.resolved => const EmptyState(
@@ -159,37 +147,4 @@ class _TicketInboxScreenState extends ConsumerState<TicketInboxScreen> {
       ),
     ),
   ];
-}
-
-/// What I have done today. It comes after the people who wait.
-class _Today extends ConsumerWidget {
-  const _Today();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final day = ref.watch(supportDayProvider), first = day.firstReply;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionTitle('Your day'),
-        const SizedBox(height: Gap.m),
-        TileGrid(
-          tiles: [
-            StatTile(
-              label: 'Answered',
-              icon: Icons.forum_rounded,
-              figure: RollingNumber(value: day.answered, style: StatTile.figureStyle),
-              note: day.answered == 1 ? 'ticket today' : 'tickets today',
-            ),
-            StatTile(
-              label: 'First reply',
-              icon: Icons.timer_rounded,
-              value: first == null ? '-' : spanLabel(first),
-              note: first == null ? 'None yet today' : 'on average',
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 }

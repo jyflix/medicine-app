@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/art/scooter.dart';
 import 'package:pillion/core/theme/app_theme.dart';
 import 'package:pillion/core/widgets/avatar.dart';
 import 'package:pillion/core/widgets/capsule.dart';
@@ -900,6 +901,33 @@ void main() {
         await pass(tester, 2500);
         expect(tester.hasRunningAnimations, status == OrderStatus.pickedUp, reason: status.label);
       }
+    });
+
+    testWidgets('is where it was when the page before showed it already', (tester) async {
+      double scooter() => tester.getCenter(find.byType(ScooterMark).first).dx;
+      Widget track(double ride, {bool startsHere = false}) =>
+          OrderTrack(status: OrderStatus.pickedUp, ride: ride, startsHere: startsHere);
+      final scenes = <double>[];
+      for (final startsHere in [true, false]) {
+        await show(tester, track(0.6, startsHere: startsHere));
+        scenes.add(scooter());
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        scenes.add(scooter());
+        await tester.pumpWidget(const SizedBox());
+      }
+      final [here, stays, shop, arrives] = scenes;
+      expect(here, closeTo(stays, 0.5));
+      expect(shop, lessThan(here - 40));
+      expect(arrives, closeTo(here, 1));
+
+      await show(tester, track(0.2, startsHere: true));
+      final before = scooter();
+      await show(tester, track(0.8, startsHere: true));
+      expect(scooter(), closeTo(before, 0.5));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(scooter(), greaterThan(before + 20), reason: 'news still moves it');
     });
 
     testWidgets('fits any width in both sizes', (tester) async {

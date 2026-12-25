@@ -7,10 +7,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../doses.dart';
+import '../../common/doses.dart';
+import '../../common/every_minute.dart';
 import 'dose_row.dart';
 import 'letters.dart';
-import 'ticking.dart';
 
 /// Moves from one day to another in the direction somebody looked: later days come in from the
 /// right, earlier ones from the left.
@@ -77,10 +77,10 @@ class DayList extends ConsumerStatefulWidget {
   final void Function(Dose dose, DoseState? answer, Offset from) onAnswer;
 
   @override
-  ConsumerState<DayList> createState() => _DayListState();
+  ConsumerState<DayList> createState() => DayListState();
 }
 
-class _DayListState extends ConsumerState<DayList> {
+class DayListState extends ConsumerState<DayList> {
   final _rows = <String, GlobalKey<DoseRowState>>{};
 
   /// What was already answered when somebody came here. A part of today with nothing else in
@@ -91,11 +91,43 @@ class _DayListState extends ConsumerState<DayList> {
   };
   final _unfolded = <DayPart>{};
 
-  /// Doses that want an answer: due about now, or missed.
-  List<Dose> _asked(List<Dose> doses, DateTime now) => [
-    if (!widget.day.isAfter(widget.today))
-      ...doses.where((d) => d.isOpen && d.timing(now) != Timing.early),
-  ];
+  /// When the doses are due that have their button beside the ring, if there are any now.
+  DateTime? _above(List<Dose> doses, DateTime now) {
+    if (widget.day != widget.today) return null;
+    final next = doses.where((d) => d.isOpen && !d.isLate(now)).firstOrNull;
+    return next != null && next.isNow(now) ? next.dueAt : null;
+  }
+
+  /// Doses that want an answer here: due soon, or missed.
+  List<Dose> _asked(List<Dose> doses, DateTime now) {
+    if (widget.day.isAfter(widget.today)) return const [];
+    final above = _above(doses, now);
+    return [...doses.where((d) => d.isOpen && d.timing(now) != Timing.early && d.dueAt != above)];
+  }
+
+  /// Brings the first dose without an answer to the upper part of the screen, with its choices.
+  void reveal() {
+    final now = ref.read(clockProvider)();
+    final open = [...ref.read(dosesProvider(widget.day)).where((d) => d.isOpen)];
+    final first = open.where((d) => d.timing(now) != Timing.early).firstOrNull;
+    final row = _rows[(first ?? open.firstOrNull)?.id];
+    if (first != null) row?.currentState?.ask();
+    Scrollable.ensureVisible(
+      row?.currentContext ?? context,
+      alignment: 0.12,
+      duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
+      curve: Motion.travel,
+    ).ignore();
+  }
+
+  /// Whether the row of [dose], and the Undo in it, is on the screen.
+  bool shows(Dose dose) {
+    final box = _rows[dose.id]?.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return false;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final edge = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).bottom;
+    return top > 0 && top + box.size.height < edge;
+  }
 
   /// One after another, so the ring fills like a glass.
   Future<void> _answerAll(List<Dose> doses, DoseState answer) async {
@@ -118,16 +150,9 @@ class _DayListState extends ConsumerState<DayList> {
       }
     }
     final fresh = doses.isNotEmpty && ref.rows(Col.doses).isEmpty;
-    return Ticking<(String, DateTime?)>(
-      read: (now) {
-        final asked = _asked(doses, now);
-        return (
-          [for (final d in asked) d.id].join(' '),
-          asked.where((d) => !d.isLate(now)).firstOrNull?.dueAt,
-        );
-      },
-      builder: (context, now) {
-        final (ids, lead) = now;
+    return EveryMinute<String>(
+      read: (now) => [for (final d in _asked(doses, now)) d.id].join(' '),
+      builder: (context, ids) {
         final asked = ids.split(' ').toSet();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -140,7 +165,7 @@ class _DayListState extends ConsumerState<DayList> {
                   style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                 ),
               ),
-            for (final (part, doses) in parts) _part(part, doses, asked, lead),
+            for (final (part, doses) in parts) _part(part, doses, asked),
             PanelGroup(
               children: [
                 PanelRow(
@@ -157,8 +182,7 @@ class _DayListState extends ConsumerState<DayList> {
     );
   }
 
-  /// [lead] is when the first dose that is due now is due.
-  Widget _part(DayPart part, List<Dose> doses, Set<String> asked, DateTime? lead) {
+  Widget _part(DayPart part, List<Dose> doses, Set<String> asked) {
     final folds =
         widget.day == widget.today && doses.every((d) => !d.isOpen && _settled.contains(d.id));
     final open = !folds || _unfolded.contains(part);
@@ -182,7 +206,7 @@ class _DayListState extends ConsumerState<DayList> {
               ? Padding(
                   key: const ValueKey('doses'),
                   padding: EdgeInsets.only(top: folds ? 0 : 10, bottom: folds ? 10 : 20),
-                  child: _panel(doses, asked, lead),
+                  child: _panel(doses, asked),
                 )
               : null,
         ),
@@ -190,7 +214,7 @@ class _DayListState extends ConsumerState<DayList> {
     );
   }
 
-  Widget _panel(List<Dose> doses, Set<String> asked, DateTime? lead) {
+  Widget _panel(List<Dose> doses, Set<String> asked) {
     final me = ref.watch(meProvider);
     // Somebody who only looks after themselves needs no names.
     final shared = ref.watch(
@@ -212,7 +236,6 @@ class _DayListState extends ConsumerState<DayList> {
               person: me == null ? null : personOf(me, d.reminder.patientId),
               showPerson: shared,
               asks: together.length == 1 && asked.contains(d.id),
-              leads: d.dueAt == lead,
               locked: widget.day.isAfter(widget.today),
               settled: _settled.contains(d.id),
               onAnswer: (answer, from) => widget.onAnswer(d, answer, from),
@@ -224,7 +247,7 @@ class _DayListState extends ConsumerState<DayList> {
                 : Padding(
                     key: const ValueKey('together'),
                     padding: const EdgeInsets.fromLTRB(18, 6, 18, 14),
-                    child: Ticking<bool>(
+                    child: EveryMinute<bool>(
                       read: (now) => together.every((d) => d.isLate(now)),
                       builder: (context, late) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -237,7 +260,6 @@ class _DayListState extends ConsumerState<DayList> {
                           AnswerButtons(
                             take: '${late ? 'Took' : 'Take'} $all',
                             skip: '${late ? 'Skipped' : 'Skip'} $all',
-                            loud: together.any((d) => d.dueAt == lead),
                             onAnswer: (answer) => _answerAll(together, answer).ignore(),
                           ),
                         ],

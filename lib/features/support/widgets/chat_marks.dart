@@ -6,6 +6,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../chats.dart';
+import '../tickets.dart';
 import 'landing.dart';
 import 'typing.dart';
 
@@ -66,41 +67,172 @@ class NewsMark extends StatelessWidget {
   }
 }
 
-/// Stands below the last message of a ticket that is solved.
-class SolvedMark extends StatelessWidget {
-  const SolvedMark({super.key, required this.mine});
+/// Stands below the last message of a ticket that is solved. For a few seconds the way back is
+/// right in it: a small capsule that runs empty as the time for it goes by.
+class SolvedMark extends StatefulWidget {
+  const SolvedMark({super.key, required this.mine, this.left, this.onUndo});
 
   /// Whether whoever reads this is the one who asked.
   final bool mine;
 
+  /// How long it can still be undone. Null when it is too late, or when somebody else did it.
+  final Duration? left;
+  final VoidCallback? onUndo;
+
+  @override
+  State<SolvedMark> createState() => _SolvedMarkState();
+}
+
+class _SolvedMarkState extends State<SolvedMark> with TickerProviderStateMixin {
+  /// 1 is all the time there is, 0 is none.
+  late final _time = AnimationController(vsync: this, duration: HeldChanges.undoFor)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) _close();
+    });
+
+  /// How much of the way back shows.
+  late final _open = AnimationController(vsync: this, duration: Motion.base);
+  late final _fold = CurvedAnimation(parent: _open, curve: Motion.out);
+
+  @override
+  void initState() {
+    super.initState();
+    _begin();
+  }
+
+  @override
+  void didUpdateWidget(SolvedMark old) {
+    super.didUpdateWidget(old);
+    if (old.left == null && widget.left != null) _begin();
+  }
+
+  @override
+  void dispose() {
+    _fold.dispose();
+    _open.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  void _begin() {
+    final left = widget.left;
+    if (left == null || left <= Duration.zero) return;
+    _open.value = 1;
+    _time
+      ..value = (left.inMilliseconds / HeldChanges.undoFor.inMilliseconds).clamp(0, 1)
+      ..reverse().ignore();
+  }
+
+  void _close() {
+    if (Motion.reduced(context)) {
+      _open.value = 0;
+    } else {
+      _open.reverse().ignore();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
+    final words = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Gap.s,
+      children: [
+        Icon(Icons.check_circle_rounded, size: 18, color: pal.good),
+        Flexible(
+          child: Text(
+            widget.mine ? 'Solved. Write again if you still need help.' : 'Marked as solved',
+            style: context.text.labelMedium!.copyWith(color: pal.good),
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(top: Gap.l),
       child: Center(
         child: DecoratedBox(
-          decoration: BoxDecoration(color: pal.goodSoft, borderRadius: Corner.medium),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Gap.s,
-              children: [
-                Icon(Icons.check_circle_rounded, size: 18, color: pal.good),
-                Flexible(
-                  child: Text(
-                    mine ? 'Solved. Write again if you still need help.' : 'Marked as solved',
-                    style: context.text.labelMedium!.copyWith(color: pal.good),
-                  ),
+          decoration: BoxDecoration(color: pal.goodSoft, borderRadius: BorderRadius.circular(24)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  child: words,
                 ),
-              ],
+              ),
+              AnimatedBuilder(
+                animation: _fold,
+                builder: (context, child) => _fold.value == 0
+                    ? const SizedBox.shrink()
+                    : ClipRect(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: _fold.value,
+                          heightFactor: _fold.value,
+                          child: Opacity(opacity: _fold.value, child: child),
+                        ),
+                      ),
+                child: _WayBack(time: _time, onTap: widget.onUndo),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Undo", on a capsule that runs empty.
+class _WayBack extends StatelessWidget {
+  const _WayBack({required this.time, required this.onTap});
+
+  final Animation<double> time;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal, still = Motion.reduced(context);
+    return Pressable(
+      onTap: onTap,
+      depth: 0.94,
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(2, 6, 6, 6),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(color: pal.surface, shape: const StadiumBorder()),
+          child: CustomPaint(
+            painter: _Left(still ? const AlwaysStoppedAnimation(0) : time, pal.good),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Text('Undo', style: context.text.labelLarge!.copyWith(color: pal.good)),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// What is left of the time, like what is left in a glass.
+class _Left extends CustomPainter {
+  _Left(this.time, this.color) : super(repaint: time);
+
+  final Animation<double> time;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..save()
+    ..clipRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2)))
+    ..drawRect(
+      Rect.fromLTWH(0, 0, size.width * time.value, size.height),
+      Paint()..color = color.withValues(alpha: 0.16),
+    )
+    ..restore();
+
+  @override
+  bool shouldRepaint(_Left old) => old.time != time || old.color != color;
 }
 
 /// The grains of whoever is writing. They roll in on the left.

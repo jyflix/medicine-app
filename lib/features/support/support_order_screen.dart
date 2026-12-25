@@ -6,11 +6,12 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/button_row.dart';
 import '../common/order_parts.dart';
+import '../staff/desk_views.dart';
 import '../staff/older_orders.dart';
 import '../staff/order_facts.dart' show CustomerNote;
 import '../staff/order_panels.dart';
-import '../staff/order_steps.dart' show customerOf;
 import '../staff/pulse.dart';
 import '../staff/refund_sheet.dart';
 import '../staff/section.dart';
@@ -45,7 +46,10 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
       );
     }
     final onRoad = order.status == OrderStatus.pickedUp || order.status == OrderStatus.arrived;
-    final tickets = [...ref.watch(deskProvider).where((t) => t.orderId == order.id)];
+    final solved = [
+      for (final t in ref.watch(ticketsByStatusProvider)[TicketStatus.resolved]!)
+        if (t.orderId == order.id) t,
+    ];
     return AppPage(
       title: order.number,
       subtitle: 'Placed ${midSentence(dayTimeLabel(order.createdAt, now))}',
@@ -53,19 +57,16 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
       bottom: _Next(order),
       children: [
         if (order.status.isOpen) ProgressPanel(order, now: now) else EndPanel(order, now: now),
-        if (tickets.isNotEmpty)
+        // One that is not solved is behind the button below.
+        if (solved.isNotEmpty)
           PanelGroup(
             children: [
-              for (final t in tickets)
+              for (final t in solved)
                 PanelRow(
                   key: ValueKey(t.id),
                   icon: Icons.forum_rounded,
                   title: t.subject,
-                  subtitle: switch (t.status) {
-                    TicketStatus.open => 'Waiting for an answer',
-                    TicketStatus.waiting => 'Answered',
-                    TicketStatus.resolved => 'Solved',
-                  },
+                  subtitle: 'Solved',
                   onTap: () => context.push<void>(Paths.supportTicket(t.id)).ignore(),
                 ),
             ],
@@ -86,22 +87,14 @@ class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with Ev
 }
 
 /// What support does with an order: write to whoever it is for, and give money back.
-class _Next extends ConsumerWidget {
+class _Next extends StatelessWidget {
   const _Next(this.order);
 
   final Order order;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final write = CapsuleButton(
-      label: 'Write to ${customerOf(order)}',
-      icon: Icons.chat_bubble_rounded,
-      celebrate: false,
-      onPressed: () async {
-        final thread = await ref.read(apiProvider).orderChat(order.id);
-        if (context.mounted) context.push<void>(Paths.chat(thread.id)).ignore();
-      },
-    );
+  Widget build(BuildContext context) {
+    final write = WriteButton(order);
     if (!canRefund(order)) return write;
     final refund = CapsuleButton(
       label: 'Refund',
@@ -109,16 +102,7 @@ class _Next extends ConsumerWidget {
       tone: ButtonTone.soft,
       onPressed: () => showRefund(context, order).ignore(),
     );
-    // Side by side as long as the words fit.
-    return MediaQuery.textScalerOf(context).scale(16) < 21 && MediaQuery.widthOf(context) > 350
-        ? Row(
-            spacing: Gap.m,
-            children: [
-              Expanded(flex: 2, child: refund),
-              Expanded(flex: 3, child: write),
-            ],
-          )
-        : Column(mainAxisSize: MainAxisSize.min, spacing: Gap.s, children: [refund, write]);
+    return ButtonRow(buttons: [(2, refund), (3, write)]);
   }
 }
 
@@ -154,7 +138,7 @@ class _People extends ConsumerWidget {
       children: [
         _person(context, ref, order.customer, 'Customer'),
         if (order.rider case final rider?)
-          _person(context, ref, rider, 'Delivery partner')
+          _person(context, ref, rider, 'Rider')
         else if (order.status.isOpen)
           const PanelRow(icon: Icons.two_wheeler_rounded, title: 'No rider yet'),
         if (order.address case final address?) AddressRow(address: address),

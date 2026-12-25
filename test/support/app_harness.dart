@@ -9,6 +9,7 @@ import 'package:pillion/core/backend/files.dart';
 import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/backend/secrets.dart';
 import 'package:pillion/core/services/alerts.dart';
+import 'package:pillion/core/services/bell.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/core/state/store.dart';
@@ -26,7 +27,7 @@ export 'shots.dart';
 /// await tester.tap(find.text('Checkout'));
 /// ```
 final class TestApp {
-  TestApp(this.tester, this.backend, this.container, this.alerts);
+  TestApp(this.tester, this.backend, this.container, this.alerts, this.bell);
 
   final WidgetTester tester;
   final LocalBackend backend;
@@ -34,6 +35,9 @@ final class TestApp {
 
   /// What the phone's own notifications were asked to do.
   final SilentAlerts alerts;
+
+  /// How often the phone would have rung for new work, and whether it stays awake.
+  final SilentBell bell;
 
   GoRouter get router => container.read(routerProvider);
 
@@ -127,7 +131,7 @@ Future<TestApp> startApp(
   prepare?.call(world.db);
   final backend = LocalBackend.inMemory(world.db, world.vault, clock: clock);
   if (role != null) await backend.signIn(demoLogins[role]!, demoPassword);
-  final alerts = SilentAlerts();
+  final alerts = SilentAlerts(), bell = SilentBell();
   final container = ProviderContainer(
     overrides: [
       storeProvider.overrideWithValue(MemoryStore()),
@@ -136,6 +140,7 @@ Future<TestApp> startApp(
       firstBackendProvider.overrideWithValue(backend),
       clockProvider.overrideWithValue(clock),
       alertsProvider.overrideWithValue(alerts),
+      bellProvider.overrideWithValue(bell),
     ],
   );
   container
@@ -157,7 +162,7 @@ Future<TestApp> startApp(
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const PillionApp()),
   );
-  final app = TestApp(tester, backend, container, alerts);
+  final app = TestApp(tester, backend, container, alerts, bell);
   if (path != null) app.router.go(path);
   await app.settle();
   return app;

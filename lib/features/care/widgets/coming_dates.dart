@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../doses.dart';
+import '../../common/doses.dart';
 import 'letters.dart';
 
 /// The next date of a refill plan and the three after it, as leaves of a calendar. The first

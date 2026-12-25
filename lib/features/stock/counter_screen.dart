@@ -12,7 +12,9 @@ import '../staff/shelves.dart';
 import '../staff/step_button.dart';
 import 'bill.dart';
 import 'till.dart';
+import 'widgets/aside_bills.dart';
 import 'widgets/bill_printer.dart';
+import 'widgets/landing.dart';
 import 'widgets/till_bill.dart';
 import 'widgets/till_done.dart';
 import 'widgets/till_frame.dart';
@@ -42,6 +44,9 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
 
   /// Whether this page is the one the person looks at, with nothing on top of it.
   bool _here = false;
+
+  /// What a scanner has typed so far while a sheet lies over the page, and when it began.
+  ({String code, DateTime at})? _heard;
 
   @override
   void initState() {
@@ -86,18 +91,23 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     final product = byBarcode(ref.read(productsProvider), text) ?? _find(text).singleOrNull;
     if (product != null) {
       _clearSearch();
-      return _add(context, product);
+      _add(product);
+      return;
     }
     // Words with several answers leave the list for a finger to choose from.
     if (!looksLikeBarcode(text) || _find(text).isNotEmpty) return;
     _clearSearch();
     _box.currentState?.play();
+    _unknown(text);
+  }
+
+  void _unknown(String code) {
     Haptics.error();
-    final hidden = byBarcode(ref.read(shelvesProvider), text);
+    final hidden = byBarcode(ref.read(shelvesProvider), code);
     Toast.show(
       context,
       hidden == null
-          ? 'No product has the barcode $text'
+          ? 'No product has the barcode $code'
           : '${hidden.name} is hidden. Put it on sale first.',
       tone: Tone.bad,
     );
@@ -106,7 +116,8 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
   /// A barcode scanner is a keyboard in a hurry. Nobody should have to tap the search box
   /// before each scan, so whatever is typed on a real keyboard goes there by itself.
   KeyEventResult _onKey(KeyEvent event) {
-    if (!_here || event is KeyUpEvent || _inTextField) return KeyEventResult.ignored;
+    if (event is KeyUpEvent || _inTextField) return KeyEventResult.ignored;
+    if (!_here) return ref.read(tillSheetsProvider) > 0 ? _listen(event) : KeyEventResult.ignored;
     final text = _typed.text;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter when text.isNotEmpty:
@@ -116,17 +127,43 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
         _type(text.substring(0, text.length - 1));
         return KeyEventResult.handled;
     }
-    final keys = HardwareKeyboard.instance;
-    final letter = event.character;
-    if (letter == null || keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
-      return KeyEventResult.ignored;
-    }
+    final letter = _letter(event);
     // A space at the start presses the button that has the focus.
-    if (!RegExp(text.isEmpty ? r'^[^\s\x00-\x1F]$' : r'^[^\x00-\x1F]$').hasMatch(letter)) {
-      return KeyEventResult.ignored;
-    }
+    if (letter == null || text.isEmpty && letter == ' ') return KeyEventResult.ignored;
     _type('$text$letter');
     return KeyEventResult.handled;
+  }
+
+  /// The next pack is often scanned while the last question is still open. It goes on the bill
+  /// behind the sheet, and the words say so.
+  KeyEventResult _listen(KeyEvent event) {
+    final now = ref.read(clockProvider)();
+    // Whoever scans is done within a second. What was typed before that was something else.
+    final before = switch (_heard) {
+      (:final code, :final at) when now.difference(at) < const Duration(seconds: 1) => code,
+      _ => '',
+    };
+    _heard = null;
+    if (event.logicalKey case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter) {
+      if (before.isEmpty) return KeyEventResult.ignored;
+      final product = byBarcode(ref.read(productsProvider), before);
+      if (product == null) {
+        _unknown(before);
+      } else if (_add(product)) {
+        Toast.show(context, '${product.name} added');
+      }
+      return KeyEventResult.handled;
+    }
+    final letter = _letter(event);
+    if (letter == null || letter == ' ') return KeyEventResult.ignored;
+    _heard = (code: '$before$letter', at: now);
+    return KeyEventResult.handled;
+  }
+
+  static String? _letter(KeyEvent event) {
+    final keys = HardwareKeyboard.instance, letter = event.character;
+    if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) return null;
+    return letter != null && RegExp(r'^[^\x00-\x1F]$').hasMatch(letter) ? letter : null;
   }
 
   static bool get _inTextField =>
@@ -157,28 +194,35 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     }
   }
 
-  void _add(BuildContext from, Product p) {
+  /// Puts one of [p] on the bill, and says whether that worked. The pack that was seen at [from]
+  /// drops onto its line. After a scan there is none, so the line lights up by itself.
+  bool _add(Product p, {Rect? from}) {
     _backToBill();
-    final keeper = ref.read(counterBillProvider.notifier);
-    final asks =
-        p.needsRx && !ref.read(counterBillProvider).rxSeen && !ref.read(billViewProvider).needsRx;
-    if (!keeper.add(p)) return sayNoMore(context, ref, p);
-    if (from != context) {
-      FlyToCart.send(from, a: Color(p.colorA), b: Color(p.colorB)).ignore();
-    } else {
-      Haptics.tick();
+    final fresh = !ref.read(counterBillProvider).items.containsKey(p.id);
+    if (!ref.read(counterBillProvider.notifier).add(p)) {
+      sayNoMore(context, ref, p);
+      return false;
     }
-    if (asks) {
-      _focus.unfocus();
-      askForPrescription(context).ignore();
-    }
+    final falling = ref.read(fallingProvider.notifier)..drop();
+    Landing.drop(
+      context,
+      start: from,
+      onto: [lineOf(p.id), 'total'],
+      empty: fresh,
+      onLanded: falling.land,
+      child: FittedBox(child: MedicineArt.product(p, size: 46)),
+    );
+    return true;
   }
 
+  void _tap(BuildContext tile, Product p) => _add(p, from: packIn(tile));
+
   /// From the results it is back to the bill, where the new line is on top.
-  void _choose(BuildContext from, Product p) {
+  void _choose(BuildContext result, Product p) {
+    final from = packIn(result);
     _focus.unfocus();
     _clearSearch();
-    _add(context, p);
+    _add(p, from: from);
   }
 
   void _takePayment() {
@@ -199,7 +243,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
   }
 
   Future<void> _askThenPay() async {
-    final seen = await askForPrescription(context);
+    final seen = await askForPrescription(context, ref);
     if (seen && mounted) ref.read(tillProvider.notifier).takePayment();
   }
 
@@ -208,11 +252,39 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     printer == null ? ref.read(tillProvider.notifier).next() : printer.tearOff().ignore();
   }
 
+  /// The amount is on every page of a sale, so it goes along from one to the next.
+  void _carryAmount(TillStep? before, TillStep after) {
+    final pal = context.pal;
+    final (from, to, amount, color) = switch ((before, after)) {
+      (Filling(), Paying()) => ('total', 'due', ref.read(dueProvider), pal.ink),
+      (Paying(), Filling()) => ('due', 'total', ref.read(billViewProvider).total, pal.ink),
+      (Paying(), Sold(:final order, :final given)) when given > order.bill.total => (
+        'change',
+        'back',
+        given - order.bill.total,
+        pal.good,
+      ),
+      _ => (null, null, Money.zero, pal.ink),
+    };
+    if (from == null || to == null) return;
+    Landing.travel(
+      context,
+      from: from,
+      to: to,
+      draw: (_) => FittedBox(
+        fit: BoxFit.fill,
+        child: Text('$amount', style: numberStyle(56, color: color)),
+      ),
+    );
+  }
+
   // ── The page ──────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(productsProvider);
+    ref
+      ..watch(productsProvider)
+      ..listen(tillProvider, _carryAmount);
     final step = ref.watch(tillProvider);
     final due = ref.watch(dueProvider);
     final found = _find(_query), searching = _query.trim().isNotEmpty;
@@ -231,8 +303,9 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
           final wide = box.maxWidth >= _wide;
           final products = [
             PinnedHeaderSliver(child: _searchBox()),
+            if (!searching) SliverToBoxAdapter(child: AsideSlips(onOpen: _backToBill)),
             if (!searching)
-              wide ? _allTiles() : SliverToBoxAdapter(child: QuickTiles(onAdd: _add))
+              wide ? _allTiles() : SliverToBoxAdapter(child: QuickTiles(onAdd: _tap))
             else if (found.isEmpty)
               PageSliver(
                 top: Gap.xl,
@@ -325,7 +398,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
               ),
               // Whole rows only, so that none stands alone at the end.
               itemCount: picks.length < across ? picks.length : picks.length ~/ across * across,
-              itemBuilder: (_, i) => QuickTile(picks[i], onAdd: _add),
+              itemBuilder: (_, i) => QuickTile(picks[i], onAdd: _tap),
             );
           },
         ),

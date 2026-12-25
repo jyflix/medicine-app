@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -7,6 +8,7 @@ import '../core/services/haptics.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/widgets/toast.dart';
+import 'new_work.dart';
 import 'open_path.dart';
 import 'router.dart';
 
@@ -26,8 +28,9 @@ extension NoticeLook on NoticeKind {
 }
 
 /// Brings news to the person: a toast while they are looking at the app, a notification
-/// from the phone while they are not. Tapping either goes there. Also keeps the medicine
-/// reminders on the phone in step with the account that is signed in.
+/// from the phone while they are not. Tapping either goes there. New work also rings, see
+/// [WorkBell]. Also keeps the medicine reminders on the phone in step with the account that is
+/// signed in.
 class LiveNotices extends ConsumerStatefulWidget {
   const LiveNotices({super.key, required this.child});
 
@@ -44,6 +47,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
 
   /// With the time, because news can take the place of older news about the same thing.
   Set<(String, DateTime)> _known = {};
+  Set<String> _unread = {};
 
   @override
   void initState() {
@@ -108,24 +112,92 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     final fresh = me == _userId
         ? all.where((n) => !n.read && !_known.contains((n.id, n.at))).toList()
         : const <Notice>[];
+    final unread = {
+      for (final n in all)
+        if (!n.read) n.id,
+    };
+    // The phone may still show what was read here, or on another phone while this one slept.
+    final settled = me == _userId
+        ? _unread.difference(unread)
+        : {
+            for (final n in all)
+              if (n.read) n.id,
+          };
+    if (settled.isNotEmpty) ref.read(alertsProvider).settle(settled).ignore();
     _userId = me;
     _known = {for (final n in all) (n.id, n.at)};
+    _unread = unread;
     if (fresh.isEmpty) return;
+    final work = ref.read(newWorkProvider.notifier).add(fresh);
     if (_onScreen && fresh.any((n) => n.route == _here)) _moved();
     if (_onScreen) {
-      _toast(fresh.first);
+      _toast(work.lastOrNull ?? fresh.first, isWork: work.isNotEmpty);
     } else {
-      final private = ref.read(settingsProvider).privateAlerts;
+      final settings = ref.read(settingsProvider);
       for (final n in fresh) {
-        ref.read(alertsProvider).show(n, private: private).ignore();
+        ref
+            .read(alertsProvider)
+            .show(
+              n,
+              private: settings.privateAlerts,
+              rings: settings.ringForWork && work.contains(n),
+            )
+            .ignore();
       }
     }
   }
 
-  void _toast(Notice notice) {
+  /// Pages that list what this news is about, by the start of its route. The card that comes in
+  /// there says it all, and a toast would only cover the title.
+  static const _lists = {
+    '/s/order/': {Paths.shopOrders, Paths.adminOrders},
+    '/c/order/': {Paths.customerOrders},
+  };
+
+  /// Whether the page on show tells it by itself.
+  bool _isToldHere(Notice notice, {required bool isWork}) {
+    if (TellsNews.of(notice)) return true;
+    if (_lists.entries.any((l) => notice.route.startsWith(l.key) && l.value.contains(_here))) {
+      return true;
+    }
+    // On a tab it comes as a card, unless somebody is typing: see [WorkTray]. A job that the
+    // shop gave to a rider is only in their list.
+    return isWork &&
+        !notice.route.startsWith(Paths.riderJob('')) &&
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
+        ref.read(routerProvider).routerDelegate.currentConfiguration.matches.lastOrNull
+            is ShellRouteMatch;
+  }
+
+  /// What it is about decides how it feels in the hand.
+  void _feel(Notice notice, {required bool isWork}) {
+    final id = notice.route.split('/').last;
+    switch (notice.kind) {
+      case _ when isWork:
+        Haptics.snap();
+      case NoticeKind.order:
+        final order = ref.read(rowProvider((Col.orders, id))) as Order?;
+        order == null ? Haptics.tap() : Haptics.order(order.status);
+      case NoticeKind.prescription:
+        final paper = ref.read(rowProvider((Col.prescriptions, id))) as Prescription?;
+        switch (paper?.status) {
+          case RxStatus.approved:
+            Haptics.success();
+          case RxStatus.rejected:
+            Haptics.error();
+          case _:
+            Haptics.tap();
+        }
+      default:
+        Haptics.tap();
+    }
+  }
+
+  void _toast(Notice notice, {required bool isWork}) {
     final navigator = rootKey.currentState;
     if (_here == notice.route || navigator?.overlay == null) return;
-    Haptics.tap();
+    _feel(notice, isWork: isWork);
+    if (_isToldHere(notice, isWork: isWork)) return;
     final words = notice.kind == NoticeKind.chat && notice.body.isNotEmpty
         ? '${notice.title}: ${notice.body}'
         : notice.title;
@@ -138,6 +210,7 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
       onAction: () => _open(notice.route),
       stay: const Duration(milliseconds: 4200),
       about: notice.route,
+      waits: true,
     );
   }
 

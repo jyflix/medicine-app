@@ -8,7 +8,6 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../rides.dart';
-import 'figure_row.dart';
 import 'glance.dart';
 
 /// The map of a job, edge to edge.
@@ -34,7 +33,7 @@ class JobMap extends StatelessWidget {
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context), side = pageInset(screen.width);
     // On a short phone the address below matters more than the map.
-    final height = context.hasRoom
+    final height = context.roomy
         ? math.min(screen.height * 0.31, screen.height - 490)
         : screen.height * 0.26;
     return SizedBox(
@@ -101,7 +100,7 @@ class PlacePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final place = Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
-    final beside = context.hasRoom;
+    final beside = context.roomy;
     final reach = Reach(order: order, who: who, phone: phone, round: beside);
     return Panel(
       child: beside
@@ -173,7 +172,7 @@ class Reach extends ConsumerWidget {
         onPressed: chat,
       ),
     ];
-    return context.hasRoom
+    return context.roomy
         ? Row(
             spacing: Gap.m,
             children: [for (final way in ways) Expanded(child: way)],

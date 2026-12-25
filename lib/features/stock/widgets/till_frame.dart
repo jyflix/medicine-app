@@ -53,6 +53,10 @@ class _SlideState extends State<_Slide> with SingleTickerProviderStateMixin {
   _Slide? _last;
   double _way = 1;
 
+  /// The old step is gone before there is much to read on the new one.
+  static const _going = Interval(0, 0.32, curve: Motion.exit);
+  static const _coming = Interval(0.18, 0.95, curve: Motion.out);
+
   @override
   void didUpdateWidget(_Slide old) {
     super.didUpdateWidget(old);
@@ -82,9 +86,7 @@ class _SlideState extends State<_Slide> with SingleTickerProviderStateMixin {
       child: AnimatedBuilder(
         animation: _move,
         builder: (context, page) {
-          final t = here
-              ? Motion.out.transform(_move.value)
-              : Motion.exit.transform(1 - _move.value);
+          final t = here ? _coming.transform(_move.value) : 1 - _going.transform(_move.value);
           return Opacity(
             opacity: t,
             child: Transform.translate(

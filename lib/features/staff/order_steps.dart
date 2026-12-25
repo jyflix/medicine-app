@@ -1,9 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/state/reads.dart';
+import 'decisions.dart';
 
 /// Which orders wait for a person, what has to be done with them next, and who can bring
 /// them. Everything here is worked out from the live records and kept away from the screens.
@@ -48,9 +47,6 @@ const riderWithin = Duration(minutes: 10);
 /// Packing for a later slot starts this long before the slot does.
 const packAhead = Duration(hours: 1);
 
-/// How long a sale over the counter can be taken back.
-const undoWithin = Duration(hours: 24);
-
 /// When packing has to start: straight away, or an hour before a later slot.
 DateTime packingStarts(Order order) =>
     order.isScheduled ? order.slot!.start.subtract(packAhead) : order.createdAt;
@@ -58,9 +54,21 @@ DateTime packingStarts(Order order) =>
 /// The open orders of each stage, the most pressing one first.
 final openByStageProvider = Provider<Map<Stage, List<Order>>>((ref) {
   final stages = {for (final s in Stage.values) s: <Order>[]};
-  for (final order in ref.watch(openOrdersProvider)) {
+  for (final order in ref.watch(openOrdersNowProvider)) {
     stages[Stage.of(order)]!.add(order);
   }
+  // Whoever has waited longest is first, so that a new order never pushes the others away from
+  // under a thumb. Last are those that wait for the customer: nobody here can do anything yet.
+  final role = ref.watch(roleProvider);
+  final stuck = {
+    for (final o in stages[Stage.fresh]!)
+      if (_isStuck(o, ref.watch(prescriptionNowProvider(o.prescriptionId)), role)) o.id,
+  };
+  int later(Order o) => stuck.contains(o.id) ? 1 : 0;
+  stages[Stage.fresh]!.sort((a, b) {
+    final last = later(a) - later(b);
+    return last != 0 ? last : a.createdAt.compareTo(b.createdAt);
+  });
   int packed(Order o) => o.status == OrderStatus.packed ? 1 : 0;
   stages[Stage.packing]!.sort((a, b) {
     final step = packed(a) - packed(b);
@@ -93,8 +101,8 @@ List<Order> findOrders(Iterable<Order> orders, String typed) {
 /// The first name, for the middle of a sentence. Accounts can be deleted while their orders
 /// stay, and a sale over the counter may have no name at all.
 String firstNameOf(String name, {String unknown = 'The customer'}) {
-  final whole = name.trim();
-  return whole.isEmpty || whole == formerCustomer ? unknown : whole.split(RegExp(r'\s+')).first;
+  final first = givenNameOf(name);
+  return first.isEmpty || name.trim() == formerCustomer ? unknown : first;
 }
 
 /// The first name of whoever [order] is for.
@@ -129,6 +137,9 @@ enum NextStep {
   check('Check prescription'),
   accept('Accept'),
   pack('Pack'),
+
+  /// Something in it was called back by its maker.
+  swap('Swap packs'),
   give('Give to rider'),
 
   /// Somebody else is at work: the customer, or the rider.
@@ -144,11 +155,18 @@ enum NextStep {
       RxGate.rejected || RxGate.missing => wait,
       RxGate.open || RxGate.hidden => accept,
     },
+    OrderStatus.accepted || OrderStatus.packed when order.hasRecalled => swap,
     OrderStatus.accepted => pack,
     OrderStatus.packed when order.rider == null => give,
     _ => wait,
   };
 }
+
+/// Whether a new order needs another prescription from the customer before anybody at the
+/// counter can go on with it.
+bool _isStuck(Order order, Prescription? rx, Role? role) =>
+    order.status == OrderStatus.placed &&
+    NextStep.of(order, rxGateOf(order, rx, role)) == NextStep.wait;
 
 // ── What needs a person ─────────────────────────────────────────────────────
 
@@ -172,7 +190,7 @@ final riderBooksProvider = Provider<List<RiderBook>>((ref) {
     book?.update(e.userId, (sum) => sum + e.amount, ifAbsent: () => e.amount);
   }
   final jobs = <String, List<Order>>{};
-  for (final o in ref.watch(openOrdersProvider)) {
+  for (final o in ref.watch(openOrdersNowProvider)) {
     if (o.rider case final rider?) (jobs[rider.id] ??= []).add(o);
   }
   final books = [
@@ -221,8 +239,13 @@ Waiting waitingAt(
 }) {
   List<Order> pick(bool Function(Order o) test, DateTime Function(Order o) since) =>
       [...orders.where(test)]..sort((a, b) => since(a).compareTo(since(b)));
+  final papers = {for (final rx in prescriptions) rx.id: rx};
   return (
-    fresh: pick((o) => o.status == OrderStatus.placed, (o) => o.createdAt),
+    fresh: pick(
+      (o) =>
+          o.status == OrderStatus.placed && !_isStuck(o, papers[o.prescriptionId], Role.shopkeeper),
+      (o) => o.createdAt,
+    ),
     rx: [...prescriptions.where((p) => p.status == RxStatus.pending)]
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
     pack: pick(
@@ -237,50 +260,15 @@ Waiting waitingAt(
   );
 }
 
-// ── An item that is not there ───────────────────────────────────────────────
-
-/// What taking an item off an order does to the bill.
-typedef DropResult = ({
-  /// The new total.
-  Money total,
-
-  /// What is left to pay at the door.
-  Money payable,
-
-  /// Goes back to the customer's wallet.
-  Money back,
-
-  /// Points that go back to the customer.
-  int points,
-});
-
-/// Works out the bill without [line], the way the shop's rules will when it is taken off.
-DropResult dropPreview(Order order, OrderLine line) {
-  final old = order.bill;
-  final subtotal = Money.sum([
-    for (final l in order.lines)
-      if (l.productId != line.productId) l.total,
-  ]);
-  final couponOff = Money.min(
-    old.couponOff,
-    old.couponPercent > 0 ? percentOf(subtotal, old.couponPercent) : subtotal,
-  );
-  final worth = old.pointsUsed == 0 ? 0 : old.pointsOff.minor ~/ old.pointsUsed;
-  final points = worth == 0 ? 0 : math.min(old.pointsUsed, (subtotal - couponOff).minor ~/ worth);
-  final total =
-      subtotal -
-      couponOff -
-      Money(worth * points) +
-      old.deliveryFee +
-      old.expressFee +
-      old.handlingFee +
-      old.tip;
-  final wallet = Money.min(old.walletUsed, total);
-  final paid = order.payStatus == PayStatus.paid;
-  return (
-    total: total,
-    payable: paid ? Money.zero : total - wallet,
-    back: paid ? old.total - total : old.walletUsed - wallet,
-    points: old.pointsUsed - points,
-  );
+extension WaitingReads on Waiting {
+  /// How many kinds of work there are, each a row on Today.
+  int get rows => [fresh, rx, pack, bags, cash].where((some) => some.isNotEmpty).length;
 }
+
+/// What waits for the counter at [now], for a widget that wants to hear of changes.
+Waiting watchWaiting(WidgetRef ref, DateTime now) => waitingAt(
+  now,
+  orders: ref.watch(openOrdersNowProvider),
+  prescriptions: ref.watch(prescriptionsNowProvider),
+  riders: ref.watch(riderBooksProvider),
+);

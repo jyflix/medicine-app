@@ -15,13 +15,17 @@ import '../../staff/words.dart';
 import '../chats.dart';
 import '../tickets.dart';
 import 'order_strip.dart';
+import 'saved_replies.dart';
 
 /// A strip above a conversation that can be pulled down. Below it is everything needed to
 /// help somebody without leaving: their orders, the money, and what to do with the ticket.
 class HelpPanel extends ConsumerStatefulWidget {
-  const HelpPanel(this.ticket, {super.key});
+  const HelpPanel(this.ticket, {super.key, required this.suggest});
 
   final ChatThread ticket;
+
+  /// Puts words into the field below the conversation.
+  final ValueChanged<String> suggest;
 
   @override
   ConsumerState<HelpPanel> createState() => _HelpPanelState();
@@ -32,6 +36,9 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
   late final _open = AnimationController.unbounded(vsync: this, value: 0);
   final _inside = GlobalKey();
   bool _isOpen = false;
+
+  /// The item of the order that is being given back.
+  int? _item;
 
   @override
   void didChangeDependencies() {
@@ -62,6 +69,19 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
           SpringSimulation(Motion.snappy, _open.value, to, speed.clamp(-4, 4), snapToEnd: true),
         )
         .ignore();
+  }
+
+  /// Gives money back, and leaves the words that go with it in the field.
+  Future<void> _refund(Order order, [int? item]) async {
+    final ticket = widget.ticket, hand = TicketHand.of(context, ref);
+    setState(() => _item = item);
+    final back = await showRefund(context, order, item: item);
+    if (!mounted) return;
+    setState(() => _item = null);
+    if (back == null) return;
+    if (ticket.agentId == null) hand.take(ticket, quiet: true);
+    _go(false);
+    widget.suggest(sorryFor(back, name: firstNameOf(ticket.customerName)));
   }
 
   double get _height => math.max(1, _inside.currentContext?.size?.height ?? 320);
@@ -105,7 +125,7 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
                   child: SingleChildScrollView(
                     key: _inside,
                     padding: EdgeInsets.fromLTRB(side, Gap.xs, side, Gap.s),
-                    child: _Inside(t),
+                    child: _Inside(t, item: _item, onRefund: _refund),
                   ),
                 ),
               ),
@@ -175,9 +195,11 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
 }
 
 class _Inside extends ConsumerWidget {
-  const _Inside(this.ticket);
+  const _Inside(this.ticket, {required this.item, required this.onRefund});
 
   final ChatThread ticket;
+  final int? item;
+  final void Function(Order order, [int? item]) onRefund;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -194,12 +216,19 @@ class _Inside extends ConsumerWidget {
         : orders.where((o) => o.status.isOpen).firstOrNull;
     final last = orders.where((o) => o.id != open?.id).take(3).toList();
     final me = ref.watch(sessionProvider.select((s) => s?.userId));
+    final role = ref.watch(roleProvider) ?? Role.support;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.m,
       children: [
-        if (about != null) OrderStrip(about, role: Role.support),
-        if (open != null) OrderStrip(open, role: Role.support),
+        if (about != null)
+          OrderStrip(
+            about,
+            role: role,
+            item: item,
+            onItem: refundLeft(about).isPositive ? (item) => onRefund(about, item) : null,
+          ),
+        if (open != null) OrderStrip(open, role: role),
         PanelGroup(
           children: [
             if (about != null && canRefund(about))
@@ -211,7 +240,7 @@ class _Inside extends ConsumerWidget {
                     : about.refunded.isPositive
                     ? '${about.refunded} refunded, up to ${refundLeft(about)} more'
                     : 'Up to ${refundLeft(about)}',
-                onTap: () => showRefund(context, about),
+                onTap: () => onRefund(about),
               ),
             if (asker?.role == Role.customer) _Wallet(asker!),
             if (ticket.agentId != me && ticket.status != TicketStatus.resolved)
@@ -230,7 +259,7 @@ class _Inside extends ConsumerWidget {
                     : null,
                 title: asker.name,
                 subtitle: asker.role == Role.customer ? phoneLabel(asker.phone) : asker.role.label,
-                onTap: () => context.push<void>(Paths.supportPerson(asker.id)).ignore(),
+                onTap: () => context.push<void>(personPath(role, asker.id)).ignore(),
               ),
           ],
         ),
@@ -248,7 +277,7 @@ class _Inside extends ConsumerWidget {
         ),
         if (last.isNotEmpty) ...[
           SectionTitle(delivers ? 'Earlier deliveries' : 'Earlier orders'),
-          _Earlier(last),
+          _Earlier(last, role: role),
         ],
       ],
     );
@@ -275,9 +304,10 @@ class _Wallet extends ConsumerWidget {
 }
 
 class _Earlier extends ConsumerWidget {
-  const _Earlier(this.orders);
+  const _Earlier(this.orders, {required this.role});
 
   final List<Order> orders;
+  final Role role;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -291,7 +321,7 @@ class _Earlier extends ConsumerWidget {
             subtitle:
                 '${dayLabel(o.createdAt, now)}, ${o.status.labelFor(o, staff: true).toLowerCase()}',
             value: '${o.bill.total}',
-            onTap: () => context.push<void>(Paths.supportOrder(o.id)).ignore(),
+            onTap: () => context.push<void>(Paths.orderFor(role, o.id)).ignore(),
           ),
       ],
     );

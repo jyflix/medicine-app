@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
@@ -5,23 +7,20 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../staff/large_text.dart';
 
-/// Which batch to take and until when it can be sold: "Batch CP2417, Mar 2027".
-String batchWords(OrderLine line) => [
-  for (final b in line.batches)
-    '${line.batches.length == 1 ? 'Batch' : '${b.qty} from'} ${b.batchNo}, '
-        '${monthLabel(b.expiry)}',
-].join('\n');
-
-/// The items of an order, to be ticked off one by one while the bag is packed. The whole
-/// row is the button. A ticked item leaves an empty place behind: its pack is in the bag.
+/// The items of an order. While the bag is packed they are ticked off one by one, and the whole
+/// row is the button. A ticked item leaves an empty place behind: its pack is in the bag. Before
+/// and after that the same rows say what each one costs.
 class PackingList extends StatelessWidget {
   const PackingList({
     super.key,
     required this.lines,
     required this.packed,
     required this.pictureOf,
-    required this.onTick,
-    required this.onMissing,
+    required this.shakerOf,
+    required this.makerOf,
+    this.batches = true,
+    this.onTick,
+    this.onMissing,
     this.flagged = const {},
   });
 
@@ -30,7 +29,18 @@ class PackingList extends StatelessWidget {
 
   /// The key for an item's picture, so that the bag knows where a pack comes from.
   final GlobalKey Function(String productId) pictureOf;
-  final void Function(OrderLine line, bool packed) onTick;
+
+  /// The key for an item's row, which shakes its head at a wrong pack.
+  final Key Function(String productId) shakerOf;
+
+  /// Several makers sell the same medicine under one name.
+  final String Function(OrderLine line) makerOf;
+
+  /// Whether to say which batch each pack is from. Nobody needs it before the first yes.
+  final bool batches;
+
+  /// Null while there is nothing to tick.
+  final void Function(OrderLine line, bool packed)? onTick;
 
   /// Holding a row says that it is not on the shelf.
   final void Function(OrderLine line)? onMissing;
@@ -41,42 +51,75 @@ class PackingList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PanelGroup(
     children: [
-      for (final line in lines)
-        _PackingRow(
-          line: line,
-          packed: packed.contains(line.productId),
-          picture: pictureOf(line.productId),
-          flagged: flagged.contains(line.productId),
-          onTap: () => onTick(line, !packed.contains(line.productId)),
-          onLongPress: onMissing == null ? null : () => onMissing!(line),
+      for (final (i, line) in lines.indexed)
+        Shaker(
+          key: shakerOf(line.productId),
+          child: _PackingRow(
+            index: i,
+            line: line,
+            maker: makerOf(line),
+            packed: packed.contains(line.productId),
+            picture: pictureOf(line.productId),
+            batches: batches,
+            flagged: flagged.contains(line.productId),
+            onTap: switch (onTick) {
+              null => null,
+              final onTick => () => onTick(line, !packed.contains(line.productId)),
+            },
+            onLongPress: onMissing == null ? null : () => onMissing!(line),
+          ),
         ),
     ],
   );
 }
 
-class _PackingRow extends StatelessWidget {
+class _PackingRow extends StatefulWidget {
   const _PackingRow({
+    required this.index,
     required this.line,
+    required this.maker,
     required this.packed,
     required this.picture,
+    required this.batches,
     required this.flagged,
     required this.onTap,
     required this.onLongPress,
   });
 
+  final int index;
   final OrderLine line;
+  final String maker;
   final bool packed;
   final Key picture;
+  final bool batches;
   final bool flagged;
-  final VoidCallback onTap;
+
+  /// Null while there is nothing to tick.
+  final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
   @override
+  State<_PackingRow> createState() => _PackingRowState();
+}
+
+class _PackingRowState extends State<_PackingRow> {
+  /// What stands in the row stays the same while it turns into a button and back.
+  final _inside = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    final batch = batchWords(line);
+    final pal = context.pal, line = widget.line, maker = widget.maker;
+    final ticking = widget.onTap != null, packed = widget.packed;
     final large = isLargeText(context);
     final still = Motion.reduced(context);
+    // Whether they are tablets or capsules can be seen, and is on the strip.
+    final pack = line.pack.replaceFirstMapped(
+      RegExp(r'^(Strip of \d+) (tablets|capsules)$'),
+      (found) => found[1]!,
+    );
+    final what = maker.isEmpty || pack.isEmpty
+        ? '$maker$pack'
+        : '$maker, ${pack[0].toLowerCase()}${pack.substring(1).replaceAll(' ', '\u00A0')}';
 
     final art = DecoratedBox(
       decoration: BoxDecoration(shape: BoxShape.circle, color: pal.sunken),
@@ -84,12 +127,14 @@ class _PackingRow extends StatelessWidget {
         dimension: 60,
         child: Center(
           child: SizedBox.square(
-            key: picture,
+            key: widget.picture,
             dimension: 52,
             child: AnimatedOpacity(
               // The pack that flies takes over at once, and hands back as it lands.
-              opacity: packed ? 0.16 : 1,
-              duration: packed || still ? Duration.zero : const Duration(milliseconds: 600),
+              opacity: ticking && packed ? 0.16 : 1,
+              duration: ticking && packed || still
+                  ? Duration.zero
+                  : const Duration(milliseconds: 600),
               curve: const Interval(0.86, 1),
               child: MedicineArt.line(line, size: 52, onWell: true),
             ),
@@ -97,31 +142,51 @@ class _PackingRow extends StatelessWidget {
         ),
       ),
     );
-    final name = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text.rich(
-          TextSpan(
-            text: line.name,
+    final name = Text.rich(
+      TextSpan(
+        text: line.name,
+        children: [
+          if (widget.flagged)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Icon(Icons.warning_amber_rounded, size: 18, color: pal.warn),
+              ),
+            ),
+        ],
+      ),
+      style: context.text.titleMedium,
+    );
+    final facts = [
+      Unfold(
+        child: !widget.batches
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Swap(alignment: Alignment.centerLeft, child: _Batches(line)),
+              ),
+      ),
+      if (line.cold)
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Row(
+            spacing: 5,
             children: [
-              if (flagged)
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: Icon(Icons.warning_amber_rounded, size: 18, color: pal.warn),
+              Icon(Icons.ac_unit_rounded, size: 15, color: pal.primaryText),
+              Expanded(
+                child: Text(
+                  'From the fridge',
+                  style: context.text.bodySmall!.copyWith(
+                    color: pal.primaryText,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
+              ),
             ],
           ),
-          style: context.text.titleMedium,
         ),
-        const SizedBox(height: 1),
-        Text(line.pack, style: context.text.bodySmall!.copyWith(color: pal.ink)),
-      ],
-    );
-    final shelf = batch.isEmpty ? null : Text(batch, style: context.text.bodySmall);
-    final many = line.qty > 1;
+    ];
     final amount = Text.rich(
       TextSpan(
         text: '${line.qty}',
@@ -132,62 +197,176 @@ class _PackingRow extends StatelessWidget {
           ),
         ],
       ),
-      style: numberStyle(24, color: many ? pal.primaryText : pal.ink),
+      style: numberStyle(24, color: line.qty > 1 ? pal.primaryText : pal.ink),
     );
-    final tick = _Tick(packed);
-
-    return Pressable(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      depth: 0.985,
-      haptic: false,
-      selected: packed,
-      label: [
-        '${line.qty} x ${line.name}',
-        line.pack,
-        if (batch.isNotEmpty) batch.replaceAll('\n', ', '),
-        if (flagged) 'See the warning above',
-        packed ? 'In the bag' : 'Not in the bag yet',
-      ].join(', '),
-      hint: onLongPress == null ? null : 'Hold if it is not available',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-        child: large
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [art, const SizedBox(width: 14), amount, const Spacer(), tick]),
-                  const SizedBox(height: 10),
-                  name,
-                  ?shelf,
-                ],
-              )
-            : Row(
-                children: [
-                  art,
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(child: name),
-                            const SizedBox(width: 10),
-                            amount,
-                          ],
-                        ),
-                        ?shelf,
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  tick,
-                ],
+    final price = Stretch(
+      alignment: Alignment.centerRight,
+      child: Swap(
+        alignment: Alignment.centerRight,
+        child: ticking
+            ? const SizedBox.shrink()
+            : Padding(
+                key: const ValueKey('price'),
+                padding: const EdgeInsets.only(left: 10),
+                child: Text('${line.total}', style: context.text.titleSmall),
               ),
       ),
     );
+    final tick = _Slot(
+      open: ticking,
+      wait: widget.index,
+      child: Swap(child: line.hasRecalled ? const _Stop(key: ValueKey('stop')) : _Tick(packed)),
+    );
+
+    final inside = Padding(
+      key: _inside,
+      padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+      child: large
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    art,
+                    const SizedBox(width: 14),
+                    amount,
+                    Expanded(
+                      child: Align(alignment: Alignment.centerRight, child: price),
+                    ),
+                    tick,
+                  ],
+                ),
+                const SizedBox(height: 10),
+                name,
+                Text(what, style: context.text.bodySmall),
+                ...facts,
+              ],
+            )
+          : Row(
+              children: [
+                art,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: name),
+                          const SizedBox(width: 10),
+                          amount,
+                        ],
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: Text(what, style: context.text.bodySmall)),
+                          price,
+                        ],
+                      ),
+                      ...facts,
+                    ],
+                  ),
+                ),
+                tick,
+              ],
+            ),
+    );
+    final words = [
+      '${line.qty} x ${line.name}',
+      what,
+      if (widget.batches)
+        for (final b in line.batches)
+          b.recalled ? 'Batch ${b.batchNo} is recalled' : 'Batch ${_Batches.words(b, line)}',
+      if (line.cold) 'From the fridge',
+      if (widget.flagged) 'See the warning above',
+      if (ticking) packed ? 'In the bag' : 'Not in the bag yet' else '${line.total}',
+    ].join(', ');
+    return ticking
+        ? Pressable(
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            depth: 0.985,
+            haptic: false,
+            selected: packed,
+            label: words,
+            hint: widget.onLongPress == null ? null : 'Hold if it is not available',
+            child: inside,
+          )
+        : Semantics(container: true, label: words, excludeSemantics: true, child: inside);
   }
+}
+
+/// Where the ring to tick comes in: it makes its own room at the end of the row, one row after
+/// the other.
+class _Slot extends StatelessWidget {
+  const _Slot({required this.open, required this.wait, required this.child});
+
+  final bool open;
+  final int wait;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final late = Motion.stagger * (open ? math.min(wait, 8) : 0), whole = late + Motion.base;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: open ? 1 : 0),
+      duration: Motion.reduced(context) ? Duration.zero : whole,
+      curve: Interval(late.inMilliseconds / whole.inMilliseconds, 1, curve: Motion.out),
+      builder: (context, t, child) => t == 0
+          ? const SizedBox.shrink()
+          : Align(
+              alignment: Alignment.centerRight,
+              widthFactor: t,
+              heightFactor: 1,
+              child: Transform.scale(scale: t, child: child),
+            ),
+      child: Padding(padding: const EdgeInsets.only(left: 10), child: child),
+    );
+  }
+}
+
+/// Which batch to take and until when it is good: the two things to compare with the pack in
+/// one's hand.
+class _Batches extends StatelessWidget {
+  _Batches(this.line)
+    : super(key: ValueKey([for (final b in line.batches) (b.batchNo, b.recalled)].join()));
+
+  final OrderLine line;
+
+  /// "KVP8399, Mar 2027", and how many to take of it when there are several.
+  static String words(BatchUse b, OrderLine line) =>
+      '${line.batches.length == 1 ? '' : '${b.qty} from '}${b.batchNo}, ${monthLabel(b.expiry)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final b in line.batches)
+          Text(
+            b.recalled ? '${b.batchNo} is recalled' : words(b, line),
+            style: context.text.bodySmall!.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: b.recalled ? pal.bad : pal.ink,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Stands where the tick would be while an item must not go into the bag.
+class _Stop extends StatelessWidget {
+  const _Stop({super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 36,
+    child: Icon(Icons.front_hand_rounded, size: 24, color: context.pal.bad),
+  );
 }
 
 /// A round box that fills up when it is ticked, and the check draws itself.

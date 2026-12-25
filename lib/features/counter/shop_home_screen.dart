@@ -11,8 +11,10 @@ import '../../core/state/reads.dart';
 import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
 import '../staff/notice_bell.dart';
+import '../staff/order_steps.dart';
 import '../staff/sales_figures.dart';
 import '../staff/shelves.dart';
+import '../staff/when_seen.dart';
 import 'widgets/needs_you.dart';
 
 /// Today at the counter: the shutter, what needs a person now, how the day is going and
@@ -29,10 +31,17 @@ class ShopHomeScreen extends ConsumerWidget {
       subtitle: me == null ? null : '${greeting(now)}, ${me.firstName}',
       actions: const [NoticeBell()],
       children: [
-        const Arrive(child: _Door()),
+        Arrive(
+          child: EveryMinute(builder: (_, now) => _Door(waits: watchWaiting(ref, now).rows)),
+        ),
         Arrive(
           index: 1,
-          child: EveryMinute(builder: (context, now) => NeedsYou(now: now)),
+          child: EveryMinute(
+            builder: (_, now) => WhenSeen(
+              value: watchWaiting(ref, now),
+              builder: (_, waiting) => NeedsYou(waiting, now: now),
+            ),
+          ),
         ),
         const SectionTitle('Today so far'),
         Arrive(
@@ -46,24 +55,69 @@ class ShopHomeScreen extends ConsumerWidget {
   }
 }
 
-/// The shutter, and what it means for customers when it is up or down.
-class _Door extends ConsumerWidget {
-  const _Door();
+/// The shutter, and what it means for customers when it is up or down. With much to do the
+/// shop is smaller, so that the work fits below it.
+class _Door extends ConsumerStatefulWidget {
+  const _Door({required this.waits});
+
+  /// How many things wait for a person.
+  final int waits;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Door> createState() => _DoorState();
+}
+
+class _DoorState extends ConsumerState<_Door> {
+  static const _tall = 214.0, _low = 150.0, _many = 4;
+
+  /// Decided when somebody comes to the page, and not while they look at it: what they are
+  /// about to touch stays where it is. Only once all is done the shop has its place back.
+  late bool _isBusy = widget.waits >= _many;
+  late bool _here = TickerMode.valuesOf(context).enabled;
+  Timer? _soon;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final here = TickerMode.valuesOf(context).enabled;
+    if (here == _here) return;
+    _here = here;
+    _soon?.cancel();
+    // Together with the rows that fold up then.
+    if (here) _soon = Timer(Motion.base, () => setState(() => _isBusy = widget.waits >= _many));
+  }
+
+  @override
+  void didUpdateWidget(_Door old) {
+    super.didUpdateWidget(old);
+    if (widget.waits == 0) _isBusy = false;
+  }
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final shop = ref.watch(shopProvider);
     return Column(
       children: [
-        ShopShutter(
-          open: shop.open,
-          name: shop.name,
-          height: 214,
-          onChanged: (open) async {
-            await ref.read(apiProvider).setShopOpen(open);
-            // Orders can come in from now on, so this is the moment to ask.
-            if (open && context.mounted) unawaited(askForAlerts(context, AlertTopic.work));
-          },
+        TweenAnimationBuilder(
+          tween: Tween<double>(end: _isBusy ? _low : _tall),
+          duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
+          curve: Motion.travel,
+          builder: (context, height, _) => ShopShutter(
+            open: shop.open,
+            name: shop.name,
+            height: height,
+            onChanged: (open) async {
+              await ref.read(apiProvider).setShopOpen(open);
+              // Orders can come in from now on, so this is the moment to ask.
+              if (open && context.mounted) unawaited(askForAlerts(context, AlertTopic.work));
+            },
+          ),
         ),
         const SizedBox(height: Gap.m),
         EveryMinute(
@@ -71,18 +125,21 @@ class _Door extends ConsumerWidget {
             final (title, text) = _meaning(shop, now, ref.watch(openOrdersProvider).length);
             return Semantics(
               liveRegion: true,
-              child: Swap(
-                child: Column(
-                  key: ValueKey(title),
-                  children: [
-                    Text(title, textAlign: TextAlign.center, style: context.text.titleLarge),
-                    const SizedBox(height: 2),
-                    Text(
-                      text,
-                      textAlign: TextAlign.center,
-                      style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                    ),
-                  ],
+              child: Stretch(
+                child: Swap(
+                  child: Column(
+                    key: ValueKey(title),
+                    spacing: 2,
+                    children: [
+                      Text(title, textAlign: TextAlign.center, style: context.text.titleLarge),
+                      if (text != null)
+                        Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -92,9 +149,9 @@ class _Door extends ConsumerWidget {
     );
   }
 
-  static (String title, String text) _meaning(ShopSettings shop, DateTime now, int open) {
+  static (String title, String? text) _meaning(ShopSettings shop, DateTime now, int open) {
     final hours = '${minuteLabel(shop.opensAt)} to ${minuteLabel(shop.closesAt)}';
-    if (shop.openOn(now)) return ('Open', 'Customers can order for right now.');
+    if (shop.openOn(now)) return ('Open', null);
     if (shop.open) {
       return ('Outside your hours', 'Until $hours, customers can only order for a later time.');
     }

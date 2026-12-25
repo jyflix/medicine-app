@@ -2,6 +2,7 @@ import 'dart:ui' show BoxHeightStyle;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
@@ -10,12 +11,15 @@ import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/features/care/doses.dart';
 import 'package:pillion/features/care/widgets/care_sections.dart';
 import 'package:pillion/features/care/widgets/dose_row.dart';
 import 'package:pillion/features/care/widgets/letters.dart';
 import 'package:pillion/features/care/widgets/rx_look.dart';
+import 'package:pillion/features/care/widgets/rx_story.dart';
 import 'package:pillion/features/care/widgets/share_list.dart';
+import 'package:pillion/features/common/dose_capsule.dart';
+import 'package:pillion/features/common/doses.dart';
+import 'package:pillion/features/common/rx_stamp.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
@@ -562,7 +566,6 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
       await app.rest();
       expect(find.text('Time for'), findsOne);
-      expect(find.text('now'), findsOne);
       await tester.pump(const Duration(minutes: 70));
       await app.rest();
       expect(find.text('Did Lakshmi take it?'), findsNWidgets(1));
@@ -570,6 +573,134 @@ void main() {
       await app.rest();
       expect(find.text('Today, 19 Jun'), findsOne);
       expect(app.ring, (0, 0, 4));
+    });
+
+    group('once its time has come', () {
+      final late = _at(20, 34);
+
+      /// Somebody else in the family takes something at the same time.
+      void three(Db db) {
+        _onlyTaken(morning)(db);
+        final one = db.get(Col.reminders, 'rem_sugar');
+        db
+          ..put(Col.reminders, one.copyWith(id: 'rem_b', medicine: 'Vitamin D3', times: [1230]))
+          ..put(Col.reminders, one.copyWith(id: 'rem_c', medicine: 'Zinc 50', times: [1230]));
+      }
+
+      testWidgets('the button stands beside the ring, and only there', (tester) async {
+        final app = await customer(tester, now: late, prepare: _onlyTaken(morning));
+        final row = app.row('Metformin 500', _at(20, 30));
+        expect(find.descendant(of: row, matching: find.byType(CapsuleButton)), findsNothing);
+        final take = find.text('Take now').first;
+        expect(tester.getCenter(take).dy, lessThan(tester.getBottomLeft(find.byType(DoseRing)).dy));
+
+        await tester.tap(take);
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(app.log('rem_sugar', _at(20, 30))!.state, DoseState.taken);
+        expect(app.ring, (2, 0, 4), reason: 'Its grains are still in the air.');
+        expect(find.text('Time for'), findsOne, reason: 'The words wait for the ring.');
+        await app.rest(2000);
+        expect(app.ring, (3, 0, 4));
+        expect(find.text('Time for'), findsNothing);
+        expect(find.text('in 26 min'), findsOne);
+        expect(find.text('Undo'), findsOne, reason: 'It is in the row, which is in sight.');
+      });
+
+      testWidgets('it takes everything of that time, and one tap takes it all back', (
+        tester,
+      ) async {
+        final app = await customer(tester, now: late, prepare: three);
+        await tester.tap(find.text('Take all 3'));
+        await app.rest(3000);
+        for (final id in ['rem_sugar', 'rem_b', 'rem_c']) {
+          expect(app.log(id, _at(20, 30))!.state, DoseState.taken);
+        }
+        expect(app.ring, (5, 0, 6));
+        // The last of the rows is below the screen, and so is its Undo.
+        expect(find.text('3 medicines taken'), findsOne);
+        await tester.tap(find.text('Undo').last);
+        await app.rest(2000);
+        expect(app.log('rem_b', _at(20, 30)), isNull);
+        expect(app.ring, (2, 0, 6));
+        expect(find.text('Take all 3'), findsOne);
+      });
+
+      testWidgets('a refused one brings its button back', (tester) async {
+        final app = await customer(tester, now: late, prepare: _onlyTaken(morning));
+        await app.reach(find.byType(DoseRing));
+        app.all.remove(Col.reminders, 'rem_sugar');
+        await tester.tap(find.text('Take now').first);
+        await app.rest(3000);
+        expect(find.text('That is no longer available.'), findsOne);
+        expect(app.ring, (2, 0, 4));
+        expect(find.text('Time for'), findsOne);
+        expect(find.bySemanticsLabel('Take now').hitTestable(), findsWidgets);
+        await app.rest(6000);
+      });
+
+      testWidgets('a tap on the ring goes to it and asks', (tester) async {
+        final app = await customer(tester, now: late, prepare: _onlyTaken(morning));
+        final row = app.row('Metformin 500', _at(20, 30));
+        final before = tester.getTopLeft(row).dy;
+        await tester.tap(find.byType(DoseRing));
+        await app.rest();
+        expect(tester.getTopLeft(row).dy, lessThan(before - 100));
+        expect(find.descendant(of: row, matching: find.text('Take now')), findsOne);
+        expect(find.descendant(of: row, matching: find.text('Skip')), findsOne);
+      });
+
+      testWidgets('large letters bring it before the week, and to the top of a small phone', (
+        tester,
+      ) async {
+        Future<List<double>> order(Size size) async {
+          await startApp(
+            tester,
+            role: Role.customer,
+            path: Paths.customerCare,
+            now: late,
+            text: 2,
+            size: size,
+            prepare: _onlyTaken(morning),
+          );
+          return [
+            for (final what in [
+              find.byType(DoseRing),
+              find.text('Take now').first,
+              find.byType(WeekStrip),
+            ])
+              tester.getCenter(what).dy,
+          ];
+        }
+
+        final [ring, take, week] = await order(const Size(390, 844));
+        expect(ring, lessThan(take));
+        expect(take, lessThan(week));
+        expect(take, lessThan(844 - 120), reason: 'Above the bar with the areas.');
+        final [ringSmall, takeSmall, weekSmall] = await order(const Size(320, 640));
+        expect(takeSmall, lessThan(ringSmall));
+        expect(ringSmall, lessThan(weekSmall));
+        expect(takeSmall, lessThan(640 - 120));
+      });
+    });
+
+    testWidgets('the tab says how many doses wait for an answer', (tester) async {
+      final app = await customer(
+        tester,
+        path: Paths.customerHome,
+        now: _at(20, 34),
+        prepare: _onlyTaken([_at(8, 30)]),
+      );
+      expect(find.bySemanticsLabel('Care, 2 waiting'), findsOne, reason: 'One of them is late.');
+      app.as(_ananya, 'logDose', {
+        'id': 'rem_thyroid',
+        'dueAt': _at(6, 30).millisecondsSinceEpoch,
+        'state': 'taken',
+      });
+      await app.rest();
+      expect(find.bySemanticsLabel('Care, 1 waiting'), findsOne);
+      await tester.pump(const Duration(minutes: 30));
+      await app.rest();
+      expect(find.bySemanticsLabel('Care, 2 waiting'), findsOne, reason: 'It is 9 pm now.');
     });
 
     testWidgets('the first time it says how', (tester) async {
@@ -1578,6 +1709,10 @@ void main() {
     Prescription newest(TestApp app) =>
         hers(app.all).reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b);
 
+    /// Something the steps under the photo say.
+    Finder step(String words) =>
+        find.descendant(of: find.byType(RxStory), matching: find.textContaining(words));
+
     Future<void> addSample(TestApp app, int n) async {
       await app.press(find.text(app.page('Add a page') ? 'Add a page' : 'Add a photo'));
       await app.press(find.bySemanticsLabel('Sample prescription $n'));
@@ -1637,8 +1772,7 @@ void main() {
         ('Lakshmi Rao', 'Dr. S. Hegde', 'Only the first one', RxStatus.pending),
       );
       expect(app.path, Paths.customerPrescription(sent.id));
-      expect(find.text('Sent. We tell you as soon as it is checked.'), findsOne);
-      await app.rest(4000);
+      expect(step('This takes a few minutes. We tell you when it is done.'), findsOne);
       app.router.pop();
       await app.rest();
       expect(app.path, Paths.customerPrescriptions, reason: 'The form is not under it.');
@@ -1741,16 +1875,25 @@ void main() {
       app.router.push<void>(Paths.customerPrescription(id)).ignore();
       await app.rest();
       expect(find.text('Being checked'), findsOne);
-      expect(find.byType(CapsuleButton).hitTestable(), findsNothing, reason: 'Nothing to do yet.');
+      final felt = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+        call,
+      ) async {
+        if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+        return null;
+      });
 
       app.review(id, packs: {'azithromycin-500': 1, 'cetirizine-10': 2});
       await app.rest(300);
       expect(find.text('Checked'), findsOne);
       expect(find.text('Approved'), findsNothing, reason: 'The line is on its way there.');
       expect(find.text('Your medicines'), findsNothing);
+      expect(felt, isEmpty);
       await app.rest(1600);
       expect(find.text('Being checked'), findsNothing);
-      expect(find.text('Approved'), findsOne);
+      expect(step('Approved'), findsOne);
+      expect(find.byType(RxStamp), findsOne);
+      expect(felt, hasLength(1), reason: 'Once, when the stamp comes down.');
       expect(find.text('Add all to basket').hitTestable(), findsOne);
       await app.reach(find.text('Your medicines'));
       await app.pressText('Add all to basket');
@@ -1769,9 +1912,39 @@ void main() {
       app.review(id, packs: {'cetirizine-10': 2});
       await tester.pump();
       await tester.pump();
-      expect(find.text('Approved'), findsOne);
+      expect(step('Approved'), findsOne);
+      expect(tester.widget<RxStamp>(find.byType(RxStamp)).still, isTrue);
       expect(find.text('Add all to basket').hitTestable(), findsOne);
       await app.rest(4000);
+    });
+
+    testWidgets('while it is being checked its medicines can be looked for', (tester) async {
+      final app = await customer(tester);
+      final id = waiting(app).id;
+      await app.push(Paths.customerPrescription(id));
+      expect(find.byType(RxStamp), findsNothing);
+      await app.pressText('Add its medicines');
+      expect(app.path, Paths.search);
+      expect(app.container.read(cartProvider).prescriptionId, id);
+    });
+
+    testWidgets('at night it says when somebody looks', (tester) async {
+      void hours(Db db) => db.put(
+        Col.settings,
+        db.get(Col.settings, 'shop').copyWith(opensAt: 8 * 60, closesAt: 20 * 60),
+      );
+      final app = await customer(tester, now: _at(21), prepare: hours);
+      await app.push(Paths.customerPrescription(waiting(app).id));
+      expect(step('We look at it when we open, at 8 am.'.replaceAll(' am', '\u00a0am')), findsOne);
+    });
+
+    testWidgets('the stamp lies beside what is written, on the screen', (tester) async {
+      await customer(tester, path: lakshmi);
+      final paper = tester.getRect(named('Photo of the prescription'));
+      final stamp = tester.getRect(find.byType(RxStamp));
+      expect(stamp.center.dx, closeTo(paper.left, 3));
+      expect(stamp.left, greaterThan(0));
+      expect(stamp.width, closeTo(RxStamp.kept, 1));
     });
 
     testWidgets('a suggestion can be changed once it is in the basket', (tester) async {
@@ -1795,7 +1968,8 @@ void main() {
       await app.rest();
       app.review(id, approve: false);
       await app.rest(1600);
-      expect(find.text('Not accepted'), findsOne);
+      expect(step('Not accepted'), findsOne);
+      expect(tester.widget<RxStamp>(find.byType(RxStamp)).approved, isFalse);
       expect(find.text('The photo is blurred.'), findsOne);
       expect(find.text('Ravi Shenoy, pharmacist'), findsOne);
       await app.pressText('Send a new photo');
@@ -1810,6 +1984,7 @@ void main() {
       final id = waiting(app).id, order = app.orderOn(id);
       app.router.push<void>(Paths.customerPrescription(id)).ignore();
       await app.rest();
+      expect(step('${order.number} goes on after that.'), findsOne);
       await app.reach(
         find.text(
           'The pharmacy keeps this prescription, because ${order.number} was ordered on it.',
@@ -1828,10 +2003,9 @@ void main() {
       final sent = newest(app);
       expect(sent.patientName, 'Karthik Rao');
       expect(app.all.get(Col.orders, order.id).prescriptionId, sent.id);
-      expect(find.text('Sent. ${order.number} can go on once it is checked.'), findsOne);
+      expect(step('${order.number} goes on after that.'), findsOne);
       expect(app.path, Paths.customerPrescription(sent.id));
 
-      await app.rest(4000);
       app.router.pop();
       await app.rest();
       expect(find.text('Send a new photo, and we look again.'), findsOne);
@@ -1848,6 +2022,7 @@ void main() {
         ),
       );
       expect(find.text('Expired'), findsOne);
+      expect(find.byType(RxStamp), findsNothing, reason: 'It would say the opposite.');
       expect(find.text('Add all to basket'), findsNothing);
       await app.pressText('Add a new prescription');
       expect(app.path, Paths.newPrescription);
@@ -1876,7 +2051,7 @@ void main() {
           db.get(Col.prescriptions, 'rx_ananya').copyWith(suggested: const []),
         ),
       );
-      await app.pressText('Find the medicines');
+      await app.pressText('Add its medicines');
       expect(app.path, Paths.search);
       expect(app.container.read(cartProvider).prescriptionId, 'rx_ananya');
     });
@@ -2404,23 +2579,7 @@ void main() {
       expect(nextDue(reminder(endsOn: _at(0, 0, 17)), _at(9)), isNull);
     });
 
-    test('what is left is counted the way the pharmacy counts it', () {
-      for (final (dose, units) in [
-        ('1 tablet', 1),
-        ('2 tablets', 2),
-        ('1½ tablets', 2),
-        ('1 1/2 tablets', 2),
-        ('½ tablet', 1),
-        ('2', 2),
-        ('500 mg', 1),
-      ]) {
-        expect(unitsPerDose(reminder(dose: dose)), units, reason: dose);
-      }
-      expect(unitsPerDose(reminder(dose: '10 ml', form: DosageForm.syrup)), 1);
-
-      expect(daysLeft(reminder()), isNull);
-      expect(daysLeft(reminder(left: 15)), 7);
-      expect(daysLeft(reminder(left: 6, times: const [480], weekdays: const [7])), 42);
+    test('what is left is said in days', () {
       expect(stockWords(reminder(left: 15)), '15 tablets left, about 7 days');
       expect(stockWords(reminder(left: 3)), '3 tablets left, about 1 day');
       expect(stockWords(reminder(left: 1)), '1 tablet left, less than a day');

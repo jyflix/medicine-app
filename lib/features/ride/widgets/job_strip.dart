@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -37,25 +38,69 @@ enum JobStep {
   };
 }
 
+/// The strip of a job, on its card on the first page and at the top of its own page. It is the
+/// same thing on both, so it travels from one to the other.
+class JourneyStrip extends StatelessWidget {
+  const JourneyStrip(this.order, {super.key, required this.step, this.onColor = 0});
+
+  final Order order;
+  final JobStep step;
+
+  /// See [JobStrip.onColor].
+  final double onColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final strip = JobStrip(steps: JobStep.of(order), step: step, onColor: onColor);
+    if (Motion.reduced(context)) return strip;
+    return Hero(
+      tag: ('strip', order.id),
+      createRectTween: (from, to) => RectTween(begin: from, end: to),
+      flightShuttleBuilder: (_, way, direction, from, to) {
+        final (a, b) = (_stripOf(from), _stripOf(to));
+        return AnimatedBuilder(
+          animation: way,
+          builder: (context, _) {
+            final t = direction == HeroFlightDirection.push ? way.value : 1 - way.value;
+            return JobStrip(
+              steps: b.steps,
+              // When the page is a step ahead of the card, the capsule rides on under way.
+              step: t < 0.1 && b.steps.contains(a.step) ? a.step : b.step,
+              onColor: lerpDouble(a.onColor, b.onColor, t)!,
+            );
+          },
+        );
+      },
+      child: strip,
+    );
+  }
+
+  static JobStrip _stripOf(BuildContext hero) => (hero.widget as Hero).child as JobStrip;
+}
+
 /// The steps of a delivery as stops along a road. The capsule stands at the one to do now and
 /// rides on to the next, leaving a check behind.
 class JobStrip extends StatelessWidget {
-  const JobStrip({super.key, required this.steps, required this.step, this.onColor = false});
+  const JobStrip({super.key, required this.steps, required this.step, this.onColor = 0});
 
   final List<JobStep> steps;
   final JobStep step;
 
-  /// On top of a panel in the role's own colour.
-  final bool onColor;
+  /// 1 on top of a panel in the role's own colour, 0 on the page, and something in between on
+  /// the way from one to the other.
+  final double onColor;
 
-  static const _height = 44.0, _thumb = 66.0, _stop = 34.0;
+  static const _height = 44.0, _thumb = 66.0;
+
+  /// How large the stops are. The first and the last touch the two ends of the strip.
+  static const stop = 34.0;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     final at = steps.indexOf(step);
-    final road = onColor ? pal.onPrimary.withValues(alpha: 0.2) : pal.line;
-    final done = onColor ? pal.onPrimary : pal.primary;
+    final road = Color.lerp(pal.line, pal.onPrimary.withValues(alpha: 0.2), onColor)!;
+    final done = Color.lerp(pal.primary, pal.onPrimary, onColor)!;
     return Semantics(
       label: 'Step ${at + 1} of ${steps.length}: ${step.words}',
       excludeSemantics: true,
@@ -64,7 +109,7 @@ class JobStrip extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             // The first and the last stop stand on the margins of the page.
-            final gap = (box.maxWidth - _stop) / (steps.length - 1);
+            final gap = (box.maxWidth - stop) / (steps.length - 1);
             final last = steps.length - 1;
             // Room to the next stop, on small phones too.
             final thumb = math.min(_thumb, gap - 4);
@@ -78,11 +123,11 @@ class JobStrip extends StatelessWidget {
                   for (final (i, s) in steps.indexed)
                     Positioned(
                       left: i * gap,
-                      top: (_height - _stop) / 2,
+                      top: (_height - stop) / 2,
                       child: _Stop(icon: s.icon, passed: t > i + 0.5, onColor: onColor),
                     ),
                   Positioned(
-                    left: (gap * t - (thumb - _stop) / 2).clamp(0, box.maxWidth - thumb),
+                    left: (gap * t - (thumb - stop) / 2).clamp(0, box.maxWidth - thumb),
                     top: 0,
                     width: thumb,
                     height: _height,
@@ -102,7 +147,7 @@ class JobStrip extends StatelessWidget {
   }
 
   static Widget _line(Color color, double length) => Positioned(
-    left: _stop / 2,
+    left: stop / 2,
     top: _height / 2 - 3,
     width: length,
     height: 6,
@@ -116,29 +161,32 @@ class _Stop extends StatelessWidget {
   const _Stop({required this.icon, required this.passed, required this.onColor});
 
   final IconData icon;
-  final bool passed, onColor;
+  final bool passed;
+  final double onColor;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final (back, ink) = switch ((passed, onColor)) {
-      (true, false) => (pal.primary, pal.onPrimary),
-      (true, true) => (pal.onPrimary, pal.primary),
-      (false, false) => (pal.line, pal.muted),
-      (false, true) => (Color.lerp(pal.primary, pal.onPrimary, 0.2)!, pal.onPrimary),
-    };
-    return AnimatedContainer(
+    Color tint(Color page, Color panel) => Color.lerp(page, panel, onColor)!;
+    final ahead = tint(pal.line, Color.lerp(pal.primary, pal.onPrimary, 0.2)!);
+    final behind = tint(pal.primary, pal.onPrimary);
+    return TweenAnimationBuilder(
+      tween: Tween(end: passed ? 1.0 : 0.0),
       duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-      width: JobStrip._stop,
-      height: JobStrip._stop,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: back),
-      child: Swap(
-        duration: Motion.quick,
-        child: Icon(
-          passed ? Icons.check_rounded : icon,
-          key: ValueKey(passed),
-          size: 18,
-          color: ink,
+      builder: (context, t, child) => DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, color: Color.lerp(ahead, behind, t)),
+        child: child,
+      ),
+      child: SizedBox.square(
+        dimension: JobStrip.stop,
+        child: Swap(
+          duration: Motion.quick,
+          child: Icon(
+            passed ? Icons.check_rounded : icon,
+            key: ValueKey(passed),
+            size: 18,
+            color: passed ? tint(pal.onPrimary, pal.primary) : tint(pal.muted, pal.onPrimary),
+          ),
         ),
       ),
     );
@@ -152,14 +200,14 @@ class _Thumb extends StatelessWidget {
 
   final double width;
   final IconData icon;
-  final bool onColor;
+  final double onColor;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     return CustomPaint(
       painter: CapsulePainter(
-        a: onColor ? Colors.white : pal.primary,
+        a: Color.lerp(pal.primary, Colors.white, onColor)!,
         b: pal.accent,
         aspect: width / JobStrip._height,
         gloss: false,

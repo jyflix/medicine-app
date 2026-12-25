@@ -44,8 +44,8 @@ void main() {
   /// a look.
   final pages = <String, (Future<void> Function(TestApp app), int)>{
     'inbox': ((app) => app.go(Paths.supportHome), 2),
-    'inbox_waiting': ((app) => tap(app, RegExp('^Waiting, ')), 1),
-    'inbox_resolved': ((app) => tap(app, RegExp('^Resolved, ')), 1),
+    'inbox_waiting': ((app) => tap(app, RegExp('^Answered, ')), 1),
+    'inbox_resolved': ((app) => tap(app, RegExp('^Solved, ')), 1),
     'inbox_found': ((app) => search(app, 'strip'), 1),
     'inbox_lost': ((app) => search(app, 'xyzzy'), 1),
     'ticket': ((app) => app.push(Paths.supportTicket(wrongItem(app).id)), 1),
@@ -419,6 +419,29 @@ void main() {
         400,
         560,
       ], columns: 4);
+    });
+
+    testWidgets('a complaint is dealt with, $look', (tester) async {
+      final app = await startApp(tester, role: Role.support, path: Paths.supportHome, dark: dark);
+      const film = [16, 80, 160, 240, 320, 440, 600, 900];
+      await app.push(Paths.supportTicket(wrongItem(app).id));
+      await tap(app, RegExp('^Details'));
+      await tester.tap(find.text('Zinc 20'));
+      await filmstrip(tester, 'support_refund_open_film_$look', film, columns: 8);
+      await tester.tap(find.text('Wrong item'));
+      await app.settle();
+      await shot(tester, 'support_refund_item_$look');
+      await tester.tap(find.textContaining(RegExp('^Refund ₹')));
+      await filmstrip(tester, 'support_refund_film_$look', [
+        ...film,
+        1200,
+        1600,
+        2000,
+        2400,
+      ], columns: 12);
+      await app.settle(5000);
+      await tester.tap(find.text('Send and solve'));
+      await filmstrip(tester, 'support_solve_film_$look', film, columns: 8);
     });
 
     testWidgets('pushing cards, $look', (tester) async {

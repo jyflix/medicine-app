@@ -10,6 +10,7 @@ import '../../core/kit.dart';
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
 import '../common/layout.dart';
+import '../common/open_hours.dart';
 import '../common/order_parts.dart';
 import '../common/pickers.dart';
 import 'widgets/basket_facts.dart';

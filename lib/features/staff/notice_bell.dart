@@ -25,13 +25,16 @@ class _NoticeBellState extends ConsumerState<NoticeBell> with SingleTickerProvid
     super.dispose();
   }
 
+  /// When the latest of them came in.
+  static DateTime? _newest(List<Order> orders) =>
+      orders.isEmpty ? null : orders.map((o) => o.createdAt).reduce((a, b) => a.isAfter(b) ? a : b);
+
   @override
   Widget build(BuildContext context) {
-    ref.listen(openByStageProvider.select((s) => s[Stage.fresh]!.firstOrNull?.id), (before, now) {
-      // Accepting the newest one brings an older one to the front, which is no news.
-      final order = ref.read(backendProvider).db.find(Col.orders, now);
-      if (order == null || now == before) return;
-      final age = ref.read(clockProvider)().difference(order.createdAt);
+    ref.listen(openByStageProvider.select((s) => _newest(s[Stage.fresh]!)), (before, now) {
+      // Accepting the newest one leaves an older one, which is no news.
+      if (now == null || (before != null && !now.isAfter(before))) return;
+      final age = ref.read(clockProvider)().difference(now);
       if (age < const Duration(seconds: 20) && !Motion.reduced(context)) _ring.forward(from: 0);
     });
     return AnimatedBuilder(

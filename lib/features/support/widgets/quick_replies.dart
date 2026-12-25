@@ -34,7 +34,7 @@ class QuickReplies extends StatelessWidget {
       spacing: Gap.s,
       children: [
         if (next case final next?)
-          _Chip(
+          ReplyChip(
             label: next.label,
             icon: Icons.arrow_forward_rounded,
             onTap: next.onTap,
@@ -42,7 +42,7 @@ class QuickReplies extends StatelessWidget {
             ink: context.pal.onPrimary,
           ),
         if (onMore != null)
-          _Chip(
+          ReplyChip(
             label: 'Saved replies',
             icon: Icons.bookmarks_outlined,
             onTap: onMore!,
@@ -50,14 +50,16 @@ class QuickReplies extends StatelessWidget {
             ink: context.pal.onSoft,
           ),
         for (final words in replies)
-          _Chip(label: words, hint: 'Puts it into the message', onTap: () => onPick(words)),
+          ReplyChip(label: words, hint: 'Puts it into the message', onTap: () => onPick(words)),
       ],
     ),
   );
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({
+/// One of the capsules above the field.
+class ReplyChip extends StatelessWidget {
+  const ReplyChip({
+    super.key,
     required this.label,
     required this.onTap,
     this.icon,
@@ -69,7 +71,7 @@ class _Chip extends StatelessWidget {
   final String label;
   final String? hint;
   final IconData? icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// Plain chips are white with a thin line around them.
   final Color? color, ink;

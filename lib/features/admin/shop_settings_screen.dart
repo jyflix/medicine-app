@@ -9,7 +9,6 @@ import '../common/leave_guard.dart';
 import '../staff/pulse.dart';
 import '../staff/settings_parts.dart';
 import '../staff/words.dart';
-import 'manage/places.dart';
 import 'manage/save_bar.dart';
 import 'manage/settings_draft.dart';
 import 'manage/settings_money.dart';
@@ -30,7 +29,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with Ev
   late final _draft = SettingsDraft(ref.read(shopProvider));
 
   /// A new shop begins with the group that it cannot do without.
-  late final _open = {if (!_draft.now.at.isSomewhere) SettingsGroup.delivery};
+  late final _open = {if (!_draft.now.onTheMap) SettingsGroup.delivery};
 
   /// Whether the bar with the button is on the page. It stays until it has gone down.
   bool _barIsUp = false;

@@ -14,6 +14,7 @@ import '../core/theme/app_theme.dart';
 import '../features/ride/ride_tracker.dart';
 import 'link_strip.dart';
 import 'live_notices.dart';
+import 'new_work.dart';
 import 'reveal.dart';
 import 'router.dart';
 
@@ -90,7 +91,9 @@ class _PillionAppState extends ConsumerState<PillionApp> {
           child: DefaultTextStyle(
             style: Theme.of(context).textTheme.bodyMedium!,
             child: RevealHost(
-              child: LinkStrip(child: LiveNotices(child: child!)),
+              child: LinkStrip(
+                child: WorkBell(child: LiveNotices(child: child!)),
+              ),
             ),
           ),
         );

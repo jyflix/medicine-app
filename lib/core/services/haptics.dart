@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:pillion_core/pillion_core.dart' show OrderStatus;
 
 /// One vocabulary of touches, so the same thing always feels the same.
 abstract final class Haptics {
@@ -16,6 +17,14 @@ abstract final class Haptics {
 
   static void success() => _run(HapticFeedback.successNotification);
   static void error() => _run(HapticFeedback.errorNotification);
+
+  /// News of an order: it went wrong, there is something to do at the door, or it is a step
+  /// further.
+  static void order(OrderStatus status) => status.isFailed
+      ? error()
+      : status.index >= OrderStatus.arrived.index
+      ? success()
+      : snap();
 
   static void _run(Future<void> Function() feedback) {
     if (enabled) feedback().ignore();

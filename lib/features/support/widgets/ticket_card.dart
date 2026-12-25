@@ -6,6 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../staff/desk_views.dart';
 import '../../staff/every_minute.dart';
 import '../chats.dart';
 import '../tickets.dart';
@@ -25,7 +26,7 @@ class TicketCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal, me = ref.watch(sessionProvider.select((s) => s?.userId));
-    final asker = ref.row(Col.users, ticket.customerId), hand = TicketHand.of(context, ref);
+    final hand = TicketHand.of(context, ref), role = ref.watch(roleProvider) ?? Role.support;
     final since = ticket.waitingSince, last = ticket.last;
     final said = last == null
         ? ''
@@ -39,7 +40,7 @@ class TicketCard extends ConsumerWidget {
         final wait = _wait(now), tags = _tags(me), roomy = context.roomy;
         return Panel(
           padding: const EdgeInsets.all(14),
-          onTap: () => context.push<void>(Paths.supportTicket(ticket.id)).ignore(),
+          onTap: () => context.push<void>(ticketPath(role, ticket.id)).ignore(),
           label: [
             ticket.customerName,
             ticket.subject,
@@ -53,10 +54,7 @@ class TicketCard extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (roomy) ...[
-                Avatar(name: ticket.customerName, tint: asker?.tint ?? tintOf(ticket.customerId)),
-                const SizedBox(width: Gap.m),
-              ],
+              if (roomy) ...[TicketFace(ticket), const SizedBox(width: Gap.m)],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

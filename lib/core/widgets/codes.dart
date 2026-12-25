@@ -271,7 +271,13 @@ class CodeInputState extends State<CodeInput> with SingleTickerProviderStateMixi
 /// CodeBlister(code: order.deliveryCode!, caption: 'Give this code to the rider')
 /// ```
 class CodeBlister extends StatefulWidget {
-  const CodeBlister({super.key, required this.code, required this.caption, this.startOpen = false});
+  const CodeBlister({
+    super.key,
+    required this.code,
+    required this.caption,
+    this.startOpen = false,
+    this.used = false,
+  });
 
   final String code;
 
@@ -281,6 +287,10 @@ class CodeBlister extends StatefulWidget {
   /// Already open when it appears. Turning it true later pops the capsules.
   final bool startOpen;
 
+  /// Somebody typed it, and it was right. Turning it true closes the capsules for good, one
+  /// after another and with the digits on them, the way they close where it was typed.
+  final bool used;
+
   @override
   State<CodeBlister> createState() => _CodeBlisterState();
 }
@@ -289,8 +299,12 @@ class _CodeBlisterState extends State<CodeBlister> {
   static const _step = Duration(milliseconds: 95);
 
   final _strip = GlobalKey();
-  late Set<int> _open = {if (widget.startOpen) ..._all};
+  late Set<int> _open = {if (widget.startOpen || widget.used) ..._all};
   final _popping = <Timer>[];
+
+  /// How many capsules have closed after the code was used.
+  late int _closed = widget.used ? widget.code.length : 0;
+  Timer? _closing;
 
   /// The capsule under the finger, and the one that was touched last.
   int? _held;
@@ -319,11 +333,25 @@ class _CodeBlisterState extends State<CodeBlister> {
     } else if (widget.startOpen && !old.startOpen) {
       _popFrom(0);
     }
+    if (widget.used == old.used) return;
+    _closing?.cancel();
+    _closed = 0;
+    if (!widget.used) return;
+    _stop();
+    _open = {..._all};
+    Motion.reduced(context) ? _closed = widget.code.length : _close();
+  }
+
+  /// Closes the first capsule, then the one after it.
+  void _close() {
+    setState(() => _closed++);
+    if (_closed < widget.code.length) _closing = Timer(const Duration(milliseconds: 45), _close);
   }
 
   @override
   void dispose() {
     _stop();
+    _closing?.cancel();
     super.dispose();
   }
 
@@ -386,6 +414,7 @@ class _CodeBlisterState extends State<CodeBlister> {
                   digit: _open.contains(i) ? widget.code[i] : '',
                   look: _Look.bright(pal),
                   lift: _held == i ? -1 : 0,
+                  filled: i < _closed,
                   spills: true,
                 ),
             ],

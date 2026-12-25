@@ -61,7 +61,8 @@ final class Outbox extends Notifier<List<Outgoing>> {
     return const [];
   }
 
-  void send({String text = '', String? photo}) {
+  /// Completes with whether it got through.
+  Future<bool> send({String text = '', String? photo}) {
     final thread = ref.read(backendProvider).db.find(Col.threads, threadId);
     final one = Outgoing(
       key: 'sent ${_count++}',
@@ -71,26 +72,32 @@ final class Outbox extends Notifier<List<Outgoing>> {
       after: thread?.last?.id,
     );
     state = [...state, one];
-    _post(one);
+    return _post(one);
   }
 
   /// Sends the very same message again. If it had arrived after all, it stays one message.
   void retry(Outgoing one) {
     _put(one._now());
-    _post(one);
+    _post(one).ignore();
   }
 
   void drop(Outgoing one) => state = [...state.where((o) => o.key != one.key)];
 
-  void _post(Outgoing one) => _lane = _lane.then((_) async {
-    if (!ref.mounted) return;
-    try {
-      await ref.read(apiProvider).sendMessage(threadId, text: one.text, photo: one.photo);
-      _put(one._now(done: true));
-    } on Object catch (error) {
-      _put(one._now(why: error is AppFault ? error.message : 'Please try again.'));
-    }
-  });
+  Future<bool> _post(Outgoing one) {
+    final sent = _lane.then((_) async {
+      if (!ref.mounted) return false;
+      try {
+        await ref.read(apiProvider).sendMessage(threadId, text: one.text, photo: one.photo);
+        _put(one._now(done: true));
+        return true;
+      } on Object catch (error) {
+        _put(one._now(why: error is AppFault ? error.message : 'Please try again.'));
+        return false;
+      }
+    });
+    _lane = sent;
+    return sent;
+  }
 
   void _put(Outgoing one) {
     if (!ref.mounted) return;

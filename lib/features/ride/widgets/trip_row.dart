@@ -37,9 +37,9 @@ class TripRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, back = order.status == OrderStatus.returned;
-    final stars = order.rating?.riderStars, room = context.hasRoom;
+    final stars = order.rating?.riderStars, room = context.roomy;
     final row = PanelRow(
-      leading: context.hasRoomForIcons
+      leading: context.roomForThree
           ? IconWell(
               back ? Icons.undo_rounded : Icons.home_rounded,
               color: back ? pal.warnSoft : null,

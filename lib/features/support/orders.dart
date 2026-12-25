@@ -43,14 +43,6 @@ List<Trouble> troubleWith(Order order, {required DateTime now, ChatThread? asked
   ];
 }
 
-/// Tickets that are not solved, by the order they are about.
-final askedAboutProvider = Provider<Map<String, ChatThread>>(
-  (ref) => {
-    for (final t in ref.watch(deskProvider))
-      if (t.status != TicketStatus.resolved) ?t.orderId: t,
-  },
-);
-
 /// The orders page, from what needs a look down to what is long over.
 typedef OrderDesk = ({
   List<({Order order, List<Trouble> troubles})> trouble,

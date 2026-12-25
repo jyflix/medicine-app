@@ -10,9 +10,18 @@ import 'product_card.dart';
 /// Products in a grid that gains columns with the width, as a sliver. With very large text
 /// it turns into a list, because whole words no longer fit on a card.
 class ShelfGrid extends StatelessWidget {
-  const ShelfGrid({super.key, required this.products, this.leaving = const {}, this.corner});
+  const ShelfGrid({
+    super.key,
+    required this.products,
+    this.least,
+    this.leaving = const {},
+    this.corner,
+  });
 
   final List<Product> products;
+
+  /// Only the first few of them, and as many more as it takes to fill the last row.
+  final int? least;
 
   /// Ids of products on their way out. They shrink away while they are still in [products].
   final Set<String> leaving;
@@ -25,12 +34,20 @@ class ShelfGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.textScalerOf(context).scale(10) > 13.5) {
-      return ShelfList(products: products, leaving: leaving, corner: corner);
+      return ShelfList(
+        products: [...products.take(least ?? products.length)],
+        leaving: leaving,
+        corner: corner,
+      );
     }
     return SliverLayoutBuilder(
       builder: (context, box) {
         final across = math.max(2, (box.crossAxisExtent + _gap) ~/ (160 + _gap));
         final width = (box.crossAxisExtent - _gap * (across - 1)) / across;
+        final least = this.least;
+        final shown = least == null
+            ? products
+            : [...products.take((least / across).ceil() * across)];
         return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: across,
@@ -39,7 +56,7 @@ class ShelfGrid extends StatelessWidget {
             mainAxisExtent: ProductCard.heightFor(context, width),
           ),
           delegate: _gliding(
-            products,
+            shown,
             leaving,
             (p) => ProductCard(product: p, corner: corner?.call(p)),
           ),

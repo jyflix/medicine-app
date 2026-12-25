@@ -35,6 +35,13 @@ extension RxLook on Prescription {
   };
 }
 
+/// When somebody looks at a prescription that was sent just now.
+String checkedWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
+    ? 'This takes a few minutes. We tell you when it is done.'
+    : shop.withinHours(now)
+    ? 'We look at it when we are open again.'
+    : 'We look at it when we open, at ${minuteLabel(shop.opensAt)}.';
+
 /// The state of a prescription as a small label.
 class RxTag extends StatelessWidget {
   const RxTag(this.rx, this.now, {super.key});

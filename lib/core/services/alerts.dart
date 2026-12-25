@@ -91,7 +91,14 @@ abstract interface class Alerts {
 
   /// Shows [notice], unless the app is on screen, where it shows its own news. With
   /// [private] the words give away no medicine and no message, see [noticeWords].
-  Future<void> show(Notice notice, {bool private = false});
+  ///
+  /// With [rings] it comes with the sound of the bell for new work, and rings again each time
+  /// it is shown.
+  Future<void> show(Notice notice, {bool private = false, bool rings = false});
+
+  /// Takes down what the phone still shows of the notices with these [ids], because they were
+  /// read by now, here or elsewhere.
+  Future<void> settle(Iterable<String> ids);
 
   /// Makes the reminders the phone holds equal to the doses of the next 7 days, see
   /// [planReminders]. Call it whenever something about them may have changed: only the
@@ -259,6 +266,17 @@ enum _Channel {
     AndroidNotificationCategory.reminder,
     InterruptionLevel.timeSensitive,
   ),
+
+  /// Apart from the orders below, so that the phone of a customer never rings.
+  work(
+    'New orders and jobs',
+    'Rings for the people at work when an order, a prescription or a delivery waits for them',
+    Importance.max,
+    AndroidNotificationCategory.status,
+    InterruptionLevel.timeSensitive,
+    // Made by tool/bell.py.
+    sound: 'new_work',
+  ),
   orders(
     'Orders and deliveries',
     'Each step of an order, and prescriptions',
@@ -295,7 +313,7 @@ enum _Channel {
     InterruptionLevel.passive,
   );
 
-  const _Channel(this.title, this.about, this.importance, this.category, this.level);
+  const _Channel(this.title, this.about, this.importance, this.category, this.level, {this.sound});
 
   factory _Channel.of(NoticeKind kind) => switch (kind) {
     NoticeKind.reminder => doses,
@@ -311,6 +329,9 @@ enum _Channel {
   final AndroidNotificationCategory category;
   final InterruptionLevel level;
 
+  /// Null has the sound of every other app.
+  final String? sound;
+
   NotificationDetails details(String body) => NotificationDetails(
     android: AndroidNotificationDetails(
       name,
@@ -320,10 +341,15 @@ enum _Channel {
       priority: importance.value < Importance.high.value ? Priority.defaultPriority : Priority.high,
       category: category,
       color: Pal.of(Role.customer, Brightness.light).primary,
+      sound: sound == null ? null : RawResourceAndroidNotificationSound(sound),
       // Opens up to show every line when several medicines are due.
       styleInformation: body.isEmpty ? null : BigTextStyleInformation(body),
     ),
-    iOS: DarwinNotificationDetails(threadIdentifier: name, interruptionLevel: level),
+    iOS: DarwinNotificationDetails(
+      threadIdentifier: name,
+      interruptionLevel: level,
+      sound: sound == null ? null : '$sound.wav',
+    ),
   );
 }
 
@@ -429,7 +455,7 @@ final class PhoneAlerts implements Alerts {
   }, or: null);
 
   @override
-  Future<void> show(Notice notice, {bool private = false}) async {
+  Future<void> show(Notice notice, {bool private = false, bool rings = false}) async {
     switch (WidgetsBinding.instance.lifecycleState) {
       case null || AppLifecycleState.resumed || AppLifecycleState.inactive:
         return;
@@ -442,12 +468,21 @@ final class PhoneAlerts implements Alerts {
         id: _numberOf(notice.id),
         title: title,
         body: body.isEmpty ? null : body,
-        notificationDetails: _Channel.of(notice.kind).details(body),
+        notificationDetails: (rings ? _Channel.work : _Channel.of(notice.kind)).details(body),
         payload: notice.route,
       ),
       or: null,
     );
   }
+
+  @override
+  Future<void> settle(Iterable<String> ids) => _safely(() async {
+    final settled = {...ids.map(_numberOf)};
+    await _start();
+    for (final ActiveNotification(:id) in await _plugin.getActiveNotifications()) {
+      if (settled.contains(id)) await _plugin.cancel(id: id!);
+    }
+  }, or: null);
 
   /// The same number for the same notice each time the app runs, which a hash code is not.
   static int _numberOf(String id) {
@@ -550,6 +585,12 @@ final class SilentAlerts implements Alerts {
   /// What [access] says.
   AlertAccess answer;
   final List<Notice> shown = [];
+
+  /// Those of [shown] that came with the sound of the bell, each as often as it rang.
+  final List<Notice> rung = [];
+
+  /// The ids of what was taken down again, because it was read.
+  final Set<String> settled = {};
   List<PlannedAlert> planned = const [];
 
   /// Call this to act as if a notification was tapped.
@@ -564,7 +605,13 @@ final class SilentAlerts implements Alerts {
   @override
   Future<void> openSettings() async {}
   @override
-  Future<void> show(Notice notice, {bool private = false}) async => shown.add(notice);
+  Future<void> show(Notice notice, {bool private = false, bool rings = false}) async {
+    shown.add(notice);
+    if (rings) rung.add(notice);
+  }
+
+  @override
+  Future<void> settle(Iterable<String> ids) async => settled.addAll(ids);
   @override
   Future<void> syncReminders(
     List<Reminder> reminders,
@@ -596,7 +643,8 @@ enum AlertTopic {
   orders(
     SpotKind.orders,
     'Follow your order',
-    'Hear when it is packed, on its way and at your door, without opening the app.',
+    'Leave $appName open in the background and your phone tells you when it is packed, on its '
+        'way and at your door.',
     'Keep me posted',
   ),
 
@@ -604,7 +652,8 @@ enum AlertTopic {
   work(
     SpotKind.messages,
     'Hear about new work',
-    'New orders, deliveries and messages reach you even when your phone is locked.',
+    'Leave $appName open in the background and your phone tells you about new orders, '
+        'deliveries and messages while you do something else.',
     'Turn on notifications',
   );
 

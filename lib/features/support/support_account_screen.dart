@@ -103,7 +103,7 @@ class _Person extends StatelessWidget {
   );
 }
 
-/// How the day went: how many people have an answer, how fast, and when it was busy.
+/// How the day went: how many people have an answer, and how fast.
 class _Day extends StatelessWidget {
   const _Day(this.day, {required this.now});
 
@@ -113,8 +113,6 @@ class _Day extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final first = day.firstReply;
-    // From when people start to work, or earlier when somebody did.
-    final from = day.byHour.indexWhere((n) => n > 0).clamp(0, 8);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -139,27 +137,6 @@ class _Day extends StatelessWidget {
               value: first == null ? '-' : spanLabel(first),
             ),
           ],
-        ),
-        const SizedBox(height: Gap.m),
-        Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Gap.m,
-            children: [
-              Text('Messages you sent', style: context.text.titleMedium),
-              BarChart(
-                label: 'Messages you sent, by the hour',
-                points: [
-                  for (var h = from < 0 ? 8 : from; h <= now.hour; h++)
-                    ChartPoint(minuteLabel(h * 60), day.byHour[h]),
-                ],
-                format: (n) => count(n.round(), 'message'),
-                axisFormat: (n) => '${n.round()}',
-                height: 130,
-                empty: 'Your answers of today show here.',
-              ),
-            ],
-          ),
         ),
       ],
     );

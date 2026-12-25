@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'large_text.dart';
+import 'month_bar.dart';
 import 'order_facts.dart';
 import 'sales_figures.dart';
 
@@ -75,6 +76,9 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
   /// Null is this month, also when it turns while the page is open.
   DateTime? _month;
 
+  /// Only the medicines of this schedule. An inspector asks for H1 as a list of its own.
+  Schedule? _only;
+
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
@@ -82,7 +86,18 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
     final month = _month ?? latest;
     final answer = ref.watch(rxMonthProvider(month));
     // Half a list must not pass for a whole one, so a failure hides what was there before.
-    final sales = answer.hasError ? null : answer.value;
+    final all = answer.hasError ? null : answer.value;
+    final sales = _only == null
+        ? all
+        : [
+            for (final s in all ?? const <RxSale>[])
+              if (s.line.schedule == _only) s,
+          ];
+    final strict = {
+      _only,
+      for (final s in all ?? const <RxSale>[]) s.line.schedule,
+    }.nonNulls.where((s) => s.namesDoctor);
+    final what = _only == null ? 'Prescription register' : '${_only!.label} register';
     return AppPage(
       title: 'Prescription register',
       bottom: CapsuleButton(
@@ -93,7 +108,7 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
             ? null
             : () => Share.csv(
                 context,
-                name: 'Prescription register ${monthLabel(month)}',
+                name: '$what ${monthLabel(month)}',
                 rows: rxRegisterTable(sales),
               ),
       ),
@@ -109,11 +124,31 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
                   style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                 ),
                 const SizedBox(height: Gap.l),
-                _MonthBar(
+                MonthBar(
                   month: month,
                   latest: latest,
-                  entries: sales?.length,
+                  note: switch (sales?.length) {
+                    null => null,
+                    0 => 'Nothing yet',
+                    final n => count(n, 'entry', 'entries'),
+                  },
                   onChanged: (to) => setState(() => _month = to == latest ? null : to),
+                ),
+                Unfold(
+                  child: strict.isEmpty
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(top: Gap.m),
+                          child: ChoiceChips<Schedule?>(
+                            options: [
+                              const Choice(null, 'All'),
+                              for (final s in Schedule.values)
+                                if (strict.contains(s)) Choice(s, s.label),
+                            ],
+                            value: _only,
+                            onChanged: (s) => setState(() => _only = s),
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -130,129 +165,16 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
             child: EmptyState(
               art: const Spot(SpotKind.prescription),
               title: 'Nothing in ${monthLabel(month)}',
-              body: 'Prescription medicines appear here when they are handed over.',
+              body: _only == null
+                  ? 'Prescription medicines appear here when they are handed over.'
+                  : 'No medicine on ${_only!.label} was handed over.',
             ),
           ),
-          _ => _Days(sales, now: now, key: ValueKey(month)),
+          _ => _Days(sales, now: now, key: ValueKey((month, _only))),
         },
       ],
     );
   }
-}
-
-/// Steps through the months. Tapping the name in the middle jumps further back.
-class _MonthBar extends StatelessWidget {
-  const _MonthBar({
-    required this.month,
-    required this.latest,
-    required this.entries,
-    required this.onChanged,
-  });
-
-  final DateTime month, latest;
-
-  /// Null while the list is on its way.
-  final int? entries;
-  final ValueChanged<DateTime> onChanged;
-
-  DateTime _step(int by) => DateTime(month.year, month.month + by);
-
-  Future<void> _choose(BuildContext context) async {
-    final to = await showAppSheet<DateTime>(
-      context,
-      title: 'Choose a month',
-      builder: (context) => _MonthChoice(month: month, latest: latest),
-    );
-    if (to != null) onChanged(to);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal, name = monthLabel(month);
-    return DecoratedBox(
-      decoration: ShapeDecoration(color: pal.sunken, shape: const StadiumBorder()),
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: Row(
-          children: [
-            RoundButton(
-              icon: Icons.chevron_left_rounded,
-              label: monthLabel(_step(-1)),
-              onTap: () => onChanged(_step(-1)),
-            ),
-            Expanded(
-              child: Pressable(
-                onTap: () => _choose(context).ignore(),
-                label: [name, if (entries case final n?) _entries(n)].join(', '),
-                hint: 'Choose another month',
-                shape: const StadiumBorder(),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Center(
-                    heightFactor: 1,
-                    child: Swap(
-                      child: Column(
-                        key: ValueKey(month),
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(name, textAlign: TextAlign.center, style: context.text.titleLarge),
-                          Text(
-                            // Keeps its line, so that the bar does not jump.
-                            entries == null ? ' ' : _entries(entries!),
-                            textAlign: TextAlign.center,
-                            style: context.text.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Nothing can have left the shop next month.
-            if (month.isBefore(latest))
-              RoundButton(
-                icon: Icons.chevron_right_rounded,
-                label: monthLabel(_step(1)),
-                onTap: () => onChanged(_step(1)),
-              )
-            else
-              const SizedBox.square(dimension: 48),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _entries(int n) => n == 0 ? 'Nothing yet' : count(n, 'entry', 'entries');
-}
-
-/// The months of this year and the two before, for a jump straight to one.
-class _MonthChoice extends StatelessWidget {
-  const _MonthChoice({required this.month, required this.latest});
-
-  final DateTime month, latest;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (var year = latest.year; year > latest.year - 3; year--) ...[
-        Text('$year', style: context.text.titleMedium),
-        const SizedBox(height: Gap.s),
-        ChoiceChips(
-          wraps: true,
-          options: [
-            for (var m = 1; m <= (year == latest.year ? latest.month : 12); m++)
-              Choice(DateTime(year, m), monthLabel(DateTime(year, m)).split(' ').first),
-          ],
-          value: month,
-          onChanged: (to) => Navigator.pop(context, to),
-        ),
-        const SizedBox(height: Gap.l),
-      ],
-    ],
-  );
 }
 
 class _Days extends StatelessWidget {
@@ -324,11 +246,18 @@ class _SaleLine extends ConsumerWidget {
       if (checkedBy.isNotEmpty) 'checked by $checkedBy',
     ].join(', ');
     final who = patient.isEmpty ? 'No patient written down' : patient;
-    final from = doctor.isEmpty ? 'No doctor written down' : doctor;
+    final from = doctor.isEmpty
+        ? 'No doctor written down'
+        : [doctor, if (order.doctorAddress.isNotEmpty) order.doctorAddress].join(', ');
+    final what = [
+      if (line.maker.isNotEmpty) line.maker,
+      line.pack,
+      if (line.schedule.namesDoctor) line.schedule.label,
+    ].join(', ');
     return Pressable(
       onTap: () => _open(context, ref),
       depth: 0.985,
-      label: ['${line.qty} x ${line.name}', line.pack, who, from, rest].join(', '),
+      label: ['${line.qty} x ${line.name}', what, who, from, rest].join(', '),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 13, 18, 13),
         child: Column(
@@ -342,7 +271,7 @@ class _SaleLine extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       WholeTitle(line.name, style: context.text.titleLarge!),
-                      Text(line.pack, style: context.text.bodySmall),
+                      Text(what, style: context.text.bodySmall),
                     ],
                   ),
                 ),

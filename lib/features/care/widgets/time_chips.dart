@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../common/doses.dart';
 import '../../common/pickers.dart';
-import '../doses.dart';
 import 'letters.dart';
 
 /// The times of day a medicine is taken. Tap one to move it, or add another.

@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
-import '../../../core/state/reads.dart';
+import '../../staff/desk.dart';
 import '../../staff/figures.dart';
-import '../../staff/order_steps.dart' show answerWithin, riderWithin;
+import '../../staff/order_steps.dart' show answerWithin, customerOf, firstNameOf, riderWithin;
 import '../../staff/quiet.dart';
 import '../../staff/words.dart';
 import 'remembered.dart';
@@ -20,6 +20,7 @@ final class Need {
     required this.kind,
     required this.title,
     required this.note,
+    required this.brief,
     required this.path,
   });
 
@@ -29,8 +30,14 @@ final class Need {
   final String title;
   final String note;
 
+  /// Who and since when, in as few words as possible.
+  final String brief;
+
   /// Where it can be dealt with.
   final String path;
+
+  /// One order can be late and badly rated, so its record alone is not enough.
+  String get key => '${kind.name} $id';
 }
 
 /// A packed order for a later slot needs a rider this long before the slot begins.
@@ -54,12 +61,10 @@ List<Need> needsAt(
     ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   final late = open.where((o) => o.lateBy(now)).toList()
     ..sort((a, b) => a.slot!.end.compareTo(b.slot!.end));
-  final tickets =
-      threads.where((t) => t.kind == ThreadKind.support && t.status == TicketStatus.open).toList()
-        ..sort((a, b) {
-          final pressing = _pressing(b) - _pressing(a);
-          return pressing != 0 ? pressing : a.updatedAt.compareTo(b.updatedAt);
-        });
+  final tickets = [
+    for (final t in threads)
+      if (t.kind == ThreadKind.support && t.status == TicketStatus.open) t,
+  ]..sort(mostPressing);
   final asking =
       people.where((u) => u.status == UserStatus.pending && !aside.contains(u.id)).toList()
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -77,6 +82,7 @@ List<Need> needsAt(
         kind: NeedKind.late,
         title: '${o.number} is ${spanLabel(now.difference(o.slot!.end))} late',
         note: '${o.customer.name}, ${whereabouts(o)}',
+        brief: '${customerOf(o)}, ${whereabouts(o)}',
         path: Paths.adminOrder(o.id),
       ),
     for (final o in open)
@@ -87,24 +93,28 @@ List<Need> needsAt(
             kind: NeedKind.waiting,
             title: title,
             note: '${o.customer.name}, waiting for ${spanLabel(wait)}',
+            brief: '${customerOf(o)}, ${spanLabel(wait)}',
             path: Paths.adminOrder(o.id),
           ),
     for (final t in tickets)
-      Need(
-        id: t.id,
-        kind: NeedKind.ticket,
-        title: t.subject,
-        note:
-            '${_pressing(t) > 0 ? 'Urgent. ' : ''}${t.customerName}, '
-            '${midSentence(agoLabel(t.updatedAt, now))}',
-        path: Paths.chat(t.id),
-      ),
+      if (now.difference(t.waitingSince ?? t.updatedAt) case final wait)
+        Need(
+          id: t.id,
+          kind: NeedKind.ticket,
+          title: t.subject,
+          note:
+              '${t.priority == TicketPriority.high ? 'Urgent. ' : ''}${t.customerName}, '
+              'waiting for ${spanLabel(wait)}',
+          brief: '${firstNameOf(t.customerName)}, ${spanLabel(wait)}',
+          path: Paths.chat(t.id),
+        ),
     for (final u in asking)
       Need(
         id: u.id,
         kind: NeedKind.approval,
         title: '${u.name} wants to join',
         note: '${u.role.label}, ${midSentence(agoLabel(u.createdAt, now))}',
+        brief: '${u.role.label}, ${midSentence(agoLabel(u.createdAt, now))}',
         path: Paths.adminPerson(u.id),
       ),
     for (final (:order, :rating) in unhappy)
@@ -115,12 +125,11 @@ List<Need> needsAt(
         note: rating.comment.isEmpty
             ? '${order.customer.name}, ${midSentence(agoLabel(rating.at, now))}'
             : '${order.customer.name}: ${rating.comment}',
+        brief: rating.comment.isEmpty ? customerOf(order) : rating.comment,
         path: Paths.adminOrder(order.id),
       ),
   ];
 }
-
-int _pressing(ChatThread t) => t.priority == TicketPriority.high ? 1 : 0;
 
 /// What an order waits for and for how long, once that is too long.
 (String, Duration)? _waiting(Order o, DateTime now) {
@@ -145,7 +154,8 @@ final needsProvider = Provider.autoDispose.family<List<Need>, DateTime>(
   (ref, now) => needsAt(
     now,
     orders: ref.watch(quietOrdersProvider),
-    threads: ref.watch(threadsProvider),
+    // A ticket leaves the list the moment it is solved, and comes back with "Undo".
+    threads: ref.watch(deskProvider),
     people: ref.watch(quietPeopleProvider),
     seen: ref.watch(seenRatingsProvider),
     aside: ref.watch(setAsideProvider),

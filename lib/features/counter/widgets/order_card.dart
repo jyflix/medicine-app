@@ -7,6 +7,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
+import '../../staff/decisions.dart';
 import '../../staff/every_minute.dart';
 import '../../staff/large_text.dart';
 import '../../staff/order_sheets.dart';
@@ -17,19 +18,29 @@ import 'wait_ring.dart';
 /// One order in the shop's lists. Its foot holds the one thing to do with it next, or says
 /// who is at work.
 class OrderCard extends ConsumerWidget {
-  const OrderCard(this.order, {super.key});
+  const OrderCard(this.order, {super.key, this.isNew = false});
 
   final Order order;
 
+  /// It stands among the new orders, which are all equally far. What is in it says more than
+  /// that, and is enough to say yes without opening it.
+  final bool isNew;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rx = ref.row(Col.prescriptions, order.prescriptionId);
+    final rx = ref.watch(prescriptionNowProvider(order.prescriptionId));
     final step = NextStep.of(order, rxGateOf(order, rx, ref.watch(roleProvider)));
     void open() => context.push<void>(Paths.shopOrder(order.id)).ignore();
     return EveryMinute(
       since: order.createdAt,
       builder: (context, now) {
-        final tile = OrderTile(order: order, now: now, showCustomer: true, onTap: open);
+        final tile = OrderTile(
+          order: order,
+          now: now,
+          showCustomer: true,
+          showContents: isNew,
+          onTap: open,
+        );
         if (!order.status.isOpen) return tile;
         // The foot is a neighbour of the tile and not a part of it: a tap on its button
         // must not press the whole card, and it has to be read out on its own.
@@ -68,13 +79,14 @@ class _Foot extends ConsumerWidget {
         expand: large,
         // The card flying off says that it worked.
         celebrate: false,
-        onPressed: () => ref.read(apiProvider).acceptOrder(order.id),
+        onPressed: () => ref.read(decisionsProvider.notifier).accept(context, order),
       ),
       NextStep.check => CapsuleButton(
         label: step.label,
         onPressed: () => openPrescription(context, order.prescriptionId!, fromOrder: true),
       ),
-      NextStep.pack => CapsuleButton(label: step.label, expand: large, onPressed: onOpen),
+      NextStep.pack ||
+      NextStep.swap => CapsuleButton(label: step.label, expand: large, onPressed: onOpen),
       NextStep.give => CapsuleButton(
         label: step.label,
         expand: large,
@@ -126,6 +138,7 @@ class _Foot extends ConsumerWidget {
     return switch (order.status) {
       OrderStatus.placed when step == NextStep.wait => 'Waiting for another prescription',
       OrderStatus.placed => slotLabel(order.slot, now),
+      _ when step == NextStep.swap => 'Something in it is recalled',
       OrderStatus.accepted when order.packedCount > 0 =>
         '${order.packedCount} of ${order.lines.length} in the bag',
       OrderStatus.accepted when order.isScheduled => slotLabel(order.slot, now),

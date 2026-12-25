@@ -104,8 +104,23 @@ void main() {
     await app.settle(6000);
     await tester.drag(find.byType(SwipeToConfirm).first, const Offset(400, 0));
     await filmstrip(tester, 'ride_offer_take', const [
-      0, 200, 500, 700, 900, 1200, 1600, 1900, 2100, 2300, 2600, 3000, //
+      0, 150, 300, 380, 440, 500, 560, 600, 640, 680, 720, 760, 800, 840, //
+      880, 920, 960, 1000, 1040, 1080, 1120, 1200, 1400, 1800,
+    ], columns: 8);
+    await app.settle(1500);
+  });
+
+  testWidgets('taking a second job', (tester) async {
+    final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
+    app.start(until: OrderStatus.pickedUp);
+    await filmstrip(tester, 'ride_offer_makes_room', const [
+      0, 60, 120, 180, 240, 300, 360, 420, 500, 600, 800, 1200, //
     ]);
+    await tester.drag(find.byType(SwipeToConfirm).first, const Offset(400, 0));
+    await filmstrip(tester, 'ride_offer_take_second', const [
+      0, 300, 400, 460, 500, 540, 580, 620, 660, 700, 740, 780, 820, 900, 1000, 1400, //
+    ], columns: 8);
+    await app.settle(1500);
   });
 
   testWidgets('a wrong code, and the right one from the chat', (tester) async {
@@ -122,8 +137,9 @@ void main() {
     await filmstrip(tester, 'ride_code_bubble', const [0, 80, 160, 280, 450, 800]);
     await tester.tap(find.text('Use ${order.pickupCode}'));
     await filmstrip(tester, 'ride_code_right', const [
-      0, 120, 240, 360, 500, 700, 900, 1100, 1300, 1500, 1700, 2000, //
-    ]);
+      0, 240, 500, 700, 900, 1000, 1100, 1200, 1250, 1300, 1340, 1380, //
+      1420, 1460, 1500, 1550, 1600, 1700, 1800, 2000, //
+    ], columns: 7);
   });
 
   testWidgets('the money lands', (tester) async {
@@ -134,9 +150,9 @@ void main() {
     await app.settle();
     await tester.enterText(find.byType(TextField), order.deliveryCode!);
     await filmstrip(tester, 'ride_done', const [
-      0, 400, 800, 1000, 1300, 1700, 2100, 2500, 2700, 2900, 3000, 3100, //
-      3200, 3300, 3400, 3500, 3600, 3750, 3900, 4100, 4300, 4600, 5000, 5600, //
-    ], columns: 8);
+      0, 400, 900, 1100, 1200, 1250, 1300, 1350, 1400, 1450, 1500, 1550, 1600, 1650, 1700, 1800, //
+      2000, 2300, 2700, 3000, 3200, 3400, 3600, 3900, 4300, 5000, //
+    ], columns: 9);
   });
 
   testWidgets('it goes back', (tester) async {

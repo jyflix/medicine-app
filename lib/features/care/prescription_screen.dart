@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,15 +10,17 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
+import '../common/doses.dart';
+import '../common/every_minute.dart';
 import '../common/form_parts.dart';
-import 'doses.dart';
+import '../common/removals.dart';
+import '../common/rx_stamp.dart';
 import 'new_prescription_screen.dart';
 import 'reminder_edit_screen.dart';
 import 'widgets/basket_button.dart';
 import 'widgets/care_row.dart';
-import 'widgets/removals.dart';
+import 'widgets/rx_look.dart';
 import 'widgets/rx_story.dart';
-import 'widgets/ticking.dart';
 
 /// One prescription: its pages, what the pharmacist said, and the basket that came of it.
 class PrescriptionScreen extends ConsumerWidget {
@@ -36,7 +40,7 @@ class PrescriptionScreen extends ConsumerWidget {
       );
     }
     // "2 hours ago" and the last day of a prescription change while the page is open.
-    return Ticking<DateTime>(read: minuteOf, builder: (context, now) => _Paper(rx, now));
+    return EveryMinute<DateTime>(read: minuteOf, builder: (context, now) => _Paper(rx, now));
   }
 }
 
@@ -83,7 +87,8 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
 
   void _tell() {
     if (_told || !RxStory.answered(_story.value)) return;
-    _feel();
+    // The stamp is felt when it lands on the paper.
+    if (rx.photos.isEmpty) _feel();
     setState(() => _told = _live = true);
   }
 
@@ -110,23 +115,39 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
   Widget build(BuildContext context) {
     final answered = _told && rx.status != RxStatus.pending;
     final items = answered ? _suggested : const <PricedItem>[];
-    final stuck = answered ? ref.watch(stuckOrdersProvider(rx.id)) : const <Order>[];
-    // The shop has to keep what it handed medicines out on.
-    final order = ref
-        .watch(ordersProvider)
-        .where((o) => o.prescriptionId == rx.id && !o.status.isFailed)
-        .firstOrNull;
+    final orders = [
+      ...ref.watch(ordersProvider).where((o) => o.prescriptionId == rx.id && !o.status.isFailed),
+    ];
+    // What cannot go on before this one is accepted, or another one.
+    final held = rx.status == RxStatus.approved
+        ? const <Order>[]
+        : [...orders.where((o) => o.status == OrderStatus.placed)];
     return AppPage(
       title: rx.patientName,
       subtitle: rx.doctorName.isEmpty ? 'Prescription' : 'From ${rx.doctorName}',
       actions: const [BasketButton()],
-      bottom: answered ? _arriving(0, _action(items)) : null,
+      bottom: _action(items, answered: answered),
       gap: 0,
       children: [
-        _Pages(rx.photos),
+        _Pages(
+          rx.photos,
+          stamp: !answered || rx.isOver(now)
+              ? null
+              : RxStamp(
+                  approved: rx.status == RxStatus.approved,
+                  width: RxStamp.kept,
+                  still: !_live,
+                ),
+        ),
         const SizedBox(height: Gap.xl),
         Panel(
-          child: RxStory(rx, line: _story, now: now, stuck: [for (final o in stuck) o.number]),
+          child: RxStory(
+            rx,
+            line: _story,
+            now: now,
+            orders: [for (final o in held) o.number],
+            soon: checkedWhen(ref.watch(shopProvider), now),
+          ),
         ),
         Unfold(
           child: Column(
@@ -151,21 +172,17 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
           Text(rx.note, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
         ],
         const SizedBox(height: Gap.xl),
-        if (order != null)
+        // The shop has to keep what it handed medicines out on.
+        if (orders.firstOrNull case final order?)
           Text(
-            stuck.isEmpty
-                ? 'The pharmacy keeps this prescription, because ${order.number} was ordered on it.'
-                : 'You can delete this one after you have sent a new photo.',
+            rx.status == RxStatus.rejected && held.isNotEmpty
+                ? 'You can delete this one after you have sent a new photo.'
+                : 'The pharmacy keeps this prescription, because ${order.number} was ordered on it.',
             textAlign: TextAlign.center,
             style: context.text.bodySmall,
           )
         else
-          CapsuleButton(
-            label: 'Delete prescription',
-            icon: Icons.delete_outline_rounded,
-            tone: ButtonTone.danger,
-            onPressed: _delete,
-          ),
+          RemoveRow('Delete prescription', onTap: _delete),
       ],
     );
   }
@@ -207,51 +224,52 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
     ];
   }
 
-  /// The one thing to do next.
-  Widget _action(List<PricedItem> items) {
-    if (!rx.usableOn(now)) {
+  /// The one thing to do next. It is the same button all the time, also when the answer comes in
+  /// while somebody looks. Until then there is no need for anything, so it is a quiet one.
+  Widget _action(List<PricedItem> items, {required bool answered}) => Builder(
+    builder: (button) {
+      if (answered && !rx.usableOn(now)) {
+        return CapsuleButton(
+          step: 'again',
+          label: rx.status == RxStatus.rejected ? 'Send a new photo' : 'Add a new prescription',
+          icon: Icons.add_a_photo_outlined,
+          onPressed: () => addPrescription(context, instead: rx),
+        );
+      }
+      if (items.isEmpty) {
+        return CapsuleButton(
+          step: 'find',
+          label: 'Add its medicines',
+          icon: Icons.search_rounded,
+          tone: answered ? ButtonTone.primary : ButtonTone.soft,
+          onPressed: () {
+            _orderOn();
+            context.push<void>(Paths.search).ignore();
+          },
+        );
+      }
+      final basket = ref.watch(cartProvider);
+      if (items.every((i) => (basket.items[i.product.id] ?? 0) >= i.qty)) {
+        return CapsuleButton(
+          step: 'go',
+          label: 'Go to your basket',
+          icon: Icons.shopping_basket_outlined,
+          onPressed: () => context.push<void>(Paths.cart).ignore(),
+        );
+      }
       return CapsuleButton(
-        label: rx.status == RxStatus.rejected ? 'Send a new photo' : 'Add a new prescription',
-        icon: Icons.add_a_photo_outlined,
-        onPressed: () => addPrescription(context, instead: rx),
-      );
-    }
-    if (items.isEmpty) {
-      return CapsuleButton(
-        label: 'Find the medicines',
-        icon: Icons.search_rounded,
+        step: 'fill',
+        label: 'Add all to basket',
+        trailing: '${items.fold(Money.zero, (sum, i) => sum + i.product.price * i.qty)}',
         onPressed: () {
           _orderOn();
-          context.push<void>(Paths.search).ignore();
+          fillBasket(button, ref, [
+            for (final i in items) CartItem(productId: i.product.id, qty: i.qty),
+          ]).ignore();
         },
       );
-    }
-    final basket = ref.watch(cartProvider);
-    final ready = items.every((i) => (basket.items[i.product.id] ?? 0) >= i.qty);
-    final total = items.fold(Money.zero, (sum, i) => sum + i.product.price * i.qty);
-    return Swap(
-      child: ready
-          ? CapsuleButton(
-              key: const ValueKey('go'),
-              label: 'Go to your basket',
-              icon: Icons.shopping_basket_outlined,
-              onPressed: () => context.push<void>(Paths.cart).ignore(),
-            )
-          : Builder(
-              key: const ValueKey('add'),
-              builder: (context) => CapsuleButton(
-                label: 'Add all to basket',
-                trailing: '$total',
-                onPressed: () {
-                  _orderOn();
-                  fillBasket(context, ref, [
-                    for (final i in items) CartItem(productId: i.product.id, qty: i.qty),
-                  ]).ignore();
-                },
-              ),
-            ),
-    );
-  }
+    },
+  );
 
   /// Checkout then knows which prescription these medicines are on.
   void _orderOn() =>
@@ -307,19 +325,25 @@ class _PaperState extends ConsumerState<_Paper> with SingleTickerProviderStateMi
 
 /// The photos, large enough to recognise. Tap one to read it.
 class _Pages extends StatelessWidget {
-  const _Pages(this.photos);
+  const _Pages(this.photos, {required this.stamp});
 
   final List<String> photos;
+
+  /// Lies half on the first page and half beside it, so that nothing written there is covered.
+  final RxStamp? stamp;
 
   @override
   Widget build(BuildContext context) {
     if (photos.isEmpty) return const SizedBox.shrink();
-    final height = (MediaQuery.sizeOf(context).height * 0.32).clamp(190.0, 340.0);
+    // Large letters below it need the room more than something that is only to be recognised.
+    final share = context.roomy ? 0.32 : 0.22;
+    final height = (MediaQuery.sizeOf(context).height * share).clamp(150.0, 340.0);
     return SizedBox(
       height: height,
       child: LayoutBuilder(
         builder: (context, box) {
           final width = height * 3 / 4, all = photos.length * (width + Gap.m) - Gap.m;
+          final beside = math.max(0, box.maxWidth - all) / 2 + Gap.page - Gap.s;
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
@@ -332,25 +356,42 @@ class _Pages extends StatelessWidget {
                 spacing: Gap.m,
                 children: [
                   for (final (i, photo) in photos.indexed)
-                    Pressable(
-                      onTap: () => PhotoViewer.open(context, photos, i).ignore(),
-                      label: photos.length == 1
-                          ? 'Photo of the prescription'
-                          : 'Page ${i + 1} of ${photos.length}',
-                      hint: 'Opens it large',
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: Corner.medium,
-                          boxShadow: [
-                            BoxShadow(
-                              color: context.pal.shadow.withValues(alpha: 0.18),
-                              blurRadius: 24,
-                              offset: const Offset(0, 12),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Pressable(
+                          onTap: () => PhotoViewer.open(context, photos, i).ignore(),
+                          label: photos.length == 1
+                              ? 'Photo of the prescription'
+                              : 'Page ${i + 1} of ${photos.length}',
+                          hint: 'Opens it large',
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: Corner.medium,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: context.pal.shadow.withValues(alpha: 0.18),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 12),
+                                ),
+                              ],
                             ),
-                          ],
+                            child: StoredPhoto(
+                              photo,
+                              height: height,
+                              width: width,
+                              radius: Corner.m,
+                            ),
+                          ),
                         ),
-                        child: StoredPhoto(photo, height: height, width: width, radius: Corner.m),
-                      ),
+                        if (i == 0 && stamp != null)
+                          Positioned(
+                            left: -math.min(RxStamp.kept / 2, beside),
+                            bottom: height * 0.12,
+                            // The steps below say it as well.
+                            child: IgnorePointer(child: ExcludeSemantics(child: stamp)),
+                          ),
+                      ],
                     ),
                 ],
               ),

@@ -7,15 +7,15 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/doses.dart';
 import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
 import '../common/pickers.dart';
-import 'doses.dart';
+import '../common/removals.dart';
 import 'widgets/care_row.dart';
 import 'widgets/letters.dart';
 import 'widgets/live_capsule.dart';
 import 'widgets/people_chips.dart';
-import 'widgets/removals.dart';
 import 'widgets/time_chips.dart';
 
 /// What a new reminder starts with, and where somebody stands who makes several in a row.
@@ -497,12 +497,7 @@ class _EditorState extends ConsumerState<_Editor> {
         ),
         if (!_isNew) ...[
           const SizedBox(height: Gap.xl),
-          CapsuleButton(
-            label: 'Delete reminder',
-            icon: Icons.delete_outline_rounded,
-            tone: ButtonTone.danger,
-            onPressed: _delete,
-          ),
+          RemoveRow('Delete reminder', onTap: _delete),
         ],
       ],
     );

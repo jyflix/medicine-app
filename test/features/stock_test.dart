@@ -22,38 +22,10 @@ import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, Share
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';
-import '../support/pharmacy_server.dart';
+import '../support/lossy_server.dart';
 
 const _para = 'paracetamol-650', _ibu = 'ibuprofen-400', _cough = 'ors-orange';
 const _paraCode = '8900412569091', _ibuCode = '8900412498612';
-
-/// The demo pharmacy behind a connection that can lose an answer.
-final class LossyServer extends PharmacyServer {
-  LossyServer(super.inner);
-
-  /// Every sale and product as it was sent.
-  final asked = <String>[];
-
-  /// What happens to the next answers. After those, all is well.
-  final faults = <AppFault>[];
-
-  /// Like the real one, it knows what comes again and gives the first answer.
-  final _answers = <String, Object?>{};
-
-  @override
-  Future<Object?> call(String method, [Json args = const {}]) async {
-    if (!const {'counterSale', 'saveProduct', 'addStock'}.contains(method)) {
-      return inner.call(method, args);
-    }
-    final key = jsonEncode([method, args]);
-    asked.add(key);
-    final fault = faults.isEmpty ? null : faults.removeAt(0);
-    // Offline means it never got there. Without an answer it did.
-    if (fault?.code != 'offline') _answers[key] ??= await inner.call(method, args);
-    if (fault != null) throw fault;
-    return _answers[key];
-  }
-}
 
 /// A round button, by what it says to a screen reader.
 Finder round(String label) =>
@@ -137,13 +109,13 @@ extension on TestApp {
   }
 
   /// A scanner that types without anybody having tapped a field.
-  Future<void> scan(String code) async {
+  Future<void> scan(String code, [int ms = 600]) async {
     for (final letter in code.split('')) {
       await simulateKeyDownEvent(LogicalKeyboardKey(letter.codeUnitAt(0)), character: letter);
       await simulateKeyUpEvent(LogicalKeyboardKey(letter.codeUnitAt(0)));
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await settle(600);
+    await settle(ms);
   }
 
   Future<void> fill(Map<String, int> items) async {
@@ -710,7 +682,6 @@ void main() {
       expect(find.text('Nothing on it yet'), findsOne);
       final first = app.container.read(quickPicksProvider).first, p = app.product(first);
       await app.press(spoken('Add ${p.name}'));
-      if (p.needsRx) await app.pressText('Yes, I have seen it');
       await app.press(spoken('Add ${p.name}'));
       expect(app.bill.items, {first: 2});
       expect(app.view.total, p.price * 2);
@@ -833,10 +804,103 @@ void main() {
       expect(app.bill.items, {_para: 2, _cough: 1});
     });
 
+    testWidgets('loses no scan, whatever it asks', (tester) async {
+      final app = await till(tester);
+      final codes = [
+        for (final id in const [_cough, _ibu, _para]) app.product(id).barcode!,
+      ];
+      Future<void> scanAll(Iterable<String> codes) async {
+        for (final code in codes) {
+          await app.scan(code, 375);
+        }
+      }
+
+      await scanAll([...codes, _paraCode]);
+      expect(app.bill.items, {_cough: 1, _ibu: 1, _para: 2});
+      // The question comes when it is time to pay, and nobody has to answer it to go on.
+      await app.pressText('Take payment');
+      expect(find.text('Have you seen the prescription?'), findsOne);
+      await scanAll([_paraCode, codes.first]);
+      expect(app.bill.items, {_cough: 2, _ibu: 1, _para: 3});
+      expect(find.text('${app.product(_cough).name} added'), findsOne);
+      await app.scan('8900000000000');
+      expect(find.text('No product has the barcode 8900000000000'), findsOne);
+      expect(find.text('Have you seen the prescription?'), findsOne);
+      await app.pressText('Yes, I have seen it');
+      expect(app.till, isA<Paying>());
+    });
+
+    testWidgets('lets a pack fall onto its line, and the total waits for it', (tester) async {
+      final app = await till(tester);
+      final first = app.container.read(quickPicksProvider).first, p = app.product(first);
+      Finder picture(Finder within) =>
+          find.descendant(of: within, matching: find.byType(MedicineArt));
+      Money total() => tester
+          .widget<RollingMoney>(
+            find.descendant(of: find.byType(BillTotal), matching: find.byType(RollingMoney)),
+          )
+          .value;
+
+      await tester.tap(spoken('Add ${p.name}'));
+      await app.settle(100);
+      expect(app.bill.items, {first: 1}, reason: 'the bill knows at once');
+      expect(total(), Money.zero, reason: 'the pack is still in the air');
+      final flying = find.descendant(of: find.byType(Flight), matching: find.byType(MedicineArt));
+      expect(flying, findsOne);
+      await app.settle(300);
+      expect(flying, findsNothing);
+      expect(total(), p.price);
+      expect(picture(find.byType(BillSlip)), findsOne);
+
+      // A quick hand waits for nothing.
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(spoken('Add ${p.name}'));
+        await app.settle(60);
+      }
+      expect(flying, findsNWidgets(3));
+      await app.settle(500);
+      expect(total(), p.price * 4);
+    });
+
+    testWidgets('puts a bill aside for the next customer', (tester) async {
+      final app = await till(tester);
+      final aside = spoken('Put aside');
+      expect(aside, findsNothing, reason: 'there is nothing on the bill');
+      await app.fill({_para: 2, _cough: 1});
+      final total = app.view.total;
+      await app.press(aside);
+      expect(app.bill.isEmpty, isTrue);
+      expect(find.text('3 items, 11:20 am'), findsOne);
+      expect(find.text('$total'), findsOne);
+      expect(app.stock(_para), greaterThan(0));
+
+      // Its turn comes in the middle of another sale, which then waits in its place.
+      await app.fill({_ibu: 1});
+      await app.press(spoken('Bill of $total'));
+      expect(app.bill.items, {_para: 2, _cough: 1});
+      expect(find.text('1 item, 11:20 am'), findsOne);
+
+      // It survives another tab and a closed app.
+      app.container.invalidate(asideBillsProvider);
+      expect(app.container.read(asideBillsProvider).single.bill.items, {_ibu: 1});
+      await app.press(aside);
+      for (var i = 0; i < 3; i++) {
+        await app.fill({_para: i + 1});
+        await app.press(aside);
+      }
+      await app.fill({_cough: 1});
+      await app.press(aside, 300);
+      expect(app.bill.items, {_cough: 1}, reason: 'five are enough');
+      expect(app.container.read(asideBillsProvider), hasLength(5));
+      expect(find.textContaining('Five bills are waiting'), findsOne);
+      await app.settle(4000);
+    });
+
     testWidgets('asks once for the prescription and remembers the doctor', (tester) async {
       final app = await till(tester);
       await app.search(_ibuCode, enter: true);
-      expect(find.text('Have you seen the prescription?'), findsOne);
+      expect(find.text('Have you seen the prescription?'), findsNothing);
+      await app.pressText('Prescription not seen yet');
       await app.type('Doctor', 'Dr Meera Rao');
       await app.type('Patient', 'Kamala');
       await app.pressText('Yes, I have seen it');
@@ -847,8 +911,8 @@ void main() {
           .all(Col.products)
           .firstWhere((p) => p.needsRx && p.id != _ibu && p.stockOn(now) > 3 && p.barcode != null);
       await app.search(other.barcode!, enter: true);
-      expect(find.text('Have you seen the prescription?'), findsNothing);
       await app.pressText('Take payment');
+      expect(find.text('Have you seen the prescription?'), findsNothing);
       await app.pressText('Finish sale', 2600);
       final sale = app.sales.first;
       expect((sale.doctorName, sale.customer.name), ('Dr Meera Rao', 'Kamala'));
@@ -858,10 +922,11 @@ void main() {
     testWidgets('does not take money for what needs a prescription nobody saw', (tester) async {
       final app = await till(tester);
       await app.search(_ibuCode, enter: true);
-      await app.pressText('Not yet');
       expect(find.text('Prescription not seen yet'), findsOne);
       await app.pressText('Take payment');
+      await app.pressText('Not yet');
       expect(app.till, isA<Filling>());
+      await app.pressText('Take payment');
       expect(find.text('Have you seen the prescription?'), findsOne);
       // The doctor may stay unknown.
       await app.pressText('Yes, I have seen it');

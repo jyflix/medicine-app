@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:pillion_core/pillion_core.dart';
 
-import '../../core/state/reads.dart';
+import 'decisions.dart';
 
 /// Which prescriptions wait for a pharmacist, and what each of them is about.
 
@@ -19,21 +19,21 @@ bool cameFromOrder(BuildContext context) => GoRouterState.of(context).extra == _
 /// Waiting for an answer, the longest wait first.
 final rxWaitingProvider = Provider<List<Prescription>>(
   (ref) =>
-      [...ref.watch(prescriptionsProvider).where((rx) => rx.status == RxStatus.pending)]
+      [...ref.watch(prescriptionsNowProvider).where((rx) => rx.status == RxStatus.pending)]
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
 );
 
 /// Approved or not accepted, the latest decision first.
 final rxDecidedProvider = Provider<List<Prescription>>((ref) {
   DateTime at(Prescription rx) => rx.reviewedAt ?? rx.createdAt;
-  return [...ref.watch(prescriptionsProvider).where((rx) => rx.status != RxStatus.pending)]
+  return [...ref.watch(prescriptionsNowProvider).where((rx) => rx.status != RxStatus.pending)]
     ..sort((a, b) => at(b).compareTo(at(a)));
 });
 
 /// The new order that cannot be accepted before this prescription is checked.
 final orderHeldUpByProvider = Provider.family<Order?, String>(
   (ref, id) => ref
-      .watch(openOrdersProvider)
+      .watch(openOrdersNowProvider)
       .where((o) => o.prescriptionId == id && o.status == OrderStatus.placed)
       .firstOrNull,
 );
