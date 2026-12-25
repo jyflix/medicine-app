@@ -427,6 +427,23 @@ void main() {
       );
     });
 
+    test('are on the list the law puts them on, and in the fridge if they need it', () {
+      List<String> on(Schedule list) => [
+        for (final p in products)
+          if (p.schedule == list) p.id,
+      ];
+      expect(on(Schedule.h1), ['cefixime-200']);
+      expect(on(Schedule.x), isEmpty);
+      final cold = [
+        for (final p in products)
+          if (p.cold) p.id,
+      ];
+      expect(cold, ['insulin-30-70']);
+      for (final p in products) {
+        expect(p.cold, p.storage.contains('2 to 8°C'), reason: p.id);
+      }
+    });
+
     test('that people misuse are not on sale, and no real brand is named', () {
       final unwanted = RegExp(
         r'\b(codeine|tramadol|tapentadol|morphine|fentanyl|buprenorphine|oxycodone|pentazocine|'

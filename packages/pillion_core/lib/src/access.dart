@@ -163,7 +163,8 @@ Order? _orderFor(Actor who, Order o) {
 }
 
 /// The register names patients and their doctors, for the pharmacy alone.
-Order _withoutRegister(Order o) => o.copyWith(patientName: '', doctorName: '', checkedBy: '');
+Order _withoutRegister(Order o) =>
+    o.copyWith(patientName: '', doctorName: '', doctorAddress: '', checkedBy: '');
 
 /// What [rider] sees of a job that is not theirs at the moment: how far, how much and
 /// roughly where, but not who it is for or what is in the bag.

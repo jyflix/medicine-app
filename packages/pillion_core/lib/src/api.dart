@@ -185,8 +185,8 @@ extension PillionApi on Rpc {
       call('setShopNote', {'id': orderId, 'note': note});
 
   /// Bills a walk-in customer. [rxChecked] confirms the paper prescription was seen, and
-  /// [doctorName] is who wrote it, for the prescription register. [cancelOrder] takes a
-  /// sale back for a day.
+  /// [doctorName] is who wrote it, for the prescription register. Ask `missingForRegister` what
+  /// else it needs. [cancelOrder] takes a sale back for a day.
   Future<Order> counterSale({
     required List<CartItem> items,
     required PayMethod method,
@@ -194,6 +194,7 @@ extension PillionApi on Rpc {
     String customerPhone = '',
     bool rxChecked = false,
     String doctorName = '',
+    String doctorAddress = '',
   }) => _one('counterSale', {
     'items': [for (final i in items) i.toJson()],
     'method': method.name,
@@ -201,6 +202,7 @@ extension PillionApi on Rpc {
     'customerPhone': customerPhone,
     'rxChecked': rxChecked,
     'doctorName': doctorName,
+    'doctorAddress': doctorAddress,
   }, Order.fromJson);
 
   /// The orders that were finished from [from] until just before [to], a month at most. The
@@ -219,12 +221,14 @@ extension PillionApi on Rpc {
     return {'found': found}.list('found', Order.fromJson);
   }
 
-  /// Leave [doctorName] out when it is already right.
+  /// Leave [doctorName] and [doctorAddress] out when they are already right. An order with a
+  /// medicine on Schedule H1 is only packed once the prescription has both.
   Future<void> reviewPrescription(
     String id, {
     required bool approve,
     String note = '',
     String? doctorName,
+    String? doctorAddress,
     List<CartItem> suggested = const [],
     int validDays = 90,
   }) => call('reviewPrescription', {
@@ -232,13 +236,18 @@ extension PillionApi on Rpc {
     'approve': approve,
     'note': note,
     'doctorName': ?doctorName,
+    'doctorAddress': ?doctorAddress,
     'suggested': [for (final i in suggested) i.toJson()],
     'validDays': validDays,
   });
 
   /// Creates when [Product.id] is empty, otherwise updates everything except stock.
-  Future<Product> saveProduct(Product product) =>
-      _one('saveProduct', product.toJson(), Product.fromJson);
+  Future<Product> saveProduct(Product product) => _one('saveProduct', {
+    ...product.toJson(),
+    // A record leaves these out when there is nothing to say.
+    'schedule': product.schedule.name,
+    'cold': product.cold,
+  }, Product.fromJson);
   Future<void> setProductActive(String id, bool active) =>
       call('setProductActive', {'id': id, 'active': active});
   Future<void> addStock(String productId, StockBatch batch) =>

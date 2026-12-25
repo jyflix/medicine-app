@@ -2,6 +2,7 @@ import '../enums.dart';
 import '../geo.dart';
 import '../json.dart';
 import '../money.dart';
+import 'catalog.dart';
 import 'people.dart';
 
 /// How many units of a batch went into an order line, for the bill and for restocking.
@@ -91,10 +92,11 @@ final class BatchBuyer {
 }
 
 /// A product as it was when ordered. Later catalogue edits do not change it.
-final class OrderLine {
+final class OrderLine implements Scheduled {
   const OrderLine({
     required this.productId,
     required this.name,
+    this.maker = '',
     required this.pack,
     required this.form,
     required this.colorA,
@@ -102,15 +104,18 @@ final class OrderLine {
     required this.qty,
     required this.price,
     required this.mrp,
-    this.needsRx = false,
+    bool needsRx = false,
+    Schedule? schedule,
+    this.cold = false,
     this.gstPercent = 5,
     this.packed = false,
     this.batches = const [],
-  });
+  }) : schedule = schedule ?? (needsRx ? Schedule.h : Schedule.none);
 
   factory OrderLine.fromJson(Json j) => OrderLine(
     productId: j.str('productId'),
     name: j.str('name'),
+    maker: j.str('maker', or: ''),
     pack: j.str('pack'),
     form: j.pick('form', DosageForm.values),
     colorA: j.integer('colorA'),
@@ -119,13 +124,19 @@ final class OrderLine {
     price: j.money('price'),
     mrp: j.money('mrp'),
     needsRx: j.flag('needsRx', or: false),
+    schedule: j.pickOrNull('schedule', Schedule.values),
+    cold: j.flag('cold', or: false),
     gstPercent: j.integer('gstPercent', or: 5),
     packed: j.flag('packed', or: false),
     batches: j.list('batches', BatchUse.fromJson),
   );
 
   final String productId;
+  @override
   final String name;
+
+  /// Empty on orders from before this was written down.
+  final String maker;
   final String pack;
   final DosageForm form;
   final int colorA;
@@ -133,7 +144,12 @@ final class OrderLine {
   final int qty;
   final Money price;
   final Money mrp;
-  final bool needsRx;
+  @override
+  final Schedule schedule;
+  bool get needsRx => schedule.needsRx;
+
+  /// Belongs in the fridge.
+  final bool cold;
   final int gstPercent;
 
   /// Ticked off by the shopkeeper while packing.
@@ -143,6 +159,7 @@ final class OrderLine {
   Json toJson() => {
     'productId': productId,
     'name': name,
+    if (maker.isNotEmpty) 'maker': maker,
     'pack': pack,
     'form': form.name,
     'colorA': colorA,
@@ -151,6 +168,8 @@ final class OrderLine {
     'price': price.minor,
     'mrp': mrp.minor,
     'needsRx': needsRx,
+    if (schedule.namesDoctor) 'schedule': schedule.name,
+    if (cold) 'cold': true,
     'gstPercent': gstPercent,
     'packed': packed,
     'batches': [for (final e in batches) e.toJson()],
@@ -159,6 +178,7 @@ final class OrderLine {
   OrderLine copyWith({
     String? productId,
     String? name,
+    String? maker,
     String? pack,
     DosageForm? form,
     int? colorA,
@@ -167,12 +187,15 @@ final class OrderLine {
     Money? price,
     Money? mrp,
     bool? needsRx,
+    Schedule? schedule,
+    bool? cold,
     int? gstPercent,
     bool? packed,
     List<BatchUse>? batches,
   }) => OrderLine(
     productId: productId ?? this.productId,
     name: name ?? this.name,
+    maker: maker ?? this.maker,
     pack: pack ?? this.pack,
     form: form ?? this.form,
     colorA: colorA ?? this.colorA,
@@ -181,6 +204,8 @@ final class OrderLine {
     price: price ?? this.price,
     mrp: mrp ?? this.mrp,
     needsRx: needsRx ?? this.needsRx,
+    schedule: schedule ?? (needsRx == null || needsRx == this.needsRx ? this.schedule : null),
+    cold: cold ?? this.cold,
     gstPercent: gstPercent ?? this.gstPercent,
     packed: packed ?? this.packed,
     batches: batches ?? this.batches,
@@ -453,6 +478,7 @@ final class Order implements Entity {
     this.prescriptionId,
     this.patientName = '',
     this.doctorName = '',
+    this.doctorAddress = '',
     this.checkedBy = '',
     this.rider,
     this.pickupCode,
@@ -489,6 +515,7 @@ final class Order implements Entity {
     prescriptionId: j.strOrNull('prescriptionId'),
     patientName: j.str('patientName', or: ''),
     doctorName: j.str('doctorName', or: ''),
+    doctorAddress: j.str('doctorAddress', or: ''),
     checkedBy: j.str('checkedBy', or: ''),
     rider: j.objOrNull('rider', Contact.fromJson),
     pickupCode: j.strOrNull('pickupCode'),
@@ -533,6 +560,9 @@ final class Order implements Entity {
   /// the prescription and the account. Empty until then.
   final String patientName;
   final String doctorName;
+
+  /// Always there when a medicine on Schedule H1 or X was handed over.
+  final String doctorAddress;
   final String checkedBy;
   final Contact? rider;
 
@@ -586,6 +616,7 @@ final class Order implements Entity {
     if (prescriptionId != null) 'prescriptionId': prescriptionId,
     if (patientName.isNotEmpty) 'patientName': patientName,
     if (doctorName.isNotEmpty) 'doctorName': doctorName,
+    if (doctorAddress.isNotEmpty) 'doctorAddress': doctorAddress,
     if (checkedBy.isNotEmpty) 'checkedBy': checkedBy,
     if (rider != null) 'rider': rider!.toJson(),
     if (pickupCode != null) 'pickupCode': pickupCode,
@@ -623,6 +654,7 @@ final class Order implements Entity {
     String? Function()? prescriptionId,
     String? patientName,
     String? doctorName,
+    String? doctorAddress,
     String? checkedBy,
     Contact? Function()? rider,
     String? Function()? pickupCode,
@@ -657,6 +689,7 @@ final class Order implements Entity {
     prescriptionId: prescriptionId == null ? this.prescriptionId : prescriptionId(),
     patientName: patientName ?? this.patientName,
     doctorName: doctorName ?? this.doctorName,
+    doctorAddress: doctorAddress ?? this.doctorAddress,
     checkedBy: checkedBy ?? this.checkedBy,
     rider: rider == null ? this.rider : rider(),
     pickupCode: pickupCode == null ? this.pickupCode : pickupCode(),
@@ -686,6 +719,7 @@ final class Prescription implements Entity {
     this.customerPhone = '',
     required this.patientName,
     this.doctorName = '',
+    this.doctorAddress = '',
     required this.photos,
     this.note = '',
     this.status = RxStatus.pending,
@@ -704,6 +738,7 @@ final class Prescription implements Entity {
     customerPhone: j.str('customerPhone', or: ''),
     patientName: j.str('patientName'),
     doctorName: j.str('doctorName', or: ''),
+    doctorAddress: j.str('doctorAddress', or: ''),
     photos: j.strings('photos'),
     note: j.str('note', or: ''),
     status: j.pick('status', RxStatus.values, or: RxStatus.pending),
@@ -722,6 +757,9 @@ final class Prescription implements Entity {
   final String customerPhone;
   final String patientName;
   final String doctorName;
+
+  /// Where the doctor works, as the pharmacist read it off the paper.
+  final String doctorAddress;
 
   /// Blob references, or `sample:<n>` for the built-in demo prescriptions.
   final List<String> photos;
@@ -746,6 +784,7 @@ final class Prescription implements Entity {
     'customerPhone': customerPhone,
     'patientName': patientName,
     'doctorName': doctorName,
+    if (doctorAddress.isNotEmpty) 'doctorAddress': doctorAddress,
     'photos': photos,
     'note': note,
     'status': status.name,
@@ -765,6 +804,7 @@ final class Prescription implements Entity {
     String? customerPhone,
     String? patientName,
     String? doctorName,
+    String? doctorAddress,
     List<String>? photos,
     String? note,
     RxStatus? status,
@@ -781,6 +821,7 @@ final class Prescription implements Entity {
     customerPhone: customerPhone ?? this.customerPhone,
     patientName: patientName ?? this.patientName,
     doctorName: doctorName ?? this.doctorName,
+    doctorAddress: doctorAddress ?? this.doctorAddress,
     photos: photos ?? this.photos,
     note: note ?? this.note,
     status: status ?? this.status,

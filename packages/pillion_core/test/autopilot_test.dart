@@ -267,6 +267,19 @@ void main() {
       expect(s.messages(chat).last.text, 'Thank you. Here is your bag.');
     });
 
+    test('a medicine on Schedule H1 comes with the doctor written down', () {
+      final s = Stage(Role.customer)..play(3);
+      // One the shop is yet to see, and one somebody approved without looking for the doctor.
+      final fresh = s.addPrescription(), old = s.addPrescription(photo: 'pic_2');
+      s.run(demoShopkeeperId, 'reviewPrescription', {'id': old, 'approve': true});
+      for (final rx in [fresh, old]) {
+        final id = s.place({'cefixime-200': 1}, rx: rx);
+        s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
+        final o = s.order(id);
+        expect([o.patientName, o.doctorName, o.doctorAddress], everyElement(isNotEmpty));
+      }
+    });
+
     test('a prescription on its own is checked too', () {
       final s = Stage(Role.customer)..play(1);
       final known = s.addPrescription(photo: 'sample:2'), own = s.addPrescription();

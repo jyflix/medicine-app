@@ -109,7 +109,7 @@ const longest = <String, Map<String, int>>{
   'recallBatch': {'reason': 200},
   'saveCategory': {'name': 40, 'art': 40},
   'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
-  'reviewPrescription': {'note': 500, 'doctorName': 60},
+  'reviewPrescription': {'note': 500, 'doctorName': 60, 'doctorAddress': 200},
   'saveReminder': {'medicine': 80, 'dose': 40, 'note': 300},
   'saveRefill': {'title': 60},
   'saveSettings': {
@@ -367,6 +367,8 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
         'id': spareRx,
         'approve': true,
         'note': 'After food',
+        'doctorName': 'Dr. Mehta',
+        'doctorAddress': '4 Lake Road',
         'validDays': 30,
         'suggested': [
           {'productId': 'para', 'qty': 1},

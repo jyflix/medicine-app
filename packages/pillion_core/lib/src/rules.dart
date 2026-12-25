@@ -80,9 +80,10 @@ extension ProductRules on Product {
   bool isSubstituteFor(Product other) => id != other.id && active && isSameMedicine(other);
 
   /// How many of this fit in one order next to [items]. The limit counts for the medicine,
-  /// whoever makes it, or two brands of the same tablet would get around it.
+  /// whoever makes it, or two brands of the same tablet would get around it. None when it may
+  /// not leave the shop with a rider at all.
   int roomBeside(Iterable<PricedItem> items) {
-    if (_isFull(items)) return 0;
+    if (schedule.counterOnly || _isFull(items)) return 0;
     final twins = _twins(items);
     final most = twins.fold(maxPerOrder, (m, i) => min(m, i.product.maxPerOrder));
     return max(0, most - twins.fold(0, (t, i) => t + i.qty));
@@ -90,6 +91,10 @@ extension ProductRules on Product {
 
   /// The limit in words, for when no more of this fits next to [items].
   String limitBeside(Iterable<PricedItem> items) {
+    if (schedule.counterOnly) {
+      return '$name is only handed over in the shop, against the paper prescription. '
+          'Leave it out here.';
+    }
     if (_isFull(items)) return tooManyProducts;
     final twins = _twins(items);
     if (twins.isEmpty) return 'You can order up to $maxPerOrder of $name.';
@@ -107,6 +112,31 @@ extension ProductRules on Product {
     for (final i in items)
       if (i.product.id != id && i.product.isSameMedicine(this)) i,
   ];
+}
+
+/// What the register still needs before [items] may be handed over, in words. Null when it has
+/// everything. Schedule H1 and X ask for more than the others.
+String? missingForRegister(
+  Iterable<Scheduled> items, {
+  required String patient,
+  required String doctor,
+  required String doctorAddress,
+}) {
+  final item = items.where((i) => i.schedule.namesDoctor).firstOrNull;
+  if (item == null) return null;
+  final who = doctor.trim().isEmpty, where = doctorAddress.trim().isEmpty;
+  final missing = [
+    if (patient.trim().isEmpty) 'who it is for',
+    if (who && where)
+      "the doctor's name and address"
+    else if (who)
+      "the doctor's name"
+    else if (where)
+      "the doctor's address",
+  ];
+  return missing.isEmpty
+      ? null
+      : '${item.name} is on ${item.schedule.label}. Write down ${missing.join(', and ')}.';
 }
 
 extension CouponRules on Coupon {

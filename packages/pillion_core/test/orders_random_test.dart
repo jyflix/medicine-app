@@ -119,6 +119,14 @@ final class _Books {
       if (to.status case OrderStatus.packed || OrderStatus.pickedUp || OrderStatus.delivered) {
         expect(to.hasRecalled, isFalse, reason: 'Recalled packs: $why');
       }
+      if (to.status case OrderStatus.packed || OrderStatus.pickedUp when !to.isCounter) {
+        final lists = {for (final l in to.lines) _db.get(Col.products, l.productId).schedule};
+        expect(lists, isNot(contains(Schedule.x)), reason: 'Out of the shop: $why');
+      }
+      final strict = to.lines.any((l) => l.schedule.namesDoctor);
+      if (to.status == OrderStatus.delivered && strict) {
+        expect([to.patientName, to.doctorName, to.doctorAddress], everyElement(isNotEmpty));
+      }
     } else {
       expect(to.events, hasLength(from.events.length), reason: why);
     }

@@ -69,6 +69,8 @@ final class World {
     required num mrp,
     required int stock,
     bool needsRx = false,
+    Schedule? schedule,
+    bool cold = false,
     DateTime? expiry,
   }) => db.put(
     Col.products,
@@ -83,6 +85,8 @@ final class World {
       mrp: Money.of(mrp),
       price: Money.of(price),
       needsRx: needsRx,
+      schedule: schedule,
+      cold: cold,
       batches: [StockBatch(batchNo: 'B1', expiry: expiry ?? DateTime(2027, 6, 30), qty: stock)],
       lowAt: 3,
       createdAt: time,
@@ -303,6 +307,7 @@ final class Crowd {
       ..addProduct('soap', price: 60, mrp: 70, stock: 40)
       ..addProduct('syrup', price: 310.5, mrp: 350, stock: 30)
       ..addProduct('old', price: 90, mrp: 99, stock: 12, expiry: world.time)
+      ..addProduct('cefi', price: 95, mrp: 105, stock: 30, schedule: Schedule.h1)
       ..addCoupon('P20', CouponKind.percent, value: 20, maxOff: Money.of(150), perUser: 0)
       ..addCoupon('F50', CouponKind.flat, value: 5000, minOrder: Money.of(100), perUser: 2)
       ..addCoupon('SHIP', CouponKind.freeDelivery, perUser: 0)
@@ -392,7 +397,13 @@ final class Crowd {
       case OrderStatus.placed:
         final rx = _db.find(Col.prescriptions, o.prescriptionId);
         await (rx != null && rx.status == RxStatus.pending
-            ? _any(Role.shopkeeper).reviewPrescription(rx.id, approve: chance(85), note: 'Seen')
+            ? _any(Role.shopkeeper).reviewPrescription(
+                rx.id,
+                approve: chance(85),
+                note: 'Seen',
+                doctorName: 'Dr. Mehta',
+                doctorAddress: chance(80) ? '4 Lake Road' : null,
+              )
             : rx != null && chance(rx.status == RxStatus.rejected ? 80 : 15)
             ? _swap(o)
             : chance(90)
@@ -505,7 +516,10 @@ final class Crowd {
         await _counter.saveProduct(
           p.copyWith(price: Money.min(p.price + Money.of(random.nextInt(7) - 3), p.mrp)),
         );
-
+      case 3 when chance(20):
+        // The pharmacist finds out that it is on another list, or that it was not after all.
+        final list = pick(const [Schedule.h1, Schedule.h1, Schedule.x]);
+        await _counter.saveProduct(world.product('cefi').copyWith(schedule: list));
       default:
         await _restock(p.id);
     }
@@ -675,6 +689,9 @@ final class Crowd {
       items: [CartItem(productId: pick(_db.all(Col.products)).id, qty: 1 + random.nextInt(4))],
       method: pick(PayMethod.values),
       rxChecked: chance(60),
+      customerName: chance(70) ? 'Ravi' : '',
+      doctorName: 'Dr. Mehta',
+      doctorAddress: chance(70) ? '4 Lake Road' : '',
     ),
     () async => _counter.cancelOrder(_someOrder((o) => o.status.isOpen)?.id ?? '', 'We ran out'),
     () async => _counter.cancelOrder(_someOrder((o) => o.isCounter)?.id ?? '', 'Rung up wrongly'),

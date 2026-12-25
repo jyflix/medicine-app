@@ -220,12 +220,17 @@ extension Orders on Engine {
     // At the counter the pharmacist decides.
     if (!counter) {
       for (final i in items) {
-        if (i.qty > i.product.roomBeside(items)) {
-          Engine._refuse('too-many', i.product.limitBeside(items));
-        }
+        _requireRoom(i, items);
       }
     }
     return items;
+  }
+
+  /// Refuses more of a product than may go in one bag next to the other [items].
+  static void _requireRoom(PricedItem i, List<PricedItem> items) {
+    if (i.qty <= i.product.roomBeside(items)) return;
+    final code = i.product.schedule.counterOnly ? 'counter-only' : 'too-many';
+    Engine._refuse(code, i.product.limitBeside(items));
   }
 
   /// How many of each product somebody asks for. A list goes through here before anything else
@@ -319,6 +324,7 @@ extension Orders on Engine {
     return OrderLine(
       productId: p.id,
       name: p.name,
+      maker: p.maker,
       pack: p.pack,
       form: p.form,
       colorA: p.colorA,
@@ -326,7 +332,8 @@ extension Orders on Engine {
       qty: item.qty,
       price: p.price,
       mrp: p.mrp,
-      needsRx: p.needsRx,
+      schedule: p.schedule,
+      cold: p.cold,
       gstPercent: p.gstPercent,
       packed: packed,
       batches: _pick(p.id, item.qty, day),
@@ -392,10 +399,12 @@ extension Orders on Engine {
     };
   }
 
-  /// Nothing on prescription leaves the shelf until a pharmacist has approved it.
+  /// Nothing on prescription leaves the shelf until a pharmacist has approved it, and has written
+  /// down what the register needs.
   void _requireRx(AppUser me, Order o) {
     if (!o.needsRx) return;
-    if (db.find(Col.prescriptions, o.prescriptionId)?.status != RxStatus.approved) {
+    final rx = db.find(Col.prescriptions, o.prescriptionId);
+    if (rx?.status != RxStatus.approved) {
       Engine._refuse(
         'needs-rx',
         me.role == Role.shopkeeper
@@ -403,6 +412,15 @@ extension Orders on Engine {
             : 'A shopkeeper has to check the prescription first.',
       );
     }
+    final missing = missingForRegister(
+      o.lines,
+      patient: rx!.patientName,
+      doctor: rx.doctorName,
+      doctorAddress: rx.doctorAddress,
+    );
+    if (missing == null) return;
+    final who = me.role == Role.shopkeeper ? 'You' : 'A shopkeeper';
+    Engine._refuse('needs-doctor', '$missing $who can do that on the prescription.');
   }
 
   /// Until when the packs in [o] have to be good. It may have waited for longer than anybody
@@ -412,15 +430,25 @@ extension Orders on Engine {
     return promised.isAfter(soonest) ? promised : soonest;
   }
 
-  /// Nothing leaves the shop that is recalled, or out of date by the time it arrives. [todo]
-  /// tells whoever is asking what to do.
+  /// Nothing leaves the shop that is recalled, out of date by the time it arrives, or not for a
+  /// rider to bring. [todo] tells whoever is asking what to do.
   void _requireGood(Order o, String todo) {
     _refuseRecalled(o.lines, todo);
+    final own = o.lines.where(_isCounterOnly).firstOrNull;
+    if (own != null) {
+      final drop = o.lines.length > 1 ? 'Take it off the order.' : 'Cancel the order.';
+      final then = o.status == OrderStatus.packed ? todo : drop;
+      Engine._refuse('counter-only', '${own.name} is only handed over in the shop. $then');
+    }
     final day = _arrivalOf(o);
     final old = o.lines.where((l) => l.batches.any((b) => b.expiredOn(day))).firstOrNull;
     if (old == null) return;
     Engine._refuse('expired', '${old.name} will be out of date when ${o.number} arrives. $todo');
   }
+
+  /// Whether the shop has found out since the order was placed that a rider must not bring this.
+  bool _isCounterOnly(OrderLine l) =>
+      db.find(Col.products, l.productId)?.schedule.counterOnly ?? l.schedule.counterOnly;
 
   static void _refuseRecalled(Iterable<OrderLine> lines, String todo) {
     for (final l in lines) {
@@ -528,7 +556,7 @@ extension Orders on Engine {
     }
     // Packs that must not go out are still in the shop. Any other item is taken off because its
     // units were counted as stock but were not on the shelf.
-    if (line.batches.any(_mustStay(o))) _returnToShelf(line);
+    if (_isCounterOnly(line) || line.batches.any(_mustStay(o))) _returnToShelf(line);
     final (:bill, :back, :points) = billWithout(o, id);
     final why = '${line.name} was unavailable';
     _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
@@ -1071,6 +1099,7 @@ extension Orders on Engine {
         payStatus: PayStatus.paid,
         patientName: rx?.patientName,
         doctorName: rx?.doctorName,
+        doctorAddress: rx?.doctorAddress,
         checkedBy: rx?.reviewedBy,
       ),
     );
@@ -1296,6 +1325,14 @@ extension Orders on Engine {
     final typed = Engine._text(args, 'customerName', or: '', max: 60);
     final name = typed.isEmpty ? 'Walk-in customer' : typed;
     final doctor = Engine._text(args, 'doctorName', or: '', max: 60);
+    final doctorAddress = Engine._text(args, 'doctorAddress', or: '', max: 200);
+    final missing = missingForRegister(
+      [for (final i in items) i.product],
+      patient: typed,
+      doctor: doctor,
+      doctorAddress: doctorAddress,
+    );
+    if (missing != null) Engine._refuse('needs-doctor', missing);
     final sale = _put(
       Col.orders,
       Order(
@@ -1309,6 +1346,7 @@ extension Orders on Engine {
         ),
         patientName: needsRx ? name : '',
         doctorName: needsRx ? doctor : '',
+        doctorAddress: needsRx ? doctorAddress : '',
         checkedBy: needsRx ? me.name : '',
         lines: [for (final i in items) _takeFromShelf(i, day: now, packed: true)],
         bill: quote(shop: plain, items: items, now: now, slot: SlotKind.scheduled).bill,
@@ -1346,6 +1384,7 @@ extension Orders on Engine {
         // No medicine was sold, so the register has no use for these.
         patientName: '',
         doctorName: '',
+        doctorAddress: '',
         checkedBy: '',
       ),
     );

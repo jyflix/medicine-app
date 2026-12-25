@@ -70,9 +70,10 @@ Iterable<String> _bills(Db db, DateTime now) sync* {
       final p = db.get(Col.products, l.productId);
       if (l.qty < 1 || l.qty > p.maxPerOrder) yield '${o.number} has ${l.qty} of ${p.name}';
       if (p.createdAt.isAfter(o.createdAt)) yield '${o.number} has ${p.name} before it was sold';
-      if (l.needsRx != p.needsRx || l.name != p.name || l.mrp != p.mrp) {
+      if (l.name != p.name || l.mrp != p.mrp || l.maker != p.maker) {
         yield '${o.number} describes ${p.name} differently';
       }
+      if (l.schedule != p.schedule || l.cold != p.cold) yield '${o.number} treats ${p.name} oddly';
       if (l.batches.fold(0, (t, b) => t + b.qty) != l.qty) {
         yield '${o.number} does not say which batches ${p.name} came from';
       }
@@ -293,6 +294,13 @@ Iterable<String> _references(Db db, DateTime now) sync* {
 
 Iterable<String> _prescriptions(Db db, DateTime now) sync* {
   for (final o in db.all(Col.orders)) {
+    final missing = missingForRegister(
+      o.lines,
+      patient: o.patientName,
+      doctor: o.doctorName,
+      doctorAddress: o.doctorAddress,
+    );
+    if (o.status == OrderStatus.delivered && missing != null) yield '${o.number}: $missing';
     if (o.isCounter) continue; // The shopkeeper looks at the paper one.
     final rx = db.find(Col.prescriptions, o.prescriptionId);
     if (!o.needsRx) continue;
@@ -722,6 +730,15 @@ void main() {
         expect(balanceOf(db, id, LedgerKind.cash), inExclusiveRange(0, 500000));
         expect(balanceOf(db, id, LedgerKind.earning), inExclusiveRange(0, 500000));
       }
+    });
+
+    test('keeps the register that the drug inspector asks for', () {
+      List<RxSale> register([Schedule? only]) =>
+          rxRegister(db.all(Col.orders), from: DateTime(2026, 11), to: now, only: only);
+      expect(register().length, greaterThan(50));
+      final h1 = register(Schedule.h1);
+      expect({for (final s in h1) s.line.productId}, {'cefixime-200'});
+      expect({for (final s in h1) s.order.doctorAddress}.length, greaterThan(1));
     });
 
     test('has reviews that sound like different people', () {

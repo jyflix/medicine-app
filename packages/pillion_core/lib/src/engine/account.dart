@@ -663,7 +663,7 @@ final class _Eraser {
 
   /// Bills must be kept, so a past order stays with everything personal taken out. Pharmacies
   /// also have to be able to show for years who a prescription medicine was for, so on those
-  /// the names of the patient and the doctor stay.
+  /// the names of the patient and the doctor stay, and where the doctor works.
   Order _billOnly(Order o) => o.copyWith(
     customer: Contact(id: o.customer.id, name: formerCustomer, phone: ''),
     address: () => null,
@@ -671,6 +671,7 @@ final class _Eraser {
     path: const [],
     prescriptionId: () => null,
     doctorName: _hideContact(o.doctorName),
+    doctorAddress: _hideContact(o.doctorAddress),
     events: [for (final e in o.events) e.copyWith(note: '')],
     customerNote: '',
     shopNote: '',
@@ -681,12 +682,17 @@ final class _Eraser {
   /// Other people's, which may say whom to ring about them.
   void _prescriptions() {
     for (final p in _db.all(Col.prescriptions).toList()) {
-      final note = _hideContact(p.note), answer = _hideContact(p.reviewNote);
-      final doctor = _hideContact(p.doctorName);
-      if ((note, answer, doctor) == (p.note, p.reviewNote, p.doctorName)) continue;
+      final typed = (p.note, p.reviewNote, p.doctorName, p.doctorAddress);
+      final (note, answer, doctor, clinic) = (
+        _hideContact(p.note),
+        _hideContact(p.reviewNote),
+        _hideContact(p.doctorName),
+        _hideContact(p.doctorAddress),
+      );
+      if ((note, answer, doctor, clinic) == typed) continue;
       _engine._put(
         Col.prescriptions,
-        p.copyWith(note: note, reviewNote: answer, doctorName: doctor),
+        p.copyWith(note: note, reviewNote: answer, doctorName: doctor, doctorAddress: clinic),
       );
     }
   }

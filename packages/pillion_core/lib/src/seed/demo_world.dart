@@ -281,7 +281,13 @@ final class _Builder {
       if (now().status == OrderStatus.placed) {
         final rx = db.find(Col.prescriptions, left.prescriptionId);
         if (rx != null && rx.status == RxStatus.pending) {
-          run(3, demoShopkeeperId, 'reviewPrescription', {'id': rx.id, 'approve': true});
+          final doctor = demoDoctorOn(rx);
+          run(3, demoShopkeeperId, 'reviewPrescription', {
+            'id': rx.id,
+            'approve': true,
+            'doctorName': doctor.name,
+            'doctorAddress': doctor.address,
+          });
         }
         run(2, demoShopkeeperId, 'acceptOrder');
       }
@@ -485,6 +491,7 @@ final class _Builder {
         customerPhone: user.phone,
         patientName: patient,
         doctorName: doctor,
+        doctorAddress: demoDoctors[doctor]!,
         photos: [photo],
         note: note,
         status: RxStatus.approved,
@@ -789,6 +796,7 @@ final class _Builder {
     return OrderLine(
       productId: p.id,
       name: p.name,
+      maker: p.maker,
       pack: p.pack,
       form: p.form,
       colorA: p.colorA,
@@ -796,7 +804,8 @@ final class _Builder {
       qty: item.qty,
       price: p.price,
       mrp: p.mrp,
-      needsRx: p.needsRx,
+      schedule: p.schedule,
+      cold: p.cold,
       gstPercent: p.gstPercent,
       packed: packed,
       batches: [batch.copyWith(qty: item.qty)],
@@ -812,10 +821,12 @@ final class _Builder {
       handlingFee: Money.zero,
     );
     const names = ['Anil', 'Shobha', 'Prakash', 'Nazia', 'Mrs. Pinto', 'Deepak'];
-    const doctors = [_hegde, 'Dr. Anita Paul', _menon, 'Dr. K. Srinivas'];
     // The register needs a name for prescription medicines, so the shopkeeper asks for it.
     final needsRx = items.any((i) => i.product.needsRx);
     final serial = db.counters['order']!;
+    final MapEntry(key: doctor, value: doctorAddress) = demoDoctors.entries.elementAt(
+      serial % demoDoctors.length,
+    );
     final told = _chance(70) ? null : _any(names);
     final name = told ?? (needsRx ? names[serial % names.length] : 'Walk-in customer');
     db.put(
@@ -826,7 +837,8 @@ final class _Builder {
         channel: OrderChannel.counter,
         customer: Contact(id: '', name: name, phone: ''),
         patientName: needsRx ? name : '',
-        doctorName: needsRx ? doctors[serial % doctors.length] : '',
+        doctorName: needsRx ? doctor : '',
+        doctorAddress: needsRx ? doctorAddress : '',
         checkedBy: needsRx ? _pharmacist : '',
         lines: [for (final i in items) _line(i, packed: true)],
         bill: quote(shop: counter, items: items, now: p.at, slot: SlotKind.scheduled).bill,
@@ -901,6 +913,7 @@ final class _Builder {
         prescriptionId: rx?.id,
         patientName: done ? rx?.patientName ?? '' : '',
         doctorName: done ? rx?.doctorName ?? '' : '',
+        doctorAddress: done ? rx?.doctorAddress ?? '' : '',
         checkedBy: done ? rx?.reviewedBy ?? '' : '',
         rider: collected ? _contact(riderId) : null,
         pickupCode: _code(),

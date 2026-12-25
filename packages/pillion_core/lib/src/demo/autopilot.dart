@@ -210,9 +210,9 @@ final class DemoAutopilot {
 
   void _accept(String shop, Order o) {
     final rx = _db.find(Col.prescriptions, o.prescriptionId);
-    if (!o.needsRx || rx?.status == RxStatus.approved) {
+    if (!o.needsRx || rx?.status == RxStatus.approved && !_lacksDoctor(o, rx!)) {
       if (_afterWork('accept ${o.id}', 2, 5)) _do(shop, 'acceptOrder', {'id': o.id});
-    } else if (rx?.status == RxStatus.pending) {
+    } else if (rx?.status == RxStatus.pending || rx?.status == RxStatus.approved) {
       if (_afterWork('check ${o.id}', 3, 6)) _approve(shop, rx!);
     } else if (_afterWork('refuse ${o.id}', 8, 14)) {
       _do(shop, 'cancelOrder', {
@@ -222,14 +222,27 @@ final class DemoAutopilot {
     }
   }
 
+  /// Whether the person approved [rx] as the shopkeeper without what the register needs for [o].
+  static bool _lacksDoctor(Order o, Prescription rx) =>
+      missingForRegister(
+        o.lines,
+        patient: rx.patientName,
+        doctor: rx.doctorName,
+        doctorAddress: rx.doctorAddress,
+      ) !=
+      null;
+
   void _approve(String shop, Prescription rx) {
     final sample = samplePrescriptions[rx.photos.firstOrNull];
+    final doctor = demoDoctorOn(rx);
     _do(shop, 'reviewPrescription', {
       'id': rx.id,
       'approve': true,
       'note': sample == null
           ? 'Accepted. The demo pharmacist accepts every photo.'
           : 'Checked. Everything on it is clear.',
+      'doctorName': doctor.name,
+      'doctorAddress': doctor.address,
       'suggested': [
         for (final i in _basket(_sellable(sample?.packs ?? const {}, onPrescription: true)))
           i.toJson(),

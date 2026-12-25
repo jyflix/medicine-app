@@ -105,7 +105,14 @@ final class Recall {
       Recall(reason: reason ?? this.reason, at: at ?? this.at, told: told ?? this.told);
 }
 
-final class Product implements Entity {
+/// Something the pharmacy hands over, with the list it is on.
+abstract interface class Scheduled {
+  String get name;
+  Schedule get schedule;
+}
+
+final class Product implements Entity, Scheduled {
+  /// Leave [schedule] out when all you know is whether it needs a prescription.
   const Product({
     required this.id,
     required this.name,
@@ -117,7 +124,9 @@ final class Product implements Entity {
     required this.pack,
     required this.mrp,
     required this.price,
-    this.needsRx = false,
+    bool needsRx = false,
+    Schedule? schedule,
+    this.cold = false,
     this.batches = const [],
     this.lowAt = 10,
     this.maxPerOrder = 10,
@@ -138,7 +147,7 @@ final class Product implements Entity {
     this.featured = false,
     this.active = true,
     required this.createdAt,
-  });
+  }) : schedule = schedule ?? (needsRx ? Schedule.h : Schedule.none);
 
   factory Product.fromJson(Json j) => Product(
     id: j.str('id'),
@@ -152,6 +161,8 @@ final class Product implements Entity {
     mrp: j.money('mrp'),
     price: j.money('price'),
     needsRx: j.flag('needsRx', or: false),
+    schedule: j.pickOrNull('schedule', Schedule.values),
+    cold: j.flag('cold', or: false),
     batches: j.list('batches', StockBatch.fromJson),
     lowAt: j.integer('lowAt', or: 10),
     maxPerOrder: j.integer('maxPerOrder', or: 10),
@@ -178,6 +189,7 @@ final class Product implements Entity {
   final String id;
 
   /// Name on the shelf label, such as "Paracetamol 650".
+  @override
   final String name;
 
   /// Active ingredients. Products with the same value are substitutes.
@@ -198,8 +210,14 @@ final class Product implements Entity {
   /// What the shop charges.
   final Money price;
 
+  @override
+  final Schedule schedule;
+
   /// Needs an approved prescription before it can be dispensed.
-  final bool needsRx;
+  bool get needsRx => schedule.needsRx;
+
+  /// Belongs in the fridge. One that comes back from a trip is not for sale again.
+  final bool cold;
   final List<StockBatch> batches;
 
   /// Warn the shopkeeper at or below this many units.
@@ -242,6 +260,9 @@ final class Product implements Entity {
     'mrp': mrp.minor,
     'price': price.minor,
     'needsRx': needsRx,
+    // For the other two the line above says it all, also to apps that know no schedules yet.
+    if (schedule.namesDoctor) 'schedule': schedule.name,
+    if (cold) 'cold': true,
     'batches': [for (final e in batches) e.toJson()],
     'lowAt': lowAt,
     'maxPerOrder': maxPerOrder,
@@ -277,6 +298,8 @@ final class Product implements Entity {
     Money? mrp,
     Money? price,
     bool? needsRx,
+    Schedule? schedule,
+    bool? cold,
     List<StockBatch>? batches,
     int? lowAt,
     int? maxPerOrder,
@@ -309,6 +332,8 @@ final class Product implements Entity {
     mrp: mrp ?? this.mrp,
     price: price ?? this.price,
     needsRx: needsRx ?? this.needsRx,
+    schedule: schedule ?? (needsRx == null || needsRx == this.needsRx ? this.schedule : null),
+    cold: cold ?? this.cold,
     batches: batches ?? this.batches,
     lowAt: lowAt ?? this.lowAt,
     maxPerOrder: maxPerOrder ?? this.maxPerOrder,

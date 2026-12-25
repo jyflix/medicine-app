@@ -1,6 +1,7 @@
 import '../engine/engine.dart';
 import '../enums.dart';
 import '../geo.dart';
+import '../models/orders.dart';
 import '../models/people.dart';
 
 /// Password of every demo account.
@@ -50,6 +51,14 @@ final List<String> demoNeighbours = [
 /// On 100 Feet Road, Indiranagar.
 const demoShopAt = GeoPoint(12.9719, 77.6412);
 
+/// Where the doctors in the demo work. Names and houses are invented.
+const demoDoctors = <String, String>{
+  'Dr. S. Hegde': '18, 12th Main, Indiranagar, Bengaluru 560038',
+  'Dr. Anita Paul': '7, Domlur Layout, Bengaluru 560071',
+  'Dr. Rekha Menon': '52, 80 Feet Road, Koramangala, Bengaluru 560034',
+  'Dr. K. Srinivas': '3, Old Airport Road, Murugeshpalya, Bengaluru 560017',
+};
+
 /// What the doctor wrote on each built-in sample prescription, as packs to dispense. The
 /// artwork should show the same medicines: the shop fills baskets from this.
 const samplePrescriptions = <String, ({String doctor, Map<String, int> packs})>{
@@ -60,6 +69,13 @@ const samplePrescriptions = <String, ({String doctor, Map<String, int> packs})>{
   'sample:2': (doctor: 'Dr. Anita Paul', packs: {'azithromycin-500': 1, 'cetirizine-10': 1}),
   'sample:3': (doctor: 'Dr. K. Srinivas', packs: {'salbutamol-inhaler': 1}),
 };
+
+/// Who wrote [rx] and where they work, the way the demo's pharmacist reads it off the paper.
+({String name, String address}) demoDoctorOn(Prescription rx) {
+  final printed = samplePrescriptions[rx.photos.firstOrNull]?.doctor ?? demoDoctors.keys.first;
+  final name = rx.doctorName.isEmpty ? printed : rx.doctorName;
+  return (name: name, address: demoDoctors[name] ?? demoDoctors.values.first);
+}
 
 /// A photo reference that spells out what is on the paper, for the app to paint: the doctor,
 /// for how long, then each medicine and how to take it.

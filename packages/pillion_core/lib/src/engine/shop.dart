@@ -86,6 +86,9 @@ extension ShopWork on Engine {
         sideEffects: Accounts._labels(args, 'sideEffects', max: 200),
         warnings: Accounts._labels(args, 'warnings', max: 300),
         storage: Engine._text(args, 'storage', or: typed.storage, max: 300, lines: true),
+        // A form that leaves these out comes from an app that has never heard of them.
+        schedule: args['schedule'] == null && typed.needsRx == old?.needsRx ? old!.schedule : null,
+        cold: args.flag('cold', or: old?.cold ?? false),
         photo: () => photo,
         barcode: () => barcode.isEmpty ? null : barcode,
         // Stock and sales history only change through their own commands.
@@ -106,9 +109,12 @@ extension ShopWork on Engine {
     if (old.mrp != saved.mrp) {
       _log(me, 'Changed a printed price', '${saved.name}: ${old.mrp} to ${saved.mrp}');
     }
-    if (old.needsRx != saved.needsRx) {
-      final needs = saved.needsRx ? 'now needs' : 'no longer needs';
-      _log(me, 'Changed a prescription rule', '${saved.name} $needs a prescription');
+    if (old.schedule != saved.schedule) {
+      final list = saved.schedule.namesDoctor ? ', ${saved.schedule.label}' : '';
+      final change = old.needsRx && saved.needsRx
+          ? '${saved.name}: ${old.schedule.label} to ${saved.schedule.label}'
+          : '${saved.name} ${saved.needsRx ? 'now needs' : 'no longer needs'} a prescription$list';
+      _log(me, 'Changed a prescription rule', change);
     }
     if (old.active != saved.active) _logOnSale(me, saved);
     return saved.toJson();
@@ -355,6 +361,7 @@ extension ShopWork on Engine {
         status: approve ? RxStatus.approved : RxStatus.rejected,
         reviewNote: note,
         doctorName: Engine._text(args, 'doctorName', or: rx.doctorName, max: 60),
+        doctorAddress: Engine._text(args, 'doctorAddress', or: rx.doctorAddress, max: 200),
         reviewedBy: () => me.name,
         reviewedAt: () => now,
         validUntil: () => approve ? DateTime(now.year, now.month, now.day + days) : null,

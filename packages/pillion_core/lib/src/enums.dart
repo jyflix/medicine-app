@@ -39,6 +39,31 @@ enum DosageForm {
   final String label;
 }
 
+/// Which list of the Drugs Rules, 1945 a medicine is on. It decides what the pharmacy has to see
+/// and to write down before it hands one over.
+enum Schedule {
+  none('Without prescription'),
+  h('Schedule H'),
+
+  /// Some antibiotics, medicines for tuberculosis and ones that people can come to depend on.
+  /// They have a register of their own, which also says where the doctor is.
+  h1('Schedule H1'),
+
+  /// Strong stimulants, sedatives and others that are easily misused.
+  x('Schedule X');
+
+  const Schedule(this.label);
+  final String label;
+
+  bool get needsRx => this != none;
+
+  /// Whether the register needs the patient, the doctor and the doctor's address for it.
+  bool get namesDoctor => this == h1 || this == x;
+
+  /// Handed over in the shop only, never by a rider.
+  bool get counterOnly => this == x;
+}
+
 /// The life of an order, in the order it happens.
 enum OrderStatus {
   placed('Order placed'),

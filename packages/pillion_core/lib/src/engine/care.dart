@@ -213,7 +213,7 @@ extension CareWork on Engine {
         throw AppFault.notFound('${p?.name ?? 'One of the items'} is no longer sold here.');
       }
       // The same limit as at the checkout, or this could be saved but never ordered.
-      if (qty > p.roomBeside(items)) Engine._refuse('too-many', p.limitBeside(items));
+      Orders._requireRoom((product: p, qty: qty), items);
     }
     return [for (final e in counts.entries) CartItem(productId: e.key, qty: e.value)];
   }
