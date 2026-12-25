@@ -458,7 +458,6 @@ void main() {
       expect(w.wallet('cust'), Money.of(500));
       expect(w.points('cust'), 100);
       expect(w.coupon('F10').used, 0);
-      expect(w.product('para').stockOn(w.time), 20);
       expect((o.payStatus, o.refunded), (PayStatus.refunded, o.bill.total));
       expect(w.notices('cust').last.title, 'We could not deliver ${o.number}');
       expect(
@@ -494,7 +493,6 @@ void main() {
       await w.refuses('wrong-step', () => shop.assignRider(stuck.id, 'ride2'));
       await w.as('boss').failDelivery(stuck.id, 'The rider is gone');
       expect(w.order(stuck.id).status, OrderStatus.returned);
-      expect(w.product('para').stockOn(w.time), 20);
       expect(w.db.all(Col.audit).last.action, 'Closed a delivery');
     });
 

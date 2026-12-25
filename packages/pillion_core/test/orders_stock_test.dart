@@ -87,10 +87,12 @@ void main() {
       );
     });
 
-    test('brings the medicine back after a failed delivery too', () async {
+    test('brings the medicine back after a failed delivery once the bag is here', () async {
       final o = await w.orderAt(OrderStatus.returned, of: w.draft({'para': 5}));
+      expect(shelf(), {'B1': 15}, reason: 'The bag is still on the road');
+      await w.as('shop1').bagIsBack(o.id);
       expect(shelf(), {'B1': 20});
-      expect(o.lines.single.qty, 5, reason: 'The record of what was ordered stays');
+      expect(w.order(o.id).lines.single.qty, 5, reason: 'What was ordered stays on record');
     });
 
     test('puts units back even when the shelf counted that batch out meanwhile', () async {

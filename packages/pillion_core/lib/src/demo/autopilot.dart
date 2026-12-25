@@ -13,6 +13,7 @@ import '../models/orders.dart';
 import '../models/people.dart';
 import '../models/talk.dart';
 import '../money.dart';
+import '../pricing.dart';
 import '../rules.dart';
 import '../seed/demo_people.dart';
 
@@ -81,18 +82,20 @@ final class DemoAutopilot {
     _t += _passed;
     _waits.removeWhere((_, w) => w.asked < _t - 5);
 
-    final open = <Order>[], unrated = <Order>[];
+    final open = <Order>[], back = <Order>[], unrated = <Order>[];
     for (final o in _db.all(Col.orders)) {
       if (o.isCounter) continue;
       if (o.status.isOpen) {
         open.add(o);
+      } else if (o.comingBack) {
+        back.add(o);
       } else if (o.status == OrderStatus.delivered &&
           o.rating == null &&
           !o.updatedAt.isBefore(_since)) {
         unrated.add(o);
       }
     }
-    if (role != Role.shopkeeper) _runShop(open);
+    if (role != Role.shopkeeper) _runShop(open, back);
     if (role != Role.rider) _runRiders(open);
     if (role != Role.customer) _runCustomers(open, unrated);
     if (role != Role.admin) _letInNewcomers();
@@ -171,9 +174,15 @@ final class DemoAutopilot {
     for (final e in packs.entries) CartItem(productId: e.key, qty: e.value),
   ];
 
-  void _runShop(List<Order> open) {
+  void _runShop(List<Order> open, List<Order> back) {
     final shop = _someone(Role.shopkeeper, demoShopkeeperId);
     if (shop == null) return;
+    for (final o in back.where((o) => !_isOnHold(o))) {
+      // The one that the person has just brought first.
+      final (soon, late) = o.updatedAt.isBefore(_since) ? (25, 40) : (8, 14);
+      if (!_afterWork('unpack ${o.id}', soon, late)) continue;
+      _do(shop, 'bagIsBack', {'id': o.id, 'waste': notForShelf(o, _engine.now)});
+    }
     if (_role == Role.rider) {
       _keepJobsOnOffer(shop, open);
     } else {
@@ -467,7 +476,10 @@ final class DemoAutopilot {
           : (5, 10);
       if (!_after('door ${o.id}', soon, late)) return;
     }
-    _do(r.id, 'deliver', {'id': o.id, 'code': code});
+    // Now and then they have no change. The person sees it go into their wallet.
+    final hasNone =
+        o.changeToBring.isPositive && (_role == Role.customer || _random.nextInt(3) == 0);
+    _do(r.id, 'deliver', {'id': o.id, 'code': code, 'given': ?hasNone ? o.payWith!.minor : null});
   }
 
   List<GeoPoint> _roadOf(Order o) =>
@@ -583,6 +595,11 @@ final class DemoAutopilot {
       if (baskets.isEmpty) return null;
       packs = _any(baskets)!;
     }
+    final pay = _any(_doorPay)!, tip = Money.of(_random.nextInt(5) == 0 ? 20 : 0);
+    final items = [
+      for (final e in packs.entries) (product: _db.get(Col.products, e.key), qty: e.value),
+    ];
+    final due = quote(shop: _db.shop, items: items, now: now, tip: tip).bill.payable;
     final draft = OrderDraft(
       items: _basket(packs),
       addressId: home.id,
@@ -591,10 +608,11 @@ final class DemoAutopilot {
         start: now,
         end: now.add(const Duration(minutes: 40)),
       ),
-      payMethod: _any(_doorPay)!,
+      payMethod: pay,
+      payWith: _random.nextInt(4) == 0 ? null : _any(notesFor(due)),
       prescriptionId: rxId,
       note: _random.nextInt(4) == 0 ? _any(demoOrderNotes)! : '',
-      tip: Money.of(_random.nextInt(5) == 0 ? 20 : 0),
+      tip: tip,
     );
     final reply = _do(home.userId, 'placeOrder', draft.toJson());
     return reply == null ? null : Order.fromJson(asJson(reply));

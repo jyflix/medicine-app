@@ -738,7 +738,9 @@ void main() {
   test('a device that follows along has exactly what a new one would get', () async {
     final done = <String, int>{};
     var compared = 0;
-    for (var story = 1; story <= _stories; story++) {
+    Iterable<String> never() => w.engine.permissions.keys.where((c) => !done.containsKey(c));
+    // Some commands seldom find their moment, so there may be more stories than asked for.
+    for (var story = 1; story <= _stories || story <= 4 * _stories && never().isNotEmpty; story++) {
       w = World(testMoney: true);
       final crowd = Crowd(w, 500 + story);
       final phones = <String, Db>{};
@@ -813,8 +815,7 @@ void main() {
       crowd.done.forEach((c, n) => done.update(c, (all) => all + n, ifAbsent: () => n));
     }
     expect(compared, greaterThan(800 * _stories));
-    final never = w.engine.permissions.keys.where((c) => !done.containsKey(c));
-    expect(never, isEmpty, reason: 'Every command has to be part of the story');
+    expect(never(), isEmpty, reason: 'Every command has to be part of the story');
     expect(done['signUp'], isPositive);
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

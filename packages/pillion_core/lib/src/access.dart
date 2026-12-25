@@ -137,6 +137,8 @@ Order? _orderFor(Actor who, Order o) {
         riderPay: Money.zero,
         declinedBy: const [],
         riderHereAt: () => null,
+        comingBack: false,
+        backAt: () => null,
         // The rider can be called while they are on the job, not for ever after.
         rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
         // They hear from the pharmacy, whoever of it that was.
@@ -184,6 +186,7 @@ Order _tripOnly(Order o, String rider) {
     lines: [for (final l in o.lines) _unnamed(l)],
     // What to collect and what they get. The other sums would tell a medicine by its price.
     bill: Bill(mrpTotal: Money.zero, subtotal: Money.zero, tip: o.bill.tip, total: o.bill.payable),
+    payWith: () => null,
     customerNote: '',
     shopNote: '',
     refunded: Money.zero,
@@ -267,7 +270,7 @@ final class FirstLoad {
     final from = _from;
     if (from == null) return true;
     final isOld = switch (row) {
-      final Order o => !o.status.isOpen && o.updatedAt.isBefore(from),
+      final Order o => !o.status.isOpen && !o.comingBack && o.updatedAt.isBefore(from),
       final LedgerEntry e => e.at.isBefore(from),
       final AuditEntry a => a.at.isBefore(from),
       final ChatThread t =>

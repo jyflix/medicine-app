@@ -127,6 +127,7 @@ final class World {
     String? rx,
     DeliverySlot? slot,
     Money? expected,
+    Money? payWith,
     String address = 'home',
   }) => OrderDraft(
     items: [for (final e in items.entries) CartItem(productId: e.key, qty: e.value)],
@@ -139,6 +140,7 @@ final class World {
     tip: tip,
     prescriptionId: rx,
     expectedTotal: expected,
+    payWith: payWith,
   );
 
   Order order(String id) => db.get(Col.orders, id);
@@ -344,7 +346,7 @@ final class Crowd {
     _everything = [
       for (var i = 0; i < 40; i++) _moveAnOrder,
       for (var i = 0; i < 3; i++) ...[_shop, _order, _talk],
-      for (var i = 0; i < 2; i++) _recall,
+      for (var i = 0; i < 2; i++) ...[_recall, _unpack],
       ..._customer,
       ..._staff,
       ..._rider,
@@ -359,8 +361,11 @@ final class Crowd {
   final Map<String, int> done = {};
 
   /// Units that came to or left the shelf other than by an order, and units that were
-  /// taken off orders because they were missing.
+  /// taken off orders because they were missing or thrown away when they came back.
   final Map<String, int> shelf = {}, missing = {};
+
+  /// What customers gave at the door on top of what they owed, by order.
+  final Map<String, Money> change = {};
 
   int _codes = 1;
   late final List<Future<void> Function()> _everything;
@@ -458,14 +463,13 @@ final class Crowd {
         await rider.pickUp(o.id, chance(90) ? o.pickupCode! : '0000');
       case OrderStatus.pickedUp:
         await (chance(8) ? _giveUp(o, rider) : rider.arrive(o.id));
+      case OrderStatus.arrived when chance(8):
+        await _giveUp(o, rider);
       case OrderStatus.arrived:
-        await (chance(8)
-            ? _giveUp(o, rider)
-            : rider.deliver(
-                o.id,
-                chance(90) ? o.deliveryCode! : '0000',
-                paidBy: pick([null, PayMethod.cash, PayMethod.upi]),
-              ));
+        final how = pick([null, PayMethod.cash, PayMethod.upi]);
+        final given = chance(30) ? o.payWith ?? Money.of(pick([100, 500, 2000])) : null;
+        await rider.deliver(o.id, chance(90) ? o.deliveryCode! : '0000', paidBy: how, given: given);
+        if (given != null) change[o.id] = given - o.bill.payable;
       case OrderStatus.delivered || OrderStatus.cancelled || OrderStatus.returned:
         break;
     }
@@ -497,6 +501,20 @@ final class Crowd {
   Future<void> _giveUp(Order o, Rpc rider) =>
       (chance(70) ? rider : _counter).failDelivery(o.id, 'Nobody was home');
 
+  /// Somebody unpacks a bag that came back and throws away what should not be sold again.
+  Future<void> _unpack() async {
+    final o = _someOrder((o) => o.comingBack || chance(2));
+    if (o == null) return;
+    final waste = [
+      for (final l in o.lines)
+        if (chance(15)) l,
+    ];
+    await _counter.bagIsBack(o.id, waste: [for (final l in waste) l.productId]);
+    for (final l in waste) {
+      missing.update(l.productId, (n) => n + l.qty, ifAbsent: () => l.qty);
+    }
+  }
+
   Future<void> _drop(Order o) => _dropThis(o, pick(o.lines));
 
   Future<void> _dropThis(Order o, OrderLine line) async {
@@ -527,6 +545,7 @@ final class Crowd {
         tip: chance(30) ? Money.of(pick([10, 20, 35.5])) : Money.zero,
         rx: pickOrNull(rx)?.id,
         slot: chance(35) ? pick(slots) : null,
+        payWith: chance(20) ? Money.of(pick([100, 500, 2000])) : null,
         address: home.id,
       ),
     );
@@ -787,6 +806,16 @@ final class Crowd {
       final rider = pick(['ride1', 'ride2', 'ride3']);
       final earned = balanceOf(_db, rider, LedgerKind.earning);
       await _counter.payRider(rider, Money(chance(80) ? earned ~/ 2 : earned + 1));
+    },
+    () async {
+      final rider = pick(['ride1', 'ride2', 'ride3']);
+      Money has(LedgerKind kind) => Money(balanceOf(_db, rider, kind) + (chance(10) ? 1 : 0));
+      await _counter.settleRider(
+        rider,
+        cash: has(LedgerKind.cash),
+        pay: has(LedgerKind.earning),
+        by: pick(const [PayMethod.cash, PayMethod.upi]),
+      );
     },
   ];
 

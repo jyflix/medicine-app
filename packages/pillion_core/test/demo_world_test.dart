@@ -120,6 +120,9 @@ Iterable<String> _timelines(Db db, DateTime now) sync* {
     final packed = o.timeOf(OrderStatus.packed) != null;
     if (packed && !o.allPacked) yield '${o.number} was closed before everything was in';
     if (o.status.isFailed && o.cancelReason.isEmpty) yield '${o.number} failed without a reason';
+    if (o.status == OrderStatus.returned && o.comingBack != (o.backAt == null)) {
+      yield '${o.number} is neither back nor on its way back';
+    }
     if (o.pickupCode?.length != 4 || o.deliveryCode?.length != 4) yield '${o.number} has no codes';
     if (o.distanceKm < 0.5 || o.distanceKm > 12) yield '${o.number} goes ${o.distanceKm} km';
     if (o.riderPay != riderPayFor(db.shop, o.distanceKm) || o.riderPay != o.riderPay.round()) {
@@ -146,6 +149,11 @@ Iterable<String> _timelines(Db db, DateTime now) sync* {
 
 Iterable<String> _money(Db db, DateTime now) sync* {
   final want = <(String, String, LedgerKind), int>{};
+  final kept = {
+    for (final e in db.all(Col.ledger))
+      if (e.title.startsWith('Change from ')) e.title.split(' ').last: e.amount,
+  };
+  if (kept.isEmpty) yield 'nobody ever had to wait for change';
   for (final o in db.all(Col.orders)) {
     void add(String userId, LedgerKind kind, int amount) {
       if (amount != 0) want[(o.id, userId, kind)] = amount;
@@ -169,7 +177,12 @@ Iterable<String> _money(Db db, DateTime now) sync* {
       if (me.isNotEmpty && done) add(me, LedgerKind.points, pointsFor(goods, db.shop));
       continue;
     }
-    add(me, LedgerKind.wallet, (o.refunded - b.walletUsed).minor);
+    // Somebody paid with a big note, and the rider had no change.
+    final over = Money(kept[o.number] ?? 0);
+    if (!over.isZero && (!done || o.payMethod != PayMethod.cash || o.payWith != b.payable + over)) {
+      yield '${o.number} got $over in change from ${o.payWith}';
+    }
+    add(me, LedgerKind.wallet, (o.refunded - b.walletUsed + over).minor);
     add(me, LedgerKind.points, switch (o.status) {
       OrderStatus.delivered => pointsFor(goods, db.shop) - b.pointsUsed,
       OrderStatus.cancelled || OrderStatus.returned => 0,
@@ -181,7 +194,9 @@ Iterable<String> _money(Db db, DateTime now) sync* {
     if (o.rider case final rider?) {
       if (done) add(rider.id, LedgerKind.earning, (o.riderPay + b.tip).minor);
       if (o.status == OrderStatus.returned) add(rider.id, LedgerKind.earning, o.riderPay.minor);
-      if (done && o.payMethod == PayMethod.cash) add(rider.id, LedgerKind.cash, b.payable.minor);
+      if (done && o.payMethod == PayMethod.cash) {
+        add(rider.id, LedgerKind.cash, (b.payable + over).minor);
+      }
     }
     final settled = o.payStatus == PayStatus.paid || o.payStatus == PayStatus.refunded;
     if (done && !settled) yield '${o.number} was delivered without being paid';
@@ -197,6 +212,9 @@ Iterable<String> _money(Db db, DateTime now) sync* {
     });
   for (final e in order.map((i) => entries[i])) {
     if (e.at.isAfter(now) || e.amount == 0) yield 'odd entry ${e.toJson()}';
+    if ((e.paidBy != null) != (e.kind == LedgerKind.earning && e.amount < 0)) {
+      yield '${e.title} at ${e.at} does not say how, or should not';
+    }
     if (e.orderId case final id?) {
       have.update((id, e.userId, e.kind), (n) => n + e.amount, ifAbsent: () => e.amount);
       final o = db.get(Col.orders, id);
@@ -744,7 +762,7 @@ void main() {
       int count(bool Function(Order) test) => all.where(test).length;
       expect(count((o) => o.isCounter) / all.length, inInclusiveRange(0.15, 0.45));
       expect(count((o) => o.status == OrderStatus.cancelled), inInclusiveRange(4, 20));
-      expect(count((o) => o.status == OrderStatus.returned), inInclusiveRange(1, 2));
+      expect(count((o) => o.status == OrderStatus.returned), inInclusiveRange(2, 3));
       expect(count((o) => o.rating != null) / count((o) => !o.isCounter), greaterThan(0.4));
       expect(count((o) => o.isScheduled), greaterThan(40));
       expect(count((o) => o.bill.couponCode != null), greaterThan(10));

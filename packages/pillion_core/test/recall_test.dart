@@ -298,6 +298,7 @@ void main() {
         await w.as('ride1').failDelivery(o.id, 'The shop called it back');
         expect([...held('shop1', o), ...held('shop2', o)], isEmpty);
         expect(w.notices('ride1').where((n) => n.title.startsWith('Bring ${o.number}')), isEmpty);
+        await shop.bagIsBack(o.id);
       }
       expect(batch('B1').qty, 20);
       expect(w.product('para').stockOn(w.time), 0);

@@ -19,6 +19,7 @@ const _roles = {
   'swapBatch': _staff,
   'packOrder': _staff,
   'reopenBag': _staff,
+  'bagIsBack': _staff,
   'assignRider': _staff,
   'markPaid': _staff,
   'setShopNote': _staff,
@@ -246,6 +247,12 @@ void main() {
               OrderStatus.pickedUp: OrderStatus.returned,
               OrderStatus.arrived: OrderStatus.returned,
             },
+            codes: {},
+          ),
+          'unpack what came back': (
+            by: 'the shop',
+            call: (o) => shop.bagIsBack(o.id),
+            leads: {OrderStatus.returned: OrderStatus.returned},
             codes: {},
           ),
         };

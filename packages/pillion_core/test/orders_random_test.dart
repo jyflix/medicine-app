@@ -10,6 +10,7 @@ import 'support.dart';
 void main() {
   test('money, stock and points add up, whatever happens', () async {
     final done = <String, int>{};
+    var change = 0;
     for (var story = 1; story <= _stories; story++) {
       final world = World(testMoney: true);
       final crowd = Crowd(world, story);
@@ -19,6 +20,7 @@ void main() {
         books.check('step $i of story $story');
       }
       crowd.done.forEach((c, n) => done.update(c, (all) => all + n, ifAbsent: () => n));
+      change += crowd.change.values.where((m) => m.isPositive).length;
       final saved = jsonEncode(world.db.toJson());
       expect(jsonEncode(Db.fromJson(asJson(jsonDecode(saved))).toJson()), saved);
     }
@@ -38,6 +40,7 @@ void main() {
       'arrive',
       'deliver',
       'failDelivery',
+      'bagIsBack',
       'cancelOrder',
       'markPaid',
       'refundOrder',
@@ -47,9 +50,11 @@ void main() {
       'swapBatch',
       'settleCash',
       'payRider',
+      'settleRider',
     ]) {
       expect(done[command] ?? 0, greaterThan(_stories), reason: '$command hardly happened');
     }
+    expect(change, greaterThan(_stories), reason: 'Riders nearly always had change');
   }, timeout: const Timeout(Duration(minutes: 3)));
 }
 
@@ -148,13 +153,16 @@ final class _Books {
       }
     } else {
       expect(to.events, hasLength(from.events.length), reason: why);
+      if (from.comingBack != to.comingBack) expect(to.backAt, isNotNull, reason: why);
     }
+    expect(to.comingBack, to.status == OrderStatus.returned && to.backAt == null, reason: why);
     // Whatever changes from "to pay" to "paid" without the wallet came from outside.
     final wasDue = from == null || from.payStatus == PayStatus.due;
     if (wasDue && to.payStatus == PayStatus.paid) {
-      _paid[to.id] = to.bill.payable;
+      final over = crowd.change[to.id] ?? Money.zero;
+      _paid[to.id] = to.bill.payable + over;
       final atDoor = !to.isCounter && to.status == OrderStatus.delivered;
-      if (atDoor && to.payMethod == PayMethod.cash) _cash[to.id] = to.bill.payable;
+      if (atDoor && to.payMethod == PayMethod.cash) _cash[to.id] = to.bill.payable + over;
     }
     expect(from?.payStatus == PayStatus.refunded && to.payStatus != PayStatus.refunded, isFalse);
   }
@@ -249,6 +257,7 @@ final class _Books {
   void _wholeShop(String when) {
     final orders = _db.all(Col.orders).toList();
     final standing = orders.where((o) => !o.status.isFailed).toList();
+    final out = orders.where((o) => o.isCounter || !o.status.isFailed || o.comingBack).toList();
 
     // Nobody is ever in debt.
     final balances = <(String, LedgerKind), int>{};
@@ -268,9 +277,7 @@ final class _Books {
           .fold(0, (t, b) => t + b.qty - b.back);
       // Packs that came back opened are gone for good, even if the sale was undone after that.
       expect(
-        _onShelf(p) +
-            units(orders.where((o) => o.isCounter || !o.status.isFailed)) +
-            (crowd.missing[p.id] ?? 0),
+        _onShelf(p) + units(out) + (crowd.missing[p.id] ?? 0),
         _opening[p.id]! + (crowd.shelf[p.id] ?? 0),
         reason: '${p.id} was lost or made up, $when',
       );
@@ -282,7 +289,7 @@ final class _Books {
     }
 
     // Every order knows which of its packs are recalled, and the shop hears of each that waits.
-    for (final o in standing) {
+    for (final o in out.where((o) => !o.isCounter || !o.status.isFailed)) {
       for (final l in o.lines) {
         for (final b in l.batches) {
           final row = _db.get(Col.products, l.productId).batches.where((r) {
@@ -300,6 +307,9 @@ final class _Books {
         expect(o.status.isOpen && o.hasRecalled, isTrue, reason: '${n.title}, $when');
       }
       // Whoever stands at the counter is told about for as long as they wait.
+      if (n.title.endsWith(' is coming back') || n.title.endsWith(' is not back yet')) {
+        expect(about().comingBack, isTrue, reason: '${n.title}, $when');
+      }
       if (n.title.endsWith(' is here')) {
         final o = about();
         expect(o.rider != null && o.riderHereAt != null && !o.isOut, isTrue, reason: when);
@@ -313,11 +323,11 @@ final class _Books {
     }
 
     // A rider goes to one door after the other, in the order that everybody was told.
-    final out = <String, List<Order>>{};
+    final onTheRoad = <String, List<Order>>{};
     for (final o in orders.where((o) => o.isOut)) {
-      (out[o.rider!.id] ??= []).add(o);
+      (onTheRoad[o.rider!.id] ??= []).add(o);
     }
-    for (final bags in out.values) {
+    for (final bags in onTheRoad.values) {
       DateTime? before;
       for (final o in stopsOf(bags)) {
         expect(o.stopsBefore, lessThan(bags.length), reason: when);

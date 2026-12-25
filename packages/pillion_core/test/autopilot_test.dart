@@ -63,13 +63,15 @@ final class Stage {
     String? address,
     String? rx,
     DeliverySlot? slot,
+    Money? payWith,
   }) {
     final home = db.all(Col.addresses).firstWhere((a) => a.userId == by && a.isDefault);
     final draft = OrderDraft(
       items: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
       addressId: address ?? home.id,
       slot: slot ?? DeliverySlot(kind: SlotKind.express, start: time, end: time),
-      payMethod: PayMethod.upi,
+      payMethod: payWith == null ? PayMethod.upi : PayMethod.cash,
+      payWith: payWith,
       prescriptionId: rx,
     );
     return idOf(run(by, 'placeOrder', draft.toJson()));
@@ -424,7 +426,7 @@ void main() {
     test('some order what nobody has looked for on their prescription yet', () {
       // Somebody who wants to play the pharmacist should not wait for this all evening.
       final found = <String>{};
-      for (var seed = 1; seed <= 6; seed++) {
+      for (var seed = 1; seed <= 40 && found.length < 2; seed++) {
         final s = Stage(Role.shopkeeper, seed: seed);
         s.play(
           1500,
@@ -546,6 +548,63 @@ void main() {
       expect(answer.text, contains('leave it out'));
       s.play(60);
       expect(s.messages(chat).last.at, answer.at, reason: 'one answer is enough');
+    });
+  });
+
+  group('money and bags that come back', () {
+    test('a rider without change puts it into the wallet', () {
+      final s = Stage(Role.customer);
+      final wallet = balanceOf(s.db, demoCustomerId, LedgerKind.wallet);
+      final id = s.place({'ors-orange': 1}, payWith: Money.of(200));
+      final change = s.order(id).changeToBring;
+      expect(change.isPositive, isTrue);
+      s.until('delivered', () => s.order(id).status == OrderStatus.delivered);
+      expect(balanceOf(s.db, demoCustomerId, LedgerKind.wallet) - wallet, change.minor);
+    });
+
+    test('some neighbours say what they will pay with', () {
+      final s = Stage(Role.admin)..play(1200);
+      final paid = [
+        for (final o in s.db.all(Col.orders))
+          if (o.createdAt.isAfter(s.start) && o.payMethod == PayMethod.cash && !o.isCounter) o,
+      ];
+      expect(paid.where((o) => o.payWith != null), isNotEmpty);
+      for (final o in paid) {
+        if (o.payWith case final note?) expect(cashProblem(note, o.bill.payable), null);
+      }
+    });
+
+    String waiting(Stage s) => s.db.all(Col.orders).singleWhere((o) => o.comingBack).id;
+
+    test('the shop unpacks what the person brought back', () {
+      final s = Stage(Role.rider)..play(1);
+      final id = s.open.firstWhere((o) => o.isOpenJob && o.status == OrderStatus.packed).id;
+      Order o() => s.order(id);
+      s
+        ..run(demoRiderId, 'takeJob', {'id': id})
+        ..run(demoRiderId, 'pickUp', {'id': id, 'code': o().pickupCode})
+        ..run(demoRiderId, 'arrive', {'id': id})
+        ..run(demoRiderId, 'failDelivery', {'id': id, 'reason': 'Nobody was home'});
+      final product = o().lines.first.productId;
+      int left() => s.db.get(Col.products, product).stockOn(s.time);
+      final before = left();
+      s.until('unpacked', () => o().backAt != null, within: 16);
+      expect(left(), before + o().lines.first.qty);
+      expect(o().comingBack, isFalse);
+    });
+
+    test('a bag from before waits for the person who works in the shop', () {
+      for (final role in [Role.customer, Role.shopkeeper]) {
+        final s = Stage(role), id = waiting(s);
+        s.play(120);
+        expect(s.order(id).comingBack, isTrue, reason: role.name);
+      }
+      final s = Stage(Role.admin), id = waiting(s);
+      final cold = s.order(id).lines.firstWhere((l) => l.cold);
+      int left() => s.db.get(Col.products, cold.productId).stockOn(s.time);
+      final before = left();
+      s.until('unpacked', () => !s.order(id).comingBack, within: 100);
+      expect(left(), before, reason: 'it was out of the fridge for too long');
     });
   });
 

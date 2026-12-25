@@ -64,6 +64,7 @@ final class _Plan {
     this.coupon = false,
     this.points = 0,
     this.tip = Money.zero,
+    this.noChange = false,
   });
 
   final DateTime at;
@@ -88,6 +89,9 @@ final class _Plan {
   final bool coupon;
   final int points;
   final Money tip;
+
+  /// Paid in cash with a big note, and the rider could not give the rest back.
+  final bool noChange;
 }
 
 final class _Builder {
@@ -223,7 +227,7 @@ final class _Builder {
     if (!db.hasShop || now.difference(last) < pause) return;
     for (final o in past) {
       final due = o.slot?.end ?? o.createdAt;
-      if (o.status.isOpen && now.difference(due) > pause) _finish(o);
+      if ((o.status.isOpen || o.comingBack) && now.difference(due) > pause) _finish(o);
     }
 
     // What the neighbours have done so far decides what they do next.
@@ -279,6 +283,8 @@ final class _Builder {
     }
 
     Order now() => db.get(Col.orders, left.id);
+    void unpack() => run(20, demoShopkeeperId, 'bagIsBack', {'waste': notForShelf(now(), clock)});
+    if (now().comingBack) return unpack();
     try {
       if (now().status == OrderStatus.placed) {
         final rx = db.find(Col.prescriptions, left.prescriptionId);
@@ -314,6 +320,7 @@ final class _Builder {
           ? run(5, now().rider!.id, 'failDelivery', {'reason': reason})
           : run(5, demoShopkeeperId, 'cancelOrder', {'reason': reason});
     }
+    if (now().comingBack) unpack();
   }
 
   DateTime _ago(int days, [int hour = 0, int minute = 0]) =>
@@ -335,6 +342,7 @@ final class _Builder {
     String title,
     DateTime at, {
     String? orderId,
+    PayMethod? paidBy,
   }) {
     if (amount == 0) return;
     final id = _id('led');
@@ -347,6 +355,7 @@ final class _Builder {
         amount: amount,
         title: title,
         orderId: orderId,
+        paidBy: paidBy,
         at: at,
       ),
     );
@@ -673,6 +682,7 @@ final class _Builder {
       note: _chance(14) ? _any(demoOrderNotes) : '',
       coupon: _chance(18),
       tip: _chance(16) ? Money.of(_any(const [10, 20, 20, 30])) : Money.zero,
+      noChange: demoBigNotes.contains(home.userId) && at.minute % 7 == 0,
     );
   }
 
@@ -771,6 +781,7 @@ final class _Builder {
         pay: PayMethod.cash,
         points: 10,
         stars: 5,
+        noChange: true,
       ),
       _Plan(
         _ago(11, 8, 40),
@@ -917,7 +928,11 @@ final class _Builder {
     final collected = events.any((e) => e.status == OrderStatus.pickedUp);
     final end = events.last.at;
 
+    // The shop had unpacked the bag by the time the next one went out.
+    final backAt = p.end == OrderStatus.returned ? end.add(const Duration(minutes: 22)) : null;
+
     final due = bill.payable;
+    final note = p.noChange && done ? notesFor(due).firstOrNull ?? due : due;
     final paid = due.isZero || done;
     final back = done ? Money.zero : bill.walletUsed;
     final riderPay = riderPayFor(shop, km);
@@ -949,6 +964,7 @@ final class _Builder {
             : paid
             ? PayStatus.paid
             : PayStatus.due,
+        payWith: note == due ? null : note,
         address: to,
         slot: slot,
         status: p.end,
@@ -967,6 +983,7 @@ final class _Builder {
         riderPay: riderPay,
         customerNote: p.note,
         cancelReason: p.reason,
+        backAt: backAt,
         refunded: back,
         refunds: [
           if (!done && (back.isPositive || bill.pointsUsed > 0))
@@ -983,7 +1000,7 @@ final class _Builder {
         rating: rating,
         eta: events.where((e) => e.status == OrderStatus.arrived).firstOrNull?.at ?? slot.end,
         createdAt: p.at,
-        updatedAt: rating?.at ?? end,
+        updatedAt: rating?.at ?? backAt ?? end,
       ),
     );
 
@@ -1002,7 +1019,9 @@ final class _Builder {
     if (code != null) _couponUses.update((code.id, me), (n) => n + 1, ifAbsent: () => 1);
     if (rating != null) (_riderStars[riderId] ??= []).add(rating.riderStars);
     if (p.pay == PayMethod.cash) {
-      _enter(riderId, LedgerKind.cash, due.minor, 'Cash for $number', end, orderId: id);
+      _enter(riderId, LedgerKind.cash, note.minor, 'Cash for $number', end, orderId: id);
+      final change = (note - due).minor;
+      _enter(me, LedgerKind.wallet, change, 'Change from $number', end, orderId: id);
     }
     _enter(
       riderId,
@@ -1133,8 +1152,8 @@ final class _Builder {
     );
   }
 
-  /// Riders hand in their cash every fourth night and are paid once a week. The latest
-  /// rounds were two and three days ago, which leaves the shop something to settle today.
+  /// Riders hand in their cash every fourth night and are paid once a week, one of them by UPI.
+  /// The latest rounds were two and three days ago, which leaves something to settle today.
   void _settleWithRiders([DateTime? from]) {
     void settle(String riderId, LedgerKind kind, DateTime at) {
       if (from != null && at.isBefore(from)) return;
@@ -1150,8 +1169,11 @@ final class _Builder {
         _enter(riderId, kind, -held, 'Handed to Ravi', at);
         _log(demoShopkeeperId, 'Received cash', '$amount from ${rider.name}', at, riderId);
       } else {
-        _enter(riderId, kind, -held, 'Paid out', at);
-        _log(demoShopkeeperId, 'Paid a rider', '$amount to ${rider.name}', at, riderId);
+        final byUpi = riderId == demoOtherRiders[1];
+        final by = byUpi ? PayMethod.upi : PayMethod.cash,
+            paid = '$amount${byUpi ? ' by UPI' : ''}';
+        _enter(riderId, kind, -held, 'Paid out', at, paidBy: by);
+        _log(demoShopkeeperId, 'Paid a rider', '$paid to ${rider.name}', at, riderId);
       }
     }
 
@@ -1543,6 +1565,7 @@ final class _Builder {
       String userId,
       Map<String, int> packs, {
       PayMethod pay = PayMethod.upi,
+      num? payWith,
       String? rx,
       String note = '',
       num tip = 0,
@@ -1558,6 +1581,7 @@ final class _Builder {
           end: at.add(const Duration(minutes: 30)),
         ),
         payMethod: pay,
+        payWith: payWith == null ? null : Money.of(payWith),
         prescriptionId: rx,
         note: note,
         tip: Money.of(tip),
@@ -1615,6 +1639,39 @@ final class _Builder {
       'note': 'He saw the doctor this morning.',
     });
 
+    // Nobody was home, so the insulin comes back, and it was out of the fridge for too long.
+    final forThomas = idOf(
+      run(72, 'usr_thomas', 'addPrescription', {
+        'patientName': 'Thomas Mathew',
+        'photos': [
+          demoPaper(_menon, '90 days', const [
+            ('Inj Human insulin 30/70', 'as shown at the clinic'),
+          ]),
+        ],
+        'doctorName': _menon,
+      }),
+    );
+    final toThomas = place(71, 'usr_thomas', const {
+      'insulin-30-70': 1,
+      'glucometer-strips-50': 1,
+      'antiseptic-liquid-100': 1,
+    }, rx: forThomas);
+    run(69, demoShopkeeperId, 'reviewPrescription', {
+      'id': forThomas,
+      'approve': true,
+      'doctorName': _menon,
+      'doctorAddress': demoDoctors[_menon],
+    });
+    pack(toThomas, 68, 60);
+    final pickup = db.get(Col.orders, toThomas).pickupCode;
+    run(58, demoOtherRiders[0], 'takeJob', {'id': toThomas});
+    run(51, demoOtherRiders[0], 'pickUp', {'id': toThomas, 'code': pickup});
+    run(36, demoOtherRiders[0], 'arrive', {'id': toThomas});
+    run(29, demoOtherRiders[0], 'failDelivery', {
+      'id': toThomas,
+      'reason': 'Nobody answered the door or the phone',
+    });
+
     final toGurpreet = place(
       34,
       'usr_gurpreet',
@@ -1645,11 +1702,13 @@ final class _Builder {
     say(14, demoCustomerId, 'Thank you.');
     say(5, demoOtherRiders[1], 'I have your order and I am on my way. I will ring just once.');
 
-    final waiting = place(17, 'usr_meenakshi', const {
-      'paracetamol-650': 2,
-      'ors-orange': 4,
-      'digital-thermometer': 1,
-    }, pay: PayMethod.cash);
+    final waiting = place(
+      17,
+      'usr_meenakshi',
+      const {'paracetamol-650': 2, 'ors-orange': 4, 'digital-thermometer': 1},
+      pay: PayMethod.cash,
+      payWith: 500,
+    );
     pack(waiting, 15, 6);
 
     final halfPacked = place(
@@ -1674,7 +1733,7 @@ final class _Builder {
       'usr_rohan',
       const {'bandage-roll': 2, 'antiseptic-liquid-100': 1},
       pay: PayMethod.cash,
-      note: 'Please bring change for 500.',
+      payWith: 500,
     );
   }
 

@@ -132,6 +132,8 @@ void main() {
       final late = await w.orderAt(OrderStatus.placed);
       await w.as('shop1').markPaid(late.id, PayMethod.upi);
       await w.advance(late.id, OrderStatus.returned);
+      await w.as('shop1').bagIsBack(late.id);
+      await w.orderAt(OrderStatus.returned, of: w.draft({'para': 2}, payWith: Money.of(500)));
       w.addCoupon('TEN', CouponKind.percent, value: 10, maxOff: Money.of(50));
       final saved = jsonEncode(w.db.toJson());
       final loaded = Db.fromJson(asJson(jsonDecode(saved)));

@@ -37,8 +37,8 @@ extension Recalls on Engine {
       ),
     );
     for (final o in orders) {
-      // What a failed order had is back on the shelf.
-      if (o.status.isFailed) continue;
+      // What a failed order had is back on the shelf, unless its bag is still on the road.
+      if (o.status.isFailed && !o.comingBack) continue;
       final marked = _mark(o, p, no, recalled: true);
       if (marked.status.isOpen) _holdBack(marked, '${p.name}, batch $no');
     }

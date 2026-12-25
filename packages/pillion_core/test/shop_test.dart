@@ -603,15 +603,110 @@ void main() {
       expect(notices().last, ('ride1', 'You were paid ${o.riderPay}', Paths.riderEarnings));
     });
 
+    test('pay says whether it left the drawer', () async {
+      final o = await w.orderAt(OrderStatus.delivered);
+      await shop.payRider('ride1', Money.of(5));
+      await shop.payRider('ride1', Money.of(6), by: PayMethod.upi);
+      expect(audit().last, 'Paid a rider: ₹6 by UPI to Person ride1');
+      expect(notices().last.$2, 'You were paid ₹6 by UPI');
+      await w.refuses('bad-input', () => shop.payRider('ride1', Money.of(1), by: PayMethod.card));
+      // Phones from before this say nothing, and the drawer was the only way then.
+      await shop.call('payRider', {'riderId': 'ride1', 'amount': 700});
+      final paid = [for (final e in w.entries('ride1', LedgerKind.earning)) e.paidBy];
+      expect(paid, [null, PayMethod.cash, PayMethod.upi, PayMethod.cash]);
+      expect(owed(), o.riderPay.minor - 1800);
+      final old = w.entries('ride1', LedgerKind.earning).last.toJson()..remove('paidBy');
+      expect(LedgerEntry.fromJson(old).paidBy, null);
+    });
+
+    Future<void> settle({int more = 0, PayMethod by = PayMethod.cash}) =>
+        shop.settleRider('ride1', cash: Money(cash() + more), pay: Money(owed()), by: by);
+
+    test('both sums are settled in one step', () async {
+      final o = await w.orderAt(OrderStatus.delivered);
+      final total = o.bill.total, pay = o.riderPay;
+      await settle();
+      expect((cash(), owed()), (0, 0));
+      expect(w.entries('ride1', LedgerKind.cash).last.title, 'Handed to Person');
+      final out = w.entries('ride1', LedgerKind.earning).last;
+      expect((out.title, out.paidBy), ('Paid out', PayMethod.cash));
+      expect(audit(), [
+        'Settled up with a rider: Person ride1: received $total, paid $pay in cash',
+      ]);
+      final told = w.notices('ride1').last;
+      expect(
+        (told.title, told.body, told.route),
+        (
+          'You settled up with the shop',
+          'You handed in $total and were paid $pay in cash.',
+          Paths.riderEarnings,
+        ),
+      );
+    });
+
+    test('settling twice, or for sums that are no longer right, changes nothing', () async {
+      await w.orderAt(OrderStatus.delivered);
+      final seen = (cash: Money(cash()), pay: Money(owed()));
+      // The rider brings another bag to its door while the money is being counted.
+      final next = await w.orderAt(OrderStatus.delivered);
+      Future<void> late() => shop.settleRider('ride1', cash: seen.cash, pay: seen.pay);
+      final fault = await w.refuses('changed', late);
+      expect(
+        fault.message,
+        'Person has ${seen.cash + next.bill.total} and is owed ${seen.pay + next.riderPay} now. '
+        'Check the sums and settle again.',
+      );
+      await w.refuses('changed', () => settle(more: 1));
+      await w.refuses('changed', () => settle(more: -cash()));
+      await settle(by: PayMethod.upi);
+      expect(w.entries('ride1', LedgerKind.earning).last.paidBy, PayMethod.upi);
+      expect(notices().last.$2, 'You settled up with the shop');
+      final again = await w.refuses('changed', settle);
+      expect(again.message, 'You and Person are even.');
+      await w.refuses('changed', late);
+    });
+
+    test('one of the two sums can be nothing', () async {
+      final o = await w.orderAt(OrderStatus.delivered);
+      await shop.payRider('ride1', o.riderPay);
+      await settle();
+      expect(w.notices('ride1').last.body, 'You handed in ${o.bill.total}.');
+      await w.orderAt(OrderStatus.delivered, of: w.draft({'para': 1}, pay: PayMethod.upi));
+      await settle(by: PayMethod.upi);
+      expect(w.notices('ride1').last.body, startsWith('You were paid ₹'));
+      expect(w.notices('ride1').last.body, endsWith(' by UPI.'));
+      expect(audit().last, matches(r'^Settled up with a rider: Person ride1: paid ₹\S+ by UPI$'));
+      expect((cash(), owed()), (0, 0));
+    });
+
+    test('says who gives what to whom', () {
+      String words(int cash, int pay, [PayMethod by = PayMethod.cash]) =>
+          settleWords('Faizan', cash: Money(cash), pay: Money(pay), by: by);
+      expect(words(76900, 54234), 'Faizan gives you ₹226.66.');
+      expect(words(20000, 54200), 'You give Faizan ₹342.');
+      expect(words(0, 54200), 'You give Faizan ₹542.');
+      expect(words(30000, 30000), 'Faizan keeps the ₹300. Then you are even.');
+      expect(words(0, 0), 'You and Faizan are even.');
+      const upi = PayMethod.upi;
+      expect(words(76900, 54200, upi), 'Faizan gives you ₹769, and you send Faizan ₹542 by UPI.');
+      expect(words(0, 54200, upi), 'You send Faizan ₹542 by UPI.');
+      expect(words(76900, 0, upi), 'Faizan gives you ₹769.');
+    });
+
     test('is only for riders, and still works after one was blocked', () async {
       for (final id in ['cust', 'shop1', 'boss', 'made-up', '']) {
         await w.refuses('not-found', () => shop.settleCash(id, Money.of(1)));
         await w.refuses('not-found', () => shop.payRider(id, Money.of(1)));
+        await w.refuses(
+          'not-found',
+          () => shop.settleRider(id, cash: Money.of(1), pay: Money.zero),
+        );
       }
       final o = await w.orderAt(OrderStatus.delivered);
       await w.as('boss').setUserStatus('ride1', UserStatus.blocked);
-      await shop.settleCash('ride1', o.bill.total);
-      await shop.payRider('ride1', o.riderPay);
+      await shop.settleCash('ride1', o.bill.total - Money.of(3));
+      await shop.payRider('ride1', o.riderPay - Money.of(2));
+      await shop.settleRider('ride1', cash: Money.of(3), pay: Money.of(2));
       expect((cash(), owed()), (0, 0));
     });
   });

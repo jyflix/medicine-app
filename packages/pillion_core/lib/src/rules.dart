@@ -46,6 +46,45 @@ const undoSaleFor = Duration(hours: 24);
 /// How many orders a rider can carry at once.
 const maxJobs = 3;
 
+/// The most that can be over when somebody pays in cash at the door.
+const maxChange = Money(200000);
+
+/// Why [due] cannot be paid in cash with [given]. Null when it can.
+String? cashProblem(Money given, Money due) {
+  if (given < due) return '$given does not cover $due. Choose a larger amount.';
+  if (given - due <= maxChange) return null;
+  return '$given is far more than $due. Choose an amount up to ${due + maxChange}.';
+}
+
+/// What changes hands when a rider called [name] hands in the [cash] they collected and is paid
+/// the [pay] they earned in one go. Paid in cash, that is only the difference.
+String settleWords(
+  String name, {
+  required Money cash,
+  required Money pay,
+  PayMethod by = PayMethod.cash,
+}) {
+  if (cash.isZero && pay.isZero) return 'You and $name are even.';
+  if (by == PayMethod.upi && pay.isPositive) {
+    final hands = cash.isPositive ? '$name gives you $cash, and you' : 'You';
+    return '$hands send $name $pay by UPI.';
+  }
+  final gap = cash - pay;
+  if (gap.isZero) return '$name keeps the $cash. Then you are even.';
+  return gap.isPositive ? '$name gives you $gap.' : 'You give $name ${-gap}.';
+}
+
+/// What people usually hand over for [due] when they do not have it exactly: the next sums that
+/// notes add up to. None for a sum that a few notes make anyway.
+List<Money> notesFor(Money due) {
+  final (small, middle, big) = Money.symbol == '₹' ? (10000, 20000, 50000) : (1000, 2000, 5000);
+  int upTo(int note) => (due.minor / note).ceil() * note;
+  final sums = {upTo(small), if (due.minor < big) upTo(middle), upTo(big)}..remove(due.minor);
+  return [
+    for (final s in [...sums]..sort()) Money(s),
+  ];
+}
+
 final _forChildren = RegExp(r'\b(?:child|children|baby|babies|infants?)\b', caseSensitive: false);
 
 /// What to say when [who] is too young for [p]. Null when that is not so, or nobody knows it. Only
@@ -339,6 +378,17 @@ extension OrderRules on Order {
       ? bill.payable
       : Money.zero;
 
+  /// What the rider should have with them, because the customer pays with more than it costs.
+  Money get changeToBring {
+    final due = cashToCollect, note = payWith ?? due;
+    return due.isPositive && note > due ? note - due : Money.zero;
+  }
+
+  /// [changeToBring] in words, for the rider before they leave. Null when they need none.
+  String? get changeWords => changeToBring.isPositive
+      ? 'Take $changeToBring change with you. They pay with $payWith.'
+      : null;
+
   DateTime? timeOf(OrderStatus status) {
     for (final e in events.reversed) {
       if (e.status == status) return e.at;
@@ -354,6 +404,14 @@ extension OrderRules on Order {
   /// "Paracetamol 650, ORS sachet and 2 more".
   String get summary => shortList([for (final l in lines) l.name]);
 }
+
+/// The products in a bag that came back which nobody should buy after that: what belongs in the
+/// fridge and rode through the heat, and what is out of date by now. The page that unpacks the
+/// bag starts with these on "Throw away".
+List<String> notForShelf(Order o, DateTime now) => [
+  for (final l in o.lines)
+    if (l.cold || l.batches.any((b) => b.expiredOn(now))) l.productId,
+];
 
 /// "Paracetamol 650, ORS sachet and 2 more".
 String shortList(List<String> names) => names.length <= 2

@@ -568,6 +568,7 @@ final class Order implements Entity {
     required this.bill,
     required this.payMethod,
     this.payStatus = PayStatus.due,
+    this.payWith,
     this.address,
     this.slot,
     this.status = OrderStatus.placed,
@@ -591,6 +592,8 @@ final class Order implements Entity {
     this.customerNote = '',
     this.shopNote = '',
     this.cancelReason = '',
+    this.comingBack = false,
+    this.backAt,
     this.refunded = Money.zero,
     this.refunds = const [],
     this.rating,
@@ -608,6 +611,7 @@ final class Order implements Entity {
     bill: j.obj('bill', Bill.fromJson),
     payMethod: j.pick('payMethod', PayMethod.values),
     payStatus: j.pick('payStatus', PayStatus.values, or: PayStatus.due),
+    payWith: j.moneyOrNull('payWith'),
     address: j.objOrNull('address', Address.fromJson),
     slot: j.objOrNull('slot', DeliverySlot.fromJson),
     status: j.pick('status', OrderStatus.values, or: OrderStatus.placed),
@@ -631,6 +635,8 @@ final class Order implements Entity {
     customerNote: j.str('customerNote', or: ''),
     shopNote: j.str('shopNote', or: ''),
     cancelReason: j.str('cancelReason', or: ''),
+    comingBack: j.flag('comingBack', or: false),
+    backAt: j.dateOrNull('backAt'),
     refunded: j.money('refunded', or: Money.zero),
     refunds: _refundsOf(j),
     rating: j.objOrNull('rating', OrderRating.fromJson),
@@ -665,6 +671,9 @@ final class Order implements Entity {
   final Bill bill;
   final PayMethod payMethod;
   final PayStatus payStatus;
+
+  /// What the customer said they will hand over in cash. Null when they did not say.
+  final Money? payWith;
 
   /// Null for counter sales.
   final Address? address;
@@ -716,6 +725,13 @@ final class Order implements Entity {
   final String shopNote;
   final String cancelReason;
 
+  /// It could not be delivered and the rider still has the bag. Its packs are on no shelf until
+  /// the shop has unpacked it.
+  final bool comingBack;
+
+  /// When the shop unpacked a bag that came back.
+  final DateTime? backAt;
+
   /// Money given back out of the bill as it stands now: the sum of [refunds]. Taking an item off
   /// lowers the bill itself, so that is not in here.
   final Money refunded;
@@ -737,6 +753,7 @@ final class Order implements Entity {
     'bill': bill.toJson(),
     'payMethod': payMethod.name,
     'payStatus': payStatus.name,
+    if (payWith != null) 'payWith': payWith!.minor,
     if (address != null) 'address': address!.toJson(),
     if (slot != null) 'slot': slot!.toJson(),
     'status': status.name,
@@ -760,6 +777,8 @@ final class Order implements Entity {
     'customerNote': customerNote,
     'shopNote': shopNote,
     'cancelReason': cancelReason,
+    if (comingBack) 'comingBack': true,
+    if (backAt != null) 'backAt': backAt!.millisecondsSinceEpoch,
     'refunded': refunded.minor,
     if (refunds.isNotEmpty) 'refunds': [for (final e in refunds) e.toJson()],
     if (rating != null) 'rating': rating!.toJson(),
@@ -778,6 +797,7 @@ final class Order implements Entity {
     Bill? bill,
     PayMethod? payMethod,
     PayStatus? payStatus,
+    Money? Function()? payWith,
     Address? Function()? address,
     DeliverySlot? Function()? slot,
     OrderStatus? status,
@@ -801,6 +821,8 @@ final class Order implements Entity {
     String? customerNote,
     String? shopNote,
     String? cancelReason,
+    bool? comingBack,
+    DateTime? Function()? backAt,
     Money? refunded,
     List<Refund>? refunds,
     OrderRating? Function()? rating,
@@ -816,6 +838,7 @@ final class Order implements Entity {
     bill: bill ?? this.bill,
     payMethod: payMethod ?? this.payMethod,
     payStatus: payStatus ?? this.payStatus,
+    payWith: payWith == null ? this.payWith : payWith(),
     address: address == null ? this.address : address(),
     slot: slot == null ? this.slot : slot(),
     status: status ?? this.status,
@@ -839,6 +862,8 @@ final class Order implements Entity {
     customerNote: customerNote ?? this.customerNote,
     shopNote: shopNote ?? this.shopNote,
     cancelReason: cancelReason ?? this.cancelReason,
+    comingBack: comingBack ?? this.comingBack,
+    backAt: backAt == null ? this.backAt : backAt(),
     refunded: refunded ?? this.refunded,
     refunds: refunds ?? this.refunds,
     rating: rating == null ? this.rating : rating(),
@@ -1024,6 +1049,7 @@ final class LedgerEntry implements Entity {
     required this.amount,
     required this.title,
     this.orderId,
+    this.paidBy,
     required this.at,
   });
 
@@ -1034,6 +1060,7 @@ final class LedgerEntry implements Entity {
     amount: j.integer('amount'),
     title: j.str('title'),
     orderId: j.strOrNull('orderId'),
+    paidBy: j.pickOrNull('paidBy', PayMethod.values),
     at: j.date('at'),
   );
 
@@ -1046,6 +1073,10 @@ final class LedgerEntry implements Entity {
   final int amount;
   final String title;
   final String? orderId;
+
+  /// How a rider got the money they had earned: in cash, out of the drawer, or by UPI. Null when
+  /// nobody was paid, and in entries from before the shop wrote it down.
+  final PayMethod? paidBy;
   final DateTime at;
 
   @override
@@ -1056,6 +1087,7 @@ final class LedgerEntry implements Entity {
     'amount': amount,
     'title': title,
     if (orderId != null) 'orderId': orderId,
+    if (paidBy != null) 'paidBy': paidBy!.name,
     'at': at.millisecondsSinceEpoch,
   };
 
@@ -1067,6 +1099,7 @@ final class LedgerEntry implements Entity {
     int? amount,
     String? title,
     String? Function()? orderId,
+    PayMethod? Function()? paidBy,
     DateTime? at,
   }) => LedgerEntry(
     id: id ?? this.id,
@@ -1075,6 +1108,7 @@ final class LedgerEntry implements Entity {
     amount: amount ?? this.amount,
     title: title ?? this.title,
     orderId: orderId == null ? this.orderId : orderId(),
+    paidBy: paidBy == null ? this.paidBy : paidBy(),
     at: at ?? this.at,
   );
 }

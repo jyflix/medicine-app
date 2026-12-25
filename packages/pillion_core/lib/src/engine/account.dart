@@ -309,6 +309,10 @@ extension Accounts on Engine {
         .any((o) => o.status.isOpen && (o.customer.id == me.id || o.rider?.id == me.id));
     if (busy) Engine._refuse('busy', 'Please wait until your open orders are finished.');
     if (me.role == Role.rider) {
+      final bag = db.all(Col.orders).where((o) => o.comingBack && o.rider?.id == me.id);
+      if (bag.firstOrNull case final o?) {
+        Engine._refuse('busy', 'Please bring ${o.number} back to the shop first.');
+      }
       if (_balance(me.id, LedgerKind.cash) > 0) {
         Engine._refuse('busy', 'Please hand over the cash you collected first.');
       }

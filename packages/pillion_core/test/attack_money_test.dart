@@ -359,7 +359,6 @@ void main() {
     expect(w.order(inShop.id).status, OrderStatus.cancelled);
     expect(w.order(onRoad.id).status, OrderStatus.returned);
     expect(w.order(paid.id).status, OrderStatus.returned);
-    expect({for (final p in w.db.all(Col.products)) p.id: p.stockOn(w.time)}, shelf);
     expect(w.coupon('ONCE').used, 0);
     expect(w.points('cust'), 30);
     expect(w.wallet('cust'), Money.of(50) + paid.bill.total);
@@ -371,6 +370,10 @@ void main() {
     }
     expect(told('ride1'), contains('${inShop.number} was cancelled'));
     expect(told('ride2'), contains('The shop closed ${onRoad.number}'));
+    for (final o in [onRoad, paid]) {
+      await w.as('shop1').bagIsBack(o.id);
+    }
+    expect({for (final p in w.db.all(Col.products)) p.id: p.stockOn(w.time)}, shelf);
   });
 
   test('the shop hears of an order that an admin called off', () async {
@@ -628,10 +631,13 @@ final class _Books {
       }
       final left = touched[Col.users]?.any((id) => _db.find(Col.users, id) == null) ?? false;
       if (orders.isNotEmpty || left) continue;
-      // Without an order, money moves for one person at a time: a credit, a payout or cash
-      // that was handed over.
+      // Without an order, money moves for one person at a time: a credit, a payout, cash that was
+      // handed over, or the last two in one step.
       final entries = [...?touched[Col.ledger]].map((id) => _db.get(Col.ledger, id)).toList();
-      if (entries.length > 1) fail('Money moved twice, $when');
+      if ({for (final e in entries) e.userId}.length > 1 ||
+          {for (final e in entries) e.kind}.length < entries.length) {
+        fail('Money moved twice, $when');
+      }
       for (final e in entries) {
         _same(e.amount.isNegative, e.kind != LedgerKind.wallet, e.title);
         _same(e.kind == LedgerKind.points, false, e.title);
@@ -698,7 +704,9 @@ final class _Books {
       case OrderStatus.delivered:
         _add(to.rider!.id, LedgerKind.earning, (to.riderPay + b.tip).minor);
         if (!paid && to.payMethod == PayMethod.cash) {
-          _add(to.rider!.id, LedgerKind.cash, b.payable.minor);
+          final over = crowd.change[to.id] ?? Money.zero;
+          _add(to.rider!.id, LedgerKind.cash, (b.payable + over).minor);
+          wallet(over);
         }
         points(_earned[to.id] = _hundreds(b) * _db.shop.pointsPer100);
         final inviter = _db.get(Col.users, who).referredBy;
@@ -733,11 +741,8 @@ final class _Books {
           .expand((l) => l.batches)
           .fold(0, (t, b) => t + b.qty - b.back);
       final received = _opening[p.id]! + (crowd.shelf[p.id] ?? 0) - (crowd.missing[p.id] ?? 0);
-      _same(
-        _shelf(p) + units((o) => o.isCounter || !o.status.isFailed),
-        received,
-        '${p.id} on the shelf',
-      );
+      final out = units((o) => o.isCounter || !o.status.isFailed || o.comingBack);
+      _same(_shelf(p) + out, received, '${p.id} on the shelf');
       _same(p.sold, units((o) => o.isCounter || o.status == OrderStatus.delivered), '${p.id} sold');
     }
     for (final c in _db.all(Col.coupons)) {

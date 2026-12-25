@@ -14,6 +14,7 @@ extension Orders on Engine {
     'swapBatch': _Command(_staff, _swapBatch),
     'packOrder': _Command(_staff, _packOrder),
     'reopenBag': _Command(_staff, _reopenBag),
+    'bagIsBack': _Command(_staff, _bagIsBack),
     'assignRider': _Command(_staff, _assignRider),
     'markPaid': _Command(_staff, _markPaid),
     'setShopNote': _Command(_staff, _setShopNote),
@@ -112,6 +113,9 @@ extension Orders on Engine {
     if (draft.payMethod == PayMethod.wallet && bill.payable.isPositive) {
       Engine._refuse('wallet-low', 'Your wallet is ${bill.total - wallet} short for this order.');
     }
+    final inCash = draft.payMethod == PayMethod.cash && bill.payable.isPositive;
+    final payWith = inCash ? draft.payWith : null;
+    if (payWith != null) _requireCovered(payWith, bill.payable);
 
     final order = _put(
       Col.orders,
@@ -123,6 +127,7 @@ extension Orders on Engine {
         bill: bill,
         payMethod: draft.payMethod,
         payStatus: bill.payable.isZero ? PayStatus.paid : PayStatus.due,
+        payWith: payWith,
         address: address,
         slot: scheduled ? draft.slot : DeliverySlot(kind: SlotKind.express, start: now, end: eta),
         events: [OrderEvent(status: OrderStatus.placed, at: now, byUserId: me.id)],
@@ -162,6 +167,10 @@ extension Orders on Engine {
       route: Paths.shopOrder(order.id),
     );
     return _asSeenBy(me, order);
+  }
+
+  static void _requireCovered(Money given, Money due) {
+    if (cashProblem(given, due) case final problem?) Engine._refuse('bad-input', problem);
   }
 
   /// An order takes its units off the shelf and stays in the books for good. One customer could
@@ -695,6 +704,7 @@ extension Orders on Engine {
         rider.id,
         NoticeKind.order,
         '${o.number} is ready to collect',
+        body: o.changeWords ?? '',
         route: Paths.riderJob(o.id),
         instead: _bag(o),
       );
@@ -813,6 +823,7 @@ extension Orders on Engine {
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
     if (o.isCounter) return _undoSale(me, o, reason);
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
+    o.lines.forEach(_returnToShelf);
     final back = _undo(next.copyWith(cancelReason: reason), me);
     _takeBack(_offer(o));
     _notifyRole(
@@ -845,7 +856,6 @@ extension Orders on Engine {
   /// ended. Returns what the customer got back, tip included. It goes to their wallet however
   /// they paid.
   Money _undo(Order o, AppUser by) {
-    o.lines.forEach(_returnToShelf);
     if (o.hasRecalled) _dropRecallNews(o);
     _refreshChat(o);
     if (db.find(Col.coupons, o.bill.couponId) case final c?) {
@@ -1282,6 +1292,7 @@ extension Orders on Engine {
     if (due.isPositive && paidBy == PayMethod.wallet) {
       Engine._refuse('bad-input', 'Choose how the customer paid.');
     }
+    final change = _changeFor(o, due, paidBy, args.moneyOrNull('given'));
     final rx = o.needsRx ? db.find(Col.prescriptions, o.prescriptionId) : null;
     o = _edit(
       _move(o, OrderStatus.delivered, me).copyWith(
@@ -1297,7 +1308,11 @@ extension Orders on Engine {
     final riderId = o.rider!.id;
     _timeStops(riderId, o.address?.at);
     if (paidBy == PayMethod.cash) {
-      _enter(riderId, LedgerKind.cash, due.minor, 'Cash for ${o.number}', orderId: o.id);
+      // The rider has the whole note, and the shop owes the customer the rest.
+      final cash = due + change;
+      _enter(riderId, LedgerKind.cash, cash.minor, 'Cash for ${o.number}', orderId: o.id);
+      final what = 'Change from ${o.number}';
+      _enter(o.customer.id, LedgerKind.wallet, change.minor, what, orderId: o.id);
     }
     _enter(
       riderId,
@@ -1311,7 +1326,10 @@ extension Orders on Engine {
       o.customer.id,
       NoticeKind.order,
       '${o.number} was delivered',
-      body: 'How did we do? Tap to rate it.',
+      body: [
+        if (change.isPositive) 'Your change of $change is in your wallet.',
+        'How did we do? Tap to rate it.',
+      ].join(' '),
       route: Paths.customerOrder(o.id),
     );
     if (!byRider) {
@@ -1329,6 +1347,27 @@ extension Orders on Engine {
       _log(me, 'Marked an order as delivered', '${o.number}. $paid', o.id);
     }
     return null;
+  }
+
+  /// What goes into the customer's wallet because they gave more than was [due], and the rider
+  /// could not give the rest back.
+  Money _changeFor(Order o, Money due, PayMethod paidBy, Money? given) {
+    if (given == null || o.status != OrderStatus.arrived) return Money.zero;
+    if (due.isZero) {
+      Engine._refuse('wrong-step', '${o.number} is already paid. Give the money back.');
+    }
+    if (paidBy != PayMethod.cash) {
+      Engine._refuse('bad-input', 'Only somebody who pays in cash gets change.');
+    }
+    _requireCovered(given, due);
+    final change = given - due;
+    if (change.isPositive && db.find(Col.users, o.customer.id) == null) {
+      Engine._refuse(
+        'no-wallet',
+        '${givenNameOf(o.customer.name)} has no wallet with us. Give $change back in cash.',
+      );
+    }
+    return change;
   }
 
   /// Sales counts, points and invite rewards, once an order is really done.
@@ -1389,7 +1428,8 @@ extension Orders on Engine {
     }
     final reason = Engine._text(args, 'reason', max: 200, need: 'Please give a reason.');
     final next = _move(o, OrderStatus.returned, me, note: reason);
-    final back = _undo(next.copyWith(cancelReason: reason), me);
+    // Nobody can buy what is still in the rider's box.
+    final back = _undo(next.copyWith(cancelReason: reason, comingBack: true), me);
     // The trip still happened, so the rider is still paid for it. The tip was for bringing
     // the order, and went back to the customer with the rest.
     final riderId = o.rider!.id;
@@ -1409,6 +1449,7 @@ extension Orders on Engine {
       body: reason,
       route: Paths.shopOrder(o.id),
       except: me.id,
+      instead: _back(o),
     );
     if (!byRider) {
       _notify(
@@ -1417,11 +1458,49 @@ extension Orders on Engine {
         'The shop closed ${o.number}',
         body: 'Please bring it back. You are still paid for the trip.',
         route: Paths.riderEarnings,
+        instead: _back(o),
       );
       _log(me, 'Closed a delivery', '${o.number}. $reason', o.id);
     }
     return null;
   }
+
+  /// What everybody is told about a bag on its way back, until it is unpacked.
+  static String _back(Order o) => '${o.id}_back';
+
+  /// The shop has the bag of a failed delivery again and looks at every item in it.
+  Object? _bagIsBack(AppUser me, Json args) {
+    final o = _order(args);
+    if (!o.comingBack) {
+      Engine._refuse('wrong-step', switch (o.status) {
+        OrderStatus.returned => '${o.number} is already unpacked.',
+        OrderStatus.pickedUp ||
+        OrderStatus.arrived => '${o.number} is still on its way to the customer.',
+        OrderStatus.delivered || OrderStatus.cancelled => _whyNot(o, OrderStatus.returned),
+        _ => '${o.number} has not left the shop yet.',
+      });
+    }
+    final waste = args.strings('waste').toSet();
+    if (!o.lines.map((l) => l.productId).toSet().containsAll(waste)) {
+      throw const AppFault.notFound();
+    }
+    final gone = [...o.lines.where((l) => waste.contains(l.productId))];
+    o.lines.where((l) => !waste.contains(l.productId)).forEach(_returnToShelf);
+    _edit(o.copyWith(comingBack: false, backAt: () => now));
+    [_back(o), _lost(o)].forEach(_takeBack);
+    _log(
+      me,
+      'Unpacked a bag that came back',
+      gone.isEmpty
+          ? o.number
+          : '${o.number}. Thrown away: '
+                '${[for (final l in gone) '${l.qty} × ${l.name}'].join(', ')}',
+      o.id,
+    );
+    return null;
+  }
+
+  static String _lost(Order o) => '${o.id}_lost';
 
   // ── After delivery ────────────────────────────────────────────────────────
 
@@ -1752,6 +1831,22 @@ extension Orders on Engine {
           );
         }
       }
+    }
+
+    // A bag that nobody ever asks for is lost, and with it what was in it.
+    for (final o in db.all(Col.orders).where((o) => o.comingBack).toList()) {
+      final waited = now.difference(o.timeOf(OrderStatus.returned) ?? o.updatedAt);
+      if (waited < const Duration(hours: 2)) continue;
+      due.add(_lost(o));
+      if (!isOpen) continue;
+      _notifyRole(
+        Role.shopkeeper,
+        NoticeKind.order,
+        '${o.number} is not back yet',
+        body: 'Ask ${o.rider?.name ?? 'the rider'} for the bag. If it is here, unpack it.',
+        route: Paths.shopOrder(o.id),
+        once: _lost(o),
+      );
     }
     return due;
   }

@@ -393,7 +393,7 @@ void main() {
         );
         expect(next.cancelReason, 'The delivery partner could not finish the trip.');
         expect(next.events.last.byUserId, 'boss');
-        expect(w.product('para').stockOn(w.time), 20);
+        expect((next.comingBack, w.product('para').stockOn(w.time)), (true, 18));
         expect(w.wallet('cust'), Money.of(200));
         // The trip happened, and they still have to bring the bag back.
         expect(balanceOf(w.db, 'ride1', LedgerKind.earning), o.riderPay.minor);

@@ -17,6 +17,7 @@ extension ShopWork on Engine {
     'reviewPrescription': _Command(const {Role.shopkeeper}, _reviewPrescription),
     'settleCash': _Command(_staff, _settleCash),
     'payRider': _Command(_staff, _payRider),
+    'settleRider': _Command(_staff, _settleRider),
   };
 
   Object? _setShopOpen(AppUser me, Json args) {
@@ -539,14 +540,52 @@ extension ShopWork on Engine {
   }
 
   Object? _payRider(AppUser me, Json args) {
-    final rider = _rider(args);
+    final rider = _rider(args), by = _payingBy(args);
     final amount = args.money('amount');
     final owed = Money(_balance(rider.id, LedgerKind.earning));
     if (!amount.isPositive) Engine._refuse('bad-input', 'Enter an amount above zero.');
     if (amount > owed) Engine._refuse('bad-input', '${rider.firstName} is only owed $owed.');
-    _enter(rider.id, LedgerKind.earning, -amount.minor, 'Paid out');
-    _notify(rider.id, NoticeKind.wallet, 'You were paid $amount', route: Paths.riderEarnings);
-    _log(me, 'Paid a rider', '$amount to ${rider.name}', rider.id);
+    _enter(rider.id, LedgerKind.earning, -amount.minor, 'Paid out', paidBy: by);
+    final paid = '$amount${by == PayMethod.upi ? ' by UPI' : ''}';
+    _notify(rider.id, NoticeKind.wallet, 'You were paid $paid', route: Paths.riderEarnings);
+    _log(me, 'Paid a rider', '$paid to ${rider.name}', rider.id);
+    return null;
+  }
+
+  /// How a rider is paid: out of the drawer unless the shop says that it sent the money.
+  static PayMethod _payingBy(Json args) =>
+      args.pick('by', const [PayMethod.cash, PayMethod.upi], or: PayMethod.cash);
+
+  /// Takes the shop's cash from a rider and pays what they earned, both in full.
+  Object? _settleRider(AppUser me, Json args) {
+    final rider = _rider(args), by = _payingBy(args);
+    final cash = args.money('cash'), pay = args.money('pay');
+    final held = Money(_balance(rider.id, LedgerKind.cash));
+    final owed = Money(_balance(rider.id, LedgerKind.earning));
+    // The person has counted the money for the sums they saw.
+    if (held.isZero && owed.isZero) {
+      Engine._refuse('changed', settleWords(rider.firstName, cash: held, pay: owed));
+    }
+    if (cash != held || pay != owed) {
+      Engine._refuse(
+        'changed',
+        '${rider.firstName} has $held and is owed $owed now. Check the sums and settle again.',
+      );
+    }
+    _enter(rider.id, LedgerKind.cash, -cash.minor, 'Handed to ${me.firstName}');
+    _enter(rider.id, LedgerKind.earning, -pay.minor, 'Paid out', paidBy: by);
+    final paid = '$pay ${by == PayMethod.upi ? 'by UPI' : 'in cash'}';
+    _notify(
+      rider.id,
+      NoticeKind.wallet,
+      'You settled up with the shop',
+      body: cash.isZero
+          ? 'You were paid $paid.'
+          : 'You handed in $cash${pay.isZero ? '' : ' and were paid $paid'}.',
+      route: Paths.riderEarnings,
+    );
+    final sums = [if (cash.isPositive) 'received $cash', if (pay.isPositive) 'paid $paid'];
+    _log(me, 'Settled up with a rider', '${rider.name}: ${sums.join(', ')}', rider.id);
     return null;
   }
 }

@@ -35,6 +35,7 @@ const Map<String, Set<Role>> allowed = {
   'deleteCategory': staff,
   'settleCash': staff,
   'payRider': staff,
+  'settleRider': staff,
   'addPrescription': {Role.customer},
   'deletePrescription': {Role.customer},
   'reviewPrescription': {Role.shopkeeper},
@@ -353,7 +354,16 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
     'saveCategory': ('shop1', row(Col.categories, 'cat')),
     'deleteCategory': ('shop1', {'id': 'empty'}),
     'settleCash': ('shop1', {'riderId': 'ride1', 'amount': 100}),
-    'payRider': ('shop1', {'riderId': 'ride1', 'amount': 100}),
+    'payRider': ('shop1', {'riderId': 'ride1', 'amount': 100, 'by': 'upi'}),
+    'settleRider': (
+      'shop1',
+      {
+        'riderId': 'ride1',
+        'cash': balanceOf(w.db, 'ride1', LedgerKind.cash),
+        'pay': balanceOf(w.db, 'ride1', LedgerKind.earning),
+        'by': 'cash',
+      },
+    ),
     'addPrescription': (
       'cust',
       {

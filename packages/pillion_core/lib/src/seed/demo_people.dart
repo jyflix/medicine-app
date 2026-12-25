@@ -48,6 +48,9 @@ final List<String> demoNeighbours = [
     if (d.userId != demoCustomerId) d.userId,
 ];
 
+/// Neighbours who pay with a big note, for which the rider does not always have change.
+const demoBigNotes = {'usr_meenakshi', 'usr_sunita'};
+
 /// On 100 Feet Road, Indiranagar.
 const demoShopAt = GeoPoint(12.9719, 77.6412);
 

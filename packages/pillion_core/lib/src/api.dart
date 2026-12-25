@@ -31,6 +31,7 @@ final class OrderDraft {
     this.prescriptionId,
     this.note = '',
     this.expectedTotal,
+    this.payWith,
   });
 
   factory OrderDraft.fromJson(Json j) => OrderDraft(
@@ -45,6 +46,7 @@ final class OrderDraft {
     prescriptionId: j.strOrNull('prescriptionId'),
     note: j.str('note', or: ''),
     expectedTotal: j.moneyOrNull('expectedTotal'),
+    payWith: j.moneyOrNull('payWith'),
   );
 
   final List<CartItem> items;
@@ -65,6 +67,11 @@ final class OrderDraft {
   /// The total on screen. If prices moved since, the order is refused with `price-changed`.
   final Money? expectedTotal;
 
+  /// What the customer hands over at the door when they pay in cash, so that the rider can bring
+  /// change. [notesFor] has what to choose from, and [cashProblem] what is wrong with an amount.
+  /// Left alone for every other way to pay.
+  final Money? payWith;
+
   Json toJson() => {
     'items': [for (final i in items) i.toJson()],
     'addressId': addressId,
@@ -77,6 +84,7 @@ final class OrderDraft {
     if (prescriptionId != null) 'prescriptionId': prescriptionId,
     'note': note,
     if (expectedTotal != null) 'expectedTotal': expectedTotal!.minor,
+    if (payWith != null) 'payWith': payWith!.minor,
   };
 }
 
@@ -178,6 +186,12 @@ extension PillionApi on Rpc {
 
   /// Opens a closed bag again, as long as it is in the shop. What was ticked stays ticked.
   Future<void> reopenBag(String orderId) => call('reopenBag', {'id': orderId});
+
+  /// The bag of an order that could not be delivered is in the shop again. Everything in it goes
+  /// back on the shelf, except the products in [waste], which are thrown away. [notForShelf] says
+  /// which those should be.
+  Future<void> bagIsBack(String orderId, {List<String> waste = const []}) =>
+      call('bagIsBack', {'id': orderId, 'waste': waste});
   Future<void> assignRider(String orderId, String riderId) =>
       call('assignRider', {'id': orderId, 'riderId': riderId});
   Future<void> markPaid(String orderId, PayMethod method) =>
@@ -310,9 +324,24 @@ extension PillionApi on Rpc {
   Future<void> settleCash(String riderId, Money amount) =>
       call('settleCash', {'riderId': riderId, 'amount': amount.minor});
 
-  /// The shop paid a rider what it owed.
-  Future<void> payRider(String riderId, Money amount) =>
-      call('payRider', {'riderId': riderId, 'amount': amount.minor});
+  /// The shop paid a rider what it owed, [by] cash from the drawer or UPI.
+  Future<void> payRider(String riderId, Money amount, {PayMethod by = PayMethod.cash}) =>
+      call('payRider', {'riderId': riderId, 'amount': amount.minor, 'by': by.name});
+
+  /// Both in one go: the rider hands in all the [cash] they have, and is paid all the [pay] they
+  /// earned. Refused as `changed` when these are no longer the right sums. [settleWords] says
+  /// what changes hands.
+  Future<void> settleRider(
+    String riderId, {
+    required Money cash,
+    required Money pay,
+    PayMethod by = PayMethod.cash,
+  }) => call('settleRider', {
+    'riderId': riderId,
+    'cash': cash.minor,
+    'pay': pay.minor,
+    'by': by.name,
+  });
 
   // ── Delivery partner ──────────────────────────────────────────────────────
   Future<void> setOnline(bool online) => call('setOnline', {'online': online});
@@ -328,13 +357,17 @@ extension PillionApi on Rpc {
       call('moveRider', {'at': at.toJson(), 'heading': heading});
   Future<void> arrive(String orderId) => call('arrive', {'id': orderId});
 
-  /// [code] is on the customer's screen. [paidBy] is how they paid at the door, if anything was due.
-  /// The shop can do this without a code, but only for a bag that the customer got just when
-  /// something in it was recalled.
-  Future<void> deliver(String orderId, String code, {PayMethod? paidBy}) =>
-      call('deliver', {'id': orderId, 'code': code, 'paidBy': ?paidBy?.name});
+  /// [code] is on the customer's screen. [paidBy] is how they paid at the door, if anything was
+  /// due. [given] is what they handed over in cash when the rider had no change: the rest goes
+  /// into their wallet. The shop can do this without a code, but only for a bag that the customer
+  /// got just when something in it was recalled.
+  Future<void> deliver(String orderId, String code, {PayMethod? paidBy, Money? given}) => call(
+    'deliver',
+    {'id': orderId, 'code': code, 'paidBy': ?paidBy?.name, 'given': ?given?.minor},
+  );
 
   /// Brings an order back to the shop. The shop can do this too, when a rider is out of reach.
+  /// Its packs are out of stock until [bagIsBack].
   Future<void> failDelivery(String orderId, String reason) =>
       call('failDelivery', {'id': orderId, 'reason': reason});
   Future<void> updateVehicle(VehicleType vehicle, {String plate = '', String licenceNo = ''}) =>
