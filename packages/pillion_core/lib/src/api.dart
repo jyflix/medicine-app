@@ -3,6 +3,7 @@ import 'geo.dart';
 import 'json.dart';
 import 'models/care.dart';
 import 'models/catalog.dart';
+import 'models/drawer.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/shop.dart';
@@ -396,6 +397,21 @@ extension PillionApi on Rpc {
   /// The shop paid a rider what it owed, [by] cash from the drawer or UPI.
   Future<void> payRider(String riderId, Money amount, {PayMethod by = PayMethod.cash}) =>
       call('payRider', {'riderId': riderId, 'amount': amount.minor, 'by': by.name});
+
+  /// Keeps a count of the cash in the drawer, one for each day. Show what [drawerSince] says first
+  /// and send it as [expected]: a sale in the meantime is refused with `changed`. [opening] is what
+  /// was in it before the first sale, if that is not what the last count found.
+  Future<DayClose> closeDay({
+    required Money counted,
+    Money? opening,
+    Money? expected,
+    String note = '',
+  }) => _one('closeDay', {
+    'counted': counted.minor,
+    'opening': ?opening?.minor,
+    'expected': ?expected?.minor,
+    'note': note,
+  }, DayClose.fromJson);
 
   /// Both in one go: the rider hands in all the [cash] they have, and is paid all the [pay] they
   /// earned. Refused as `changed` when these are no longer the right sums. [settleWords] says

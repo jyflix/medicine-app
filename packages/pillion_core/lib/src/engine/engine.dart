@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import '../access.dart';
 import '../api.dart';
 import '../db.dart';
+import '../drawer.dart';
 import '../enums.dart';
 import '../fault.dart';
 import '../geo.dart';
@@ -30,6 +31,7 @@ import 'passwords.dart';
 
 part 'account.dart';
 part 'care.dart';
+part 'drawer.dart';
 part 'orders.dart';
 part 'recall.dart';
 part 'refunds.dart';
@@ -123,6 +125,7 @@ final class Engine {
     ..._refundCommands,
     ..._shopCommands,
     ..._supplyCommands,
+    ..._drawerCommands,
     ..._careCommands,
     ..._staffCommands,
     ..._talkCommands,

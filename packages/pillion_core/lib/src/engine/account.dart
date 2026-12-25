@@ -550,6 +550,7 @@ final class _Eraser {
     _audit();
     _recalls();
     _purchases();
+    _dayCloses();
   }
 
   /// Contact details only mean this person, so they go wherever somebody typed them.
@@ -839,6 +840,13 @@ final class _Eraser {
       );
       final before = (p.supplier, p.byName, p.arrivedBy);
       if ((next.supplier, next.byName, next.arrivedBy) != before) _engine._put(Col.purchases, next);
+    }
+  }
+
+  void _dayCloses() {
+    for (final c in _db.all(Col.dayCloses).toList()) {
+      final next = c.copyWith(note: _hideContact(c.note), byName: _nameOnly(c.byName));
+      if ((next.note, next.byName) != (c.note, c.byName)) _engine._put(Col.dayCloses, next);
     }
   }
 

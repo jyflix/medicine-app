@@ -846,6 +846,20 @@ final class Crowd {
       pick(['ride1', 'ride2', 'ride3']),
     ),
     () => _counter.setShopOpen(chance(90)),
+    () {
+      final due = drawerSince(
+        _db.all(Col.dayCloses),
+        shop: _db.shop,
+        orders: _db.all(Col.orders),
+        ledger: _db.all(Col.ledger),
+        now: world.time,
+      ).expected;
+      return _counter.closeDay(
+        counted: Money.max(Money.zero, due + Money.of(pick([0, 0, 5, -20]))),
+        expected: chance(90) ? due : null,
+        note: chance(20) ? 'Ask ${pick(_db.all(Col.users)).phone}' : '',
+      );
+    },
     () async {
       final rider = pick(['ride1', 'ride2', 'ride3']);
       final owed = balanceOf(_db, rider, LedgerKind.cash);

@@ -2,6 +2,7 @@ import 'fault.dart';
 import 'json.dart';
 import 'models/care.dart';
 import 'models/catalog.dart';
+import 'models/drawer.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/shop.dart';
@@ -27,7 +28,8 @@ enum Col<T extends Entity> {
   threads<ChatThread>(ChatThread.fromJson),
   ledger<LedgerEntry>(LedgerEntry.fromJson),
   audit<AuditEntry>(AuditEntry.fromJson),
-  purchases<Purchase>(Purchase.fromJson);
+  purchases<Purchase>(Purchase.fromJson),
+  dayCloses<DayClose>(DayClose.fromJson);
 
   const Col(this.read);
 

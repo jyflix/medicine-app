@@ -5,6 +5,7 @@ export 'src/access.dart';
 export 'src/api.dart';
 export 'src/db.dart';
 export 'src/demo/autopilot.dart';
+export 'src/drawer.dart';
 export 'src/engine/engine.dart'
     show Accounts, Engine, RoutePlanner, Touched, balanceOf, loginKey, phoneKey, streetPath;
 export 'src/engine/passwords.dart';
@@ -14,6 +15,7 @@ export 'src/geo.dart';
 export 'src/json.dart';
 export 'src/models/care.dart';
 export 'src/models/catalog.dart';
+export 'src/models/drawer.dart';
 export 'src/models/orders.dart';
 export 'src/models/people.dart';
 export 'src/models/shop.dart';

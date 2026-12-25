@@ -569,6 +569,7 @@ final class Order implements Entity {
     required this.payMethod,
     this.payStatus = PayStatus.due,
     this.payWith,
+    this.tillCash,
     this.address,
     this.slot,
     this.status = OrderStatus.placed,
@@ -612,6 +613,7 @@ final class Order implements Entity {
     payMethod: j.pick('payMethod', PayMethod.values),
     payStatus: j.pick('payStatus', PayStatus.values, or: PayStatus.due),
     payWith: j.moneyOrNull('payWith'),
+    tillCash: j.objOrNull('tillCash', (c) => (at: c.date('at'), amount: c.money('amount'))),
     address: j.objOrNull('address', Address.fromJson),
     slot: j.objOrNull('slot', DeliverySlot.fromJson),
     status: j.pick('status', OrderStatus.values, or: OrderStatus.placed),
@@ -674,6 +676,10 @@ final class Order implements Entity {
 
   /// What the customer said they will hand over in cash. Null when they did not say.
   final Money? payWith;
+
+  /// Cash that the customer brought to the shop for a delivery. It is in the drawer and not with a
+  /// rider.
+  final ({DateTime at, Money amount})? tillCash;
 
   /// Null for counter sales.
   final Address? address;
@@ -754,6 +760,8 @@ final class Order implements Entity {
     'payMethod': payMethod.name,
     'payStatus': payStatus.name,
     if (payWith != null) 'payWith': payWith!.minor,
+    if (tillCash case (:final at, :final amount)?)
+      'tillCash': {'at': at.millisecondsSinceEpoch, 'amount': amount.minor},
     if (address != null) 'address': address!.toJson(),
     if (slot != null) 'slot': slot!.toJson(),
     'status': status.name,
@@ -798,6 +806,7 @@ final class Order implements Entity {
     PayMethod? payMethod,
     PayStatus? payStatus,
     Money? Function()? payWith,
+    ({DateTime at, Money amount})? Function()? tillCash,
     Address? Function()? address,
     DeliverySlot? Function()? slot,
     OrderStatus? status,
@@ -839,6 +848,7 @@ final class Order implements Entity {
     payMethod: payMethod ?? this.payMethod,
     payStatus: payStatus ?? this.payStatus,
     payWith: payWith == null ? this.payWith : payWith(),
+    tillCash: tillCash == null ? this.tillCash : tillCash(),
     address: address == null ? this.address : address(),
     slot: slot == null ? this.slot : slot(),
     status: status ?? this.status,

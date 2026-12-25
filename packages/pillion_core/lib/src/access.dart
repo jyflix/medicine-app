@@ -6,6 +6,7 @@ import 'geo.dart';
 import 'json.dart';
 import 'models/care.dart';
 import 'models/catalog.dart';
+import 'models/drawer.dart';
 import 'models/orders.dart';
 import 'models/people.dart';
 import 'models/shop.dart';
@@ -92,7 +93,7 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
       return row;
     case AuditEntry():
       return isAdmin ? row : null;
-    case Purchase():
+    case Purchase() || DayClose():
       return isShop || isAdmin ? row : null;
 
     // The rest belongs to one person.
@@ -142,6 +143,7 @@ Order? _orderFor(Actor who, Order o) {
         riderHereAt: () => null,
         comingBack: false,
         backAt: () => null,
+        tillCash: () => null,
         // The rider can be called while they are on the job, not for ever after.
         rider: o.status.isOpen ? null : () => o.rider?.copyWith(phone: ''),
         // They hear from the pharmacy, whoever of it that was.
@@ -163,6 +165,7 @@ Order? _orderFor(Actor who, Order o) {
         deliveryCode: () => null,
         prescriptionId: () => null,
         declinedBy: const [],
+        tillCash: () => null,
       );
       if (o.rider?.id == who.id) {
         // Once the job is over the rider keeps the record of the trip and nothing more.
@@ -278,6 +281,7 @@ final class FirstLoad {
       final LedgerEntry e => e.at.isBefore(from),
       final AuditEntry a => a.at.isBefore(from),
       final Purchase p => p.arrivedAt?.isBefore(from) ?? false,
+      final DayClose c => c.at.isBefore(from),
       final ChatThread t =>
         t.updatedAt.isBefore(from) &&
             (t.kind == ThreadKind.order || t.status == TicketStatus.resolved),

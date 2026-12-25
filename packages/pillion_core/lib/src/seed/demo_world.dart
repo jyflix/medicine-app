@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../api.dart';
 import '../db.dart';
+import '../drawer.dart';
 import '../engine/engine.dart';
 import '../engine/passwords.dart';
 import '../enums.dart';
@@ -199,6 +200,7 @@ final class _Builder {
     _auditTrail();
     _supplies();
     _live();
+    _countDrawer(_ago(_days));
     _notices();
     db.counters[_ids] = _serial;
 
@@ -268,6 +270,7 @@ final class _Builder {
       }
     }
     _settleWithRiders(start);
+    _countDrawer(start);
     _tally();
     for (final r in db.all(Col.reminders).toList()) {
       if (r.userId == demoCustomerId && _regularDoses.contains(r.id)) _takeDoses(r, start);
@@ -1551,6 +1554,46 @@ final class _Builder {
       '${ors.name}, batch ${_batchOf(ors).batchNo}: 82 to 80. Two sachets were torn',
       _ago(3, 9, 50),
     );
+  }
+
+  /// The drawer is counted every evening after [from]. Most of it goes to the bank in the morning
+  /// when there is a lot in it.
+  void _countDrawer(DateTime from) {
+    final shopkeeper = db.get(Col.users, demoShopkeeperId).name;
+    var alwaysFits = db.all(Col.dayCloses).isEmpty;
+    for (var days = _days; days > 0; days--) {
+      final at = _ago(days, 22, 55), closes = db.all(Col.dayCloses);
+      if (!at.isAfter(from) || closes.any((c) => c.day == dayOf(at))) continue;
+      final before = closes.lastOrNull?.counted ?? Money.of(4000);
+      final bank = Money.of(before > Money.of(10000) ? (before.minor ~/ 100000 - 3) * 1000 : 0);
+      final due = drawerSince(
+        closes,
+        shop: shop,
+        orders: db.all(Col.orders),
+        ledger: db.all(Col.ledger),
+        now: at,
+        opening: before - bank,
+      );
+      final isShort = alwaysFits && days <= 12 && due.sales.isPositive;
+      if (isShort) alwaysFits = false;
+      final close = due.copyWith(
+        counted: Money.max(Money.zero, due.expected - Money.of(isShort ? 20 : 0)),
+        note: isShort
+            ? 'I think I gave somebody the wrong change'
+            : bank.isPositive
+            ? '$bank went to the bank in the morning'
+            : '',
+        byName: shopkeeper,
+      );
+      db.put(Col.dayCloses, close);
+      _log(
+        demoShopkeeperId,
+        'Counted the drawer',
+        ['${close.counted}. ${close.verdict}', if (close.note.isNotEmpty) close.note].join('. '),
+        at,
+        close.id,
+      );
+    }
   }
 
   /// The wholesaler forgot something last week, and brings it with the next box.

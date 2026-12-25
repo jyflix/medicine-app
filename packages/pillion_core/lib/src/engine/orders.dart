@@ -828,7 +828,13 @@ extension Orders on Engine {
     }
     final method = args.pick('method', PayMethod.values);
     if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose how they paid.');
-    _edit(o.copyWith(payMethod: method, payStatus: PayStatus.paid));
+    _edit(
+      o.copyWith(
+        payMethod: method,
+        payStatus: PayStatus.paid,
+        tillCash: method == PayMethod.cash ? () => (at: now, amount: o.bill.payable) : null,
+      ),
+    );
     final paid = '${o.bill.payable} ${method == PayMethod.cash ? 'in cash' : 'by ${method.label}'}';
     _notify(
       o.customer.id,

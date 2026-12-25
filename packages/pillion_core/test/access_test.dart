@@ -133,6 +133,10 @@ void main() {
         ..put(
           Col.purchases,
           Purchase(id: 'awaited', number: 'S-101', lines: const [], createdAt: w.time),
+        )
+        ..put(
+          Col.dayCloses,
+          DayClose(id: 'count', day: w.time, since: w.time, counted: Money.zero, at: w.time),
         );
       for (final (user, kind) in [
         ('cust', LedgerKind.wallet),
@@ -214,6 +218,7 @@ void main() {
           Col.threads: {'chat'},
           Col.ledger: {'ride1-earning', 'ride1-cash'},
           Col.purchases: {'awaited'},
+          Col.dayCloses: {'count'},
         },
         'ride1': {
           Col.settings: {'shop'},
@@ -239,6 +244,7 @@ void main() {
           Col.ledger: {'cust-wallet', 'cust-points', 'ride1-earning', 'ride1-cash'},
           Col.audit: {'log'},
           Col.purchases: {'awaited'},
+          Col.dayCloses: {'count'},
         },
         'help': {
           Col.settings: {'shop'},

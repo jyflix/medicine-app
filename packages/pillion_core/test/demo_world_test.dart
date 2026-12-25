@@ -335,6 +335,27 @@ Iterable<String> _references(Db db, DateTime now) sync* {
       if (product?.name != l.name || product?.pack != l.pack) yield '${p.number} has no ${l.name}';
     }
   }
+  DayClose? last;
+  for (final c in db.all(Col.dayCloses)) {
+    final day = c.id;
+    if (c.id != DayClose.idOf(dayOf(c.at)) || !c.at.isBefore(now)) yield '$day was at ${c.at}';
+    if (c.counted.isNegative || c.opening.isNegative) yield '$day has less than nothing';
+    if (!c.difference.isZero && c.note.isEmpty) yield '$day does not fit: ${c.verdict}';
+    if (last != null && !c.day.isAfter(last.day)) yield '$day was counted twice';
+    final due = drawerSince(
+      [?last],
+      shop: db.shop,
+      orders: db.all(Col.orders),
+      ledger: db.all(Col.ledger),
+      now: c.at,
+      opening: c.opening,
+    );
+    if (due.expected != c.expected) yield '$day should hold ${due.expected}, not ${c.expected}';
+    if (last != null && c.opening != last.counted && !c.note.contains('bank')) {
+      yield '$day starts with ${c.opening} after ${last.counted}';
+    }
+    last = c;
+  }
 }
 
 Iterable<String> _prescriptions(Db db, DateTime now) sync* {
@@ -585,6 +606,17 @@ void main() {
         expect(low.length, greaterThan(coming.length), reason: 'there is something left to buy');
         final boxes = db.all(Col.purchases);
         expect(boxes.where((p) => p.missing.isNotEmpty), hasLength(1));
+
+        final counts = db.all(Col.dayCloses);
+        expect(
+          counts.last.day,
+          DateTime(now.year, now.month, now.day - 1),
+          reason: 'not yet today',
+        );
+        expect(counts.length, greaterThan(40));
+        final [short] = [...counts.where((c) => !c.difference.isZero)];
+        expect(short.verdict, '₹20 short');
+        expect(counts.where((c) => c.note.contains('bank')), isNotEmpty);
       });
 
       test('an order can be placed and delivered right away', () {

@@ -39,6 +39,7 @@ const Map<String, Set<Role>> allowed = {
   'savePurchase': staff,
   'deletePurchase': staff,
   'receiveStock': staff,
+  'closeDay': staff,
   'addPrescription': {Role.customer},
   'deletePrescription': {Role.customer},
   'reviewPrescription': {Role.shopkeeper},
@@ -114,6 +115,7 @@ const longest = <String, Map<String, int>>{
   'recallBatch': {'reason': 200},
   'saveCategory': {'name': 40, 'art': 40},
   'savePurchase': {'supplier': 60},
+  'closeDay': {'note': 200},
   'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
   'reviewPrescription': {'note': 500, 'doctorName': 60, 'doctorAddress': 200},
   'saveReminder': {'medicine': 80, 'dose': 40, 'note': 300},
@@ -152,6 +154,7 @@ const ranges = <String, Map<String, (int, int?)>>{
   },
   'addStock': {'batch.qty': (1, 100000)},
   'adjustStock': {'qty': (0, 100000)},
+  'closeDay': {'counted': (0, 1000000000), 'opening': (0, 1000000000)},
   'reviewPrescription': {'validDays': (1, 365)},
   'saveReminder': {'stockLeft': (0, 10000), 'refillAt': (0, 1000)},
   'saveRefill': {'everyDays': (7, 180)},
@@ -380,6 +383,7 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
       },
     ),
     'deletePurchase': ('shop1', {'id': awaited}),
+    'closeDay': ('shop1', {'counted': 50000, 'opening': 48000, 'note': 'Counted twice'}),
     'receiveStock': (
       'shop1',
       {
