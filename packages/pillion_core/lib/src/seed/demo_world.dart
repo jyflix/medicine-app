@@ -862,26 +862,13 @@ final class _Builder {
   }
 
   OrderLine _line(PricedItem item, {required DateTime at, required bool packed}) {
-    final p = item.product;
-    final batch = _batches[p.id] ??= _batchOf(p);
+    final (:product, :qty) = item;
+    final batch = _batches[product.id] ??= _batchOf(product);
     // For the first two weeks nobody wrote down what the goods had cost.
     final isKnown = at.isAfter(_ago(30));
-    return OrderLine(
-      productId: p.id,
-      name: p.name,
-      maker: p.maker,
-      pack: p.pack,
-      form: p.form,
-      colorA: p.colorA,
-      colorB: p.colorB,
-      qty: item.qty,
-      price: p.price,
-      mrp: p.mrp,
-      schedule: p.schedule,
-      cold: p.cold,
-      gstPercent: p.gstPercent,
+    return newLine(product, qty).copyWith(
       packed: packed,
-      batches: [batch.copyWith(qty: item.qty, cost: isKnown ? null : () => null)],
+      batches: [batch.copyWith(qty: qty, cost: isKnown ? null : () => null)],
     );
   }
 
@@ -1904,17 +1891,19 @@ final class _Builder {
       String subject,
       String text, {
       String? orderId,
+      String? productId,
     }) => asJson(
       run(minutesAgo, userId, 'openTicket', {
         'subject': subject,
         'topic': topic,
         'text': text,
         'orderId': ?orderId,
+        'productId': ?productId,
       }),
     ).str('id');
-    void say(num minutesAgo, String userId, String id, String text) {
+    void say(num minutesAgo, String userId, String id, String text, {String? productId}) {
       run(minutesAgo, userId, 'readThread', {'id': id});
-      run(minutesAgo, userId, 'sendMessage', {'id': id, 'text': text});
+      run(minutesAgo, userId, 'sendMessage', {'id': id, 'text': text, 'productId': ?productId});
     }
 
     Order lastOf(String userId, bool Function(Order) test) =>
@@ -1958,6 +1947,35 @@ final class _Builder {
     );
     say(eveningAgo(4, 19, 5), demoCustomerId, mine, 'I can see it. Thank you for the quick help.');
     run(eveningAgo(4, 19, 10), demoSupportId, 'updateTicket', {'id': mine, 'status': 'resolved'});
+
+    // What the pharmacist answers: with a product, or with a call.
+    final crocin = open(
+      eveningAgo(6, 17, 20),
+      demoCustomerId,
+      pharmacistTopic,
+      'crocin',
+      'Do you have crocin?',
+    );
+    say(
+      eveningAgo(6, 17, 24),
+      demoShopkeeperId,
+      crocin,
+      'Yes. Crocin has paracetamol in it, and this is ours.',
+      productId: 'paracetamol-650',
+    );
+    say(eveningAgo(6, 17, 25), demoCustomerId, crocin, 'Thank you, I will take that one.');
+    final done = {'id': crocin, 'status': TicketStatus.resolved.name};
+    run(eveningAgo(6, 17, 31), demoShopkeeperId, 'updateTicket', done);
+    final tablets = db.get(Col.products, 'paracetamol-650');
+    open(
+      11,
+      'usr_meenakshi',
+      pharmacistTopic,
+      tablets.name,
+      'I have a question about ${tablets.name} (${tablets.maker}). My husband takes tablets for his '
+          'blood pressure. Can he take this as well?',
+      productId: tablets.id,
+    );
 
     String ask(num minutesAgo, String userId, String subject) {
       final q = demoQuestions.firstWhere((q) => q.subject == subject);

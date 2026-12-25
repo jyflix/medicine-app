@@ -845,6 +845,7 @@ void _private(World w, String id, Db phone, String when) {
     // Somebody has to tell it to those who order by phone.
     final tells = o.byPhone && (role == Role.shopkeeper || role == Role.admin);
     if (role != Role.customer && !tells) expect(o.deliveryCode, isNull, reason: why);
+    if (role == Role.rider) expect(o.offer, isNull, reason: why);
     if (role == Role.customer) expect(o.customer.id, id, reason: why);
     if (role != Role.rider) continue;
     if (o.rider?.id == id && o.status.isOpen) {

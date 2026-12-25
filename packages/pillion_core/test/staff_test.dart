@@ -697,6 +697,17 @@ void main() {
       expect(waiting(), [0, 0, 1], reason: 'for the customer it is news');
     });
 
+    test('can be given back to the team', () async {
+      w.addUser('help2', Role.support, '5550100001');
+      await help.updateTicket(ticket.id, assignToMe: true);
+      await boss.clearNotices();
+      await help.clearNotices();
+      await help.updateTicket(ticket.id, release: true);
+      expect((seen().agentId, seen().agentName, seen().status), (null, null, TicketStatus.open));
+      expect(noticesOf('help2').single.title, 'New ticket: Late order');
+      expect(noticesOf('help'), isEmpty);
+    });
+
     test('are not order chats', () async {
       final o = await cust.placeOrder(w.draft({'para': 1}));
       final chat = await cust.orderChat(o.id);

@@ -226,6 +226,86 @@ void main() {
     });
   });
 
+  group('a question for the pharmacist', () {
+    Future<ChatThread> ask({String? productId = 'para'}) => cust.openTicket(
+      subject: 'Paracetamol',
+      text: 'How much for my son?',
+      topic: pharmacistTopic,
+      productId: productId,
+    );
+
+    test('goes to the shop, and support sees it', () async {
+      news();
+      final t = await ask();
+      expect((t.isForPharmacist, t.productId), (true, 'para'));
+      expect(t.messages.single.productId, isNull, reason: 'the card is on top already');
+      expect(news(), [('shop1', 'Question: Paracetamol', 'From Person cust.', Paths.chat(t.id))]);
+      for (final user in ['cust', 'shop1', 'help', 'boss']) {
+        expect(sees(user, t.id), isTrue, reason: user);
+      }
+      for (final user in ['other', 'ride1']) {
+        expect(sees(user, t.id), isFalse, reason: user);
+      }
+    });
+
+    test('reaches an admin when the shop has nobody at the counter', () async {
+      await boss.setUserStatus('shop1', UserStatus.blocked);
+      news();
+      await ask();
+      expect({for (final n in news()) n.$1}, {'boss'});
+    });
+
+    test('is answered and solved by the shop, with a product when it helps', () async {
+      final t = await ask(productId: null);
+      await help.sendMessage(t.id, text: 'The pharmacist will answer here.');
+      expect(
+        (thread(t.id).status, thread(t.id).agentId),
+        (TicketStatus.open, null),
+        reason: 'that is not the answer yet',
+      );
+      news();
+      await shop.sendMessage(t.id, productId: 'para');
+      final said = thread(t.id).messages.last;
+      expect((said.text, said.productId), (w.product('para').name, 'para'));
+      expect((thread(t.id).status, thread(t.id).agentId), (TicketStatus.waiting, 'shop1'));
+      expect({for (final n in news()) n.$1}, {'cust'});
+      await cust.sendMessage(t.id, text: 'Thank you');
+      expect({for (final n in news()) n.$1}, {'shop1'});
+      await shop.updateTicket(t.id, status: TicketStatus.resolved);
+      expect(thread(t.id).status, TicketStatus.resolved);
+    });
+
+    test('can only be about a product that its owner sees', () async {
+      await w.refuses('not-found', () => ask(productId: 'made-up'));
+      w.db.put(Col.products, w.product('para').copyWith(active: false));
+      await w.refuses('not-found', ask);
+      final t = await ask(productId: null);
+      final fault = await w.refuses('bad-input', () => shop.sendMessage(t.id, productId: 'para'));
+      expect(fault.message, contains('Show it in the shop first'));
+    });
+
+    test('can come from support, and go back there', () async {
+      final t = await cust.openTicket(subject: 'Syrup', text: 'How much for my son?');
+      await help.sendMessage(t.id, text: 'I will ask the pharmacist.');
+      await w.refuses('not-found', () => shop.updateTicket(t.id, assignToMe: true));
+      expect(sees('shop1', t.id), isFalse);
+
+      news();
+      await help.updateTicket(t.id, topic: pharmacistTopic);
+      expect((thread(t.id).status, thread(t.id).agentId), (TicketStatus.open, null));
+      expect(sees('shop1', t.id), isTrue);
+      final told = w.db.all(Col.notices).single;
+      expect((told.userId, told.title, told.route), ('shop1', 'Question: Syrup', Paths.chat(t.id)));
+
+      final change = w.engine.changes.first;
+      await shop.updateTicket(t.id, topic: 'Payment');
+      expect(sees('shop1', t.id), isFalse);
+      expect({for (final n in news()) n.$1}, {'help'}, reason: 'it is no longer for the shop');
+      final delta = deltaFor((id: 'shop1', role: Role.shopkeeper), w.db, await change);
+      expect(delta.removes[Col.threads], [t.id], reason: 'it has to leave the phones in the shop');
+    });
+  });
+
   group('a ticket', () {
     Future<ChatThread> open({Rpc? by, String subject = 'Wrong item', String? orderId}) =>
         (by ?? cust).openTicket(subject: subject, text: 'I got the wrong strip', orderId: orderId);

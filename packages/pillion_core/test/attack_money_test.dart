@@ -684,7 +684,9 @@ final class _Books {
     // What the customer has given so far: the whole bill, or only what the wallet paid.
     final paid = from.payStatus != PayStatus.due;
     Money given(Bill bill) => paid ? bill.total : bill.walletUsed;
-    if (to.lines.length < from.lines.length) {
+    final kept = {for (final l in to.lines) l.productId};
+    if (!kept.containsAll(from.lines.map((l) => l.productId))) {
+      if (paid) _same(b.total <= from.bill.total, true, '${to.number} costs more after they paid');
       wallet(given(from.bill) - given(b));
       _pointsBack(who, from.bill.pointsUsed - b.pointsUsed);
     } else {

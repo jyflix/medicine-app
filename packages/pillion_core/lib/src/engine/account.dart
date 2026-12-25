@@ -744,7 +744,7 @@ final class _Eraser {
       final isTheirs = _gone.contains(t.orderId);
       final isAbout = tookPart || isTheirs || _shared.contains(t.orderId);
       if (isAbout) _shared.add(t.id);
-      if (t.kind == ThreadKind.order) {
+      if (t.kind == ThreadKind.order || t.isForPharmacist) {
         for (final m in t.messages) {
           final byShop = m.senderRole == Role.shopkeeper || m.senderRole == Role.admin;
           if (byShop) _advice.addAll([m.text, Talk._preview(m)]);

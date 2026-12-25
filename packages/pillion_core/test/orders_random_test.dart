@@ -30,6 +30,8 @@ void main() {
       'acceptOrder',
       'setLinePacked',
       'dropLine',
+      'offerInstead',
+      'answerOffer',
       'packOrder',
       'reopenBag',
       'assignRider',
@@ -163,6 +165,11 @@ final class _Books {
       if (from.comingBack != to.comingBack) expect(to.backAt, isNotNull, reason: why);
     }
     expect(to.comingBack, to.status == OrderStatus.returned && to.backAt == null, reason: why);
+    if (to.offer case final asked?) {
+      expect((to.status, to.hasAccount), (OrderStatus.accepted, true), reason: why);
+      expect(to.lineOf(asked.productId)?.packed, isFalse, reason: 'It is there after all: $why');
+      expect(to.lineOf(asked.insteadId), isNull, reason: why);
+    }
     // Whatever changes from "to pay" to "paid" without the wallet came from outside.
     final wasDue = from == null || from.payStatus == PayStatus.due;
     if (wasDue && to.payStatus == PayStatus.paid) {
@@ -312,6 +319,9 @@ final class _Books {
       if (n.title.endsWith('recalled packs in it')) {
         final o = about();
         expect(o.status.isOpen && o.hasRecalled, isTrue, reason: '${n.title}, $when');
+      }
+      if (n.title.startsWith('Something else for ')) {
+        expect(about().offer, isNotNull, reason: '${n.title}, $when');
       }
       // Whoever stands at the counter is told about for as long as they wait.
       if (n.title.endsWith(' is coming back') || n.title.endsWith(' is not back yet')) {

@@ -137,6 +137,13 @@ extension PillionApi on Rpc {
     'riderStars': riderStars,
     'comment': comment,
   });
+
+  /// Says whether something else will do for an item that the shop does not have ([Order.offer]).
+  /// With yes it takes the place of that item, for the price that was offered. With no the item is
+  /// left out.
+  Future<void> answerOffer(String orderId, {required bool yes}) =>
+      call('answerOffer', {'id': orderId, 'yes': yes});
+
   Future<void> reviewProduct(String productId, {required int stars, String text = ''}) =>
       call('reviewProduct', {'id': productId, 'stars': stars, 'text': text});
 
@@ -179,6 +186,15 @@ extension PillionApi on Rpc {
   /// Takes an unavailable item off the order and adjusts the bill.
   Future<void> dropLine(String orderId, String productId) =>
       call('dropLine', {'id': orderId, 'productId': productId});
+
+  /// Asks the customer whether [qty] of [insteadId] will do for an item that is not there. They
+  /// have [offerOpenFor] to answer, and until then the bag cannot be closed. A new question about
+  /// the same item replaces the first. [offerPreview] says what it would cost, and [offerProblem]
+  /// why something cannot be offered.
+  Future<void> offerInstead(String orderId, String productId, String insteadId, int qty) => call(
+    'offerInstead',
+    {'id': orderId, 'productId': productId, 'insteadId': insteadId, 'qty': qty},
+  );
 
   /// Swaps the packs of an item that are recalled, or out of date before they arrive, for
   /// others from the shelf.
@@ -512,16 +528,23 @@ extension PillionApi on Rpc {
     'items': [for (final i in items) i.toJson()],
     'restock': restock,
   });
+
+  /// With [pharmacistTopic] as its [topic] a ticket goes to the shop, with any other one to
+  /// support. [release] gives it back to the whole team.
   Future<void> updateTicket(
     String threadId, {
     TicketStatus? status,
     TicketPriority? priority,
+    String? topic,
     bool assignToMe = false,
+    bool release = false,
   }) => call('updateTicket', {
     'id': threadId,
     'status': ?status?.name,
     'priority': ?priority?.name,
+    'topic': ?topic,
     'assignToMe': assignToMe,
+    if (release) 'release': true,
   });
 
   // ── Conversations ─────────────────────────────────────────────────────────
@@ -529,21 +552,25 @@ extension PillionApi on Rpc {
   Future<ChatThread> orderChat(String orderId) =>
       _one('orderChat', {'id': orderId}, ChatThread.fromJson);
 
-  /// Raises a support ticket.
+  /// Asks support, or the pharmacist when the [topic] is [pharmacistTopic].
   Future<ChatThread> openTicket({
     required String subject,
     required String text,
     String topic = '',
     String? orderId,
+    String? productId,
     String? photo,
   }) => _one('openTicket', {
     'subject': subject,
     'text': text,
     'topic': topic,
     'orderId': ?orderId,
+    'productId': ?productId,
     'photo': ?photo,
   }, ChatThread.fromJson);
-  Future<void> sendMessage(String threadId, {String text = '', String? photo}) =>
-      call('sendMessage', {'id': threadId, 'text': text, 'photo': ?photo});
+
+  /// [productId] is shown as a card. Without a [text] the message says the product's name.
+  Future<void> sendMessage(String threadId, {String text = '', String? photo, String? productId}) =>
+      call('sendMessage', {'id': threadId, 'text': text, 'photo': ?photo, 'productId': ?productId});
   Future<void> readThread(String threadId) => call('readThread', {'id': threadId});
 }

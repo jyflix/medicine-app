@@ -571,6 +571,45 @@ final class Refund {
   );
 }
 
+/// Something else that the shop can send in place of an item it does not have. The customer says
+/// yes or no.
+final class ItemOffer {
+  const ItemOffer({
+    required this.productId,
+    required this.insteadId,
+    required this.qty,
+    required this.price,
+    required this.until,
+  });
+
+  factory ItemOffer.fromJson(Json j) => ItemOffer(
+    productId: j.str('productId'),
+    insteadId: j.str('insteadId'),
+    qty: j.integer('qty'),
+    price: j.money('price'),
+    until: j.date('until'),
+  );
+
+  /// The item on the order that is missing.
+  final String productId;
+  final String insteadId;
+  final int qty;
+
+  /// For one pack. It holds, whatever happens to prices in the meantime.
+  final Money price;
+
+  /// Without an answer by then the item is left out.
+  final DateTime until;
+
+  Json toJson() => {
+    'productId': productId,
+    'insteadId': insteadId,
+    'qty': qty,
+    'price': price.minor,
+    'until': until.millisecondsSinceEpoch,
+  };
+}
+
 final class Order implements Entity {
   const Order({
     required this.id,
@@ -605,6 +644,7 @@ final class Order implements Entity {
     this.riderPay = Money.zero,
     this.customerNote = '',
     this.shopNote = '',
+    this.offer,
     this.cancelReason = '',
     this.comingBack = false,
     this.backAt,
@@ -649,6 +689,7 @@ final class Order implements Entity {
     riderPay: j.money('riderPay', or: Money.zero),
     customerNote: j.str('customerNote', or: ''),
     shopNote: j.str('shopNote', or: ''),
+    offer: j.objOrNull('offer', ItemOffer.fromJson),
     cancelReason: j.str('cancelReason', or: ''),
     comingBack: j.flag('comingBack', or: false),
     backAt: j.dateOrNull('backAt'),
@@ -742,6 +783,9 @@ final class Order implements Entity {
 
   /// What the shop wrote to the customer.
   final String shopNote;
+
+  /// What the shop has asked the customer, as long as nobody has answered.
+  final ItemOffer? offer;
   final String cancelReason;
 
   /// It could not be delivered and the rider still has the bag. Its packs are on no shelf until
@@ -797,6 +841,7 @@ final class Order implements Entity {
     'riderPay': riderPay.minor,
     'customerNote': customerNote,
     'shopNote': shopNote,
+    if (offer != null) 'offer': offer!.toJson(),
     'cancelReason': cancelReason,
     if (comingBack) 'comingBack': true,
     if (backAt != null) 'backAt': backAt!.millisecondsSinceEpoch,
@@ -842,6 +887,7 @@ final class Order implements Entity {
     Money? riderPay,
     String? customerNote,
     String? shopNote,
+    ItemOffer? Function()? offer,
     String? cancelReason,
     bool? comingBack,
     DateTime? Function()? backAt,
@@ -884,6 +930,7 @@ final class Order implements Entity {
     riderPay: riderPay ?? this.riderPay,
     customerNote: customerNote ?? this.customerNote,
     shopNote: shopNote ?? this.shopNote,
+    offer: offer == null ? this.offer : offer(),
     cancelReason: cancelReason ?? this.cancelReason,
     comingBack: comingBack ?? this.comingBack,
     backAt: backAt == null ? this.backAt : backAt(),

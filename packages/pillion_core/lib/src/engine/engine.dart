@@ -381,6 +381,7 @@ final class Engine {
     _readOldPapers();
     _dropPraise();
     _remindRefills();
+    _closeOffers();
     _dropOldNews(still: _remindShop());
   });
 

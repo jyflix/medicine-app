@@ -60,7 +60,7 @@ const Map<String, Set<Role>> allowed = {
   'broadcast': {Role.admin},
   'creditWallet': helpers,
   'refundOrder': {...staff, Role.support},
-  'updateTicket': helpers,
+  'updateTicket': {...helpers, Role.shopkeeper},
   'orderChat': everyone,
   'openTicket': {Role.customer, Role.rider, Role.shopkeeper},
   'sendMessage': everyone,
@@ -137,6 +137,7 @@ const longest = <String, Map<String, int>>{
   'broadcast': {'title': 80, 'body': 300, 'route': 200},
   'creditWallet': {'reason': 120},
   'refundOrder': {'reason': 200},
+  'updateTicket': {'topic': 40},
   'openTicket': {'subject': 80, 'topic': 40, 'text': 1000, 'photo': 100},
   'sendMessage': {'text': 1000, 'photo': 100},
 };
@@ -484,7 +485,14 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
     ),
     'updateTicket': (
       'help',
-      {'id': it.ticket, 'status': 'resolved', 'priority': 'high', 'assignToMe': true},
+      {
+        'id': it.ticket,
+        'status': 'resolved',
+        'priority': 'high',
+        'topic': 'Payment',
+        'assignToMe': true,
+        'release': false,
+      },
     ),
     'orderChat': ('cust', {'id': delivered}),
     'openTicket': (
@@ -494,10 +502,14 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
         'text': 'Where is it?',
         'topic': 'Order',
         'orderId': it.order,
+        'productId': 'para',
         'photo': 'pic_1',
       },
     ),
-    'sendMessage': ('cust', {'id': it.chat, 'text': 'Hello', 'photo': 'pic_1'}),
+    'sendMessage': (
+      'cust',
+      {'id': it.chat, 'text': 'Hello', 'photo': 'pic_1', 'productId': 'para'},
+    ),
     'readThread': ('shop1', {'id': it.chat}),
   };
 }

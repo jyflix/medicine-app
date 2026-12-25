@@ -184,8 +184,8 @@ Quote quote({
   );
 }
 
-/// What taking an item off an order does to its bill.
-typedef Dropped = ({
+/// What changing the items of an order does to its bill.
+typedef Rebilled = ({
   Bill bill,
 
   /// Goes back to the customer's wallet.
@@ -195,10 +195,75 @@ typedef Dropped = ({
   int points,
 });
 
+/// [qty] packs of [p] on an order.
+OrderLine newLine(Product p, int qty, {Money? price}) => OrderLine(
+  productId: p.id,
+  name: p.name,
+  maker: p.maker,
+  pack: p.pack,
+  form: p.form,
+  colorA: p.colorA,
+  colorB: p.colorB,
+  qty: qty,
+  price: price ?? p.price,
+  mrp: p.mrp,
+  schedule: p.schedule,
+  cold: p.cold,
+  gstPercent: p.gstPercent,
+);
+
+/// What [order] becomes with [qty] packs of [instead] in place of [line], at today's price or
+/// at [price]. It costs [more] than before, or less when that is negative.
+({Bill bill, Money back, int points, Money more}) offerPreview(
+  Order order,
+  OrderLine line,
+  Product instead,
+  int qty, {
+  Money? price,
+  required ShopSettings shop,
+}) {
+  final other = newLine(instead, qty, price: price);
+  final (:bill, :back, :points) = billFor(order, [
+    for (final l in order.lines) l.productId == line.productId ? other : l,
+  ], shop: shop);
+  return (bill: bill, back: back, points: points, more: bill.total - order.bill.total);
+}
+
+/// Why the shop cannot offer that. Null when it can.
+String? offerProblem(
+  Order order,
+  OrderLine line,
+  Product instead,
+  int qty, {
+  Money? price,
+  required ShopSettings shop,
+}) {
+  if (!order.hasAccount) return '${order.customer.name} has no account to ask. Please call them.';
+  if (line.needsRx) {
+    return '${line.name} is on prescription, so another one is for the doctor to choose. Please '
+        'call ${order.customer.name}.';
+  }
+  if (instead.needsRx) return '${instead.name} needs a prescription. Choose one that does not.';
+  if (order.lineOf(instead.id) != null) {
+    return '${instead.name} is on ${order.number} already. Choose another one.';
+  }
+  final more = offerPreview(order, line, instead, qty, price: price, shop: shop).more;
+  if (order.payStatus != PayStatus.paid || !more.isPositive) return null;
+  return '${order.number} is paid already, and this would cost $more more. Choose one that does '
+      'not.';
+}
+
+/// What to call [p] next to [line]. Two makers often give it the same name.
+String nameBeside(Product p, OrderLine line) =>
+    p.name == line.name && p.maker.isNotEmpty ? '${p.name} by ${p.maker}' : p.name;
+
 /// The bill of [order] without the item [productId].
-Dropped billWithout(Order order, String productId, {required ShopSettings shop}) {
+Rebilled billWithout(Order order, String productId, {required ShopSettings shop}) =>
+    billFor(order, [...order.lines.where((l) => l.productId != productId)], shop: shop);
+
+/// The bill of [order] with [lines] in place of its own.
+Rebilled billFor(Order order, List<OrderLine> lines, {required ShopSettings shop}) {
   final old = order.bill;
-  final lines = [...order.lines.where((l) => l.productId != productId)];
   final subtotal = Money.sum(lines.map((l) => l.total));
   // The discount the customer was promised stays, up to what is left to pay for. Only a
   // percentage is worked out again: 20% of a costly item that never came would
@@ -219,8 +284,9 @@ Dropped billWithout(Order order, String productId, {required ShopSettings shop})
       old.expressFee +
       old.handlingFee +
       old.tip;
+  var total = shop.wholeBills ? sum.round() : sum;
   // Nobody pays more for less, also when the shop did not round its bills yet at the time.
-  final total = shop.wholeBills ? Money.min(sum.round(), old.total.floor()) : sum;
+  if (shop.wholeBills && subtotal <= old.subtotal) total = Money.min(total, old.total.floor());
   final walletUsed = _fromWallet(shop, old.walletUsed, total);
   return (
     bill: old.copyWith(

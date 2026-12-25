@@ -297,7 +297,8 @@ Iterable<String> _references(Db db, DateTime now) sync* {
   }
   for (final t in db.all(Col.threads)) {
     if (person(t.customerId)?.name != t.customerName) yield '${t.id} was opened by nobody';
-    if (t.agentId != null && !isRole(t.agentId, Role.support)) yield '${t.id} has a fake agent';
+    final team = t.isForPharmacist ? Role.shopkeeper : Role.support;
+    if (t.agentId != null && !isRole(t.agentId, team)) yield '${t.id} has a fake agent';
     final o = t.orderId == null ? null : db.find(Col.orders, t.orderId);
     if (t.orderId != null && o?.number != t.orderNumber) yield '${t.id} is about no order';
     if (t.kind == ThreadKind.support && !t.members.contains(t.customerId)) {
@@ -595,7 +596,8 @@ void main() {
         final waiting = db.all(Col.users).where((u) => u.status == UserStatus.pending);
         expect({for (final u in waiting) u.role}, {Role.rider, Role.shopkeeper});
         final tickets = db.all(Col.threads).where((t) => t.kind == ThreadKind.support);
-        expect(tickets.where((t) => t.status == TicketStatus.open), isNotEmpty);
+        final asked = tickets.where((t) => t.status == TicketStatus.open);
+        expect({for (final t in asked) t.isForPharmacist}, {true, false}, reason: 'one for each');
 
         final coming = onTheWay(db.all(Col.purchases)).keys;
         final low = [
@@ -766,7 +768,9 @@ void main() {
 
       final mine = db.all(Col.threads).where((t) => t.customerId == me.id).toList();
       expect(mine.where((t) => t.kind == ThreadKind.order).single.messages.length, greaterThan(3));
-      final ticket = mine.where((t) => t.kind == ThreadKind.support).single;
+      final asked = mine.where((t) => t.isForPharmacist).single;
+      expect(asked.messages[1].productId, isNotNull, reason: 'answered with a product');
+      final ticket = mine.where((t) => t.kind == ThreadKind.support && t != asked).single;
       expect(ticket.status, TicketStatus.resolved);
       expect(ticket.messages.length, greaterThan(3));
       expect(ticket.agentId, demoSupportId);

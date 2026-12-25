@@ -16,8 +16,24 @@ extension Talk on Engine {
     return t;
   }
 
-  ChatMessage _message(AppUser from, Json args) {
-    final text = Engine._text(args, 'text', or: '', max: 1000, lines: true);
+  /// The product that somebody asks about or wants to show.
+  Product? _shown(AppUser me, Json args) {
+    final id = args.strOrNull('productId');
+    if (id == null) return null;
+    final p = db.get(Col.products, id);
+    if (viewOf((id: me.id, role: me.role), Col.products, p) == null) {
+      throw const AppFault.notFound();
+    }
+    if (!p.active) {
+      Engine._refuse('bad-input', 'Customers cannot see ${p.name}. Show it in the shop first.');
+    }
+    return p;
+  }
+
+  ChatMessage _message(AppUser from, Json args, {Product? product}) {
+    final typed = Engine._text(args, 'text', or: '', max: 1000, lines: true);
+    // Riders, support and older apps have no picture of it, so the words have to name it.
+    final text = typed.isEmpty && product != null ? product.name : typed;
     final photo = ShopWork._photoRef(args.strOrNull('photo'));
     if (text.isEmpty && photo == null) Engine._refuse('bad-input', 'Write a message first.');
     return ChatMessage(
@@ -27,6 +43,7 @@ extension Talk on Engine {
       senderRole: from.role,
       text: text,
       photo: photo,
+      productId: product?.id,
       at: now,
     );
   }
@@ -126,6 +143,7 @@ extension Talk on Engine {
         members: [me.id],
         orderId: order?.id,
         orderNumber: order?.number,
+        productId: _shown(me, args)?.id,
         subject: Engine._text(args, 'subject', max: 80, need: 'What is it about?'),
         topic: Engine._text(args, 'topic', or: '', max: 40),
         messages: [_message(me, args)],
@@ -134,10 +152,17 @@ extension Talk on Engine {
         updatedAt: now,
       ),
     );
-    for (final u in _answering(thread)) {
-      _notifyChat(u, thread, 'New ticket: ${thread.subject}', 'From ${me.name}.');
-    }
+    _callTeam(thread, me);
     return thread.toJson();
+  }
+
+  /// Tells everybody who could answer [t] that it waits for one of them.
+  void _callTeam(ChatThread t, AppUser me) {
+    final what = t.isForPharmacist ? 'Question' : 'New ticket';
+    for (final u in _answering(t)) {
+      if (u.id == me.id) continue;
+      _notifyChat(u, t, '$what: ${t.subject}', 'From ${t.customerName}.');
+    }
   }
 
   /// The people who should answer: a ticket's agent, or the whole team when it has none or
@@ -145,7 +170,8 @@ extension Talk on Engine {
   Iterable<AppUser> _answering(ChatThread t) {
     final agent = db.find(Col.users, t.agentId);
     if (agent != null && agent.isActive) return [agent];
-    final team = _activeUsers(t.kind == ThreadKind.support ? Role.support : Role.shopkeeper);
+    final isForShop = t.kind == ThreadKind.order || t.isForPharmacist;
+    final team = _activeUsers(isForShop ? Role.shopkeeper : Role.support);
     return team.isEmpty ? _activeUsers(Role.admin) : team;
   }
 
@@ -162,18 +188,20 @@ extension Talk on Engine {
 
   Object? _sendMessage(AppUser me, Json args) {
     final t = _thread(me, args);
-    final message = _message(me, args);
+    final message = _message(me, args, product: _shown(me, args));
     final isTicket = t.kind == ThreadKind.support;
     final helping = isTicket && me.id != t.customerId;
+    // What support adds to a question for the pharmacist is not the answer yet.
+    final answers = helping && !(me.role == Role.support && t.isForPharmacist);
     // Whoever answers takes the ticket, unless a colleague who still works here has it.
-    final takes = helping && !(db.find(Col.users, t.agentId)?.isActive ?? false);
+    final takes = answers && !(db.find(Col.users, t.agentId)?.isActive ?? false);
     final next = _put(
       Col.threads,
       t.copyWith(
         messages: _latest([...t.messages, message]),
         readAt: {...t.readAt, me.id: now.millisecondsSinceEpoch},
         // A last word from the helper leaves a solved ticket solved. A reply reopens it.
-        status: !isTicket || (helping && t.status == TicketStatus.resolved)
+        status: !isTicket || (helping && (!answers || t.status == TicketStatus.resolved))
             ? null
             : helping
             ? TicketStatus.waiting
@@ -183,7 +211,7 @@ extension Talk on Engine {
         updatedAt: now,
       ),
     );
-    if (!t.members.contains(me.id)) _markAnswered(t);
+    if (!t.members.contains(me.id) && (!isTicket || answers)) _markAnswered(t);
     final to = {
       for (final id in t.members) ?db.find(Col.users, id),
       if (isTicket ? !helping : me.role != Role.shopkeeper) ..._answering(next),

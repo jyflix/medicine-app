@@ -65,11 +65,11 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
       return p.userId == me || isShop ? p : null;
 
     case final ChatThread t:
-      final open =
-          t.members.contains(me) || isSupport || isAdmin || (isShop && t.kind == ThreadKind.order);
-      if (!open) return null;
+      final isForShop = t.kind == ThreadKind.order || t.isForPharmacist;
+      if (!t.members.contains(me) && !isSupport && !isAdmin && !(isShop && isForShop)) return null;
       // How urgent the team finds a question is for the team.
-      final priority = isSupport || isAdmin ? null : TicketPriority.normal;
+      final answers = isSupport || isAdmin || isShop && t.customerId != me;
+      final priority = answers ? null : TicketPriority.normal;
       final since = t.joinedAt[me];
       if (since == null) return t.copyWith(priority: priority);
       return t.copyWith(
@@ -177,6 +177,7 @@ Order? _orderFor(Actor who, Order o) {
         deliveryCode: () => null,
         prescriptionId: () => null,
         declinedBy: const [],
+        offer: () => null,
         tillCash: () => null,
       );
       if (o.rider?.id == who.id) {
@@ -386,13 +387,14 @@ bool _mayHaveHad(Actor who, Col<Entity> col, String id) =>
 /// Whether [row], which [who] cannot see now, could have been on their device before.
 ///
 /// The shop can hide things from the catalogue, a rider sees a job until somebody else takes it,
-/// and a customer sees a sale at the counter until it is undone. Everything else belongs to the
-/// same people for good, so there is nothing to remove, and other people's devices need not hear
-/// that it changed.
+/// a customer sees a sale at the counter until it is undone, and a question for the pharmacist can
+/// become one for support. Everything else belongs to the same people for good, so there is
+/// nothing to remove, and other people's devices need not hear that it changed.
 bool _mayHaveSeen(Actor who, Entity row) => switch (row) {
   Product() => who.role == Role.customer,
   Coupon() || Promo() || Review() => true,
   final Order o => who.role == Role.rider || o.customer.id == who.id,
-  ChatThread() => who.role == Role.rider,
+  final ChatThread t =>
+    who.role == Role.rider || who.role == Role.shopkeeper && t.kind == ThreadKind.support,
   _ => false,
 };

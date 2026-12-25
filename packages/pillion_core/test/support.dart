@@ -480,8 +480,17 @@ final class Crowd {
             : _drop(o));
       case OrderStatus.accepted when o.allPacked:
         await _counter.packOrder(o.id);
+      case OrderStatus.accepted when o.offer != null && chance(70):
+        await _losing([
+          (o, o.lineOf(o.offer!.productId)!),
+        ], () => _as(o.customer.id).answerOffer(o.id, yes: chance(60)));
       case OrderStatus.accepted when chance(12):
         await _drop(o);
+      case OrderStatus.accepted when chance(15):
+        final others = _db.all(Col.products).where((p) => !p.needsRx || chance(10));
+        final line = chance(10) ? pick(o.lines) : pickOrNull(o.lines.where((l) => !l.needsRx));
+        final qty = 1 + random.nextInt(4);
+        await _counter.offerInstead(o.id, line?.productId ?? '', pick(others).id, qty);
       case OrderStatus.accepted:
         final line = pick(o.lines.where((l) => !l.packed));
         await _counter.setLinePacked(o.id, line.productId, true);
@@ -551,12 +560,21 @@ final class Crowd {
 
   Future<void> _drop(Order o) => _dropThis(o, pick(o.lines));
 
-  Future<void> _dropThis(Order o, OrderLine line) async {
-    final before = _onShelf(line.productId);
-    await _counter.dropLine(o.id, line.productId);
-    // Packs that must not go out are put back, and all others were never there.
-    final gone = line.qty - (_onShelf(line.productId) - before);
-    missing.update(line.productId, (n) => n + gone, ifAbsent: () => gone);
+  Future<void> _dropThis(Order o, OrderLine line) =>
+      _losing([(o, line)], () => _counter.dropLine(o.id, line.productId));
+
+  /// Runs [act] and writes down which packs of [lines] left their order with it. Those that must
+  /// not go out are put back on the shelf, and all others were never there.
+  Future<void> _losing(Iterable<(Order, OrderLine)> lines, Future<void> Function() act) async {
+    final before = {for (final (_, l) in lines) l.productId: _onShelf(l.productId)};
+    await act();
+    before.forEach((id, n) {
+      final off = lines.where(
+        (x) => x.$2.productId == id && world.order(x.$1.id).lineOf(id) == null,
+      );
+      final gone = off.fold(0, (t, x) => t + x.$2.qty) - (_onShelf(id) - n);
+      missing.update(id, (n) => n + gone, ifAbsent: () => gone);
+    });
   }
 
   Future<void> _order() async {
@@ -704,12 +722,15 @@ final class Crowd {
       await _any(pick(const [Role.customer, Role.rider, Role.shopkeeper])).openTicket(
         subject: 'A question',
         text: 'Hello',
+        topic: chance(40) ? pharmacistTopic : '',
         orderId: chance(40) ? _someOrder()?.id : null,
+        productId: chance(20) ? pick(_db.all(Col.products)).id : null,
       );
       return;
     }
     final who = _as(chance(70) ? pick([...t.members, 'help']) : pick(_db.all(Col.users)).id);
-    await (chance(60) ? who.sendMessage(t.id, text: 'Hi') : who.readThread(t.id));
+    final shown = chance(15) ? pick(_db.all(Col.products)).id : null;
+    await (chance(60) ? who.sendMessage(t.id, text: 'Hi', productId: shown) : who.readThread(t.id));
   }
 
   List<Future<void> Function()> _customerActions() {
@@ -814,7 +835,10 @@ final class Crowd {
       () => _as(pick(_db.all(Col.users)).id).readNotices(),
       () => _as(pick(_db.all(Col.users)).id).clearNotices(),
       () => _as(pick(_db.all(Col.users)).id).updateProfile(name: 'New Name${random.nextInt(9)}'),
-      () async => world.engine.tick(),
+      () => _losing([
+        for (final o in _db.all(Col.orders))
+          if (o.offer case final asked?) (o, o.lineOf(asked.productId)!),
+      ], () async => world.engine.tick()),
     ];
   }
 
@@ -987,10 +1011,12 @@ final class Crowd {
       _refund,
       () async {
         final t = pickOrNull(_db.all(Col.threads).where((t) => t.kind == ThreadKind.support));
-        await helper().updateTicket(
+        await (chance(70) ? helper() : _counter).updateTicket(
           t?.id ?? '',
-          status: pick(TicketStatus.values),
+          status: chance(70) ? pick(TicketStatus.values) : null,
+          topic: chance(30) ? pick([pharmacistTopic, 'Order']) : null,
           assignToMe: chance(50),
+          release: chance(20),
         );
       },
       () => _counter.saveCategory(Category(id: '', name: 'Group ${random.nextInt(9)}')),

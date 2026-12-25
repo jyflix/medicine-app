@@ -15,6 +15,7 @@ import '../models/talk.dart';
 import '../money.dart';
 import '../pricing.dart';
 import '../rules.dart';
+import '../search.dart';
 import '../seed/demo_people.dart';
 
 /// Plays everybody except the person holding the phone, so one phone shows the whole flow.
@@ -63,6 +64,9 @@ final class DemoAutopilot {
   /// Delivered orders whose customer has decided whether to rate them.
   final _ratedOrNot = <String>{};
 
+  /// Orders for which the shop has looked whether everything is there.
+  final _looked = <String>{};
+
   /// People nobody signs in as from the welcome screen.
   static final _extras = {...demoNeighbours, ...demoOtherRiders};
 
@@ -99,7 +103,7 @@ final class DemoAutopilot {
     if (role != Role.rider) _runRiders(open);
     if (role != Role.customer) _runCustomers(open, unrated);
     if (role != Role.admin) _letInNewcomers();
-    if (role == Role.support) _bringQuestions();
+    if (role == Role.support || role == Role.shopkeeper) _bringQuestions();
     _answerPerson();
     if (_after('tidy', 60, 60)) _tidyUp();
   }
@@ -112,6 +116,7 @@ final class DemoAutopilot {
     _trips.clear();
     _started.clear();
     _ratedOrNot.clear();
+    _looked.clear();
   }
 
   /// True once, a random time between [from] and [to] seconds after it was first asked.
@@ -312,13 +317,46 @@ final class DemoAutopilot {
 
   /// Ticks off one item at a time, then seals the bag.
   void _pack(String shop, Order o) {
-    if (_keepInShop(shop, o)) return;
-    final next = o.lines.where((l) => !l.packed).firstOrNull;
+    if (_keepInShop(shop, o) || _offerOther(shop, o)) return;
+    final asked = o.offer?.productId;
+    final next = o.lines.where((l) => !l.packed && l.productId != asked).firstOrNull;
     if (next == null) {
+      // The bag stays open until the customer has said what goes into it.
+      if (asked != null) return;
       if (_afterWork('seal ${o.id}', 1, 3)) _do(shop, 'packOrder', {'id': o.id});
     } else if (_afterWork('tick ${o.id}', 0.5, 2)) {
       _do(shop, 'setLinePacked', {'id': o.id, 'productId': next.productId, 'packed': true});
     }
+  }
+
+  /// Now and then something is missing, and the shop offers the same from another maker. The
+  /// first order of the person goes through without that. One of the next has the question once.
+  bool _offerOther(String shop, Order o) {
+    final isOwn = _role == Role.customer;
+    if (isOwn && !_byPerson(o.customer.id, o.createdAt) || !_looked.add(o.id)) return false;
+    final isTime = isOwn
+        ? _looked.length > 1 && !_started.contains('offer')
+        : _random.nextInt(4) == 0;
+    if (!isTime) return false;
+    for (final line in o.lines) {
+      final wanted = _product(line.productId);
+      if (wanted == null) continue;
+      final other = _db.all(Col.products).where((p) {
+        return p.isSubstituteFor(wanted) &&
+            p.stockOn(_engine.now) >= line.qty &&
+            offerProblem(o, line, p, line.qty, shop: _db.shop) == null;
+      }).firstOrNull;
+      if (other == null) continue;
+      _started.add('offer');
+      _do(shop, 'offerInstead', {
+        'id': o.id,
+        'productId': line.productId,
+        'insteadId': other.id,
+        'qty': line.qty,
+      });
+      return true;
+    }
+    return false;
   }
 
   /// Gives a rider one or two jobs to choose from. Passing on one brings another.
@@ -513,6 +551,9 @@ final class DemoAutopilot {
         final code = o.deliveryCode ?? '';
         _tell(o.customer.id, o, 'Coming to the door. My code is $code.', code);
       }
+      if (o.offer != null && _after('answer ${o.id}', 8, 20)) {
+        _do(o.customer.id, 'answerOffer', {'id': o.id, 'yes': _random.nextInt(6) > 0});
+      }
       final refused = o.status == OrderStatus.placed && _rxNeedOf(o) == RxNeed.another;
       if (refused && demoNeighbours.contains(o.customer.id) && _after('sorry ${o.id}', 15, 25)) {
         _do(o.customer.id, 'cancelOrder', {
@@ -680,27 +721,40 @@ final class DemoAutopilot {
     _do(userId, 'sendMessage', {'id': asJson(chat).str('id'), 'text': text});
   }
 
-  /// Keeps a support agent busy: people they answered come back, and new questions arrive.
+  /// Keeps support busy, and now and then the pharmacist: people they answered come back, and new
+  /// questions arrive.
   void _bringQuestions() {
+    final forShop = _role == Role.shopkeeper;
     final tickets = [
       for (final t in _db.all(Col.threads))
-        if (t.kind == ThreadKind.support && t.status != TicketStatus.resolved) t,
+        if (t.kind == ThreadKind.support &&
+            t.isForPharmacist == forShop &&
+            t.status != TicketStatus.resolved)
+          t,
     ];
     final answered = tickets
         .where((t) => t.status == TicketStatus.waiting && t.last?.senderId != t.customerId)
         .firstOrNull;
     if (answered != null && _after('come back', 60, 150)) _reply(answered);
-    if (tickets.length >= 5 || !_firstThen('question', (45, 90), (120, 240))) return;
+    final (most, first, then) = forShop ? (2, (90, 150), (300, 500)) : (5, (45, 90), (120, 240));
+    if (tickets.length >= most || !_firstThen('question', first, then)) return;
     final q = _any([
       for (final q in demoQuestions)
-        if (!_db.all(Col.threads).any((t) => t.subject == q.subject)) q,
+        if ((q.topic == pharmacistTopic) == forShop &&
+            !_db.all(Col.threads).any((t) => t.subject == q.subject))
+          q,
     ]);
     final asking = _any([
       for (final id in demoNeighbours)
         if (!tickets.any((t) => t.customerId == id)) id,
     ]);
     if (q == null) return;
-    _do(asking, 'openTicket', {'subject': q.subject, 'topic': q.topic, 'text': q.text});
+    _do(asking, 'openTicket', {
+      'subject': q.subject,
+      'topic': q.topic,
+      'text': q.text,
+      'productId': ?_db.all(Col.products).where((p) => p.name == q.subject).firstOrNull?.id,
+    });
   }
 
   /// Answers whatever the person wrote, as whoever they were writing to.
@@ -709,7 +763,12 @@ final class DemoAutopilot {
     final recent = _since.subtract(const Duration(minutes: 5));
     for (final t in _db.all(Col.threads).toList()) {
       final last = t.last;
-      if (last == null || last.senderRole != _role || last.at.isBefore(recent)) continue;
+      if (last == null) continue;
+      if (last.senderRole != _role && t.isPassedOn && !t.updatedAt.isBefore(recent)) {
+        if (_after('answer ${last.id} as pharmacist', 4, 9)) _reply(t);
+        continue;
+      }
+      if (last.senderRole != _role || last.at.isBefore(recent)) continue;
       if (!_byPerson(last.senderId, last.at)) continue;
       // The last word on a solved ticket needs no answer.
       if (t.status == TicketStatus.resolved && last.senderId != t.customerId) continue;
@@ -726,7 +785,10 @@ final class DemoAutopilot {
     final o = talk.order;
     AppUser? who;
     var options = const <String>[];
-    if (t.kind == ThreadKind.support) {
+    if (t.isForPharmacist && (last.senderId == t.customerId || t.isPassedOn)) {
+      who = _db.find(Col.users, _someone(Role.shopkeeper, demoShopkeeperId));
+      options = talk.asPharmacist(who?.name ?? '');
+    } else if (t.kind == ThreadKind.support) {
       final helping = last.senderId != t.customerId;
       final agent = _db.find(Col.users, t.agentId);
       who = helping
@@ -768,11 +830,23 @@ final class DemoAutopilot {
         ]) ??
         _any(options)!;
     _do(who.id, 'readThread', {'id': t.id});
-    _do(who.id, 'sendMessage', {'id': t.id, 'text': text});
+    _do(who.id, 'sendMessage', {
+      'id': t.id,
+      'text': text,
+      if (text == talk.shelfAnswer) 'productId': ?talk.onTheShelf?.id,
+    });
     if (text.endsWith(_Talk.solved)) {
       _do(who.id, 'updateTicket', {'id': t.id, 'status': TicketStatus.resolved.name});
     }
+    if (who.role == Role.support && _Talk.passesOn.contains(text)) {
+      _do(who.id, 'updateTicket', {'id': t.id, 'topic': pharmacistTopic});
+    }
   }
+}
+
+extension on ChatThread {
+  /// Whether support handed this to the pharmacist, who has not said anything yet.
+  bool get isPassedOn => isForPharmacist && status == TicketStatus.open && agentId == null;
 }
 
 final class _Trip {
@@ -992,16 +1066,30 @@ final class _Talk {
 
   late final Order? order = db.find(Col.orders, thread.orderId);
 
-  /// Everything said since somebody else spoke, so two quick messages get one answer.
+  /// Everything said since somebody else spoke, so two quick messages get one answer. What
+  /// support says while it passes a question on is not part of the question.
+  late final List<ChatMessage> _said = () {
+    final all = thread.messages.reversed.skipWhile(
+      (m) => thread.isPassedOn && m.senderId != thread.customerId,
+    );
+    final asker = all.firstOrNull?.senderRole;
+    return all.takeWhile((m) => m.senderRole == asker).toList();
+  }();
+
   late final String asked = [
-    for (final m in thread.messages.reversed.takeWhile((m) => m.senderRole == _askerRole)) m.text,
-  ].reversed.join(' ').replaceAll('’', "'").replaceAll(RegExp(r'\s+'), ' ').trim();
+    for (final m in _said.reversed) m.text,
+  ].join(' ').replaceAll('’', "'").replaceAll(RegExp(r'\s+'), ' ').trim();
 
   late final _About about = _subject();
 
   _About _subject() {
     if (asked.isEmpty) return _About.photo;
     final cue = _cues.where((c) => c.$2.hasMatch(asked)).firstOrNull?.$1;
+    if (_isMedical && cue != _About.emergency && cue != _About.demo) {
+      final isPolite = const {_About.hello, _About.thanks, _About.okay}.contains(cue);
+      if (isPolite && !isQuestion && asked.split(' ').length < 5) return cue!;
+      return _wanted == null ? _About.medicine : _About.stock;
+    }
     return switch (cue) {
       null ||
       _About.where ||
@@ -1023,7 +1111,59 @@ final class _Talk {
 
   late final bool isQuestion = _question.hasMatch(asked);
 
-  Role? get _askerRole => thread.last?.senderRole;
+  /// Whether this is about a medicine, whatever the words are. "How much for my son, 4 years
+  /// old?" does not ask for the bill then.
+  bool get _isMedical =>
+      thread.isForPharmacist || thread.productId != null || _said.any((m) => m.productId != null);
+
+  /// What somebody asks for by its name: "Do you have crocin?" Null when it takes more than a
+  /// look at the shelf, as in "Do you have something for a cough?"
+  late final String? _wanted = () {
+    final name = _askedFor
+        .map((r) => r.firstMatch(asked)?[1])
+        .nonNulls
+        .firstOrNull
+        ?.replaceAll(RegExp(r' (?:in stock|available|there|now|today)$'), '');
+    return name == null || _notAName.hasMatch(name) ? null : name;
+  }();
+
+  static final _askedFor = [
+    RegExp(
+      r'(?:do|does) (?:you|the shop) (?:have|sell|stock|keep) (?:any |some |an? |the )?([^?.!,]+)',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'(?<![a-z])(?:is|are) (?:the )?([^?.!,]+?) (?:in stock|available)',
+      caseSensitive: false,
+    ),
+  ];
+  static final _notAName = _words(
+    'something|anything|for|that|which|what|who|when|time|minute|moment|idea|change|questions?',
+  );
+
+  /// What the shop has of it.
+  late final Product? onTheShelf = () {
+    final name = _wanted;
+    if (about != _About.stock || name == null) return null;
+    final here = db.all(Col.products).where((p) => p.active && p.stockOn(now) > 0);
+    if (!RegExp(r'^(?:it|this|these|them)$', caseSensitive: false).hasMatch(name)) {
+      return searchProducts(here, name).firstOrNull;
+    }
+    final meant = _said.map((m) => m.productId).nonNulls.firstOrNull ?? thread.productId;
+    return here.where((p) => p.id == meant).firstOrNull;
+  }();
+
+  late final String shelfAnswer = () {
+    final name = _wanted, p = onTheShelf;
+    if (name == null) return 'Which one is it? Write me its name, and I look on the shelf.';
+    if (p == null) {
+      return 'Not at the moment, sorry. I can get it for you and write here when it comes.';
+    }
+    final why = whyThese(name, [p]);
+    final has = RegExp('^.* in it(?=[.] )').stringMatch(why ?? '');
+    final answer = has != null ? 'Yes. $has, and this is ours.' : why ?? 'Yes, we have it.';
+    return p.needsRx ? '$answer It needs a prescription.' : answer;
+  }();
 
   bool get _namesMedicine =>
       _medicines.hasMatch(asked) ||
@@ -1039,8 +1179,7 @@ final class _Talk {
   static const _emergency = 'If this is an emergency, please call 112 now. $_pharmacist';
   static const _demo = 'This is the demo, so the app answers for everyone except you.';
   static const _invoice = 'You can share or print the invoice from the order page after delivery.';
-  static const _onTheShelf =
-      'Please search for it in the app. What you can order there is in stock.';
+  static const _askShop = 'The pharmacist knows what is on the shelf. I pass your question on.';
   static const _tooLate =
       'We cannot add to an order that is already placed. Please order that separately.';
   static const _whenNeeded =
@@ -1052,6 +1191,29 @@ final class _Talk {
 
   /// Every answer that ends like this also closes the ticket.
   static const solved = 'I will mark this as solved.';
+
+  /// With these support hands a ticket to the shop.
+  static const passesOn = {_pharmacist, _askShop};
+
+  static final _aChild = _words(
+    r'sons?|daughters?|child(?:ren)?|kids?|bab(?:y|ies)|infants?|toddlers?|months? old|'
+    r'(?<!\d)(?:[1-9]|1[0-7])[ -]?(?:years?|yrs?)[ -]old|(?<!\d)(?:[1-9]|[1-3]\d) ?kgs?',
+  );
+
+  /// The shopkeeper, to somebody who asks the pharmacist. What to take and how much of it is
+  /// never said here, only that somebody calls who knows.
+  List<String> asPharmacist(String name) => switch (about) {
+    _About.emergency => const [_emergency],
+    _About.demo => const [_demo],
+    _About.stock => [shelfAnswer],
+    _About.hello => const ['Hello. How can I help?'],
+    _About.thanks => const ['You are welcome.', 'Happy to help.', 'Any time.'],
+    _About.okay => const ['Write here any time if you need something else.'],
+    _ => [
+      '$name, our pharmacist, calls you in a few minutes. If '
+          '${_aChild.hasMatch(asked) ? 'your child seems' : 'you feel'} very unwell, call 112.',
+    ],
+  };
 
   /// The shopkeeper, to a customer.
   List<String> asShop(Order o) => switch (about) {
@@ -1082,7 +1244,7 @@ final class _Talk {
       'I am sorry about that. Support can check it and refund you. Please write to them from Help.',
     ],
     _About.more => const [_tooLate],
-    _About.stock => const [_onTheShelf],
+    _About.stock => [shelfAnswer],
     _About.offers => [_codes()],
     _About.hours => [_hours()],
     _About.account => [_forgot ? _newPassword : 'You can change that from your account page.'],
@@ -1238,7 +1400,7 @@ final class _Talk {
       _About.offers => [_codes()],
       _About.hours => [_hours()],
       _About.invoice => const [_invoice],
-      _About.stock => const [_onTheShelf],
+      _About.stock => const [_askShop],
       _About.more => const [_tooLate],
       _About.account when _says('password') => [
         _forgot ? _newPassword : 'You can change your password from your account page.',
@@ -1343,6 +1505,7 @@ final class _Talk {
       return const ['Yes, it is fine now. Thank you.'];
     }
     if (_says('sorry')) return const ['No problem. Thank you for looking into it.'];
+    if (_says('call|ring|phone')) return const ['Yes, please call me. I am at home.'];
     return isQuestion
         ? const ['Yes, that is right.', 'Yes. Thank you for checking.']
         : const [

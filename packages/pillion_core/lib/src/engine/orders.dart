@@ -14,6 +14,8 @@ extension Orders on Engine {
     'acceptOrder': _Command(_staff, _acceptOrder),
     'setLinePacked': _Command(_staff, _setLinePacked),
     'dropLine': _Command(_staff, _dropLine),
+    'offerInstead': _Command(_staff, _offerInstead),
+    'answerOffer': _Command(const {Role.customer}, _answerOffer),
     'swapBatch': _Command(_staff, _swapBatch),
     'packOrder': _Command(_staff, _packOrder),
     'reopenBag': _Command(_staff, _reopenBag),
@@ -383,24 +385,8 @@ extension Orders on Engine {
   }
 
   OrderLine _takeFromShelf(PricedItem item, {required DateTime day, bool packed = false}) {
-    final p = item.product;
-    return OrderLine(
-      productId: p.id,
-      name: p.name,
-      maker: p.maker,
-      pack: p.pack,
-      form: p.form,
-      colorA: p.colorA,
-      colorB: p.colorB,
-      qty: item.qty,
-      price: p.price,
-      mrp: p.mrp,
-      schedule: p.schedule,
-      cold: p.cold,
-      gstPercent: p.gstPercent,
-      packed: packed,
-      batches: _pick(p.id, item.qty, day),
-    );
+    final (:product, :qty) = item;
+    return newLine(product, qty).copyWith(packed: packed, batches: _pick(product.id, qty, day));
   }
 
   void _returnToShelf(OrderLine line) {
@@ -604,6 +590,7 @@ extension Orders on Engine {
 
   /// What riders are told about a job under one name, so that it can be taken back.
   static String _offer(Order o) => '${o.id}_offer';
+  static String _question(Order o) => '${o.id}_question';
   static String _bag(Order o) => '${o.id}_bag';
 
   Object? _setLinePacked(AppUser me, Json args) {
@@ -616,9 +603,13 @@ extension Orders on Engine {
     final line = o.lineOf(id);
     if (line == null) throw const AppFault.notFound();
     if (packed) _refuseRecalled([line], _swapOrDrop(o));
+    // They have found it after all.
+    final isAnswered = packed && o.offer?.productId == id;
+    if (isAnswered) _takeBack(_question(o));
     _edit(
       o.copyWith(
         lines: [for (final l in o.lines) l.productId == id ? l.copyWith(packed: packed) : l],
+        offer: () => isAnswered ? null : o.offer,
       ),
     );
     return null;
@@ -629,39 +620,25 @@ extension Orders on Engine {
     if (o.status.index > OrderStatus.packed.index) {
       Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
     }
-    final id = args.str('productId');
-    final line = o.lineOf(id);
+    final line = o.lineOf(args.str('productId'));
     if (line == null) throw const AppFault.notFound();
     if (o.lines.length == 1) {
       Engine._refuse('last-line', 'That is the only item. Cancel the order instead.');
     }
-    // Packs that must not go out are still in the shop. Any other item is taken off because its
-    // units were counted as stock but were not on the shelf.
-    final isForShop = counterOnlyIn(o.copyWith(lines: [line]), _product) != null;
-    if (isForShop || line.batches.any(_mustStay(o))) _returnToShelf(line);
-    final (:bill, :back, :points) = billWithout(o, id, shop: db.shop);
-    if (back.isPositive && !o.hasAccount) {
-      Engine._refuse(
-        'wrong-step',
-        '${o.number} is paid already, and there is no wallet for the $back that go back. Cancel '
-            'it, return the money and take the order again.',
-      );
-    }
+    _leaveOut(o, line);
+    _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}', o.id);
+    return null;
+  }
+
+  bool _staysInShop(OrderLine line) => (_product(line.productId) ?? line).schedule.counterOnly;
+
+  /// Takes [line] off [o] because the customer cannot have it, and tells them.
+  Order _leaveOut(Order o, OrderLine line) {
+    final isForShop = _staysInShop(line);
     final rx = db.find(Col.prescriptions, o.prescriptionId);
-    final isMissing = line.needsRx && (rx?.misses(id, _product) ?? false);
+    final isMissing = line.needsRx && (rx?.misses(line.productId, _product) ?? false);
     final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'unavailable'}';
-    _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
-    _returnPoints(o, points, why);
-    // `refunded` counts money given back out of the bill as it stands. This money is
-    // already off the bill, so counting it there too would block a later refund.
-    final next = _edit(
-      o.copyWith(
-        lines: [...o.lines.where((l) => l.productId != id)],
-        bill: bill,
-        payStatus: bill.payable.isZero ? PayStatus.paid : o.payStatus,
-      ),
-    );
-    if (!next.hasRecalled) _dropRecallNews(next);
+    final (:next, :back) = _changeLine(o, line, null, why);
     _settleUse(rx?.id);
     if (rxNeedOf(next, rx, _product) != RxNeed.another) _dropRxNews(o);
     _notify(
@@ -676,13 +653,167 @@ extension Orders on Engine {
         back.isPositive
             ? 'We took it off ${o.number} and put $back in your wallet.'
             : 'We took it off ${o.number}.',
-        'Your new total is ${bill.total}.',
+        'Your new total is ${next.bill.total}.',
         if (isForShop) 'Bring the paper prescription and we give it to you here.',
       ].join(' '),
       route: Paths.customerOrder(o.id),
     );
-    _log(me, 'Took an item off an order', '${line.qty} × ${line.name}, ${o.number}', o.id);
+    return next;
+  }
+
+  /// Puts [other] in the place of [old] on [o], or nothing, and gives back what is paid too much.
+  /// [why] is what their wallet says about it.
+  ({Order next, Money back}) _changeLine(Order o, OrderLine old, OrderLine? other, String why) {
+    // Packs that must not go out are still in the shop. Any other item is taken off because its
+    // units were counted as stock but were not on the shelf.
+    if (_staysInShop(old) || old.batches.any(_mustStay(o))) _returnToShelf(old);
+    final lines = [
+      for (final l in o.lines)
+        if (l.productId != old.productId) l else ?other,
+    ];
+    final (:bill, :back, :points) = billFor(o, lines, shop: db.shop);
+    if (back.isPositive && !o.hasAccount) {
+      Engine._refuse(
+        'wrong-step',
+        '${o.number} is paid already, and there is no wallet for the $back that go back. Cancel '
+            'it, return the money and take the order again.',
+      );
+    }
+    _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
+    _returnPoints(o, points, why);
+    final isAnswered = o.offer?.productId == old.productId;
+    if (isAnswered) _takeBack(_question(o));
+    // `refunded` counts money given back out of the bill as it stands. This money is
+    // already off the bill, so counting it there too would block a later refund.
+    final next = _edit(
+      o.copyWith(
+        lines: lines,
+        bill: bill,
+        payStatus: bill.payable.isZero ? PayStatus.paid : o.payStatus,
+        // The note they wanted to pay with may no longer be enough.
+        payWith: () => (o.payWith ?? Money.zero) < bill.payable ? null : o.payWith,
+        offer: () => isAnswered ? null : o.offer,
+      ),
+    );
+    if (!next.hasRecalled) _dropRecallNews(next);
+    return (next: next, back: back);
+  }
+
+  /// Asks the customer whether something else will do for an item that is not there.
+  Object? _offerInstead(AppUser me, Json args) {
+    final o = _order(args);
+    if (o.status != OrderStatus.accepted) {
+      Engine._refuse('wrong-step', _whyNot(o, OrderStatus.packed));
+    }
+    final line = o.lineOf(args.str('productId'));
+    if (line == null) throw const AppFault.notFound();
+    // One question at a time. The same one can be put in another way.
+    if (o.offer?.productId != line.productId) _requireAnswered(o);
+    final wanted = CartItem(productId: args.str('insteadId'), qty: args.integer('qty'));
+    final (:product, :qty) = _pricedItems([wanted], day: _arrivalOf(o), counter: true).single;
+    if (offerProblem(o, line, product, qty, shop: db.shop) case final problem?) {
+      Engine._refuse('bad-offer', problem);
+    }
+    final offer = ItemOffer(
+      productId: line.productId,
+      insteadId: product.id,
+      qty: qty,
+      price: product.price,
+      until: now.add(offerOpenFor),
+    );
+    _edit(
+      o.copyWith(
+        // It may have been ticked off by mistake.
+        lines: [
+          for (final l in o.lines) l.productId == line.productId ? l.copyWith(packed: false) : l,
+        ],
+        offer: () => offer,
+      ),
+    );
+    final other = '$qty × ${nameBeside(product, line)}';
+    final otherwise = o.lines.length > 1 ? 'we leave it out' : 'we call you';
+    _notify(
+      o.customer.id,
+      NoticeKind.order,
+      'Something else for ${line.name}?',
+      body:
+          'We do not have it. We can send $other for ${product.price * qty} instead. Tell us '
+          'within ${offerOpenFor.inMinutes} minutes, or $otherwise.',
+      route: Paths.customerOrder(o.id),
+      instead: _question(o),
+    );
+    _log(me, 'Offered another item', '$other for ${line.name}, ${o.number}', o.id);
     return null;
+  }
+
+  Object? _answerOffer(AppUser me, Json args) {
+    final o = _order(args);
+    if (o.customer.id != me.id) throw const AppFault.notFound();
+    final offer = o.offer;
+    if (offer == null) {
+      Engine._refuse('wrong-step', 'That is settled already. Your order shows what is in it.');
+    }
+    final line = o.lineOf(offer.productId)!;
+    if (!args.flag('yes')) {
+      final other = db.find(Col.products, offer.insteadId);
+      final name = other == null ? 'the other one' : nameBeside(other, line);
+      _dropOffer(o, line, '${o.customer.name} does not want $name');
+      return null;
+    }
+    final wanted = CartItem(productId: offer.insteadId, qty: offer.qty), day = _arrivalOf(o);
+    final item = _pricedItems([wanted], day: day, counter: true).single;
+    final (:product, :qty) = item;
+    if (offerProblem(o, line, product, qty, price: offer.price, shop: db.shop) != null) {
+      Engine._refuse('bad-offer', 'We cannot send ${product.name} after all. Please call us.');
+    }
+    final other = _takeFromShelf(item, day: day).copyWith(price: offer.price);
+    final name = nameBeside(product, line);
+    final (:next, back: _) = _changeLine(o, line, other, '$name instead of ${line.name}');
+    _tellAnswer(
+      o,
+      '${o.customer.name} takes $name',
+      '$qty × $name instead of ${line.name} on ${o.number}. The total is ${next.bill.total}.',
+    );
+    return null;
+  }
+
+  /// Leaves [line] out because nobody wants what was offered for it.
+  void _dropOffer(Order o, OrderLine line, String title) {
+    if (o.lines.length > 1) {
+      final total = _leaveOut(o, line).bill.total;
+      _tellAnswer(o, title, '${line.name} is off ${o.number} now. The total is $total.');
+      return;
+    }
+    _takeBack(_question(o));
+    _edit(o.copyWith(offer: () => null));
+    _tellAnswer(o, title, '${line.name} is all there is on ${o.number}. Call them, or cancel it.');
+  }
+
+  void _tellAnswer(Order o, String title, String body) => _notifyRole(
+    Role.shopkeeper,
+    NoticeKind.order,
+    title,
+    body: body,
+    route: Paths.shopOrder(o.id),
+  );
+
+  /// Nobody waits for an answer for ever, least of all the rest of the bag.
+  void _closeOffers() {
+    bool isLate(Order o) => o.offer != null && !now.isBefore(o.offer!.until);
+    for (final o in db.all(Col.orders).where(isLate).toList()) {
+      _dropOffer(o, o.lineOf(o.offer!.productId)!, 'No answer from ${o.customer.name}');
+    }
+  }
+
+  /// While the customer has to choose, nobody knows what goes into the bag and what it costs.
+  static void _requireAnswered(Order o) {
+    final name = o.lineOf(o.offer?.productId ?? '')?.name;
+    if (name == null) return;
+    Engine._refuse(
+      'offer-open',
+      '${o.customer.name} has not answered yet what to do about $name. Wait a little, or take it '
+          'off the order.',
+    );
   }
 
   /// Tells which packs must not go out with [o].
@@ -747,6 +878,7 @@ extension Orders on Engine {
   Object? _packOrder(AppUser me, Json args) {
     final o = _order(args);
     if (o.status == OrderStatus.accepted) {
+      _requireAnswered(o);
       if (!o.allPacked) Engine._refuse('not-packed', 'Tick off every item first.');
       _requireForDoor(o);
       _requireRx(me, o);
@@ -830,6 +962,7 @@ extension Orders on Engine {
     if (o.payStatus != PayStatus.due) {
       Engine._refuse('wrong-step', '${o.number} is already settled.');
     }
+    _requireAnswered(o);
     final method = args.pick('method', PayMethod.values);
     if (method == PayMethod.wallet) Engine._refuse('bad-input', 'Choose how they paid.');
     _edit(
@@ -884,8 +1017,8 @@ extension Orders on Engine {
     if (o.isCounter) return _undoSale(me, o, reason);
     final next = _move(o, OrderStatus.cancelled, me, note: reason);
     o.lines.forEach(_returnToShelf);
-    final back = _undo(next.copyWith(cancelReason: reason), me);
-    _takeBack(_offer(o));
+    final back = _undo(next.copyWith(cancelReason: reason, offer: () => null), me);
+    [_offer(o), _question(o)].forEach(_takeBack);
     _tellShop(o, '${o.number} was cancelled', reason, back, me);
     if (!byCustomer) {
       _notify(

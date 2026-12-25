@@ -338,6 +338,33 @@ void main() {
       expect(of(alone), OrderStatus.cancelled);
     });
 
+    test('the first order comes as it is, and with the next the shop has a question', () {
+      final s = Stage(Role.customer);
+      bool isDone(String id) => !s.order(id).status.isOpen || s.order(id).allPacked;
+      final first = s.place({'ors-orange': 2, 'paracetamol-650': 1});
+      s.until(
+        'the first bag',
+        () => isDone(first),
+        within: 60,
+        each: () {
+          expect(s.order(first).offer, isNull);
+        },
+      );
+      final second = s.place({'ors-orange': 2, 'bandage-roll': 1});
+      s.until('a question', () => s.order(second).offer != null, within: 60);
+      final asked = s.order(second).offer!;
+      expect((asked.productId, asked.qty), ('ors-orange', 2));
+      s.play(30);
+      expect(s.order(second).status, OrderStatus.accepted, reason: 'the bag waits');
+      expect(s.order(second).lineOf('bandage-roll')!.packed, isTrue);
+      s
+        ..run(demoCustomerId, 'answerOffer', {'id': second, 'yes': true})
+        ..until('the bag', () => s.order(second).status.index >= OrderStatus.packed.index);
+      expect(s.order(second).lineOf(asked.insteadId), isNotNull);
+      final third = s.place({'paracetamol-650': 1});
+      s.until('the third bag', () => isDone(third), within: 60);
+    });
+
     test('the neighbours leave the shopkeeper something to do', () {
       final s = Stage(Role.customer);
       Map<String, OrderStatus> neighbours() => {
@@ -443,6 +470,20 @@ void main() {
         );
       }
       expect(found, {'on it', 'not on it'});
+    });
+
+    test('customers say whether something else will do', () {
+      final s = Stage(Role.shopkeeper);
+      final waiting = s.open.firstWhere((o) => o.status == OrderStatus.accepted);
+      final line = waiting.lines.firstWhere((l) => !l.needsRx);
+      s.run(demoShopkeeperId, 'offerInstead', {
+        'id': waiting.id,
+        'productId': line.productId,
+        'insteadId': 'ors-orange',
+        'qty': 1,
+      });
+      s.until('an answer', () => s.order(waiting.id).offer == null, within: 25);
+      expect(s.order(waiting.id).lineOf(line.productId), isNull);
     });
 
     test('a packed order is collected, delivered and often rated', () {
@@ -749,7 +790,8 @@ void main() {
       s.play(1200);
       final waiting = s.db
           .all(Col.threads)
-          .where((t) => t.kind == ThreadKind.support && t.status != TicketStatus.resolved);
+          .where((t) => t.kind == ThreadKind.support && !t.isForPharmacist)
+          .where((t) => t.status != TicketStatus.resolved);
       expect(waiting.length, inInclusiveRange(3, 5));
       expect(s.deedsOf(Role.support), hasLength(1));
     });
@@ -873,7 +915,7 @@ void main() {
       ('Do you have any coupon codes?', 'FREERIDE', 'FREERIDE', 'FREERIDE'),
       ('Can you send me the invoice', 'after delivery', 'after delivery', 'after delivery'),
       ('What are your timings?', 'day and night', 'day and night', 'day and night'),
-      ('Do you have a wheelchair?', 'search for it', 'search for it', 'search for it'),
+      ('Do you have a wheelchair?', 'Not at the moment', 'Not at the moment', 'pass your question'),
       ('I gave the wrong address', 'cannot change', 'Please call me', 'keeps the one it has'),
       ('I forgot my password', 'An admin can', 'An admin can', 'An admin can'),
     ]) {
@@ -886,6 +928,122 @@ void main() {
         }
       });
     }
+
+    /// What the shop answers when somebody asks the pharmacist, about [product] if there is one.
+    ChatMessage ask(String text, {String? product}) {
+      final s = Stage(Role.customer)..play(1);
+      final p = s.db.find(Col.products, product);
+      final thread = s.idOf(
+        s.run(demoCustomerId, 'openTicket', {
+          'subject': p?.name ?? 'A question',
+          'topic': pharmacistTopic,
+          'productId': ?product,
+          'text': p == null ? text : 'I have a question about ${p.name} (${p.maker}). $text',
+        }),
+      );
+      final answer = s.answerIn(thread);
+      expect(answer.senderRole, Role.shopkeeper);
+      return answer;
+    }
+
+    for (final question in const [
+      'How much for my son, 4 years old, 15 kg?',
+      'How much can a 4 year old have?',
+      'What is the right amount for 15 kg?',
+    ]) {
+      test('the pharmacist calls: $question', () {
+        const words =
+            'Ravi Shenoy, our pharmacist, calls you in a few minutes. If your child seems very '
+            'unwell, call 112.';
+        expect(ask(question, product: 'paracetamol-syrup-60').text, words);
+        expect(ask(question).text, words);
+      });
+    }
+
+    test('the pharmacist also calls about what sounds like money, hours or stock', () {
+      for (final question in const [
+        'How much is too much?',
+        'Is it still good when it was open for a month?',
+        'Which other brand is the same?',
+        'My mother is 74 years old. Can she have it?',
+        'Do you have something for a cough?',
+      ]) {
+        expect(ask(question, product: 'paracetamol-650').text, contains('If you feel very unwell'));
+      }
+      expect(ask('She took the whole strip', product: 'paracetamol-650').text, contains('112 now'));
+    });
+
+    test('the pharmacist looks on the shelf for what somebody names', () {
+      for (final (question, answer, product) in const [
+        (
+          'Do you have crocin?',
+          'Yes. Crocin has paracetamol in it, and this is ours.',
+          'paracetamol-650',
+        ),
+        (
+          'Do you have dolo 650?',
+          'Yes. Dolo has paracetamol in it, and this is ours.',
+          'paracetamol-650',
+        ),
+        (
+          'Do you have thyronorm 50?',
+          'Yes. Thyronorm has levothyroxine in it, and this is ours. It needs a prescription.',
+          'levothyroxine-50',
+        ),
+        ('Do you have a thermometer?', 'Yes, we have it.', 'digital-thermometer'),
+        (
+          'Do you have a wheelchair?',
+          'Not at the moment, sorry. I can get it for you and write here when it comes.',
+          null,
+        ),
+      ]) {
+        final said = ask(question);
+        expect((said.text, said.productId), (answer, product), reason: question);
+      }
+      final it = ask('Do you have it in stock?', product: 'paracetamol-syrup-60');
+      expect((it.text, it.productId), ('Yes, we have it.', 'paracetamol-syrup-60'));
+    });
+
+    test('support passes on what only the pharmacist can say', () {
+      final s = Stage(Role.customer)..play(1);
+      String open(String text) => s.idOf(
+        s.run(demoCustomerId, 'openTicket', {'subject': 'Hi', 'topic': 'Order', 'text': text}),
+      );
+      final shelf = open('Do you have crocin?');
+      expect(s.answerIn(shelf).senderRole, Role.support);
+      final said = s.answerIn(shelf);
+      expect((said.senderRole, said.productId), (Role.shopkeeper, 'paracetamol-650'));
+
+      final dose = open('What is the dose for a 5 year old?');
+      expect(s.answerIn(dose).text, pharmacist);
+      expect(s.answerIn(dose).text, startsWith('Ravi Shenoy, our pharmacist, calls you'));
+
+      // The person is the one in support.
+      final t = Stage(Role.support)..play(1);
+      final ticket = t.idOf(
+        t.run('usr_harish', 'openTicket', {
+          'subject': 'Hi',
+          'topic': 'Order',
+          'text': 'Do you have dolo 650?',
+        }),
+      );
+      t.play(30);
+      expect(t.messages(ticket), hasLength(1), reason: 'that is up to support');
+      t.run(demoSupportId, 'updateTicket', {'id': ticket, 'topic': pharmacistTopic});
+      expect(t.answerIn(ticket).productId, 'paracetamol-650');
+    });
+
+    test('customers ask a shopkeeper, one after the other', () {
+      final s = Stage(Role.shopkeeper);
+      Iterable<ChatThread> questions() =>
+          s.db.all(Col.threads).where((t) => t.isForPharmacist && t.createdAt.isAfter(s.start));
+      s.until('a question', () => questions().isNotEmpty, within: 152);
+      final t = questions().first;
+      s.play(60);
+      expect(s.messages(t.id), hasLength(1), reason: 'the answer is up to the person');
+      s.run(demoShopkeeperId, 'sendMessage', {'id': t.id, 'text': 'May I call you?'});
+      expect(s.answerIn(t.id, within: 152).senderId, t.customerId);
+    });
 
     test('thanking support closes the ticket', () {
       final s = Stage(Role.customer)..play(1);

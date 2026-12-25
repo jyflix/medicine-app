@@ -16,6 +16,8 @@ const _roles = {
   'acceptOrder': _staff,
   'setLinePacked': _staff,
   'dropLine': _staff,
+  'offerInstead': _staff,
+  'answerOffer': {Role.customer},
   'swapBatch': _staff,
   'packOrder': _staff,
   'reopenBag': _staff,
@@ -48,7 +50,9 @@ void main() {
     shop = w.as('shop1');
     ride1 = w.as('ride1');
     ride2 = w.as('ride2');
-    w.addProduct('soap', price: 30, mrp: 30, stock: 5);
+    w
+      ..addProduct('soap', price: 30, mrp: 30, stock: 5)
+      ..addProduct('foam', price: 25, mrp: 30, stock: 5);
   }
 
   setUp(reset);
@@ -62,6 +66,9 @@ void main() {
       ...w.draft({'para': 1}).toJson(),
       'id': o.id,
       'productId': 'para',
+      'insteadId': 'soap',
+      'qty': 1,
+      'yes': true,
       'packed': true,
       'riderId': 'ride1',
       'method': 'upi',
@@ -142,6 +149,12 @@ void main() {
               OrderStatus.accepted: OrderStatus.accepted,
               OrderStatus.packed: OrderStatus.packed,
             },
+            codes: {},
+          ),
+          'offer something else': (
+            by: 'the shop',
+            call: (o) => shop.offerInstead(o.id, 'soap', 'foam', 1),
+            leads: {OrderStatus.accepted: OrderStatus.accepted},
             codes: {},
           ),
           'pack': (

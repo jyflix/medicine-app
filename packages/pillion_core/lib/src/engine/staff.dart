@@ -16,7 +16,7 @@ extension StaffWork on Engine {
     'setReviewHidden': _Command(_admin, _setReviewHidden),
     'broadcast': _Command(_admin, _broadcast),
     'creditWallet': _Command(_helpers, _creditWallet),
-    'updateTicket': _Command(_helpers, _updateTicket),
+    'updateTicket': _Command({..._helpers, Role.shopkeeper}, _updateTicket),
   };
 
   Object? _saveSettings(AppUser me, Json args) {
@@ -395,20 +395,35 @@ extension StaffWork on Engine {
 
   Object? _updateTicket(AppUser me, Json args) {
     final t = db.get(Col.threads, args.str('id'));
-    if (t.kind != ThreadKind.support) throw const AppFault.notFound();
-    final status = args.pickOrNull('status', TicketStatus.values);
+    if (t.kind != ThreadKind.support || me.role == Role.shopkeeper && !t.isForPharmacist) {
+      throw const AppFault.notFound();
+    }
+    final topic = args.containsKey('topic') ? Engine._text(args, 'topic', or: '', max: 40) : null;
+    // The other team starts anew, and so does the same one when somebody gives a ticket back.
+    final passesOn = t.copyWith(topic: topic).isForPharmacist != t.isForPharmacist;
+    final isFree = passesOn || args.flag('release', or: false);
+    final status =
+        args.pickOrNull('status', TicketStatus.values) ?? (passesOn ? TicketStatus.open : null);
     final take = args.flag('assignToMe', or: false);
-    _put(
+    final next = _put(
       Col.threads,
       t.copyWith(
+        topic: topic,
         status: status,
         priority: args.pickOrNull('priority', TicketPriority.values),
-        agentId: take ? () => me.id : null,
-        agentName: take ? () => me.name : null,
+        agentId: take || isFree ? () => take ? me.id : null : null,
+        agentName: take || isFree ? () => take ? me.name : null : null,
         updatedAt: now,
       ),
     );
-    if (take || status == TicketStatus.resolved) _markAnswered(t);
+    if (passesOn) {
+      _dropNotices((n) => n.id == Engine._onceId(t.id, n.userId) && n.userId != t.customerId);
+    }
+    if (take || status == TicketStatus.resolved) {
+      _markAnswered(t);
+    } else if (isFree && next.status == TicketStatus.open) {
+      _callTeam(next, me);
+    }
     if (status == TicketStatus.resolved && t.status != TicketStatus.resolved) {
       if (db.find(Col.users, t.customerId) case final owner?) {
         const body = 'Reply if you still need help.';

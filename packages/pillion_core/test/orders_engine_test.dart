@@ -165,6 +165,11 @@ void main() {
       'acceptOrder': ('shop1', {'id': open.id}),
       'setLinePacked': ('shop1', {'id': open.id, 'productId': 'para', 'packed': true}),
       'dropLine': ('shop1', {'id': open.id, 'productId': 'soap'}),
+      'offerInstead': (
+        'shop1',
+        {'id': open.id, 'productId': 'para', 'insteadId': 'soap', 'qty': 1},
+      ),
+      'answerOffer': ('cust', {'id': open.id, 'yes': true}),
       'swapBatch': ('shop1', {'id': open.id, 'productId': 'para'}),
       'packOrder': ('shop1', {'id': open.id}),
       'assignRider': ('shop1', {'id': open.id, 'riderId': 'ride2'}),

@@ -9,6 +9,7 @@ final class ChatMessage {
     required this.senderRole,
     this.text = '',
     this.photo,
+    this.productId,
     required this.at,
   });
 
@@ -19,6 +20,7 @@ final class ChatMessage {
     senderRole: j.pick('senderRole', Role.values),
     text: j.str('text', or: ''),
     photo: j.strOrNull('photo'),
+    productId: j.strOrNull('productId'),
     at: j.date('at'),
   );
 
@@ -28,6 +30,9 @@ final class ChatMessage {
   final Role senderRole;
   final String text;
   final String? photo;
+
+  /// A product to show as a card. The words say what it is, for whoever cannot see products.
+  final String? productId;
   final DateTime at;
 
   Json toJson() => {
@@ -37,6 +42,7 @@ final class ChatMessage {
     'senderRole': senderRole.name,
     'text': text,
     if (photo != null) 'photo': photo,
+    if (productId != null) 'productId': productId,
     'at': at.millisecondsSinceEpoch,
   };
 
@@ -48,6 +54,7 @@ final class ChatMessage {
     Role? senderRole,
     String? text,
     String? Function()? photo,
+    String? Function()? productId,
     DateTime? at,
   }) => ChatMessage(
     id: id ?? this.id,
@@ -56,11 +63,12 @@ final class ChatMessage {
     senderRole: senderRole ?? this.senderRole,
     text: text ?? this.text,
     photo: photo == null ? this.photo : photo(),
+    productId: productId == null ? this.productId : productId(),
     at: at ?? this.at,
   );
 }
 
-/// A conversation about an order, or a support ticket.
+/// A conversation about an order, or a ticket: a question for support or for the pharmacist.
 final class ChatThread implements Entity {
   const ChatThread({
     required this.id,
@@ -70,6 +78,7 @@ final class ChatThread implements Entity {
     required this.members,
     this.orderId,
     this.orderNumber,
+    this.productId,
     required this.subject,
     this.topic = '',
     this.status = TicketStatus.open,
@@ -91,6 +100,7 @@ final class ChatThread implements Entity {
     members: j.strings('members'),
     orderId: j.strOrNull('orderId'),
     orderNumber: j.strOrNull('orderNumber'),
+    productId: j.strOrNull('productId'),
     subject: j.str('subject'),
     topic: j.str('topic', or: ''),
     status: j.pick('status', TicketStatus.values, or: TicketStatus.open),
@@ -114,6 +124,9 @@ final class ChatThread implements Entity {
   final List<String> members;
   final String? orderId;
   final String? orderNumber;
+
+  /// The product that a question was asked about.
+  final String? productId;
   final String subject;
   final String topic;
   final TicketStatus status;
@@ -140,6 +153,7 @@ final class ChatThread implements Entity {
     'members': members,
     if (orderId != null) 'orderId': orderId,
     if (orderNumber != null) 'orderNumber': orderNumber,
+    if (productId != null) 'productId': productId,
     'subject': subject,
     'topic': topic,
     'status': status.name,
@@ -162,6 +176,7 @@ final class ChatThread implements Entity {
     List<String>? members,
     String? Function()? orderId,
     String? Function()? orderNumber,
+    String? Function()? productId,
     String? subject,
     String? topic,
     TicketStatus? status,
@@ -181,6 +196,7 @@ final class ChatThread implements Entity {
     members: members ?? this.members,
     orderId: orderId == null ? this.orderId : orderId(),
     orderNumber: orderNumber == null ? this.orderNumber : orderNumber(),
+    productId: productId == null ? this.productId : productId(),
     subject: subject ?? this.subject,
     topic: topic ?? this.topic,
     status: status ?? this.status,

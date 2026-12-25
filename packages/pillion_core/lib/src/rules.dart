@@ -47,6 +47,9 @@ const undoSaleFor = Duration(hours: 24);
 /// How many orders a rider can carry at once.
 const maxJobs = 3;
 
+/// How long a customer has to say whether something else will do.
+const offerOpenFor = Duration(minutes: 10);
+
 /// The most that can be over when somebody pays in cash at the door.
 const maxChange = Money(200000);
 
@@ -650,8 +653,14 @@ extension ReminderRules on Reminder {
   }
 }
 
+/// The topic of a ticket that the shop answers instead of support. Only a pharmacist can say
+/// something about a medicine.
+const pharmacistTopic = 'Medicine';
+
 extension ChatThreadRules on ChatThread {
   ChatMessage? get last => messages.isEmpty ? null : messages.last;
+
+  bool get isForPharmacist => kind == ThreadKind.support && topic == pharmacistTopic;
 
   int unreadFor(String userId) {
     final seen = readAt[userId] ?? 0;

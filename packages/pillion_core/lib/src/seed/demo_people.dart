@@ -3,6 +3,7 @@ import '../enums.dart';
 import '../geo.dart';
 import '../models/orders.dart';
 import '../models/people.dart';
+import '../rules.dart';
 
 /// Password of every demo account.
 const demoPassword = 'demo123';
@@ -212,6 +213,24 @@ const demoQuestions = <({String topic, String subject, String text, String then}
     subject: 'Bigger bottle',
     text: 'Could you stock the larger bottle of antacid gel?',
     then: 'Thank you. I will look out for it.',
+  ),
+  (
+    topic: pharmacistTopic,
+    subject: 'Walking stick',
+    text: 'Do you have a walking stick for my father? He is 1.7 metres tall.',
+    then: 'Yes please, and tell me when it is here.',
+  ),
+  (
+    topic: pharmacistTopic,
+    subject: 'Digital thermometer',
+    text: 'I have a question about Digital thermometer. Does it come with a battery?',
+    then: 'Thank you, that helps.',
+  ),
+  (
+    topic: pharmacistTopic,
+    subject: 'Paracetamol syrup 250',
+    text: 'I have a question about Paracetamol syrup 250. How much for my son, 4 years old, 15 kg?',
+    then: 'Thank you. I am waiting for the call.',
   ),
   (
     topic: 'Account',

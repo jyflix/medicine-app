@@ -33,6 +33,9 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
   for (final id in ['soap', 'cream']) {
     await w.as('shop1').setLinePacked(filled, id, true);
   }
+  w.addProduct('lotion', price: 50, mrp: 60, stock: 50);
+  final asked = await at(OrderStatus.accepted, rider: null);
+  await w.as('shop1').offerInstead(asked, 'soap', 'lotion', 1);
   w.addProduct('spray', price: 80, mrp: 90, stock: 1);
   final held = (await w.orderAt(OrderStatus.accepted, of: w.draft({'spray': 1}), rider: null)).id;
   final fresh = StockBatch(batchNo: 'B2', expiry: DateTime(2027, 9), qty: 1);
@@ -60,6 +63,11 @@ Future<Map<String, (String, Json)>> _everyCommand(World w) async {
     'acceptOrder': ('shop1', {'id': placed}),
     'setLinePacked': ('shop1', {'id': accepted, 'productId': 'soap', 'packed': true}),
     'dropLine': ('shop1', {'id': accepted, 'productId': 'soap'}),
+    'offerInstead': (
+      'shop1',
+      {'id': accepted, 'productId': 'soap', 'insteadId': 'lotion', 'qty': 1},
+    ),
+    'answerOffer': ('cust', {'id': asked, 'yes': true}),
     'swapBatch': ('shop1', {'id': held, 'productId': 'spray'}),
     'packOrder': ('shop1', {'id': filled}),
     'reopenBag': ('shop1', {'id': packed}),
