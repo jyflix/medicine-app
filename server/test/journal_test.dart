@@ -324,8 +324,13 @@ void main() {
     });
 
     test('stops when the disk is full, and has lost nothing that was confirmed', () async {
-      // So short that the first order is followed by a new journal, on a disk that is full.
-      final server = await TestServer.start(longestJournal: 1);
+      // So short that the first order is followed by a new journal, on a disk that is full. The
+      // shop has written down its clock already, so nothing comes before that order.
+      final clock = DateTime(2026, 6, 15).timeZoneOffset.inMinutes;
+      final server = await TestServer.start(
+        longestJournal: 1,
+        fill: (books) => books.db.put(Col.settings, books.db.shop.copyWith(utcOffset: () => clock)),
+      );
       final full = Link('${server.folder.path}/journal-2.jsonl')..createSync('/dev/full');
       final cust = await server.phone('cust');
       final kept = await cust.order();
