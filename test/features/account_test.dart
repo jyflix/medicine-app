@@ -1,10 +1,7 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
@@ -17,6 +14,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, Share
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';
+import '../support/pharmacy_server.dart';
 
 const _ananya = 'usr_ananya';
 
@@ -24,55 +22,9 @@ const _ananya = 'usr_ananya';
 Finder iconFor(String label) =>
     find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
 
-/// What a server would look like to the screens: the same pharmacy, only not a demo.
-final class _Server implements Backend {
-  _Server(this._inner);
-
-  final LocalBackend _inner;
-
-  @override
-  bool get isDemo => false;
-  @override
-  Db get db => _inner.db;
-  @override
-  Stream<Set<Col<Entity>>> get changes => _inner.changes;
-  @override
-  ValueListenable<Session?> get session => _inner.session;
-  @override
-  ValueListenable<Link> get link => _inner.link;
-  @override
-  Future<void> open() => _inner.open();
-  @override
-  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
-  @override
-  Future<Session> signUp(SignUp form) => _inner.signUp(form);
-  @override
-  Future<void> signOut() => _inner.signOut();
-  @override
-  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
-  @override
-  Future<Uint8List?> photo(String id) => _inner.photo(id);
-  @override
-  void setActive(bool active) => _inner.setActive(active);
-  @override
-  Future<void> dispose() => _inner.dispose();
-  @override
-  Future<Object?> call(String method, [Json args = const {}]) => _inner.call(method, args);
-}
-
 extension on TestApp {
   /// Goes over from the demo to a pharmacy's own server.
-  Future<void> connect() async {
-    final engine = backend.engine;
-    final inner = LocalBackend.inMemory(
-      engine.db,
-      engine.vault,
-      clock: container.read(clockProvider),
-    );
-    await inner.signIn(demoLogins[Role.customer]!, demoPassword);
-    container.read(backendProvider.notifier).use(_Server(inner)).ignore();
-    await settle();
-  }
+  Future<void> connect() => connectTo(PharmacyServer.new, Role.customer);
 
   /// Brings something into the middle of the screen and taps it.
   Future<void> press(Finder what) async {

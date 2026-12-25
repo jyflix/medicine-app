@@ -1,11 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/format.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
@@ -21,6 +18,7 @@ import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
 import '../support/app_harness.dart';
+import '../support/pharmacy_server.dart';
 
 const _shop = 'usr_ravi';
 const _rohan = 'usr_rohan', _pooja = 'usr_pooja', _lalitha = 'usr_lalitha';
@@ -28,10 +26,8 @@ const _meenakshi = 'usr_meenakshi', _gurpreet = 'usr_gurpreet', _ananya = 'usr_a
 const _rider = 'usr_santhosh';
 
 /// The demo pharmacy behind a connection that can fail.
-final class _Server implements Backend {
-  _Server(this._inner);
-
-  final LocalBackend _inner;
+final class _Server extends PharmacyServer {
+  _Server(super.inner);
 
   /// What happens to the next commands with this name. After those, all is well.
   final faults = <String, List<AppFault>>{};
@@ -48,35 +44,8 @@ final class _Server implements Backend {
     if (pause > Duration.zero) await Future<void>.delayed(pause);
     final next = faults[method] ?? const [];
     if (next.isNotEmpty) throw next.removeAt(0);
-    return _inner.call(method, args);
+    return inner.call(method, args);
   }
-
-  @override
-  bool get isDemo => false;
-  @override
-  Db get db => _inner.db;
-  @override
-  Stream<Set<Col<Entity>>> get changes => _inner.changes;
-  @override
-  ValueListenable<Session?> get session => _inner.session;
-  @override
-  ValueListenable<Link> get link => _inner.link;
-  @override
-  Future<void> open() => _inner.open();
-  @override
-  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
-  @override
-  Future<Session> signUp(SignUp form) => _inner.signUp(form);
-  @override
-  Future<void> signOut() => _inner.signOut();
-  @override
-  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
-  @override
-  Future<Uint8List?> photo(String id) => _inner.photo(id);
-  @override
-  void setActive(bool active) => _inner.setActive(active);
-  @override
-  Future<void> dispose() => _inner.dispose();
 }
 
 /// A round button, by what it says to a screen reader.
@@ -151,14 +120,7 @@ extension on TestApp {
   ];
 
   /// Goes over from the demo to a pharmacy with a server.
-  Future<_Server> connect() async {
-    final inner = LocalBackend.inMemory(backend.engine.db, backend.engine.vault, clock: () => now);
-    await inner.signIn(demoLogins[Role.shopkeeper]!, demoPassword);
-    final server = _Server(inner);
-    container.read(backendProvider.notifier).use(server).ignore();
-    await settle();
-    return server;
-  }
+  Future<_Server> connect() => connectTo(_Server.new, Role.shopkeeper);
 
   /// Places an order without the screens. Returns its id.
   String ordered(

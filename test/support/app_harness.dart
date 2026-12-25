@@ -14,6 +14,7 @@ import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/core/state/store.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import 'pharmacy_server.dart';
 import 'shots.dart';
 
 export 'shots.dart';
@@ -61,6 +62,25 @@ final class TestApp {
   Future<void> push(String path) async {
     router.push<void>(path).ignore();
     await settle();
+  }
+
+  /// Leaves the demo for a pharmacy with a [server], where the same people work with the same
+  /// records. Nobody is signed in there unless there is a [role].
+  Future<S> connectTo<S extends PharmacyServer>(
+    S Function(LocalBackend inner) server, [
+    Role? role,
+  ]) async {
+    final engine = backend.engine;
+    final inner = LocalBackend.inMemory(
+      engine.db,
+      engine.vault,
+      clock: container.read(clockProvider),
+    );
+    if (role != null) await inner.signIn(demoLogins[role]!, demoPassword);
+    final shop = server(inner);
+    container.read(backendProvider.notifier).use(shop).ignore();
+    await settle();
+    return shop;
   }
 
   /// Lets entrances finish. Scenes that loop never "settle", so this waits a fixed time.

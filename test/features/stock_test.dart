@@ -1,12 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/core/state/store.dart';
@@ -25,15 +22,14 @@ import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, Share
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';
+import '../support/pharmacy_server.dart';
 
 const _para = 'paracetamol-650', _ibu = 'ibuprofen-400', _cough = 'ors-orange';
 const _paraCode = '8900412569091', _ibuCode = '8900412498612';
 
 /// The demo pharmacy behind a connection that can lose an answer.
-final class LossyServer implements Backend {
-  LossyServer(this._inner);
-
-  final LocalBackend _inner;
+final class LossyServer extends PharmacyServer {
+  LossyServer(super.inner);
 
   /// Every sale and product as it was sent.
   final asked = <String>[];
@@ -47,43 +43,16 @@ final class LossyServer implements Backend {
   @override
   Future<Object?> call(String method, [Json args = const {}]) async {
     if (!const {'counterSale', 'saveProduct', 'addStock'}.contains(method)) {
-      return _inner.call(method, args);
+      return inner.call(method, args);
     }
     final key = jsonEncode([method, args]);
     asked.add(key);
     final fault = faults.isEmpty ? null : faults.removeAt(0);
     // Offline means it never got there. Without an answer it did.
-    if (fault?.code != 'offline') _answers[key] ??= await _inner.call(method, args);
+    if (fault?.code != 'offline') _answers[key] ??= await inner.call(method, args);
     if (fault != null) throw fault;
     return _answers[key];
   }
-
-  @override
-  bool get isDemo => false;
-  @override
-  Db get db => _inner.db;
-  @override
-  Stream<Set<Col<Entity>>> get changes => _inner.changes;
-  @override
-  ValueListenable<Session?> get session => _inner.session;
-  @override
-  ValueListenable<Link> get link => _inner.link;
-  @override
-  Future<void> open() => _inner.open();
-  @override
-  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
-  @override
-  Future<Session> signUp(SignUp form) => _inner.signUp(form);
-  @override
-  Future<void> signOut() => _inner.signOut();
-  @override
-  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
-  @override
-  Future<Uint8List?> photo(String id) => _inner.photo(id);
-  @override
-  void setActive(bool active) => _inner.setActive(active);
-  @override
-  Future<void> dispose() => _inner.dispose();
 }
 
 /// A round button, by what it says to a screen reader.
@@ -120,19 +89,7 @@ extension on TestApp {
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   /// Goes over from the demo to a pharmacy's own server.
-  Future<LossyServer> connect() async {
-    final engine = backend.engine;
-    final inner = LocalBackend.inMemory(
-      engine.db,
-      engine.vault,
-      clock: container.read(clockProvider),
-    );
-    await inner.signIn(demoLogins[Role.shopkeeper]!, demoPassword);
-    final server = LossyServer(inner);
-    container.read(backendProvider.notifier).use(server).ignore();
-    await settle();
-    return server;
-  }
+  Future<LossyServer> connect() => connectTo(LossyServer.new, Role.shopkeeper);
 
   /// Scrolls until [what] exists and brings it to the middle.
   Future<void> bring(Finder what) async {

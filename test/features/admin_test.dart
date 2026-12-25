@@ -1,11 +1,7 @@
 import 'dart:math';
-import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/admin/person_screen.dart';
@@ -26,6 +22,7 @@ import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
 import '../support/app_harness.dart';
+import '../support/pharmacy_server.dart';
 
 // ── Made-up records for the figures ─────────────────────────────────────────
 
@@ -140,45 +137,19 @@ List<ShareParams> catchShares() {
 }
 
 /// Passes everything on to the pharmacy, except for calls that get lost on a bad line.
-final class _BadLine implements Backend {
-  _BadLine(this._inner);
-
-  final LocalBackend _inner;
+final class _BadLine extends PharmacyServer {
+  _BadLine(super.inner);
   final calls = <(String, Json)>[];
 
   /// How many of the next calls never arrive.
   int lost = 0;
 
   @override
-  bool get isDemo => _inner.isDemo;
-  @override
-  Db get db => _inner.db;
-  @override
-  Stream<Set<Col<Entity>>> get changes => _inner.changes;
-  @override
-  ValueListenable<Session?> get session => _inner.session;
-  @override
-  ValueListenable<Link> get link => _inner.link;
-  @override
-  Future<void> open() => _inner.open();
-  @override
-  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
-  @override
-  Future<Session> signUp(SignUp form) => _inner.signUp(form);
-  @override
-  Future<void> signOut() => _inner.signOut();
-  @override
-  void setActive(bool active) => _inner.setActive(active);
-  @override
-  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
-  @override
-  Future<Uint8List?> photo(String id) => _inner.photo(id);
-  @override
-  Future<void> dispose() => _inner.dispose();
+  bool get isDemo => inner.isDemo;
   @override
   Future<Object?> call(String method, [Json args = const {}]) {
     calls.add((method, args));
-    if (lost == 0) return _inner.call(method, args);
+    if (lost == 0) return inner.call(method, args);
     lost--;
     return Future.error(const AppFault.offline());
   }

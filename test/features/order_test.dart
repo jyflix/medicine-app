@@ -1,11 +1,7 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
@@ -17,6 +13,7 @@ import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
 import '../support/app_harness.dart';
+import '../support/pharmacy_server.dart';
 
 const _ananya = 'usr_ananya', _shop = 'usr_ravi', _rider = 'usr_santhosh';
 
@@ -24,10 +21,8 @@ const _ananya = 'usr_ananya', _shop = 'usr_ravi', _rider = 'usr_santhosh';
 const _everyday = {'paracetamol-650': 2, 'vitamin-c-500': 1, 'ors-orange': 4};
 
 /// The demo pharmacy behind a connection that can lose an answer.
-final class _Server implements Backend {
-  _Server(this._inner);
-
-  final LocalBackend _inner;
+final class _Server extends PharmacyServer {
+  _Server(super.inner);
 
   /// Every order as it was asked for.
   final asked = <String>[];
@@ -44,46 +39,19 @@ final class _Server implements Backend {
   /// Like the real one, it knows an order that comes again and gives the first answer.
   final _answers = <String, Object?>{};
 
-  Engine get engine => _inner.engine;
+  Engine get engine => inner.engine;
 
   @override
   Future<Object?> call(String method, [Json args = const {}]) async {
-    if (method != 'placeOrder') return _inner.call(method, args);
+    if (method != 'placeOrder') return inner.call(method, args);
     final key = jsonEncode(args);
     asked.add(key);
     final fault = faults.isEmpty ? null : faults.removeAt(0);
-    if (fault == null || arrives) _answers[key] ??= await _inner.call(method, args);
+    if (fault == null || arrives) _answers[key] ??= await inner.call(method, args);
     await Future<void>.delayed(pause);
     if (fault != null) throw fault;
     return _answers[key];
   }
-
-  @override
-  bool get isDemo => false;
-  @override
-  Db get db => _inner.db;
-  @override
-  Stream<Set<Col<Entity>>> get changes => _inner.changes;
-  @override
-  ValueListenable<Session?> get session => _inner.session;
-  @override
-  ValueListenable<Link> get link => _inner.link;
-  @override
-  Future<void> open() => _inner.open();
-  @override
-  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
-  @override
-  Future<Session> signUp(SignUp form) => _inner.signUp(form);
-  @override
-  Future<void> signOut() => _inner.signOut();
-  @override
-  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
-  @override
-  Future<Uint8List?> photo(String id) => _inner.photo(id);
-  @override
-  void setActive(bool active) => _inner.setActive(active);
-  @override
-  Future<void> dispose() => _inner.dispose();
 }
 
 /// A round button, by what it says to a screen reader.
@@ -141,18 +109,7 @@ extension on TestApp {
   }
 
   /// Goes over from the demo to a pharmacy with a server.
-  Future<_Server> connect() async {
-    final inner = LocalBackend.inMemory(
-      backend.engine.db,
-      backend.engine.vault,
-      clock: container.read(clockProvider),
-    );
-    await inner.signIn(demoLogins[Role.customer]!, demoPassword);
-    final server = _Server(inner);
-    container.read(backendProvider.notifier).use(server).ignore();
-    await settle();
-    return server;
-  }
+  Future<_Server> connect() => connectTo(_Server.new, Role.customer);
 
   /// Places an order without the screens. Returns its id.
   String ordered(

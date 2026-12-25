@@ -1,11 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/app/reveal.dart';
-import 'package:pillion/core/backend/backend.dart';
 import 'package:pillion/core/backend/local_backend.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
@@ -14,58 +11,15 @@ import 'package:pillion/features/welcome/widgets/role_door.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
-
-/// What a pharmacy's own server looks like to the screens: the same people, only not a demo.
-final class _Server implements Backend {
-  _Server(this._inner);
-
-  final LocalBackend _inner;
-
-  @override
-  bool get isDemo => false;
-  @override
-  Db get db => _inner.db;
-  @override
-  Stream<Set<Col<Entity>>> get changes => _inner.changes;
-  @override
-  ValueListenable<Session?> get session => _inner.session;
-  @override
-  ValueListenable<Link> get link => _inner.link;
-  @override
-  Future<void> open() => _inner.open();
-  @override
-  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
-  @override
-  Future<Session> signUp(SignUp form) => _inner.signUp(form);
-  @override
-  Future<void> signOut() => _inner.signOut();
-  @override
-  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
-  @override
-  Future<Uint8List?> photo(String id) => _inner.photo(id);
-  @override
-  void setActive(bool active) => _inner.setActive(active);
-  @override
-  Future<void> dispose() => _inner.dispose();
-  @override
-  Future<Object?> call(String method, [Json args = const {}]) => _inner.call(method, args);
-}
+import '../support/pharmacy_server.dart';
 
 extension on TestApp {
   /// Goes over from the demo to a pharmacy's own server, signed out unless there is a [role].
   Future<LocalBackend> connect([Role? role]) async {
-    final inner = LocalBackend.inMemory(
-      all,
-      backend.engine.vault,
-      clock: container.read(clockProvider),
-    );
-    if (role != null) await inner.signIn(demoLogins[role]!, demoPassword);
     container
         .read(settingsProvider.notifier)
         .change((s) => s.copyWith(server: 'https://shop.example.com', serverName: 'Asha Medicals'));
-    container.read(backendProvider.notifier).use(_Server(inner)).ignore();
-    await settle();
-    return inner;
+    return (await connectTo(PharmacyServer.new, role)).inner;
   }
 }
 

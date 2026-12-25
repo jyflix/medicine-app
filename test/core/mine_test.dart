@@ -9,7 +9,7 @@ import 'package:pillion/core/state/store.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';
-import '../support/pharmacy.dart';
+import '../support/pharmacy_server.dart';
 
 void main() {
   final now = DateTime(2026, 12, 24, 11);
@@ -20,7 +20,7 @@ void main() {
   Future<(Backend, ProviderContainer)> open({required bool demo}) async {
     final world = buildDemoWorld(now);
     final local = LocalBackend.inMemory(world.db, world.vault, clock: () => now);
-    final backend = demo ? local : Pharmacy(local);
+    final backend = demo ? local : PharmacyServer(local);
     await backend.signIn(demoLogins[Role.customer]!, demoPassword);
     final box = ProviderContainer(
       overrides: [
@@ -73,10 +73,7 @@ void main() {
   ) async {
     final app = await startApp(tester, role: Role.support);
     final all = app.container.read(storeProvider);
-    final pharmacy = Pharmacy.like(app.backend, clock: app.container.read(clockProvider));
-    await pharmacy.signIn(demoLogins[Role.customer]!, demoPassword);
-    app.container.read(backendProvider.notifier).use(pharmacy).ignore();
-    await app.settle();
+    final pharmacy = await app.connectTo(PharmacyServer.new, Role.customer);
     app.container.read(myStoreProvider).write('from another day', 'x');
     final before = [...all.keys];
     pharmacy.signOut().ignore();
