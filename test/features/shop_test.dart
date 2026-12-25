@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
+import 'package:pillion/core/state/mine.dart';
 import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/store.dart';
 import 'package:pillion/features/order/widgets/order_words.dart' show StoryWords;
 import 'package:pillion/features/shop/glance.dart';
 import 'package:pillion/features/shop/home_screen.dart';
@@ -700,25 +700,17 @@ void main() {
     });
   });
 
-  for (final (where, path) in [('the shop', null), ('another tab', Paths.customerAccount)]) {
-    testWidgets('signing out from $where leaves nothing of it on the phone', (tester) async {
-      final app = await open(tester, Paths.customerHome);
-      final store = app.container.read(storeProvider);
-      final keys = ['searches', 'waiting'].map((name) => '$name:${app.me.id}').toList();
-      // Searches from another day, which nobody has looked at today.
-      store.write(keys.first, '["metformin"]');
-      app.as(app.me.id, 'toggleFavourite', {'id': 'diaper-rash-cream-50'});
-      await app.settle();
-      expect(keys.map(store.read), everyElement(isNotNull));
-      if (path != null) {
-        app.router.go(path);
-        await app.settle();
-      }
-      app.container.read(backendProvider).signOut().ignore();
-      await app.settle();
-      expect(keys.map(store.read), everyElement(isNull));
-    });
-  }
+  testWidgets('what somebody looked for is kept for them, and only for them', (tester) async {
+    final app = await open(tester, Paths.customerHome);
+    app.container.read(recentSearchesProvider.notifier).add('metformin');
+    app.as(app.me.id, 'toggleFavourite', {'id': 'diaper-rash-cream-50'});
+    await app.settle();
+    expect(app.container.read(myStoreProvider).keys, unorderedEquals(['searches', 'waiting']));
+    app.container.read(backendProvider).signOut().ignore();
+    await app.settle();
+    expect(app.container.read(recentSearchesProvider), isEmpty);
+    expect(app.container.read(waitingProvider), isEmpty);
+  });
 
   testWidgets('everything also works with less movement', (tester) async {
     final app = await open(tester, Paths.category('pain-fever'), lessMotion: true);

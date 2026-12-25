@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/reveal.dart';
 import '../../../core/backend/local_backend.dart';
 import '../../../core/kit.dart';
+import '../../../core/state/mine.dart';
 import '../../../core/state/reads.dart';
+import '../../../core/state/store.dart';
 
 /// Asks first, then takes the demo back to its first day and signs out. [title] and [body]
 /// can say why it is being suggested.
@@ -27,9 +29,16 @@ Future<void> restartDemo(
     danger: true,
   );
   if (!yes || !context.mounted) return;
-  final pal = context.pal;
+  final pal = context.pal, store = ref.read(storeProvider);
   await attempt(
     context,
-    () => RevealHost.of(context).doors(a: pal.primary, b: pal.accent, work: demo.reset),
+    () => RevealHost.of(context).doors(
+      a: pal.primary,
+      b: pal.accent,
+      work: () async {
+        await demo.reset();
+        forgetPeople(store);
+      },
+    ),
   );
 }

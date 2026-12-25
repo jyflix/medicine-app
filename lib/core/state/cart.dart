@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import 'mine.dart';
 import 'reads.dart';
-import 'store.dart';
 
 /// The basket and the choices made at checkout. Kept on this phone, per account.
 @immutable
@@ -95,13 +95,11 @@ final class Cart {
 final cartProvider = NotifierProvider<CartNotifier, Cart>(CartNotifier.new);
 
 final class CartNotifier extends Notifier<Cart> {
-  String? _key;
+  static const _key = 'cart';
 
   @override
   Cart build() {
-    final me = ref.watch(sessionProvider.select((s) => s?.userId));
-    _key = me == null ? null : 'cart:$me';
-    final saved = _key == null ? null : ref.watch(storeProvider).read(_key!);
+    final saved = ref.watch(myStoreProvider).read(_key);
     if (saved == null) return const Cart();
     try {
       return Cart.fromJson(asJson(jsonDecode(saved)));
@@ -112,9 +110,7 @@ final class CartNotifier extends Notifier<Cart> {
 
   void change(Cart Function(Cart now) edit) {
     state = edit(state);
-    if (_key case final key?) {
-      ref.read(storeProvider).write(key, state.isEmpty ? null : jsonEncode(state.toJson()));
-    }
+    ref.read(myStoreProvider).write(_key, state.isEmpty ? null : jsonEncode(state.toJson()));
   }
 
   int qtyOf(String productId) => state.items[productId] ?? 0;

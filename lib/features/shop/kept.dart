@@ -4,33 +4,17 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
-import '../../core/state/store.dart';
 
-/// A few words kept on this phone for each account, until they sign out: what people look for
-/// in a pharmacy says something about their health.
+/// A few words kept on this phone until they sign out: what people look for in a pharmacy says
+/// something about their health.
 abstract base class _Kept extends Notifier<List<String>> {
-  static const _names = ['searches', 'waiting'];
-
   String get name;
-  String? _key;
 
   @override
   List<String> build() {
-    final me = ref.watch(sessionProvider.select((s) => s?.userId));
-    _key = me == null ? null : '$name:$me';
-    if (me == null) return const [];
-    final store = ref.watch(storeProvider);
-    final session = ref.watch(backendProvider).session;
-    // This runs the moment the session ends. All lists go, as this may be the only one that
-    // was looked at today.
-    ref.onDispose(() {
-      if (session.value != null) return;
-      for (final name in _names) {
-        store.write('$name:$me', null);
-      }
-    });
-    final saved = store.read(_key!);
+    final saved = ref.watch(myStoreProvider).read(name);
     if (saved == null) return const [];
     try {
       return [for (final word in jsonDecode(saved) as List<Object?>) '$word'];
@@ -39,11 +23,8 @@ abstract base class _Kept extends Notifier<List<String>> {
     }
   }
 
-  void _write(List<String> words) {
-    if (_key case final key?) {
-      ref.read(storeProvider).write(key, words.isEmpty ? null : jsonEncode(words));
-    }
-  }
+  void _write(List<String> words) =>
+      ref.read(myStoreProvider).write(name, words.isEmpty ? null : jsonEncode(words));
 
   void _keep(List<String> words) {
     state = words;
