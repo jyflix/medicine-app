@@ -654,6 +654,27 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('^Delivery, $all. Delivery')), findsOne);
     });
 
+    testWidgets('free delivery stays free, and what is left to pay has its own name', (
+      tester,
+    ) async {
+      final app = await customer(tester);
+      app.fill(_everyday);
+      await app.push(Paths.cart);
+      final Bill(:deliveryFee, :expressFee, :handlingFee) = app.view.bill;
+      expect(
+        (deliveryFee.isZero, expressFee.isPositive, handlingFee.isPositive),
+        (true, true, true),
+      );
+      expect(find.text('Delivery is free'), findsOne);
+      await app.find_(find.text('Right away and packing'));
+      expect(
+        find.byWidgetPredicate((w) => w is RollingMoney && w.value == expressFee + handlingFee),
+        findsOne,
+      );
+      expect(find.text('Free'), findsOne);
+      expect(find.bySemanticsLabel(RegExp('^Delivery, ₹')), findsNothing);
+    });
+
     testWidgets('points pay for a part of it', (tester) async {
       final app = await customer(tester);
       app.fill(_everyday);

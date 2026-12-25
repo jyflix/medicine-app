@@ -236,6 +236,11 @@ class BillPanel extends StatelessWidget {
   /// For customers: bringing it is one amount, and a tap says what it is made of.
   final bool brief;
 
+  /// "Right away and packing".
+  static String _inOne(List<(String, Money)> parts) => joinWords([
+    for (final (i, (label, _)) in parts.indexed) i == 0 ? label : label.toLowerCase(),
+  ]);
+
   /// What it costs to bring it, part by part.
   List<(String, Money)> get _bringing => [
     ('Delivery', bill.deliveryFee),
@@ -255,12 +260,17 @@ class BillPanel extends StatelessWidget {
             _row(context, 'Coupon ${bill.couponCode ?? ''}'.trim(), -bill.couponOff, ink: pal.good),
           if (bill.pointsOff.isPositive)
             _row(context, count(bill.pointsUsed, 'point'), -bill.pointsOff, ink: pal.good),
-          if (brief && !atCounter)
+          if (brief && !atCounter && bill.deliveryFee.isPositive)
             _Bringing(
               _bringing,
-              line: (total, arrow) => _row(context, 'Delivery', total, free: true, beside: arrow),
+              line: (total, arrow) => _row(context, 'Delivery', total, beside: arrow),
             )
-          else
+          else if (brief && !atCounter) ...[
+            _row(context, 'Delivery', Money.zero, free: true),
+            // Whoever was promised free delivery does not find an amount under that name.
+            if (_bringing.skip(1).toList() case final others when others.isNotEmpty)
+              _row(context, _inOne(others), Money.sum(others.map((p) => p.$2))),
+          ] else
             for (final (label, amount) in _bringing.skip(atCounter ? 1 : 0))
               _row(context, label, amount, free: label == 'Delivery'),
           if (bill.tip.isPositive) _row(context, 'Rider tip', bill.tip),
@@ -358,11 +368,10 @@ class _BringingState extends State<_Bringing> {
   @override
   Widget build(BuildContext context) {
     final total = Money.sum(widget.parts.map((p) => p.$2));
-    // Free delivery is part of it only as long as there is something else to pay.
-    if (widget.parts.length == 1 || total.isZero) return widget.line(total, null);
+    if (widget.parts.length == 1) return widget.line(total, null);
     final words = [
       for (final (i, (label, amount)) in widget.parts.indexed)
-        '${i == 0 ? label : label.toLowerCase()} ${amount.isZero ? 'free' : amount}',
+        '${i == 0 ? label : label.toLowerCase()} $amount',
     ].join(', ');
     return Semantics(
       expanded: _open,
