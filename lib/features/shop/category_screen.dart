@@ -157,7 +157,7 @@ class _Header extends StatelessWidget {
       title: category.name,
       room: room,
       rest: Rect.fromLTWH(width - inset - art + 4, (room - art) / 2 - 8, art, art),
-      picture: Arrive(
+      picture: (_) => Arrive(
         from: const Offset(36, 0),
         child: CategoryArt(category.art, tint: Color(category.tint), size: art, well: false),
       ),
@@ -208,9 +208,9 @@ class _SortCapsule extends StatelessWidget {
           spacing: 7,
           children: [
             Icon(Icons.swap_vert_rounded, size: 19, color: context.pal.primaryText),
-            AnimatedSize(
-              duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-              curve: Motion.out,
+            Stretch(
+              duration: Motion.quick,
+              alignment: Alignment.center,
               child: Text(by.label, style: context.text.titleSmall),
             ),
           ],

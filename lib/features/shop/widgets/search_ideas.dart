@@ -75,9 +75,7 @@ class SearchIdeas extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SectionTitle('Searched before', action: 'Clear', onAction: keeper.clear),
-                      AnimatedSize(
-                        duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-                        curve: Motion.out,
+                      Stretch(
                         alignment: Alignment.topLeft,
                         child: SizedBox(
                           width: double.infinity,

@@ -18,33 +18,26 @@ class PackPicture extends StatefulWidget {
     super.key,
     required this.product,
     required this.size,
-    this.percent = false,
     this.large = false,
+    this.plain = false,
   });
 
   final Product product;
   final double size;
 
-  /// Whether to say on the picture how much is off.
-  final bool percent;
-
   /// The one the others travel to, on the product's own page. It is a little alive.
   final bool large;
+
+  /// Leaves out the prescription badge, for where the picture is too small to read it.
+  final bool plain;
 
   @override
   State<PackPicture> createState() => PackPictureState();
 }
 
 class PackPictureState extends State<PackPicture> with SingleTickerProviderStateMixin {
-  /// The picture each page was left by. The same product can stand in several rows of a
-  /// page, and only one of them may travel.
-  static final _leftBy = Expando<ValueNotifier<Object?>>();
-
   /// Dips as a pack leaves, and the next one moves up.
   late final _next = AnimationController.unbounded(vsync: this, value: 1);
-
-  ValueNotifier<Object?> get _traveller =>
-      _leftBy[ModalRoute.of(context) ?? context] ??= ValueNotifier(null);
 
   @override
   void dispose() {
@@ -53,7 +46,13 @@ class PackPictureState extends State<PackPicture> with SingleTickerProviderState
   }
 
   void open() {
-    _traveller.value = this;
+    Animation<double> cover = kAlwaysDismissedAnimation;
+    // Pops nothing, only looks at the page on top. In a tab that is the one around the tabs.
+    Navigator.of(context, rootNavigator: true).popUntil((page) {
+      if (page is TransitionRoute) cover = page.secondaryAnimation ?? cover;
+      return true;
+    });
+    _tripOf(context).value = (pack: this, cover: cover);
     context.push<void>(Paths.product(widget.product.id)).ignore();
   }
 
@@ -67,44 +66,65 @@ class PackPictureState extends State<PackPicture> with SingleTickerProviderState
   @override
   Widget build(BuildContext context) {
     final p = widget.product;
-    final pal = context.pal;
-    return SizedBox.square(
-      dimension: widget.size,
-      child: Stack(
-        children: [
-          AnimatedBuilder(
-            animation: _next,
-            builder: (context, tile) => Transform.scale(
-              // The well stays and only gives a little. More would look like a button.
-              scale: 1 - (1 - _next.value) * 0.16,
-              child: tile,
-            ),
-            child: ValueListenableBuilder(
-              valueListenable: _traveller,
-              builder: (context, who, _) => MedicineTile(
-                // The header of its page draws the badge, because this shrinks into the bar.
-                product: widget.large ? p.copyWith(needsRx: false) : p,
-                size: widget.size,
-                hero: widget.large || who == this,
-                alive: widget.large,
-              ),
-            ),
-          ),
-          if (widget.percent && p.inStock && p.offPercent > 0)
-            Positioned(
-              left: 8,
-              bottom: 8,
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: Tag(
-                  '${p.offPercent}% off',
-                  color: p.offPercent >= kOfferPercent ? pal.accent : pal.surface,
-                  ink: p.offPercent >= kOfferPercent ? pal.onAccent : pal.ink,
-                ),
-              ),
-            ),
-        ],
+    return AnimatedBuilder(
+      animation: _next,
+      builder: (context, tile) => Transform.scale(
+        // The well stays and only gives a little. More would look like a button.
+        scale: 1 - (1 - _next.value) * 0.16,
+        child: tile,
       ),
+      child: ValueListenableBuilder(
+        valueListenable: _tripOf(context),
+        builder: (context, trip, _) => MedicineTile(
+          product: widget.plain ? p.copyWith(needsRx: false) : p,
+          size: widget.size,
+          hero: widget.large || trip?.pack == this,
+          alive: widget.large,
+        ),
+      ),
+    );
+  }
+}
+
+/// The picture a page was left by, and how far the page that covers it has come.
+typedef _Trip = ({PackPictureState pack, Animation<double> cover});
+
+/// One for each page. The same product can stand in several rows of it, and only one of
+/// them may travel.
+final _trips = Expando<ValueNotifier<_Trip?>>();
+
+ValueNotifier<_Trip?> _tripOf(BuildContext context) =>
+    _trips[ModalRoute.of(context) ?? context] ??= ValueNotifier(null);
+
+/// Something that lies on a [PackPicture] and does not travel with it, such as a heart. It
+/// goes when the picture leaves and comes back once that has landed. Otherwise the landing
+/// picture would cover it for a moment and then let it pop out again.
+class StaysHere extends StatelessWidget {
+  const StaysHere({super.key, required this.on, required this.child});
+
+  final GlobalKey<PackPictureState> on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // Nothing travels when less movement is asked for.
+    if (Motion.reduced(context)) return child;
+    return ValueListenableBuilder(
+      valueListenable: _tripOf(context),
+      builder: (context, trip, child) {
+        final mine = trip != null && trip.pack == on.currentState;
+        final cover = mine ? trip.cover : kAlwaysDismissedAnimation;
+        return AnimatedBuilder(
+          animation: cover,
+          builder: (context, child) => AnimatedOpacity(
+            opacity: cover.isDismissed ? 1 : 0,
+            duration: Motion.quick,
+            child: child,
+          ),
+          child: child,
+        );
+      },
+      child: child,
     );
   }
 }

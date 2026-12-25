@@ -15,7 +15,6 @@ class PictureHeader extends StatelessWidget {
     required this.room,
     required this.rest,
     required this.picture,
-    this.badge,
     this.words,
     this.actions = const [],
   });
@@ -30,10 +29,9 @@ class PictureHeader extends StatelessWidget {
 
   /// Where [picture] stands then: from the left edge of the page and the bottom of the bar.
   final Rect rest;
-  final Widget picture;
 
-  /// On the top left corner of [picture], until that gets too small to read it.
-  final Widget? badge;
+  /// Gets true once it is small and in the bar, where fine print on it is only a speck.
+  final Widget Function(bool inBar) picture;
 
   /// Stands at the bottom left and makes way first.
   final Widget? words;
@@ -82,17 +80,7 @@ class PictureHeader extends StatelessWidget {
                   rect: Rect.fromCenter(center: at, width: rest.width, height: rest.height),
                   child: Transform.scale(
                     scale: lerpDouble(1, _small / rest.width, t),
-                    child: Stack(
-                      children: [
-                        picture,
-                        if (badge != null && gone > 0)
-                          Positioned(
-                            left: 14,
-                            top: 14,
-                            child: Opacity(opacity: gone, child: badge),
-                          ),
-                      ],
-                    ),
+                    child: picture(named > 0),
                   ),
                 ),
                 Positioned(

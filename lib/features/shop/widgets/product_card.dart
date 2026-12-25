@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../match.dart';
+import '../shelf.dart';
 import 'shelf_parts.dart';
 
 /// A product in a grid or a row that scrolls sideways. Give it the height from [heightFor].
@@ -59,7 +60,17 @@ class _ProductCardState extends State<ProductCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    PackPicture(key: _pack, product: p, size: box.maxWidth, percent: true),
+                    Stack(
+                      children: [
+                        PackPicture(key: _pack, product: p, size: box.maxWidth),
+                        if (p.inStock && p.offPercent > 0)
+                          Positioned(
+                            left: 8,
+                            bottom: 8,
+                            child: StaysHere(on: _pack, child: _Off(p.offPercent)),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: ProductCard._gap),
                     SizedBox(
                       height: ProductCard._wordsHeight(MediaQuery.textScalerOf(context)),
@@ -106,10 +117,36 @@ class _ProductCardState extends State<ProductCard> {
               bottom: 0,
               child: BasketStepper(product: p, pack: _pack),
             ),
-            if (widget.corner case final corner?) Positioned(top: 4, right: 4, child: corner),
+            if (widget.corner case final corner?)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: StaysHere(on: _pack, child: corner),
+              ),
           ],
         );
       },
+    );
+  }
+}
+
+/// How much is off, on the picture. It takes a real discount to get the bright colour.
+class _Off extends StatelessWidget {
+  const _Off(this.percent);
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final good = percent >= kOfferPercent;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Tag(
+        '$percent% off',
+        color: good ? pal.accent : pal.surface,
+        ink: good ? pal.onAccent : pal.ink,
+      ),
     );
   }
 }

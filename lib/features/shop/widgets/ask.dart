@@ -49,7 +49,7 @@ class AskLine extends StatelessWidget {
       onTap: onTap,
       shape: const StadiumBorder(),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 15),
         child: Text(
           words,
           textAlign: TextAlign.center,

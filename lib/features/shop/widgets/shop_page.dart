@@ -37,6 +37,12 @@ class ShopPage extends StatelessWidget {
   );
 }
 
+/// How long an [AnimatedSize] may take. With less movement it is over at the next frame, but
+/// never in no time at all: it would then end within the layout that starts it, which
+/// Flutter does not allow.
+Duration sizeTime(BuildContext context, Duration time) =>
+    Motion.reduced(context) ? const Duration(milliseconds: 1) : time;
+
 /// Where things go in the bar at the top, so they never move between two pages.
 abstract final class ShopBar {
   static const double height = 60;

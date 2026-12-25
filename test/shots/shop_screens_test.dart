@@ -144,6 +144,33 @@ void main() {
     await shot(tester, 'shop_home_new_2');
   });
 
+  testWidgets('home, while several orders are open', (tester) async {
+    await open(
+      tester,
+      Paths.customerHome,
+      prepare: (db) {
+        final order = db.all(Col.orders).firstWhere((o) => o.number == 'P-1439');
+        final rx = db.all(Col.prescriptions).firstWhere((r) => r.userId == order.customer.id);
+        db
+          ..put(Col.prescriptions, rx.copyWith(status: RxStatus.rejected))
+          ..put(Col.orders, order.copyWith(status: OrderStatus.arrived))
+          ..put(Col.orders, order.copyWith(id: 'packed', status: OrderStatus.packed))
+          ..put(
+            Col.orders,
+            order.copyWith(
+              id: 'waiting',
+              status: OrderStatus.placed,
+              rider: () => null,
+              riderAt: () => null,
+              prescriptionId: () => rx.id,
+              lines: [for (final line in order.lines) line.copyWith(needsRx: true)],
+            ),
+          );
+      },
+    );
+    await shot(tester, 'shop_home_orders');
+  });
+
   testWidgets('all shelves in a sheet', (tester) async {
     final app = await open(tester, Paths.customerHome);
     await scroll(tester, app, 640);
@@ -200,6 +227,23 @@ void main() {
       await shot(tester, 'shop_${name}_product_3');
     });
   }
+
+  testWidgets('the search box flies up', (tester) async {
+    final app = await open(tester, Paths.customerHome);
+    await tester.tap(find.byType(SearchPill));
+    await filmstrip(tester, 'shop_fly_search', [0, 60, 120, 180, 240, 300, 380, 500], columns: 8);
+    app.router.pop();
+    await filmstrip(tester, 'shop_fly_home', [0, 60, 120, 180, 240, 300, 380, 500], columns: 8);
+  });
+
+  testWidgets('a pack flies to its page', (tester) async {
+    final app = await open(tester, Paths.category('pain-fever'));
+    await tester.tap(find.text('Ibuprofen 400'));
+    await filmstrip(tester, 'shop_fly_open', [0, 60, 120, 180, 240, 300, 380, 500], columns: 8);
+    await app.settle();
+    app.router.pop();
+    await filmstrip(tester, 'shop_fly_back', [0, 60, 120, 180, 240, 300, 380, 500], columns: 8);
+  });
 
   testWidgets('adding', (tester) async {
     await open(tester, Paths.customerHome);

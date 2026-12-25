@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/core/state/store.dart';
+import 'package:pillion/features/order/widgets/order_words.dart' show StoryWords;
 import 'package:pillion/features/shop/glance.dart';
 import 'package:pillion/features/shop/home_screen.dart';
 import 'package:pillion/features/shop/kept.dart';
@@ -104,10 +106,51 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('On the way, about 8 min')), findsOneWidget);
       await app.settle(61000);
       expect(find.bySemanticsLabel(RegExp('On the way, about 7 min')), findsOneWidget);
-      final rider = app.all.get(Col.orders, order.id).rider!.id;
-      app.as(rider, 'arrive', {'id': order.id});
+
+      double ridden() => tester.widget<OrderTrack>(find.byType(OrderTrack)).ride;
+      final before = ridden();
+      app.as(order.rider!.id, 'moveRider', {'at': order.path.last.toJson(), 'heading': 90});
+      await app.settle();
+      expect(ridden(), greaterThan(before));
+
+      app.as(order.rider!.id, 'arrive', {'id': order.id});
       await app.settle();
       expect(find.textContaining('Your code for Kiran is'), findsOneWidget);
+    });
+
+    testWidgets('of many orders, the one that waits for the customer comes first', (tester) async {
+      final app = await open(
+        tester,
+        Paths.customerHome,
+        prepare: (db) {
+          final order = db.all(Col.orders).firstWhere((o) => o.number == 'P-1439');
+          final rx = db.all(Col.prescriptions).firstWhere((r) => r.userId == order.customer.id);
+          db
+            ..put(Col.prescriptions, rx.copyWith(status: RxStatus.rejected))
+            ..put(Col.orders, order.copyWith(id: 'packed', status: OrderStatus.packed))
+            ..put(
+              Col.orders,
+              order.copyWith(
+                id: 'waiting',
+                status: OrderStatus.placed,
+                rider: () => null,
+                riderAt: () => null,
+                prescriptionId: () => rx.id,
+                lines: [for (final line in order.lines) line.copyWith(needsRx: true)],
+              ),
+            );
+        },
+      );
+      final waiting = find.bySemanticsLabel(RegExp('^We need another prescription'));
+      expect(
+        tester.getTopLeft(waiting).dy,
+        lessThan(tester.getTopLeft(find.bySemanticsLabel(RegExp('^On the way, about 8 min'))).dy),
+      );
+      await app.tap(waiting);
+      expect(app.path, Paths.customerOrder('waiting'));
+      await app.back();
+      await app.tap(find.text('1 more open order'));
+      expect(app.path, Paths.customerOrders);
     });
 
     testWidgets('someone new sees no history and gets the prescription card early', (tester) async {
@@ -405,6 +448,29 @@ void main() {
       expect(cards(), isNot(contains('ibuprofen-400')));
     });
 
+    testWidgets('shows the discount again only once the picture has landed', (tester) async {
+      final app = await open(tester, Paths.customerHome);
+      double shown(Finder card) => tester
+          .widget<AnimatedOpacity>(
+            find.descendant(of: card, matching: find.byType(AnimatedOpacity)).first,
+          )
+          .opacity;
+      // In a tab and on a page of its own, which are covered in different ways.
+      for (final path in [Paths.customerHome, Paths.category('devices')]) {
+        if (app.path != path) await app.push(path);
+        await app.see(find.byType(ProductCard));
+        final card = find.byType(ProductCard).hitTestable().first;
+        expect(shown(find.descendant(of: card, matching: find.byType(StaysHere))), 1);
+        await app.tap(find.descendant(of: card, matching: find.byType(PackPicture)));
+        expect(app.path, startsWith('/c/product/'));
+        app.router.pop();
+        await app.settle(100);
+        expect(shown(find.descendant(of: card, matching: find.byType(StaysHere))), 0);
+        await app.settle();
+        expect(shown(find.descendant(of: card, matching: find.byType(StaysHere))), 1);
+      }
+    });
+
     testWidgets('that is gone says so', (tester) async {
       final app = await open(tester, Paths.category('no-such-id'));
       expect(find.text('This shelf is no longer here'), findsOneWidget);
@@ -634,6 +700,59 @@ void main() {
     });
   });
 
+  for (final (where, path) in [('the shop', null), ('another tab', Paths.customerAccount)]) {
+    testWidgets('signing out from $where leaves nothing of it on the phone', (tester) async {
+      final app = await open(tester, Paths.customerHome);
+      final store = app.container.read(storeProvider);
+      final keys = ['searches', 'waiting'].map((name) => '$name:${app.me.id}').toList();
+      // Searches from another day, which nobody has looked at today.
+      store.write(keys.first, '["metformin"]');
+      app.as(app.me.id, 'toggleFavourite', {'id': 'diaper-rash-cream-50'});
+      await app.settle();
+      expect(keys.map(store.read), everyElement(isNotNull));
+      if (path != null) {
+        app.router.go(path);
+        await app.settle();
+      }
+      app.container.read(backendProvider).signOut().ignore();
+      await app.settle();
+      expect(keys.map(store.read), everyElement(isNull));
+    });
+  }
+
+  testWidgets('everything also works with less movement', (tester) async {
+    final app = await open(tester, Paths.category('pain-fever'), lessMotion: true);
+    await app.tap(find.text('Most bought'));
+    await app.tap(find.text('Lowest price'));
+    expect(find.text('Lowest price'), findsOneWidget);
+
+    final recent = app.container.read(recentSearchesProvider.notifier);
+    ['cough', 'fever', 'BP monitor', 'baby wipes', 'metformin'].forEach(recent.add);
+    await app.push(Paths.search);
+    for (final words in ['metformin', 'cough', 'fever']) {
+      await app.tap(find.bySemanticsLabel('Forget $words'));
+    }
+    expect(app.container.read(recentSearchesProvider), ['baby wipes', 'BP monitor']);
+
+    app.cart.setQty(app.all.get(Col.products, _parol), 2);
+    await app.push(Paths.offers);
+    await app.tap(find.text('CARE15'));
+    expect(app.container.read(cartProvider).couponCode, 'CARE15');
+    await app.tap(find.text('Take out'));
+    expect(app.container.read(cartProvider).couponCode, isNull);
+
+    await app.push(Paths.product(_parol));
+    final saved = app.me.favourites.contains(_parol);
+    await app.tap(find.byType(HeartButton));
+    expect(app.me.favourites.contains(_parol), !saved);
+    await app.see(find.text('Swap'));
+    await app.tap(find.text('Swap').first);
+    expect(app.basket, {_cheapParol: 2});
+    await app.see(find.text('Storage'));
+    await app.tap(find.text('Storage'));
+    expect(find.text(app.all.get(Col.products, _parol).storage), findsOneWidget);
+  });
+
   group('saved items', () {
     testWidgets('removing one closes the gap, and undo brings it back', (tester) async {
       final app = await open(tester, Paths.favourites);
@@ -719,25 +838,19 @@ void main() {
       );
     });
 
-    test('words for an order on its way', () {
+    test('an order on its way, in a few words', () {
       final now = DateTime(2026, 6, 18, 11, 20);
       final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1439');
-      expect(liveNews(order, now).title, 'On the way');
-      expect(liveNews(order, now).minutes, 8);
-      expect(liveNews(order, now.add(const Duration(hours: 1))).title, 'Almost there');
-      expect(liveNews(order, now.add(const Duration(hours: 1))).minutes, isNull);
+      expect(homeStory(order, now: now).headline, 'On the way, about 8 min');
+      expect(homeStory(order, now: now).detail, 'Kiran has your bag');
+      // Nobody can say how long it takes once the promised time has passed.
+      final late = homeStory(order, now: now.add(const Duration(hours: 1)));
+      expect(late.number, isNull);
+      expect(late.detail, 'Taking a little longer than planned');
       expect(
-        liveNews(order.copyWith(status: OrderStatus.placed, rider: () => null), now).title,
-        'Waiting for the pharmacy',
+        homeStory(order.copyWith(status: OrderStatus.arrived), now: now).detail,
+        'Your code for Kiran is ${order.deliveryCode}',
       );
-    });
-
-    test('how far the rider is', () {
-      final order = world.all(Col.orders).firstWhere((o) => o.riderAt != null && o.path.length > 2);
-      expect(rideShare(order.copyWith(riderAt: () => order.path.first)), 0);
-      expect(rideShare(order.copyWith(riderAt: () => order.path.last)), closeTo(1, 1e-6));
-      expect(rideShare(order), inExclusiveRange(0, 1));
-      expect(rideShare(order.copyWith(path: const [])), 0);
     });
   });
 }

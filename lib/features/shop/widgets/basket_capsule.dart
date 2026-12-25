@@ -151,12 +151,14 @@ class _Middle extends StatelessWidget {
                   )
                 : Row(
                     key: const ValueKey('more'),
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
                       RollingMoney(
                         value: glance.toFree,
                         style: small.copyWith(fontFamily: kDisplayFont),
                       ),
-                      Text(' more for free delivery', style: small),
+                      Text(' to free delivery', style: small),
                     ],
                   ),
           ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'shelf.dart';
@@ -140,10 +141,9 @@ class _Header extends StatelessWidget {
       title: product.name,
       room: size - 28,
       rest: Rect.fromLTWH((screen.width - size) / 2, -36, size, size),
-      picture: Tilt(
-        child: PackPicture(key: pack, product: product, size: size, large: true),
+      picture: (inBar) => Tilt(
+        child: PackPicture(key: pack, product: product, size: size, large: true, plain: inBar),
       ),
-      badge: product.needsRx ? const RxBadge(height: 24) : null,
       actions: [HeartButton(product: product)],
     );
   }
@@ -202,6 +202,9 @@ class _Title extends StatelessWidget {
         if (p.ratingCount > 0)
           Pressable(
             onTap: onRating,
+            label:
+                '${p.rating.toStringAsFixed(1).replaceFirst('.0', '')} out of 5 stars, '
+                '${count(p.ratingCount, 'rating')}',
             hint: 'Go to the reviews',
             shape: const StadiumBorder(),
             child: ConstrainedBox(
