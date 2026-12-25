@@ -88,7 +88,7 @@ class _RateFormState extends ConsumerState<_RateForm> {
           riderStars: _rider,
           comment: _words.text.trim(),
         );
-    if (mounted) Navigator.pop(context, _shop);
+    if (mounted) popIfOnTop(context, _shop);
   }
 
   @override

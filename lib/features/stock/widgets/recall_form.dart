@@ -51,7 +51,7 @@ class _RecallFormState extends ConsumerState<RecallForm> {
   Future<void> _send() async {
     await ref.read(apiProvider).recallBatch(widget.product.id, widget.batchNo, _reason.text.trim());
     // The page below stamps the batch, which says more than a message on top of it.
-    if (mounted) Navigator.pop(context);
+    if (mounted) popIfOnTop(context);
   }
 
   @override

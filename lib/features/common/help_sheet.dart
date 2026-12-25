@@ -105,7 +105,7 @@ class _HelpState extends ConsumerState<_Help> {
     if (problem.isUrgent && order != null) {
       await attempt(context, () async {
         final thread = await ref.read(apiProvider).orderChat(order.id);
-        if (mounted) Navigator.pop(context, thread.id);
+        if (mounted) popIfOnTop(context, thread.id);
       });
       return;
     }
@@ -145,7 +145,7 @@ class _HelpState extends ConsumerState<_Help> {
           orderId: order?.id,
           photo: _photo,
         );
-    if (mounted) Navigator.pop(context, thread.id);
+    if (mounted) popIfOnTop(context, thread.id);
   }
 
   /// The first sentence says what it is about, so nobody has to type a heading as well.

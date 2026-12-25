@@ -185,6 +185,7 @@ class _EditorState extends ConsumerState<_Editor> {
     if (_before == null && !_openedFromList) {
       ref.read(cartProvider.notifier).change((c) => c.copyWith(addressId: () => saved.id));
     }
+    if (!isOnTop(context)) return;
     context.canPop() ? context.pop(saved) : context.go(Paths.addresses);
   }
 

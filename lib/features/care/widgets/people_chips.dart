@@ -169,7 +169,7 @@ class _NewPersonState extends ConsumerState<_NewPerson> {
     await ref
         .read(apiProvider)
         .savePatient(Patient(id: '', name: _name.text.trim(), relation: _relation));
-    if (mounted) Navigator.pop(context, true);
+    if (mounted) popIfOnTop(context, true);
   }
 
   @override

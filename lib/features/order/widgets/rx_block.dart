@@ -43,7 +43,7 @@ class _RxSheet extends ConsumerWidget {
       onChosen: (rx) => Navigator.pop(context, rx),
       onAdd: () async {
         final added = await addRx(context, ref);
-        if (added != null && context.mounted) Navigator.pop(context, added);
+        if (added != null && context.mounted) popIfOnTop(context, added);
       },
     ),
   );

@@ -148,7 +148,7 @@ class _EditorState extends ConsumerState<_Editor> {
       first: _isNew,
       next: saved.active ? 'Saved. We remind you $when.' : 'Saved and paused',
     );
-    if (!mounted) return;
+    if (!mounted || !isOnTop(context)) return;
     setState(() => _touched = false);
     _leave();
   }

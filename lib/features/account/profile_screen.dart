@@ -99,7 +99,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
     if (!mounted) return;
     Haptics.success();
     Toast.show(context, 'Saved', tone: Tone.good);
-    Navigator.pop(context);
+    popIfOnTop(context);
   }
 
   @override

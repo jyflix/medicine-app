@@ -229,7 +229,8 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
   /// The phone may have to be asked first. Until now that would have covered the ring.
   Future<void> _finish() async {
     await sayWhatIsNext(context, ref, first: true, next: null);
-    if (mounted) context.canPop() ? context.pop() : context.go(Paths.customerCare);
+    if (!mounted || !isOnTop(context)) return;
+    context.canPop() ? context.pop() : context.go(Paths.customerCare);
   }
 
   @override

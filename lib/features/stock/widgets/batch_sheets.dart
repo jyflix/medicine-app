@@ -56,7 +56,7 @@ class _AddStockState extends ConsumerState<_AddStock> {
   Future<void> _send(Product product, StockBatch batch) async {
     await ref.read(apiProvider).addStock(product.id, batch);
     if (!mounted) return;
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, '${batch.qty} of ${product.name} added', tone: Tone.good);
   }
 
@@ -373,7 +373,7 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
   Future<void> _save(Product product, int count) async {
     await ref.read(apiProvider).adjustStock(product.id, widget.batchNo, count, _reason.label);
     if (!mounted) return;
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(
       context,
       count == 0
@@ -555,7 +555,7 @@ class _CorrectCostState extends ConsumerState<_CorrectCost> {
 
   Future<void> _save() async {
     await ref.read(apiProvider).setCost(widget.productId, widget.batchNo, _cost);
-    if (mounted) Navigator.pop(context);
+    if (mounted) popIfOnTop(context);
   }
 
   @override

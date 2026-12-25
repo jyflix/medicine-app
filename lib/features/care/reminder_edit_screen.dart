@@ -189,7 +189,7 @@ class _EditorState extends ConsumerState<_Editor> {
           ? 'Saved. The first one is ${whenWords(next, now)}.'
           : 'Reminder saved',
     );
-    if (!mounted) return;
+    if (!mounted || !isOnTop(context)) return;
     setState(() => _touched = false);
     _leave(ReminderMade.saved);
   }

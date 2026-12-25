@@ -126,7 +126,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
             reads: _reads,
           ),
         );
-    if (mounted) Navigator.pop(context);
+    if (mounted) popIfOnTop(context);
   }
 
   @override
@@ -284,7 +284,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
     final anywhere = Overlay.of(context, rootOverlay: true).context;
     final api = ref.read(apiProvider);
     if (!await attempt(context, () => api.deletePatient(who.id)) || !mounted) return;
-    Navigator.pop(context);
+    popIfOnTop(context);
     if (!anywhere.mounted) return;
     Toast.show(
       anywhere,

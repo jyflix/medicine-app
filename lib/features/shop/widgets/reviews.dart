@@ -140,7 +140,7 @@ class _FormState extends ConsumerState<_Form> {
         .read(apiProvider)
         .reviewProduct(widget.product.id, stars: _stars, text: _text.text.trim());
     if (!mounted) return;
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, 'Thank you. Others can read it now');
   }
 

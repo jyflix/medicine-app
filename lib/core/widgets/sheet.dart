@@ -38,8 +38,11 @@ Future<T?> showAppSheet<T>(
 /// took a moment, somebody may have put it away already: it is on its way out then, and another
 /// pop would close whatever is behind it.
 void popIfOnTop<T extends Object?>(BuildContext context, [T? result]) {
-  if (ModalRoute.isCurrentOf(context) ?? false) Navigator.pop(context, result);
+  if (isOnTop(context)) Navigator.pop(context, result);
 }
+
+/// Whether nothing lies over the sheet or page that [context] is on, and it is not on its way out.
+bool isOnTop(BuildContext context) => ModalRoute.isCurrentOf(context) ?? false;
 
 /// Asks before something that matters. True only when the person says yes.
 ///

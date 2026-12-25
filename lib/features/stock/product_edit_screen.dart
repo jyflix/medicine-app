@@ -140,7 +140,7 @@ class _EditorState extends ConsumerState<_Editor> {
       Toast.show(context, '${typed.name} is saved', tone: Tone.good);
     }
     setState(() => _saved = true);
-    Navigator.pop(context);
+    popIfOnTop(context);
   }
 
   @override

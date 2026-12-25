@@ -83,7 +83,7 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
     final id = category.id.isNotEmpty
         ? category.id
         : db.all(Col.categories).where((c) => c.name == name).firstOrNull?.id;
-    Navigator.pop(context, id);
+    popIfOnTop(context, id);
   }
 
   Future<void> _delete(Category category) async {
@@ -99,7 +99,7 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
     final gone = await attempt(context, () => ref.read(apiProvider).deleteCategory(category.id));
     if (!gone || !mounted) return;
     setState(() => _saved = true);
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(context, '${category.name} is deleted');
   }
 

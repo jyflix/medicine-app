@@ -47,7 +47,7 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
     if (!mounted) return;
     Haptics.success();
     Toast.show(context, 'Password changed', tone: Tone.good);
-    Navigator.pop(context);
+    popIfOnTop(context);
   }
 
   @override

@@ -19,6 +19,18 @@ const _ananya = 'usr_ananya';
 Finder iconFor(String label) =>
     find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
 
+/// Needs a moment to save anything.
+final class _SlowServer extends PharmacyServer {
+  _SlowServer(super.inner);
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    final answer = await inner.call(method, args);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    return answer;
+  }
+}
+
 extension on TestApp {
   /// Goes over from the demo to a pharmacy's own server.
   Future<void> connect() => connectTo(PharmacyServer.new, Role.customer);
@@ -560,6 +572,26 @@ void main() {
       expect(person(app, 'Lakshmi').allergies, isEmpty);
       expect(person(app, 'Lakshmi').conditions, hasLength(2));
     });
+
+    for (final late in [50, 150, 250]) {
+      testWidgets('a sheet put away $late ms before it closes by itself takes only itself along', (
+        tester,
+      ) async {
+        final app = await customer(tester);
+        await app.connectTo(_SlowServer.new, Role.customer);
+        await app.go(Paths.customerAccount);
+        await app.push(Paths.family);
+        await app.pressIcon('Edit Lakshmi');
+        final save = find.widgetWithText(CapsuleButton, 'Save');
+        await tester.tap(save);
+        await app.settle(600 - late);
+        expect(save, findsOne);
+        Navigator.pop(tester.element(save));
+        await app.settle(2000);
+        expect(save, findsNothing);
+        expect(app.path, Paths.family);
+      });
+    }
 
     testWidgets('changes are not lost by a slip', (tester) async {
       final app = await customer(tester, Paths.family);

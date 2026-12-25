@@ -81,7 +81,7 @@ class _CustomerState extends ConsumerState<_Customer> {
     if (isThem == null || !mounted) return;
     if (!isThem) {
       keeper.noteCustomer(name: person.name, phone: person.phone);
-      return Navigator.pop(context);
+      return popIfOnTop(context);
     }
     keeper.chooseCustomer(person);
     Haptics.snap();
@@ -93,7 +93,7 @@ class _CustomerState extends ConsumerState<_Customer> {
         child: Avatar(name: person.name, tint: person.tint, size: _face),
       ),
     );
-    Navigator.pop(context);
+    popIfOnTop(context);
   }
 
   static const _face = 42.0;

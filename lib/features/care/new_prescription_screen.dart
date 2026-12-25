@@ -116,7 +116,7 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
         : PaperFlight.send(page, photo: _photos.first);
     setState(() => _sent = true);
     await flight;
-    if (!mounted) return;
+    if (!mounted || !isOnTop(context)) return;
     final itself = Paths.customerPrescription(saved.id);
     if (!context.canPop()) {
       context.go(itself);

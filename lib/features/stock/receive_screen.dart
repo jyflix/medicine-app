@@ -241,7 +241,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
         if (item.came < item.ordered) item.name,
     ];
     Haptics.success();
-    Navigator.pop(context);
+    popIfOnTop(context);
     Toast.show(
       context,
       missing.isEmpty
