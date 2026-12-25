@@ -543,6 +543,14 @@ Order sampleOrder({
     payStatus: paid,
     status: status,
     refunded: refunded,
+    refunds: [
+      if (refunded.isPositive)
+        Refund(
+          at: placed,
+          amount: refunded,
+          how: counter ? RefundWay.of(method) : RefundWay.wallet,
+        ),
+    ],
     address: counter
         ? null
         : const Address(
@@ -2397,7 +2405,7 @@ void main() {
         paid: PayStatus.refunded,
         refunded: Money.of(321),
       );
-      expect(await read(app), contains('Refunded to wallet ₹321.00'));
+      expect(await read(app), contains('Refunded to the wallet ₹321.00'));
 
       // The way the engine writes down a sale at the counter that was undone.
       final undone =
@@ -2411,8 +2419,13 @@ void main() {
             customer: const Contact(id: '', name: 'Walk-in customer', phone: ''),
           );
       final paper = await read(undone);
-      expect(paper, allOf(contains('Sale undone'), contains('Given back ₹291.00')));
+      expect(paper, allOf(contains('Sale undone'), contains('Refunded in cash ₹291.00')));
       expect(paper, isNot(contains('wallet')));
+
+      // Somebody with an account can have it in cash too.
+      final kept = sampleOrder(refunded: Money.of(40));
+      final cash = Refund(at: kept.createdAt, amount: Money.of(40), how: RefundWay.cash);
+      expect(await read(kept.copyWith(refunds: [cash])), contains('Refunded in cash ₹40.00'));
     });
 
     test('names the doctor under what needed a prescription, and nowhere else', () async {

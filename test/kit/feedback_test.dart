@@ -12,6 +12,7 @@ import 'package:pillion/core/widgets/countdown.dart';
 import 'package:pillion/core/widgets/empty.dart';
 import 'package:pillion/core/widgets/fly_to_cart.dart';
 import 'package:pillion/core/widgets/page.dart';
+import 'package:pillion/core/widgets/panel.dart';
 import 'package:pillion/core/widgets/sheet.dart';
 import 'package:pillion/core/widgets/skeleton.dart';
 import 'package:pillion/core/widgets/timeline.dart';
@@ -123,6 +124,14 @@ Order orderOf(
   rider: path.contains(OrderStatus.pickedUp) ? imran : null,
   slot: slot,
   refunded: refunded,
+  refunds: [
+    if (refunded.isPositive)
+      Refund(
+        at: five,
+        amount: refunded,
+        how: channel == OrderChannel.counter ? RefundWay.upi : RefundWay.wallet,
+      ),
+  ],
   eta: five.add(const Duration(minutes: 55)),
   events: [
     for (final (i, s) in path.indexed)
@@ -827,8 +836,25 @@ void main() {
       );
       expect(await tell(tester, undone, me: 'ravi'), [
         startsWith('Sold at the counter'),
-        allOf(startsWith('Sale undone'), endsWith('412.50 went back over the counter')),
+        allOf(startsWith('Sale undone'), endsWith('412.50 went back by UPI')),
       ]);
+    });
+
+    test('says how the money went back', () {
+      String words(List<RefundWay> ways) =>
+          orderOf([OrderStatus.delivered], refunded: Money(4000 * ways.length))
+              .copyWith(
+                refunds: [
+                  for (final how in ways) Refund(at: five, amount: const Money(4000), how: how),
+                ],
+              )
+              .moneyBack;
+      expect(words([]), isEmpty);
+      expect(words([RefundWay.wallet]), '₹40 is back in the wallet');
+      expect(words([RefundWay.cash]), '₹40 went back in cash');
+      expect(words([RefundWay.upi, RefundWay.upi]), '₹80 went back by UPI');
+      // More than one way is for the list of all refunds to tell.
+      expect(words([RefundWay.cash, RefundWay.wallet]), '₹80 went back');
     });
 
     for (final still in [false, true]) {

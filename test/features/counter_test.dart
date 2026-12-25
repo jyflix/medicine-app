@@ -1687,7 +1687,7 @@ void main() {
       expect(app.order(id).status, OrderStatus.cancelled);
       expect(app.all.get(Col.products, 'ors-orange').stockOn(app.now), before);
       expect(find.text('Sale undone'), findsOne);
-      expect(find.text('$total went back over the counter.'), findsOne);
+      expect(find.text('$total went back in cash.'), findsOne);
       expect(find.text('Undo this sale'), findsNothing);
     });
 

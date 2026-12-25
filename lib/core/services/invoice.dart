@@ -9,7 +9,7 @@ import 'package:printing/printing.dart';
 import '../brand.dart';
 import '../format.dart';
 import '../theme/palette.dart';
-import '../widgets/panel.dart' show OrderStatusLook;
+import '../widgets/panel.dart' show MoneyBack, OrderStatusLook;
 import 'upi_qr.dart';
 
 /// Shares or prints the invoice of an order.
@@ -168,7 +168,6 @@ final class _Invoice {
   Bill get _bill => order.bill;
   DateTime? get _delivered => order.timeOf(OrderStatus.delivered);
   bool get _failed => order.status.isFailed;
-  bool get _hasAccount => !order.isCounter && order.customer.id.isNotEmpty;
 
   /// Who the prescription is for, when that is not the customer.
   String? get _patient {
@@ -600,8 +599,7 @@ final class _Invoice {
               style: due ? _strong : null,
             ),
         ],
-        // Only an account has a wallet. The money of an undone sale went back at the counter.
-        ?extra(_hasAccount ? 'Refunded to wallet' : 'Given back', order.refunded),
+        ?extra(['Refunded', ?order.wentBackBy?.phrase].join(' '), order.refunded),
         if (b.saved.isPositive && !_failed) ...[
           pw.SizedBox(height: 8),
           pw.Align(

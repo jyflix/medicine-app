@@ -23,6 +23,7 @@ import 'package:pillion/features/support/widgets/linked_text.dart';
 import 'package:pillion/features/support/widgets/order_strip.dart';
 import 'package:pillion/features/support/widgets/product_card.dart';
 import 'package:pillion/features/support/widgets/read_mark.dart';
+import 'package:pillion/features/support/widgets/saved_replies.dart';
 import 'package:pillion/features/support/widgets/ticket_card.dart';
 import 'package:pillion/features/support/widgets/typing.dart';
 import 'package:pillion_core/pillion_core.dart';
@@ -1141,6 +1142,12 @@ void main() {
       expect(
         app.all.all(Col.notices).where((n) => n.title.endsWith('refunded P-1435')).single.body,
         contains('$back went back in cash'),
+      );
+      final order = app.all.get(Col.orders, app.wrongItem.orderId!);
+      final done = savedReplies(app.wrongItem, order: order);
+      expect(
+        done.singleWhere((r) => r.title == 'Refund is done').text,
+        'The refund of $back for order P-1435 went back in cash.',
       );
 
       // That pack is done with. The others are still there.

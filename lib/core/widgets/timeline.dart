@@ -184,11 +184,7 @@ List<_Step> _story(
           : event.note.isEmpty && s.isFailed
           ? order.cancelReason
           : event.note,
-      refund: s != status || !status.isDone || !order.refunded.isPositive
-          ? ''
-          : order.isCounter
-          ? '${order.refunded} went back over the counter'
-          : '${order.refunded} is back in the wallet',
+      refund: s == status && status.isDone ? order.moneyBack : '',
     );
   }
 

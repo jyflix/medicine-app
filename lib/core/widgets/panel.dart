@@ -203,6 +203,27 @@ extension OrderStatusLook on OrderStatus {
   };
 }
 
+/// What went back for an order, for pages and papers that have one line for it.
+extension MoneyBack on Order {
+  /// How it went back. Null when that was in more than one way.
+  RefundWay? get wentBackBy {
+    final ways = {
+      for (final r in refunds)
+        if (r.amount.isPositive) r.how,
+    };
+    return ways.length == 1 ? ways.single : null;
+  }
+
+  /// "₹40 went back in cash". Empty when nothing did.
+  String get moneyBack => !refunded.isPositive
+      ? ''
+      : switch (wentBackBy) {
+          RefundWay.wallet => '$refunded is back in the wallet',
+          final how? => '$refunded went back ${how.phrase}',
+          null => '$refunded went back',
+        };
+}
+
 class StatusTag extends StatelessWidget {
   const StatusTag(this.order, {super.key, this.staff = false});
 

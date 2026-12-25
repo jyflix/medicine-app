@@ -67,7 +67,13 @@ List<SavedReply> savedReplies(ChatThread thread, {Order? order}) {
     (
       topic: 'Payment',
       title: 'Refund is done',
-      text: 'The $refund for $bag is in your wallet now. You can use it for your next order.',
+      text: switch (order?.wentBackBy) {
+        // In more than one way, which the order page spells out.
+        null when order?.refunded.isPositive ?? false => 'The $refund for $bag went back to you.',
+        null || RefundWay.wallet =>
+          'The $refund for $bag is in your wallet now. You can use it for your next order.',
+        final how => 'The $refund for $bag went back ${how.phrase}.',
+      },
     ),
     (
       topic: 'Payment',

@@ -297,12 +297,7 @@ class OverPanel extends ConsumerWidget {
           ],
           if (order.refunded.isPositive) ...[
             const SizedBox(height: Gap.xs),
-            Text(
-              order.isCounter
-                  ? '${order.refunded} went back over the counter.'
-                  : '${order.refunded} went back ${order.backBy.phrase}.',
-              style: context.text.bodySmall,
-            ),
+            Text('${order.moneyBack}.', style: context.text.bodySmall),
           ],
           if (order.rating case final rating?) ...[
             const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),

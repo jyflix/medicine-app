@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/features/admin/person_screen.dart';
 import 'package:pillion/features/admin/widgets/activity.dart';
 import 'package:pillion/features/admin/widgets/log_entry.dart';
 import 'package:pillion/features/admin/widgets/needs.dart';
@@ -12,6 +11,7 @@ import 'package:pillion/features/admin/widgets/needs_panel.dart';
 import 'package:pillion/features/admin/widgets/new_password.dart';
 import 'package:pillion/features/admin/widgets/next_need.dart';
 import 'package:pillion/features/admin/widgets/order_views.dart';
+import 'package:pillion/features/admin/widgets/person_access.dart';
 import 'package:pillion/features/admin/widgets/sales_panels.dart';
 import 'package:pillion/features/common/ledger.dart';
 import 'package:pillion/features/common/order_parts.dart';
@@ -20,6 +20,7 @@ import 'package:pillion/features/staff/figures.dart';
 import 'package:pillion/features/staff/people_facts.dart';
 import 'package:pillion/features/staff/people_views.dart';
 import 'package:pillion/features/staff/refunds.dart';
+import 'package:pillion/features/staff/unpack_bag.dart';
 import 'package:pillion/features/staff/words.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
@@ -1455,7 +1456,13 @@ void main() {
       await app.say('Rider cannot be reached');
       await app.say('Close delivery');
       expect(app.at(id).status, OrderStatus.returned);
+      // The bag is on its way until the shop has unpacked it.
       await app.top();
+      expect(find.text(bringsBackWords(app.at(id))), findsOne);
+      expect(find.text('Unpack the bag'), findsOne);
+      app.as('usr_ravi', 'bagIsBack', {'id': id, 'waste': const <String>[]});
+      await app.settle();
+      expect(find.text('Unpack the bag'), findsNothing);
       expect(find.text('Brought back'), findsWidgets);
     });
 
@@ -1489,19 +1496,26 @@ void main() {
       final sale = app.sell();
       await app.push(Paths.adminOrder(sale.id));
       expect(find.text('Sold at the counter'), findsWidgets);
-      expect(find.text('Refund'), findsNothing);
+      expect(find.text('Refund'), findsOne);
       await app.say('Undo this sale');
       await app.say('Wrong item');
       await app.say('Undo this sale');
       expect(app.at(sale.id).status, OrderStatus.cancelled);
       expect(find.text('Undo this sale'), findsNothing);
+      // All of the money is back already.
+      expect(find.text('Refund'), findsNothing);
+      final money = '${sale.bill.total} went back ${RefundWay.of(sale.payMethod).phrase}';
       await app.top();
-      // The top of the page says so, and the story below it.
-      expect(find.text('Sale undone'), findsNWidgets(2));
-      expect(find.textContaining('went back over the counter'), findsNWidgets(2));
-      // A sale at the counter has no wallet behind it, so nothing may promise one.
-      await app.see(find.text('What happened'));
-      await app.see(find.text('Wrong item'));
+      expect(find.text('Sale undone'), findsOne);
+      expect(find.text(money), findsOne);
+      // The story below says the same. This sale has no wallet behind it, so nothing may promise one.
+      final story = find.byType(OrderTimeline);
+      await app.see(story);
+      await tester.ensureVisible(story);
+      await app.settle();
+      for (final words in ['Sale undone', 'Wrong item', money]) {
+        expect(find.descendant(of: story, matching: find.text(words)), findsOne);
+      }
       expect(find.textContaining('in the wallet'), findsNothing);
     });
 
