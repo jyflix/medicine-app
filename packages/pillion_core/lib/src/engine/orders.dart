@@ -83,6 +83,7 @@ extension Orders on Engine {
             'Take the code off to go on.',
       );
     }
+    final wallet = Money(_balance(me.id, LedgerKind.wallet));
     final result = quote(
       shop: shop,
       items: items,
@@ -92,9 +93,7 @@ extension Orders on Engine {
       couponUses: history.uses,
       firstOrder: history.firstOrder,
       points: min(draft.points, _balance(me.id, LedgerKind.points)),
-      wallet: draft.useWallet || draft.payMethod == PayMethod.wallet
-          ? Money(_balance(me.id, LedgerKind.wallet))
-          : Money.zero,
+      wallet: draft.useWallet || draft.payMethod == PayMethod.wallet ? wallet : Money.zero,
       tip: draft.tip,
     );
     if (result.couponProblem case final problem?) Engine._refuse('coupon', problem);
@@ -109,7 +108,7 @@ extension Orders on Engine {
       );
     }
     if (draft.payMethod == PayMethod.wallet && bill.payable.isPositive) {
-      Engine._refuse('wallet-low', 'Your wallet is ${bill.payable} short for this order.');
+      Engine._refuse('wallet-low', 'Your wallet is ${bill.total - wallet} short for this order.');
     }
 
     final order = _put(
@@ -130,7 +129,7 @@ extension Orders on Engine {
         deliveryCode: _newCode(),
         path: path,
         distanceKm: km,
-        riderPay: shop.riderBase + shop.riderPerKm * km,
+        riderPay: riderPayFor(shop, km),
         customerNote: Engine._text({'n': draft.note}, 'n', max: 300, lines: true),
         eta: eta,
         createdAt: now,
@@ -557,7 +556,7 @@ extension Orders on Engine {
     // Packs that must not go out are still in the shop. Any other item is taken off because its
     // units were counted as stock but were not on the shelf.
     if (_isCounterOnly(line) || line.batches.any(_mustStay(o))) _returnToShelf(line);
-    final (:bill, :back, :points) = billWithout(o, id);
+    final (:bill, :back, :points) = billWithout(o, id, shop: db.shop);
     final why = '${line.name} was unavailable';
     _enter(o.customer.id, LedgerKind.wallet, back.minor, why, orderId: o.id);
     _returnPoints(o, points, why);

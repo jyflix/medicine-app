@@ -129,10 +129,10 @@ extension on TestApp {
   Order _only(OrderStatus status) =>
       all.all(Col.orders).firstWhere((o) => o.status == status && o.rider == null);
 
-  /// ₹340.80 in cash, packed.
+  /// ₹341 in cash, packed.
   Order get cashJob => _only(OrderStatus.packed);
 
-  /// ₹1,076.70 by UPI, not packed yet.
+  /// ₹1,077 by UPI, not packed yet.
   Order get upiJob => _only(OrderStatus.accepted);
 
   Money balance(LedgerKind kind) => Money(balanceOf(all, _me, kind));
@@ -173,9 +173,8 @@ extension on TestApp {
   /// Swipes the one that stands highest on the page, and looks away for [rest] milliseconds.
   Future<void> swipe({int rest = 2600}) async {
     final swipes = find.byType(SwipeToConfirm);
-    final track = [
-      for (var i = 0; i < swipes.evaluate().length; i++) tester.getRect(swipes.at(i)),
-    ].reduce((a, b) => a.top <= b.top ? a : b);
+    final track = [for (var i = 0; i < swipes.evaluate().length; i++) tester.getRect(swipes.at(i))]
+        .reduce((a, b) => a.top <= b.top ? a : b);
     await tester.dragFrom(track.centerLeft + const Offset(50, 0), Offset(track.width, 0));
     if (rest > 0) await settle(rest);
   }
@@ -342,7 +341,7 @@ void main() {
         '3.1 km',
         'Halasuru',
         '${job.units} items',
-        'Collect ₹340.80 in cash',
+        'Collect ₹341 in cash',
       ]) {
         expect(app.shows(words), isTrue, reason: words);
       }
@@ -534,13 +533,13 @@ void main() {
       await app.swipe();
       expect(app.order(job.id).status, OrderStatus.arrived);
 
-      expect(app.shows('Collect ₹340.80'), isTrue);
+      expect(app.shows('Collect ₹341'), isTrue);
       await app.say('₹500');
       expect(app.shows('Give back'), isTrue);
-      expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, Money.of(159.20));
+      expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, Money.of(159));
       await app.say('I have the cash');
       expect(app.shows('Enter the door code'), isTrue);
-      expect(app.shows('₹340.80 in cash'), isTrue);
+      expect(app.shows('₹341 in cash'), isTrue);
       await app.type(job.deliveryCode == '1111' ? '2222' : '1111');
       expect(app.order(job.id).status, OrderStatus.arrived);
       await app.type(job.deliveryCode!);
@@ -554,7 +553,7 @@ void main() {
       expect(find.byType(ArrivalScene), findsOneWidget);
       expect(
         tester.widget<RollingMoney>(find.byType(RollingMoney)).value,
-        Money.of(116.46) + job.riderPay,
+        Money.of(117) + job.riderPay,
         reason: 'the total of the day after the money has landed',
       );
       await app.say('Done');
@@ -566,7 +565,7 @@ void main() {
       final job = app.take(app.upiJob, OrderStatus.arrived), cash = app.balance(LedgerKind.cash);
       await app.push(Paths.riderJob(job.id));
       final uri = tester.widget<UpiQr>(find.byType(UpiQr)).uri;
-      expect(uri.queryParameters['am'], '1076.70');
+      expect(uri.queryParameters['am'], '1077.00');
       expect(uri.queryParameters['pa'], app.all.shop.upiId);
       expect(uri.queryParameters['tn'], contains(job.number));
       await app.say('They paid by UPI');
@@ -590,7 +589,7 @@ void main() {
       await app.type(job.deliveryCode!);
       await app.settle(5000);
       expect(app.order(job.id).payMethod, PayMethod.card);
-      expect(app.balance(LedgerKind.cash), Money.of(628.55));
+      expect(app.balance(LedgerKind.cash), Money.of(628));
     });
 
     testWidgets('that is paid already goes straight to the code', (tester) async {
@@ -607,7 +606,7 @@ void main() {
       await app.type(job.deliveryCode!);
       await app.settle(5000);
       expect(app.order(job.id).status, OrderStatus.delivered);
-      expect(app.balance(LedgerKind.cash), Money.of(628.55));
+      expect(app.balance(LedgerKind.cash), Money.of(628));
     });
 
     testWidgets('a code from the chat goes in with one tap', (tester) async {
@@ -825,7 +824,7 @@ void main() {
       await app.push(Paths.riderJob(job.id));
       Money change() => tester.widget<RollingMoney>(find.byType(RollingMoney)).value;
       await app.say('₹400');
-      expect(change(), Money.of(59.20));
+      expect(change(), Money.of(59));
       // On a phone this small it would unfold behind the button.
       final button = tester.getRect(find.widgetWithText(CapsuleButton, 'I have the cash'));
       expect(tester.getRect(find.byType(RollingMoney)).bottom, lessThan(button.top));
@@ -835,11 +834,11 @@ void main() {
       await tester.enterText(find.byType(TextField), '300');
       await app.settle();
       expect(app.shows('Still missing'), isTrue);
-      expect(change(), Money.of(40.80));
+      expect(change(), Money.of(41));
       await tester.enterText(find.byType(TextField), '345');
       await app.settle();
       expect(app.shows('Give back'), isTrue);
-      expect(change(), Money.of(4.20));
+      expect(change(), Money.of(4));
     });
 
     testWidgets('fits a small phone with very large letters', (tester) async {
@@ -1191,8 +1190,9 @@ void main() {
   group('earnings', () {
     testWidgets('show what is owed, week by week and day by day', (tester) async {
       final app = await _ride(tester, path: Paths.riderEarnings);
-      expect(find.bySemanticsLabel(RegExp('^You get ₹557.30')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^You hand in ₹628.55')), findsOneWidget);
+      final pay = app.balance(LedgerKind.earning), cash = app.balance(LedgerKind.cash);
+      expect(find.bySemanticsLabel(RegExp('^You get $pay')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^You hand in $cash')), findsOneWidget);
       expect(app.shows('This week'), isTrue);
       Money total() =>
           tester.widgetList<RollingMoney>(find.byType(RollingMoney)).elementAt(2).value;
@@ -1219,14 +1219,15 @@ void main() {
 
     testWidgets('change while the page is open', (tester) async {
       final app = await _ride(tester, path: Paths.riderEarnings);
+      final pay = app.balance(LedgerKind.earning), cash = app.balance(LedgerKind.cash);
       app
-        ..as(_shop, 'payRider', {'riderId': _me, 'amount': 55730})
-        ..as(_shop, 'settleCash', {'riderId': _me, 'amount': 60000});
+        ..as(_shop, 'payRider', {'riderId': _me, 'amount': pay.minor})
+        ..as(_shop, 'settleCash', {'riderId': _me, 'amount': cash.minor - 2800});
       await app.settle();
       expect(find.bySemanticsLabel(RegExp('^You get ₹0. Everything is paid out')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('^You hand in ₹28.55')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^You hand in ₹28')), findsOneWidget);
       await app.press(find.textContaining('Show all'));
-      expect(app.shows('₹557.30'), isTrue);
+      expect(app.shows('$pay'), isTrue);
       expect(find.text('Handed to Ravi'), findsWidgets);
       await app.settle(4000);
     });

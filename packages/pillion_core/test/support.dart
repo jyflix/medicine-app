@@ -158,6 +158,17 @@ final class _As implements Rpc {
       world.engine.run(userId, method, args);
 }
 
+/// What the parts of [b] come to.
+Money partsOf(Bill b) =>
+    b.subtotal -
+    b.couponOff -
+    b.pointsOff +
+    b.deliveryFee +
+    b.expressFee +
+    b.handlingFee +
+    b.tip +
+    b.roundOff;
+
 /// Shortcuts for tests about orders.
 extension OrderSteps on World {
   /// All data, counters and passwords as text. The same text means nothing changed at all.

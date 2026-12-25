@@ -32,8 +32,9 @@ final class ShopSettings implements Entity {
     this.pointValue = const Money(100),
     this.referralReward = Money.zero,
     this.upiId = '',
+    bool? wholeBills,
     required this.updatedAt,
-  });
+  }) : wholeBills = wholeBills ?? currency == '₹';
 
   factory ShopSettings.fromJson(Json j) => ShopSettings(
     id: j.str('id'),
@@ -62,6 +63,7 @@ final class ShopSettings implements Entity {
     pointValue: j.money('pointValue', or: const Money(100)),
     referralReward: j.money('referralReward', or: Money.zero),
     upiId: j.str('upiId', or: ''),
+    wholeBills: j['wholeBills'] == null ? null : j.flag('wholeBills'),
     updatedAt: j.date('updatedAt'),
   );
 
@@ -104,6 +106,10 @@ final class ShopSettings implements Entity {
 
   /// UPI address customers pay to, such as `shop@bank`.
   final String upiId;
+
+  /// Whether bills are rounded to whole units, so that they can be paid in coins. Usual for
+  /// rupees, unless the shop decides otherwise.
+  final bool wholeBills;
   final DateTime updatedAt;
 
   @override
@@ -134,9 +140,11 @@ final class ShopSettings implements Entity {
     'pointValue': pointValue.minor,
     'referralReward': referralReward.minor,
     'upiId': upiId,
+    if (wholeBills != (currency == '₹')) 'wholeBills': wholeBills,
     'updatedAt': updatedAt.millisecondsSinceEpoch,
   };
 
+  /// Another [currency] starts with what is usual for it.
   ShopSettings copyWith({
     String? id,
     String? name,
@@ -164,6 +172,7 @@ final class ShopSettings implements Entity {
     Money? pointValue,
     Money? referralReward,
     String? upiId,
+    bool? wholeBills,
     DateTime? updatedAt,
   }) => ShopSettings(
     id: id ?? this.id,
@@ -192,6 +201,8 @@ final class ShopSettings implements Entity {
     pointValue: pointValue ?? this.pointValue,
     referralReward: referralReward ?? this.referralReward,
     upiId: upiId ?? this.upiId,
+    wholeBills:
+        wholeBills ?? ((currency ?? this.currency) == this.currency ? this.wholeBills : null),
     updatedAt: updatedAt ?? this.updatedAt,
   );
 }

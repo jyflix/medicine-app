@@ -579,7 +579,8 @@ void main() {
       await app.say('Cash at the door');
       await app.say('Wallet');
       expect(find.text('Paid from your wallet'), findsOne);
-      final wallet = app.view.wallet;
+      // It pays whole amounts, so that the rest can be counted out.
+      final wallet = app.view.wallet.floor();
       // Too much for the wallet now, so the rest has to come from somewhere else.
       app.fill(const {'bp-monitor': 1});
       await app.settle();

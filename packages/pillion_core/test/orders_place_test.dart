@@ -459,8 +459,11 @@ void main() {
       expect(o.path.first, w.db.shop.at);
       expect(o.path.last, o.address!.at);
       expect(o.distanceKm, closeTo(pathKm(o.path), 1e-9));
-      expect(w.order(o.id).riderPay, Money.of(25) + Money.of(8) * o.distanceKm);
+      expect(w.order(o.id).riderPay, (Money.of(25) + Money.of(8) * o.distanceKm).ceil());
       expect(o.riderPay, Money.zero, reason: 'that is between the shop and its riders');
+      w.setShop((s) => s.copyWith(wholeBills: false));
+      final exact = await cust.placeOrder(w.draft({'para': 1}));
+      expect(w.order(exact.id).riderPay, Money.of(25) + Money.of(8) * o.distanceKm);
     });
 
     test('ignores a prescription that it does not need', () async {

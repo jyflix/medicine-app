@@ -67,7 +67,7 @@ extension SettingsWords on ShopSettings {
   }
 
   /// What a rider gets for a trip of [km] kilometres.
-  Money tripPay(double km) => riderBase + riderPerKm * km;
+  Money tripPay(double km) => riderPayFor(this, km);
 
   String get pointsInWords {
     final basket = Money.of(500), points = pointsFor(basket, this);

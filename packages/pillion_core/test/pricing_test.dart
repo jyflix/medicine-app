@@ -67,7 +67,14 @@ void main() {
   );
 
   /// What becomes of [items] when they are ordered.
-  Order ordered(List<PricedItem> items, {Coupon? coupon, int points = 0}) => Order(
+  Order ordered(
+    List<PricedItem> items, {
+    Coupon? coupon,
+    int points = 0,
+    Money wallet = Money.zero,
+    Money tip = Money.zero,
+    PayStatus paid = PayStatus.due,
+  }) => Order(
     id: 'ord_1',
     number: 'P-1001',
     customer: const Contact(id: 'cust', name: 'Meenakshi Iyer', phone: ''),
@@ -86,8 +93,17 @@ void main() {
           gstPercent: i.product.gstPercent,
         ),
     ],
-    bill: quote(shop: shop, items: items, now: now, coupon: coupon, points: points).bill,
+    bill: quote(
+      shop: shop,
+      items: items,
+      now: now,
+      coupon: coupon,
+      points: points,
+      wallet: wallet,
+      tip: tip,
+    ).bill,
     payMethod: PayMethod.cash,
+    payStatus: paid,
     createdAt: now,
     updatedAt: now,
   );
@@ -316,6 +332,112 @@ void main() {
     });
   });
 
+  group('whole amounts', () {
+    setUp(() => shop = shop.copyWith(deliveryFee: Money.zero, handlingFee: Money.zero));
+
+    test('come from rounding the bill, and it says by how much', () {
+      (Money, Money) of(num goods) {
+        final bill = price(goods, slot: SlotKind.scheduled).bill;
+        return (bill.total, bill.roundOff);
+      }
+
+      expect(of(40), (Money.of(40), Money.zero));
+      expect(of(40.49), (Money.of(40), -Money.of(0.49)));
+      expect(of(40.5), (Money.of(41), Money.of(0.5)));
+      expect(of(0.3), (Money.zero, -Money.of(0.3)));
+    });
+
+    test('change neither the goods nor the tax and the points on them', () {
+      final q = price(111.6, slot: SlotKind.scheduled);
+      shop = shop.copyWith(wholeBills: false);
+      final exact = price(111.6, slot: SlotKind.scheduled);
+      expect((q.bill.total, exact.bill.total), (Money.of(112), Money.of(111.6)));
+      expect(exact.bill.roundOff, Money.zero);
+      expect(q.bill.subtotal, exact.bill.subtotal);
+      expect(q.bill.gstIncluded, exact.bill.gstIncluded);
+      expect(q.pointsEarned, exact.pointsEarned);
+    });
+
+    test('are what the wallet pays too, so the rest can be counted out', () {
+      (Money, Money) of(num wallet) {
+        final bill = price(100.2, wallet: Money.of(wallet), slot: SlotKind.scheduled).bill;
+        return (bill.walletUsed, bill.payable);
+      }
+
+      expect(of(40.75), (Money.of(40), Money.of(60)));
+      expect(of(0.9), (Money.zero, Money.of(100)));
+      expect(of(100), (Money.of(100), Money.zero));
+      expect(of(100.2), (Money.of(100), Money.zero));
+    });
+
+    test('are usual for rupees, and other shops can choose them', () {
+      expect(shop.wholeBills, isTrue);
+      expect(shop.toJson(), isNot(contains('wholeBills')));
+      final cents = shop.copyWith(currency: r'$');
+      expect(cents.wholeBills, isFalse);
+      expect(cents.toJson(), isNot(contains('wholeBills')));
+      for (final chosen in [
+        shop.copyWith(wholeBills: false),
+        cents.copyWith(wholeBills: true),
+        shop.copyWith(currency: r'$', wholeBills: true),
+      ]) {
+        final kept = chosen.copyWith(name: 'New name', currency: chosen.currency);
+        expect(kept.wholeBills, chosen.wholeBills);
+        expect(ShopSettings.fromJson(chosen.toJson()).wholeBills, chosen.wholeBills);
+      }
+    });
+
+    test('stay whole for every mix, also when an item comes off', () {
+      final random = Random(41);
+      int paise(int most) => random.nextInt(most + 1);
+      for (var i = 0; i < 3000; i++) {
+        shop = shop.copyWith(
+          deliveryFee: Money(paise(6000)),
+          handlingFee: Money(paise(900)),
+          pointValue: Money(1 + paise(200)),
+          wholeBills: random.nextInt(4) > 0,
+        );
+        final percent = random.nextBool();
+        final o = ordered(
+          [
+            for (var n = 0; n <= random.nextInt(4); n++)
+              (product: item(paise(20000) / 100, id: 'p$n'), qty: 1 + random.nextInt(4)),
+          ],
+          coupon: random.nextInt(4) == 0
+              ? null
+              : coupon(
+                  percent ? CouponKind.percent : CouponKind.flat,
+                  value: percent ? random.nextInt(60) : paise(30000),
+                ),
+          points: random.nextInt(90),
+          wallet: Money(random.nextBool() ? 0 : paise(60000)),
+          tip: Money(random.nextBool() ? 0 : paise(5000)),
+          paid: PayStatus.values[random.nextInt(2)],
+        );
+        // Bills from before the shop rounded them have to work as well.
+        final later = shop.copyWith(wholeBills: true);
+        for (final (settings, bill, before) in [
+          (shop, o.bill, null),
+          for (final l in o.lines) (later, billWithout(o, l.productId, shop: later).bill, o.bill),
+        ]) {
+          final why = 'basket $i: ${bill.toJson()}';
+          expect(bill.total, partsOf(bill), reason: why);
+          expect(bill.payable.isNegative || bill.walletUsed.isNegative, isFalse, reason: why);
+          if (settings.wholeBills) {
+            expect(bill.payable, bill.payable.round(), reason: why);
+            expect(bill.total, bill.total.round(), reason: why);
+            expect(bill.roundOff.minor.abs(), lessThan(before == null ? 51 : 100), reason: why);
+          } else {
+            expect(bill.roundOff, Money.zero, reason: why);
+          }
+          if (before == null) continue;
+          expect(bill.total <= before.total, isTrue, reason: 'dearer than before, $why');
+          expect(bill.walletUsed <= before.walletUsed, isTrue, reason: why);
+        }
+      }
+    });
+  });
+
   test('a tip is added in full, and a negative one is ignored', () {
     expect(price(100, tip: Money.of(25)).bill.total, Money.of(180));
     expect(price(100, tip: Money.of(-25)).bill.total, Money.of(155));
@@ -444,6 +566,7 @@ void main() {
         handlingFee: Money(paise(1000)),
         pointValue: Money(paise(200)),
         pointsPer100: random.nextInt(5),
+        wholeBills: random.nextBool(),
       );
       final items = [
         for (var n = random.nextInt(6); n > 0; n--)
@@ -489,17 +612,7 @@ void main() {
       ];
 
       expect(b.subtotal.minor, lines.fold(0, (t, l) => t + l.total), reason: why);
-      expect(
-        b.total,
-        b.subtotal -
-            b.couponOff -
-            b.pointsOff +
-            b.deliveryFee +
-            b.expressFee +
-            b.handlingFee +
-            b.tip,
-        reason: why,
-      );
+      expect(b.total, partsOf(b), reason: why);
       final parts = {
         'mrpTotal': b.mrpTotal,
         'subtotal': b.subtotal,

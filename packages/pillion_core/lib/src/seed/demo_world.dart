@@ -877,7 +877,7 @@ final class _Builder {
     final due = bill.payable;
     final paid = due.isZero || done;
     final back = done ? Money.zero : bill.walletUsed;
-    final riderPay = shop.riderBase + shop.riderPerKm * km;
+    final riderPay = riderPayFor(shop, km);
 
     final rated = done && p.stars != null ? _after(end, 4, 420) : null;
     final rating = rated == null || !rated.isBefore(now)

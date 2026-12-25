@@ -525,6 +525,7 @@ Future<void> _upheaval(Crowd crowd) async {
             riderPerKm: Money(any([0, 777, 800])),
             pointValue: Money(any([0, 50, 100, 333])),
             referralReward: Money(any([0, 5000, 7500])),
+            wholeBills: crowd.chance(60),
             opensAt: any([0, 480]),
             closesAt: any([1320, 1440]),
           ),
@@ -645,10 +646,12 @@ final class _Books {
   void _moved(Order? from, Order to) {
     final b = to.bill, who = to.customer.id;
     _same(b.subtotal, Money.sum(to.lines.map((l) => l.price * l.qty)), '${to.number} goods');
-    final fees = b.deliveryFee + b.expressFee + b.handlingFee + b.tip;
-    _same(b.total, b.subtotal - b.couponOff - b.pointsOff + fees, '${to.number} total');
-    for (final part in [b.couponOff, b.pointsOff, fees, b.total, b.walletUsed, b.payable]) {
+    _same(b.total, partsOf(b), '${to.number} total');
+    for (final part in [b.couponOff, b.pointsOff, b.total, b.walletUsed, b.payable]) {
       _same(part.isNegative, false, '${to.number} below zero');
+    }
+    if (_db.shop.wholeBills && b.total != from?.bill.total) {
+      _same(b.payable, b.payable.round(), '${to.number} in coins');
     }
     if (to.isCounter) return;
     void wallet(Money amount) => _add(who, LedgerKind.wallet, amount.minor);

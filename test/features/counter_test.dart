@@ -831,7 +831,7 @@ void main() {
       final line = order.lines[2];
       await tester.tap(find.text(line.name).last);
       await app.settle();
-      final after = billWithout(order, line.productId);
+      final after = billWithout(order, line.productId, shop: app.backend.db.shop);
       expect(find.text('was ${order.bill.total}'), findsOne);
       expect(
         _words('Lalitha pays ${after.bill.payable} at the door instead of ${order.bill.payable}.'),
@@ -1683,7 +1683,7 @@ void main() {
       await settle(app, 'Faizan Ahmed', 'Cash received');
       expect(find.text('Cash from Faizan'), findsOne);
       final field = find.byType(EditableText);
-      expect(tester.widget<EditableText>(field).controller.text, contains('748.60'));
+      expect(tester.widget<EditableText>(field).controller.text, contains('749'));
       expect(find.text('That is all the cash Faizan has'), findsOne);
 
       // Nobody can hand in more than they have.

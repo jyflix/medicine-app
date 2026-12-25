@@ -227,6 +227,7 @@ final class Bill {
     this.expressFee = Money.zero,
     this.handlingFee = Money.zero,
     this.tip = Money.zero,
+    this.roundOff = Money.zero,
     required this.total,
     this.walletUsed = Money.zero,
     this.gstIncluded = Money.zero,
@@ -245,6 +246,7 @@ final class Bill {
     expressFee: j.money('expressFee', or: Money.zero),
     handlingFee: j.money('handlingFee', or: Money.zero),
     tip: j.money('tip', or: Money.zero),
+    roundOff: j.money('roundOff', or: Money.zero),
     total: j.money('total'),
     walletUsed: j.money('walletUsed', or: Money.zero),
     gstIncluded: j.money('gstIncluded', or: Money.zero),
@@ -270,6 +272,9 @@ final class Bill {
   final Money handlingFee;
   final Money tip;
 
+  /// What makes [total] a whole amount: up to half a unit more or less.
+  final Money roundOff;
+
   /// Everything above, added up.
   final Money total;
 
@@ -292,6 +297,7 @@ final class Bill {
     'expressFee': expressFee.minor,
     'handlingFee': handlingFee.minor,
     'tip': tip.minor,
+    if (!roundOff.isZero) 'roundOff': roundOff.minor,
     'total': total.minor,
     'walletUsed': walletUsed.minor,
     'gstIncluded': gstIncluded.minor,
@@ -311,6 +317,7 @@ final class Bill {
     Money? expressFee,
     Money? handlingFee,
     Money? tip,
+    Money? roundOff,
     Money? total,
     Money? walletUsed,
     Money? gstIncluded,
@@ -327,6 +334,7 @@ final class Bill {
     expressFee: expressFee ?? this.expressFee,
     handlingFee: handlingFee ?? this.handlingFee,
     tip: tip ?? this.tip,
+    roundOff: roundOff ?? this.roundOff,
     total: total ?? this.total,
     walletUsed: walletUsed ?? this.walletUsed,
     gstIncluded: gstIncluded ?? this.gstIncluded,

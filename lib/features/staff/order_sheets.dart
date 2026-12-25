@@ -101,15 +101,15 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
 }
 
 /// The bill as it will be, and where the difference goes.
-class _NewBill extends StatelessWidget {
+class _NewBill extends ConsumerWidget {
   const _NewBill({required this.order, required this.line});
 
   final Order order;
   final OrderLine line;
 
   @override
-  Widget build(BuildContext context) {
-    final after = billWithout(order, line.productId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final after = billWithout(order, line.productId, shop: ref.watch(shopProvider));
     final pal = context.pal, who = customerOf(order);
     final due = order.payStatus == PayStatus.due;
     return Panel(

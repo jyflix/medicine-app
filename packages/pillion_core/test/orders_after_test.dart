@@ -107,6 +107,17 @@ void main() {
       );
     });
 
+    test('comes to a whole amount, so there is change for it', () async {
+      w.addProduct('drops', price: 45.8, mrp: 50, stock: 5);
+      final sale = await shop.counterSale(
+        items: const [CartItem(productId: 'drops', qty: 1)],
+        method: PayMethod.cash,
+      );
+      final bill = sale.bill;
+      expect((bill.subtotal, bill.total), (Money.of(45.8), Money.of(46)));
+      expect(bill.roundOff, Money.of(0.2));
+    });
+
     test('can be undone for a day, when it was rung up wrongly', () async {
       final sale = await shop.counterSale(items: twoPara, method: PayMethod.cash);
       expect((w.product('para').stockOn(w.time), w.product('para').sold), (18, 2));

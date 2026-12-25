@@ -153,11 +153,8 @@ final class _Books {
     final why = '${o.number} (${o.status.name}, ${o.payStatus.name}) $when';
     expect(b.subtotal, Money.sum(o.lines.map((l) => l.total)), reason: why);
     expect(b.mrpTotal, Money.sum(o.lines.map((l) => l.mrpValue)), reason: why);
-    expect(
-      b.total,
-      b.subtotal - b.couponOff - b.pointsOff + b.deliveryFee + b.expressFee + b.handlingFee + b.tip,
-      reason: why,
-    );
+    expect(b.total, partsOf(b), reason: why);
+    expect(b.payable, b.payable.round(), reason: '$why cannot be paid in coins');
     for (final part in [
       b.subtotal,
       b.couponOff,

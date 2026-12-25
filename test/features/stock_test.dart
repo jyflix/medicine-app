@@ -684,7 +684,7 @@ void main() {
       await app.press(spoken('Add ${p.name}'));
       await app.press(spoken('Add ${p.name}'));
       expect(app.bill.items, {first: 2});
-      expect(app.view.total, p.price * 2);
+      expect(app.view.total, (p.price * 2).round());
       expect(spoken('Add ${p.name}, 2 on the bill'), findsOne);
       await app.press(spoken('One less ${p.name}'));
       expect(app.bill.items, {first: 1});
@@ -954,25 +954,25 @@ void main() {
 
     testWidgets('works out the change', (tester) async {
       final app = await till(tester);
-      await app.fill({_para: 3}); // 86.40
+      await app.fill({_para: 3}); // 86.40, which is rounded
       await app.pressText('Take payment');
       expect(spoken('Take in cash'), findsOne);
-      expect(find.text('₹86.40'), findsWidgets);
+      expect(find.text('₹86'), findsWidgets);
       await app.pressText('₹50');
       expect(find.text('Still missing'), findsOne);
-      expect(rolling(Money.of(36.4)), findsOne);
+      expect(rolling(Money.of(36)), findsOne);
       // Not enough money is no sale.
       await app.pressText('Finish sale');
       expect(app.till, isA<Paying>());
       await app.pressText('₹50');
       expect(find.text('Give back'), findsOne);
-      expect(rolling(Money.of(13.6)), findsOne);
+      expect(rolling(Money.of(14)), findsOne);
       await app.pressText('Clear');
       await app.pressText('₹500');
-      expect(rolling(Money.of(413.6)), findsOne);
+      expect(rolling(Money.of(414)), findsOne);
       await app.pressText('Finish sale', 2600);
       expect(find.text('Sale finished'), findsOne);
-      expect(find.textContaining('₹413.60'), findsWidgets);
+      expect(find.textContaining('₹414'), findsWidgets);
       expect(app.sales.first.payMethod, PayMethod.cash);
     });
 
@@ -982,7 +982,7 @@ void main() {
       await app.pressText('Take payment');
       await app.press(spoken('UPI'));
       final code = tester.widget<UpiQr>(find.byType(UpiQr));
-      expect(code.uri.queryParameters['am'], '86.40');
+      expect(code.uri.queryParameters['am'], '86.00');
       await app.pressText('Finish sale', 2600);
       expect(app.sales.first.payMethod, PayMethod.upi);
       // Most customers pay like the last one.
@@ -999,7 +999,7 @@ void main() {
       final app = await sold(tester);
       final sale = app.sales.first;
       expect(sale.isCounter, isTrue);
-      expect(sale.bill.total, Money.of(86.4));
+      expect(sale.bill.total, Money.of(86));
       expect(sale.checkedBy, isEmpty);
       expect(find.byType(PrintedBill), findsWidgets);
       expect(app.bill.isEmpty, isTrue);

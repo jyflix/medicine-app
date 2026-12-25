@@ -28,6 +28,11 @@ final class Money implements Comparable<Money> {
   bool operator <=(Money other) => minor <= other.minor;
   bool operator >=(Money other) => minor >= other.minor;
 
+  /// The nearest whole unit. Half of one goes up.
+  Money round() => Money((minor / 100).round() * 100);
+  Money floor() => Money((minor / 100).floor() * 100);
+  Money ceil() => Money((minor / 100).ceil() * 100);
+
   /// This amount as a share of [total], from 0 to 1.
   double ratioOf(Money total) => total.minor == 0 ? 0 : minor / total.minor;
 

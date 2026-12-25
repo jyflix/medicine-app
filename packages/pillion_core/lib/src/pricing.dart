@@ -88,6 +88,17 @@ Money couponDiscount(Coupon coupon, Money subtotal) {
 /// Points for buying [goods], given for each full 100.
 int pointsFor(Money goods, ShopSettings shop) => goods.minor ~/ 10000 * shop.pointsPer100;
 
+/// What a rider earns for a trip of [km], before any tip.
+Money riderPayFor(ShopSettings shop, double km) {
+  final pay = shop.riderBase + shop.riderPerKm * km;
+  return shop.wholeBills ? pay.ceil() : pay;
+}
+
+/// What the [wallet] pays of [total]. Where bills are whole amounts it pays whole amounts as
+/// well, so that whatever is left can be counted out at the door.
+Money _fromWallet(ShopSettings shop, Money wallet, Money total) =>
+    (shop.wholeBills ? wallet.floor() : wallet).clamp(Money.zero, total);
+
 /// Works out what a basket costs.
 ///
 /// The cart uses it for live totals and the engine uses it again when the order is
@@ -141,8 +152,8 @@ Quote quote({
   final handlingFee = empty ? Money.zero : shop.handlingFee;
   final forRider = empty ? Money.zero : Money.max(tip, Money.zero);
   final goods = afterCoupon - pointsOff;
-  final total = goods + deliveryFee + expressFee + handlingFee + forRider;
-  final walletUsed = Money.min(wallet, total).clamp(Money.zero, total);
+  final sum = goods + deliveryFee + expressFee + handlingFee + forRider;
+  final total = shop.wholeBills ? sum.round() : sum;
 
   return Quote(
     couponProblem: problem,
@@ -162,8 +173,9 @@ Quote quote({
       expressFee: expressFee,
       handlingFee: handlingFee,
       tip: forRider,
+      roundOff: total - sum,
       total: total,
-      walletUsed: walletUsed,
+      walletUsed: _fromWallet(shop, wallet, total),
       gstIncluded: gstInside([
         for (final i in items) (total: i.product.price * i.qty, percent: i.product.gstPercent),
       ], off: couponOff + pointsOff),
@@ -183,10 +195,10 @@ typedef Dropped = ({
 });
 
 /// The bill of [order] without the item [productId].
-Dropped billWithout(Order order, String productId) {
+Dropped billWithout(Order order, String productId, {required ShopSettings shop}) {
   final old = order.bill;
   final lines = [...order.lines.where((l) => l.productId != productId)];
-  final subtotal = Money.sum(lines.map((l) => l.price * l.qty));
+  final subtotal = Money.sum(lines.map((l) => l.total));
   // The discount the customer was promised stays, up to what is left to pay for. Only a
   // percentage is worked out again: 20% of a costly item that never came would
   // otherwise make the rest of the basket free.
@@ -198,7 +210,7 @@ Dropped billWithout(Order order, String productId) {
   final worth = old.pointsUsed == 0 ? 0 : old.pointsOff.minor ~/ old.pointsUsed;
   final pointsUsed = worth == 0 ? 0 : min(old.pointsUsed, (subtotal - couponOff).minor ~/ worth);
   final pointsOff = Money(worth * pointsUsed);
-  final total =
+  final sum =
       subtotal -
       couponOff -
       pointsOff +
@@ -206,18 +218,21 @@ Dropped billWithout(Order order, String productId) {
       old.expressFee +
       old.handlingFee +
       old.tip;
-  final walletUsed = Money.min(old.walletUsed, total);
+  // Nobody pays more for less, also when the shop did not round its bills yet at the time.
+  final total = shop.wholeBills ? Money.min(sum.round(), old.total.floor()) : sum;
+  final walletUsed = _fromWallet(shop, old.walletUsed, total);
   return (
     bill: old.copyWith(
-      mrpTotal: Money.sum(lines.map((l) => l.mrp * l.qty)),
+      mrpTotal: Money.sum(lines.map((l) => l.mrpValue)),
       subtotal: subtotal,
       couponOff: couponOff,
       pointsUsed: pointsUsed,
       pointsOff: pointsOff,
+      roundOff: total - sum,
       total: total,
       walletUsed: walletUsed,
       gstIncluded: gstInside([
-        for (final l in lines) (total: l.price * l.qty, percent: l.gstPercent),
+        for (final l in lines) (total: l.total, percent: l.gstPercent),
       ], off: couponOff + pointsOff),
     ),
     // Someone who has paid gets the difference; otherwise only the wallet part was taken.
@@ -302,5 +317,6 @@ Money gstInside(Iterable<({Money total, int percent})> lines, {Money off = Money
     0.0,
     (t, l) => t + paid * l.total.minor * l.percent / (gross * (100.0 + l.percent)),
   );
-  return Money(gst.round());
+  // Halves go up, also those that a fraction only comes close to.
+  return Money((gst + 1e-6).round());
 }

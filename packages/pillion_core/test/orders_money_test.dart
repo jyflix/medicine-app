@@ -22,10 +22,7 @@ void main() {
     final b = o.bill;
     expect(b.subtotal, Money.sum(o.lines.map((l) => l.total)));
     expect(b.mrpTotal, Money.sum(o.lines.map((l) => l.mrpValue)));
-    expect(
-      b.total,
-      b.subtotal - b.couponOff - b.pointsOff + b.deliveryFee + b.expressFee + b.handlingFee + b.tip,
-    );
+    expect(b.total, partsOf(b));
     expect(b.walletUsed <= b.total, isTrue);
     expect(b.payable.isNegative, isFalse);
     expect(b.gstIncluded.isNegative, isFalse);
@@ -106,11 +103,42 @@ void main() {
     test('can be worked out first, so that the counter knows what it will do', () async {
       w.give('cust', LedgerKind.wallet, 10000);
       final o = await cust.placeOrder(w.draft({'para': 1, 'soap': 1}, useWallet: true));
-      final told = billWithout(o, 'soap');
+      final told = billWithout(o, 'soap', shop: w.db.shop);
       expect((told.bill.total, told.back, told.points), (Money.of(70), Money.of(30), 0));
       await shop.dropLine(o.id, 'soap');
       expect(w.order(o.id).bill.toJson(), told.bill.toJson());
       expect(w.wallet('cust'), told.back);
+    });
+
+    test('keeps every amount whole', () async {
+      w
+        ..addProduct('drops', price: 45.3, mrp: 50, stock: 5)
+        ..give('cust', LedgerKind.wallet, 5080);
+      final o = await cust.placeOrder(w.draft({'para': 1, 'drops': 2}, useWallet: true));
+      expect((o.bill.total, o.bill.roundOff), (Money.of(161), Money.of(0.4)));
+      expect((o.bill.walletUsed, o.bill.payable), (Money.of(50), Money.of(111)));
+      await shop.dropLine(o.id, 'para');
+      final now = w.order(o.id).bill;
+      expect((now.total, now.roundOff, now.payable), (Money.of(121), Money.of(0.4), Money.of(71)));
+      addsUp(o.id);
+    });
+
+    test('never makes a bill dearer that was not whole yet', () async {
+      w
+        ..setShop((s) => s.copyWith(deliveryFee: Money.of(30.6), wholeBills: false))
+        ..addCoupon('F100', CouponKind.flat, value: 10000, perUser: 0);
+      final due = await cust.placeOrder(w.draft({'para': 1, 'soap': 1}, coupon: 'F100'));
+      final paid = await cust.placeOrder(w.draft({'para': 1, 'soap': 1}, coupon: 'F100'));
+      await shop.markPaid(paid.id, PayMethod.upi);
+      expect((due.bill.total, due.bill.roundOff), (Money.of(30.6), Money.zero));
+      w.setShop((s) => s.copyWith(wholeBills: true));
+      for (final o in [due, paid]) {
+        await shop.dropLine(o.id, 'soap');
+        final now = w.order(o.id).bill;
+        expect((now.total, now.roundOff), (Money.of(30), -Money.of(0.6)));
+        addsUp(o.id);
+      }
+      expect(w.wallet('cust'), Money.of(0.6), reason: 'Only the one that was paid');
     });
 
     test('returns the difference when the shop already took the money', () async {

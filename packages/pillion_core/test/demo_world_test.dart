@@ -63,6 +63,7 @@ Iterable<String> _bills(Db db, DateTime now) sync* {
       tip: b.tip,
     );
     if (again.couponProblem != null) yield '${o.number} used a coupon: ${again.couponProblem}';
+    if (b.payable != b.payable.round()) yield '${o.number} leaves ${b.payable} to pay';
     if ('${again.bill.toJson()}' != '${b.toJson()}') {
       yield '${o.number} costs ${again.bill.toJson()}, not ${b.toJson()}';
     }
@@ -121,7 +122,7 @@ Iterable<String> _timelines(Db db, DateTime now) sync* {
     if (o.status.isFailed && o.cancelReason.isEmpty) yield '${o.number} failed without a reason';
     if (o.pickupCode?.length != 4 || o.deliveryCode?.length != 4) yield '${o.number} has no codes';
     if (o.distanceKm < 0.5 || o.distanceKm > 12) yield '${o.number} goes ${o.distanceKm} km';
-    if (o.riderPay != db.shop.riderBase + db.shop.riderPerKm * o.distanceKm) {
+    if (o.riderPay != riderPayFor(db.shop, o.distanceKm) || o.riderPay != o.riderPay.round()) {
       yield '${o.number} pays the rider ${o.riderPay}';
     }
     if (o.rating case final r?) {
