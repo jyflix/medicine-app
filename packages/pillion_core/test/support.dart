@@ -527,6 +527,15 @@ final class Crowd {
     doctorAddress: chance(80) ? '4 Lake Road' : null,
     onceOnly: chance(20) ? chance(80) : null,
     found: chance(40) ? null : {for (final id in o.onRx.keys) id: chance(85)},
+    directions: {
+      for (final id in o.onRx.keys)
+        if (chance(50))
+          id: Directions(
+            morning: pick(doseAmounts),
+            night: pick(doseAmounts),
+            days: chance(40) ? 1 + random.nextInt(10) : null,
+          ),
+    },
   );
 
   /// The customer sends a better photo, and next time puts one they sent on the order.
@@ -820,6 +829,11 @@ final class Crowd {
       () async {
         final r = reminder();
         if (chance(30)) await owner(r?.userId).deleteReminder(r?.id ?? '');
+      },
+      () async {
+        final rx = pickOrNull(_db.all(Col.prescriptions));
+        final ids = await owner(rx?.userId).startReminders(rx?.id ?? '');
+        if (chance(50)) await owner(rx?.userId).removeReminders(ids);
       },
       () => me().saveRefill(
         RefillPlan(

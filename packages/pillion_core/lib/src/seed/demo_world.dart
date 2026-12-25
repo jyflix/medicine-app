@@ -499,6 +499,7 @@ final class _Builder {
       _ago(42, 18, 25),
       note: 'For my mother. Same tablets every month.',
       reply: 'Checked. A month of each is in your basket.',
+      how: sample.how,
     );
   }
 
@@ -512,6 +513,7 @@ final class _Builder {
     String note = '',
     String reply = '',
     bool onceOnly = false,
+    Map<String, Directions> how = const {},
   }) {
     final id = 'rx_${user.id.substring(4)}';
     final reviewed = _after(at, 4, 25);
@@ -535,6 +537,7 @@ final class _Builder {
         validUntil: DateTime(reviewed.year, reviewed.month, reviewed.day + 90),
         suggested: [for (final e in packs.entries) CartItem(productId: e.key, qty: e.value)],
         covers: [...packs.keys],
+        directions: how,
         onceOnly: onceOnly,
         createdAt: at,
       ),

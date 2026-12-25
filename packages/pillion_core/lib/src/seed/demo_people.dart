@@ -66,22 +66,37 @@ const demoDoctors = <String, String>{
   'Dr. K. Srinivas': '3, Old Airport Road, Murugeshpalya, Bengaluru 560017',
 };
 
-/// What the doctor wrote on each built-in sample prescription, as packs to dispense, and whether
-/// that is bought once and not again. The artwork should show the same medicines: the shop fills
-/// baskets from this.
-const samplePrescriptions = <String, ({String doctor, Map<String, int> packs, bool once})>{
-  'sample:1': (
-    doctor: 'Dr. S. Hegde',
-    packs: {'metformin-500': 4, 'telmisartan-40': 2, 'atorvastatin-10': 2},
-    once: false,
-  ),
-  'sample:2': (
-    doctor: 'Dr. Anita Paul',
-    packs: {'azithromycin-500': 1, 'cetirizine-10': 1},
-    once: true,
-  ),
-  'sample:3': (doctor: 'Dr. K. Srinivas', packs: {'salbutamol-inhaler': 1}, once: false),
-};
+/// What the doctor wrote on each built-in sample prescription, as packs to dispense, how to take
+/// it, and whether that is bought once and not again. The artwork should show the same: the shop
+/// fills baskets from this.
+const samplePrescriptions =
+    <String, ({String doctor, Map<String, int> packs, Map<String, Directions> how, bool once})>{
+      'sample:1': (
+        doctor: 'Dr. S. Hegde',
+        packs: {'metformin-500': 4, 'telmisartan-40': 2, 'atorvastatin-10': 2},
+        how: {
+          'metformin-500': Directions(morning: 1, night: 1, days: 30),
+          'telmisartan-40': Directions(morning: 1, days: 30),
+          'atorvastatin-10': Directions(night: 1, days: 30),
+        },
+        once: false,
+      ),
+      'sample:2': (
+        doctor: 'Dr. Anita Paul',
+        packs: {'azithromycin-500': 1, 'cetirizine-10': 1},
+        how: {
+          'azithromycin-500': Directions(morning: 1, days: 5),
+          'cetirizine-10': Directions(night: 1, days: 10),
+        },
+        once: true,
+      ),
+      'sample:3': (
+        doctor: 'Dr. K. Srinivas',
+        packs: {'salbutamol-inhaler': 1},
+        how: {'salbutamol-inhaler': Directions(note: '2 puffs when needed')},
+        once: false,
+      ),
+    };
 
 /// Who wrote [rx] and where they work, the way the demo's pharmacist reads it off the paper.
 ({String name, String address}) demoDoctorOn(Prescription rx) {

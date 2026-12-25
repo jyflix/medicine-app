@@ -428,6 +428,27 @@ extension ShopWork on Engine {
     return {for (final id in found.keys) db.get(Col.products, id).id: found.flag(id)};
   }
 
+  /// The pharmacist copies these from the paper, and nothing else fits into a reminder.
+  Map<String, Directions> _directionsIn(Json typed) {
+    if (typed.length > maxProducts) {
+      Engine._refuse('too-many', 'You can answer for up to $maxProducts medicines at once.');
+    }
+    return {
+      for (final id in typed.keys) db.get(Col.products, id).id: _directions(asJson(typed[id])),
+    };
+  }
+
+  Directions _directions(Json typed) {
+    final d = Directions.fromJson(typed);
+    if (d.amounts.any((a) => !doseAmounts.contains(a))) {
+      Engine._refuse('bad-input', 'Choose nothing, a half, 1 or 2 for each time of the day.');
+    }
+    if (d.days case final days? when days < 1 || days > 365) {
+      Engine._refuse('bad-input', 'Choose between 1 day and a year.');
+    }
+    return d.copyWith(note: Engine._text(typed, 'note', or: '', max: 200));
+  }
+
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
     final approve = args.flag('approve');
@@ -462,7 +483,15 @@ extension ShopWork on Engine {
       );
       reviewed = approve ? _approved(signed, args, found, waiting) : _turnedDown(signed);
     }
-    _put(Col.prescriptions, reviewed);
+    _put(
+      Col.prescriptions,
+      reviewed.copyWith(
+        directions: {
+          for (final e in reviewed.directions.entries)
+            if (!e.value.isEmpty && !reviewed.misses(e.key, _product)) e.key: e.value,
+        },
+      ),
+    );
     _settleUse(rx.id);
     _markRead(rx.id, (user) => user != rx.userId);
 
@@ -509,6 +538,7 @@ extension ShopWork on Engine {
       lacks: const [],
       onceOnly: false,
       usedOn: () => null,
+      directions: const {},
     );
   }
 
@@ -526,6 +556,7 @@ extension ShopWork on Engine {
     final onceOnly = args.flag('onceOnly', or: rx.onceOnly);
     // What the pharmacist took out of the basket again may not be on the paper after all.
     final takenOut = {for (final i in rx.suggested) i.productId}.difference(basket);
+    final directions = args.objOrNull('directions', _directionsIn) ?? const {};
     return rx
         .copyWith(
           status: RxStatus.approved,
@@ -535,6 +566,11 @@ extension ShopWork on Engine {
           covers: [...rx.covers.where((id) => !takenOut.contains(id))],
           onceOnly: onceOnly,
           usedOn: () => onceOnly ? waiting?.number ?? rx.usedOn : null,
+          directions: {
+            for (final e in rx.directions.entries)
+              if (!takenOut.contains(e.key)) e.key: e.value,
+            ...directions,
+          },
         )
         .withFound({
           ...found,

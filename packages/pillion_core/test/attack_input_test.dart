@@ -374,6 +374,16 @@ void main() {
             'found': {for (final i in items) i.str('productId'): true},
           },
         ),
+        'reviewPrescription, directions': (items) => (
+          'shop1',
+          {
+            'id': rx,
+            'approve': true,
+            'directions': {
+              for (final i in items) i.str('productId'): {'morning': 1},
+            },
+          },
+        ),
         'counterSale': (items) => ('shop1', {'items': items, 'method': 'cash'}),
         'phoneOrder': (items) => (
           'shop1',

@@ -46,6 +46,8 @@ const Map<String, Set<Role>> allowed = {
   'reviewPrescription': {Role.shopkeeper},
   'saveReminder': {Role.customer},
   'deleteReminder': {Role.customer},
+  'startReminders': {Role.customer},
+  'removeReminders': {Role.customer},
   'logDose': {Role.customer},
   'saveRefill': {Role.customer},
   'deleteRefill': {Role.customer},
@@ -118,7 +120,12 @@ const longest = <String, Map<String, int>>{
   'savePurchase': {'supplier': 60},
   'closeDay': {'note': 200},
   'addPrescription': {'patientName': 60, 'doctorName': 60, 'photos': 100, 'note': 500},
-  'reviewPrescription': {'note': 500, 'doctorName': 60, 'doctorAddress': 200},
+  'reviewPrescription': {
+    'note': 500,
+    'doctorName': 60,
+    'doctorAddress': 200,
+    'directions.amox.note': 200,
+  },
   'saveReminder': {'medicine': 80, 'dose': 40, 'note': 300},
   'saveRefill': {'title': 60},
   'saveSettings': {
@@ -158,7 +165,7 @@ const ranges = <String, Map<String, (int, int?)>>{
   'adjustStock': {'qty': (0, 100000)},
   'setCost': {'cost': (0, 1000000000)},
   'closeDay': {'counted': (0, 1000000000), 'opening': (0, 1000000000)},
-  'reviewPrescription': {'validDays': (1, 365)},
+  'reviewPrescription': {'validDays': (1, 365), 'directions.amox.days': (1, 365)},
   'saveReminder': {'stockLeft': (0, 10000), 'refillAt': (0, 1000)},
   'saveRefill': {'everyDays': (7, 180)},
   'saveSettings': {
@@ -242,7 +249,14 @@ final class Lived {
       ),
     )).id;
     it.rx = (await cust.addPrescription(patientName: 'Kavya', photos: ['pic_rx'])).id;
-    await w.as('shop1').reviewPrescription(it.rx, approve: true, found: {'amox': true});
+    await w
+        .as('shop1')
+        .reviewPrescription(
+          it.rx,
+          approve: true,
+          found: {'amox': true},
+          directions: const {'amox': Directions(morning: 1)},
+        );
     it.order = (await cust.placeOrder(
       OrderDraft(
         items: const [
@@ -425,6 +439,9 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
         'validDays': 30,
         'onceOnly': true,
         'found': {'amox': true},
+        'directions': {
+          'amox': {'morning': 1, 'night': 0.5, 'meal': 'after', 'days': 5, 'note': 'With water'},
+        },
         'suggested': [
           {'productId': 'para', 'qty': 1},
         ],
@@ -443,6 +460,21 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
           .toJson(),
     ),
     'deleteReminder': ('cust', {'id': it.reminder}),
+    'startReminders': (
+      'cust',
+      {
+        'prescriptionId': it.rx,
+        'patientId': it.patient,
+        'times': [480, 780, 1260],
+        'productIds': ['amox'],
+      },
+    ),
+    'removeReminders': (
+      'cust',
+      {
+        'ids': [it.reminder],
+      },
+    ),
     'logDose': ('cust', {'id': it.reminder, 'dueAt': due, 'state': 'skipped'}),
     'saveRefill': ('cust', row(Col.refills, it.refill)),
     'deleteRefill': ('cust', {'id': it.refill}),
@@ -685,6 +717,7 @@ void main() {
       untouched('other', 'deletePatient', {'id': it.patient});
       untouched('other', 'saveReminder', mine(w.db.get(Col.reminders, it.reminder)));
       untouched('other', 'deleteReminder', {'id': it.reminder});
+      untouched('other', 'startReminders', {'prescriptionId': it.rx});
       untouched('other', 'logDose', {
         'id': it.reminder,
         'dueAt': DateTime(2026, 6, 15, 8).millisecondsSinceEpoch,
@@ -903,15 +936,17 @@ void main() {
 
   test('every field takes as much as written above, and no more', () async {
     final all = await everyRequest(w);
+    Object? changed(Object? now, Iterable<String> path, Object value) => switch (now) {
+      final Json inner when path.isNotEmpty => {
+        ...inner,
+        path.first: changed(inner[path.first], path.skip(1), value),
+      },
+      List<Object?>() => [value],
+      _ => value,
+    };
     void check(String method, String field, Object value, String code) {
       final (user, args) = all[method]!;
-      final [first, ...rest] = field.split('.');
-      final changed = switch (args[first]) {
-        final Json inner when rest.isNotEmpty => {...inner, rest.single: value},
-        List<Object?>() => [value],
-        _ => value,
-      };
-      final got = attempt(w, user, method, {...args, first: changed});
+      final got = attempt(w, user, method, changed(args, field.split('.'), value)! as Json);
       expect(got, code, reason: '$method with $field ${value is String ? value.length : value}');
     }
 

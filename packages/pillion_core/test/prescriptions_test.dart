@@ -335,6 +335,76 @@ void main() {
     expect((last.title, last.route), ('A prescription is waiting', Paths.newStaff));
   });
 
+  group('how to take it', () {
+    Map<String, String> written(String rx) => {
+      for (final MapEntry(key: id, value: d) in w.rx(rx).directions.entries) id: d.short,
+    };
+
+    test('reads like the paper, and the same in full', () {
+      for (final (how, short, words) in const [
+        (
+          Directions(morning: 1, night: 1, meal: MealTiming.after, days: 5),
+          '1-0-1, after food, 5 days',
+          '1 in the morning and 1 at night, after food, for 5 days',
+        ),
+        (
+          Directions(morning: 1, noon: 0.5, night: 2),
+          '1-½-2',
+          '1 in the morning, ½ at noon and 2 at night, every day',
+        ),
+        (Directions(noon: 1, days: 1), '0-1-0, 1 day', '1 at noon, for 1 day'),
+        (Directions(note: '2 puffs when needed'), '2 puffs when needed', '2 puffs when needed'),
+      ]) {
+        expect((how.short, how.words), (short, words));
+      }
+    });
+
+    test('is written down by the pharmacist, and stays until it is no longer true', () async {
+      final rx = await w.prescription();
+      expect(written(rx), isEmpty, reason: 'nobody has to');
+      Future<void> write(Map<String, Directions>? how, {Map<String, bool>? found}) =>
+          shop.reviewPrescription(rx, approve: true, directions: how, found: found);
+      await write(const {'amox': Directions(morning: 1, days: 5), 'para': Directions(night: 0.5)});
+      await write(const {'para': Directions(night: 1)});
+      expect(written(rx), {'amox': '1-0-0, 5 days', 'para': '0-0-1'});
+      await write(const {'para': Directions()});
+      expect(written(rx), {'amox': '1-0-0, 5 days'}, reason: 'nothing at all takes it away');
+      await write(null, found: {'amox': false});
+      expect(written(rx), isEmpty, reason: 'it is not on the paper');
+    });
+
+    test('also holds for the same medicine by another maker', () async {
+      w.db.put(Col.products, w.product('amox').copyWith(strength: '500 mg'));
+      final rx = await w.prescription();
+      final how = {'amox': const Directions(morning: 1)};
+      await shop.reviewPrescription(rx, approve: true, directions: how);
+      final twin = w.product('amox').copyWith(id: 'twin', maker: 'Another');
+      Directions? on(String id) =>
+          w.rx(rx).directionsFor(id, (id) => id == 'twin' ? twin : find(id));
+      expect([on('amox')?.short, on('twin')?.short, on('para')], ['1-0-0', '1-0-0', null]);
+    });
+
+    test('is refused when it does not fit into a day', () async {
+      final rx = await w.prescription(approve: null);
+      Future<void> write(Json how, {String of = 'amox'}) =>
+          w.as('shop1').call('reviewPrescription', {
+            'id': rx,
+            'approve': true,
+            'directions': {of: how},
+          });
+      for (final wrong in const [
+        {'morning': 3},
+        {'noon': 0.25},
+        {'night': -1},
+        {'morning': 1, 'days': 0},
+        {'morning': 1, 'days': 366},
+      ]) {
+        await w.refuses('bad-input', () => write(wrong));
+      }
+      await w.refuses('not-found', () => write(const {'morning': 1}, of: 'made-up'));
+    });
+  });
+
   group('one from before the shop wrote down what is on each', () {
     test('loads, and is saved as it was', () async {
       final json = w.rx(await w.prescription(approve: null)).toJson();

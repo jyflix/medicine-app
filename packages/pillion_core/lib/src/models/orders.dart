@@ -943,6 +943,64 @@ final class Order implements Entity {
   );
 }
 
+/// How a doctor wants one medicine taken, copied from the paper by the pharmacist.
+final class Directions {
+  const Directions({
+    this.morning = 0,
+    this.noon = 0,
+    this.night = 0,
+    this.meal = MealTiming.any,
+    this.days,
+    this.note = '',
+  });
+
+  factory Directions.fromJson(Json j) => Directions(
+    morning: j.number('morning', or: 0),
+    noon: j.number('noon', or: 0),
+    night: j.number('night', or: 0),
+    meal: j.pick('meal', MealTiming.values, or: MealTiming.any),
+    days: j.integerOrNull('days'),
+    note: j.str('note', or: ''),
+  );
+
+  /// How much at each time: nothing, a half, 1 or 2.
+  final double morning;
+  final double noon;
+  final double night;
+  final MealTiming meal;
+
+  /// For how many days. Null for every day from now on.
+  final int? days;
+
+  /// What does not fit into the numbers, such as "2 puffs when needed".
+  final String note;
+
+  Json toJson() => {
+    if (morning > 0) 'morning': morning,
+    if (noon > 0) 'noon': noon,
+    if (night > 0) 'night': night,
+    if (meal != MealTiming.any) 'meal': meal.name,
+    if (days != null) 'days': days,
+    if (note.isNotEmpty) 'note': note,
+  };
+
+  Directions copyWith({
+    double? morning,
+    double? noon,
+    double? night,
+    MealTiming? meal,
+    int? Function()? days,
+    String? note,
+  }) => Directions(
+    morning: morning ?? this.morning,
+    noon: noon ?? this.noon,
+    night: night ?? this.night,
+    meal: meal ?? this.meal,
+    days: days == null ? this.days : days(),
+    note: note ?? this.note,
+  );
+}
+
 final class Prescription implements Entity {
   const Prescription({
     required this.id,
@@ -964,6 +1022,7 @@ final class Prescription implements Entity {
     this.lacks = const [],
     this.onceOnly = false,
     this.usedOn,
+    this.directions = const {},
     required this.createdAt,
   });
 
@@ -987,8 +1046,13 @@ final class Prescription implements Entity {
     lacks: j.strings('lacks'),
     onceOnly: j.flag('onceOnly', or: false),
     usedOn: j.strOrNull('usedOn'),
+    directions: j.objOrNull('directions', _directionsIn) ?? const {},
     createdAt: j.date('createdAt'),
   );
+
+  static Map<String, Directions> _directionsIn(Json j) => {
+    for (final id in j.keys) id: Directions.fromJson(asJson(j[id])),
+  };
 
   @override
   final String id;
@@ -1023,6 +1087,9 @@ final class Prescription implements Entity {
   /// Good for one order. [usedOn] is the number of the order that has it now.
   final bool onceOnly;
   final String? usedOn;
+
+  /// How to take what is on it, by product id, as far as the pharmacist copied that.
+  final Map<String, Directions> directions;
   final DateTime createdAt;
 
   @override
@@ -1046,6 +1113,8 @@ final class Prescription implements Entity {
     if (lacks.isNotEmpty) 'lacks': lacks,
     if (onceOnly) 'onceOnly': onceOnly,
     if (usedOn != null) 'usedOn': usedOn,
+    if (directions.isNotEmpty)
+      'directions': {for (final e in directions.entries) e.key: e.value.toJson()},
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -1070,6 +1139,7 @@ final class Prescription implements Entity {
     List<String>? lacks,
     bool? onceOnly,
     String? Function()? usedOn,
+    Map<String, Directions>? directions,
     DateTime? createdAt,
   }) => Prescription(
     id: id ?? this.id,
@@ -1091,6 +1161,7 @@ final class Prescription implements Entity {
     lacks: lacks ?? this.lacks,
     onceOnly: onceOnly ?? this.onceOnly,
     usedOn: usedOn == null ? this.usedOn : usedOn(),
+    directions: directions ?? this.directions,
     createdAt: createdAt ?? this.createdAt,
   );
 }

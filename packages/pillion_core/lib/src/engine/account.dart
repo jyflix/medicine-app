@@ -719,10 +719,21 @@ final class _Eraser {
         _hideContact(p.doctorName),
         _hideContact(p.doctorAddress),
       );
-      if ((note, answer, doctor, clinic) == typed) continue;
+      final how = {
+        for (final MapEntry(key: id, value: d) in p.directions.entries)
+          id: d.copyWith(note: _hideContact(d.note)),
+      };
+      final isSame = how.entries.every((e) => e.value.note == p.directions[e.key]!.note);
+      if (isSame && (note, answer, doctor, clinic) == typed) continue;
       _engine._put(
         Col.prescriptions,
-        p.copyWith(note: note, reviewNote: answer, doctorName: doctor, doctorAddress: clinic),
+        p.copyWith(
+          note: note,
+          reviewNote: answer,
+          doctorName: doctor,
+          doctorAddress: clinic,
+          directions: how,
+        ),
       );
     }
   }

@@ -509,6 +509,12 @@ extension PrescriptionRules on Prescription {
     return copyWith(covers: noted(covers, isThere: true), lacks: noted(lacks, isThere: false));
   }
 
+  /// How to take the product [id], also when the pharmacist wrote that down for the same medicine
+  /// by another maker.
+  Directions? directionsFor(String id, FindProduct find) =>
+      directions[id] ??
+      directions.entries.where((e) => _isAsGood(e.key, id, find)).firstOrNull?.value;
+
   /// Whether what is known about one product holds for another. When its strength is not on
   /// record, nobody can tell.
   static bool _isAsGood(String id, String other, FindProduct find) {
@@ -652,6 +658,58 @@ extension ReminderRules on Reminder {
     return left * 7 ~/ perWeek;
   }
 }
+
+/// How much of a medicine the pharmacist can write down for one time of the day.
+const doseAmounts = [0.0, 0.5, 1.0, 2.0];
+
+/// When people take what is written for the morning, noon and night, in minutes after midnight.
+const usualTimes = [8 * 60, 13 * 60, 21 * 60];
+
+/// The words on a doctor's paper, and the same in full for whoever takes the medicine. They only
+/// ever repeat the paper.
+extension DirectionsRules on Directions {
+  List<double> get amounts => [morning, noon, night];
+
+  /// Whether there is anything to be reminded of: some medicines are only taken when needed.
+  bool get hasTimes => amounts.any((a) => a > 0);
+  bool get isEmpty => !hasTimes && note.isEmpty;
+
+  /// "1-0-1, after food, 5 days".
+  String get short => [
+    if (hasTimes) amounts.map(_amount).join('-'),
+    if (meal != MealTiming.any) meal.label.toLowerCase(),
+    if (days case final n?) '$n ${n == 1 ? 'day' : 'days'}',
+    if (note.isNotEmpty) note,
+  ].join(', ');
+
+  /// "1 in the morning and 1 at night, after food, for 5 days".
+  String get words {
+    const when = ['in the morning', 'at noon', 'at night'];
+    final parts = [
+      for (final (i, a) in amounts.indexed)
+        if (a > 0) '${_amount(a)} ${when[i]}',
+    ];
+    final last = parts.isEmpty ? null : parts.removeLast();
+    return [
+      if (last != null) parts.isEmpty ? last : '${parts.join(', ')} and $last',
+      if (meal != MealTiming.any) meal.label.toLowerCase(),
+      if (days case final n?) 'for $n ${n == 1 ? 'day' : 'days'}' else if (hasTimes) 'every day',
+      if (note.isNotEmpty) note,
+    ].join(', ');
+  }
+
+  static String _amount(double a) => a == 0.5 ? '½' : '${a.round()}';
+}
+
+/// How many tablets, capsules or sachets a pack holds, read from words such as "Strip of 15
+/// chewable tablets". Null for anything that is not counted out.
+int? unitsInPack(Product p) => int.tryParse(
+  RegExp(
+        r'(\d{1,4})\s+(?:[a-z]+\s+)?(?:tablet|capsule|sachet)',
+        caseSensitive: false,
+      ).firstMatch(p.pack)?[1] ??
+      '',
+);
 
 /// The topic of a ticket that the shop answers instead of support. Only a pharmacist can say
 /// something about a medicine.

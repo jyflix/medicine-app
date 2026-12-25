@@ -10,6 +10,7 @@ import 'models/shop.dart';
 import 'models/supply.dart';
 import 'models/talk.dart';
 import 'money.dart';
+import 'rules.dart' show usualTimes;
 
 /// Somewhere to send commands: the on-device engine in demo mode, or a server.
 ///
@@ -163,6 +164,22 @@ extension PillionApi on Rpc {
   Future<Reminder> saveReminder(Reminder reminder) =>
       _one('saveReminder', reminder.toJson(), Reminder.fromJson);
   Future<void> deleteReminder(String id) => call('deleteReminder', {'id': id});
+
+  /// Makes a reminder for everything on a prescription that has directions, or only for
+  /// [productIds]. [times] are those for the morning, noon and night. Returns the ids, which
+  /// [removeReminders] takes to undo it.
+  Future<List<String>> startReminders(
+    String prescriptionId, {
+    String patientId = '',
+    List<int> times = usualTimes,
+    List<String>? productIds,
+  }) => _one('startReminders', {
+    'prescriptionId': prescriptionId,
+    'patientId': patientId,
+    'times': times,
+    'productIds': ?productIds,
+  }, (j) => j.strings('ids'));
+  Future<void> removeReminders(List<String> ids) => call('removeReminders', {'ids': ids});
 
   /// Records a dose. Pass null for [state] to undo.
   Future<void> logDose(String reminderId, DateTime dueAt, DoseState? state) => call('logDose', {
@@ -327,6 +344,7 @@ extension PillionApi on Rpc {
     int? validDays,
     bool? onceOnly,
     Map<String, bool>? found,
+    Map<String, Directions>? directions,
   }) => call('reviewPrescription', {
     'id': id,
     'approve': approve,
@@ -337,6 +355,8 @@ extension PillionApi on Rpc {
     'validDays': ?validDays,
     'onceOnly': ?onceOnly,
     'found': ?found,
+    if (directions != null)
+      'directions': {for (final e in directions.entries) e.key: e.value.toJson()},
   });
 
   /// Creates when [Product.id] is empty, otherwise updates everything except stock.

@@ -78,7 +78,7 @@ void main() {
       expect(other.frames, hasLength(1));
     });
 
-    test('is nothing either when only what is hidden from them changed', () async {
+    test('leaves out an order when only what is hidden from them changed', () async {
       final cust = await server.phone('cust'), shop1 = await server.phone('shop1');
       final order = await cust.order();
       final [mine, shop] = [await cust.live(), await shop1.live()];
@@ -87,9 +87,9 @@ void main() {
       await shop.reach(shop1.seq);
       final packs = shop.db.get(Col.orders, order.id).lines.single.batches.single;
       expect(packs.cost, Money.of(20));
-      final watcher = await cust.live();
-      await watcher.reach(shop1.seq);
-      expect(mine.frames, hasLength(1));
+      await shop1.setShopNote(order.id, 'Call before you come');
+      await mine.reach(shop1.seq);
+      expect(['${mine.frames[1]}'.contains(order.id), mine.frames.length], [false, 3]);
     });
 
     test('takes away what this person may no longer see', () async {

@@ -4,6 +4,8 @@ extension CareWork on Engine {
   Map<String, _Command> get _careCommands => {
     'saveReminder': _Command(const {Role.customer}, _saveReminder),
     'deleteReminder': _Command(const {Role.customer}, _deleteReminder),
+    'startReminders': _Command(const {Role.customer}, _startReminders),
+    'removeReminders': _Command(const {Role.customer}, _removeReminders),
     'logDose': _Command(const {Role.customer}, _logDose),
     'saveRefill': _Command(const {Role.customer}, _saveRefill),
     'deleteRefill': _Command(const {Role.customer}, _deleteRefill),
@@ -14,17 +16,11 @@ extension CareWork on Engine {
     final mine = db.all(Col.reminders).where((r) => r.userId == me.id).toList();
     final old = mine.where((r) => r.id == typed.id).firstOrNull;
     if (old == null && typed.id.isNotEmpty) throw const AppFault.notFound();
-    if (old == null && mine.length >= 50) {
-      Engine._refuse('too-many', 'You can keep up to 50 reminders. Delete one you no longer need.');
-    }
-    if (typed.patientId.isNotEmpty && me.patients.every((p) => p.id != typed.patientId)) {
-      Engine._refuse('bad-input', 'Choose who this reminder is for.');
-    }
+    if (old == null) _requireRoom(mine.length + 1);
+    _requireMine(me, typed.patientId);
     if (typed.times.isEmpty) Engine._refuse('bad-input', 'Pick at least one time.');
     if (typed.times.length > 8) Engine._refuse('bad-input', 'Pick up to 8 times a day.');
-    if (typed.times.any((m) => m < 0 || m >= 1440)) {
-      Engine._refuse('bad-input', 'One of the times is not valid.');
-    }
+    _requireTimes(typed.times);
     if (typed.weekdays.any((d) => d < 1 || d > 7)) {
       Engine._refuse('bad-input', 'One of the days is not valid.');
     }
@@ -61,6 +57,156 @@ extension CareWork on Engine {
       ),
     );
     return saved.toJson();
+  }
+
+  static void _requireRoom(int reminders) {
+    if (reminders > 50) {
+      Engine._refuse('too-many', 'You can keep up to 50 reminders. Delete one you no longer need.');
+    }
+  }
+
+  static void _requireMine(AppUser me, String patientId) {
+    if (patientId.isNotEmpty && me.patients.every((p) => p.id != patientId)) {
+      Engine._refuse('bad-input', 'Choose who this reminder is for.');
+    }
+  }
+
+  static void _requireTimes(List<int> times) {
+    if (times.any((m) => m < 0 || m >= 1440)) {
+      Engine._refuse('bad-input', 'One of the times is not valid.');
+    }
+  }
+
+  /// Turns what the doctor wrote into reminders, all at once.
+  Object? _startReminders(AppUser me, Json args) {
+    final rx = db.get(Col.prescriptions, args.str('prescriptionId'));
+    if (rx.userId != me.id) throw const AppFault.notFound();
+    final patientId = args.str('patientId', or: '');
+    _requireMine(me, patientId);
+    final times = args.containsKey('times') ? args.ints('times') : usualTimes;
+    _requireTimes(times);
+    if (times.length != 3 || {...times}.length != 3) {
+      Engine._refuse('bad-input', 'Pick three different times, for the morning, noon and night.');
+    }
+    final asked = args.containsKey('productIds') ? {...args.strings('productIds')} : null;
+    if (asked != null && asked.length > maxProducts) {
+      Engine._refuse('too-many', 'You can start up to $maxProducts reminders at once.');
+    }
+
+    final mine = db.all(Col.reminders).where((r) => r.userId == me.id).toList();
+    final ids = <String>[];
+    final fresh = <Reminder>[];
+    for (final id in asked ?? {...rx.directions.keys}) {
+      final p = db.get(Col.products, id), how = rx.directionsFor(id, _product);
+      if (how == null || !how.hasTimes) {
+        if (asked == null) continue;
+        Engine._refuse(
+          'no-directions',
+          'The pharmacist wrote down no times for ${p.name}. Set that reminder yourself.',
+        );
+      }
+      // Two reminders for one medicine would have somebody take it twice.
+      final known = mine.where((r) => r.active && r.patientId == patientId && r.productId == p.id);
+      if (known.isEmpty) {
+        fresh.addAll(_remindersFor(p, how, times, rx, patientId));
+      } else {
+        // When the same is asked again within minutes, the first answer got lost on its way.
+        const again = Duration(minutes: 10);
+        ids.addAll([
+          for (final r in known)
+            if (now.difference(r.createdAt) < again) r.id,
+        ]);
+      }
+    }
+    if (fresh.isEmpty && ids.isEmpty) {
+      Engine._refuse('nothing-new', 'All of these have a reminder already.');
+    }
+    if (fresh.isNotEmpty) _requireRoom(mine.length + fresh.length);
+    for (final r in fresh) {
+      ids.add(_put(Col.reminders, r.copyWith(id: _newId('rem'), userId: me.id)).id);
+    }
+    return {'ids': ids};
+  }
+
+  /// One reminder for a medicine, or more when the times differ in how much is taken. A course of
+  /// some days begins with the next time of the day, and each time of the day gets all its days:
+  /// otherwise somebody who starts in the afternoon would stop a tablet too early.
+  Iterable<Reminder> _remindersFor(
+    Product p,
+    Directions how,
+    List<int> times,
+    Prescription rx,
+    String patientId,
+  ) {
+    final today = dayOf(now), minute = now.hour * 60 + now.minute;
+    final rows = <(double amount, int wait), List<int>>{};
+    for (final (i, amount) in how.amounts.indexed) {
+      if (amount == 0) continue;
+      final wait = how.days != null && times[i] <= minute ? 1 : 0;
+      (rows[(amount, wait)] ??= []).add(times[i]);
+    }
+    final perDay = how.amounts.reduce((a, b) => a + b);
+    final units = _unitsBought(p, rx);
+    return rows.entries.map((row) {
+      final (amount, wait) = row.key;
+      final first = DateTime(today.year, today.month, today.day + wait), days = how.days;
+      return Reminder(
+        id: '',
+        userId: '',
+        patientId: patientId,
+        medicine: p.name,
+        form: p.form,
+        dose: _dose(amount, p.form),
+        times: [...row.value]..sort(),
+        meal: how.meal,
+        startsOn: first,
+        endsOn: days == null ? null : DateTime(first.year, first.month, first.day + days - 1),
+        // A course ends, so nobody has to buy more of it when the strip runs low.
+        stockLeft: units == null || days != null
+            ? null
+            : (units * amount * row.value.length / perDay).floor(),
+        productId: p.id,
+        colorA: p.colorA,
+        colorB: p.colorB,
+        note: how.note,
+        createdAt: now,
+      );
+    });
+  }
+
+  static String _dose(double amount, DosageForm form) {
+    final unit = switch (form) {
+      DosageForm.tablet || DosageForm.capsule || DosageForm.sachet => form.label.toLowerCase(),
+      DosageForm.inhaler => 'puff',
+      DosageForm.drops => 'drop',
+      _ => 'dose',
+    };
+    return amount == 2 ? '2 ${unit}s' : '${amount == 0.5 ? '½' : 1} $unit';
+  }
+
+  /// How many tablets of [p] came with the latest order on [rx].
+  int? _unitsBought(Product p, Prescription rx) {
+    final latest = db
+        .all(Col.orders)
+        .where((o) => o.prescriptionId == rx.id && o.status != OrderStatus.cancelled)
+        .where((o) => o.lineOf(p.id) != null)
+        .fold<Order?>(null, (a, b) => a == null || b.createdAt.isAfter(a.createdAt) ? b : a);
+    final inPack = unitsInPack(p);
+    if (latest == null || inPack == null) return null;
+    return min(latest.lineOf(p.id)!.qty * inPack, 10000);
+  }
+
+  /// Takes back what [_startReminders] made. Those that are gone already need nothing more.
+  Object? _removeReminders(AppUser me, Json args) {
+    final ids = {...args.strings('ids')};
+    if (ids.length > 50) {
+      Engine._refuse('too-many', 'You can remove up to 50 reminders at once.');
+    }
+    _dropReminders({
+      for (final id in ids)
+        if (db.find(Col.reminders, id)?.userId == me.id) id,
+    });
+    return null;
   }
 
   Reminder _myReminder(AppUser me, Json args) {

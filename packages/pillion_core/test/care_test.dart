@@ -36,6 +36,11 @@ Reminder reminder({
   createdAt: DateTime(2020),
 );
 
+/// Reminders as their first and last day in June, times, dose, and how many are left.
+List<List<Object?>> rows(Iterable<Reminder> reminders) => [
+  for (final r in reminders) [r.startsOn.day, r.endsOn?.day, r.times, r.dose, r.stockLeft],
+];
+
 RefillPlan plan({
   String id = '',
   String title = 'Sugar and pressure',
@@ -436,6 +441,150 @@ void main() {
       await w.as('shop1').setProductActive('para', false);
       await take(r, 15);
       expect(notices().single.route, Paths.customerCare);
+    });
+  });
+
+  group('reminders from a prescription', () {
+    late String rx;
+    List<Reminder> mine([Iterable<String>? ids]) => [
+      for (final r in w.db.all(Col.reminders))
+        if (r.userId == 'cust' && (ids == null || ids.contains(r.id))) r,
+    ];
+    Future<void> write(Map<String, Directions> how) =>
+        w.as('shop1').reviewPrescription(rx, approve: true, found: {'amox': true}, directions: how);
+
+    setUp(() async => rx = await w.prescription());
+
+    test('are all made at once, just as it stands there', () async {
+      await write(const {
+        'para': Directions(morning: 1, night: 1, meal: MealTiming.after, note: 'With water'),
+        'amox': Directions(noon: 0.5),
+      });
+      await me.placeOrder(w.draft({'para': 3, 'amox': 1}, rx: rx));
+      final made = mine(await me.startReminders(rx));
+      expect(rows(made), [
+        [
+          15,
+          null,
+          [480, 1260],
+          '1 tablet',
+          30,
+        ],
+        [
+          15,
+          null,
+          [780],
+          '½ tablet',
+          10,
+        ],
+      ]);
+      final first = made.first;
+      expect(
+        (first.medicine, first.productId, first.meal, first.note, first.active),
+        (w.product('para').name, 'para', MealTiming.after, 'With water', true),
+      );
+    });
+
+    test('have a row for each amount, and share the strip', () async {
+      await write(const {'para': Directions(morning: 1, night: 2)});
+      await me.placeOrder(w.draft({'para': 3, 'amox': 1}, rx: rx));
+      final ids = await me.startReminders(rx, times: const [420, 780, 1290]);
+      expect(rows(mine(ids)), [
+        [
+          15,
+          null,
+          [420],
+          '1 tablet',
+          10,
+        ],
+        [
+          15,
+          null,
+          [1290],
+          '2 tablets',
+          20,
+        ],
+      ]);
+    });
+
+    test('give a course all its days, whenever it begins', () async {
+      await write(const {'amox': Directions(morning: 1, noon: 1, night: 1, days: 5)});
+      w.time = DateTime(2026, 6, 15, 14);
+      final made = mine(await me.startReminders(rx));
+      expect(rows(made), [
+        [
+          16,
+          20,
+          [480, 780],
+          '1 tablet',
+          null,
+        ],
+        [
+          15,
+          19,
+          [1260],
+          '1 tablet',
+          null,
+        ],
+      ]);
+      var doses = 0;
+      for (var day = 15; day < 30; day++) {
+        for (final r in made) {
+          doses += r.dosesOn(DateTime(2026, 6, day)).length;
+        }
+      }
+      expect(doses, 15);
+    });
+
+    test('are for whom they were chosen, and only once', () async {
+      await me.savePatient(const Patient(id: '', name: 'Asha', relation: 'Mother'));
+      final asha = w.user('cust').patients.last;
+      await write(const {'para': Directions(morning: 1), 'amox': Directions(night: 1)});
+      final some = await me.startReminders(rx, patientId: asha.id, productIds: ['para']);
+      expect(mine(some).single.patientId, asha.id);
+      expect(await me.startReminders(rx, patientId: asha.id, productIds: ['para']), some);
+      w.time = w.time.add(const Duration(hours: 1));
+      final rest = await me.startReminders(rx, patientId: asha.id);
+      expect(mine(rest).single.productId, 'amox');
+      w.time = w.time.add(const Duration(hours: 1));
+      final fault = await w.refuses('nothing-new', () => me.startReminders(rx, patientId: asha.id));
+      expect(fault.message, 'All of these have a reminder already.');
+    });
+
+    test('can be taken back, also twice', () async {
+      await write(const {'para': Directions(morning: 1)});
+      final other = await me.saveReminder(reminder());
+      final ids = await me.startReminders(rx);
+      await w.as('other').removeReminders(ids);
+      expect(mine(ids), hasLength(1), reason: 'they are not theirs');
+      await me.removeReminders(ids);
+      await me.removeReminders(ids);
+      expect(mine().single.id, other.id);
+    });
+
+    test('are refused when somebody has to set them', () async {
+      await write(const {'amox': Directions(note: 'As shown at the clinic')});
+      final fault = await w.refuses(
+        'no-directions',
+        () => me.startReminders(rx, productIds: ['amox']),
+      );
+      expect(fault.message, contains('Set that reminder yourself.'));
+      await w.refuses('nothing-new', () => me.startReminders(rx));
+      await w.refuses('no-directions', () => me.startReminders(rx, productIds: ['para']));
+      await w.refuses('not-found', () => w.as('other').startReminders(rx));
+      await write(const {'amox': Directions(morning: 1)});
+      await w.refuses('bad-input', () => me.startReminders(rx, patientId: 'made-up'));
+      for (final times in const [
+        [480, 780],
+        [480, 780, 1440],
+        [480, 480, 1260],
+      ]) {
+        await w.refuses('bad-input', () => me.startReminders(rx, times: times));
+      }
+      for (var i = 0; i < 50; i++) {
+        await me.saveReminder(reminder());
+      }
+      await w.refuses('too-many', () => me.startReminders(rx));
     });
   });
 

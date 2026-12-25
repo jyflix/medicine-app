@@ -295,6 +295,7 @@ final class DemoAutopilot {
           ? 'Accepted. The demo pharmacist accepts every photo.'
           : 'Checked. Everything on it is clear.',
       'onceOnly': sample?.once ?? false,
+      'directions': {for (final e in (sample?.how ?? const {}).entries) e.key: e.value.toJson()},
       'suggested': [
         for (final i in _basket(_sellable(sample?.packs ?? const {}, onPrescription: true)))
           i.toJson(),

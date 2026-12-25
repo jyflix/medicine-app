@@ -247,18 +247,25 @@ final class Live {
     _ => _isInSum(who, touch.now),
   };
 
+  /// Whether nothing changed about an order but what is hidden from [who], such as what the shop
+  /// paid for the packs. Other records go to so many people that asking takes longer than sending.
+  static bool _looksLike(AppUser who, Order was, Entity seen) {
+    final before = seenBy(who, Col.orders, was);
+    return before != null &&
+        !identical(before, was) &&
+        jsonEncode(before.toJson()) == jsonEncode(seen.toJson());
+  }
+
   /// What [news] means for [who]. Null when it is nothing.
   static String? _frameFor(AppUser who, News news) {
     final puts = <Col<Entity>, List<Json>>{};
     final removes = <Col<Entity>, List<String>>{};
     for (final (:col, :id, :was, :now) in news.touches) {
-      final before = was == null ? null : seenBy(who, col, was)?.toJson();
-      final after = now == null ? null : seenBy(who, col, now)?.toJson();
-      if (after == null) {
-        if (before != null) (removes[col] ??= []).add(id);
-        // What changed may be hidden from them, such as what the shop paid for something.
-      } else if (before == null || jsonEncode(before) != jsonEncode(after)) {
-        (puts[col] ??= []).add(after);
+      if ((now == null ? null : seenBy(who, col, now)) case final seen?) {
+        if (was is Order && _looksLike(who, was, seen)) continue;
+        (puts[col] ??= []).add(seen.toJson());
+      } else if (was != null && seenBy(who, col, was) != null) {
+        (removes[col] ??= []).add(id);
       }
     }
     final delta = Delta(puts: puts, removes: removes);
