@@ -20,23 +20,14 @@ class TillFrame extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    return Scaffold(
-      backgroundColor: context.pal.bg,
-      extendBody: true,
-      // The bar of the tabs floats over the end of this page. The button stands above it.
-      bottomNavigationBar: MediaQuery(
-        data: media.copyWith(
-          viewPadding: media.viewPadding.copyWith(bottom: media.padding.bottom + 2),
-        ),
-        child: Unfold(
-          child: button == null ? null : PinnedBar(key: const ValueKey('bar'), child: button!),
-        ),
-      ),
-      body: _Slide(place: _placeOf(step), child: page),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.pal.bg,
+    extendBody: true,
+    bottomNavigationBar: Unfold(
+      child: button == null ? null : PinnedBar(key: const ValueKey('bar'), child: button!),
+    ),
+    body: _Slide(place: _placeOf(step), child: page),
+  );
 }
 
 /// Moves from step to step: on from the right, back from the left. After a sale it goes on to

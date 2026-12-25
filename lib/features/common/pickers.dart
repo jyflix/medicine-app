@@ -74,7 +74,7 @@ Future<Product?> pickProduct(BuildContext context, {String title = 'Choose a pro
         row: (product) => PanelRow(
           leading: MedicineArt.product(product, size: 48),
           title: product.name,
-          subtitle: product.pack,
+          subtitle: '${product.pack}, ${product.maker}',
           value: '${product.price}',
           onTap: () => Navigator.pop(context, product),
         ),
@@ -118,7 +118,7 @@ class _ManyProductsState extends State<_ManyProducts> {
           row: (product) => PanelRow(
             leading: MedicineArt.product(product, size: 48),
             title: product.name,
-            subtitle: '${product.pack}\n${product.price}',
+            subtitle: '${product.pack}, ${product.maker}\n${product.price}',
             trailing: QuantityStepper(
               small: true,
               name: product.name,

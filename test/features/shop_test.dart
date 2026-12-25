@@ -4,6 +4,7 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/mine.dart';
 import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/common/pack_photo.dart';
 import 'package:pillion/features/order/widgets/order_words.dart' show StoryWords;
 import 'package:pillion/features/shop/glance.dart';
 import 'package:pillion/features/shop/home_screen.dart';
@@ -19,6 +20,7 @@ import 'package:pillion/features/shop/widgets/shelf_parts.dart';
 import 'package:pillion/features/shop/widgets/ticket.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../kit/services_test.dart' show notedPng;
 import '../support/app_harness.dart';
 
 const _parol = 'paracetamol-650';
@@ -480,6 +482,20 @@ void main() {
   });
 
   group('a product', () {
+    testWidgets('shows the photo the pharmacy took, and closer on tap', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      expect(find.byType(PackPhoto), findsNothing);
+      final photo = await app.backend.putPhoto(notedPng);
+      app.as(
+        demoIds[Role.shopkeeper]!,
+        'saveProduct',
+        app.all.get(Col.products, _parol).copyWith(photo: () => photo).toJson(),
+      );
+      await app.settle();
+      await app.tap(find.bySemanticsLabel('Photo of the pack'));
+      expect(find.bySemanticsLabel(RegExp('^Close')), findsOneWidget);
+    });
+
     testWidgets('goes into the basket from the dock and rolls its price', (tester) async {
       final app = await open(tester, Paths.product(_parol));
       final dock = _stepperOf(_parol).last;

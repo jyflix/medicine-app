@@ -8,6 +8,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/pack_photo.dart';
 import 'shelf.dart';
 import 'widgets/ask.dart';
 import 'widgets/heart.dart';
@@ -119,7 +120,8 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
   }
 }
 
-/// The pack in the colours of its shelf. It can be tilted, and shrinks into the bar.
+/// The pack in the colours of its shelf. It can be tilted, and shrinks into the bar. A photo
+/// from the pharmacy stands beside it.
 class _Header extends StatelessWidget {
   const _Header(this.product, {required this.pack});
 
@@ -144,6 +146,16 @@ class _Header extends StatelessWidget {
       picture: (inBar) => Tilt(
         child: PackPicture(key: pack, product: product, size: size, large: true, plain: inBar),
       ),
+      words: switch (product.photo) {
+        final photo? => Align(
+          alignment: Alignment.bottomRight,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: Gap.m),
+            child: PackPhoto(photo),
+          ),
+        ),
+        null => null,
+      },
       actions: [HeartButton(product: product)],
     );
   }
@@ -191,7 +203,11 @@ class _Title extends StatelessWidget {
               text: p.form == DosageForm.care ? 'What is in it: ' : 'Active ingredients: ',
               children: [
                 TextSpan(
-                  text: [p.salt, p.strength].where((part) => part.isNotEmpty).join(' '),
+                  // "650 mg" stays on one line.
+                  text: [
+                    p.salt,
+                    p.strength.replaceAll(' ', '\u00A0'),
+                  ].where((part) => part.isNotEmpty).join(' '),
                   style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
                 ),
               ],

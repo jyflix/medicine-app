@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -406,7 +407,8 @@ class RoundButton extends StatelessWidget {
   }
 }
 
-/// Holds the main action at the bottom of a page. Content fades out behind it.
+/// Holds the main action at the bottom of a page, above the bar of the tabs if there is one.
+/// Content fades out behind it.
 class PinnedBar extends StatelessWidget {
   const PinnedBar({super.key, required this.child});
 
@@ -414,20 +416,12 @@ class PinnedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = context.pal.bg;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final rest = math.max(MediaQuery.viewPaddingOf(context).bottom, 12.0);
+    final media = MediaQuery.of(context), keyboard = media.viewInsets.bottom;
+    final rest = [media.viewPadding.bottom, media.padding.bottom, 12.0].reduce(math.max);
     return Padding(
       padding: EdgeInsets.only(bottom: keyboard),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: const [0, 0.32],
-            colors: [bg.withValues(alpha: 0), bg],
-          ),
-        ),
+      child: CustomPaint(
+        painter: _FadeOut(context.pal.bg),
         child: LayoutBuilder(
           builder: (context, box) {
             final side = pageInset(box.maxWidth);
@@ -440,4 +434,24 @@ class PinnedBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// From nothing to the colour of the page, over the first few pixels.
+class _FadeOut extends CustomPainter {
+  const _FadeOut(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()
+      ..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 32), [
+        color.withValues(alpha: 0),
+        color,
+      ]),
+  );
+
+  @override
+  bool shouldRepaint(_FadeOut old) => old.color != color;
 }

@@ -8,6 +8,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../stock/shelves.dart';
 import 'figures.dart';
 import 'widgets/every_minute.dart';
 import 'widgets/large_text.dart';
@@ -202,6 +203,11 @@ class _Stock extends ConsumerWidget {
           : joinWords([...unique.take(2), if (unique.length > 2) '${unique.length - 2} more']);
     }
 
+    void open(StockFilter filter) {
+      ref.read(stockViewProvider.notifier).show(filter);
+      context.go(Paths.shopStock);
+    }
+
     return PanelGroup(
       children: [
         PanelRow(
@@ -209,7 +215,7 @@ class _Stock extends ConsumerWidget {
           title: 'Running low',
           subtitle: names(low.map((p) => p.name), 'Every shelf is well filled'),
           value: low.isEmpty ? null : '${low.length}',
-          onTap: () => context.go(Paths.shopStock),
+          onTap: () => open(low.isEmpty ? StockFilter.all : StockFilter.low),
         ),
         PanelRow(
           icon: Icons.event_busy_rounded,
@@ -219,7 +225,7 @@ class _Stock extends ConsumerWidget {
             'Nothing in the next $expirySoonDays days',
           ),
           value: soon.isEmpty ? null : '${soon.length}',
-          onTap: () => context.go(Paths.shopStock),
+          onTap: () => open(soon.isEmpty ? StockFilter.all : StockFilter.expiring),
         ),
       ],
     );

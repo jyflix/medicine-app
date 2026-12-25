@@ -336,7 +336,7 @@ void main() {
         app.all.all(Col.orders),
         dayOf(app.now),
         daysAfter(dayOf(app.now), 1),
-      ).where(isSale);
+      ).where((o) => o.isSale);
       final sales = Sales.of(mine);
       await app.reach(find.text('Average basket'));
       final tiles = tester.widgetList<StatTile>(find.byType(StatTile));
@@ -1675,7 +1675,7 @@ void main() {
       final (:today, :before) = todayAgainstLastWeek(orders, now);
       final then = [
         for (final o in orders)
-          if (dayOf(o.createdAt) == DateTime(2026, 6, 11) && isSale(o)) o,
+          if (dayOf(o.createdAt) == DateTime(2026, 6, 11) && o.isSale) o,
       ];
       expect(before.orders, then.where((o) => o.createdAt.isBefore(now.copyWith(day: 11))).length);
       expect(before.orders, lessThan(then.length));

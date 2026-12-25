@@ -34,9 +34,6 @@ int _byName(Product a, Product b) {
 }
 
 extension ShelfFacts on Product {
-  /// Units that are sold off or past their date do not count, see [stockOn].
-  bool isLowOn(DateTime now) => stockOn(now) <= lowAt;
-
   /// Batches in the order they are sold: whatever expires first goes first.
   List<StockBatch> get inSellingOrder =>
       [...batches.where((b) => b.qty > 0)]..sort((a, b) => a.expiry.compareTo(b.expiry));

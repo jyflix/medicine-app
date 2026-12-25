@@ -6,6 +6,7 @@ import 'package:pillion/features/shop/kept.dart';
 import 'package:pillion/features/shop/widgets/heart.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../kit/services_test.dart' show develop, samplePhoto;
 import '../support/app_harness.dart';
 
 /// Pictures of the shopping screens and film strips of what moves in them.
@@ -107,6 +108,27 @@ void main() {
       await shot(tester, 'shop_product_${look}_4');
       await scroll(tester, app, 900);
       await shot(tester, 'shop_product_${look}_5');
+    });
+
+    testWidgets('product with a photo $look', (tester) async {
+      for (final (size, name) in [(phone, 'phone'), (const Size(320, 640), 'small')]) {
+        final app = await open(tester, Paths.customerHome, dark: dark, size: size);
+        final id = await tester.runAsync(
+          () async => app.backend.putPhoto(await samplePhoto(width: 600, height: 800, seed: 3)),
+        );
+        app.as(
+          demoIds[Role.shopkeeper]!,
+          'saveProduct',
+          app.all.get(Col.products, 'paracetamol-650').copyWith(photo: () => id).toJson(),
+        );
+        await app.push(Paths.product('paracetamol-650'));
+        await develop(tester);
+        await app.settle();
+        await shot(tester, 'shop_product_photo_${look}_$name');
+        await scroll(tester, app, 90);
+        await shot(tester, 'shop_product_photo_${look}_${name}_scrolled');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('prescription product $look', (tester) async {

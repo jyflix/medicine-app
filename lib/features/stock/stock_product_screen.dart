@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/living_list.dart';
+import '../common/pack_photo.dart';
 import '../counter/figures.dart' show salesProvider;
 import 'shelves.dart';
 import 'widgets/batch_sheets.dart';
@@ -184,22 +185,7 @@ class _Pack extends StatelessWidget {
       child: Stack(
         children: [
           art,
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Pressable(
-              onTap: () => PhotoViewer.open(context, [photo]).ignore(),
-              label: 'Photo of the pack. Tap to look closer',
-              shape: const RoundedRectangleBorder(borderRadius: Corner.small),
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: context.pal.surface, borderRadius: Corner.small),
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: StoredPhoto(photo, width: 46, height: 46, label: 'Photo of the pack'),
-                ),
-              ),
-            ),
-          ),
+          Positioned(right: 0, bottom: 0, child: PackPhoto(photo)),
         ],
       ),
     );

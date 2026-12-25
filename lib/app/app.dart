@@ -61,8 +61,9 @@ class _PillionAppState extends ConsumerState<PillionApp> {
     ref.listen(myStoreProvider, (_, _) {});
     // Customers follow the rider whatever page the rider is looking at.
     if (role == Role.rider) ref.listen(rideTrackerProvider, (_, _) {});
-    // Prices everywhere follow the shop's currency.
+    // Prices everywhere follow the shop's currency, and packs their expiry dates.
     Money.symbol = ref.watch(currencyProvider);
+    ProductRules.clock = ref.watch(clockProvider);
     return MaterialApp.router(
       title: appName,
       debugShowCheckedModeBanner: false,

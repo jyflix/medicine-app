@@ -33,8 +33,6 @@ final class Sales {
   Money get basket => orders == 0 ? Money.zero : Money((total.minor / orders).round());
 }
 
-bool isSale(Order order) => order.isSale;
-
 /// All orders, for figures and charts. It only changes when the sales do: a rider on the move
 /// changes an order every few seconds, and that is no reason to count everything again.
 final salesProvider = Provider<List<Order>>((ref) {

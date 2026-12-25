@@ -27,9 +27,14 @@ extension ProductRules on Product {
   /// Units that can be sold on [now]. Expired batches never count.
   int stockOn(DateTime now) => batches.fold(0, (t, b) => b.expiredOn(now) ? t : t + b.qty);
 
-  int get stock => stockOn(DateTime.now());
+  bool isLowOn(DateTime now) => stockOn(now) <= lowAt;
+
+  /// Tells [stock] and everything below it what today is.
+  static DateTime Function() clock = DateTime.now;
+
+  int get stock => stockOn(clock());
   bool get inStock => stock > 0;
-  bool get isLow => stock <= lowAt;
+  bool get isLow => isLowOn(clock());
 
   /// Whole percent below the printed price.
   int get offPercent => mrp.minor <= price.minor ? 0 : (mrp.minor - price.minor) * 100 ~/ mrp.minor;
