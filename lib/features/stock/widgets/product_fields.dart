@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import '../../admin/manage/leads.dart' show FaultNote;
+import '../../staff/leads.dart' show FaultNote;
 import '../product_draft.dart';
 import 'product_look.dart';
 

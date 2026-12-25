@@ -3,9 +3,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import 'figures.dart';
+import '../../staff/figures.dart';
+import '../../staff/words.dart';
 import 'sale_drop.dart';
-import 'words.dart';
 
 /// How the overview speaks about the time it looks at and the one before.
 extension FiguresWords on Figures {

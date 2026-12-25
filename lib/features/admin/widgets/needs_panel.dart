@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/living_list.dart';
+import '../../staff/section.dart';
 import 'needs.dart';
 import 'remembered.dart';
-import 'section.dart';
 
 /// What waits for a person, the most pressing first. Each row opens the place where it can
 /// be dealt with, and folds away once it is.

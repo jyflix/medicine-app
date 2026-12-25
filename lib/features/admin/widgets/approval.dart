@@ -7,10 +7,10 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/living_list.dart';
+import '../../staff/people_views.dart';
+import '../../staff/section.dart';
 import 'layout.dart';
-import 'people_views.dart';
 import 'remembered.dart';
-import 'section.dart';
 
 /// Lets somebody in who asked to join.
 Future<void> approve(WidgetRef ref, AppUser person) async {

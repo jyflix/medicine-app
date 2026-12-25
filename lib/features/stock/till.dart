@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/state/reads.dart';
-import '../counter/figures.dart' show salesProvider;
+import '../staff/sales_figures.dart' show salesProvider;
+import '../staff/shelves.dart';
 import 'bill.dart';
-import 'shelves.dart';
 
 /// Where the sale at the counter has got to.
 @immutable

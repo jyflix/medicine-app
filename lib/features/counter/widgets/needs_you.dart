@@ -6,10 +6,10 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../orders.dart';
-import '../prescriptions.dart';
+import '../../staff/large_text.dart';
+import '../../staff/order_steps.dart';
+import '../../staff/prescriptions.dart';
 import 'folding_group.dart';
-import 'large_text.dart';
 import 'wait_ring.dart';
 
 /// Everything that waits for a person at the counter, the most pressing on top. Each line is

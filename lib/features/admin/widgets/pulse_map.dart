@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import 'pulse.dart';
+import '../../staff/pulse.dart';
 import 'rider_sheet.dart';
 
 /// The pharmacy from above: every rider where they are, and the road to the newest order.

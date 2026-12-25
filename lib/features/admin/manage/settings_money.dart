@@ -4,12 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
+import '../../staff/settings_parts.dart';
 import 'capsule_slider.dart';
 import 'delivery_area.dart';
 import 'pin_map.dart';
 import 'places.dart';
 import 'settings_draft.dart';
-import 'settings_parts.dart';
 import 'settings_words.dart';
 import 'shop_place.dart';
 

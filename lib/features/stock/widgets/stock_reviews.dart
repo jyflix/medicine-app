@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../shop/shelf.dart' show reviewsProvider;
+import '../../common/shelf.dart' show reviewsProvider;
 
 /// What customers think of a product, in one line that opens into their own words.
 class StockReviews extends ConsumerWidget {

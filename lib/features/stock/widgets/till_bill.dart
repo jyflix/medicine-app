@@ -7,7 +7,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/living_list.dart';
-import '../../order/widgets/swipe_away.dart';
+import '../../common/swipe_away.dart';
 import '../bill.dart';
 import '../till.dart';
 import 'till_sheets.dart';

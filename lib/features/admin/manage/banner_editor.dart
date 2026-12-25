@@ -7,10 +7,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../care/widgets/form_parts.dart';
+import '../../common/form_parts.dart';
 import '../../common/leave_guard.dart';
+import '../../staff/leads.dart';
 import 'banner_paint.dart';
-import 'leads.dart';
 
 /// Opens the banner [id] for changes, or an empty one that goes to the place [sort].
 Future<void> editBanner(BuildContext context, {String? id, int sort = 0}) => showAppSheet<void>(

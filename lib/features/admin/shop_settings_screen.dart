@@ -6,15 +6,15 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/leave_guard.dart';
+import '../staff/pulse.dart';
+import '../staff/settings_parts.dart';
+import '../staff/words.dart';
 import 'manage/places.dart';
 import 'manage/save_bar.dart';
 import 'manage/settings_draft.dart';
 import 'manage/settings_money.dart';
-import 'manage/settings_parts.dart';
 import 'manage/settings_shop.dart';
 import 'manage/settings_words.dart';
-import 'widgets/pulse.dart';
-import 'widgets/words.dart';
 
 /// Everything about the shop that can be tuned, in groups that say what is set. The button to
 /// save comes up as soon as something is different, and saves all of it at once.

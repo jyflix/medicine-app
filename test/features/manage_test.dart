@@ -15,7 +15,6 @@ import 'package:pillion/features/admin/manage/banner_list.dart';
 import 'package:pillion/features/admin/manage/banner_paint.dart';
 import 'package:pillion/features/admin/manage/capsule_slider.dart';
 import 'package:pillion/features/admin/manage/coupon_card.dart';
-import 'package:pillion/features/admin/manage/coupon_words.dart';
 import 'package:pillion/features/admin/manage/delivery_area.dart';
 import 'package:pillion/features/admin/manage/live_ticket.dart';
 import 'package:pillion/features/admin/manage/message_card.dart';
@@ -26,6 +25,7 @@ import 'package:pillion/features/admin/manage/review_facts.dart';
 import 'package:pillion/features/admin/manage/review_views.dart';
 import 'package:pillion/features/admin/manage/settings_draft.dart';
 import 'package:pillion/features/admin/manage/ticket_printer.dart';
+import 'package:pillion/features/staff/coupon_words.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';

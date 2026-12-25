@@ -4,7 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import 'order_words.dart';
+import '../../common/order_words.dart';
 
 /// Asks for stars for the pharmacy and the rider. Both start at [stars], which is what the
 /// person tapped on the way here.

@@ -8,12 +8,12 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../stock/shelves.dart';
-import 'figures.dart';
-import 'widgets/every_minute.dart';
-import 'widgets/large_text.dart';
+import '../staff/every_minute.dart';
+import '../staff/large_text.dart';
+import '../staff/notice_bell.dart';
+import '../staff/sales_figures.dart';
+import '../staff/shelves.dart';
 import 'widgets/needs_you.dart';
-import 'widgets/notice_bell.dart';
 
 /// Today at the counter: the shutter, what needs a person now, how the day is going and
 /// what is running out.

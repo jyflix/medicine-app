@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/pickers.dart';
-import 'cautions.dart';
+import '../../staff/cautions.dart';
 import 'folding_group.dart';
 
 /// The medicines on a prescription, put together by the pharmacist so that the customer can

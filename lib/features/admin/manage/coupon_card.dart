@@ -5,8 +5,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../staff/coupon_words.dart';
 import 'coupon_reads.dart';
-import 'coupon_words.dart';
 import 'ticket_paper.dart';
 
 /// One coupon in the list. A tap on the ticket opens it, and the stub has the switch.

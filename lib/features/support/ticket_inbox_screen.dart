@@ -6,8 +6,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../admin/widgets/tiles.dart';
-import '../counter/widgets/moving_list.dart';
+import '../staff/moving_list.dart';
+import '../staff/tiles.dart';
 import 'tickets.dart';
 import 'widgets/ticket_card.dart';
 

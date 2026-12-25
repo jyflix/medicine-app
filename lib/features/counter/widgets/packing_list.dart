@@ -3,7 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import 'large_text.dart';
+import '../../staff/large_text.dart';
 
 /// Which batch to take and until when it can be sold: "Batch CP2417, Mar 2027".
 String batchWords(OrderLine line) => [

@@ -5,10 +5,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../admin/manage/settings_parts.dart' show SettingsCard;
 import '../common/leave_guard.dart';
+import '../staff/settings_parts.dart' show SettingsCard;
+import '../staff/shelves.dart';
 import 'product_draft.dart';
-import 'shelves.dart';
 import 'stock_product_screen.dart' show ProductGone;
 import 'widgets/batch_sheets.dart' show BatchEntry;
 import 'widgets/category_sheet.dart';

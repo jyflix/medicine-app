@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'coupon_words.dart';
+import '../../staff/coupon_words.dart';
 import 'ticket_paper.dart';
 
 /// The ticket as customers will get it. It follows every letter and every amount: figures

@@ -8,11 +8,11 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
-import 'figures.dart';
+import '../staff/large_text.dart';
+import '../staff/rx_register.dart';
+import '../staff/sales_figures.dart';
 import 'report.dart';
-import 'rx_register.dart';
 import 'widgets/folding_group.dart';
-import 'widgets/large_text.dart';
 import 'widgets/shares.dart';
 
 /// How the shop is doing over a week, a month or a quarter, and the same as tables for

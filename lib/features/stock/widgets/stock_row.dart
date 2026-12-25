@@ -3,8 +3,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../counter/figures.dart' show expirySoonDays;
-import '../shelves.dart';
+import '../../staff/sales_figures.dart' show expirySoonDays;
+import '../../staff/shelves.dart';
 import 'shelf_gauge.dart';
 
 /// One product in the stock list: what it is, what it costs and how full its shelf is. If

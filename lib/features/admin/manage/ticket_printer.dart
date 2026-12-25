@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'coupon_words.dart';
+import '../../staff/coupon_words.dart';
 import 'folding_header.dart';
 import 'live_ticket.dart';
 import 'ticket_paper.dart';

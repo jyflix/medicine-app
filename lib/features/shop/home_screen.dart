@@ -9,12 +9,12 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/promo_pager.dart';
+import '../common/shelf.dart';
 import 'kept.dart';
-import 'shelf.dart';
 import 'widgets/home_header.dart';
 import 'widgets/live_order.dart';
 import 'widgets/product_card.dart';
-import 'widgets/promo_pager.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_page.dart';
 

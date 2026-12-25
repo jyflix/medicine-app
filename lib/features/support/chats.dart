@@ -1,9 +1,9 @@
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
-import '../counter/orders.dart' show firstNameOf;
+import '../staff/order_steps.dart' show firstNameOf;
 
-export '../counter/orders.dart' show firstNameOf;
+export '../staff/order_steps.dart' show firstNameOf;
 
 /// What a conversation is made of from top to bottom, who is on the other side of it and
 /// which words are usually needed. Nothing in here draws anything.

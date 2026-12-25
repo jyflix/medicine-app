@@ -5,10 +5,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
-import '../admin/widgets/older_orders.dart';
-import '../admin/widgets/pulse.dart';
 import '../common/order_parts.dart';
-import '../counter/widgets/moving_list.dart';
+import '../staff/moving_list.dart';
+import '../staff/older_orders.dart';
+import '../staff/pulse.dart';
 import 'orders.dart';
 
 /// Every order from the app. Those that will make somebody write come first.

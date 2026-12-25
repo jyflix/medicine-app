@@ -4,9 +4,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
-import '../admin/widgets/figures.dart' show OrderFigures;
-import '../admin/widgets/older_orders.dart';
-import '../counter/orders.dart' show answerWithin, findOrders, riderWithin;
+import '../staff/figures.dart' show OrderFigures;
+import '../staff/older_orders.dart';
+import '../staff/order_steps.dart' show answerWithin, findOrders, riderWithin;
 import 'tickets.dart';
 
 /// Which orders somebody will probably write about next, and why.

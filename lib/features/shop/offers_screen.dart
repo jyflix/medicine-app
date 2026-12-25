@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
+import '../common/shelf.dart';
 import 'glance.dart';
-import 'shelf.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_frame.dart';
 import 'widgets/ticket.dart';

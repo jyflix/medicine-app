@@ -6,10 +6,10 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/living_list.dart';
+import '../staff/coupon_words.dart';
+import '../staff/pulse.dart';
 import 'manage/coupon_card.dart';
 import 'manage/coupon_reads.dart';
-import 'manage/coupon_words.dart';
-import 'widgets/pulse.dart';
 
 /// Every coupon as the ticket customers see it, with a switch on the stub.
 class CouponsScreen extends ConsumerStatefulWidget {

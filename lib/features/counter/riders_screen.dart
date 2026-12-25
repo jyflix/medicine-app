@@ -6,11 +6,11 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'orders.dart';
-import 'widgets/every_minute.dart';
-import 'widgets/large_text.dart';
-import 'widgets/moving_list.dart';
-import 'widgets/order_sheets.dart';
+import '../staff/every_minute.dart';
+import '../staff/large_text.dart';
+import '../staff/moving_list.dart';
+import '../staff/order_sheets.dart';
+import '../staff/order_steps.dart';
 import 'widgets/rider_money.dart';
 
 /// Everyone who delivers: who is on duty, what they carry, the cash they bring back and

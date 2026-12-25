@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
 import 'package:pillion/features/admin/manage/capsule_slider.dart';
-import 'package:pillion/features/admin/manage/settings_parts.dart';
+import 'package:pillion/features/staff/settings_parts.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';

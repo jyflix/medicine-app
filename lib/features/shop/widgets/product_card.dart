@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
+import '../../common/shelf.dart';
 import '../match.dart';
-import '../shelf.dart';
 import 'shelf_parts.dart';
 
 /// A product in a grid or a row that scrolls sideways. Give it the height from [heightFor].

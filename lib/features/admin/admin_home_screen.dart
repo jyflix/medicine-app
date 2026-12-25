@@ -6,20 +6,20 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'widgets/detail_panels.dart';
-import 'widgets/figures.dart';
+import '../staff/detail_panels.dart';
+import '../staff/figures.dart';
+import '../staff/people_views.dart';
+import '../staff/pulse.dart';
+import '../staff/section.dart';
+import '../staff/tiles.dart';
+import '../staff/words.dart';
 import 'widgets/figures_sheet.dart';
 import 'widgets/needs.dart';
 import 'widgets/needs_panel.dart';
 import 'widgets/order_views.dart';
-import 'widgets/people_views.dart';
-import 'widgets/pulse.dart';
 import 'widgets/pulse_map.dart';
 import 'widgets/sale_drop.dart';
 import 'widgets/sales_panels.dart';
-import 'widgets/section.dart';
-import 'widgets/tiles.dart';
-import 'widgets/words.dart';
 
 /// The pulse of the pharmacy. Everything on it is live: when an order comes in anywhere, its
 /// amount drops from the map into the total, the total rolls, the bar of this hour grows and

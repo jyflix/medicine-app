@@ -4,7 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import 'coupon_words.dart';
+import '../../staff/coupon_words.dart';
 
 /// Who can use a coupon, and what it does to three baskets. Every bar is a basket, and its
 /// end in the second colour is what comes off.

@@ -8,7 +8,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../shop/widgets/promo_pager.dart' show promosProvider;
+import '../../common/promo_pager.dart' show promosProvider;
 import 'audience.dart';
 import 'audit_reads.dart';
 import 'coupon_reads.dart';

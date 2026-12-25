@@ -8,13 +8,13 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/account_rules.dart';
 import '../common/leave_guard.dart';
-import '../welcome/widgets/account_rules.dart';
+import '../staff/people_views.dart';
+import '../staff/section.dart';
 import 'widgets/layout.dart';
 import 'widgets/new_password.dart';
-import 'widgets/people_views.dart';
 import 'widgets/role_words.dart';
-import 'widgets/section.dart';
 
 /// What somebody new needs to sign in for the first time.
 typedef _Welcome = ({String name, Role role, String phone, String password});

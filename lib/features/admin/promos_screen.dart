@@ -4,11 +4,11 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../shop/widgets/promo_pager.dart' show promosProvider;
+import '../common/promo_pager.dart' show promosProvider;
+import '../staff/pulse.dart';
 import 'manage/banner_editor.dart';
 import 'manage/banner_list.dart';
 import 'manage/banner_paint.dart';
-import 'widgets/pulse.dart';
 
 /// The banners on the shop's home page: as customers see them, and below that all of them in
 /// the order they come in.

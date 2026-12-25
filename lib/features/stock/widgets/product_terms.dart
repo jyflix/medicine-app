@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import '../../admin/manage/leads.dart' show FaultNote;
-import '../../admin/manage/settings_parts.dart' show InWords, Pair;
+import '../../staff/leads.dart' show FaultNote;
+import '../../staff/settings_parts.dart' show InWords, Pair;
 import '../product_draft.dart';
 import 'batch_sheets.dart';
 import 'product_fields.dart';

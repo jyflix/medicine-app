@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import '../../common/capsule_face.dart';
+import '../../common/shelf.dart';
 import '../kept.dart';
-import '../shelf.dart';
-import 'capsule_face.dart';
 import 'glide.dart';
 import 'shop_page.dart';
 

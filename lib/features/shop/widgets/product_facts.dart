@@ -6,7 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../shelf.dart';
+import '../../common/shelf.dart';
 
 /// Says kindly that a prescription is needed, or that the pharmacy already has it.
 class RxNote extends ConsumerWidget {

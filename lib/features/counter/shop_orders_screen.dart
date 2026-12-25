@@ -6,12 +6,12 @@ import '../../app/reveal.dart' show globalRect;
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'figures.dart';
-import 'orders.dart';
+import '../staff/large_text.dart';
+import '../staff/moving_list.dart';
+import '../staff/notice_bell.dart';
+import '../staff/order_steps.dart';
+import '../staff/sales_figures.dart';
 import 'widgets/card_flight.dart';
-import 'widgets/large_text.dart';
-import 'widgets/moving_list.dart';
-import 'widgets/notice_bell.dart';
 import 'widgets/order_card.dart';
 
 /// All orders by how far they are. Each has its one next action at its foot. An order that

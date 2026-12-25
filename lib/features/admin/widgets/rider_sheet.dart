@@ -6,7 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import 'pulse.dart';
+import '../../staff/pulse.dart';
 
 /// Shows what a rider on the map is doing: what they carry, for whom, and the cash they hold.
 Future<void> showRiderSheet(BuildContext context, String riderId) =>

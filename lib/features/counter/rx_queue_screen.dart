@@ -5,12 +5,12 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'prescriptions.dart';
-import 'rx_register.dart';
-import 'widgets/every_minute.dart';
-import 'widgets/large_text.dart';
-import 'widgets/moving_list.dart';
-import 'widgets/rx_look.dart';
+import '../staff/every_minute.dart';
+import '../staff/large_text.dart';
+import '../staff/moving_list.dart';
+import '../staff/prescriptions.dart';
+import '../staff/rx_look.dart';
+import '../staff/rx_register.dart';
 
 /// Every prescription the shop was sent: those that wait for a pharmacist, the longest wait
 /// on top, and below them everything that was decided.

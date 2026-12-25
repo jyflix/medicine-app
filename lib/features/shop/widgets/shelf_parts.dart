@@ -7,8 +7,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/shelf.dart';
 import '../glance.dart';
-import '../shelf.dart';
 import 'pack_flight.dart';
 
 /// The picture of a product on a shelf. A copy of it flies to the basket when one is added,

@@ -7,7 +7,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../shelf.dart';
+import '../../common/shelf.dart';
 
 /// Saves a product. The heart is made of two halves like a capsule: they slide together and
 /// click when it is saved, and come apart when it is let go.

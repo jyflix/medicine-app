@@ -6,14 +6,14 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../admin/widgets/credit_sheet.dart';
-import '../admin/widgets/people_facts.dart';
-import '../admin/widgets/pulse.dart';
-import '../admin/widgets/section.dart';
-import '../admin/widgets/tiles.dart';
-import '../admin/widgets/words.dart';
 import '../common/ledger.dart';
 import '../common/order_parts.dart';
+import '../staff/credit_sheet.dart';
+import '../staff/people_facts.dart';
+import '../staff/pulse.dart';
+import '../staff/section.dart';
+import '../staff/tiles.dart';
+import '../staff/words.dart';
 import 'tickets.dart';
 
 /// One person who may need help: what they asked, what they ordered, and their money.

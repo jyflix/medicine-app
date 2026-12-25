@@ -4,7 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
-import 'figures.dart';
+import '../staff/sales_figures.dart';
 
 /// How the shop did over a number of days, worked out once and kept until something is sold.
 final reportProvider = Provider.autoDispose.family<Report, int>(

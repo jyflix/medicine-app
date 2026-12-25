@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/features/counter/rx_register.dart';
+import 'package:pillion/features/staff/rx_register.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../support/app_harness.dart';

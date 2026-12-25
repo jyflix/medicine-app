@@ -4,11 +4,11 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
-import '../../counter/orders.dart' show answerWithin, riderWithin;
-import 'figures.dart';
-import 'quiet.dart';
+import '../../staff/figures.dart';
+import '../../staff/order_steps.dart' show answerWithin, riderWithin;
+import '../../staff/quiet.dart';
+import '../../staff/words.dart';
 import 'remembered.dart';
-import 'words.dart';
 
 enum NeedKind { late, waiting, ticket, approval, rating }
 

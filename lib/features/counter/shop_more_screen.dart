@@ -7,9 +7,9 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
-import 'orders.dart';
-import 'prescriptions.dart';
-import 'rx_register.dart';
+import '../staff/order_steps.dart';
+import '../staff/prescriptions.dart';
+import '../staff/rx_register.dart';
 
 /// Everything at the counter that is not needed every minute, with what waits in it.
 class ShopMoreScreen extends ConsumerWidget {

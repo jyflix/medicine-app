@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
-import 'figures.dart';
+import '../../staff/figures.dart';
 
 /// Explains every figure of the overview in plain words.
 Future<void> showFigureNotes(BuildContext context) => showAppSheet<void>(

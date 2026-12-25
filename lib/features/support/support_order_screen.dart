@@ -6,14 +6,14 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../admin/widgets/older_orders.dart';
-import '../admin/widgets/order_panels.dart';
-import '../admin/widgets/pulse.dart';
-import '../admin/widgets/refund_sheet.dart';
-import '../admin/widgets/section.dart';
 import '../common/order_parts.dart';
-import '../counter/orders.dart' show customerOf;
-import '../counter/widgets/order_facts.dart' show CustomerNote;
+import '../staff/older_orders.dart';
+import '../staff/order_facts.dart' show CustomerNote;
+import '../staff/order_panels.dart';
+import '../staff/order_steps.dart' show customerOf;
+import '../staff/pulse.dart';
+import '../staff/refund_sheet.dart';
+import '../staff/section.dart';
 import 'tickets.dart';
 
 /// Everything about one order that helps to answer a question about it: where it is, who has

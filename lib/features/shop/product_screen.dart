@@ -9,7 +9,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/pack_photo.dart';
-import 'shelf.dart';
+import '../common/shelf.dart';
 import 'widgets/ask.dart';
 import 'widgets/heart.dart';
 import 'widgets/picture_header.dart';

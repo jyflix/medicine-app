@@ -3,7 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import 'section.dart';
+import '../../staff/section.dart';
 
 /// What [person] did, and what was done to their account, newest first.
 List<AuditEntry> activityOf(AppUser person, Iterable<AuditEntry> log) =>

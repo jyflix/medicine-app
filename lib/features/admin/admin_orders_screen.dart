@@ -7,11 +7,11 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
-import 'widgets/figures.dart';
-import 'widgets/older_orders.dart';
+import '../staff/figures.dart';
+import '../staff/older_orders.dart';
+import '../staff/pulse.dart';
+import '../staff/words.dart';
 import 'widgets/order_views.dart';
-import 'widgets/pulse.dart';
-import 'widgets/words.dart';
 
 /// Every order of the pharmacy, day by day, with what each day brought in.
 class AdminOrdersScreen extends ConsumerStatefulWidget {

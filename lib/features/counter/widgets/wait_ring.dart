@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../orders.dart';
-import 'every_minute.dart';
+import '../../staff/every_minute.dart';
+import '../../staff/order_steps.dart';
 
 /// How long a customer has been waiting for an answer. The ring empties over the time in
 /// which the shop should give one.

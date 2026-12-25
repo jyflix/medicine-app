@@ -5,10 +5,10 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import 'layout.dart';
+import '../../common/layout.dart';
+import '../../common/order_words.dart';
 import 'order_again.dart';
 import 'order_sections.dart';
-import 'order_words.dart';
 
 /// An order from before: what was in it, what it cost, and what can still be done with it.
 class PastOrder extends ConsumerWidget {

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../widgets/words.dart';
+import '../../staff/words.dart';
 
 /// Comes up at the bottom as soon as something is different, says what it is, and saves all of
 /// it at once. When there is nothing left to save it goes down again.

@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import 'leads.dart';
+import '../../staff/leads.dart';
 
 /// The banners side by side, just as customers swipe through them.
 class BannerCarousel extends StatefulWidget {

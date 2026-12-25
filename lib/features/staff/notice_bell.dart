@@ -1,0 +1,51 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion_core/pillion_core.dart';
+
+import '../../core/kit.dart';
+import '../../core/state/reads.dart';
+import 'order_steps.dart';
+
+/// The way to the notifications. It rings gently whenever a new order comes in. The phone
+/// already gives a tap for the notice itself, so the bell keeps still in the hand.
+class NoticeBell extends ConsumerStatefulWidget {
+  const NoticeBell({super.key});
+
+  @override
+  ConsumerState<NoticeBell> createState() => _NoticeBellState();
+}
+
+class _NoticeBellState extends ConsumerState<NoticeBell> with SingleTickerProviderStateMixin {
+  late final _ring = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+
+  @override
+  void dispose() {
+    _ring.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(openByStageProvider.select((s) => s[Stage.fresh]!.firstOrNull?.id), (before, now) {
+      // Accepting the newest one brings an older one to the front, which is no news.
+      final order = ref.read(backendProvider).db.find(Col.orders, now);
+      if (order == null || now == before) return;
+      final age = ref.read(clockProvider)().difference(order.createdAt);
+      if (age < const Duration(seconds: 20) && !Motion.reduced(context)) _ring.forward(from: 0);
+    });
+    return AnimatedBuilder(
+      animation: _ring,
+      builder: (context, child) => Transform.rotate(
+        angle: _ring.isAnimating ? 0.42 * wobble(_ring.value * 1.3, speed: 20, fade: 3.4) : 0,
+        child: child,
+      ),
+      child: RoundButton(
+        icon: Icons.notifications_none_rounded,
+        label: 'Notifications',
+        badge: ref.watch(unreadNoticesProvider),
+        onTap: () => context.push<void>(Paths.notices).ignore(),
+      ),
+    );
+  }
+}

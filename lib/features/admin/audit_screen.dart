@@ -6,9 +6,9 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../staff/pulse.dart';
 import 'manage/audit_reads.dart';
 import 'manage/audit_words.dart';
-import 'widgets/pulse.dart';
 
 /// Who did what and when, in plain sentences, day by day. New entries come in at the top
 /// while somebody reads.

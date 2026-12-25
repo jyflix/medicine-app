@@ -8,13 +8,13 @@ import 'package:pillion/core/kit.dart';
 import 'package:pillion/core/state/reads.dart';
 import 'package:pillion/features/common/ledger.dart';
 import 'package:pillion/features/common/sales.dart';
-import 'package:pillion/features/counter/figures.dart';
-import 'package:pillion/features/counter/orders.dart';
 import 'package:pillion/features/counter/report.dart';
-import 'package:pillion/features/counter/widgets/cautions.dart';
 import 'package:pillion/features/counter/widgets/order_card.dart';
 import 'package:pillion/features/counter/widgets/packing_bag.dart';
 import 'package:pillion/features/counter/widgets/packing_list.dart';
+import 'package:pillion/features/staff/cautions.dart';
+import 'package:pillion/features/staff/order_steps.dart';
+import 'package:pillion/features/staff/sales_figures.dart';
 import 'package:pillion_core/pillion_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 

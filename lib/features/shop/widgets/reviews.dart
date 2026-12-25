@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../shelf.dart';
+import '../../common/shelf.dart';
 
 /// What others said about a product, and a way to add to it once it was delivered. Takes no
 /// room when there is nothing to read and nothing to write.

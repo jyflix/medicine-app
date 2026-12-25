@@ -5,9 +5,9 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../admin/widgets/words.dart';
-import '../../counter/widgets/every_minute.dart';
-import '../../order/widgets/order_words.dart' show StoryWords, rideShare, storyOf;
+import '../../common/order_words.dart' show StoryWords, rideShare, storyOf;
+import '../../staff/every_minute.dart';
+import '../../staff/words.dart';
 
 /// The order a conversation is about: where it is right now, in a line that opens it.
 class OrderStrip extends ConsumerWidget {

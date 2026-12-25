@@ -6,9 +6,9 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../admin/widgets/pulse.dart';
-import '../admin/widgets/tiles.dart';
 import '../common/role_switch.dart';
+import '../staff/pulse.dart';
+import '../staff/tiles.dart';
 import 'tickets.dart';
 
 /// Whoever works in support: how the day went, what the app tells them, and the way out.

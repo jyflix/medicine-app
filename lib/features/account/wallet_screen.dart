@@ -6,8 +6,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/button_row.dart';
 import '../common/ledger.dart';
-import 'widgets/button_row.dart';
 import 'widgets/purse.dart';
 
 /// Money and points: how much there is, where it comes from and where it went.

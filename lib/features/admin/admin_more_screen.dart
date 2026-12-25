@@ -8,11 +8,11 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/role_switch.dart';
 import '../common/sign_out.dart';
-import '../counter/orders.dart' show RiderBookReads, riderBooksProvider;
-import '../counter/rx_register.dart' show RegisterRow;
+import '../staff/order_steps.dart' show RiderBookReads, riderBooksProvider;
+import '../staff/pulse.dart';
+import '../staff/rx_register.dart' show RegisterRow;
+import '../staff/section.dart';
 import 'manage/tool_tiles.dart';
-import 'widgets/pulse.dart';
-import 'widgets/section.dart';
 
 /// The admin's tools, each with what is going on in it, then the screens of the shop itself
 /// and the way out.

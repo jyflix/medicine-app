@@ -3,8 +3,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/state/reads.dart';
 import '../../common/sales.dart';
-import 'figures.dart';
-import 'older_orders.dart';
+import '../../staff/figures.dart';
+import '../../staff/older_orders.dart';
 
 /// Which orders the list shows.
 enum OrderView {

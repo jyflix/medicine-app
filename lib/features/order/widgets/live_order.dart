@@ -7,11 +7,11 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/layout.dart';
+import '../../common/order_words.dart';
 import 'help_sheet.dart';
-import 'layout.dart';
 import 'order_again.dart';
 import 'order_sections.dart';
-import 'order_words.dart';
 
 /// An order on its way: the map with the rider on it, and over it a sheet that says where
 /// things are. Pull it up for everything else.

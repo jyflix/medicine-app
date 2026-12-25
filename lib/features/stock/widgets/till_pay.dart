@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
-import '../../counter/widgets/cautions.dart';
+import '../../staff/cautions.dart';
 import '../till.dart';
 
 /// The customer pays: cash with the change worked out, a code to scan, or the amount to type

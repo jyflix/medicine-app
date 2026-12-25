@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/ledger.dart';
-import 'large_text.dart';
+import '../../staff/large_text.dart';
 
 /// Writes down that a rider has handed in the cash from the doors.
 Future<void> takeCash(BuildContext context, AppUser rider) =>

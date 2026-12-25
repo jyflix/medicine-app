@@ -6,16 +6,16 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../care/widgets/form_parts.dart';
+import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
+import '../staff/coupon_words.dart';
+import '../staff/pulse.dart';
 import 'manage/coupon_dates.dart';
 import 'manage/coupon_examples.dart';
 import 'manage/coupon_fields.dart';
 import 'manage/coupon_reads.dart';
-import 'manage/coupon_words.dart';
 import 'manage/folding_header.dart';
 import 'manage/ticket_printer.dart';
-import 'widgets/pulse.dart';
 
 /// Makes a coupon, or changes one. The ticket at the top is printed while you type.
 class CouponEditScreen extends ConsumerStatefulWidget {

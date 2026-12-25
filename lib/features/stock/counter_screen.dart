@@ -7,10 +7,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../counter/widgets/notice_bell.dart';
-import '../counter/widgets/step_button.dart';
+import '../staff/notice_bell.dart';
+import '../staff/shelves.dart';
+import '../staff/step_button.dart';
 import 'bill.dart';
-import 'shelves.dart';
 import 'till.dart';
 import 'widgets/bill_printer.dart';
 import 'widgets/till_bill.dart';

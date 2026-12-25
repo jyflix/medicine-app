@@ -8,9 +8,9 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
-import '../orders.dart';
-import 'every_minute.dart';
-import 'large_text.dart';
+import '../../staff/every_minute.dart';
+import '../../staff/large_text.dart';
+import '../../staff/order_steps.dart';
 import 'wait_ring.dart';
 
 /// What stands at the top of an order's page. It says where the order is, and changes with

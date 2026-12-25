@@ -7,8 +7,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../common/sales.dart';
-import 'pulse.dart';
-import 'words.dart';
+import '../../staff/pulse.dart';
+import '../../staff/words.dart';
 
 /// The pulse of the pharmacy: the amount of a new sale pops up on the map, falls into the
 /// total and comes apart there. Until it lands the sale is in none of the figures, so the

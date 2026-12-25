@@ -13,12 +13,12 @@ import '../../core/backend/local_backend.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
+import '../common/account_rules.dart';
+import '../common/connect_sheet.dart';
+import '../common/demo_restart.dart';
+import '../common/opening_shop.dart';
 import '../common/role_switch.dart';
-import 'connect_sheet.dart';
-import 'widgets/account_rules.dart';
-import 'widgets/demo_restart.dart';
 import 'widgets/keep_in_view.dart';
-import 'widgets/opening_shop.dart';
 import 'widgets/role_door.dart';
 
 /// The way in. In the demo you look around: pick a role and its capsule becomes the doors to

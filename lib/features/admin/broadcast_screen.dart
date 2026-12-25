@@ -6,13 +6,13 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../care/widgets/form_parts.dart';
+import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
 import '../common/living_list.dart';
+import '../staff/leads.dart';
+import '../staff/pulse.dart';
 import 'manage/audience.dart';
-import 'manage/leads.dart';
 import 'manage/phones.dart';
-import 'widgets/pulse.dart';
 
 /// Writes a message to everybody at once. While you type, it is already there on the phones
 /// of the people who get it.

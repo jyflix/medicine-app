@@ -7,7 +7,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
-import 'shelves.dart';
+import '../staff/shelves.dart';
 
 /// The list of what to buy from the wholesaler: what the shelves ask for, and what the
 /// shopkeeper made of it.

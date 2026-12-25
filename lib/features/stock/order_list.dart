@@ -5,12 +5,12 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../account/widgets/button_row.dart';
+import '../common/button_row.dart';
 import '../common/pickers.dart';
-import '../counter/widgets/moving_list.dart';
-import '../order/widgets/swipe_away.dart';
+import '../common/swipe_away.dart';
+import '../staff/moving_list.dart';
+import '../staff/shelves.dart';
 import 'buying.dart';
-import 'shelves.dart';
 import 'widgets/count_field.dart';
 
 /// Opens the list of what to buy.

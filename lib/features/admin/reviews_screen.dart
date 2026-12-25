@@ -2,10 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/kit.dart';
-import '../counter/widgets/moving_list.dart';
+import '../staff/moving_list.dart';
+import '../staff/pulse.dart';
 import 'manage/review_facts.dart';
 import 'manage/review_views.dart';
-import 'widgets/pulse.dart';
 
 /// What customers wrote about products, newest first. One that should not be there can be
 /// hidden, and the average moves at once.

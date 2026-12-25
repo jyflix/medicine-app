@@ -6,7 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../counter/widgets/every_minute.dart';
+import '../../staff/every_minute.dart';
 import '../chats.dart';
 import '../tickets.dart';
 import 'swipe_card.dart';

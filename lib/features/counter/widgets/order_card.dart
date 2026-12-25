@@ -7,11 +7,11 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
-import '../orders.dart';
-import '../prescriptions.dart';
-import 'every_minute.dart';
-import 'large_text.dart';
-import 'order_sheets.dart';
+import '../../staff/every_minute.dart';
+import '../../staff/large_text.dart';
+import '../../staff/order_sheets.dart';
+import '../../staff/order_steps.dart';
+import '../../staff/prescriptions.dart';
 import 'wait_ring.dart';
 
 /// One order in the shop's lists. Its foot holds the one thing to do with it next, or says

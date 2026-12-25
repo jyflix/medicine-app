@@ -6,10 +6,10 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/layout.dart';
 import '../common/order_parts.dart';
-import 'widgets/layout.dart';
+import '../common/order_words.dart';
 import 'widgets/order_again.dart';
-import 'widgets/order_words.dart';
 
 /// Which past orders to look at.
 enum _Show {

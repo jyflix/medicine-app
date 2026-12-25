@@ -6,8 +6,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../order/widgets/layout.dart' show Ticking;
-import '../../order/widgets/order_words.dart';
+import '../../common/layout.dart' show Ticking;
+import '../../common/order_words.dart';
 
 /// The open orders: first whatever the customer has to do, then the nearest one. Takes no
 /// room when there is none.

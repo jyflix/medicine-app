@@ -4,8 +4,8 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
+import '../../common/shelf.dart';
 import '../glance.dart';
-import '../shelf.dart';
 import 'shelf_parts.dart';
 
 /// The same medicine from other makers for less, with one tap to take it instead. Takes no

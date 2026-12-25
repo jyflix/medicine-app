@@ -6,11 +6,11 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../counter/widgets/moving_list.dart';
-import '../counter/widgets/notice_bell.dart';
-import '../shop/widgets/capsule_face.dart';
+import '../common/capsule_face.dart';
+import '../staff/moving_list.dart';
+import '../staff/notice_bell.dart';
+import '../staff/shelves.dart';
 import 'order_list.dart';
-import 'shelves.dart';
 import 'widgets/clear_expired.dart';
 import 'widgets/stock_row.dart';
 

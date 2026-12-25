@@ -6,7 +6,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../counter/orders.dart' show firstNameOf;
+import '../staff/order_steps.dart' show firstNameOf;
 
 /// Which questions wait for an answer, in which order, and what became of the others.
 /// Everything here is worked out from the live conversations.

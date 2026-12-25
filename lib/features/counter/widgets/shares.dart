@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../figures.dart';
+import '../../staff/sales_figures.dart';
 
 /// Two halves of the business as the two halves of a capsule, each as long as what it
 /// brings in.

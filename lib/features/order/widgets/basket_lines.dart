@@ -6,8 +6,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/swipe_away.dart';
 import 'basket_facts.dart';
-import 'swipe_away.dart';
 
 /// What is in the basket, on one card. Lines close up when they leave and open again where
 /// they were when that is undone.

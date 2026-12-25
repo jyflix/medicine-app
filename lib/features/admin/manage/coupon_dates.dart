@@ -5,7 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/pickers.dart';
-import 'coupon_words.dart';
+import '../../staff/coupon_words.dart';
 
 /// The first and the last day of a coupon, and a few usual lengths to choose from.
 class CouponDates extends ConsumerWidget {

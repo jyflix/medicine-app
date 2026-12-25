@@ -4,7 +4,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../clearing.dart';
+import '../../staff/clearing.dart';
 
 /// Takes [batches] of each product off the shelf in one tap, with a few seconds to take it
 /// back. Give it the products as they stand there now.

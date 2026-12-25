@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/kit.dart';
-import '../shelves.dart';
+import '../../staff/shelves.dart';
 
 /// A capsule that is as full as the shelf. The front half is what is left, and it turns red
 /// when it is time to buy more. Say the number beside it: the picture alone tells nobody

@@ -8,17 +8,17 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/ledger.dart';
 import '../common/order_parts.dart';
+import '../staff/credit_sheet.dart';
+import '../staff/people_facts.dart';
+import '../staff/pulse.dart';
+import '../staff/section.dart';
+import '../staff/tiles.dart';
+import '../staff/words.dart';
 import 'widgets/activity.dart';
 import 'widgets/approval.dart';
-import 'widgets/credit_sheet.dart';
 import 'widgets/layout.dart';
 import 'widgets/new_password.dart';
-import 'widgets/people_facts.dart';
-import 'widgets/pulse.dart';
 import 'widgets/role_words.dart';
-import 'widgets/section.dart';
-import 'widgets/tiles.dart';
-import 'widgets/words.dart';
 
 /// One person: who they are, what they do here, and what an admin can do for or about them.
 class PersonScreen extends ConsumerStatefulWidget {

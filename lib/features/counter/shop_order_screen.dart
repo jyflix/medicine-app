@@ -10,15 +10,15 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
-import 'orders.dart';
-import 'prescriptions.dart';
-import 'widgets/cautions.dart';
-import 'widgets/order_facts.dart';
-import 'widgets/order_sheets.dart';
+import '../staff/cautions.dart';
+import '../staff/order_facts.dart';
+import '../staff/order_sheets.dart';
+import '../staff/order_steps.dart';
+import '../staff/prescriptions.dart';
+import '../staff/step_button.dart';
 import 'widgets/order_top.dart';
 import 'widgets/packing_bag.dart';
 import 'widgets/packing_list.dart';
-import 'widgets/step_button.dart';
 
 /// One order at the counter, from the first yes until it is over. The bag at the top fills
 /// up while the items are ticked off, and the button at the bottom always does what comes

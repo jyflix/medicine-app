@@ -7,10 +7,10 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/pickers.dart';
+import '../../staff/leads.dart' show FaultNote;
+import '../../staff/settings_parts.dart';
 import 'hours_strip.dart';
-import 'leads.dart' show FaultNote;
 import 'settings_draft.dart';
-import 'settings_parts.dart';
 
 /// Who the shop is, how to reach it and where its money goes.
 class ShopFields extends StatefulWidget {

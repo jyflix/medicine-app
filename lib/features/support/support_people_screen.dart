@@ -5,10 +5,10 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
-import '../admin/widgets/people_facts.dart';
-import '../admin/widgets/people_views.dart' show matchesPerson;
-import '../admin/widgets/pulse.dart';
-import '../admin/widgets/words.dart';
+import '../staff/people_facts.dart';
+import '../staff/people_views.dart' show matchesPerson;
+import '../staff/pulse.dart';
+import '../staff/words.dart';
 import 'people.dart';
 
 /// Finds a customer while they are on the phone. Whoever waits for something comes first.

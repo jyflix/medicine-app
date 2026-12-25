@@ -8,8 +8,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../app/reveal.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'widgets/account_rules.dart';
-import 'widgets/vehicle_fields.dart';
+import '../common/account_rules.dart';
+import '../common/vehicle_fields.dart';
 
 /// Making an account. One page for everybody: the tab decides whose colours it wears, and
 /// what else it has to ask.

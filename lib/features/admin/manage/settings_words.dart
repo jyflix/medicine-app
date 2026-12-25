@@ -1,7 +1,7 @@
 import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
-import 'coupon_words.dart' show basketOf;
+import '../../staff/coupon_words.dart' show basketOf;
 import 'delivery_area.dart' show kmWords;
 import 'hours_strip.dart';
 import 'places.dart';

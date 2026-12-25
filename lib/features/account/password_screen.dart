@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../welcome/widgets/account_rules.dart';
+import '../common/account_rules.dart';
 
 /// Swapping one password for another. There is no box for typing the new one twice: the eye
 /// shows what was typed.

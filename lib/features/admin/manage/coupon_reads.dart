@@ -3,7 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
-import 'coupon_words.dart';
+import '../../staff/coupon_words.dart';
 
 /// Coupons by where they are in their life. What ends or starts soonest comes first, and of
 /// those that are over, the latest.

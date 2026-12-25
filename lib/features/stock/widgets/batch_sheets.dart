@@ -6,8 +6,8 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../admin/manage/leads.dart' show FaultNote;
-import '../shelves.dart';
+import '../../staff/leads.dart' show FaultNote;
+import '../../staff/shelves.dart';
 import 'count_field.dart';
 import 'month_picker.dart';
 

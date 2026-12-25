@@ -7,16 +7,16 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
-import '../counter/orders.dart' show customerOf, undoWithin;
-import '../counter/widgets/order_facts.dart' show CustomerNote, RiderLine;
-import '../counter/widgets/order_sheets.dart';
+import '../staff/older_orders.dart';
+import '../staff/order_facts.dart' show CustomerNote, RiderLine;
+import '../staff/order_panels.dart';
+import '../staff/order_sheets.dart';
+import '../staff/order_steps.dart' show customerOf, undoWithin;
+import '../staff/pulse.dart';
+import '../staff/refund_sheet.dart';
+import '../staff/section.dart';
 import 'widgets/activity.dart';
 import 'widgets/layout.dart';
-import 'widgets/older_orders.dart';
-import 'widgets/order_panels.dart';
-import 'widgets/pulse.dart';
-import 'widgets/refund_sheet.dart';
-import 'widgets/section.dart';
 
 /// Everything about one order: who is involved and how to reach them, what happened and who
 /// did it, the money, and everything an admin can do about it.
