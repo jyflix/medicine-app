@@ -2,13 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/semantics.dart'
-    show CustomSemanticsAction, SemanticsAction, SemanticsActionEvent, SemanticsNode;
+    show CustomSemanticsAction, SemanticsAction, SemanticsActionEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/cart.dart';
 import 'package:pillion/core/state/settings.dart';
 import 'package:pillion/core/state/store.dart';
 import 'package:pillion/features/common/order_parts.dart';
@@ -865,44 +864,6 @@ void main() {
       expect(app.path, Paths.supportHome);
       expect(find.text('Undo'), findsNothing);
     });
-
-    for (final (role, home, path) in [
-      (Role.customer, Paths.customerHome, Paths.cart),
-      (Role.admin, Paths.adminHome, Paths.adminPromos),
-      (Role.support, Paths.supportHome, Paths.supportHome),
-    ]) {
-      testWidgets('PROBE $path', (tester) async {
-        final app = await startApp(tester, role: role, path: home);
-        if (path == Paths.cart) {
-          final p = app.all.all(Col.products).firstWhere((p) => !p.needsRx && p.stock > 3);
-          app.container.read(cartProvider.notifier).add(p);
-        }
-        if (path != home) await app.push(path);
-        await app.settle();
-        void walk(SemanticsNode n) {
-          final d = n.getSemanticsData();
-          if ((d.customSemanticsActionIds ?? const []).isNotEmpty) {
-            final kids = <String>[];
-            n.visitChildren((c) {
-              kids.add(c.getSemanticsData().label.split('\n').first);
-              return true;
-            });
-            debugPrint('ACTIONS [${[for (final id in d.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label].join(', ')}] '
-                'label "${d.label}" tap ${d.hasAction(SemanticsAction.tap)} children $kids');
-          }
-          n.visitChildren((c) {
-            walk(c);
-            return true;
-          });
-        }
-
-        SemanticsNode top = tester.getSemantics(find.byType(Scaffold).first);
-        while (top.parent != null) {
-          top = top.parent!;
-        }
-        walk(top);
-      });
-    }
 
     testWidgets('screen readers get the same two actions', (tester) async {
       final app = await _support(tester);
