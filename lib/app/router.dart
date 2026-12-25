@@ -41,6 +41,7 @@ import '../features/care/reminders_screen.dart';
 import '../features/counter/reports_screen.dart';
 import '../features/counter/riders_screen.dart';
 import '../features/counter/rx_queue_screen.dart';
+import '../features/counter/rx_register.dart';
 import '../features/counter/rx_review_screen.dart';
 import '../features/counter/shop_home_screen.dart';
 import '../features/counter/shop_more_screen.dart';
@@ -248,6 +249,7 @@ final List<RouteBase> _routes = [
   _page(Paths.shopCategories, (_, _) => const CategoriesScreen()),
   _page(Paths.shopRiders, (_, _) => const RidersScreen()),
   _page(Paths.shopReports, (_, _) => const ReportsScreen()),
+  _page(Paths.rxRegister, (_, _) => const RxRegisterScreen()),
 
   // ── Delivery partner ──────────────────────────────────────────────────────
   roleShell([

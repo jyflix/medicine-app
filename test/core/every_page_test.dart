@@ -56,6 +56,7 @@ void main() {
       Paths.shopCategories,
       Paths.shopRiders,
       Paths.shopReports,
+      Paths.rxRegister,
     ];
     return switch (role) {
       Role.customer => [

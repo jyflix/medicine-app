@@ -10,13 +10,6 @@ import 'figures.dart';
 import 'widgets/large_text.dart';
 import 'widgets/order_facts.dart';
 
-/// Opens the prescription register. The app's map of pages has no address for it yet, so it
-/// goes on top of whatever led there.
-Future<void> openRxRegister(BuildContext context) => Navigator.of(
-  context,
-  rootNavigator: true,
-).push(MaterialPageRoute<void>(builder: (_) => const RxRegisterScreen()));
-
 /// The prescription medicines that left the shop in the month that starts at the given day,
 /// newest first. Phones do not carry years of orders, so the shop's records are asked, and
 /// asked again when another one is handed over.
@@ -43,7 +36,7 @@ class RegisterRow extends StatelessWidget {
     icon: Icons.menu_book_rounded,
     title: 'Prescription register',
     subtitle: 'What left the shop, month by month',
-    onTap: () => openRxRegister(context).ignore(),
+    onTap: () => context.push<void>(Paths.rxRegister).ignore(),
   );
 }
 
@@ -63,7 +56,7 @@ class RxForShopkeepers extends StatelessWidget {
             'Prescriptions stay with the people who check them. The register shows what left '
             'the shop.',
         action: 'Open the register',
-        onAction: () => openRxRegister(context).ignore(),
+        onAction: () => context.push<void>(Paths.rxRegister).ignore(),
       ),
     ],
   );
@@ -193,19 +186,25 @@ class _MonthBar extends StatelessWidget {
                 label: [name, if (entries case final n?) _entries(n)].join(', '),
                 hint: 'Choose another month',
                 shape: const StadiumBorder(),
-                child: Swap(
-                  child: Column(
-                    key: ValueKey(month),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(name, textAlign: TextAlign.center, style: context.text.titleLarge),
-                      Text(
-                        // Keeps its line, so that the bar does not jump.
-                        entries == null ? ' ' : _entries(entries!),
-                        textAlign: TextAlign.center,
-                        style: context.text.bodySmall,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Center(
+                    heightFactor: 1,
+                    child: Swap(
+                      child: Column(
+                        key: ValueKey(month),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(name, textAlign: TextAlign.center, style: context.text.titleLarge),
+                          Text(
+                            // Keeps its line, so that the bar does not jump.
+                            entries == null ? ' ' : _entries(entries!),
+                            textAlign: TextAlign.center,
+                            style: context.text.bodySmall,
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
