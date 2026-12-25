@@ -1068,6 +1068,20 @@ void main() {
       expect(app.all.find(Col.refills, 'ref_amma'), isNull);
     });
 
+    testWidgets('a deleted one is gone for whoever signs out right away', (tester) async {
+      final app = await customer(tester);
+      await app.pressText("Amma's monthly tablets");
+      await app.pressText('Delete plan');
+      await app.go(Paths.customerAccount);
+      await app.pressText('Sign out');
+      await app.rest(2500);
+      expect(app.path, Paths.signIn);
+      expect(find.text('Undo'), findsNothing);
+      await app.backend.signIn(demoLogins[Role.customer]!, demoPassword);
+      expect(app.backend.db.find(Col.refills, 'ref_amma'), isNull);
+      await app.rest(6500);
+    });
+
     testWidgets('more than 20 are refused and nothing is lost', (tester) async {
       final app = await customer(
         tester,

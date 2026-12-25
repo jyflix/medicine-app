@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/panel.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/toast.dart';
+import 'removals.dart';
 
 /// Steps into the demo account of [role]. The doors grow from [from], usually the
 /// capsule that was tapped. With [accentFirst] the accent is on the left, as in a [RoleCapsule].
@@ -27,7 +28,7 @@ Future<void> enterRole(
       from: from,
       a: accentFirst ? pal.accent : pal.primary,
       b: accentFirst ? pal.primary : pal.accent,
-      work: () => demo.enter(role),
+      work: () => _finishFirst(ref, () => demo.enter(role)),
     );
   } on Object catch (error) {
     if (context.mounted) showFault(context, error);
@@ -39,10 +40,23 @@ Future<void> leaveRole(BuildContext context, WidgetRef ref) async {
   final pal = context.pal;
   final backend = ref.read(backendProvider);
   try {
-    await RevealHost.of(context).doors(a: pal.primary, b: pal.accent, work: backend.signOut);
+    await RevealHost.of(context)
+        .doors(a: pal.primary, b: pal.accent, work: () => _finishFirst(ref, backend.signOut));
   } on Object catch (error) {
     if (context.mounted) showFault(context, error);
   }
+}
+
+/// What was deleted a moment ago still waits for an "Undo". It has to go before the account is
+/// gone, but nobody waits long for that without a connection.
+Future<void> _finishFirst(WidgetRef ref, Future<void> Function() leave) async {
+  if (ref.read(removedProvider).isNotEmpty) {
+    // In front of the next person this "Undo" would do nothing.
+    Toast.hide();
+    final removals = ref.read(removedProvider.notifier);
+    await removals.finishAll().timeout(const Duration(seconds: 3), onTimeout: () {});
+  }
+  await leave();
 }
 
 /// Lets people look at the demo pharmacy through everyone's eyes. Goes on each role's

@@ -22,7 +22,7 @@ final class Removals extends Notifier<Set<String>> {
     // Another account has nothing to do with it.
     ref.watch(meProvider.select((me) => me?.id));
     // Nobody can undo in an app that is put away, and it may not come back.
-    final life = AppLifecycleListener(onHide: () => _waiting.keys.toList().forEach(_finish));
+    final life = AppLifecycleListener(onHide: finishAll);
     ref.onDispose(() {
       life.dispose();
       for (final (timer, _) in _waiting.values) {
@@ -41,6 +41,11 @@ final class Removals extends Notifier<Set<String>> {
   void _restore(String id) {
     _waiting.remove(id)?.$1.cancel();
     state = {...state}..remove(id);
+  }
+
+  /// Deletes now what still waits. Call it before somebody signs out: afterwards nobody may.
+  Future<void> finishAll() async {
+    await Future.wait([..._waiting.keys].map(_finish));
   }
 
   Future<void> _finish(String id) async {
