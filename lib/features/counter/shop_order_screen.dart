@@ -45,7 +45,7 @@ class _OrderPage extends ConsumerStatefulWidget {
 class _OrderPageState extends ConsumerState<_OrderPage> {
   final _scroll = ScrollController();
 
-  /// Marks the picture of each item, where its pack sets off.
+  /// The picture of each item in the list, where its pack sets off.
   final _pictures = <String, GlobalKey>{};
 
   /// Ticks that are on their way to the shop's records. They show at once.
@@ -79,6 +79,8 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     for (final l in order.lines)
       if (_ticks[l.productId] ?? l.packed) l.productId,
   };
+
+  GlobalKey _pictureOf(String productId) => _pictures.putIfAbsent(productId, GlobalKey.new);
 
   Rect? _spotOf(String productId) {
     final context = _pictures[productId]?.currentContext;
@@ -241,7 +243,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
                 key: const ValueKey('packing'),
                 lines: order.lines,
                 packed: packed,
-                pictures: _pictures,
+                pictureOf: _pictureOf,
                 flagged: {for (final c in cautions) ...c.productIds},
                 onTick: (line, on) => _tick(order, line, on),
                 onMissing: (line) => takeOffOrder(context, order, productId: line.productId),
@@ -272,7 +274,12 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
       _Block(MoreActions(order: order, rx: rx)),
       const _Heading('What happened'),
       Panel(
-        child: OrderTimeline(order: order, me: me?.id, now: now),
+        child: OrderTimeline(
+          order: order,
+          me: me?.id,
+          now: now,
+          nameOf: (id) => ref.row(Col.users, id)?.name,
+        ),
       ),
     ];
 
@@ -313,9 +320,9 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
   }
 
   static String _about(Order order, DateTime now) => switch (Stage.of(order)) {
-    Stage.done => midway(dayLabel(order.createdAt, now)),
+    Stage.done => midSentence(dayLabel(order.createdAt, now)),
     Stage.road => '${distanceLabel(order.distanceKm)} away',
-    _ => midway(slotLabel(order.slot, now)),
+    _ => midSentence(slotLabel(order.slot, now)),
   };
 
   /// What comes next. The button never moves, only its words change.
@@ -356,7 +363,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
         step: NextStep.wait,
         label: order.status == OrderStatus.placed
             ? 'Waiting for a prescription'
-            : 'Waiting for ${order.rider?.name.split(' ').first ?? 'the rider'}',
+            : 'Waiting for ${firstNameOf(order.rider?.name ?? '', unknown: 'the rider')}',
         onPressed: null,
       ),
     };

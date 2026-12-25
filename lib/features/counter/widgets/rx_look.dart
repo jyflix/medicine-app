@@ -27,9 +27,9 @@ extension RxWords on Prescription {
 
   /// Who decided, and until when it can be used.
   String story(DateTime now) => switch (status) {
-    RxStatus.pending => 'Sent ${agoLabel(createdAt, now).toLowerCase()}',
+    RxStatus.pending => 'Sent ${midSentence(agoLabel(createdAt, now))}',
     RxStatus.approved => [
-      if (reviewedBy case final by? when by.isNotEmpty) 'Checked by $by',
+      if (reviewedBy case final by? when by.isNotEmpty) 'Checked by ${by.split(' ').first}',
       if (validUntil case final until?)
         '${isOver(now) ? 'was valid' : 'valid'} until ${dateLabel(until, now)}',
     ].join(', '),

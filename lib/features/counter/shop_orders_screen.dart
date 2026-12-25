@@ -9,6 +9,7 @@ import '../../core/state/reads.dart';
 import 'figures.dart';
 import 'orders.dart';
 import 'widgets/flight.dart';
+import 'widgets/large_text.dart';
 import 'widgets/moving_list.dart';
 import 'widgets/notice_bell.dart';
 import 'widgets/order_card.dart';
@@ -57,26 +58,28 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
       final card = _cards.remove(order.id)?.currentContext;
       final latest = ref.read(backendProvider).db.find(Col.orders, order.id);
       if (card == null || latest == null) continue;
-      final to = Stage.of(latest);
-      final tab = _tabRect(to);
-      if (tab == null) continue;
-      _airborne[order.id] = to;
+      final to = _airborne[order.id] = Stage.of(latest);
       final from = globalRect(card);
+      // News can arrive in the middle of a build, when nothing may be looked up yet.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        final tab = mounted ? _tabRect(to) : null;
+        if (tab == null) return _landed(order.id);
         Flight.send(
           context,
           card: OrderCard(order),
           from: from,
           to: tab,
           onLanding: () {
-            if (!mounted) return;
             Haptics.tick();
-            setState(() => _airborne.remove(order.id));
+            _landed(order.id);
           },
         );
       });
     }
+  }
+
+  void _landed(String id) {
+    if (mounted) setState(() => _airborne.remove(id));
   }
 
   /// The place of one tab inside the bar, which shares its width out by itself.
@@ -191,7 +194,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
     void close() {
       if (day.isEmpty) return;
       final orders = day;
-      rows.add(() => _DayTitle(dayLabel(orders.first.createdAt, now), Sales.of(orders)));
+      rows.add(() => _DayTitle(orders, now));
       rows.addAll([for (final o in orders) () => OrderCard(key: ValueKey(o.id), o)]);
       day = [];
     }
@@ -259,21 +262,32 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
 
 /// A day in the list of finished orders, and what it brought in.
 class _DayTitle extends StatelessWidget {
-  const _DayTitle(this.day, this.sales);
+  const _DayTitle(this.orders, this.now);
 
-  final String day;
-  final Sales sales;
+  final List<Order> orders;
+  final DateTime now;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.baseline,
-    textBaseline: TextBaseline.alphabetic,
-    children: [
-      Expanded(
-        child: Semantics(header: true, child: Text(day, style: context.text.titleLarge)),
-      ),
-      const SizedBox(width: Gap.m),
-      Text('${count(sales.orders, 'sale')}, ${sales.total}', style: context.text.bodySmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final day = orders.first.createdAt, sales = Sales.of(orders);
+    // Orders of today can still be on their way, so this is less than its sales so far.
+    final many = dayOf(day) == dayOf(now) ? '${sales.orders} done' : count(sales.orders, 'sale');
+    final title = Semantics(
+      header: true,
+      child: Text(dayLabel(day, now), style: context.text.titleLarge),
+    );
+    final sum = Text('$many, ${sales.total}', style: context.text.bodySmall);
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [title, sum]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(child: title),
+        const SizedBox(width: Gap.m),
+        sum,
+      ],
+    );
+  }
 }

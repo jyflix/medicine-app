@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'figures.dart';
+import 'widgets/large_text.dart';
 import 'widgets/order_facts.dart';
 
 /// Opens the prescription register. The app's map of pages has no address for it yet, so it
@@ -341,7 +342,7 @@ class _SaleLine extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(line.name, style: context.text.titleLarge),
+                      WholeTitle(line.name, style: context.text.titleLarge!),
                       Text(line.pack, style: context.text.bodySmall),
                     ],
                   ),

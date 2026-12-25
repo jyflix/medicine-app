@@ -3,6 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import 'large_text.dart';
 
 /// Which batch to take and until when it can be sold: "Batch CP2417, Mar 2027".
 String batchWords(OrderLine line) => [
@@ -18,7 +19,7 @@ class PackingList extends StatelessWidget {
     super.key,
     required this.lines,
     required this.packed,
-    required this.pictures,
+    required this.pictureOf,
     required this.onTick,
     required this.onMissing,
     this.flagged = const {},
@@ -27,8 +28,8 @@ class PackingList extends StatelessWidget {
   final List<OrderLine> lines;
   final Set<String> packed;
 
-  /// Marks each item's picture, so that the bag knows where a pack comes from.
-  final Map<String, GlobalKey> pictures;
+  /// The key for an item's picture, so that the bag knows where a pack comes from.
+  final GlobalKey Function(String productId) pictureOf;
   final void Function(OrderLine line, bool packed) onTick;
 
   /// Holding a row says that it is not on the shelf.
@@ -44,7 +45,7 @@ class PackingList extends StatelessWidget {
         _PackingRow(
           line: line,
           packed: packed.contains(line.productId),
-          picture: pictures[line.productId],
+          picture: pictureOf(line.productId),
           flagged: flagged.contains(line.productId),
           onTap: () => onTick(line, !packed.contains(line.productId)),
           onLongPress: onMissing == null ? null : () => onMissing!(line),
@@ -65,7 +66,7 @@ class _PackingRow extends StatelessWidget {
 
   final OrderLine line;
   final bool packed;
-  final Key? picture;
+  final Key picture;
   final bool flagged;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -74,7 +75,7 @@ class _PackingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final batch = batchWords(line);
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 23;
+    final large = isLargeText(context);
     final still = Motion.reduced(context);
 
     final art = DecoratedBox(
@@ -151,8 +152,17 @@ class _PackingRow extends StatelessWidget {
       hint: onLongPress == null ? null : 'Hold if it is not available',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-        child: roomy
-            ? Row(
+        child: large
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [art, const SizedBox(width: 14), amount, const Spacer(), tick]),
+                  const SizedBox(height: 10),
+                  name,
+                  ?shelf,
+                ],
+              )
+            : Row(
                 children: [
                   art,
                   const SizedBox(width: 12),
@@ -173,15 +183,6 @@ class _PackingRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 14),
                   tick,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [art, const SizedBox(width: 14), amount, const Spacer(), tick]),
-                  const SizedBox(height: 10),
-                  name,
-                  ?shelf,
                 ],
               ),
       ),

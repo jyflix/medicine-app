@@ -1,0 +1,1730 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pillion/core/backend/backend.dart';
+import 'package:pillion/core/backend/local_backend.dart';
+import 'package:pillion/core/format.dart';
+import 'package:pillion/core/kit.dart';
+import 'package:pillion/core/state/reads.dart';
+import 'package:pillion/features/common/ledger.dart';
+import 'package:pillion/features/common/sales.dart';
+import 'package:pillion/features/counter/figures.dart';
+import 'package:pillion/features/counter/orders.dart';
+import 'package:pillion/features/counter/report.dart';
+import 'package:pillion/features/counter/widgets/order_card.dart';
+import 'package:pillion/features/counter/widgets/packing_bag.dart';
+import 'package:pillion/features/counter/widgets/packing_list.dart';
+import 'package:pillion_core/pillion_core.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
+
+import '../support/app_harness.dart';
+
+const _shop = 'usr_ravi';
+const _rohan = 'usr_rohan', _pooja = 'usr_pooja', _lalitha = 'usr_lalitha';
+const _meenakshi = 'usr_meenakshi', _gurpreet = 'usr_gurpreet', _ananya = 'usr_ananya';
+const _rider = 'usr_santhosh';
+
+/// The demo pharmacy behind a connection that can fail.
+final class _Server implements Backend {
+  _Server(this._inner);
+
+  final LocalBackend _inner;
+
+  /// What happens to the next commands with this name. After those, all is well.
+  final faults = <String, List<AppFault>>{};
+
+  /// Every command as it was sent.
+  final asked = <(String, String)>[];
+
+  /// How long an answer takes.
+  Duration pause = Duration.zero;
+
+  @override
+  Future<Object?> call(String method, [Json args = const {}]) async {
+    asked.add((method, jsonEncode(args)));
+    if (pause > Duration.zero) await Future<void>.delayed(pause);
+    final next = faults[method] ?? const [];
+    if (next.isNotEmpty) throw next.removeAt(0);
+    return _inner.call(method, args);
+  }
+
+  @override
+  bool get isDemo => false;
+  @override
+  Db get db => _inner.db;
+  @override
+  Stream<Set<Col<Entity>>> get changes => _inner.changes;
+  @override
+  ValueListenable<Session?> get session => _inner.session;
+  @override
+  ValueListenable<Link> get link => _inner.link;
+  @override
+  Future<void> open() => _inner.open();
+  @override
+  Future<Session> signIn(String login, String password) => _inner.signIn(login, password);
+  @override
+  Future<Session> signUp(SignUp form) => _inner.signUp(form);
+  @override
+  Future<void> signOut() => _inner.signOut();
+  @override
+  Future<String> putPhoto(Uint8List bytes) => _inner.putPhoto(bytes);
+  @override
+  Future<Uint8List?> photo(String id) => _inner.photo(id);
+  @override
+  void setActive(bool active) => _inner.setActive(active);
+  @override
+  Future<void> dispose() => _inner.dispose();
+}
+
+/// A round button, by what it says to a screen reader.
+Finder _round(String label) =>
+    find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
+
+/// A big button, by its words.
+Finder _button(String label) => find.widgetWithText(CapsuleButton, label);
+
+/// Any words that contain [part].
+Finder _words(Pattern part) => find.textContaining(part, findRichText: true);
+
+extension on TestApp {
+  DateTime get now => container.read(clockProvider)();
+  Order order(String id) => all.get(Col.orders, id);
+
+  /// The latest order of a customer.
+  Order from(String customer) => all
+      .all(Col.orders)
+      .where((o) => o.customer.id == customer)
+      .reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b);
+
+  Prescription rxFor(String patient) =>
+      all.all(Col.prescriptions).lastWhere((rx) => rx.patientName == patient);
+
+  /// The latest notice somebody got.
+  Notice noticeTo(String userId) => all
+      .all(Col.notices)
+      .where((n) => n.userId == userId)
+      .reduce((a, b) => b.at.isBefore(a.at) ? a : b);
+
+  Finder get _page => find.byType(CustomScrollView).last;
+
+  /// Scrolls until [what] exists, brings it to the middle and taps it.
+  Future<void> press(Finder what, {bool settled = true}) async {
+    await reach(what);
+    await tester.tap(what.first);
+    settled ? await settle() : await tester.pump();
+  }
+
+  Future<void> reach(Finder what) async {
+    for (var i = 0; i < 14 && what.evaluate().isEmpty; i++) {
+      await tester.drag(_page, const Offset(0, -240));
+      await settle(300);
+    }
+    final target = tester.element(what.first);
+    if (Scrollable.maybeOf(target) != null) {
+      Scrollable.ensureVisible(target, alignment: 0.5).ignore();
+      await settle(200);
+    }
+  }
+
+  Future<void> say(String words) => press(find.text(words));
+
+  Future<void> tab(Stage stage) async {
+    await tester.tap(find.bySemanticsLabel(RegExp('^${stage.label}(, [0-9]+)?\$')).first);
+    await settle();
+  }
+
+  /// How many a tab of the orders says it holds.
+  int badge(Stage stage) =>
+      tester
+          .widget<CapsuleTabs<Stage>>(find.byType(CapsuleTabs<Stage>))
+          .options
+          .firstWhere((o) => o.value == stage)
+          .badge ??
+      0;
+
+  /// The orders on show, from the top.
+  List<String> get cards => [
+    for (final e in find.byType(OrderCard).evaluate()) (e.widget as OrderCard).order.number,
+  ];
+
+  /// Goes over from the demo to a pharmacy with a server.
+  Future<_Server> connect() async {
+    final inner = LocalBackend.inMemory(backend.engine.db, backend.engine.vault, clock: () => now);
+    await inner.signIn(demoLogins[Role.shopkeeper]!, demoPassword);
+    final server = _Server(inner);
+    container.read(backendProvider.notifier).use(server).ignore();
+    await settle();
+    return server;
+  }
+
+  /// Places an order without the screens. Returns its id.
+  String ordered(
+    Map<String, int> items, {
+    PayMethod pay = PayMethod.cash,
+    String? prescriptionId,
+    bool useWallet = false,
+    DeliverySlot? slot,
+    String? coupon,
+    int points = 0,
+    Money tip = Money.zero,
+  }) {
+    final draft = OrderDraft(
+      items: [for (final e in items.entries) CartItem(productId: e.key, qty: e.value)],
+      addressId: 'adr_home',
+      slot: slot ?? DeliverySlot(kind: SlotKind.express, start: now, end: now),
+      payMethod: pay,
+      prescriptionId: prescriptionId,
+      useWallet: useWallet,
+      couponCode: coupon,
+      points: points,
+      tip: tip,
+    );
+    return Order.fromJson(asJson(as(_ananya, 'placeOrder', draft.toJson()))).id;
+  }
+
+  void pack(String id) {
+    if (order(id).status == OrderStatus.placed) as(_shop, 'acceptOrder', {'id': id});
+    for (final line in order(id).lines) {
+      as(_shop, 'setLinePacked', {'id': id, 'productId': line.productId, 'packed': true});
+    }
+    as(_shop, 'packOrder', {'id': id});
+  }
+
+  /// Takes an order to the point where it is on the road.
+  void sendOff(String id) {
+    pack(id);
+    this
+      ..as(_rider, 'setOnline', {'online': true})
+      ..as(_shop, 'assignRider', {'id': id, 'riderId': _rider})
+      ..as(_rider, 'pickUp', {'id': id, 'code': order(id).pickupCode});
+  }
+}
+
+/// Catches what is shared, and gives back its name and words.
+List<ShareParams> _catchShares() {
+  final shared = <ShareParams>[];
+  final before = Share.sender;
+  Share.sender = (params) async {
+    shared.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  };
+  addTearDown(() => Share.sender = before);
+  return shared;
+}
+
+/// Notes which haptics the phone played.
+List<String> _catchHaptics() {
+  final felt = <String>[];
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'HapticFeedback.vibrate') felt.add('${call.arguments}');
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+  return felt;
+}
+
+void main() {
+  setUpAll(loadFonts);
+
+  Future<TestApp> counter(
+    WidgetTester tester, {
+    String path = Paths.shopHome,
+    void Function(Db db)? prepare,
+    DateTime? now,
+    bool lessMotion = false,
+    Role role = Role.shopkeeper,
+  }) =>
+      startApp(tester, role: role, path: path, prepare: prepare, now: now, lessMotion: lessMotion);
+
+  group('today', () {
+    testWidgets('the shutter opens and closes the shop', (tester) async {
+      final app = await counter(tester);
+      bool isOpen() => app.all.shop.open;
+      expect(isOpen(), isTrue);
+      expect(find.text('Customers can order for right now.'), findsOne);
+
+      final semantics = tester.ensureSemantics();
+      final shutter = find.semantics.byLabel('Copperpod Pharmacy, open for orders');
+      tester.semantics.tap(shutter);
+      await app.settle(2000);
+      expect(isOpen(), isFalse);
+      expect(find.text('Closed'), findsWidgets);
+      expect(find.text('Customers can order for right now.'), findsNothing);
+
+      tester.semantics.tap(shutter);
+      await app.settle(2000);
+      expect(isOpen(), isTrue);
+      expect(find.text('Customers can order for right now.'), findsOne);
+      semantics.dispose();
+    });
+
+    testWidgets('says so when the shop is open outside its hours', (tester) async {
+      await counter(
+        tester,
+        prepare: (db) =>
+            db.put(Col.settings, db.shop.copyWith(opensAt: 13 * 60, closesAt: 20 * 60)),
+      );
+      expect(find.text('Outside your hours'), findsOne);
+    });
+
+    testWidgets('what waits comes first, each line one tap from its work', (tester) async {
+      final app = await counter(tester);
+      final titles = [
+        'New orders',
+        'Prescriptions to check',
+        'Order to pack',
+        'Bag waiting for a rider',
+        'Cash to collect',
+      ];
+      final heights = [for (final t in titles) tester.getTopLeft(find.text(t)).dy];
+      expect(heights, [...heights]..sort());
+      expect(_words('Pooja has waited 4 min'), findsOne);
+
+      for (final (title, path) in [
+        ('New orders', Paths.shopOrders),
+        ('Prescriptions to check', Paths.shopPrescriptions),
+        ('Order to pack', Paths.shopOrder(app.from(_lalitha).id)),
+        ('Bag waiting for a rider', Paths.shopOrder(app.from(_meenakshi).id)),
+        ('Cash to collect', Paths.shopRiders),
+      ]) {
+        await app.go(Paths.shopHome);
+        await app.say(title);
+        expect(app.path, path, reason: title);
+      }
+    });
+
+    testWidgets('lines go when their work is done, until all is caught up', (tester) async {
+      final app = await counter(tester);
+      for (final o in app.all.all(Col.orders).where((o) => o.status.isOpen).toList()) {
+        if (o.status.index <= OrderStatus.packed.index) {
+          app.as(_shop, 'cancelOrder', {'id': o.id, 'reason': 'Test'});
+        }
+      }
+      for (final rx in app.all.all(Col.prescriptions).toList()) {
+        if (rx.status == RxStatus.pending) {
+          app.as(_shop, 'reviewPrescription', {'id': rx.id, 'approve': true});
+        }
+      }
+      await app.settle();
+      expect(find.text('New orders'), findsNothing);
+      expect(find.text('Prescriptions to check'), findsNothing);
+      expect(find.text('Cash to collect'), findsOne);
+      expect(find.text('All caught up'), findsNothing);
+
+      for (final b in app.container.read(riderBooksProvider)) {
+        if (b.cash.isPositive) {
+          app.as(_shop, 'settleCash', {'riderId': b.rider.id, 'amount': b.cash.minor});
+        }
+      }
+      await app.settle();
+      expect(find.text('Cash to collect'), findsNothing);
+      expect(find.text('All caught up'), findsOne);
+
+      app.ordered({'ors-orange': 6});
+      await app.settle();
+      expect(find.text('All caught up'), findsNothing);
+      expect(find.text('New order'), findsOne);
+    });
+
+    testWidgets('counts the sales, beside last week only when that says something', (tester) async {
+      final app = await counter(tester);
+      final mine = placedBetween(
+        app.all.all(Col.orders),
+        dayOf(app.now),
+        daysAfter(dayOf(app.now), 1),
+      ).where(isSale);
+      final sales = Sales.of(mine);
+      await app.reach(find.text('Average basket'));
+      final tiles = tester.widgetList<StatTile>(find.byType(StatTile));
+      expect(tiles.map((t) => t.label), containsAll(['Sales', 'Orders', 'Average basket']));
+      expect(tiles.every((t) => t.change == null), isTrue, reason: 'one order is no comparison');
+      final figures = tester.widgetList<RollingMoney>(
+        find.descendant(of: find.byType(StatTile), matching: find.byType(RollingMoney)),
+      );
+      expect(figures.map((f) => f.value), [sales.total, sales.basket]);
+    });
+  });
+
+  group('orders', () {
+    testWidgets('an accepted order flies to the next tab, which counts it when it lands', (
+      tester,
+    ) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      final order = app.from(_rohan);
+      expect((app.badge(Stage.fresh), app.badge(Stage.packing)), (2, 2));
+      await tester.tap(_button('Accept'));
+      await app.settle(250);
+      expect(app.order(order.id).status, OrderStatus.accepted);
+      // Its card is still in the air.
+      expect(app.cards, contains(order.number));
+      expect((app.badge(Stage.fresh), app.badge(Stage.packing)), (1, 2));
+      await app.settle();
+      expect((app.badge(Stage.fresh), app.badge(Stage.packing)), (1, 3));
+      expect(app.cards, isNot(contains(order.number)));
+      await app.tab(Stage.packing);
+      expect(app.cards, contains(order.number));
+    });
+
+    testWidgets('a new one comes in at the top, with a tap in the hand', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      final felt = _catchHaptics();
+      final number = app.order(app.ordered({'ors-orange': 6})).number;
+      await app.settle();
+      expect(app.cards.first, number);
+      expect(app.badge(Stage.fresh), 3);
+      expect(felt, isNotEmpty);
+      // Whoever looks at another tab sees the count go up.
+      await app.tab(Stage.road);
+      app.ordered({'ors-orange': 7});
+      await app.settle();
+      expect(app.badge(Stage.fresh), 4);
+    });
+
+    testWidgets('every card does its next step', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      await tester.tap(_button('Check prescription'));
+      await app.settle();
+      expect(app.path, Paths.shopPrescription(app.from(_pooja).prescriptionId!));
+      await tester.tap(_button('Approve'));
+      await app.settle(2600);
+      // Back at the list, where the same order can be accepted now.
+      expect(app.path, Paths.shopOrders);
+      expect(_button('Check prescription'), findsNothing);
+      expect(_button('Accept'), findsNWidgets(2));
+
+      await app.tab(Stage.packing);
+      await tester.tap(_button('Pack'));
+      await app.settle();
+      expect(app.path, Paths.shopOrder(app.from(_lalitha).id));
+      await tester.tap(_round('Back'));
+      await app.settle();
+
+      await tester.tap(_button('Give to rider'));
+      await app.settle();
+      await app.say('Santhosh Naik');
+      expect(app.from(_meenakshi).rider?.id, _rider);
+      expect(_words('Santhosh is coming to collect it'), findsOne);
+      expect(_button('Give to rider'), findsNothing);
+    });
+
+    testWidgets('can be found by number, name and phone', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      final field = find.byType(EditableText);
+      final open = app.from(_gurpreet);
+      for (final typed in [open.number, 'gurpreet', open.customer.phone.substring(3)]) {
+        await tester.enterText(field, typed);
+        await app.settle();
+        expect(app.cards, contains(open.number), reason: typed);
+        expect(find.byType(CapsuleTabs<Stage>), findsNothing);
+      }
+      await tester.enterText(field, 'nobody at all');
+      await app.settle();
+      expect(find.byType(OrderCard), findsNothing);
+      expect(find.byType(EmptyState), findsOne);
+      await tester.enterText(field, '');
+      await app.settle();
+      expect(app.cards, hasLength(2));
+    });
+
+    testWidgets('what is done can be narrowed to the counter', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      await app.tab(Stage.done);
+      Iterable<Order> shown() =>
+          find.byType(OrderCard).evaluate().map((e) => (e.widget as OrderCard).order);
+      expect(find.text('Today'), findsWidgets);
+      expect(shown().every((o) => !o.status.isOpen), isTrue);
+      await app.say('Over the counter');
+      expect(shown(), isNotEmpty);
+      expect(shown().every((o) => o.isCounter), isTrue);
+      await app.say('From the app');
+      expect(shown().every((o) => !o.isCounter), isTrue);
+    });
+
+    testWidgets('an empty tab says what to do instead', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrders);
+      for (final id in [_rohan, _pooja]) {
+        app.as(_shop, 'cancelOrder', {'id': app.from(id).id, 'reason': 'Test'});
+      }
+      await app.settle();
+      expect(find.text('No new orders'), findsOne);
+      await app.say('Go to packing');
+      expect(app.cards, [app.from(_lalitha).number, app.from(_meenakshi).number]);
+    });
+  });
+
+  group('an order', () {
+    Future<TestApp> open(
+      WidgetTester tester,
+      String customer, {
+      void Function(Db db)? prepare,
+      bool lessMotion = false,
+      Role role = Role.shopkeeper,
+    }) async {
+      final app = await counter(tester, prepare: prepare, lessMotion: lessMotion, role: role);
+      await app.push(Paths.shopOrder(app.from(customer).id));
+      return app;
+    }
+
+    Finder row(String medicine) => find.descendant(
+      of: find.byType(PackingList),
+      matching: find.text(medicine, findRichText: true),
+    );
+    Set<String> inBag(WidgetTester tester) =>
+        tester.widget<PackingBag>(find.byType(PackingBag)).packed;
+
+    testWidgets('is accepted, packed and given to a rider', (tester) async {
+      final app = await open(tester, _rohan);
+      final id = app.from(_rohan).id;
+      expect(find.text('Rohan is waiting'), findsOne);
+      expect(find.text('Please bring change for 500.', findRichText: true), findsNothing);
+      expect(_words('Please bring change for 500.'), findsOne);
+
+      await tester.tap(_button('Accept order'));
+      await app.settle(2200);
+      expect(app.order(id).status, OrderStatus.accepted);
+      expect(find.text('Rohan is waiting'), findsNothing);
+      expect(_button('2 items left'), findsOne);
+
+      final lines = app.order(id).lines;
+      await app.press(row(lines.first.name));
+      expect(inBag(tester), {lines.first.productId});
+      expect(app.order(id).lines.first.packed, isTrue);
+      expect(_button('1 item left'), findsOne);
+      expect(find.byType(CodeBlister), findsNothing);
+
+      await app.press(row(lines.last.name));
+      await app.settle(2600);
+      expect(app.order(id).allPacked, isTrue);
+      // The bag is shut and the code is out, before the last step is confirmed.
+      expect(tester.widget<CodeBlister>(find.byType(CodeBlister)).code, app.order(id).pickupCode);
+
+      await tester.tap(_button('Packed'));
+      await app.settle(2400);
+      expect(app.order(id).status, OrderStatus.packed);
+      await tester.tap(_button('Give to rider'));
+      await app.settle();
+      await app.say('Santhosh Naik');
+      await app.settle(2000);
+      expect(app.order(id).rider?.id, _rider);
+      expect(_button('Waiting for Santhosh'), findsOne);
+      expect(find.text('Tell Santhosh this code at the counter'), findsOne);
+
+      app.as(_rider, 'pickUp', {'id': id, 'code': app.order(id).pickupCode});
+      await app.settle(2000);
+      expect(find.byType(CodeBlister), findsNothing);
+      expect(find.byType(LiveMap), findsOne);
+      app
+        ..as(_rider, 'arrive', {'id': id})
+        ..as(_rider, 'deliver', {'id': id, 'code': app.order(id).deliveryCode, 'paidBy': 'cash'});
+      await app.settle(2000);
+      expect(find.text('Delivered'), findsWidgets);
+      await app.reach(find.text('Paid by cash'));
+    });
+
+    testWidgets('a tick can be taken back, also the last one', (tester) async {
+      final app = await open(tester, _lalitha);
+      final id = app.from(_lalitha).id;
+      final lines = app.order(id).lines;
+      for (final l in lines.where((l) => !l.packed)) {
+        await app.press(row(l.name));
+      }
+      await app.settle(1600);
+      expect(find.byType(CodeBlister), findsOne);
+      await app.press(row(lines.first.name));
+      await app.settle(1600);
+      expect(app.order(id).allPacked, isFalse);
+      expect(_button('1 item left'), findsOne);
+      expect(find.byType(CodeBlister), findsNothing);
+      expect(inBag(tester), isNot(contains(lines.first.productId)));
+    });
+
+    testWidgets('the button leads to the next item, until all are in', (tester) async {
+      final app = await open(tester, _lalitha);
+      final next = app.from(_lalitha).lines.firstWhere((l) => !l.packed);
+      // Somebody has read on to the end of the page.
+      await tester.fling(find.byType(CustomScrollView).last, const Offset(0, -500), 3000);
+      await app.settle(2000);
+      expect(tester.getCenter(row(next.name)).dy, isNegative);
+      await tester.tap(_button('2 items left'));
+      await app.settle();
+      expect(tester.getCenter(row(next.name)).dy, inInclusiveRange(200, 700));
+      expect(app.from(_lalitha).packedCount, 2);
+    });
+
+    testWidgets('a pack sets off from its own row', (tester) async {
+      final app = await open(tester, _lalitha);
+      final bag = tester.widget<PackingBag>(find.byType(PackingBag));
+      for (final line in app.from(_lalitha).lines) {
+        final picture = find.descendant(
+          of: find.ancestor(of: row(line.name), matching: find.byType(Pressable)).first,
+          matching: find.byType(MedicineArt),
+        );
+        expect(bag.spotOf(line.productId)!.center, tester.getCenter(picture), reason: line.name);
+      }
+    });
+
+    testWidgets('a tick the shop refuses hops back out', (tester) async {
+      final app = await open(tester, _lalitha);
+      final order = app.from(_lalitha);
+      final line = order.lines.firstWhere((l) => !l.packed);
+      final server = await app.connect();
+      server
+        ..pause = const Duration(milliseconds: 300)
+        ..faults['setLinePacked'] = [const AppFault('slow', 'The shop did not answer.')];
+      await app.go(Paths.shopHome);
+      await app.push(Paths.shopOrder(order.id));
+      await app.press(row(line.name), settled: false);
+      expect(inBag(tester), contains(line.productId));
+      await app.settle();
+      expect(inBag(tester), isNot(contains(line.productId)));
+      expect(find.text('The shop did not answer.'), findsOne);
+      expect(app.order(order.id).packedCount, 2);
+    });
+
+    testWidgets('ticks stay with their own order', (tester) async {
+      final app = await counter(tester);
+      app.as(_shop, 'acceptOrder', {'id': app.from(_rohan).id});
+      await app.go(Paths.shopOrder(app.from(_rohan).id));
+      await app.press(row('Crepe bandage'));
+      expect(inBag(tester), {'bandage-roll'});
+      await app.go(Paths.shopOrder(app.from(_lalitha).id));
+      expect(inBag(tester), hasLength(2));
+      expect(inBag(tester), isNot(contains('bandage-roll')));
+    });
+
+    testWidgets('an item that is not there comes off, and the new bill is told first', (
+      tester,
+    ) async {
+      final app = await open(tester, _lalitha);
+      final order = app.from(_lalitha);
+      await app.say('Something is not available');
+      expect(tester.widget<CapsuleButton>(_button('Take it off the order')).onPressed, isNull);
+      final line = order.lines[2];
+      await tester.tap(find.text(line.name).last);
+      await app.settle();
+      final after = dropPreview(order, line);
+      expect(find.text('was ${order.bill.total}'), findsOne);
+      expect(
+        _words('Lalitha pays ${after.payable} at the door instead of ${order.bill.payable}.'),
+        findsOne,
+      );
+      await tester.tap(_button('Take it off the order'));
+      await app.settle();
+      expect(app.order(order.id).lines, hasLength(order.lines.length - 1));
+      expect(app.order(order.id).bill.total, after.total);
+      expect(find.text('${line.name} is off the order. Lalitha was told.'), findsOne);
+      expect(app.noticeTo(_lalitha).title, contains(line.name));
+    });
+
+    testWidgets('holding an item says that it is missing', (tester) async {
+      final app = await open(tester, _lalitha);
+      await app.reach(row('Amlodipine 5'));
+      await tester.longPress(row('Amlodipine 5'));
+      await app.settle();
+      expect(find.text('What is not available?'), findsOne);
+      expect(tester.widget<CapsuleButton>(_button('Take it off the order')).onPressed, isNotNull);
+    });
+
+    testWidgets('without its only item it can only be cancelled', (tester) async {
+      final app = await counter(tester);
+      final id = app.ordered({'ors-orange': 6});
+      await app.push(Paths.shopOrder(id));
+      await app.say('Something is not available');
+      expect(_words('is the only item'), findsOne);
+      await tester.tap(_button('Cancel this order'));
+      await app.settle();
+      await app.say('Out of stock');
+      await tester.tap(_button('Cancel order'));
+      await app.settle(2000);
+      expect(app.order(id).status, OrderStatus.cancelled);
+      expect(app.order(id).cancelReason, 'Out of stock');
+      expect(find.text('Cancelled'), findsWidgets);
+    });
+
+    testWidgets('can carry a note to the customer', (tester) async {
+      final app = await open(tester, _rohan);
+      await app.say('Note to Rohan');
+      await tester.enterText(find.byType(EditableText).last, 'The bandage comes in a new box.');
+      await tester.tap(_button('Send note'));
+      await app.settle();
+      expect(app.from(_rohan).shopNote, 'The bandage comes in a new box.');
+      expect(find.text('The bandage comes in a new box.'), findsOne);
+      // An empty one takes it away again.
+      await app.say('Note to Rohan');
+      await tester.enterText(find.byType(EditableText).last, '');
+      await tester.tap(_button('Save note'));
+      await app.settle();
+      expect(app.from(_rohan).shopNote, isEmpty);
+    });
+
+    testWidgets('is offered to riders, or given to one who has room', (tester) async {
+      final app = await counter(tester);
+      final id = app.from(_meenakshi).id;
+      // Santhosh gets as many as he can carry.
+      app.as(_rider, 'setOnline', {'online': true});
+      for (var i = 0; i < 3; i++) {
+        final other = app.ordered({'ors-orange': 6});
+        app
+          ..pack(other)
+          ..as(_shop, 'assignRider', {'id': other, 'riderId': _rider});
+      }
+      await app.push(Paths.shopOrder(id));
+      await tester.tap(_button('Give to rider'));
+      await app.settle();
+      expect(_words('riders are on duty and have been offered it'), findsOne);
+      expect(_words('Cannot take more than 3 orders'), findsOne);
+      await tester.tap(find.text('Santhosh Naik'));
+      await app.settle();
+      expect(app.order(id).rider, isNull);
+      await tester.tap(find.text('Kiran Gowda'));
+      await app.settle();
+      expect(app.order(id).rider?.name, 'Kiran Gowda');
+      // It can still go to somebody else.
+      await app.press(find.text('Kiran Gowda'));
+      expect(find.text('Give to another rider'), findsOne);
+      expect(_words('Has this order'), findsOne);
+      await tester.tap(find.text('Faizan Ahmed').last);
+      await app.settle();
+      expect(app.order(id).rider?.name, 'Faizan Ahmed');
+    });
+
+    testWidgets('can be marked as paid', (tester) async {
+      final app = await open(tester, _rohan);
+      await app.say('Mark as paid');
+      expect(find.text('How was ${app.from(_rohan).bill.payable} paid?'), findsOne);
+      await app.say('UPI');
+      expect(app.from(_rohan).payStatus, PayStatus.paid);
+      await app.reach(find.text('Paid by UPI'));
+      expect(find.text('Mark as paid'), findsNothing);
+    });
+
+    testWidgets('can be cancelled with a reason, and the money goes back', (tester) async {
+      final app = await counter(tester);
+      final id = app.ordered({'ors-orange': 6, 'paracetamol-650': 2}, useWallet: true);
+      final used = app.order(id).bill.walletUsed;
+      expect(used.isPositive, isTrue);
+      await app.push(Paths.shopOrder(id));
+      await app.say('Cancel this order');
+      expect(find.text('What has been paid goes back to the wallet straight away.'), findsOne);
+      await app.say('Address too far');
+      await tester.tap(_button('Cancel order'));
+      await app.settle(2000);
+      expect(app.order(id).status, OrderStatus.cancelled);
+      expect(app.order(id).refunded, used);
+      expect(find.text('$used went back to the wallet.'), findsOne);
+      expect(_button('Accept order'), findsNothing);
+    });
+
+    testWidgets('one on the road can be closed when the rider is out of reach', (tester) async {
+      final app = await open(tester, _gurpreet);
+      final order = app.from(_gurpreet);
+      final owed = balanceOf(app.all, order.rider!.id, LedgerKind.earning);
+      await app.say('Close this delivery');
+      expect(_words('Faizan is still paid for the trip'), findsOne);
+      expect(_words('Gurpreet has not paid, so nothing has to go back'), findsOne);
+      await app.say('Rider cannot be reached');
+      await tester.tap(_button('Close delivery'));
+      await app.settle(2000);
+      expect(app.order(order.id).status, OrderStatus.returned);
+      expect(balanceOf(app.all, order.rider!.id, LedgerKind.earning), greaterThan(owed));
+      expect(find.text('Brought back'), findsOne);
+      expect(find.text('Rider cannot be reached'), findsWidgets);
+    });
+
+    testWidgets('closing one that is paid names what goes back', (tester) async {
+      final app = await counter(tester);
+      final id = app.ordered({'ors-orange': 6}, useWallet: true);
+      app.sendOff(id);
+      final paid = app.order(id).payStatus == PayStatus.paid
+          ? app.order(id).bill.total
+          : app.order(id).bill.walletUsed;
+      await app.push(Paths.shopOrder(id));
+      await app.say('Close this delivery');
+      expect(_words('Ananya gets $paid back in the wallet'), findsOne);
+      await app.say('Customer not at home');
+      await tester.tap(_button('Close delivery'));
+      await app.settle(2000);
+      expect(app.order(id).refunded, paid);
+    });
+
+    testWidgets('one for later says when it leaves and who hears of it', (tester) async {
+      final app = await counter(tester);
+      final day = dayOf(app.now);
+      final slot = DeliverySlot(
+        kind: SlotKind.scheduled,
+        start: day.add(const Duration(hours: 16)),
+        end: day.add(const Duration(hours: 18)),
+      );
+      final id = app.ordered({'ors-orange': 6}, slot: slot);
+      app.as(_shop, 'acceptOrder', {'id': id});
+      await app.settle();
+      // It is no work for now, so it does not count among what waits.
+      expect(find.text('Order to pack'), findsOne);
+      await app.push(Paths.shopOrder(id));
+      await app.reach(_words('Riders are offered it once it is packed.'));
+      expect(_words('Have it packed by 4 pm.'), findsOne);
+      expect(find.text('Offered to riders once it is packed'), findsOne);
+    });
+
+    testWidgets('a new prescription on it stands out and leads to the check', (tester) async {
+      final app = await open(tester, _pooja);
+      final id = app.from(_pooja).id;
+      expect(find.text('Check the prescription first'), findsOne);
+      app.as(_shop, 'reviewPrescription', {
+        'id': app.order(id).prescriptionId,
+        'approve': false,
+        'note': 'The date is missing.',
+      });
+      await app.settle();
+      expect(find.text('The prescription was not accepted'), findsOne);
+      expect(_words('The date is missing.'), findsWidgets);
+      expect(tester.widget<CapsuleButton>(_button('Waiting for a prescription')).onPressed, isNull);
+
+      final second = app.as(_pooja, 'addPrescription', {
+        'patientName': 'Pooja Patil',
+        'photos': ['sample:2'],
+        'doctorName': 'Dr. Anita Paul',
+        'note': '',
+      });
+      app.as(_pooja, 'swapPrescription', {'id': id, 'prescriptionId': asJson(second).str('id')});
+      await app.settle();
+      await app.say('New prescription from Pooja');
+      expect(app.path, Paths.shopPrescription(app.order(id).prescriptionId!));
+      await tester.tap(_button('Approve'));
+      await app.settle(2600);
+      expect(app.path, Paths.shopOrder(id));
+      await tester.tap(_button('Accept order'));
+      await app.settle(2000);
+      expect(app.order(id).status, OrderStatus.accepted);
+    });
+
+    testWidgets('warns about an allergy before anything is packed', (tester) async {
+      await open(
+        tester,
+        _lalitha,
+        prepare: (db) {
+          final her = db.get(Col.users, _lalitha);
+          db.put(
+            Col.users,
+            her.copyWith(
+              patients: [
+                for (final (i, p) in her.patients.indexed)
+                  i == 0 ? p.copyWith(allergies: ['Amlodipine']) : p,
+              ],
+            ),
+          );
+        },
+      );
+      expect(_words('is allergic to amlodipine'), findsOne);
+      final caution = tester.getTopLeft(_words('is allergic to amlodipine')).dy;
+      expect(caution, lessThan(tester.getTopLeft(find.byType(PackingList)).dy));
+    });
+
+    testWidgets('reaches the customer by phone and chat', (tester) async {
+      final app = await open(tester, _rohan);
+      final called = <Uri>[];
+      final before = Launch.opener;
+      Launch.opener = (uri, _) async {
+        called.add(uri);
+        return true;
+      };
+      addTearDown(() => Launch.opener = before);
+      await tester.tap(_round('Message Rohan'));
+      await app.settle();
+      expect(app.path, startsWith('/chat/'));
+      await tester.tap(_round('Back'));
+      await app.settle();
+      await tester.tap(_round('Call Rohan'));
+      await app.settle();
+      // Numbers of the demo ring nobody, so the app says so and does not dial.
+      expect(called, isEmpty);
+    });
+
+    testWidgets('prints and shares its invoice once it is accepted', (tester) async {
+      final app = await open(tester, _lalitha);
+      final sent = <MethodCall>[];
+      const channel = MethodChannel('net.nfet.printing');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        sent.add(call);
+        return 1;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      for (final row in ['Print invoice', 'Share invoice']) {
+        final before = sent.length;
+        await app.reach(find.text(row));
+        // The PDF is drawn on another isolate, which needs real time.
+        await tester.runAsync(() async {
+          await tester.tap(find.text(row));
+          for (var i = 0; i < 100 && sent.length == before; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+        });
+        await app.settle();
+      }
+      expect(sent.map((c) => c.method), ['printPdf', 'sharePdf']);
+      final number = app.from(_lalitha).number;
+      expect(sent.map((c) => (c.arguments as Map)['name']), everyElement(contains(number)));
+      await app.go(Paths.shopOrder(app.from(_rohan).id));
+      expect(find.text('Share invoice'), findsNothing);
+    });
+
+    testWidgets('that is gone says so and leads on', (tester) async {
+      final app = await counter(tester, path: Paths.shopOrder('gone'));
+      expect(find.text('This order is no longer here'), findsOne);
+      await app.say('See all orders');
+      expect(app.path, Paths.shopOrders);
+    });
+
+    testWidgets('an admin sees it without the prescription', (tester) async {
+      final app = await open(tester, _pooja, role: Role.admin);
+      expect(find.text('Needs a prescription'), findsOne);
+      expect(find.text('Check the prescription first'), findsNothing);
+      // The shop's rules still have the last word.
+      await tester.tap(_button('Accept order'));
+      await app.settle(2000);
+      expect(app.from(_pooja).status, OrderStatus.placed);
+      expect(find.text('Check and approve the prescription first.'), findsOne);
+    });
+  });
+
+  group('a sale over the counter', () {
+    String sale(TestApp app) => Order.fromJson(
+      asJson(
+        app.as(_shop, 'counterSale', {
+          'items': [
+            {'productId': 'ors-orange', 'qty': 2},
+          ],
+          'method': 'cash',
+        }),
+      ),
+    ).id;
+
+    testWidgets('can be undone for a day', (tester) async {
+      final app = await counter(tester);
+      final before = app.all.get(Col.products, 'ors-orange').stockOn(app.now);
+      final id = sale(app);
+      expect(app.all.get(Col.products, 'ors-orange').stockOn(app.now), before - 2);
+      await app.push(Paths.shopOrder(id));
+      expect(find.text('Walk-in customer, ${dayTimeLabel(app.now, app.now)}'), findsOne);
+      await app.say('Undo this sale');
+      final total = app.order(id).bill.total;
+      expect(
+        find.text(
+          'The packs go back on the shelf. Give $total back to the customer over the counter.',
+        ),
+        findsOne,
+      );
+      await app.say('Wrong item');
+      await tester.tap(_button('Undo this sale'));
+      await app.settle(2000);
+      expect(app.order(id).status, OrderStatus.cancelled);
+      expect(app.all.get(Col.products, 'ors-orange').stockOn(app.now), before);
+      expect(find.text('Sale undone'), findsOne);
+      expect(find.text('$total went back over the counter.'), findsOne);
+      expect(find.text('Undo this sale'), findsNothing);
+    });
+
+    testWidgets('the offer ends when the shop stops taking it back', (tester) async {
+      final ids = <String>[];
+      const minute = Duration(minutes: 1);
+      final app = await counter(
+        tester,
+        prepare: (db) {
+          final start = DateTime(2026, 6, 18, 11, 20);
+          final sales = db.all(Col.orders).where((o) => o.isCounter && !o.status.isFailed);
+          for (final (i, o) in sales.take(2).toList().indexed) {
+            final at = start.subtract(i == 0 ? undoWithin - minute : undoWithin + minute);
+            db.put(Col.orders, o.copyWith(createdAt: at));
+            ids.add(o.id);
+          }
+        },
+      );
+      final [inTime, late] = ids;
+      await app.push(Paths.shopOrder(late));
+      expect(find.text('Undo this sale'), findsNothing);
+      expect(
+        () => app.as(_shop, 'cancelOrder', {'id': late, 'reason': 'Late'}),
+        throwsA(isA<AppFault>()),
+      );
+      await app.go(Paths.shopHome);
+      await app.push(Paths.shopOrder(inTime));
+      expect(find.text('Undo this sale'), findsOne);
+      app.as(_shop, 'cancelOrder', {'id': inTime, 'reason': 'In time'});
+      expect(app.order(inTime).status, OrderStatus.cancelled);
+    });
+  });
+
+  group('prescriptions', () {
+    /// The chips and fields of a sheet are on top of the page.
+    Future<void> refuse(TestApp app, String reason, {bool typed = false}) async {
+      final tester = app.tester;
+      await tester.tap(_button('Not accepted'));
+      await app.settle();
+      if (typed) {
+        await tester.enterText(find.byType(EditableText).last, reason);
+      } else {
+        await tester.tap(find.text(reason));
+      }
+      await app.settle(400);
+      await tester.tap(_button('Do not accept'));
+      await app.settle(2600);
+    }
+
+    testWidgets('are checked one after another, the longest wait first', (tester) async {
+      final app = await counter(tester, path: Paths.shopMore);
+      await app.say('Prescriptions');
+      expect(app.path, Paths.shopPrescriptions);
+      final karthik = app.rxFor('Karthik Rao'), pooja = app.rxFor('Pooja Patil');
+      expect(
+        tester.getTopLeft(find.text('Karthik Rao')).dy,
+        lessThan(tester.getTopLeft(find.text('Pooja Patil')).dy),
+      );
+      expect(find.text('For ${app.from(_pooja).number}'), findsOne);
+
+      await tester.tap(_button('Start checking'));
+      await app.settle();
+      expect(app.path, Paths.shopPrescription(karthik.id));
+      final doctor = find.byType(EditableText);
+      expect(tester.widget<EditableText>(doctor).controller.text, 'Dr. Anita Paul');
+      await tester.enterText(doctor, 'Dr. Anita Paul, Domlur');
+
+      // What is on the paper goes into the customer's basket.
+      await app.say('Add the medicines');
+      await tester.enterText(find.byType(EditableText).last, 'azithromycin');
+      await app.settle();
+      await tester.tap(find.byType(QuantityStepper).first);
+      await app.settle();
+      await tester.tap(_button('Put in the basket'));
+      await app.settle();
+      expect(find.text('Azithromycin 500'), findsOne);
+
+      await app.say('30 days');
+      await app.say('Add a note for Ananya');
+      await tester.enterText(find.byType(EditableText).last, 'One tablet a day.');
+      await tester.tap(_button('Keep note'));
+      await app.settle();
+      await tester.tap(_button('Approve'));
+      await app.settle(2600);
+
+      final checked = app.all.get(Col.prescriptions, karthik.id);
+      expect(checked.status, RxStatus.approved);
+      expect(checked.doctorName, 'Dr. Anita Paul, Domlur');
+      expect(checked.reviewedBy, 'Ravi Shenoy');
+      expect(checked.reviewNote, 'One tablet a day.');
+      expect(checked.suggested.map((i) => (i.productId, i.qty)), [('azithromycin-500', 1)]);
+      final days = checked.validUntil!.difference(checked.reviewedAt!).inHours / 24;
+      expect(days, closeTo(30, 1));
+
+      // The next one slid in by itself, and starts afresh.
+      expect(find.text('Pooja Patil'), findsWidgets);
+      expect(find.text('Karthik Rao'), findsNothing);
+      await refuse(app, 'The date is missing.');
+      final turned = app.all.get(Col.prescriptions, pooja.id);
+      expect((turned.status, turned.reviewNote), (RxStatus.rejected, 'The date is missing.'));
+      expect(turned.suggested, isEmpty);
+      expect(app.path, Paths.shopPrescriptions);
+      expect(find.text('Every prescription is checked'), findsOne);
+      expect(find.text('Nothing to check'), findsOne);
+    });
+
+    testWidgets('one that is not accepted needs a reason', (tester) async {
+      final app = await counter(tester);
+      final rx = app.rxFor('Karthik Rao');
+      await app.push(Paths.shopPrescription(rx.id));
+      await tester.tap(_button('Not accepted'));
+      await app.settle();
+      expect(tester.widget<CapsuleButton>(_button('Do not accept')).onPressed, isNull);
+      await tester.tapAt(const Offset(195, 60));
+      await app.settle();
+      expect(app.rxFor('Karthik Rao').status, RxStatus.pending);
+      await refuse(app, 'Page two is not in the picture.', typed: true);
+      expect(app.rxFor('Karthik Rao').reviewNote, 'Page two is not in the picture.');
+      expect(app.noticeTo(_ananya).body, contains('Page two is not in the picture.'));
+    });
+
+    testWidgets('the order that waits for one is shown to compare it with', (tester) async {
+      final app = await counter(tester);
+      await app.push(Paths.shopPrescription(app.rxFor('Pooja Patil').id));
+      await app.reach(find.text('Ordered on it'));
+      expect(find.text('Azithromycin 500'), findsOne);
+      expect(find.text('Add the medicines'), findsNothing);
+      await app.say(app.from(_pooja).number);
+      expect(app.path, Paths.shopOrder(app.from(_pooja).id));
+    });
+
+    testWidgets('a decision can be changed, and keeps what was not touched', (tester) async {
+      final app = await counter(tester);
+      final id = app.rxFor('Karthik Rao').id;
+      app.as(_shop, 'reviewPrescription', {
+        'id': id,
+        'approve': true,
+        'note': 'One tablet a day.',
+        'validDays': 180,
+        'suggested': [
+          {'productId': 'azithromycin-500', 'qty': 1},
+        ],
+      });
+      await app.push(Paths.shopPrescription(id));
+      expect(_button('Approve'), findsNothing);
+      await app.say('Change the decision');
+      await tester.enterText(find.byType(EditableText), 'Dr. A. Paul');
+      await tester.tap(_button('Approve'));
+      await app.settle(2600);
+      final rx = app.all.get(Col.prescriptions, id);
+      expect((rx.doctorName, rx.reviewNote), ('Dr. A. Paul', 'One tablet a day.'));
+      expect(rx.suggested, hasLength(1));
+      expect(rx.validUntil!.difference(rx.reviewedAt!).inDays, closeTo(180, 1));
+      // It is still this page, and tells the new state.
+      expect(_button('Approve'), findsNothing);
+      expect(find.text('Dr. A. Paul'), findsOne);
+    });
+
+    testWidgets('changing what a colleague just decided starts from their decision', (
+      tester,
+    ) async {
+      final app = await counter(tester);
+      final id = app.rxFor('Karthik Rao').id;
+      await app.push(Paths.shopPrescription(id));
+      expect(_button('Approve'), findsOne);
+      app.as(_shop, 'reviewPrescription', {
+        'id': id,
+        'approve': true,
+        'doctorName': 'Dr. A. Paul',
+        'note': 'One tablet a day.',
+        'validDays': 180,
+        'suggested': [
+          {'productId': 'azithromycin-500', 'qty': 1},
+        ],
+      });
+      await app.settle();
+      await app.say('Change the decision');
+      await app.reach(find.text('Azithromycin 500'));
+      await app.say('30 days');
+      await tester.tap(_button('Approve'));
+      await app.settle(2600);
+      final rx = app.all.get(Col.prescriptions, id);
+      expect((rx.doctorName, rx.reviewNote), ('Dr. A. Paul', 'One tablet a day.'));
+      expect(rx.suggested.map((i) => (i.productId, i.qty)), [('azithromycin-500', 1)]);
+      expect(rx.validUntil!.difference(rx.reviewedAt!).inDays, closeTo(30, 1));
+    });
+
+    testWidgets('what an approval said is gone once it is taken back', (tester) async {
+      final app = await counter(tester);
+      final id = app.rxFor('Karthik Rao').id;
+      app.as(_shop, 'reviewPrescription', {
+        'id': id,
+        'approve': true,
+        'note': 'One tablet a day.',
+        'validDays': 180,
+      });
+      await app.push(Paths.shopPrescription(id));
+      await app.say('Change the decision');
+      await refuse(app, 'The date is missing.');
+      await app.say('Change the decision');
+      await tester.tap(_button('Approve'));
+      await app.settle(2600);
+      final rx = app.all.get(Col.prescriptions, id);
+      expect((rx.status, rx.reviewNote), (RxStatus.approved, ''));
+      expect(rx.validUntil!.difference(rx.reviewedAt!).inDays, closeTo(90, 1));
+    });
+
+    testWidgets('a link can be faster than the prescription it leads to', (tester) async {
+      final app = await counter(tester);
+      final phone = app.backend.db;
+      final rx = phone.get(Col.prescriptions, app.rxFor('Karthik Rao').id);
+      phone.remove(Col.prescriptions, rx.id);
+      await app.push(Paths.shopPrescription(rx.id));
+      expect(find.text('This prescription is no longer here'), findsOne);
+
+      phone.put(Col.prescriptions, rx);
+      app.as(_shop, 'reviewPrescription', {'id': app.rxFor('Pooja Patil').id, 'approve': true});
+      await app.settle();
+      final doctor = tester.widget<EditableText>(find.byType(EditableText));
+      expect(doctor.controller.text, 'Dr. Anita Paul');
+      expect(_button('Approve'), findsOne);
+    });
+
+    testWidgets('one that an accepted order needs cannot be turned down', (tester) async {
+      final app = await counter(tester);
+      final order = app.from(_pooja), id = order.prescriptionId!;
+      app
+        ..as(_shop, 'reviewPrescription', {'id': id, 'approve': true})
+        ..as(_shop, 'acceptOrder', {'id': order.id});
+      await app.push(Paths.shopPrescription(id));
+      await app.say('Change the decision');
+      await refuse(app, 'The date is missing.');
+      expect(_words('Cancel ${order.number} first.'), findsOne);
+      expect(app.all.get(Col.prescriptions, id).status, RxStatus.approved);
+      // The page is ready for another try.
+      expect(_button('Approve'), findsOne);
+    });
+
+    testWidgets('somebody else can be faster, or the customer takes it back', (tester) async {
+      final app = await counter(tester);
+      final karthik = app.rxFor('Karthik Rao').id;
+      await app.push(Paths.shopPrescription(karthik));
+      app.as(_shop, 'reviewPrescription', {'id': karthik, 'approve': true});
+      await app.settle();
+      expect(find.text('Approved'), findsOne);
+      await tester.tap(_button('Check the next one'));
+      await app.settle();
+      expect(find.text('Pooja Patil'), findsWidgets);
+      app.as(_pooja, 'cancelOrder', {'id': app.from(_pooja).id, 'reason': 'Test'});
+      app.as(_pooja, 'deletePrescription', {'id': app.rxFor('Pooja Patil').id});
+      await app.settle();
+      expect(find.text('This prescription is no longer here'), findsOne);
+      await app.say('See all prescriptions');
+      expect(app.path, Paths.shopPrescriptions);
+    });
+
+    testWidgets('that were checked can be searched', (tester) async {
+      final app = await counter(tester, path: Paths.shopPrescriptions);
+      final field = find.byType(EditableText);
+      await app.reach(field);
+      await tester.enterText(field, 'vihaan');
+      await app.settle();
+      expect(find.text('Vihaan Rao'), findsOne);
+      expect(find.text('Lakshmi Rao'), findsNothing);
+      await tester.enterText(field, 'nobody at all');
+      await app.settle();
+      expect(find.text('No prescription matches that'), findsOne);
+      await tester.enterText(field, '');
+      await app.settle();
+      await app.say('Not accepted');
+      expect(find.text('Vihaan Rao'), findsOne);
+      expect(find.text('Lakshmi Rao'), findsNothing);
+    });
+
+    testWidgets('stay away from admins, who get the register', (tester) async {
+      final app = await counter(tester, role: Role.admin, path: Paths.adminHome);
+      for (final path in [
+        Paths.shopPrescriptions,
+        Paths.shopPrescription(app.rxFor('Karthik Rao').id),
+      ]) {
+        await app.push(path);
+        expect(find.text('Only shopkeepers see these'), findsOne);
+        expect(find.text('Karthik Rao'), findsNothing);
+      }
+      await app.say('Open the register');
+      expect(find.text('Prescription register'), findsWidgets);
+      expect(_button('Share as a table'), findsOne);
+    });
+  });
+
+  group('the prescription register', () {
+    Future<TestApp> register(WidgetTester tester, {void Function(Db db)? prepare}) async {
+      final app = await counter(tester, path: Paths.shopMore, prepare: prepare);
+      await app.say('Prescription register');
+      return app;
+    }
+
+    List<RxSale> soldIn(TestApp app, int year, int month) => rxRegister(
+      app.all.all(Col.orders),
+      from: DateTime(year, month),
+      to: DateTime(year, month + 1, 0),
+    );
+
+    testWidgets('goes month by month', (tester) async {
+      final app = await register(tester);
+      expect(find.text('Pharmacies have to keep this list. Share a copy each month.'), findsOne);
+      final june = soldIn(app, 2026, 6), may = soldIn(app, 2026, 5);
+      expect(find.text('Jun 2026'), findsOne);
+      expect(find.text('${june.length} entries'), findsOne);
+      expect(find.text(june.first.line.name), findsWidgets);
+      expect(find.text(june.first.patient), findsWidgets);
+      expect(_round('Jul 2026'), findsNothing);
+      await tester.tap(_round('May 2026'));
+      await app.settle();
+      expect(find.text('${may.length} entries'), findsOne);
+      await tester.tap(_round('Apr 2026'));
+      await app.settle();
+      await tester.tap(_round('Mar 2026'));
+      await app.settle();
+      expect(find.text('Nothing in Mar 2026'), findsOne);
+      expect(tester.widget<CapsuleButton>(_button('Share as a table')).onPressed, isNull);
+      // Straight back to a month.
+      await app.say('Mar 2026');
+      await app.say('May');
+      expect(find.text('${may.length} entries'), findsOne);
+    });
+
+    testWidgets('a line opens its order', (tester) async {
+      final app = await register(tester);
+      final first = soldIn(app, 2026, 6).first;
+      await app.say(first.line.name);
+      expect(app.path, Paths.shopOrder(first.order.id));
+      expect(find.text(first.order.number), findsWidgets);
+    });
+
+    testWidgets('grows when another one is handed over', (tester) async {
+      final app = await register(tester);
+      final before = soldIn(app, 2026, 6).length;
+      app.as(_shop, 'counterSale', {
+        'items': [
+          {'productId': 'amlodipine-5', 'qty': 1},
+        ],
+        'method': 'cash',
+        'rxChecked': true,
+        'customerName': 'Mrs. Pinto',
+      });
+      await app.settle();
+      expect(find.text('${before + 1} entries'), findsOne);
+      // Nobody wrote down who signed it, and that shows.
+      expect(find.text('No doctor written down'), findsOne);
+    });
+
+    testWidgets('is shared as a table', (tester) async {
+      final app = await register(tester);
+      final shared = _catchShares();
+      await tester.tap(_button('Share as a table'));
+      await app.settle();
+      expect(shared.single.fileNameOverrides, ['Prescription register Jun 2026.csv']);
+      final text = utf8.decode(await shared.single.files!.single.readAsBytes());
+      final rows = const LineSplitter().convert(text);
+      expect(rows.first, contains('Date,Bill,Patient,Phone,Address,Doctor,Medicine'));
+      expect(rows, hasLength(soldIn(app, 2026, 6).length + 1));
+    });
+
+    testWidgets('says when it cannot be loaded, and tries again', (tester) async {
+      final app = await counter(tester);
+      final server = await app.connect();
+      server.faults['pastOrders'] = [const AppFault.offline()];
+      await app.go(Paths.shopMore);
+      await app.say('Prescription register');
+      expect(find.text('No connection'), findsOne);
+      expect(tester.widget<CapsuleButton>(_button('Share as a table')).onPressed, isNull);
+      await tester.tap(_button('Try again'));
+      await app.settle();
+      expect(find.text('No connection'), findsNothing);
+      expect(find.text('${soldIn(app, 2026, 6).length} entries'), findsOne);
+    });
+
+    testWidgets('has the bills that phones no longer carry', (tester) async {
+      late final Order old;
+      final app = await register(
+        tester,
+        prepare: (db) {
+          final one = db
+              .all(Col.orders)
+              .firstWhere((o) => o.isCounter && o.needsRx && o.status == OrderStatus.delivered);
+          final at = DateTime(2025, 11, 12, 17, 5);
+          db.put(
+            Col.orders,
+            old = one.copyWith(
+              createdAt: at,
+              updatedAt: at,
+              events: [for (final e in one.events) e.copyWith(at: at)],
+            ),
+          );
+        },
+      );
+      expect(app.backend.db.find(Col.orders, old.id), isNull);
+      await app.say('Jun 2026');
+      // This year has not got there yet, so the first one is last year's.
+      await app.press(find.text('Nov').first);
+      expect(find.text('Nov 2025'), findsOne);
+      await app.say(old.lines.firstWhere((l) => l.needsRx).name);
+      expect(find.text(old.number), findsOne);
+      expect(_words('Handed over'), findsOne);
+      expect(find.text('Print invoice'), findsOne);
+    });
+  });
+
+  group('riders and cash', () {
+    /// Taps [button] on the card of a rider.
+    Future<void> settle(TestApp app, String rider, String button) => app.press(
+      find.descendant(
+        of: find.ancestor(of: find.text(rider), matching: find.byType(Panel)).first,
+        matching: _button(button),
+      ),
+    );
+
+    testWidgets('cash is taken in, all of it or a part', (tester) async {
+      final app = await counter(tester, path: Paths.shopRiders);
+      Money held() => Money(balanceOf(app.all, 'usr_faizan', LedgerKind.cash));
+      final all = held();
+      expect(all.isPositive, isTrue);
+      await settle(app, 'Faizan Ahmed', 'Cash received');
+      expect(find.text('Cash from Faizan'), findsOne);
+      final field = find.byType(EditableText);
+      expect(tester.widget<EditableText>(field).controller.text, contains('748.60'));
+      expect(find.text('That is all the cash Faizan has'), findsOne);
+
+      // Nobody can hand in more than they have.
+      await tester.enterText(field, '9999');
+      await app.settle(400);
+      await tester.tap(_button('Cash received').last);
+      await app.settle();
+      expect(find.text('Faizan is only holding $all.'), findsOne);
+      expect(held(), all);
+
+      await tester.enterText(field, '700');
+      await app.settle(400);
+      expect(find.text('${all - Money.of(700)} stays with Faizan'), findsOne);
+      await tester.tap(_button('Cash received').last);
+      await app.settle(2000);
+      expect(held(), all - Money.of(700));
+      expect(find.text('₹700 received from Faizan'), findsOne);
+      expect(find.text('Cash from Faizan'), findsNothing);
+
+      await settle(app, 'Faizan Ahmed', 'Cash received');
+      await tester.tap(_button('Cash received').last);
+      await app.settle(2000);
+      expect(held(), Money.zero);
+      expect(find.text('Nothing to hand in'), findsOne);
+    });
+
+    testWidgets('riders are paid what the shop owes', (tester) async {
+      final app = await counter(tester, path: Paths.shopRiders);
+      final owed = Money(balanceOf(app.all, 'usr_kiran', LedgerKind.earning));
+      await settle(app, 'Kiran Gowda', 'Pay');
+      expect(find.text('Pay Kiran'), findsOne);
+      await tester.tap(_button('Paid').last);
+      await app.settle(2000);
+      expect(balanceOf(app.all, 'usr_kiran', LedgerKind.earning), 0);
+      expect(find.text('Kiran was paid $owed'), findsOne);
+      await app.reach(find.text('All paid'));
+    });
+
+    testWidgets('an answer that got lost is asked for again in the same words', (tester) async {
+      final app = await counter(tester);
+      final server = await app.connect();
+      await app.go(Paths.shopRiders);
+      server.faults['settleCash'] = [const AppFault.offline()];
+      await settle(app, 'Faizan Ahmed', 'Cash received');
+      await tester.tap(_button('Cash received').last);
+      await app.settle(2000);
+      // The sheet waits for another try.
+      expect(find.text('Cash from Faizan'), findsOne);
+      await tester.tap(_button('Cash received').last);
+      await app.settle(2000);
+      expect(find.text('Cash from Faizan'), findsNothing);
+      final sent = [...server.asked.where((c) => c.$1 == 'settleCash')];
+      expect(sent, hasLength(2));
+      expect(sent.first, sent.last);
+      expect(balanceOf(app.all, 'usr_faizan', LedgerKind.cash), 0);
+    });
+
+    testWidgets('shows what they carry and what went before', (tester) async {
+      final app = await counter(tester, path: Paths.shopRiders);
+      final order = app.from(_gurpreet);
+      await app.say('${order.number} for Gurpreet');
+      expect(app.path, Paths.shopOrder(order.id));
+      await tester.tap(_round('Back'));
+      await app.settle();
+      await app.say('Faizan Ahmed');
+      final ledger = find.byType(LedgerPanel);
+      Iterable<LedgerEntry> entries() => tester.widget<LedgerPanel>(ledger).entries;
+      expect(entries(), isNotEmpty);
+      expect(entries().every((e) => e.kind == LedgerKind.cash), isTrue);
+      await tester.tap(find.text('Earned').first);
+      await app.settle();
+      expect(entries(), isNotEmpty);
+      expect(entries().every((e) => e.kind == LedgerKind.earning), isTrue);
+      expect(entries().every((e) => e.userId == 'usr_faizan'), isTrue);
+    });
+
+    testWidgets('a pharmacy without riders says so', (tester) async {
+      await counter(
+        tester,
+        path: Paths.shopRiders,
+        prepare: (db) {
+          for (final o in db.all(Col.orders).where((o) => o.status.isOpen).toList()) {
+            db.remove(Col.orders, o.id);
+          }
+          for (final u in db.all(Col.users).where((u) => u.role == Role.rider).toList()) {
+            db.remove(Col.users, u.id);
+          }
+        },
+      );
+      expect(find.text('No riders yet'), findsOne);
+    });
+  });
+
+  group('reports', () {
+    testWidgets('show 7, 30 and 90 days, and compare where phones go back far enough', (
+      tester,
+    ) async {
+      final app = await counter(tester, path: Paths.shopReports);
+      for (final days in [7, 30, 90]) {
+        await app.say('$days days');
+        final today = dayOf(app.now);
+        final sold = app.all
+            .all(Col.orders)
+            .where(
+              (o) =>
+                  !o.status.isFailed &&
+                  !o.createdAt.isBefore(DateTime(today.year, today.month, today.day - days + 1)),
+            );
+        final tiles = {
+          for (final t in tester.widgetList<StatTile>(find.byType(StatTile))) t.label: t,
+        };
+        final sales = Money.sum(sold.map((o) => o.sale));
+        expect((tiles['Sales']!.figure! as RollingMoney).value, sales, reason: '$days days');
+        expect((tiles['Orders']!.figure! as RollingNumber).value, sold.length);
+        expect(tiles['Sales']!.change, days == 90 ? isNull : isNotNull);
+        final chart = tester.widget<LineChart>(find.byType(LineChart));
+        expect(chart.before, days == 90 ? isNull : hasLength(days));
+        expect(chart.points, hasLength(days == 90 ? 13 : days));
+      }
+    });
+
+    testWidgets('are shared as tables that add up', (tester) async {
+      // One of the bills was paid back in full, and that included a tip.
+      final app = await counter(
+        tester,
+        path: Paths.shopReports,
+        prepare: (db) {
+          final o = db.all(Col.orders).lastWhere((o) => o.isSale && o.bill.tip.isPositive);
+          db.put(Col.orders, o.copyWith(refunded: o.bill.total, payStatus: PayStatus.refunded));
+        },
+      );
+      final shared = _catchShares();
+      final report = app.container.read(reportProvider(7));
+      await tester.tap(_round('Share as a table'));
+      await app.settle();
+      for (final title in ['Day by day', 'By medicine', 'Every bill', 'GST by rate']) {
+        await tester.tap(find.text(title).last);
+        await app.settle();
+      }
+      expect(shared, hasLength(4));
+      expect(shared.first.fileNameOverrides, ['Sales by day 2026-06-12 to 2026-06-18.csv']);
+      Money sum(List<List<Object?>> table, int column) =>
+          Money.sum(table.skip(1).map((row) => row[column]! as Money));
+      expect(report.dayTable, hasLength(8));
+      expect(sum(report.dayTable, 5), report.sales.total);
+      expect(report.billTable, hasLength(1 + report.sales.orders + 1), reason: 'and the one');
+      expect(sum(report.billTable, 7), report.sales.total);
+      expect(sum(report.billTable, 8), sum(report.gstTable, 2));
+      // Every row has a cell under each heading.
+      for (final table in [
+        report.dayTable,
+        report.medicineTable,
+        report.billTable,
+        report.gstTable,
+      ]) {
+        expect({for (final row in table) row.length}, hasLength(1));
+      }
+      // Names of customers stay in the app.
+      final bills = utf8.decode(await shared[2].files!.single.readAsBytes());
+      expect(bills, isNot(contains('Gurpreet')));
+    });
+
+    testWidgets('lead to the register, and unfold more best sellers', (tester) async {
+      final app = await counter(tester, path: Paths.shopReports);
+      final few = find.byType(MedicineArt).evaluate().length;
+      await app.press(_words(RegExp(r'^Show \d+ more$')));
+      expect(find.byType(MedicineArt).evaluate().length, greaterThan(few));
+      await app.say('Prescription register');
+      expect(_button('Share as a table'), findsOne);
+    });
+
+    testWidgets('a shop that has sold nothing yet', (tester) async {
+      await counter(
+        tester,
+        path: Paths.shopReports,
+        prepare: (db) {
+          for (final o in db.all(Col.orders).toList()) {
+            db.remove(Col.orders, o.id);
+          }
+        },
+      );
+      expect(find.text('No sales in these days'), findsOne);
+    });
+  });
+
+  group('more', () {
+    testWidgets('leads everywhere', (tester) async {
+      final app = await counter(tester, path: Paths.shopMore);
+      for (final (title, path) in [
+        ('Ravi Shenoy', Paths.profile),
+        ('Prescriptions', Paths.shopPrescriptions),
+        ('Riders and cash', Paths.shopRiders),
+        ('Reports', Paths.shopReports),
+        ('Categories', Paths.shopCategories),
+        ('Notifications', Paths.notices),
+        ('Settings', Paths.settings),
+      ]) {
+        await app.go(Paths.shopMore);
+        await app.say(title);
+        expect(app.path, path, reason: title);
+      }
+    });
+
+    testWidgets('signs out', (tester) async {
+      final app = await counter(tester, path: Paths.shopMore);
+      await app.say('Sign out');
+      await app.settle(3000);
+      expect(app.backend.session.value, isNull);
+      expect(app.path, Paths.signIn);
+    });
+  });
+
+  group('worked out', () {
+    /// A demo pharmacy without the app around it.
+    ({Engine engine, DateTime now}) world() {
+      final now = DateTime(2026, 6, 18, 11, 20);
+      final demo = buildDemoWorld(now);
+      return (engine: Engine(db: demo.db, vault: demo.vault, clock: () => now), now: now);
+    }
+
+    test('the bill without an item is what the shop will charge', () {
+      const baskets = [
+        {'ors-orange': 6, 'paracetamol-650': 2, 'vitamin-c-500': 1},
+        {'moisturiser-lotion-200': 2, 'baby-wipes-72': 1},
+        {'bp-monitor': 1, 'ors-orange': 1},
+        {'multivitamin-30': 1, 'vitamin-c-500': 2, 'zinc-20': 1, 'ors-orange': 3},
+      ];
+      // What the orders turned out to have in them, so that none of it is left out unnoticed.
+      final seen = <String, int>{};
+      void saw(String what, bool really) {
+        if (really) seen[what] = (seen[what] ?? 0) + 1;
+      }
+
+      for (final basket in baskets) {
+        for (final coupon in [null, 'SAVE50', 'CARE15', 'FREERIDE']) {
+          for (final points in [0, 40, 5000]) {
+            for (final (pay, wallet) in [
+              (PayMethod.cash, false),
+              (PayMethod.upi, true),
+              (PayMethod.wallet, true),
+            ]) {
+              for (final drop in basket.keys) {
+                final (:engine, :now) = world();
+                final Order placed;
+                try {
+                  placed = Order.fromJson(
+                    asJson(
+                      engine.run(
+                        _ananya,
+                        'placeOrder',
+                        OrderDraft(
+                          items: [
+                            for (final e in basket.entries)
+                              CartItem(productId: e.key, qty: e.value),
+                          ],
+                          addressId: 'adr_home',
+                          slot: DeliverySlot(kind: SlotKind.express, start: now, end: now),
+                          payMethod: pay,
+                          couponCode: coupon,
+                          points: points,
+                          useWallet: wallet,
+                          tip: const Money(2000),
+                        ).toJson(),
+                      ),
+                    ),
+                  );
+                } on AppFault {
+                  continue; // This basket is too small for the coupon, or the wallet for it.
+                }
+                final order = engine.db.get(Col.orders, placed.id), old = order.bill;
+                final line = order.lines.firstWhere((l) => l.productId == drop);
+                final told = dropPreview(order, line);
+                int held(LedgerKind kind) => balanceOf(engine.db, _ananya, kind);
+                final money = held(LedgerKind.wallet), stars = held(LedgerKind.points);
+                engine.run(_shop, 'dropLine', {'id': order.id, 'productId': drop});
+                final after = engine.db.get(Col.orders, order.id);
+                final paid = after.payStatus == PayStatus.paid;
+                final why = '$basket without $drop, $coupon, $points points, $pay';
+                expect(told.total, after.bill.total, reason: why);
+                expect(told.payable, paid ? Money.zero : after.bill.payable, reason: why);
+                expect(told.back.minor, held(LedgerKind.wallet) - money, reason: why);
+                expect(told.points, held(LedgerKind.points) - stars, reason: why);
+
+                saw('a percentage', old.couponPercent > 0 && old.couponOff.isPositive);
+                saw('an amount off', old.couponPercent == 0 && old.couponOff.isPositive);
+                saw('a smaller discount', after.bill.couponOff < old.couponOff);
+                saw('points', old.pointsUsed > 0);
+                saw('points back', told.points > 0);
+                saw('a part from the wallet', !paid && old.walletUsed.isPositive);
+                saw('all from the wallet', paid);
+                saw('money back', told.back.isPositive);
+                saw('cash', !paid && old.walletUsed.isZero);
+              }
+            }
+          }
+        }
+      }
+      expect(seen.keys, hasLength(9), reason: '$seen');
+    });
+
+    test('who should bring an order', () {
+      final (:engine, now: _) = world();
+      final db = engine.db;
+      final order = db.all(Col.orders).firstWhere((o) => o.status == OrderStatus.packed);
+      final riders = [
+        for (final u in db.all(Col.users).where((u) => u.role == Role.rider && u.isActive)) u,
+      ];
+      RiderBook book(AppUser u, {int jobs = 0}) =>
+          (rider: u, cash: Money.zero, owed: Money.zero, carrying: List.filled(jobs, order));
+      final busy = book(riders.first, jobs: 2), free = book(riders.last);
+      expect(ridersFor(order, [busy, free], db.shop.at).first.rider.id, riders.last.id);
+      // Somebody who said no is asked again only after the others.
+      final passed = order.copyWith(declinedBy: [riders.last.id]);
+      expect(ridersFor(passed, [busy, free], db.shop.at).first.rider.id, riders.first.id);
+    });
+
+    test('a morning is compared with a morning', () {
+      final (:engine, :now) = world();
+      final orders = engine.db.all(Col.orders).toList();
+      final (:today, :before) = todayAgainstLastWeek(orders, now);
+      final then = [
+        for (final o in orders)
+          if (dayOf(o.createdAt) == DateTime(2026, 6, 11) && isSale(o)) o,
+      ];
+      expect(before.orders, then.where((o) => o.createdAt.isBefore(now.copyWith(day: 11))).length);
+      expect(before.orders, lessThan(then.length));
+      expect(today.orders, greaterThan(0));
+      // Too few to say anything about a day.
+      expect(changes(const Sales(Money(10000), 1), today).total, isNull);
+      final change = changes(const Sales(Money(100000), 10), const Sales(Money(150000), 12));
+      expect((change.total, change.orders), (0.5, 0.2));
+      expect(change.basket, closeTo(0.25, 0.001));
+    });
+
+    test('ninety days are told week by week', () {
+      final (:engine, :now) = world();
+      final db = engine.db;
+      Report over(int days) => Report.over(
+        days,
+        now,
+        orders: db.all(Col.orders),
+        products: db.all(Col.products),
+        categories: db.all(Col.categories),
+      );
+      final long = over(90), week = over(7);
+      expect(long.steps, hasLength(13));
+      expect(long.steps.last.last, dayOf(now));
+      expect(long.steps.first.first, daysAfter(dayOf(now), -89));
+      for (final (a, b) in [for (var i = 1; i < 13; i++) (long.steps[i - 1], long.steps[i])]) {
+        expect(daysAfter(a.last, 1), b.first);
+      }
+      expect(Money.sum(week.steps.map((s) => s.sales)), week.sales.total);
+      expect(Money.sum(week.payments.values), week.sales.total);
+      expect(week.app.total + week.counter.total, week.sales.total);
+      expect(week.hours.expand((d) => d).fold(0, (a, b) => a + b), week.sales.orders);
+    });
+
+    test('an hour before a later slot it is time to pack', () {
+      final (:engine, :now) = world();
+      final order = engine.db.all(Col.orders).firstWhere((o) => o.status == OrderStatus.accepted);
+      Waiting at(DateTime when, Order o) =>
+          waitingAt(when, orders: [o], prescriptions: const [], riders: const []);
+      final later = order.copyWith(
+        slot: () => DeliverySlot(
+          kind: SlotKind.scheduled,
+          start: now.add(const Duration(hours: 3)),
+          end: now.add(const Duration(hours: 5)),
+        ),
+      );
+      expect(at(now, order).pack, hasLength(1));
+      expect(at(now, later).pack, isEmpty);
+      expect(at(now.add(const Duration(hours: 2)), later).pack, hasLength(1));
+    });
+  });
+}

@@ -8,6 +8,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'orders.dart';
 import 'widgets/every_minute.dart';
+import 'widgets/large_text.dart';
 import 'widgets/moving_list.dart';
 import 'widgets/order_sheets.dart';
 import 'widgets/rider_money.dart';
@@ -62,27 +63,19 @@ class _Totals extends StatelessWidget {
     final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
     final cash = books.where((b) => b.cash.isPositive),
         owed = books.where((b) => b.owed.isPositive);
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Gap.m,
-        children: [
-          Expanded(
-            child: StatTile(
-              label: 'Cash to collect',
-              figure: RollingMoney(value: Money.sum(cash.map((b) => b.cash)), style: style),
-              note: cash.isEmpty ? 'All handed in' : 'From ${count(cash.length, 'rider')}',
-            ),
-          ),
-          Expanded(
-            child: StatTile(
-              label: 'To pay out',
-              figure: RollingMoney(value: Money.sum(owed.map((b) => b.owed)), style: style),
-              note: owed.isEmpty ? 'All paid' : 'To ${count(owed.length, 'rider')}',
-            ),
-          ),
-        ],
-      ),
+    return TileRow(
+      tiles: [
+        StatTile(
+          label: 'Cash to collect',
+          figure: RollingMoney(value: Money.sum(cash.map((b) => b.cash)), style: style),
+          note: cash.isEmpty ? 'All handed in' : 'From ${count(cash.length, 'rider')}',
+        ),
+        StatTile(
+          label: 'To pay out',
+          figure: RollingMoney(value: Money.sum(owed.map((b) => b.owed)), style: style),
+          note: owed.isEmpty ? 'All paid' : 'To ${count(owed.length, 'rider')}',
+        ),
+      ],
     );
   }
 }
@@ -97,7 +90,7 @@ class _RiderCard extends ConsumerWidget {
     final (:rider, :cash, :owed, :carrying) = book;
     final shop = ref.watch(shopProvider);
     final wheels = [?rider.rider?.vehicle.label, ?rider.rider?.plate];
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 21;
+    final large = isLargeText(context);
     final purses = [
       _Purse(
         label: 'Cash in hand',
@@ -167,16 +160,20 @@ class _RiderCard extends ConsumerWidget {
           const Divider(indent: 16, endIndent: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: roomy
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Gap.m,
-                    children: [for (final purse in purses) Expanded(child: purse)],
-                  )
-                : Column(
+            child: large
+                ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: Gap.l,
                     children: purses,
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: Gap.m,
+                    // "Cash received" needs more room than "Pay".
+                    children: [
+                      for (final (i, purse) in purses.indexed)
+                        Expanded(flex: i == 0 ? 7 : 5, child: purse),
+                    ],
                   ),
           ),
         ],
@@ -210,7 +207,7 @@ class _Carried extends StatelessWidget {
         label: '${order.number} for ${customerOf(order)}, $where',
         child: Container(
           constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.fromLTRB(30, 6, 16, 6),
+          padding: const EdgeInsets.fromLTRB(30, 6, 16, 12),
           child: Row(
             children: [
               Icon(

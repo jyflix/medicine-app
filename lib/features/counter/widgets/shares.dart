@@ -33,6 +33,7 @@ class SplitCapsule extends StatelessWidget {
                 height: 34,
                 child: LayoutBuilder(
                   builder: (context, box) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Container(width: box.maxWidth * share, color: pal.primary),
                       Expanded(child: ColoredBox(color: pal.accent)),

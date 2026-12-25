@@ -8,6 +8,7 @@ import '../../core/state/reads.dart';
 import 'prescriptions.dart';
 import 'rx_register.dart';
 import 'widgets/every_minute.dart';
+import 'widgets/large_text.dart';
 import 'widgets/moving_list.dart';
 import 'widgets/rx_look.dart';
 
@@ -48,7 +49,7 @@ class _RxQueueScreenState extends ConsumerState<RxQueueScreen> {
           ? null
           : CapsuleButton(
               label: waiting.length == 1 ? 'Check it now' : 'Start checking',
-              trailing: '${waiting.length} waiting',
+              trailing: isLargeText(context) ? null : '${waiting.length} waiting',
               onPressed: () => _open(waiting.first),
             ),
       slivers: [
@@ -142,6 +143,7 @@ class _WaitingRx extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final order = ref.watch(orderHeldUpByProvider(rx.id));
+    final large = isLargeText(context);
     return EveryMinute(
       since: rx.createdAt,
       builder: (context, now) => Panel(
@@ -155,8 +157,7 @@ class _WaitingRx extends ConsumerWidget {
         ].join(', '),
         child: Row(
           children: [
-            RxThumb(rx, width: 66),
-            const SizedBox(width: 14),
+            if (!large) ...[RxThumb(rx, width: 66), const SizedBox(width: 14)],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,10 +172,10 @@ class _WaitingRx extends ConsumerWidget {
                       Tag(
                         'Waiting ${spanLabel(now.difference(rx.createdAt))}',
                         tone: Tone.warn,
-                        icon: Icons.hourglass_top_rounded,
+                        icon: large ? null : Icons.hourglass_top_rounded,
                       ),
                       if (order != null)
-                        Tag('For ${order.number}', icon: Icons.receipt_long_rounded),
+                        Tag('For ${order.number}', icon: large ? null : Icons.receipt_long_rounded),
                     ],
                   ),
                 ],

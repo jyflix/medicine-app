@@ -9,6 +9,7 @@ import '../../common/order_parts.dart';
 import '../orders.dart';
 import '../prescriptions.dart';
 import 'cautions.dart';
+import 'large_text.dart';
 import 'order_sheets.dart';
 import 'rx_look.dart';
 
@@ -57,17 +58,18 @@ class DeliveryGroup extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(clockProvider)();
-    // On the road the rider is at the top of the page already.
-    final inShop = order.status == OrderStatus.accepted || order.status == OrderStatus.packed;
     return PanelGroup(
       children: [
         PanelRow(
           icon: Icons.schedule_rounded,
-          title: slotLabel(order.slot, now),
+          title: order.status.isDone && !order.isScheduled
+              ? 'Ordered ${midSentence(dayTimeLabel(order.createdAt, now))}'
+              : slotLabel(order.slot, now),
           subtitle: _timing(now),
         ),
         if (order.address case final address?) AddressRow(address: address),
-        if (inShop)
+        // Once it is packed, the rider is at the top of the page.
+        if (order.status == OrderStatus.accepted)
           RiderLine(order)
         else if (order.rider case final rider? when order.status.isDone)
           ContactRow(contact: rider, what: 'Rider'),
@@ -188,13 +190,12 @@ class _RxToCheck extends StatelessWidget {
       label: '$title, $text',
       child: Row(
         children: [
-          RxThumb(rx, width: 62),
-          const SizedBox(width: 14),
+          if (!isLargeText(context)) ...[RxThumb(rx, width: 62), const SizedBox(width: 14)],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: context.text.titleLarge),
+                WholeTitle(title, style: context.text.titleLarge!),
                 const SizedBox(height: 2),
                 Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
               ],
@@ -243,7 +244,7 @@ class PaymentBlock extends ConsumerWidget {
     return Column(
       spacing: Gap.m,
       children: [
-        BillPanel(bill: bill, refunded: refunded, live: true),
+        BillPanel(bill: bill, refunded: refunded, atCounter: order.isCounter, live: true),
         PanelGroup(
           children: [
             Swap(
@@ -312,7 +313,7 @@ class MoreActions extends ConsumerWidget {
             icon: Icons.undo_rounded,
             tone: Tone.bad,
             title: 'Undo this sale',
-            subtitle: 'Until ${dayTimeLabel(undoUntil, now).toLowerCase()}',
+            subtitle: 'Until ${midSentence(dayTimeLabel(undoUntil, now))}',
             onTap: () => askToUndoSale(context, ref, order),
           ),
         if (status.index <= OrderStatus.packed.index)

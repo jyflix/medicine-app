@@ -9,6 +9,7 @@ import '../../../core/state/reads.dart';
 import '../orders.dart';
 import '../prescriptions.dart';
 import 'folding_group.dart';
+import 'large_text.dart';
 import 'wait_ring.dart';
 
 /// Everything that waits for a person at the counter, the most pressing on top. Each line is
@@ -53,7 +54,7 @@ class NeedsYou extends ConsumerWidget {
           key: const ValueKey('rx'),
           count: rx.length,
           title: rx.length == 1 ? 'Prescription to check' : 'Prescriptions to check',
-          text: '${rx.first.patientName}, ${midway(agoLabel(rx.first.createdAt, now))}',
+          text: '${rx.first.patientName}, ${midSentence(agoLabel(rx.first.createdAt, now))}',
           onTap: () => rx.length == 1
               ? openPrescription(context, rx.first.id)
               : context.push<void>(Paths.shopPrescriptions).ignore(),
@@ -75,7 +76,7 @@ class NeedsYou extends ConsumerWidget {
           title: bags.length == 1 ? 'Bag waiting for a rider' : 'Bags waiting for a rider',
           text:
               '${customerOf(bags.first)}, packed '
-              '${midway(agoLabel(bags.first.timeOf(OrderStatus.packed) ?? bags.first.updatedAt, now))}',
+              '${midSentence(agoLabel(bags.first.timeOf(OrderStatus.packed) ?? bags.first.updatedAt, now))}',
           onTap: () => toOrders(bags, Stage.packing),
         ),
       if (cash.isNotEmpty)
@@ -139,51 +140,55 @@ class _Line extends StatelessWidget {
         style: numberStyle(23, color: since == null ? pal.onSoft : pal.ink),
       ),
     );
+    final badge = since == null
+        ? DecoratedBox(
+            decoration: BoxDecoration(shape: BoxShape.circle, color: pal.soft),
+            child: SizedBox.square(dimension: 56, child: Center(child: number)),
+          )
+        : WaitRing(since: since!, size: 56, child: number);
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WholeTitle(title, style: context.text.titleMedium!),
+        const SizedBox(height: 1),
+        Text(text, style: context.text.bodySmall),
+      ],
+    );
+    final money = value == null
+        ? null
+        : RollingMoney(
+            value: value!,
+            style: numberStyle(17, color: pal.ink),
+          );
+    final more = Icon(Icons.chevron_right_rounded, color: pal.muted);
+
     return Pressable(
       onTap: onTap,
       depth: 0.985,
       label: ['$count', title, text, ?value?.format()].join(', '),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
-        child: Row(
-          children: [
-            if (since case final since?)
-              WaitRing(since: since, size: 56, child: number)
-            else
-              DecoratedBox(
-                decoration: BoxDecoration(shape: BoxShape.circle, color: pal.soft),
-                child: SizedBox.square(dimension: 56, child: Center(child: number)),
-              ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
+        child: isLargeText(context)
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: context.text.titleMedium),
-                  const SizedBox(height: 1),
-                  Text(text, style: context.text.bodySmall),
-                  if (value case final value? when _large(context))
-                    RollingMoney(
-                      value: value,
-                      style: numberStyle(17, color: pal.ink),
-                    ),
+                  Row(children: [badge, const Spacer(), more]),
+                  const SizedBox(height: Gap.s),
+                  words,
+                  ?money,
+                ],
+              )
+            : Row(
+                children: [
+                  badge,
+                  const SizedBox(width: 16),
+                  Expanded(child: words),
+                  if (money != null) ...[const SizedBox(width: 12), money],
+                  const SizedBox(width: 4),
+                  more,
                 ],
               ),
-            ),
-            if (value case final value? when !_large(context)) ...[
-              const SizedBox(width: 12),
-              RollingMoney(
-                value: value,
-                style: numberStyle(17, color: pal.ink),
-              ),
-            ],
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, color: pal.muted),
-          ],
-        ),
       ),
     );
   }
-
-  static bool _large(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) > 21;
 }

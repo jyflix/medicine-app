@@ -6,20 +6,21 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../core/format.dart';
 import '../../core/services/invoice.dart' show gstByRate;
 import '../../core/state/reads.dart';
+import '../common/sales.dart';
 
 /// What was sold and what runs out, worked out from the live records and kept away from the
 /// screens.
 
 // ── Sales ───────────────────────────────────────────────────────────────────
 
-/// What was sold in some stretch of time. Cancelled and returned orders are not in it.
+/// What was sold in some stretch of time.
 final class Sales {
   const Sales(this.total, this.orders);
 
   factory Sales.of(Iterable<Order> orders) {
     var total = Money.zero, n = 0;
-    for (final o in orders.where(isSale)) {
-      total += takings(o);
+    for (final o in orders.where((o) => o.isSale)) {
+      total += o.sale;
       n++;
     }
     return Sales(total, n);
@@ -32,7 +33,7 @@ final class Sales {
   Money get basket => orders == 0 ? Money.zero : Money((total.minor / orders).round());
 }
 
-bool isSale(Order order) => !order.status.isFailed;
+bool isSale(Order order) => order.isSale;
 
 /// All orders, for figures and charts. It only changes when the sales do: a rider on the move
 /// changes an order every few seconds, and that is no reason to count everything again.
@@ -40,15 +41,12 @@ final salesProvider = Provider<List<Order>>((ref) {
   ref.watch(
     ordersProvider.select(
       (all) => Object.hashAll([
-        for (final o in all) Object.hash(o.id, isSale(o), takings(o).minor, o.payMethod),
+        for (final o in all) Object.hash(o.id, o.isSale, o.sale.minor, o.payMethod),
       ]),
     ),
   );
   return ref.read(ordersProvider);
 });
-
-/// What an order brought in.
-Money takings(Order order) => order.bill.total - order.refunded;
 
 Iterable<Order> placedBetween(Iterable<Order> orders, DateTime from, DateTime to) =>
     orders.where((o) => !o.createdAt.isBefore(from) && o.createdAt.isBefore(to));
@@ -58,8 +56,16 @@ DateTime daysAfter(DateTime day, int n) => DateTime(day.year, day.month, day.day
 /// "Thursday". The app's words name the days to come, so this looks from a few days before.
 String weekdayOf(DateTime day) => dayLabel(day, daysAfter(day, -3));
 
-/// How much better or worse than [before], as a share of it. Null with nothing to compare.
-double? changeFrom(num before, num now) => before <= 0 ? null : (now - before) / before;
+/// How much better or worse each figure is than [before], as a share of it. There is nothing
+/// to say after a handful of orders: "900% more" than a single one is only noise.
+({double? total, double? orders, double? basket}) changes(Sales before, Sales now) {
+  double? share(num then, num now) => before.orders < 5 || then <= 0 ? null : (now - then) / then;
+  return (
+    total: share(before.total.minor, now.total.minor),
+    orders: share(before.orders, now.orders),
+    basket: share(before.basket.minor, now.basket.minor),
+  );
+}
 
 /// Today beside the same weekday last week. That day only counts up to the same time, or
 /// every morning would look like a bad day.
@@ -76,11 +82,11 @@ double? changeFrom(num before, num now) => before <= 0 ? null : (now - before) /
 List<Money> dailySales(Iterable<Order> orders, DateTime first, int days) {
   final totals = List.filled(days, 0);
   final start = DateTime.utc(first.year, first.month, first.day);
-  for (final o in orders.where(isSale)) {
+  for (final o in orders.where((o) => o.isSale)) {
     final t = o.createdAt;
     // In UTC every day has 24 hours, also the ones when the clocks change.
     final i = DateTime.utc(t.year, t.month, t.day).difference(start).inDays;
-    if (i >= 0 && i < days) totals[i] += takings(o).minor;
+    if (i >= 0 && i < days) totals[i] += o.sale.minor;
   }
   return [for (final t in totals) Money(t)];
 }
@@ -92,9 +98,9 @@ typedef HourSales = ({int hour, Money app, Money counter});
 List<HourSales> hourlySales(Iterable<Order> orders, DateTime day) {
   final app = List.filled(24, 0), counter = List.filled(24, 0);
   var first = 9, last = 20;
-  for (final o in placedBetween(orders, day, daysAfter(day, 1)).where(isSale)) {
+  for (final o in placedBetween(orders, day, daysAfter(day, 1)).where((o) => o.isSale)) {
     final h = o.createdAt.hour;
-    (o.isCounter ? counter : app)[h] += takings(o).minor;
+    (o.isCounter ? counter : app)[h] += o.sale.minor;
     first = math.min(first, h);
     last = math.max(last, h);
   }
@@ -109,7 +115,7 @@ typedef Seller = ({OrderLine line, int units, Money total});
 /// What sold best, by value.
 List<Seller> bestSellers(Iterable<Order> orders) {
   final sold = <String, Seller>{};
-  for (final o in orders.where(isSale)) {
+  for (final o in orders.where((o) => o.isSale)) {
     for (final l in o.lines) {
       final old = sold[l.productId];
       sold[l.productId] = (
@@ -149,10 +155,10 @@ Map<PayMethod, Money> salesByPayment(Iterable<Order> orders) {
     if (amount.isPositive) totals[method] = (totals[method] ?? Money.zero) + amount;
   }
 
-  for (final o in orders.where(isSale)) {
-    final wallet = Money.min(o.bill.walletUsed, takings(o));
+  for (final o in orders.where((o) => o.isSale)) {
+    final wallet = Money.min(o.bill.walletUsed, o.sale);
     add(PayMethod.wallet, wallet);
-    add(o.payMethod, takings(o) - wallet);
+    add(o.payMethod, o.sale - wallet);
   }
   return totals;
 }
@@ -163,7 +169,7 @@ typedef GstTotal = ({int percent, Money taxable, Money tax});
 /// The GST inside the prices of [orders], rate by rate.
 List<GstTotal> gstTotals(Iterable<Order> orders) {
   final rates = <int, GstTotal>{};
-  for (final o in orders.where(isSale)) {
+  for (final o in orders.where((o) => o.isSale)) {
     for (final row in gstByRate(o)) {
       final old = rates[row.percent];
       rates[row.percent] = (
@@ -179,7 +185,7 @@ List<GstTotal> gstTotals(Iterable<Order> orders) {
 /// How many orders came in per hour, Monday first.
 List<List<int>> busyHours(Iterable<Order> orders) {
   final week = [for (var d = 0; d < 7; d++) List.filled(24, 0)];
-  for (final o in orders.where(isSale)) {
+  for (final o in orders.where((o) => o.isSale)) {
     week[o.createdAt.weekday - 1][o.createdAt.hour]++;
   }
   return week;

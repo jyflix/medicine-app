@@ -7,6 +7,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../orders.dart';
+import 'large_text.dart';
 
 export '../orders.dart' show customerOf;
 
@@ -65,7 +66,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
                 inMutuallyExclusiveGroup: true,
                 selected: l == line,
                 child: PanelRow(
-                  leading: MedicineArt.line(l, size: 44),
+                  leading: isLargeText(context) ? null : MedicineArt.line(l, size: 44),
                   title: l.name,
                   subtitle: '${l.qty} x ${l.pack}, ${l.total}',
                   trailing: _Choice(on: l == line),
@@ -400,7 +401,7 @@ Future<void> askToUndoSale(BuildContext context, WidgetRef ref, Order order) asy
 /// Closes a delivery whose rider cannot be reached.
 Future<void> askToCloseDelivery(BuildContext context, WidgetRef ref, Order order) async {
   final who = customerOf(order);
-  final rider = order.rider?.name.split(' ').first ?? 'the rider';
+  final rider = firstNameOf(order.rider?.name ?? '', unknown: 'the rider');
   final paid = order.payStatus == PayStatus.paid ? order.bill.total : order.bill.walletUsed;
   final reason = await askText(
     context,

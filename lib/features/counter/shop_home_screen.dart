@@ -10,6 +10,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'figures.dart';
 import 'widgets/every_minute.dart';
+import 'widgets/large_text.dart';
 import 'widgets/needs_you.dart';
 import 'widgets/notice_bell.dart';
 
@@ -117,6 +118,7 @@ class _Figures extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(salesProvider);
     final (:today, :before) = todayAgainstLastWeek(orders, now);
+    final change = changes(before, today);
     final hours = hourlySales(orders, dayOf(now));
     final week = dailySales(orders, daysAfter(dayOf(now), -6), 7);
     final day = weekdayOf(now);
@@ -128,33 +130,25 @@ class _Figures extends ConsumerWidget {
         StatTile(
           label: 'Sales',
           figure: RollingMoney(value: today.total, style: style),
-          change: changeFrom(before.total.minor, today.total.minor),
+          change: change.total,
           note: 'Last $day by this time ${before.total}',
           trend: [for (final d in week) d.minor],
         ),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Gap.m,
-            children: [
-              Expanded(
-                child: StatTile(
-                  label: 'Orders',
-                  figure: RollingNumber(value: today.orders, style: style),
-                  change: changeFrom(before.orders, today.orders),
-                  note: 'Last $day ${before.orders}',
-                ),
-              ),
-              Expanded(
-                child: StatTile(
-                  label: 'Average basket',
-                  figure: RollingMoney(value: today.basket, style: style),
-                  change: changeFrom(before.basket.minor, today.basket.minor),
-                  note: 'Last $day ${before.basket}',
-                ),
-              ),
-            ],
-          ),
+        TileRow(
+          tiles: [
+            StatTile(
+              label: 'Orders',
+              figure: RollingNumber(value: today.orders, style: style),
+              change: change.orders,
+              note: 'Last $day ${before.orders}',
+            ),
+            StatTile(
+              label: 'Average basket',
+              figure: RollingMoney(value: today.basket, style: style),
+              change: change.basket,
+              note: 'Last $day ${before.basket}',
+            ),
+          ],
         ),
         Panel(
           child: Column(
@@ -165,7 +159,7 @@ class _Figures extends ConsumerWidget {
               BarChart(
                 label: 'Sales by the hour today',
                 height: 190,
-                series: const ('App', 'Counter'),
+                series: hours.any((h) => h.counter.isPositive) ? const ('App', 'Counter') : null,
                 format: ChartFormat.money,
                 highlight: hours.indexWhere((h) => h.hour == now.hour),
                 empty: 'The first sale of the day shows here',

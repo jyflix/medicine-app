@@ -3,6 +3,7 @@ import 'package:pillion_core/pillion_core.dart';
 
 import '../../core/format.dart';
 import '../../core/state/reads.dart';
+import '../common/sales.dart';
 import 'figures.dart';
 
 /// How the shop did over a number of days, worked out once and kept until something is sold.
@@ -46,14 +47,14 @@ final class Report {
     required Iterable<Category> categories,
   }) {
     final today = dayOf(now), from = daysAfter(today, 1 - days);
-    final mine = [...placedBetween(orders, from, daysAfter(today, 1)).where(isSale)];
+    final mine = [
+      ...placedBetween(orders, from, daysAfter(today, 1)).where((o) => !o.status.isFailed),
+    ];
     // Phones do not go back far enough to look at the 90 days before these.
     final compares = days <= 30;
     // Today is not over, so the last of the days before counts up to the same time.
     final then = DateTime(now.year, now.month, now.day - days, now.hour, now.minute, now.second);
-    final earlier = [
-      if (compares) ...placedBetween(orders, daysAfter(from, -days), then).where(isSale),
-    ];
+    final earlier = [if (compares) ...placedBetween(orders, daysAfter(from, -days), then)];
     final daily = dailySales(mine, from, days);
     final dailyBefore = dailySales(earlier, daysAfter(from, -days), days);
     final counter = Sales.of(mine.where((o) => o.isCounter));
@@ -87,7 +88,7 @@ final class Report {
   /// First and last day.
   final DateTime from, to;
 
-  /// The orders that count, newest first.
+  /// Every bill that stands, newest first. All of the money may have gone back since.
   final List<Order> orders;
   final Sales sales;
 
@@ -130,10 +131,10 @@ final class Report {
   /// A row for each day, oldest first.
   List<List<Object?>> get dayTable {
     final app = <String, Sales>{}, counter = <String, Sales>{};
-    for (final o in orders) {
+    for (final o in orders.where((o) => o.isSale)) {
       final book = o.isCounter ? counter : app, day = _date(o.createdAt);
       final so = book[day] ?? const Sales(Money.zero, 0);
-      book[day] = Sales(so.total + takings(o), so.orders + 1);
+      book[day] = Sales(so.total + o.sale, so.orders + 1);
     }
     const none = Sales(Money.zero, 0);
     return [
@@ -163,9 +164,10 @@ final class Report {
     for (final (:percent, :taxable, :tax) in gst) [percent, taxable, tax],
   ];
 
-  /// A row for each bill, oldest first. Names stay in the app.
+  /// A row for each bill, oldest first. Names stay in the app. The columns with sales and GST
+  /// add up to those of the other tables, so a bill that was paid back has nothing in them.
   List<List<Object?>> get billTable => [
-    const ['Date', 'Bill', 'Sold', 'Items', 'Total', 'Refunded', 'GST', 'Paid by'],
+    const ['Date', 'Bill', 'Sold', 'Items', 'Total', 'Tip', 'Refunded', 'Sales', 'GST', 'Paid by'],
     for (final o in orders.reversed)
       [
         o.createdAt,
@@ -173,8 +175,10 @@ final class Report {
         if (o.isCounter) 'Counter' else 'App',
         o.units,
         o.bill.total,
+        o.bill.tip,
         o.refunded,
-        o.bill.gstIncluded,
+        o.sale,
+        if (o.isSale) o.bill.gstIncluded else Money.zero,
         o.payMethod.label,
       ],
   ];

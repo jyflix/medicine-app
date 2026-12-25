@@ -12,6 +12,7 @@ import 'prescriptions.dart';
 import 'rx_register.dart';
 import 'widgets/cautions.dart';
 import 'widgets/every_minute.dart';
+import 'widgets/large_text.dart';
 import 'widgets/rx_look.dart';
 import 'widgets/rx_paper.dart';
 import 'widgets/suggested_basket.dart';
@@ -84,8 +85,10 @@ class _RxPageState extends ConsumerState<_RxPage> {
   final _scroll = ScrollController();
   final _doctor = TextEditingController();
   List<CartItem> _items = const [];
-  int _days = 90;
   String _note = '';
+
+  static const _choices = [30, 90, 180];
+  int _days = 90;
 
   /// A decision that was made before is being changed.
   bool _again = false;
@@ -94,14 +97,24 @@ class _RxPageState extends ConsumerState<_RxPage> {
   bool _sending = false;
   bool? _stamp;
 
-  @override
-  void initState() {
-    super.initState();
-    final rx = ref.read(backendProvider).db.find(Col.prescriptions, widget.id);
-    if (rx == null) return;
+  bool _filled = false;
+
+  /// Starts the form from what is known: when the record is here, which can be later than the
+  /// page, and when a decision is changed, because a colleague can have made it meanwhile.
+  void _fill(Prescription rx) {
+    _filled = true;
     _doctor.text = rx.doctorName;
     _items = rx.suggested;
+    // Whoever changes one thing about an approval keeps the rest of it.
+    _note = rx.status == RxStatus.approved ? rx.reviewNote : '';
+    _days = switch ((rx.reviewedAt, rx.validUntil)) {
+      (final from?, final until?) => _nearest(until.difference(from).inDays),
+      _ => 90,
+    };
   }
+
+  static int _nearest(int days) =>
+      _choices.reduce((a, b) => (days - a).abs() <= (days - b).abs() ? a : b);
 
   @override
   void dispose() {
@@ -178,6 +191,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
   Widget build(BuildContext context) {
     final rx = ref.row(Col.prescriptions, widget.id);
     if (rx == null) return const _Gone();
+    if (!_filled) _fill(rx);
     final deciding = rx.status == RxStatus.pending || _again || _sending;
     final page = EveryMinute(
       since: rx.createdAt,
@@ -186,7 +200,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
         title: rx.patientName,
         subtitle: [
           ?rx.sender,
-          midway(agoLabel(rx.createdAt, now)),
+          midSentence(agoLabel(rx.createdAt, now)),
         ].join(', ').replaceFirstMapped(RegExp('^.'), (m) => m[0]!.toUpperCase()),
         actions: [
           if (rx.customerPhone.isNotEmpty)
@@ -226,7 +240,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
         ? null
         : CapsuleButton(
             label: 'Check the next one',
-            trailing: '${waiting.length} waiting',
+            trailing: isLargeText(context) ? null : '${waiting.length} waiting',
             onPressed: widget.onDone,
           );
   }
@@ -274,7 +288,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ChoiceChips(
-            options: const [Choice(30, '30 days'), Choice(90, '90 days'), Choice(180, '180 days')],
+            options: [for (final days in _choices) Choice(days, '$days days')],
             value: _days,
             onChanged: (days) => setState(() => _days = days),
           ),
@@ -357,7 +371,10 @@ class _RxPageState extends ConsumerState<_RxPage> {
             icon: Icons.edit_outlined,
             title: 'Change the decision',
             onTap: () {
-              setState(() => _again = true);
+              setState(() {
+                _fill(rx);
+                _again = true;
+              });
               if (_scroll.hasClients) _scroll.jumpTo(0);
             },
           ),
@@ -384,7 +401,7 @@ class _Verdict extends StatelessWidget {
       onPressed: onApprove,
     );
     final refuse = CapsuleButton(label: 'Not accepted', tone: ButtonTone.soft, onPressed: onRefuse);
-    return MediaQuery.textScalerOf(context).scale(16) > 21
+    return isLargeText(context)
         ? Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [approve, refuse])
         : Row(
             spacing: 10,

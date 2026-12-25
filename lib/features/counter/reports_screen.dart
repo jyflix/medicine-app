@@ -12,6 +12,7 @@ import 'figures.dart';
 import 'report.dart';
 import 'rx_register.dart';
 import 'widgets/folding_group.dart';
+import 'widgets/large_text.dart';
 import 'widgets/shares.dart';
 
 /// How the shop is doing over a week, a month or a quarter, and the same as tables for
@@ -64,6 +65,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             index: 2,
             child: _Sheet(
               'What sells',
+              note: 'Goods only, before offers and delivery',
               child: RingChart(
                 label: 'Sales by category',
                 format: ChartFormat.money,
@@ -162,9 +164,12 @@ Future<void> _share(BuildContext context, Report report, DateTime now) => showAp
 
 /// A titled panel for one chart.
 class _Sheet extends StatelessWidget {
-  const _Sheet(this.title, {required this.child});
+  const _Sheet(this.title, {this.note, required this.child});
 
   final String title;
+
+  /// What the figures leave out, so that nobody has to wonder.
+  final String? note;
   final Widget child;
 
   @override
@@ -173,6 +178,7 @@ class _Sheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(header: true, child: Text(title, style: context.text.titleMedium)),
+        if (note case final note?) Text(note, style: context.text.bodySmall),
         const SizedBox(height: Gap.l),
         child,
       ],
@@ -189,6 +195,7 @@ class _Tiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Report(:sales, :before) = report;
+    final change = before == null ? null : changes(before, sales);
     final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
     return Column(
       spacing: Gap.m,
@@ -196,36 +203,26 @@ class _Tiles extends StatelessWidget {
         StatTile(
           label: 'Sales',
           figure: RollingMoney(value: sales.total, style: style),
-          change: before == null ? null : changeFrom(before.total.minor, sales.total.minor),
+          change: change?.total,
           note: before == null
               ? '${Money(sales.total.minor ~/ days)} on an average day'
               : 'The $days days before ${before.total}',
         ),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Gap.m,
-            children: [
-              Expanded(
-                child: StatTile(
-                  label: 'Orders',
-                  figure: RollingNumber(value: sales.orders, style: style),
-                  change: before == null ? null : changeFrom(before.orders, sales.orders),
-                  note: before == null ? null : 'Before ${before.orders}',
-                ),
-              ),
-              Expanded(
-                child: StatTile(
-                  label: 'Average basket',
-                  figure: RollingMoney(value: sales.basket, style: style),
-                  change: before == null
-                      ? null
-                      : changeFrom(before.basket.minor, sales.basket.minor),
-                  note: before == null ? null : 'Before ${before.basket}',
-                ),
-              ),
-            ],
-          ),
+        TileRow(
+          tiles: [
+            StatTile(
+              label: 'Orders',
+              figure: RollingNumber(value: sales.orders, style: style),
+              change: change?.orders,
+              note: before == null ? null : 'Before ${before.orders}',
+            ),
+            StatTile(
+              label: 'Average basket',
+              figure: RollingMoney(value: sales.basket, style: style),
+              change: change?.basket,
+              note: before == null ? null : 'Before ${before.basket}',
+            ),
+          ],
         ),
       ],
     );

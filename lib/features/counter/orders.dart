@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pillion_core/pillion_core.dart';
 
+import '../../core/format.dart';
 import '../../core/state/reads.dart';
 
 /// Which orders wait for a person, what has to be done with them next, and who can bring
@@ -90,10 +91,8 @@ List<Order> findOrders(Iterable<Order> orders, String typed) {
   ];
 }
 
-/// "Today, 4 pm to 6 pm" for the middle of a sentence. Names of days keep their capital.
-String midway(String when) => when.startsWith(RegExp('Today|Tomorrow|Yesterday|As soon|Just now'))
-    ? when.replaceRange(0, 1, when[0].toLowerCase())
-    : when;
+/// The till knows [midSentence] by this name.
+String midway(String when) => midSentence(when);
 
 /// The first name, for the middle of a sentence. Accounts can be deleted while their orders
 /// stay, and a sale over the counter may have no name at all.

@@ -5,6 +5,7 @@ import 'package:pillion_core/pillion_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/ledger.dart';
+import 'large_text.dart';
 
 /// Writes down that a rider has handed in the cash from the doors.
 Future<void> takeCash(BuildContext context, AppUser rider) =>
@@ -99,7 +100,7 @@ class _SettleState extends ConsumerState<_Settle> {
           const SizedBox(height: Gap.xl),
           CapsuleButton(
             label: _cash ? 'Cash received' : 'Paid',
-            trailing: amount.isPositive ? '$amount' : null,
+            trailing: amount.isPositive && !isLargeText(context) ? '$amount' : null,
             onPressed: _confirm,
           ),
         ],

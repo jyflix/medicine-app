@@ -57,7 +57,7 @@ class ShopMoreScreen extends ConsumerWidget {
               PanelRow(
                 icon: Icons.description_outlined,
                 title: 'Prescriptions',
-                subtitle: waiting == 0 ? 'Nothing to check' : '$waiting to check',
+                subtitle: waiting == 0 ? 'Nothing to check' : 'Waiting to be checked',
                 value: waiting == 0 ? null : '$waiting',
                 onTap: () => open(Paths.shopPrescriptions),
               ),

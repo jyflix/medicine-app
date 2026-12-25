@@ -10,6 +10,7 @@ import '../../common/order_parts.dart';
 import '../orders.dart';
 import '../prescriptions.dart';
 import 'every_minute.dart';
+import 'large_text.dart';
 import 'order_sheets.dart';
 import 'wait_ring.dart';
 
@@ -59,12 +60,12 @@ class _Foot extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 21;
+    final large = isLargeText(context);
     final button = switch (step) {
       NextStep.wait => null,
       NextStep.accept => CapsuleButton(
         label: step.label,
-        expand: !roomy,
+        expand: large,
         // The card flying off says that it worked.
         celebrate: false,
         onPressed: () => ref.read(apiProvider).acceptOrder(order.id),
@@ -73,10 +74,10 @@ class _Foot extends ConsumerWidget {
         label: step.label,
         onPressed: () => openPrescription(context, order.prescriptionId!, fromOrder: true),
       ),
-      NextStep.pack => CapsuleButton(label: step.label, expand: !roomy, onPressed: onOpen),
+      NextStep.pack => CapsuleButton(label: step.label, expand: large, onPressed: onOpen),
       NextStep.give => CapsuleButton(
         label: step.label,
-        expand: !roomy,
+        expand: large,
         onPressed: () => giveToRider(context, order),
       ),
     };
@@ -91,7 +92,7 @@ class _Foot extends ConsumerWidget {
     };
     final words = Text(_words(), style: context.text.bodySmall!.copyWith(color: context.pal.ink));
 
-    if (!roomy) {
+    if (large) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Gap.m,
@@ -121,7 +122,7 @@ class _Foot extends ConsumerWidget {
   }
 
   String _words() {
-    final rider = order.rider?.name.split(' ').first;
+    final rider = order.rider == null ? null : firstNameOf(order.rider!.name, unknown: 'The rider');
     return switch (order.status) {
       OrderStatus.placed when step == NextStep.wait => 'Waiting for another prescription',
       OrderStatus.placed => slotLabel(order.slot, now),
@@ -133,7 +134,7 @@ class _Foot extends ConsumerWidget {
       OrderStatus.packed when rider != null => '$rider is coming to collect it',
       OrderStatus.packed => switch (order.timeOf(OrderStatus.packed)) {
         null => 'Packed',
-        final at => 'Packed ${agoLabel(at, now).toLowerCase()}',
+        final at => 'Packed ${midSentence(agoLabel(at, now))}',
       },
       OrderStatus.arrived => '${rider ?? 'The rider'} is at the door',
       _ => switch (order.eta?.difference(now)) {

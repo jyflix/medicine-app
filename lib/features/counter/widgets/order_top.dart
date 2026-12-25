@@ -10,6 +10,7 @@ import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../orders.dart';
 import 'every_minute.dart';
+import 'large_text.dart';
 import 'wait_ring.dart';
 
 /// What stands at the top of an order's page. It says where the order is, and changes with
@@ -169,7 +170,8 @@ class PickupPanel extends StatelessWidget {
     code: order.pickupCode!,
     caption: switch (order.rider) {
       null => 'Tell the rider this code at the counter',
-      final rider => 'Tell ${rider.name.split(' ').first} this code at the counter',
+      final rider =>
+        'Tell ${firstNameOf(rider.name, unknown: 'the rider')} this code at the counter',
     },
     startOpen: open,
   );
@@ -246,12 +248,20 @@ class OverPanel extends ConsumerWidget {
     final at = order.timeOf(order.status) ?? order.updatedAt;
     final when = dayTimeLabel(at, now);
     final (icon, back, ink, title) = switch (order.status) {
-      OrderStatus.delivered => (Icons.check_rounded, pal.goodSoft, pal.good, 'Delivered'),
+      OrderStatus.delivered => (
+        Icons.check_rounded,
+        pal.goodSoft,
+        pal.good,
+        order.status.labelFor(order, staff: true),
+      ),
       OrderStatus.returned => (Icons.keyboard_return_rounded, pal.badSoft, pal.bad, 'Brought back'),
       _ when order.isCounter => (Icons.undo_rounded, pal.badSoft, pal.bad, 'Sale undone'),
       _ => (Icons.close_rounded, pal.badSoft, pal.bad, 'Cancelled'),
     };
-    final took = at.difference(order.createdAt);
+    final large = isLargeText(context);
+    final took = order.status == OrderStatus.delivered && !order.isScheduled && !order.isCounter
+        ? Text(spanLabel(at.difference(order.createdAt)), style: numberStyle(19, color: pal.ink))
+        : null;
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,13 +275,13 @@ class OverPanel extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: context.text.titleLarge),
+                      WholeTitle(title, style: context.text.titleLarge!),
                       Text(when, style: context.text.bodySmall),
+                      if (large) ?took,
                     ],
                   ),
                 ),
-                if (order.status == OrderStatus.delivered && !order.isScheduled)
-                  Text(spanLabel(took), style: numberStyle(19, color: pal.ink)),
+                if (!large) ?took,
               ],
             ),
           ),
