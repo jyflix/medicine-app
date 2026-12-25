@@ -14,15 +14,14 @@ import 'widgets/people_chips.dart';
 import 'widgets/photo_pages.dart';
 import 'widgets/photo_tips.dart';
 
-/// Opens the page for a new prescription, and the prescription itself once it is sent. Sent
-/// [instead] of another one it is for the same person and from the same doctor, and orders that
-/// are stuck on the other one go on with it.
-void addPrescription(BuildContext context, {Prescription? instead}) => context
-    .push<void>(Paths.newPrescription, extra: {'then': 'open', 'instead': ?instead?.id})
-    .ignore();
+/// Opens the page for a new prescription. Sent [instead] of another one it is for the same person
+/// and from the same doctor, and orders that are stuck on the other one go on with it.
+void addPrescription(BuildContext context, {Prescription? instead}) =>
+    context.push<void>(Paths.newPrescription, extra: {'instead': ?instead?.id}).ignore();
 
-/// Sends a prescription to the pharmacist: its photos, who it is for and what to know. Unless
-/// [addPrescription] opened it, it closes with the id of the new prescription.
+/// Sends a prescription to the pharmacist: its photos, who it is for and what to know. Then it
+/// opens the prescription. Whoever needs it for something else opens this page with
+/// `extra: {'then': 'back'}`, and it closes with the id of the new prescription.
 class NewPrescriptionScreen extends ConsumerStatefulWidget {
   const NewPrescriptionScreen({super.key});
 
@@ -60,7 +59,7 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
     super.didChangeDependencies();
     if (_opensAfter != null) return;
     final extra = GoRouterState.of(context).extra;
-    _opensAfter = extra is Map && extra['then'] == 'open';
+    _opensAfter = extra is! Map || extra['then'] != 'back';
     if (extra case {'instead': final String id}) {
       _instead = id;
       final me = ref.read(meProvider);

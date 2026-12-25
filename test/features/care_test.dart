@@ -1778,10 +1778,23 @@ void main() {
       expect(app.path, Paths.customerPrescriptions, reason: 'The form is not under it.');
     });
 
+    testWidgets('the start page leads to the new one as well', (tester) async {
+      final app = await customer(tester, path: Paths.customerHome);
+      await app.pressText('Have a prescription?');
+      await addSample(app, 2);
+      await app.pressText('Send to the pharmacist');
+      await app.rest();
+      expect(app.path, Paths.customerPrescription(newest(app).id));
+      await app.rest(4000);
+    });
+
     testWidgets('another page gets the new one back', (tester) async {
       final app = await customer(tester);
       String? got;
-      app.router.push<String>(Paths.newPrescription).then((id) => got = id).ignore();
+      app.router
+          .push<String>(Paths.newPrescription, extra: const {'then': 'back'})
+          .then((id) => got = id)
+          .ignore();
       await app.rest();
       await addSample(app, 3);
       await app.pressText('Send to the pharmacist');

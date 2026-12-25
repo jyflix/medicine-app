@@ -12,7 +12,7 @@ import 'basket_facts.dart';
 /// null when there is none.
 Future<Prescription?> addRx(BuildContext context, WidgetRef ref) async {
   final before = {for (final rx in ref.read(usableRxProvider)) rx.id};
-  await context.push<void>(Paths.newPrescription);
+  await context.push<void>(Paths.newPrescription, extra: const {'then': 'back'});
   if (!context.mounted) return null;
   return ref.read(usableRxProvider).where((rx) => !before.contains(rx.id)).firstOrNull;
 }
