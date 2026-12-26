@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'backend.dart';
 import 'files.dart';

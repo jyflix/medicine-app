@@ -1,4 +1,4 @@
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// Turns the demo into a pharmacy the way a new server hands it over: names on the shelves,
 /// nothing on them, nobody but one admin, and a shop that is nowhere yet.

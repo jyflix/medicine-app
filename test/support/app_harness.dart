@@ -2,18 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/app/app.dart';
-import 'package:pillion/app/backends.dart';
-import 'package:pillion/app/router.dart';
-import 'package:pillion/core/backend/files.dart';
-import 'package:pillion/core/backend/local_backend.dart';
-import 'package:pillion/core/backend/secrets.dart';
-import 'package:pillion/core/services/alerts.dart';
-import 'package:pillion/core/services/bell.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/core/state/store.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/app/app.dart';
+import 'package:pharmacy/app/backends.dart';
+import 'package:pharmacy/app/router.dart';
+import 'package:pharmacy/core/backend/files.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
+import 'package:pharmacy/core/backend/secrets.dart';
+import 'package:pharmacy/core/services/alerts.dart';
+import 'package:pharmacy/core/services/bell.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'pharmacy_server.dart';
 import 'shots.dart';
@@ -175,7 +175,7 @@ Future<TestApp> startApp(
   });
   await tester.pumpWidget(
     // A second start in one test is a new app, and not the first one with another shop in it.
-    UncontrolledProviderScope(key: UniqueKey(), container: container, child: const PillionApp()),
+    UncontrolledProviderScope(key: UniqueKey(), container: container, child: const PharmacyApp()),
   );
   final app = TestApp(tester, backend, container, alerts, bell);
   if (path != null) app.router.go(path);

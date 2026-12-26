@@ -1,8 +1,8 @@
 # Only what the build needs. Above all, nobody's data ends up in an image.
 *
-!packages/pillion_core
+!packages/pharmacy_core
 !server
 server/data
-server/pillion-server
+server/pharmacy-server
 **/.dart_tool
 **/test

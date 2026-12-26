@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/art/ride_scene.dart';
-import 'package:pillion/core/art/scooter.dart';
-import 'package:pillion/core/art/welcome_scenes.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy/core/art/ride_scene.dart';
+import 'package:pharmacy/core/art/scooter.dart';
+import 'package:pharmacy/core/art/welcome_scenes.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 import '../support/shots.dart';
 

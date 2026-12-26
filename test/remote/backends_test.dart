@@ -3,15 +3,15 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/app/backends.dart';
-import 'package:pillion/core/backend/files.dart';
-import 'package:pillion/core/backend/local_backend.dart';
-import 'package:pillion/core/backend/remote_backend.dart';
-import 'package:pillion/core/backend/secrets.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/core/state/store.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/app/backends.dart';
+import 'package:pharmacy/core/backend/files.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
+import 'package:pharmacy/core/backend/remote_backend.dart';
+import 'package:pharmacy/core/backend/secrets.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 void main() {
   late HttpServer server;
@@ -23,7 +23,7 @@ void main() {
     server.listen((request) {
       request.response
         ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'app': 'pillion', 'protocol': 1, 'name': 'Asha Medicals'}))
+        ..write(jsonEncode({'app': 'medicine-app', 'protocol': 1, 'name': 'Asha Medicals'}))
         ..close();
     });
     final files = MemoryFiles();

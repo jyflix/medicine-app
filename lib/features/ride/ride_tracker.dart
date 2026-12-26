@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/backend/backend.dart';
 import '../../core/state/reads.dart';

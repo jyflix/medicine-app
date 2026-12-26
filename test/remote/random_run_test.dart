@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/backend/remote_backend.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/backend/remote_backend.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'fake_server.dart';
 import 'support.dart';

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';

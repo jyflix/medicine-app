@@ -2,21 +2,21 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/art/scooter.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/avatar.dart';
-import 'package:pillion/core/widgets/capsule.dart';
-import 'package:pillion/core/widgets/capsule_button.dart';
-import 'package:pillion/core/widgets/confetti.dart';
-import 'package:pillion/core/widgets/countdown.dart';
-import 'package:pillion/core/widgets/empty.dart';
-import 'package:pillion/core/widgets/fly_to_cart.dart';
-import 'package:pillion/core/widgets/page.dart';
-import 'package:pillion/core/widgets/panel.dart';
-import 'package:pillion/core/widgets/sheet.dart';
-import 'package:pillion/core/widgets/skeleton.dart';
-import 'package:pillion/core/widgets/timeline.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/art/scooter.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/avatar.dart';
+import 'package:pharmacy/core/widgets/capsule.dart';
+import 'package:pharmacy/core/widgets/capsule_button.dart';
+import 'package:pharmacy/core/widgets/confetti.dart';
+import 'package:pharmacy/core/widgets/countdown.dart';
+import 'package:pharmacy/core/widgets/empty.dart';
+import 'package:pharmacy/core/widgets/fly_to_cart.dart';
+import 'package:pharmacy/core/widgets/page.dart';
+import 'package:pharmacy/core/widgets/panel.dart';
+import 'package:pharmacy/core/widgets/sheet.dart';
+import 'package:pharmacy/core/widgets/skeleton.dart';
+import 'package:pharmacy/core/widgets/timeline.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/shots.dart';
 

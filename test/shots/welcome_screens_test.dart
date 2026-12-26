@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 
@@ -130,7 +131,7 @@ void main() {
         server.listen((request) {
           request.response
             ..headers.contentType = ContentType.json
-            ..write('{"app": "pillion", "protocol": 1, "name": "Asha Medicals"}')
+            ..write('{"app": "medicine-app", "protocol": 1, "name": "Asha Medicals"}')
             ..close();
         });
       });
@@ -232,7 +233,7 @@ void main() {
 
   testWidgets('pulling the capsule apart', (tester) async {
     await startApp(tester, role: Role.customer, path: Paths.about);
-    final middle = tester.getCenter(find.bySemanticsLabel('The Pillion capsule'));
+    final middle = tester.getCenter(find.bySemanticsLabel('The $appName capsule'));
     final finger = await tester.startGesture(middle + const Offset(45, -45));
     await tester.pump(const Duration(milliseconds: 20));
     for (var i = 0; i < 6; i++) {

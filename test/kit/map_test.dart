@@ -12,15 +12,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/map/drawn_map.dart';
-import 'package:pillion/core/map/live_map.dart';
-import 'package:pillion/core/map/map_style.dart';
-import 'package:pillion/core/map/place_picker.dart';
-import 'package:pillion/core/services/launch.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/core/state/store.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/map/drawn_map.dart';
+import 'package:pharmacy/core/map/live_map.dart';
+import 'package:pharmacy/core/map/map_style.dart';
+import 'package:pharmacy/core/map/place_picker.dart';
+import 'package:pharmacy/core/services/launch.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/shots.dart';
 

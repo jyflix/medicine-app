@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/format.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/format.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 void main() {
   final now = DateTime(2026, 12, 24, 15, 30);

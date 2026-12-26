@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart' show IconData, Icons;
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'audience.dart' show receivers, roleCalled;
 

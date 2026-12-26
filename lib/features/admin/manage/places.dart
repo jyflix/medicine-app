@@ -1,6 +1,6 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show GeoPoint;
+import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint;
 
 import '../../../core/kit.dart';
 

@@ -2,15 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/features/common/sales.dart';
-import 'package:pillion/features/counter/report.dart';
-import 'package:pillion/features/counter/widgets/report_panels.dart';
-import 'package:pillion/features/staff/month_bar.dart';
-import 'package:pillion/features/staff/sales_figures.dart';
-import 'package:pillion/features/staff/staircase.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/features/common/sales.dart';
+import 'package:pharmacy/features/counter/report.dart';
+import 'package:pharmacy/features/counter/widgets/report_panels.dart';
+import 'package:pharmacy/features/staff/month_bar.dart';
+import 'package:pharmacy/features/staff/sales_figures.dart';
+import 'package:pharmacy/features/staff/staircase.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
 import '../support/app_harness.dart';

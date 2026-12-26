@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/features/admin/admin_paths.dart';
-import 'package:pillion/features/common/on_paper.dart';
-import 'package:pillion/features/counter/drawer_screen.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/features/admin/admin_paths.dart';
+import 'package:pharmacy/features/common/on_paper.dart';
+import 'package:pharmacy/features/counter/drawer_screen.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 

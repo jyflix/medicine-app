@@ -1,6 +1,6 @@
 import 'dart:ui' show Locale;
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// A dose in the language that somebody at home reads better than English.
 ///

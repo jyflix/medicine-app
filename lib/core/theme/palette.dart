@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 /// Every colour in the app, for one role in one brightness.
 ///

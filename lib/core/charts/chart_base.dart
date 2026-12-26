@@ -7,7 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show Money;
+import 'package:pharmacy_core/pharmacy_core.dart' show Money;
 
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';

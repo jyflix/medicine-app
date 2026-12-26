@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// What a pharmacy's own server looks like to the screens: the same people and records, only
 /// not a demo. Tests that need it to be slow, or to fail, extend it.

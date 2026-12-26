@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
+import '../../core/brand.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
@@ -82,8 +83,8 @@ class _RingRowState extends ConsumerState<RingRow> with SingleTickerProviderStat
         SwitchRow(
           title: rides ? 'Ring for new jobs' : 'Ring for new orders',
           subtitle: rides
-              ? 'Keep Pillion open. The screen stays on while you are online.'
-              : 'Keep Pillion open on the counter. The screen stays on until the shop closes.',
+              ? 'Keep $appName open. The screen stays on while you are online.'
+              : 'Keep $appName open on the counter. The screen stays on until the shop closes.',
           leading: context.roomy
               ? AnimatedBuilder(
                   animation: _swing,

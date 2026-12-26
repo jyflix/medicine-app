@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/src/books.dart';
-import 'package:pillion_server/src/disk.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/src/books.dart';
+import 'package:pharmacy_server/src/disk.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

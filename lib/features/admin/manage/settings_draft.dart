@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// The groups of the shop's settings, in the order of the page.
 enum SettingsGroup { shop, hours, delivery, riders, points, currency }

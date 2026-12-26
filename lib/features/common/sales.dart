@@ -1,4 +1,4 @@
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// What an order counts for. Every figure about sales follows from these two, so that the
 /// shopkeeper and the owner see the same amounts.

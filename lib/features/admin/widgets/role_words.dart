@@ -1,4 +1,4 @@
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// What somebody in this role does here.
 String workOf(Role role) => switch (role) {

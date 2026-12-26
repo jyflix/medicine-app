@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart' show Geolocator;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show GeoPoint, isDemoPhone;
+import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint, isDemoPhone;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/toast.dart';

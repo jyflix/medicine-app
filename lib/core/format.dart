@@ -1,4 +1,4 @@
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// Dates, times and numbers in the words people use. Everything the app says about time
 /// goes through here, so it always sounds the same.

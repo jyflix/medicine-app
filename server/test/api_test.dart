@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -12,7 +12,12 @@ void main() {
   test('says hello to anybody', () async {
     final answer = await server.send('GET', '/v1/hello');
     expect(answer.outcome, '200');
-    expect(answer.json, {'app': 'pillion', 'protocol': 1, 'name': 'Test Pharmacy', 'open': true});
+    expect(answer.json, {
+      'app': 'medicine-app',
+      'protocol': 1,
+      'name': 'Test Pharmacy',
+      'open': true,
+    });
 
     server.time = DateTime(2026, 6, 15, 23);
     expect((await server.send('GET', '/v1/hello')).json['open'], isFalse);

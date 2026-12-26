@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show AppFault;
+import 'package:pharmacy_core/pharmacy_core.dart' show AppFault;
 
 import '../theme/app_theme.dart';
 import 'capsule.dart';

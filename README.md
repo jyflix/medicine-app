@@ -83,7 +83,7 @@ Then sign in as the admin and work through this list before the first customer o
 - **Your medicines.** The demo's products are examples. Their prices are estimates, and which of
   them need a prescription is our reading of the Indian rules. A pharmacist has to check names,
   prices, tax, prescription marks and every medical sentence, whether you keep them or enter your
-  own. The same goes for what the app knows by itself, all in `packages/pillion_core/lib/src`: which
+  own. The same goes for what the app knows by itself, all in `packages/pharmacy_core/lib/src`: which
   brand names mean which medicine and which words mean which illness (`names.dart`), and what an
   allergy warns about (`safety.dart`).
 - **Your languages.** The doses in Hindi, Kannada, Tamil and Telugu (`lib/core/dose_languages.dart`)
@@ -115,15 +115,15 @@ another key.
 Make your key once, keep it safe and never put it in the repository:
 
 ```sh
-keytool -genkey -v -keystore ~/pillion.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pillion
+keytool -genkey -v -keystore ~/pharmacy.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pharmacy
 ```
 
 Then write `android/key.properties`, which git ignores:
 
 ```properties
-storeFile=/home/you/pillion.jks
+storeFile=/home/you/pharmacy.jks
 storePassword=the password of the file
-keyAlias=pillion
+keyAlias=pharmacy
 keyPassword=the password of the key
 ```
 
@@ -175,7 +175,7 @@ built to prove that it can be, and is not signed.
   account of each kind.
 - **Some medicines never leave with a rider.** Schedule H1 and X are only handed over at the counter,
   as we read the Indian rules for delivery. If yours are different, change `counterOnly` in
-  `packages/pillion_core/lib/src/enums.dart`.
+  `packages/pharmacy_core/lib/src/enums.dart`.
 - **The till sells whole packs**, not single tablets.
 - **There is no online payment.** Customers pay at the door in cash, by UPI or by card, or from their
   wallet. Money in the wallet comes from refunds, rewards and change left at the door.
@@ -194,7 +194,7 @@ built to prove that it can be, and is not signed.
 
 | Where | What |
 | --- | --- |
-| `packages/pillion_core` | Pure Dart: the records, the rules, who may see what, prices, the demo shop |
+| `packages/pharmacy_core` | Pure Dart: the records, the rules, who may see what, prices, the demo shop |
 | `lib/core` | Colours, motion, widgets, map, charts, phone services, the links to data |
 | `lib/app` | Start-up, pages and tabs |
 | `lib/features` | The screens, one folder for each area |
@@ -207,6 +207,6 @@ what.
 ```sh
 flutter analyze lib test
 flutter test
-(cd packages/pillion_core && dart test)
+(cd packages/pharmacy_core && dart test)
 (cd server && dart pub get && dart test)
 ```

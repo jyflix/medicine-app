@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/features/admin/manage/capsule_slider.dart';
-import 'package:pillion/features/admin/manage/days_off.dart';
-import 'package:pillion/features/staff/settings_parts.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/admin/manage/capsule_slider.dart';
+import 'package:pharmacy/features/admin/manage/days_off.dart';
+import 'package:pharmacy/features/staff/settings_parts.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 

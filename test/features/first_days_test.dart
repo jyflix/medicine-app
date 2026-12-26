@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/features/admin/widgets/first_days.dart';
-import 'package:pillion/features/common/tube_steps.dart';
-import 'package:pillion/features/staff/pulse.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/features/admin/widgets/first_days.dart';
+import 'package:pharmacy/features/common/tube_steps.dart';
+import 'package:pharmacy/features/staff/pulse.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
 import '../support/app_harness.dart';

@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/src/recent.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/src/recent.dart';
 import 'package:test/test.dart';
 
 void main() {

@@ -4,11 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/app/link_strip.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/app/link_strip.dart';
+import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// A pharmacy's server that is only its connection.
 final class _Line implements Backend {

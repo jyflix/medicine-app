@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/choices.dart';
-import 'package:pillion/core/widgets/codes.dart';
-import 'package:pillion/core/widgets/fields.dart';
-import 'package:pillion/core/widgets/numbers.dart';
-import 'package:pillion/core/widgets/page.dart';
-import 'package:pillion/core/widgets/panel.dart';
-import 'package:pillion/core/widgets/stepper.dart';
-import 'package:pillion_core/pillion_core.dart' show AppFault, Money, Role;
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/choices.dart';
+import 'package:pharmacy/core/widgets/codes.dart';
+import 'package:pharmacy/core/widgets/fields.dart';
+import 'package:pharmacy/core/widgets/numbers.dart';
+import 'package:pharmacy/core/widgets/page.dart';
+import 'package:pharmacy/core/widgets/panel.dart';
+import 'package:pharmacy/core/widgets/stepper.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show AppFault, Money, Role;
 
 import '../support/shots.dart';
 

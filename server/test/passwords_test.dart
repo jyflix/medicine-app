@@ -1,6 +1,6 @@
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/pillion_server.dart';
-import 'package:pillion_server/src/limits.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
+import 'package:pharmacy_server/src/limits.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

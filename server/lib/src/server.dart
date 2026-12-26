@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
 import 'api.dart';
@@ -19,8 +19,8 @@ import 'photos.dart';
 import 'shop.dart';
 
 /// The server of one pharmacy.
-final class PillionServer {
-  PillionServer._(
+final class PharmacyServer {
+  PharmacyServer._(
     this._config,
     this._http,
     this._shop,
@@ -48,7 +48,7 @@ final class PillionServer {
 
   /// Opens the shop in the folder of [config], or a new one if there is none, and starts to
   /// answer. Tests replace the rest.
-  static Future<PillionServer> start(
+  static Future<PharmacyServer> start(
     Config config, {
     void Function(String) say = print,
     DateTime Function() now = DateTime.now,
@@ -84,7 +84,7 @@ final class PillionServer {
         planner: config.isDemo ? demoPlanner : null,
       );
       await shop.start();
-      return PillionServer._(
+      return PharmacyServer._(
         config,
         http,
         shop,

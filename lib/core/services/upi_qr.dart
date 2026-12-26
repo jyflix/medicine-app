@@ -3,7 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/widgets.dart' show Barcode, BarcodeBar, BarcodeQRCorrectionLevel;
-import 'package:pillion_core/pillion_core.dart' show Money;
+import 'package:pharmacy_core/pharmacy_core.dart' show Money;
 
 import '../theme/app_theme.dart';
 import '../widgets/capsule.dart';

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// Whether the app can reach its data right now. Demo mode is always [online]. An app that is
 /// [outdated] reaches a server that is too new for it, and shows what it had until its update.
@@ -8,7 +8,7 @@ enum Link { online, connecting, offline, outdated }
 /// Where the app's data lives: this phone in demo mode, or the pharmacy's server.
 ///
 /// Screens never see the difference. They read [db], which holds only what the
-/// signed-in person may see, and send commands through `PillionApi`.
+/// signed-in person may see, and send commands through `PharmacyApi`.
 abstract interface class Backend implements Rpc {
   bool get isDemo;
 

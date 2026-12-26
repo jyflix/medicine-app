@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/pillion_server.dart';
-import 'package:pillion_server/src/journal.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
+import 'package:pharmacy_server/src/journal.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -14,7 +14,7 @@ Object asItIs(String table, String id, Object row) => row;
 
 void main() {
   late Directory folder;
-  setUp(() => folder = Directory.systemTemp.createTempSync('pillion_journal_'));
+  setUp(() => folder = Directory.systemTemp.createTempSync('pharmacy_journal_'));
   tearDown(() => folder.deleteSync(recursive: true));
 
   File at(String name) => File('${folder.path}/$name');

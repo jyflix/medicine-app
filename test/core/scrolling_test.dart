@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/features/care/widgets/rx_look.dart';
-import 'package:pillion/features/common/order_parts.dart';
-import 'package:pillion/features/shop/widgets/product_card.dart';
-import 'package:pillion/features/stock/widgets/till_products.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/care/widgets/rx_look.dart';
+import 'package:pharmacy/features/common/order_parts.dart';
+import 'package:pharmacy/features/shop/widgets/product_card.dart';
+import 'package:pharmacy/features/stock/widgets/till_products.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 

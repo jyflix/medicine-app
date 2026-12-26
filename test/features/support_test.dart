@@ -7,26 +7,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/core/state/store.dart';
-import 'package:pillion/features/common/order_parts.dart';
-import 'package:pillion/features/support/chat_view.dart';
-import 'package:pillion/features/support/chats.dart';
-import 'package:pillion/features/support/orders.dart';
-import 'package:pillion/features/support/tickets.dart';
-import 'package:pillion/features/support/widgets/bubble.dart';
-import 'package:pillion/features/support/widgets/chat_marks.dart';
-import 'package:pillion/features/support/widgets/landing.dart';
-import 'package:pillion/features/support/widgets/linked_text.dart';
-import 'package:pillion/features/support/widgets/order_strip.dart';
-import 'package:pillion/features/support/widgets/product_card.dart';
-import 'package:pillion/features/support/widgets/read_mark.dart';
-import 'package:pillion/features/support/widgets/saved_replies.dart';
-import 'package:pillion/features/support/widgets/ticket_card.dart';
-import 'package:pillion/features/support/widgets/typing.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy/features/common/order_parts.dart';
+import 'package:pharmacy/features/support/chat_view.dart';
+import 'package:pharmacy/features/support/chats.dart';
+import 'package:pharmacy/features/support/orders.dart';
+import 'package:pharmacy/features/support/tickets.dart';
+import 'package:pharmacy/features/support/widgets/bubble.dart';
+import 'package:pharmacy/features/support/widgets/chat_marks.dart';
+import 'package:pharmacy/features/support/widgets/landing.dart';
+import 'package:pharmacy/features/support/widgets/linked_text.dart';
+import 'package:pharmacy/features/support/widgets/order_strip.dart';
+import 'package:pharmacy/features/support/widgets/product_card.dart';
+import 'package:pharmacy/features/support/widgets/read_mark.dart';
+import 'package:pharmacy/features/support/widgets/saved_replies.dart';
+import 'package:pharmacy/features/support/widgets/ticket_card.dart';
+import 'package:pharmacy/features/support/widgets/typing.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';
@@ -238,9 +238,9 @@ void main() {
     List<(PartKind, String)> read(String text) => [for (final p in partsOf(text)) (p.kind, p.text)];
 
     test('links, addresses, phone numbers and orders can be tapped', () {
-      expect(read('See https://pillion.app/a?b=1, or www.shop.in.'), [
+      expect(read('See https://shop.example/a?b=1, or www.shop.in.'), [
         (PartKind.words, 'See '),
-        (PartKind.link, 'https://pillion.app/a?b=1'),
+        (PartKind.link, 'https://shop.example/a?b=1'),
         (PartKind.words, ', or '),
         (PartKind.link, 'www.shop.in'),
         (PartKind.words, '.'),

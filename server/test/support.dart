@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/pillion_server.dart';
-import 'package:pillion_server/src/journal.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
+import 'package:pharmacy_server/src/journal.dart';
 import 'package:test/test.dart';
 
 /// Password of everybody in the small shop.
@@ -193,7 +193,7 @@ final class TestServer extends AnyServer {
     String? webOrigin,
     bool isBehindProxy = false,
   }) async {
-    final folder = Directory.systemTemp.createTempSync('pillion_test_');
+    final folder = Directory.systemTemp.createTempSync('pharmacy_test_');
     files.forEach((name, text) => File('${folder.path}/$name').writeAsStringSync(text));
     final it = TestServer._(
       folder,
@@ -233,13 +233,13 @@ final class TestServer extends AnyServer {
   /// What the server told whoever runs it.
   final said = <String>[];
 
-  late PillionServer server;
+  late PharmacyServer server;
   bool _isOpen = false;
 
   Future<void> open() async {
     final books = smallShop(time);
     fill?.call(books);
-    server = await PillionServer.start(
+    server = await PharmacyServer.start(
       Config(
         data: folder.path,
         host: '127.0.0.1',
@@ -276,7 +276,7 @@ final class TestServer extends AnyServer {
 
   /// What is on the disk right now, read the way it would be after a power cut.
   Future<({Books books, int seq})> onDisk() async {
-    final copy = Directory.systemTemp.createTempSync('pillion_copy_');
+    final copy = Directory.systemTemp.createTempSync('pharmacy_copy_');
     try {
       for (final file in folder.listSync().whereType<File>()) {
         final name = file.uri.pathSegments.last;

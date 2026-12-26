@@ -1,4 +1,4 @@
-name: pillion_server
+name: pharmacy_server
 description: Runs one pharmacy for many phones, with the same rules the app uses in demo mode.
 version: 1.0.0
 publish_to: none
@@ -8,8 +8,8 @@ environment:
 
 dependencies:
   crypto: ^3.0.6
-  pillion_core:
-    path: ../packages/pillion_core
+  pharmacy_core:
+    path: ../packages/pharmacy_core
   shelf: ^1.4.2
 
 dev_dependencies:

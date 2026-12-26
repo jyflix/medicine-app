@@ -3,9 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/backend/files.dart';
-import 'package:pillion/core/backend/local_backend.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/backend/files.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 void main() {
   late DateTime now;
@@ -13,7 +13,7 @@ void main() {
 
   setUp(() {
     now = DateTime(2026, 12, 24, 11);
-    folder = Directory.systemTemp.createTempSync('pillion_test');
+    folder = Directory.systemTemp.createTempSync('pharmacy_test');
   });
   tearDown(() => folder.deleteSync(recursive: true));
 

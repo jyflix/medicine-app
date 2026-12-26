@@ -1,7 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 import 'page_move.dart';
 import 'palette.dart';

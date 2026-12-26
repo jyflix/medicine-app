@@ -6,7 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -838,7 +838,7 @@ final class RemoteBackend implements Backend {
     const byProgress = [
       'not-found',
       'not-secure',
-      'not-pillion',
+      'not-ours',
       'bad-certificate',
       'server-down',
       'newer-server',
@@ -892,11 +892,11 @@ final class RemoteBackend implements Backend {
       final answer = await _request(client, 'GET', hello, stop.future);
       if (answer.isUnavailable) throw answer.fault;
       switch (answer.status == 200 ? answer.json : null) {
-        case {'app': 'pillion', 'protocol': final int protocol, 'name': final String name}:
+        case {'app': 'medicine-app', 'protocol': final int protocol, 'name': final String name}:
           return protocol <= _protocol ? (address: address, name: name) : throw _outdated;
         default:
           throw AppFault(
-            'not-pillion',
+            'not-ours',
             '$where answered, but it is not a $appName shop. Check the address with the pharmacy.',
           );
       }

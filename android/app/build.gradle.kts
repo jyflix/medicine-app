@@ -13,7 +13,7 @@ val signingKey = Properties().apply {
 }
 
 android {
-    namespace = "com.jyflix.pillion"
+    namespace = "com.jyflix.pharmacy"
     // flutter_local_notifications needs API 37 to compile against.
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.jyflix.pillion"
+        applicationId = "com.jyflix.pharmacy"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

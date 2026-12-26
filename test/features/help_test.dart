@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/features/common/help_bag.dart';
-import 'package:pillion/features/common/order_choice.dart';
-import 'package:pillion/features/common/tick_mark.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/features/common/help_bag.dart';
+import 'package:pharmacy/features/common/order_choice.dart';
+import 'package:pharmacy/features/common/tick_mark.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';

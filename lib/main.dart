@@ -32,7 +32,7 @@ Future<Widget> _start() async {
       secretsProvider.overrideWithValue(secrets),
       firstBackendProvider.overrideWithValue(backend),
     ],
-    child: const PillionApp(),
+    child: const PharmacyApp(),
   );
 }
 

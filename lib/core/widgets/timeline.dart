@@ -3,7 +3,7 @@ import 'dart:ui' show ClipOp;
 
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../art/scooter.dart';
 import '../format.dart';

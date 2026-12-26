@@ -2,14 +2,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/capsule_button.dart';
-import 'package:pillion/core/widgets/countdown.dart';
-import 'package:pillion/core/widgets/fields.dart';
-import 'package:pillion/core/widgets/motion.dart';
-import 'package:pillion/core/widgets/nav_bar.dart';
-import 'package:pillion/core/widgets/page.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/capsule_button.dart';
+import 'package:pharmacy/core/widgets/countdown.dart';
+import 'package:pharmacy/core/widgets/fields.dart';
+import 'package:pharmacy/core/widgets/motion.dart';
+import 'package:pharmacy/core/widgets/nav_bar.dart';
+import 'package:pharmacy/core/widgets/page.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 import '../support/shots.dart';
 

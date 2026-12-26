@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/widgets/motion.dart';
+import 'package:pharmacy/core/widgets/motion.dart';
 
 void main() {
   Future<void> show(WidgetTester tester, Widget? child, {bool still = false}) => tester.pumpWidget(

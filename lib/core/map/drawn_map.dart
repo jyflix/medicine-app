@@ -8,7 +8,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_map/flutter_map.dart' show MapCamera;
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show GeoPoint;
+import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint;
 
 import '../theme/app_theme.dart';
 import 'map_style.dart';

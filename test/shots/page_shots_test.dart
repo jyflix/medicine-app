@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/capsule_button.dart';
-import 'package:pillion/core/widgets/page.dart';
-import 'package:pillion/core/widgets/panel.dart';
-import 'package:pillion_core/pillion_core.dart' show OrderStatus, Role;
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/capsule_button.dart';
+import 'package:pharmacy/core/widgets/page.dart';
+import 'package:pharmacy/core/widgets/panel.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show OrderStatus, Role;
 
 import '../kit/services_test.dart' show sampleOrder;
 import '../support/shots.dart';

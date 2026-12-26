@@ -1,4 +1,4 @@
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 import '../common/help_bag.dart' show isAboutBag;

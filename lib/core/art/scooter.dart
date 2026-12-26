@@ -148,7 +148,7 @@ class ScooterPainter extends CustomPainter {
   final ScooterPose pose;
   final bool rider, parcel, light;
 
-  /// Draws something of your own on the pillion, with the origin in the middle of the seat.
+  /// Draws something of your own on the back seat, with the origin in the middle of the seat.
   /// Together with a [parcel] it is inside the box and shows once that opens.
   final void Function(Canvas canvas)? cargo;
 
@@ -163,7 +163,7 @@ class ScooterPainter extends CustomPainter {
   static const _front = Offset(54, -wheelRadius);
 
   /// Where the load rests.
-  static const pillion = Offset(-70, -78);
+  static const backSeat = Offset(-70, -78);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -338,7 +338,7 @@ class ScooterPainter extends CustomPainter {
     if (cargo == null) return;
     canvas
       ..save()
-      ..translate(pillion.dx, pillion.dy);
+      ..translate(backSeat.dx, backSeat.dy);
     cargo!(canvas);
     canvas.restore();
   }

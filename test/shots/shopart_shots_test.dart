@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/art/promo_art.dart';
-import 'package:pillion/core/art/receipt.dart';
-import 'package:pillion/core/art/role_emblem.dart';
-import 'package:pillion/core/art/shop_front.dart';
-import 'package:pillion/core/art/spot_art.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion_core/pillion_core.dart' show Promo, Role;
-import 'package:pillion_core/src/seed/catalogue.dart' show demoPromos;
+import 'package:pharmacy/core/art/promo_art.dart';
+import 'package:pharmacy/core/art/receipt.dart';
+import 'package:pharmacy/core/art/role_emblem.dart';
+import 'package:pharmacy/core/art/shop_front.dart';
+import 'package:pharmacy/core/art/spot_art.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Promo, Role;
+import 'package:pharmacy_core/src/seed/catalogue.dart' show demoPromos;
 
 import '../support/shots.dart';
 

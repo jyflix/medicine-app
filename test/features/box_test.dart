@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/features/staff/shelves.dart';
-import 'package:pillion/features/stock/buying.dart';
-import 'package:pillion/features/stock/receive_screen.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/staff/shelves.dart';
+import 'package:pharmacy/features/stock/buying.dart';
+import 'package:pharmacy/features/stock/receive_screen.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 

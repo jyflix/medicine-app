@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:pillion_server/pillion_server.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
 
 Future<void> main(List<String> arguments) => runZonedGuarded(
   () => _run(arguments),
@@ -11,7 +11,7 @@ Future<void> main(List<String> arguments) => runZonedGuarded(
 
 Future<void> _run(List<String> arguments) async {
   keepFilesPrivate();
-  final PillionServer server;
+  final PharmacyServer server;
   try {
     final config = Config.read(Platform.environment, arguments);
     if (config.isDemo) {
@@ -21,7 +21,7 @@ Future<void> _run(List<String> arguments) async {
         '  Do not put anything real into it, and do not let the internet reach it.\n',
       );
     }
-    server = await PillionServer.start(config, say: stdout.writeln);
+    server = await PharmacyServer.start(config, say: stdout.writeln);
     final now = DateTime.now();
     stdout.writeln(
       'The shop is open at http://${config.host}:${server.port}.\n'

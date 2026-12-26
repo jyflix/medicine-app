@@ -28,7 +28,7 @@ abstract interface class Bell {
 final class PhoneBell implements Bell {
   const PhoneBell();
 
-  static const channel = MethodChannel('pillion/bell');
+  static const channel = MethodChannel('pharmacy/bell');
 
   @override
   Future<bool> ring() async => await _ask<bool>('ring') ?? false;

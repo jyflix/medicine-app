@@ -676,7 +676,7 @@ mixin _Staged<T extends StatefulWidget> on State<T> {
 }
 
 /// The welcome tour as one long picture. From [page] 0 to 2 the camera follows a paper bag from
-/// the pharmacy counter, across town on the pillion, to a front door, where the capsule in it
+/// the pharmacy counter, across town on the back seat, to a front door, where the capsule in it
 /// becomes a day of doses with a bell beside it.
 ///
 /// Hand it the pager's own position every time that moves, so the picture is dragged along:
@@ -861,7 +861,7 @@ class _WelcomePainter extends CustomPainter {
     painter.draw(canvas);
     canvas.restore();
 
-    final seat = painter.place(ScooterPainter.pillion).translate(scooter, 0);
+    final seat = painter.place(ScooterPainter.backSeat).translate(scooter, 0);
     if (p >= _hopOn.$1 && p < _hopOn.$2) {
       stage.hop(
         canvas,
@@ -1345,7 +1345,7 @@ class _ArrivalPainter extends CustomPainter {
     if (t >= out) {
       stage.hop(
         canvas,
-        from: painter.place(ScooterPainter.pillion.translate(-13, -54)),
+        from: painter.place(ScooterPainter.backSeat.translate(-13, -54)),
         to: step,
         turn: (painter.turned, 0),
         height: 86,

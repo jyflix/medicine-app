@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/art/ride_scene.dart';
-import 'package:pillion/core/art/scooter.dart';
-import 'package:pillion/core/art/welcome_scenes.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy/core/art/ride_scene.dart';
+import 'package:pharmacy/core/art/scooter.dart';
+import 'package:pharmacy/core/art/welcome_scenes.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 Widget host(Widget child, {bool still = false, Brightness mode = Brightness.light}) => MaterialApp(
   theme: buildTheme(Role.customer, mode),
@@ -413,7 +413,7 @@ void main() {
         final recorder = ui.PictureRecorder();
         painter.draw(Canvas(recorder));
         recorder.endRecording().dispose();
-        final placed = painter.place(ScooterPainter.pillion);
+        final placed = painter.place(ScooterPainter.backSeat);
         expect((placed - at!).distance, lessThan(0.001), reason: '${pose.lean} ${pose.stand}');
         expect(painter.turned, closeTo(turn!, 0.0001));
       }

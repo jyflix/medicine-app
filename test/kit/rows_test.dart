@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/art/medicine_art.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/capsule_button.dart';
-import 'package:pillion/core/widgets/panel.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/art/medicine_art.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/capsule_button.dart';
+import 'package:pharmacy/core/widgets/panel.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/shots.dart';
 import '../support/words.dart';

@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'books.dart';
 import 'config.dart';
@@ -11,7 +11,7 @@ import 'passwords.dart';
 Future<Books> newShop(Config config, DateTime now, Hasher hasher, void Function(String) say) async {
   if (config.adminPhone.isEmpty) {
     throw const StartProblem(
-      'There is no shop yet. Set PILLION_ADMIN_PHONE to the phone number of the first admin, '
+      'There is no shop yet. Set PHARMACY_ADMIN_PHONE to the phone number of the first admin, '
       'and start again.',
     );
   }
@@ -59,7 +59,7 @@ Future<Books> newShop(Config config, DateTime now, Hasher hasher, void Function(
   books.vault.updateAll((_, _) => hash);
   if (config.adminPassword.isEmpty) {
     say(
-      'A new shop was created. Sign in with the number in PILLION_ADMIN_PHONE and this '
+      'A new shop was created. Sign in with the number in PHARMACY_ADMIN_PHONE and this '
       'password, and then change it in the app. It is not shown again.\n\n    $password\n',
     );
   }

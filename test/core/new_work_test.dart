@@ -2,17 +2,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/app/new_work.dart';
-import 'package:pillion/app/router.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/features/counter/widgets/order_card.dart';
-import 'package:pillion/features/ride/widgets/offer_card.dart';
-import 'package:pillion/features/staff/ring_row.dart';
-import 'package:pillion/features/stock/counter_screen.dart';
-import 'package:pillion/features/stock/send_home_screen.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/app/new_work.dart';
+import 'package:pharmacy/app/router.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/counter/widgets/order_card.dart';
+import 'package:pharmacy/features/ride/widgets/offer_card.dart';
+import 'package:pharmacy/features/staff/ring_row.dart';
+import 'package:pharmacy/features/stock/counter_screen.dart';
+import 'package:pharmacy/features/stock/send_home_screen.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 

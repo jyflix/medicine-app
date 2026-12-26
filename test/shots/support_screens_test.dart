@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/features/support/widgets/bubble.dart';
-import 'package:pillion/features/support/widgets/ticket_card.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/support/widgets/bubble.dart';
+import 'package:pharmacy/features/support/widgets/ticket_card.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../kit/services_test.dart' show FakePicker, develop, phoneJpeg;
 import '../support/app_harness.dart';

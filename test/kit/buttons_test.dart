@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/capsule_button.dart';
-import 'package:pillion/core/widgets/swipe_to_confirm.dart';
-import 'package:pillion/features/staff/step_button.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/capsule_button.dart';
+import 'package:pharmacy/core/widgets/swipe_to_confirm.dart';
+import 'package:pharmacy/features/staff/step_button.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/shots.dart';
 

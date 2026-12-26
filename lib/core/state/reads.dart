@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../backend/backend.dart';
 
-export 'package:pillion_core/pillion_core.dart' show PillionApi;
+export 'package:pharmacy_core/pharmacy_core.dart' show PharmacyApi;
 
 /// The clock. The app makes a new one after every midnight, so whatever watches it and says
 /// "Today" looks again. Tests replace it to stand still.

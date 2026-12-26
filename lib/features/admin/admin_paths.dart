@@ -1,4 +1,4 @@
-import 'package:pillion_core/pillion_core.dart' show Paths;
+import 'package:pharmacy_core/pharmacy_core.dart' show Paths;
 
 import 'manage/settings_draft.dart' show SettingsGroup;
 

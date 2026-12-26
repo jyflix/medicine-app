@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:share_plus/share_plus.dart'
     show ShareParams, SharePlus, ShareResult, ShareResultStatus, XFile;
 

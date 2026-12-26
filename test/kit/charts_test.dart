@@ -5,16 +5,16 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/charts/bar_chart.dart';
-import 'package:pillion/core/charts/chart_base.dart';
-import 'package:pillion/core/charts/dose_ring.dart';
-import 'package:pillion/core/charts/heat_grid.dart';
-import 'package:pillion/core/charts/line_chart.dart';
-import 'package:pillion/core/charts/ring_chart.dart';
-import 'package:pillion/core/charts/stat_tile.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/numbers.dart';
-import 'package:pillion_core/pillion_core.dart' show Money, Role;
+import 'package:pharmacy/core/charts/bar_chart.dart';
+import 'package:pharmacy/core/charts/chart_base.dart';
+import 'package:pharmacy/core/charts/dose_ring.dart';
+import 'package:pharmacy/core/charts/heat_grid.dart';
+import 'package:pharmacy/core/charts/line_chart.dart';
+import 'package:pharmacy/core/charts/ring_chart.dart';
+import 'package:pharmacy/core/charts/stat_tile.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/numbers.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Money, Role;
 
 import '../support/shots.dart' show loadFonts, usePhone;
 

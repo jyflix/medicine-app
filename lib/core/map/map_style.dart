@@ -24,7 +24,7 @@ abstract final class MapStyle {
   static const tiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   /// Tells the tile server who is asking, which its rules require.
-  static const userAgent = 'com.jyflix.pillion';
+  static const userAgent = 'com.jyflix.pharmacy';
 
   /// Must be readable on every map that shows street tiles, and lead to [licence].
   static const credit = '© OpenStreetMap contributors';

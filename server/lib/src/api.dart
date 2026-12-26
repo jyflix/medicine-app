@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:shelf/shelf.dart';
 
 import 'calls.dart';
@@ -84,7 +84,7 @@ final class Api {
   Future<Response> _hello() async {
     final shop = _shop.db.shop;
     return _json({
-      'app': 'pillion',
+      'app': 'medicine-app',
       'protocol': protocolVersion,
       'name': shop.name,
       'open': shop.openOn(_shop.now()),

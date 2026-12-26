@@ -5,7 +5,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show GeoPoint;
+import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint;
 
 import '../../../core/kit.dart';
 import 'delivery_area.dart';

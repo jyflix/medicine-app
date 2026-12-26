@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show AppFault, Notice;
+import 'package:pharmacy_core/pharmacy_core.dart' show AppFault, Notice;
 
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';

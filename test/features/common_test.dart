@@ -2,12 +2,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/features/common/order_parts.dart';
-import 'package:pillion/features/common/sales.dart';
-import 'package:pillion/features/staff/figures.dart' show Tally;
-import 'package:pillion/features/staff/sales_figures.dart' show Sales, salesByPayment;
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/common/order_parts.dart';
+import 'package:pharmacy/features/common/sales.dart';
+import 'package:pharmacy/features/staff/figures.dart' show Tally;
+import 'package:pharmacy/features/staff/sales_figures.dart' show Sales, salesByPayment;
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../kit/services_test.dart' show sampleLine, sampleOrder;
 import '../support/shots.dart';

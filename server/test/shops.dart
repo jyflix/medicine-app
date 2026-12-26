@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/pillion_server.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
 
 import 'support.dart';
 
@@ -45,10 +45,10 @@ Future<void> main() async {
 }
 
 final class _Shop {
-  final folder = Directory.systemTemp.createTempSync('pillion_app_');
+  final folder = Directory.systemTemp.createTempSync('pharmacy_app_');
   DateTime time = DateTime(2026, 6, 15, 11);
   int port = 0;
-  late PillionServer server;
+  late PharmacyServer server;
 
   void goOnFromTheFirstVersion() {
     asJson(
@@ -59,7 +59,7 @@ final class _Shop {
 
   /// On the same port as before, if there was one.
   Future<void> open() async {
-    server = await PillionServer.start(
+    server = await PharmacyServer.start(
       Config(data: folder.path, host: '127.0.0.1', port: port),
       say: stderr.writeln,
       now: () => time,

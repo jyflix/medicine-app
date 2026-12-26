@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -65,19 +65,19 @@ final class _Program extends AnyServer {
 void main() {
   late Directory folder;
   setUpAll(() async {
-    final build = Directory.systemTemp.createTempSync('pillion_build_');
+    final build = Directory.systemTemp.createTempSync('pharmacy_build_');
     addTearDown(() => build.deleteSync(recursive: true));
-    _Program.path = '${build.path}/pillion-server';
+    _Program.path = '${build.path}/pharmacy-server';
     final result = await Process.run('dart', [
       ...['compile', 'exe', 'bin/server.dart', '-o', _Program.path],
     ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
   });
-  setUp(() => folder = Directory.systemTemp.createTempSync('pillion_program_'));
+  setUp(() => folder = Directory.systemTemp.createTempSync('pharmacy_program_'));
   tearDown(() => folder.deleteSync(recursive: true));
 
   const phone = '9876543210', password = 'blue kite';
-  const settings = {'PILLION_ADMIN_PHONE': phone, 'PILLION_ADMIN_PASSWORD': password};
+  const settings = {'PHARMACY_ADMIN_PHONE': phone, 'PHARMACY_ADMIN_PASSWORD': password};
 
   Future<_Program> open([Map<String, String> settings = settings]) async {
     final program = await _Program.start(folder, settings: settings);
@@ -91,7 +91,7 @@ void main() {
   };
 
   test('opens, closes when it is told to, and opens again', () async {
-    final first = await open({'PILLION_ADMIN_PHONE': phone});
+    final first = await open({'PHARMACY_ADMIN_PHONE': phone});
     final made = RegExp(r'\s{4}(\S{14})\n').firstMatch(first.said)![1]!;
     await first.signIn(phone, made);
     expect(await first.stop(), 0);

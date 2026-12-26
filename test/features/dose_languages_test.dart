@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/dose_languages.dart';
-import 'package:pillion/features/care/reminder_edit_screen.dart' show doseChoices;
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/dose_languages.dart';
+import 'package:pharmacy/features/care/reminder_edit_screen.dart' show doseChoices;
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 void main() {
   Reminder taking(String dose, [MealTiming meal = MealTiming.any]) => Reminder(

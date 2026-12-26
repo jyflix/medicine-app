@@ -1,7 +1,7 @@
 # Protocol, version 1
 
 How the app and the server of a pharmacy talk to each other. The types that both use, and all the
-rules, are in `packages/pillion_core`.
+rules, are in `packages/pharmacy_core`.
 
 The address of a server looks like `https://shop.example.com` or `http://192.168.1.10:8080`. Bodies
 are JSON in UTF-8, except for photos. Amounts of money are whole paise, and times are milliseconds
@@ -11,7 +11,7 @@ since 1970 in UTC.
 
 | Request | Takes | Answers |
 |---|---|---|
-| `GET /v1/hello` | | `{"app": "pillion", "protocol": 1, "name": "My pharmacy", "open": true}` |
+| `GET /v1/hello` | | `{"app": "medicine-app", "protocol": 1, "name": "My pharmacy", "open": true}` |
 | `POST /v1/signin` | `{"login": …, "password": …}`, where the login is a phone number or an email address | `{"userId": …, "role": …, "token": …}` |
 | `POST /v1/signup` | A `SignUp`: `name`, `phone`, `password`, and if wanted `email`, `role`, `vehicle`, `plate`, `licenceNo`, `referralCode` | The same as signing in |
 | `POST /v1/signout` | | `{}`, and the token stops working |
@@ -204,9 +204,9 @@ A reverse proxy in front of the server
 - must not cut or hold back a quiet live link: the app takes it for dead after 45 seconds without
   any incoming bytes, so the pings have to come through,
 - must put the address of the caller at the end of `X-Forwarded-For`, and the server must be told
-  with `PILLION_BEHIND_PROXY=1` that it may believe that.
+  with `PHARMACY_BEHIND_PROXY=1` that it may believe that.
 
 ## From a browser
 
-Only pages of the website in `PILLION_WEB_ORIGIN` may call the server. Everybody else's get no CORS
+Only pages of the website in `PHARMACY_WEB_ORIGIN` may call the server. Everybody else's get no CORS
 headers.

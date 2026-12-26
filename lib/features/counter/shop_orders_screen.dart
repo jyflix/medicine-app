@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../app/reveal.dart' show globalRect;
+import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -207,7 +208,7 @@ class _ShopOrdersScreenState extends ConsumerState<ShopOrdersScreen> {
         title: 'No new orders',
         body: [
           'They appear here by themselves.',
-          if (ref.watch(willRingProvider)) 'Your phone rings while Pillion is open.',
+          if (ref.watch(willRingProvider)) 'Your phone rings while $appName is open.',
         ].join(' '),
         action: toPack > 0 ? 'Go to packing' : null,
         onAction: () => _show(Stage.packing),

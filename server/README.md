@@ -1,4 +1,4 @@
-# Pillion server
+# The server
 
 One small program that lets many phones share one pharmacy. Customers order, the shop packs, riders
 deliver, and everybody sees it at once. The whole shop is kept in one folder on your own machine,
@@ -44,7 +44,7 @@ Wi-Fi, such as `192.168.1.10:8080`. The phone numbers are `55500 00001` for a cu
 ```sh
 cd server
 dart pub get
-dart compile exe bin/server.dart -o pillion-server
+dart compile exe bin/server.dart -o pharmacy-server
 ```
 
 That makes one file that needs nothing else. You can also build it on another Linux computer with
@@ -56,34 +56,34 @@ Change the time zone, the name and the phone number to yours. `timedatectl list-
 all time zones.
 
 ```sh
-sudo tee /etc/pillion.env >/dev/null <<'END'
+sudo tee /etc/pharmacy.env >/dev/null <<'END'
 TZ=Asia/Kolkata
-DATA_DIR=/var/lib/pillion
+DATA_DIR=/var/lib/pharmacy
 # Only Caddy, on this same machine, talks to the server. See step 4.
 HOST=127.0.0.1
-PILLION_BEHIND_PROXY=1
+PHARMACY_BEHIND_PROXY=1
 # These two only matter for the very first start.
-PILLION_SHOP_NAME=My pharmacy
-PILLION_ADMIN_PHONE=98765 43210
+PHARMACY_SHOP_NAME=My pharmacy
+PHARMACY_ADMIN_PHONE=98765 43210
 END
 ```
 
 ### 3. Start it, and keep it running
 
 ```sh
-sudo useradd --system --shell /usr/sbin/nologin pillion
-sudo install -D pillion-server /opt/pillion/pillion-server
-sudo tee /etc/systemd/system/pillion.service >/dev/null <<'END'
+sudo useradd --system --shell /usr/sbin/nologin pharmacy
+sudo install -D pharmacy-server /opt/pharmacy/pharmacy-server
+sudo tee /etc/systemd/system/pharmacy.service >/dev/null <<'END'
 [Unit]
-Description=Pillion pharmacy server
+Description=Pharmacy server
 Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=pillion
-EnvironmentFile=/etc/pillion.env
-ExecStart=/opt/pillion/pillion-server
-StateDirectory=pillion
+User=pharmacy
+EnvironmentFile=/etc/pharmacy.env
+ExecStart=/opt/pharmacy/pharmacy-server
+StateDirectory=pharmacy
 StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=10
@@ -99,18 +99,18 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 END
 sudo systemctl daemon-reload
-sudo systemctl enable --now pillion
+sudo systemctl enable --now pharmacy
 ```
 
 A moment later, see what the server has to say:
 
 ```sh
-sudo journalctl -u pillion -o cat -n 20
+sudo journalctl -u pharmacy -o cat -n 20
 ```
 
 The first time, that includes **the password of the first admin, which is not shown again**. It
-also says what time it is in the shop. If that is wrong, correct `TZ` in `/etc/pillion.env` and run
-`sudo systemctl restart pillion`.
+also says what time it is in the shop. If that is wrong, correct `TZ` in `/etc/pharmacy.env` and run
+`sudo systemctl restart pharmacy`.
 
 ### 4. Put HTTPS in front
 
@@ -141,7 +141,7 @@ and its opening hours, add your staff and your medicines, and then open it.
 
 ## Look after it
 
-`systemctl status pillion` shows whether it runs, and `sudo journalctl -u pillion` what it said.
+`systemctl status pharmacy` shows whether it runs, and `sudo journalctl -u pharmacy` what it said.
 There is nothing about your customers in there.
 
 ### Back up
@@ -149,15 +149,15 @@ There is nothing about your customers in there.
 This keeps the shop as it was on each of the last 14 days. The server goes on meanwhile.
 
 ```sh
-sudo tee /etc/cron.daily/pillion-backup >/dev/null <<'END'
+sudo tee /etc/cron.daily/pharmacy-backup >/dev/null <<'END'
 #!/bin/sh
 set -eu
 umask 077
-all=/var/backups/pillion
+all=/var/backups/pharmacy
 to=$all/$(date +%F_%H%M)
 mkdir -p $all
 mkdir $to $to/photos
-cd /var/lib/pillion
+cd /var/lib/pharmacy
 # Now and then the server begins a new file in the middle of this. Then it takes a second try.
 cp snapshot-*.jsonl journal-*.jsonl $to || cp snapshot-*.jsonl journal-*.jsonl $to
 # The photos come last, so that every photo the rest speaks of is there. A photo never changes,
@@ -165,9 +165,9 @@ cp snapshot-*.jsonl journal-*.jsonl $to || cp snapshot-*.jsonl journal-*.jsonl $
 find photos -type f ! -name '*.part' -exec cp -l -t $to/photos {} +
 find $all -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -r {} +
 END
-sudo chmod +x /etc/cron.daily/pillion-backup
-sudo /etc/cron.daily/pillion-backup
-sudo ls /var/backups/pillion
+sudo chmod +x /etc/cron.daily/pharmacy-backup
+sudo /etc/cron.daily/pharmacy-backup
+sudo ls /var/backups/pharmacy
 ```
 
 A disk that breaks takes its backups with it. So copy the newest folder to another machine as
@@ -176,19 +176,19 @@ keep it where nobody else can read it.
 
 ### Restore
 
-Take the name of the backup from `sudo ls /var/backups/pillion`.
+Take the name of the backup from `sudo ls /var/backups/pharmacy`.
 
 ```sh
-sudo systemctl stop pillion
-sudo mv /var/lib/pillion /var/lib/pillion-before
-sudo cp -r /var/backups/pillion/2026-12-24_0625 /var/lib/pillion
-sudo chown -R pillion: /var/lib/pillion
-sudo systemctl start pillion
+sudo systemctl stop pharmacy
+sudo mv /var/lib/pharmacy /var/lib/pharmacy-before
+sudo cp -r /var/backups/pharmacy/2026-12-24_0625 /var/lib/pharmacy
+sudo chown -R pharmacy: /var/lib/pharmacy
+sudo systemctl start pharmacy
 ```
 
 Whatever happened after that backup is gone. The phones show the older state as soon as they are
 connected again, and whoever signed in after the backup has to do it once more. When all is well,
-delete `/var/lib/pillion-before`.
+delete `/var/lib/pharmacy-before`.
 
 ### Update
 
@@ -197,10 +197,10 @@ Get the new version of this repository, then:
 ```sh
 cd server
 dart pub get
-dart compile exe bin/server.dart -o pillion-server
-sudo /etc/cron.daily/pillion-backup
-sudo install pillion-server /opt/pillion/pillion-server
-sudo systemctl restart pillion
+dart compile exe bin/server.dart -o pharmacy-server
+sudo /etc/cron.daily/pharmacy-backup
+sudo install pharmacy-server /opt/pharmacy/pharmacy-server
+sudo systemctl restart pharmacy
 ```
 
 The phones lose the connection until the server is open again, and find back by themselves. Update
@@ -209,16 +209,16 @@ is too old for the server says so, and shows what it had until it is updated.
 
 ### When the server refuses to start
 
-It never repairs or throws away anything by itself. `sudo journalctl -u pillion -n 20` says what is
+It never repairs or throws away anything by itself. `sudo journalctl -u pharmacy -n 20` says what is
 wrong. Before you touch the folder, stop the server and make a copy of it all:
-`sudo cp -a /var/lib/pillion /var/lib/pillion-copy`.
+`sudo cp -a /var/lib/pharmacy /var/lib/pharmacy-copy`.
 
 | It says | What to do |
 |---|---|
 | Another server is already using … | It is running already. Stop that one first. |
 | Cannot listen for phones: Address already in use. | Another program has the port. Choose another `PORT`, also in the Caddyfile. |
-| Cannot use …: Permission denied. | `sudo chown -R pillion: /var/lib/pillion` |
-| There is no shop yet. … | On the first start, set `PILLION_ADMIN_PHONE`. Later, `DATA_DIR` leads to the wrong folder. |
+| Cannot use …: Permission denied. | `sudo chown -R pharmacy: /var/lib/pharmacy` |
+| There is no shop yet. … | On the first start, set `PHARMACY_ADMIN_PHONE`. Later, `DATA_DIR` leads to the wrong folder. |
 | … has photos, but the shop itself is missing. | Files were deleted or not copied. Restore a backup. |
 | snapshot-7.jsonl is damaged, is not complete | If there is a `snapshot` with a lower number, move the damaged one out of the folder and start again. Nothing is lost, because the journals since then are still there. Otherwise restore a backup. |
 | journal-7.jsonl is damaged, is missing, continues with change … | Restore a backup. A disk that does this may be about to fail. |
@@ -242,11 +242,11 @@ Make room, and the server is back within ten seconds.
 | `DATA_DIR` | `data` | The folder that holds everything. |
 | `HOST` | `0.0.0.0` | Where to listen: `127.0.0.1` only for this machine, `0.0.0.0` for all networks. |
 | `PORT` | `8080` | |
-| `PILLION_BEHIND_PROXY` | off | `1` if everybody comes in through a proxy. Leave it off without one, because callers could then make up their address and guess passwords as fast as they like. |
-| `PILLION_WEB_ORIGIN` | none | The one website that may call the server from a browser, such as `https://app.example.com`. The app does not need it. |
-| `PILLION_SHOP_NAME` | `My pharmacy` | First start only. Change it in the app later. |
-| `PILLION_ADMIN_PHONE` | none | First start only, and needed there. |
-| `PILLION_ADMIN_PASSWORD` | made up and shown once | First start only. |
+| `PHARMACY_BEHIND_PROXY` | off | `1` if everybody comes in through a proxy. Leave it off without one, because callers could then make up their address and guess passwords as fast as they like. |
+| `PHARMACY_WEB_ORIGIN` | none | The one website that may call the server from a browser, such as `https://app.example.com`. The app does not need it. |
+| `PHARMACY_SHOP_NAME` | `My pharmacy` | First start only. Change it in the app later. |
+| `PHARMACY_ADMIN_PHONE` | none | First start only, and needed there. |
+| `PHARMACY_ADMIN_PASSWORD` | made up and shown once | First start only. |
 
 The only option is `--demo`. Its data goes into a folder of its own, `demo` inside `DATA_DIR`.
 
@@ -255,16 +255,16 @@ The only option is `--demo`. Its data goes into a folder of its own, `demo` insi
 From the root of the repository:
 
 ```sh
-docker build -f server/Dockerfile -t pillion-server .
-docker run -d --name pillion --restart unless-stopped --network host --ulimit nofile=65536 \
-  -v pillion-data:/data -e TZ=Asia/Kolkata -e HOST=127.0.0.1 -e PILLION_BEHIND_PROXY=1 \
-  -e PILLION_ADMIN_PHONE=9876543210 pillion-server
-docker logs pillion
+docker build -f server/Dockerfile -t pharmacy-server .
+docker run -d --name pharmacy --restart unless-stopped --network host --ulimit nofile=65536 \
+  -v pharmacy-data:/data -e TZ=Asia/Kolkata -e HOST=127.0.0.1 -e PHARMACY_BEHIND_PROXY=1 \
+  -e PHARMACY_ADMIN_PHONE=9876543210 pharmacy-server
+docker logs pharmacy
 ```
 
-Step 4 and 5 are the same as above. The data is in the volume `pillion-data`. For the backup, use
-the folder that `docker volume inspect -f '{{.Mountpoint}}' pillion-data` shows. To update, build
-again, run `docker rm -f pillion`, and then the same `docker run` as before.
+Step 4 and 5 are the same as above. The data is in the volume `pharmacy-data`. For the backup, use
+the folder that `docker volume inspect -f '{{.Mountpoint}}' pharmacy-data` shows. To update, build
+again, run `docker rm -f pharmacy`, and then the same `docker run` as before.
 
 ## How much it can take
 

@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/backend/secrets.dart';
+import 'package:pharmacy/core/backend/secrets.dart';
 
 /// A keychain that lost its keys, as can happen when a phone is restored from a backup.
 final class BrokenKeychain extends MapBase<String, String> {

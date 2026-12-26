@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/src/journal.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/src/journal.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -33,7 +33,7 @@ void main() {
   }
 
   test('nothing is lost', () async {
-    final folder = Directory.systemTemp.createTempSync('pillion_first_');
+    final folder = Directory.systemTemp.createTempSync('pharmacy_first_');
     addTearDown(() => folder.deleteSync(recursive: true));
     _files.forEach((name, text) => File('${folder.path}/$name').writeAsStringSync(text));
     final journal = Journal(folder, warn: fail);

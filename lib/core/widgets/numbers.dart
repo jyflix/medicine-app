@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show Money;
+import 'package:pharmacy_core/pharmacy_core.dart' show Money;
 
 import '../theme/app_theme.dart';
 

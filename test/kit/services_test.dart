@@ -11,20 +11,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/art/prescription_art.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/services/alerts.dart';
-import 'package:pillion/core/services/invoice.dart';
-import 'package:pillion/core/services/launch.dart';
-import 'package:pillion/core/services/photos.dart';
-import 'package:pillion/core/services/share.dart';
-import 'package:pillion/core/services/upi_qr.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/core/state/store.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/stored_photo.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/art/prescription_art.dart';
+import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy/core/services/alerts.dart';
+import 'package:pharmacy/core/services/invoice.dart';
+import 'package:pharmacy/core/services/launch.dart';
+import 'package:pharmacy/core/services/photos.dart';
+import 'package:pharmacy/core/services/share.dart';
+import 'package:pharmacy/core/services/upi_qr.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/stored_photo.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -2186,7 +2187,7 @@ void main() {
     test('words an invitation around the reward', () {
       expect(
         inviteText(code: 'ASHA42', shop: sampleShop),
-        'I get my medicines delivered by Copperpod Pharmacy with the Pillion app. '
+        'I get my medicines delivered by Copperpod Pharmacy with the $appName app. '
         'Sign up with my code ASHA42 and we both get ₹50 after your first delivery.',
       );
       expect(

@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:pillion_core/pillion_core.dart';
-import 'package:pillion_server/pillion_server.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -12,7 +12,7 @@ final class _Started extends AnyServer {
     addTearDown(stop);
   }
 
-  final PillionServer _server;
+  final PharmacyServer _server;
   late final Future<void> _stopped = _server.stop();
 
   /// Stops it, now or at the end of the test.
@@ -42,11 +42,11 @@ void main() {
           'PORT': ' 9000 ',
           'HOST': '127.0.0.1',
           'DATA_DIR': '/data',
-          'PILLION_ADMIN_PHONE': '98765 43210',
-          'PILLION_ADMIN_PASSWORD': ' two  spaces ',
-          'PILLION_SHOP_NAME': 'Green Cross',
-          'PILLION_WEB_ORIGIN': 'https://app.example.com',
-          'PILLION_BEHIND_PROXY': '1',
+          'PHARMACY_ADMIN_PHONE': '98765 43210',
+          'PHARMACY_ADMIN_PASSWORD': ' two  spaces ',
+          'PHARMACY_SHOP_NAME': 'Green Cross',
+          'PHARMACY_WEB_ORIGIN': 'https://app.example.com',
+          'PHARMACY_BEHIND_PROXY': '1',
         },
         ['--demo'],
       );
@@ -55,7 +55,7 @@ void main() {
       expect((config.shopName, config.webOrigin), ('Green Cross', 'https://app.example.com'));
       expect((config.isBehindProxy, config.isDemo), (true, true));
       for (final off in ['', '0', 'false', 'No']) {
-        expect(Config.read({'PILLION_BEHIND_PROXY': off}, []).isBehindProxy, isFalse);
+        expect(Config.read({'PHARMACY_BEHIND_PROXY': off}, []).isBehindProxy, isFalse);
       }
     });
 
@@ -65,8 +65,8 @@ void main() {
       }
       for (final origin in ['*', 'example.com', 'https://example.com/', 'https://*.example.com']) {
         expect(
-          () => Config.read({'PILLION_WEB_ORIGIN': origin}, []),
-          _refuses('PILLION_WEB_ORIGIN must be'),
+          () => Config.read({'PHARMACY_WEB_ORIGIN': origin}, []),
+          _refuses('PHARMACY_WEB_ORIGIN must be'),
         );
       }
       expect(() => Config.read({}, ['--dmeo']), _refuses('Unknown option --dmeo'));
@@ -75,7 +75,7 @@ void main() {
 
   group('the first start', () {
     late Directory folder;
-    setUp(() => folder = Directory.systemTemp.createTempSync('pillion_first_'));
+    setUp(() => folder = Directory.systemTemp.createTempSync('pharmacy_first_'));
     tearDown(() => folder.deleteSync(recursive: true));
 
     final said = <String>[];
@@ -86,7 +86,7 @@ void main() {
       List<String> arguments = const [],
     }) async {
       final environment = {'DATA_DIR': folder.path, 'HOST': '127.0.0.1', 'PORT': '0', ...settings};
-      final server = await PillionServer.start(
+      final server = await PharmacyServer.start(
         Config.read(environment, arguments),
         say: said.add,
         hasher: Hasher(strong: cheap),
@@ -95,10 +95,10 @@ void main() {
     }
 
     const phone = '98765 43210', password = 'blue kite';
-    const settings = {'PILLION_ADMIN_PHONE': phone, 'PILLION_ADMIN_PASSWORD': password};
+    const settings = {'PHARMACY_ADMIN_PHONE': phone, 'PHARMACY_ADMIN_PASSWORD': password};
 
     test('makes up a password for the admin and tells it once', () async {
-      final server = await start({'PILLION_ADMIN_PHONE': phone});
+      final server = await start({'PHARMACY_ADMIN_PHONE': phone});
       final made = RegExp(
         r'\s([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})\s',
       ).firstMatch(said.single)![1]!;
@@ -120,9 +120,9 @@ void main() {
 
     test('makes nothing when there cannot be an admin', () async {
       for (final (changed, because) in [
-        ({'PILLION_ADMIN_PHONE': ''}, 'Set PILLION_ADMIN_PHONE to the phone number'),
-        ({'PILLION_ADMIN_PHONE': '12'}, 'The admin account could not be created'),
-        ({'PILLION_ADMIN_PASSWORD': '123456'}, 'The admin account could not be created'),
+        ({'PHARMACY_ADMIN_PHONE': ''}, 'Set PHARMACY_ADMIN_PHONE to the phone number'),
+        ({'PHARMACY_ADMIN_PHONE': '12'}, 'The admin account could not be created'),
+        ({'PHARMACY_ADMIN_PASSWORD': '123456'}, 'The admin account could not be created'),
       ]) {
         await expectLater(start({...settings, ...changed}), _refuses(because));
       }
@@ -131,9 +131,14 @@ void main() {
     });
 
     test('leaves the shop closed until the admin has set it up', () async {
-      final server = await start({...settings, 'PILLION_SHOP_NAME': 'Green Cross'});
+      final server = await start({...settings, 'PHARMACY_SHOP_NAME': 'Green Cross'});
       final hello = await server.send('GET', '/v1/hello');
-      expect(hello.json, {'app': 'pillion', 'protocol': 1, 'name': 'Green Cross', 'open': false});
+      expect(hello.json, {
+        'app': 'medicine-app',
+        'protocol': 1,
+        'name': 'Green Cross',
+        'open': false,
+      });
 
       final boss = await server.signIn(phone, password);
       final live = await boss.live();

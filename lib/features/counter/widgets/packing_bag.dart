@@ -3,7 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
@@ -578,7 +578,7 @@ final class _Ride {
               final at = Offset.lerp(_bagAt, _box + const Offset(19, 2), tucked)!;
               final fits = lerpDouble(_fits, 0.6, tucked)!;
               canvas
-                ..translate(at.dx - ScooterPainter.pillion.dx, at.dy - ScooterPainter.pillion.dy)
+                ..translate(at.dx - ScooterPainter.backSeat.dx, at.dy - ScooterPainter.backSeat.dy)
                 ..rotate(_turn)
                 ..scale(fits);
               bag.draw(canvas);

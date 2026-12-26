@@ -1,7 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show DefaultCupertinoLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../core/backend/local_backend.dart';
 import '../core/brand.dart';
@@ -20,14 +20,14 @@ import 'new_work.dart';
 import 'reveal.dart';
 import 'router.dart';
 
-class PillionApp extends ConsumerStatefulWidget {
-  const PillionApp({super.key});
+class PharmacyApp extends ConsumerStatefulWidget {
+  const PharmacyApp({super.key});
 
   @override
-  ConsumerState<PillionApp> createState() => _PillionAppState();
+  ConsumerState<PharmacyApp> createState() => _PharmacyAppState();
 }
 
-class _PillionAppState extends ConsumerState<PillionApp> {
+class _PharmacyAppState extends ConsumerState<PharmacyApp> {
   late final AppLifecycleListener _life;
 
   @override

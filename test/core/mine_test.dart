@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/local_backend.dart';
-import 'package:pillion/core/state/cart.dart';
-import 'package:pillion/core/state/mine.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/store.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
+import 'package:pharmacy/core/state/cart.dart';
+import 'package:pharmacy/core/state/mine.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/store.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 import '../support/pharmacy_server.dart';

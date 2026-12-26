@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/dose_languages.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/features/care/widgets/dose_row.dart';
-import 'package:pillion/features/common/in_language.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/dose_languages.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/care/widgets/dose_row.dart';
+import 'package:pharmacy/features/common/in_language.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 

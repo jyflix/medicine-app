@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/features/common/living_list.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/features/common/living_list.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 void main() {
   Future<void> show(WidgetTester tester, List<String> names) => tester.pumpWidget(

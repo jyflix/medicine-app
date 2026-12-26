@@ -3,7 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 import '../theme/app_theme.dart';
 import '../widgets/motion.dart';

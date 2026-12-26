@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:pillion/core/backend/backend.dart';
-import 'package:pillion/core/backend/files.dart';
-import 'package:pillion/core/backend/remote_backend.dart';
-import 'package:pillion/core/backend/secrets.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/backend/files.dart';
+import 'package:pharmacy/core/backend/remote_backend.dart';
+import 'package:pharmacy/core/backend/secrets.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'fake_server.dart';
 

@@ -2,13 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/app/reveal.dart';
-import 'package:pillion/core/backend/local_backend.dart';
-import 'package:pillion/core/kit.dart';
-import 'package:pillion/core/state/reads.dart';
-import 'package:pillion/core/state/settings.dart';
-import 'package:pillion/features/welcome/widgets/role_door.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/app/reveal.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
+import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/welcome/widgets/role_door.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 import '../support/pharmacy_server.dart';
@@ -769,7 +770,7 @@ void main() {
       final app = await startApp(tester, lessMotion: true);
       await app.connect(Role.support);
       await app.go(Paths.settings);
-      await tap(app, find.text('About Pillion'));
+      await tap(app, find.text('About $appName'));
       expect(app.path, Paths.about);
       expect(find.text('At Asha Medicals'), findsOneWidget);
       expect(find.textContaining('It goes when you sign out'), findsOneWidget);
@@ -812,11 +813,11 @@ void main() {
     expect(find.textContaining('not medical advice'), findsOneWidget);
     expect(find.textContaining('None of it is sent anywhere'), findsOneWidget);
     // Tapped or dragged, the capsule comes together again and the page stays where it is.
-    await tester.tap(find.bySemanticsLabel('The Pillion capsule'));
+    await tester.tap(find.bySemanticsLabel('The $appName capsule'));
     await app.settle();
-    await tester.drag(find.bySemanticsLabel('The Pillion capsule'), const Offset(60, -60));
+    await tester.drag(find.bySemanticsLabel('The $appName capsule'), const Offset(60, -60));
     await app.settle();
-    expect(tester.getTopLeft(find.bySemanticsLabel('The Pillion capsule')).dy, greaterThan(90));
+    expect(tester.getTopLeft(find.bySemanticsLabel('The $appName capsule')).dy, greaterThan(90));
     await tap(app, find.text('Map data'));
     expect(opened.single, Uri.parse(MapStyle.licence));
     await tap(app, find.text('Open-source licences'));
@@ -834,7 +835,7 @@ void main() {
         server.listen((request) {
           request.response
             ..headers.contentType = ContentType.json
-            ..write('{"app": "pillion", "protocol": 1, "name": "Asha Medicals"}')
+            ..write('{"app": "medicine-app", "protocol": 1, "name": "Asha Medicals"}')
             ..close();
         });
       });

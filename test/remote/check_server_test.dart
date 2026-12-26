@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pillion/core/backend/remote_backend.dart';
-import 'package:pillion/core/brand.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy/core/backend/remote_backend.dart';
+import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'support.dart';
 
@@ -30,7 +30,13 @@ Future<({Uri address, String name})> find(
 );
 
 http.Response hello([Json more = const {}]) => http.Response(
-  jsonEncode({'app': 'pillion', 'protocol': 1, 'name': 'Asha Pharmacy', 'open': true, ...more}),
+  jsonEncode({
+    'app': 'medicine-app',
+    'protocol': 1,
+    'name': 'Asha Pharmacy',
+    'open': true,
+    ...more,
+  }),
   200,
 );
 
@@ -191,7 +197,7 @@ void main() {
       ]) {
         await expectLater(
           find('shop.example.com', (_) => answer),
-          says('not-pillion', 'it is not a $appName shop'),
+          says('not-ours', 'it is not a $appName shop'),
         );
       }
     });

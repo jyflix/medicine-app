@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:pillion_core/pillion_core.dart' show OrderStatus;
+import 'package:pharmacy_core/pharmacy_core.dart' show OrderStatus;
 
 /// One vocabulary of touches, so the same thing always feels the same.
 abstract final class Haptics {

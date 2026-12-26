@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/dose_languages.dart';
 import '../../core/kit.dart';

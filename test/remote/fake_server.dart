@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:pillion_core/pillion_core.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 /// Everyone in the test shop, with the phone number they sign in with.
 const people = {
@@ -217,7 +217,7 @@ final class FakeServer {
     switch (path) {
       case '/v1/hello':
         return ok({
-          'app': 'pillion',
+          'app': 'medicine-app',
           'protocol': protocol,
           'name': db.shop.name,
           'open': true,

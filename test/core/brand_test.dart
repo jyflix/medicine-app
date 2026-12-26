@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pillion/core/brand.dart';
+import 'package:pharmacy/core/brand.dart';
 
 void main() {
   test('the About screen shows the real version', () {

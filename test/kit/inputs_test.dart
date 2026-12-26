@@ -2,14 +2,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion/core/widgets/choices.dart';
-import 'package:pillion/core/widgets/codes.dart';
-import 'package:pillion/core/widgets/fields.dart';
-import 'package:pillion/core/widgets/numbers.dart';
-import 'package:pillion/core/widgets/panel.dart';
-import 'package:pillion/core/widgets/stepper.dart';
-import 'package:pillion_core/pillion_core.dart' show AppFault, Money, Role;
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy/core/widgets/choices.dart';
+import 'package:pharmacy/core/widgets/codes.dart';
+import 'package:pharmacy/core/widgets/fields.dart';
+import 'package:pharmacy/core/widgets/numbers.dart';
+import 'package:pharmacy/core/widgets/panel.dart';
+import 'package:pharmacy/core/widgets/stepper.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show AppFault, Money, Role;
 
 import '../support/shots.dart' show loadFonts, usePhone;
 
@@ -304,7 +304,7 @@ void main() {
             key: form,
             child: Column(
               children: [
-                const AppField(label: 'Shop', initialValue: 'Pillion'),
+                const AppField(label: 'Shop', initialValue: 'Copperpod'),
                 AppField(label: 'Name', validator: need, helper: 'As on your papers.'),
                 AppField(label: 'Street', validator: need),
               ],
@@ -331,7 +331,7 @@ void main() {
 
       form.currentState!.reset();
       await tester.pumpAndSettle();
-      expect(field(tester, 'Shop').controller!.text, 'Pillion');
+      expect(field(tester, 'Shop').controller!.text, 'Copperpod');
       expect(field(tester, 'Name').controller!.text, isEmpty);
       expect(find.text('Fill this in.'), findsNothing);
     });

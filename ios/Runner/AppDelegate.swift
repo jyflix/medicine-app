@@ -33,7 +33,7 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     // The other side of it is lib/core/services/bell.dart.
     let channel = FlutterMethodChannel(
-      name: "pillion/bell", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      name: "pharmacy/bell", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "ring":

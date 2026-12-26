@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion/app/boot.dart';
-import 'package:pillion/app/reveal.dart';
-import 'package:pillion/core/theme/app_theme.dart';
-import 'package:pillion_core/pillion_core.dart' show Role;
+import 'package:pharmacy/app/boot.dart';
+import 'package:pharmacy/app/reveal.dart';
+import 'package:pharmacy/core/theme/app_theme.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 import '../support/shots.dart';
 

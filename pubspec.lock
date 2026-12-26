@@ -853,10 +853,10 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.3.0"
-  pillion_core:
+  pharmacy_core:
     dependency: "direct main"
     description:
-      path: "packages/pillion_core"
+      path: "packages/pharmacy_core"
       relative: true
     source: path
     version: "1.0.0"

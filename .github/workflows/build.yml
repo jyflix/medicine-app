@@ -30,7 +30,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze lib test
       - name: Test the rules
-        working-directory: packages/pillion_core
+        working-directory: packages/pharmacy_core
         run: dart test
       - name: Test the server
         working-directory: server
@@ -47,7 +47,7 @@ jobs:
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v7
         with:
-          name: pillion-android
+          name: android-app
           path: build/app/outputs/flutter-apk/app-release.apk
 
   # Proves that the iPhone app builds. It is not signed, so it cannot be installed: that takes a

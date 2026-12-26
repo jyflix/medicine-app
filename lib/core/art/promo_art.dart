@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pillion_core/pillion_core.dart' show Promo;
+import 'package:pharmacy_core/pharmacy_core.dart' show Promo;
 
 import '../theme/app_theme.dart';
 import '../widgets/capsule.dart';
