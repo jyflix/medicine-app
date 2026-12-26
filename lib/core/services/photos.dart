@@ -271,6 +271,12 @@ class _PhotoSheetState extends State<_PhotoSheet> {
           words: 'No camera was found on this phone. Please choose a photo from the gallery.',
           settings: false,
         ),
+        // Mostly one that is only kept online. The same photo would fail again.
+        PlatformException(code: 'no_valid_image_uri') => (
+          words:
+              'Your phone could not open this photo. Please choose another one or take a new one.',
+          settings: false,
+        ),
         _ => (words: 'This photo could not be added. Please try again.', settings: false),
       };
     });

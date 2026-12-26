@@ -1743,6 +1743,10 @@ void main() {
         expect(find.textContaining('No camera was found'), findsOneWidget);
         expect(find.text('Open settings'), findsNothing);
 
+        trouble = PlatformException(code: 'no_valid_image_uri');
+        await tap(tester, 'Gallery');
+        expect(find.textContaining('Please choose another one'), findsOneWidget);
+
         trouble = PlatformException(code: 'invalid_image');
         await tap(tester, 'Camera');
         expect(find.textContaining('could not be added'), findsOneWidget);
