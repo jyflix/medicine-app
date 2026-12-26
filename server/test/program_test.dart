@@ -12,13 +12,14 @@ import 'support.dart';
 final class _Program extends AnyServer {
   _Program._(this._process) {
     addTearDown(() => _process.kill(ProcessSignal.sigkill));
-    for (final stream in [_process.stdout, _process.stderr]) {
-      stream.transform(utf8.decoder).listen((text) {
-        said += text;
-        final port = RegExp(r'open at http://[\d.]+:(\d+)\.\n').firstMatch(said)?[1];
-        if (port != null && !_port.isCompleted) _port.complete(int.parse(port));
-      });
-    }
+    _told = Future.wait([
+      for (final stream in [_process.stdout, _process.stderr])
+        stream.transform(utf8.decoder).forEach((text) {
+          said += text;
+          final port = RegExp(r'open at http://[\d.]+:(\d+)\.\n').firstMatch(said)?[1];
+          if (port != null && !_port.isCompleted) _port.complete(int.parse(port));
+        }),
+    ]);
   }
 
   static late final String path;
@@ -39,6 +40,7 @@ final class _Program extends AnyServer {
 
   final Process _process;
   final _port = Completer<int>();
+  late final Future<void> _told;
 
   /// All that it wrote.
   String said = '';
@@ -53,8 +55,10 @@ final class _Program extends AnyServer {
     onTimeout: () => fail('It did not open: $said'),
   );
 
-  /// The exit code, once it has ended.
-  Future<int> get ended => _process.exitCode.timeout(const Duration(seconds: 20));
+  /// The exit code, once it has ended. Its last words may arrive after that, so they are waited
+  /// for as well.
+  Future<int> get ended =>
+      _told.then((_) => _process.exitCode).timeout(const Duration(seconds: 20));
 
   Future<int> stop([ProcessSignal signal = ProcessSignal.sigterm]) {
     _process.kill(signal);

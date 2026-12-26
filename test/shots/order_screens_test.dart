@@ -361,12 +361,14 @@ void main() {
       await app.settle();
       await shot(tester, 'order_cart_rx_used_$look');
 
-      fill(app, everyday);
+      // Little enough that bringing it costs something.
+      fill(app, const {'paracetamol-650': 1});
       await app.settle();
       await scrollTo(app, 500);
       await tester.tap(find.bySemanticsLabel(RegExp('^Delivery, ')));
       await app.settle();
       await shot(tester, 'order_cart_delivery_$look');
+      fill(app, everyday);
       await app.push(Paths.checkout);
       await tester.tap(find.text('Cash at the door'));
       await app.settle();

@@ -99,9 +99,8 @@ void main() {
 
     test('makes up a password for the admin and tells it once', () async {
       final server = await start({'PHARMACY_ADMIN_PHONE': phone});
-      final made = RegExp(
-        r'\s([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})\s',
-      ).firstMatch(said.single)![1]!;
+      final made = RegExp(r'\s([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})\s')
+          .firstMatch(said.single)![1]!;
       final boss = await server.signIn(phone, made);
       expect(boss.session.role, Role.admin);
       expect((await server.signInAs(phone, password: password)).outcome, '409 bad-login');

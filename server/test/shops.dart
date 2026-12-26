@@ -51,9 +51,8 @@ final class _Shop {
   late PharmacyServer server;
 
   void goOnFromTheFirstVersion() {
-    asJson(
-      firstVersion['files'],
-    ).forEach((name, text) => File('${folder.path}/$name').writeAsStringSync(text! as String));
+    asJson(firstVersion['files'])
+        .forEach((name, text) => File('${folder.path}/$name').writeAsStringSync(text! as String));
     time = firstVersionLeft;
   }
 

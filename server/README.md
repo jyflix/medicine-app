@@ -15,7 +15,7 @@ One server is for one pharmacy. How the app talks to it is written down in
 - **A name for it**, such as `shop.example.com`, that leads to the machine. Customers and riders
   come in over the internet, and there the app insists on a secure connection. Only inside the
   shop's own Wi-Fi may the address be a plain one, such as `192.168.1.10:8080`.
-- **[Dart](https://dart.dev/get-dart) 3.12 or later** to build the program, or
+- **[Dart](https://dart.dev/get-dart) 3.13 or later** to build the program, or
   [Docker](#with-docker).
 
 > **The server must run in the shop's own time zone.** Opening hours, delivery times, expiry
@@ -217,7 +217,7 @@ wrong. Before you touch the folder, stop the server and make a copy of it all:
 |---|---|
 | Another server is already using … | It is running already. Stop that one first. |
 | Cannot listen for phones: Address already in use. | Another program has the port. Choose another `PORT`, also in the Caddyfile. |
-| Cannot use …: Permission denied. | `sudo chown -R pharmacy: /var/lib/pharmacy` |
+| Cannot use …: Permission denied. | `sudo chown -R pharmacy: /var/lib/pharmacy`, or what stands under [With Docker](#with-docker). |
 | There is no shop yet. … | On the first start, set `PHARMACY_ADMIN_PHONE`. Later, `DATA_DIR` leads to the wrong folder. |
 | … has photos, but the shop itself is missing. | Files were deleted or not copied. Restore a backup. |
 | snapshot-7.jsonl is damaged, is not complete | If there is a `snapshot` with a lower number, move the damaged one out of the folder and start again. Nothing is lost, because the journals since then are still there. Otherwise restore a backup. |
@@ -265,6 +265,18 @@ docker logs pharmacy
 Step 4 and 5 are the same as above. The data is in the volume `pharmacy-data`. For the backup, use
 the folder that `docker volume inspect -f '{{.Mountpoint}}' pharmacy-data` shows. To update, build
 again, run `docker rm -f pharmacy`, and then the same `docker run` as before.
+
+There is no user `pharmacy` here. In the container the program is user 10001, and the data has to
+belong to that number. So this is how to restore a backup:
+
+```sh
+docker stop pharmacy
+data=$(docker volume inspect -f '{{.Mountpoint}}' pharmacy-data)
+sudo mv "$data" "$data-before"
+sudo cp -r /var/backups/pharmacy/2026-12-24_0625 "$data"
+sudo chown -R 10001:10001 "$data"
+docker start pharmacy
+```
 
 ## How much it can take
 

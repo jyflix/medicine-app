@@ -11,7 +11,7 @@ since 1970 in UTC.
 
 | Request | Takes | Answers |
 |---|---|---|
-| `GET /v1/hello` | | `{"app": "medicine-app", "protocol": 1, "name": "My pharmacy", "open": true}` |
+| `GET /v1/hello` | | `{"app": "medicine-app", "protocol": 1, "name": "My pharmacy", "open": true}`, and `"privacy": "https://…"` as well if the shop has a privacy policy, which the app shows on the page for signing up |
 | `POST /v1/signin` | `{"login": …, "password": …}`, where the login is a phone number or an email address | `{"userId": …, "role": …, "token": …}` |
 | `POST /v1/signup` | A `SignUp`: `name`, `phone`, `password`, and if wanted `email`, `role`, `vehicle`, `plate`, `licenceNo`, `referralCode` | The same as signing in |
 | `POST /v1/signout` | | `{}`, and the token stops working |
