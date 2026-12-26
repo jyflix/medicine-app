@@ -27,6 +27,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, Share
 
 import '../support/app_harness.dart';
 import '../support/pharmacy_server.dart';
+import '../support/words.dart';
 
 const _shop = 'usr_ravi';
 const _rohan = 'usr_rohan', _pooja = 'usr_pooja', _lalitha = 'usr_lalitha';
@@ -636,6 +637,44 @@ void main() {
     Set<String> inBag(WidgetTester tester) =>
         tester.widget<PackingBag>(find.byType(PackingBag)).packed;
 
+    testWidgets('tears no word on a small phone, however long a pack is called', (tester) async {
+      const packs = [
+        'Strip of 10 dispersible tablets',
+        '1 machine with adult and child masks',
+        'Bottle of 15 ml with dropper',
+      ];
+      for (final text in [1.0, 1.15, 1.3]) {
+        final app = await startApp(
+          tester,
+          role: Role.shopkeeper,
+          size: const Size(360, 780),
+          text: text,
+          lessMotion: true,
+          prepare: (db) {
+            final ids = [for (final p in db.all(Col.products).take(packs.length)) p.id];
+            for (final o in db.all(Col.orders).where((o) => o.status.isOpen).toList()) {
+              final line = o.lines.first.toJson();
+              final lines = [
+                for (final (i, pack) in packs.indexed)
+                  OrderLine.fromJson({...line, 'productId': ids[i], 'pack': pack}),
+              ];
+              db.put(Col.orders, o.copyWith(lines: lines));
+            }
+          },
+        );
+        // Once with rings to tick, and once with prices.
+        for (final customer in [_rohan, _lalitha]) {
+          await app.push(Paths.shopOrder(app.from(customer).id));
+          await app.reach(find.byType(PackingList));
+          final called = find.textContaining(RegExp('tablets|masks|dropper'));
+          expect(called, findsNWidgets(packs.length));
+          expect(tornWords(tester, called), isEmpty, reason: 'letters $text times as large');
+          app.router.pop();
+          await app.settle();
+        }
+      }
+    });
+
     testWidgets('is accepted, packed and given to a rider', (tester) async {
       final app = await open(tester, _rohan);
       final id = app.from(_rohan).id;
@@ -774,8 +813,10 @@ void main() {
       );
       await app.push(Paths.shopOrder(app.from(_lalitha).id));
       final [cold, old, ...] = app.from(_lalitha).lines;
-      expect(_words('Kolvanta Pharma, strip'), findsOne);
-      expect(_words('${app.all.get(Col.products, old.productId).maker}, strip'), findsOne);
+      // The two words of a name stay on one line.
+      Finder strip(String maker) => _words('${maker.replaceAll(' ', '\u00a0')}, strip');
+      expect(strip('Kolvanta Pharma'), findsOne);
+      expect(strip(app.all.get(Col.products, old.productId).maker), findsOne);
       expect(find.text('From the fridge'), findsOne);
       expect(find.bySemanticsLabel(RegExp('${cold.name}.*From the fridge')), findsOne);
     });

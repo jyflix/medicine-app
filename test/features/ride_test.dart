@@ -18,6 +18,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
 import '../support/pharmacy_server.dart';
+import '../support/words.dart';
 
 const _shop = 'usr_ravi', _me = 'usr_santhosh', _other = 'usr_faizan', _ananya = 'usr_ananya';
 
@@ -443,6 +444,39 @@ void main() {
       expect(find.byType(OfferCard), findsOneWidget);
       fits(find.byType(OfferCard), 'an offer below two jobs');
     });
+
+    for (final (place, tip, text) in const [
+      ('Indiranagar', 0, 1.0),
+      ('Malleshwaram', 30, 1.0),
+      ('Basavanagudi', 100, 1.15),
+      ('Kumaraswamy Layout', 30, 1.3),
+    ]) {
+      testWidgets('keep $place in one piece on a small phone', (tester) async {
+        final app = await _ride(
+          tester,
+          size: const Size(360, 780),
+          text: text,
+          prepare: (db) {
+            for (final a in db.all(Col.addresses).toList()) {
+              db.put(Col.addresses, a.copyWith(line2: place));
+            }
+          },
+        );
+        app.as(_other, 'takeJob', {'id': app.upiJob.id});
+        final job = app.place(tip: tip);
+        await app.settle(3000);
+        final card = find.byWidgetPredicate((w) => w is OfferCard && w.order.id == job.id);
+        Set<String> torn() => tornWords(tester, card);
+        await app.reveal(card);
+        expect(find.descendant(of: card, matching: find.text(place)), findsOneWidget);
+        expect(torn(), isEmpty, reason: 'at the end of its road');
+        app.take(app.cashJob, OrderStatus.pickedUp);
+        await app.settle(3000);
+        await app.reveal(card);
+        expect(find.descendant(of: card, matching: find.textContaining(place)), findsOneWidget);
+        expect(torn(), isEmpty, reason: 'beside the pay, or below it');
+      });
+    }
 
     testWidgets('come in while the page is open, tip and slot included', (tester) async {
       final app = await _ride(tester);

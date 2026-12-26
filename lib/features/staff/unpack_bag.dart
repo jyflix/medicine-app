@@ -49,7 +49,9 @@ class BagComesBack extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      WholeTitle(bringsBackWords(order), style: context.text.titleLarge!),
+                      WholeWords(
+                        child: Text(bringsBackWords(order), style: context.text.titleLarge),
+                      ),
                       Text('Since ${midSentence(since)}', style: context.text.bodySmall),
                     ],
                   ),

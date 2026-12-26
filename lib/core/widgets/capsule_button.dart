@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
 import 'capsule.dart';
+import 'icon_words.dart';
 import 'motion.dart';
 import 'pressable.dart';
 import 'toast.dart';
@@ -275,24 +276,16 @@ class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateM
     );
   }
 
-  Widget _label(CapsuleButton of, Color ink) => Row(
-    mainAxisSize: MainAxisSize.min,
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      if (of.icon != null) ...[
-        Icon(of.icon, size: of.small ? 18 : 21, color: ink),
-        SizedBox(width: of.small ? 6 : 9),
-      ],
-      Flexible(
-        child: Text(
-          of.label,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: _style.copyWith(color: ink),
-        ),
-      ),
-    ],
+  Widget _label(CapsuleButton of, Color ink) => IconWords(
+    icon: of.icon == null ? null : Icon(of.icon, size: of.small ? 18 : 21, color: ink),
+    gap: of.small ? 6 : 9,
+    words: Text(
+      of.label,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: _style.copyWith(color: ink),
+    ),
   );
 
   @override

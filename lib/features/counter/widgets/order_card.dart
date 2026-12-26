@@ -148,9 +148,8 @@ class _Foot extends ConsumerWidget {
       ),
       _ => null,
     };
-    final words = Text(
-      _words(ref),
-      style: context.text.bodySmall!.copyWith(color: context.pal.ink),
+    final words = WholeWords(
+      child: Text(_words(ref), style: context.text.bodySmall!.copyWith(color: context.pal.ink)),
     );
 
     if (large) {

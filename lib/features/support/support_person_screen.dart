@@ -135,13 +135,16 @@ class _Header extends StatelessWidget {
           const SizedBox(height: Gap.xs),
         ],
         const SizedBox(height: 2),
-        Text(
-          [
-            phoneLabel(person.phone),
-            if (person.email case final email? when email.isNotEmpty) email,
-            sinceOf(person),
-          ].join('\n'),
-          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        // An address in two pieces could not be read out.
+        WholeWords(
+          child: Text(
+            [
+              phoneLabel(person.phone),
+              if (person.email case final email? when email.isNotEmpty) email,
+              sinceOf(person),
+            ].join('\n'),
+            style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+          ),
         ),
       ],
     );

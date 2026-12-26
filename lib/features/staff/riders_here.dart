@@ -472,7 +472,7 @@ class _CapsuleState extends State<_Capsule> with TickerProviderStateMixin {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  WholeTitle('${who.name} is here', style: context.text.titleMedium!),
+                  WholeWords(child: Text('${who.name} is here', style: context.text.titleMedium)),
                   Text(
                     [
                       who.isReady ? order.number : '${order.number} is not packed yet',

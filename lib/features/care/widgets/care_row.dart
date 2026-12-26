@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
-import 'letters.dart';
+import '../../common/layout.dart';
 
 /// A [PanelRow] with a picture and a control, in which the name of a medicine is never broken
 /// in the middle. Where there is too little room for it, on a small phone or with large
@@ -35,19 +35,6 @@ class CareRow extends StatelessWidget {
       .expand((title) => title.split(' '))
       .fold('', (longest, word) => word.length > longest.length ? word : longest);
 
-  /// [words] that go on to the next line after a comma rather than in the middle of a part, so
-  /// that "about 2 days" is only torn where it is longer than a line.
-  static String _tied(String words, bool Function(String part) fits) => [
-    for (final line in words.split('\n'))
-      if (line.split(', ') case final parts when parts.length > 1)
-        [
-          for (final part in parts)
-            if (part.replaceAll(' ', '\u00a0') case final whole) fits('$whole,') ? whole : part,
-        ].join(', ')
-      else
-        line,
-  ].join('\n');
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
@@ -76,7 +63,7 @@ class CareRow extends StatelessWidget {
           : pictured
           ? free - 62
           : free;
-      final subtitle = wholeTimes(_tied(this.subtitle, (part) => widest(part, small) < line));
+      final subtitle = wholeTimes(tied(context, this.subtitle, small!, line));
       if (!below) {
         return PanelRow(
           leading: pictured ? picture : null,

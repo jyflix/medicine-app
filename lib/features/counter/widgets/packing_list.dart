@@ -5,6 +5,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../common/layout.dart';
 import '../../staff/large_text.dart';
 import 'tick_ring.dart';
 
@@ -176,7 +177,7 @@ class _PackingRowState extends State<_PackingRow> {
     );
     final what = maker.isEmpty || pack.isEmpty
         ? '$maker$pack'
-        : '$maker, ${pack[0].toLowerCase()}${pack.substring(1).replaceAll(' ', '\u00A0')}';
+        : '$maker, ${pack[0].toLowerCase()}${pack.substring(1)}';
 
     final art = DecoratedBox(
       decoration: BoxDecoration(shape: BoxShape.circle, color: pal.sunken),
@@ -199,21 +200,28 @@ class _PackingRowState extends State<_PackingRow> {
         ),
       ),
     );
-    final name = Text.rich(
-      TextSpan(
-        text: line.name,
-        children: [
-          if (widget.flagged)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Icon(Icons.warning_amber_rounded, size: 18, color: pal.warn),
+    final name = WholeWords(
+      child: Text.rich(
+        TextSpan(
+          text: line.name,
+          children: [
+            if (widget.flagged)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Icon(Icons.warning_amber_rounded, size: 18, color: pal.warn),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
+        style: context.text.titleMedium,
       ),
-      style: context.text.titleMedium,
+    );
+    final small = context.text.bodySmall!;
+    final whatItIs = LayoutBuilder(
+      builder: (context, box) =>
+          WholeWords(child: Text(tied(context, what, small, box.maxWidth), style: small)),
     );
     final facts = [
       Unfold(
@@ -335,7 +343,7 @@ class _PackingRowState extends State<_PackingRow> {
                     ),
                     const SizedBox(height: 10),
                     name,
-                    Text(what, style: context.text.bodySmall),
+                    whatItIs,
                     ...facts,
                   ],
                 )
@@ -357,7 +365,7 @@ class _PackingRowState extends State<_PackingRow> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: Text(what, style: context.text.bodySmall)),
+                              Expanded(child: whatItIs),
                               price,
                             ],
                           ),

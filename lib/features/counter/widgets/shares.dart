@@ -69,7 +69,9 @@ class SplitCapsule extends StatelessWidget {
               child: const SizedBox(width: 16, height: 9),
             ),
             const SizedBox(width: 8),
-            Flexible(child: Text(half.label, style: context.text.bodySmall)),
+            Flexible(
+              child: WholeWords(child: Text(half.label, style: context.text.bodySmall)),
+            ),
           ],
         ),
         const SizedBox(height: 2),

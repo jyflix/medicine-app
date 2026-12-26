@@ -245,7 +245,7 @@ class _RxToCheck extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                WholeTitle(title, style: context.text.titleLarge!),
+                WholeWords(child: Text(title, style: context.text.titleLarge)),
                 const SizedBox(height: 2),
                 Text(text, style: context.text.bodySmall!.copyWith(color: pal.ink)),
               ],

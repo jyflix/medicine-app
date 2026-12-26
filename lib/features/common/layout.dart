@@ -24,6 +24,24 @@ double lineWidth(String words, TextStyle style, TextScaler scaler) {
 /// [words] in which a time stays in one piece at the end of a line, never "8:30" above "am".
 String wholeTimes(String words) => words.replaceAll(RegExp(r' (?=[ap]m\b)'), '\u00a0');
 
+/// [words] in which a figure stays with what it counts, never "650" above "mg".
+String wholeFigures(String words) => words.replaceAll(RegExp(r'(?<=\d) '), '\u00a0');
+
+/// [words] that go on in the next line after a comma rather than in the middle of a part, so that
+/// "about 2 days" is only taken apart where it is longer than a line, which is [width] wide.
+String tied(BuildContext context, String words, TextStyle style, double width) {
+  final scaler = MediaQuery.textScalerOf(context);
+  String tie(String part) =>
+      lineWidth('$part,', style, scaler) < width ? part.replaceAll(' ', '\u00a0') : part;
+  return [
+    for (final line in words.split('\n'))
+      if (line.split(', ') case final parts when parts.length > 1)
+        parts.map(tie).join(', ')
+      else
+        line,
+  ].join('\n');
+}
+
 /// How wide the longest of [words] is. With less room than this it is torn.
 double longestWord(String words, TextStyle style, TextScaler scaler) =>
     words.split(' ').map((word) => lineWidth(word, style, scaler)).reduce(math.max);
@@ -35,7 +53,9 @@ TextStyle unbroken(BuildContext context, String words, TextStyle style, double w
   // Never so small that it is hard to read. Then a word is better in two pieces.
   return share >= 1
       ? style
-      : style.copyWith(fontSize: size * math.max(share * 0.99, 18 / scaler.scale(size)));
+      : style.copyWith(
+          fontSize: size * math.max(share * 0.99, math.min(1, 18 / scaler.scale(size))),
+        );
 }
 
 /// The narrowest width at which [words] take no more lines than they do in [width]. Lines

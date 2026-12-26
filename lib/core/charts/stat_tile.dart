@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 import '../widgets/motion.dart';
 import '../widgets/panel.dart';
+import '../widgets/whole_words.dart';
 import 'chart_base.dart';
 
 /// One number that matters: what it is, how it is doing, and where it is heading.
@@ -158,10 +159,10 @@ class StatTile extends StatelessWidget {
                 children: [number, ?tag],
               ),
             const SizedBox(height: 3),
-            Text(label, style: context.text.bodySmall),
+            WholeWords(child: Text(label, style: context.text.bodySmall)),
             if (note != null) ...[
               const SizedBox(height: 2),
-              Text(note!, style: context.text.bodySmall!.copyWith(fontSize: 13)),
+              WholeWords(child: Text(note!, style: context.text.bodySmall!.copyWith(fontSize: 13))),
             ],
           ],
         ),

@@ -71,17 +71,25 @@ class RouteSketch extends StatelessWidget {
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Expanded(
-                    child: Text('Pharmacy', style: name.copyWith(color: pal.muted)),
+                    child: WholeWords(
+                      child: Text('Pharmacy', style: name.copyWith(color: pal.muted)),
+                    ),
                   ),
                   far,
                   const SizedBox(width: Gap.m),
                   Expanded(
-                    child: Text(
-                      area,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: name,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      heightFactor: 1,
+                      child: WholeWords(
+                        child: Text(
+                          area,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: name,
+                        ),
+                      ),
                     ),
                   ),
                 ],

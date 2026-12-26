@@ -4,13 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/theme/app_theme.dart';
 import 'package:pharmacy/core/widgets/capsule_button.dart';
+import 'package:pharmacy/core/widgets/icon_words.dart';
 import 'package:pharmacy/core/widgets/swipe_to_confirm.dart';
 import 'package:pharmacy/features/staff/step_button.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/shots.dart';
+import '../support/words.dart';
 
 void main() {
+  setUpAll(loadFonts);
   final pal = Pal.of(Role.customer, Brightness.light);
 
   /// Puts [child] in the middle of a phone. [still] asks for less movement.
@@ -105,6 +108,69 @@ void main() {
       await tester.pump(const Duration(milliseconds: 40));
       expect(tester.takeException(), isNull);
       expect(seen(tester, 'A label that is rather long'), greaterThan(0.3));
+    });
+  });
+
+  group('the icon of a button', () {
+    /// Whether it can be seen in a button that is [width] wide.
+    Future<bool> pictured(
+      WidgetTester tester,
+      String label,
+      double width, {
+      double text = 1,
+      bool expand = true,
+    }) async {
+      await show(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(size: phone, textScaler: TextScaler.linear(text)),
+          child: Center(
+            child: SizedBox(
+              width: width,
+              child: Center(
+                child: CapsuleButton(
+                  label: label,
+                  icon: Icons.check_rounded,
+                  expand: expand,
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tornWords(tester, find.byType(CapsuleButton)), isEmpty, reason: '$label in $width');
+      return tester
+          .renderObject<RenderIconWords>(find.byType(IconWords))
+          .paintsChild(tester.renderObject(find.byType(Icon)));
+    }
+
+    testWidgets('goes before a word is torn', (tester) async {
+      // Beside "Refuse" on a small phone, with the letters that Android calls the largest.
+      expect(await pictured(tester, 'Approve', 155, text: 1.3), isFalse);
+      final button = tester.getCenter(find.byType(CapsuleButton));
+      expect(tester.getCenter(find.text('Approve')).dx, moreOrLessEquals(button.dx, epsilon: 1));
+      expect(find.bySemanticsLabel('Approve'), findsOneWidget);
+
+      expect(await pictured(tester, 'Approve', 155), isTrue);
+      expect(await pictured(tester, 'Approve', 200, text: 1.3), isTrue);
+    });
+
+    testWidgets('stays where words fit into two lines', (tester) async {
+      expect(await pictured(tester, 'Give to rider', 155), isTrue);
+      expect(tester.getSize(find.text('Give to rider')).height, greaterThan(30));
+      expect(await pictured(tester, 'Give to rider', 300), isTrue);
+      expect(tester.getSize(find.text('Give to rider')).height, lessThan(30));
+    });
+
+    testWidgets('is as near to the words in a button that hugs them', (tester) async {
+      expect(await pictured(tester, 'Pack', 300, expand: false), isTrue);
+      final icon = tester.getRect(find.byType(Icon)), words = tester.getRect(find.text('Pack'));
+      expect(words.left - icon.right, moreOrLessEquals(9, epsilon: 0.1));
+      expect(icon.center.dy, moreOrLessEquals(words.center.dy, epsilon: 0.6));
+      final button = tester.getRect(find.byType(CapsuleButton));
+      expect(icon.left - button.left, moreOrLessEquals(24, epsilon: 0.6));
+      expect(button.right - words.right, moreOrLessEquals(24, epsilon: 0.6));
     });
   });
 

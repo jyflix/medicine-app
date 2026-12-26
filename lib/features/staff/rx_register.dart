@@ -6,7 +6,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'large_text.dart';
 import 'month_bar.dart';
 import 'order_facts.dart';
 import 'sales_figures.dart';
@@ -270,7 +269,7 @@ class _SaleLine extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      WholeTitle(line.name, style: context.text.titleLarge!),
+                      WholeWords(child: Text(line.name, style: context.text.titleLarge)),
                       Text(what, style: context.text.bodySmall),
                     ],
                   ),

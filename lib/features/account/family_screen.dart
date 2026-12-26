@@ -123,7 +123,7 @@ class _PersonCard extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(person.name, style: context.text.headlineSmall),
+                      WholeWords(child: Text(person.name, style: context.text.headlineSmall)),
                       if (line.isNotEmpty)
                         Text(
                           line,

@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/ask.dart';
+import '../common/layout.dart';
 import '../common/pack_photo.dart';
 import '../common/shelf.dart';
 import 'widgets/heart.dart';
@@ -205,21 +206,22 @@ class _Title extends StatelessWidget {
           ),
         if (p.form != DosageForm.device && p.salt.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text.rich(
-            TextSpan(
-              text: p.form == DosageForm.care ? 'What is in it: ' : 'Active ingredients: ',
-              children: [
-                TextSpan(
-                  // "650 mg" stays on one line.
-                  text: [
-                    p.salt,
-                    p.strength.replaceAll(' ', '\u00A0'),
-                  ].where((part) => part.isNotEmpty).join(' '),
-                  style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
-                ),
-              ],
+          WholeWords(
+            child: Text.rich(
+              TextSpan(
+                text: p.form == DosageForm.care ? 'What is in it: ' : 'Active ingredients: ',
+                children: [
+                  TextSpan(
+                    text: [
+                      p.salt,
+                      wholeFigures(p.strength),
+                    ].where((part) => part.isNotEmpty).join(' '),
+                    style: TextStyle(color: pal.ink, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+              style: context.text.bodyMedium!.copyWith(color: pal.muted),
             ),
-            style: context.text.bodyMedium!.copyWith(color: pal.muted),
           ),
         ],
         if (p.ratingCount > 0 && offer)

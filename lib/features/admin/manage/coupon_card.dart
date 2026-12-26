@@ -34,9 +34,11 @@ class CouponCard extends ConsumerWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            c.worth,
-            style: context.text.headlineMedium!.copyWith(color: quiet ? pal.muted : null),
+          WholeWords(
+            child: Text(
+              c.worth,
+              style: context.text.headlineMedium!.copyWith(color: quiet ? pal.muted : null),
+            ),
           ),
           const SizedBox(height: 2),
           Text(c.title, style: context.text.bodySmall),

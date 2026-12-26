@@ -281,7 +281,7 @@ class OverPanel extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      WholeTitle(title, style: context.text.titleLarge!),
+                      WholeWords(child: Text(title, style: context.text.titleLarge)),
                       Text(when, style: context.text.bodySmall),
                       if (large) ?took,
                     ],

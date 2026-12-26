@@ -24,6 +24,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../kit/services_test.dart' show notedPng;
 import '../support/app_harness.dart';
+import '../support/words.dart';
 
 const _parol = 'paracetamol-650';
 const _cheapParol = 'paracetamol-650-suryanil';
@@ -441,6 +442,25 @@ void main() {
       await app.tap(find.text('Hide'));
       expect(find.text('Back in stock'), findsNothing);
     });
+
+    for (final text in const [1.0, 1.3, 1.5]) {
+      testWidgets('tears no word when letters are $text times as large', (tester) async {
+        final app = await startApp(
+          tester,
+          role: Role.customer,
+          size: const Size(360, 780),
+          text: text,
+          lessMotion: true,
+        );
+        final torn = <String>{};
+        for (var i = 0; i < 12; i++) {
+          torn.addAll(tornWords(tester, find.byType(Scaffold).last));
+          await tester.dragFrom(const Offset(4, 600), const Offset(0, -400));
+          await app.settle(200);
+        }
+        expect(torn, isEmpty);
+      });
+    }
   });
 
   group('the basket bar', () {

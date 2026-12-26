@@ -209,9 +209,9 @@ class _Line extends StatelessWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        WholeTitle(title, style: context.text.titleMedium!),
+        WholeWords(child: Text(title, style: context.text.titleMedium)),
         const SizedBox(height: 1),
-        Text(text, style: context.text.bodySmall),
+        WholeWords(child: Text(text, style: context.text.bodySmall)),
       ],
     );
     final end = switch ((value, code)) {

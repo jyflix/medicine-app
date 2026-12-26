@@ -5,12 +5,14 @@ import 'motion.dart';
 import 'pressable.dart';
 import 'row_parts.dart';
 import 'toast.dart' show Tone;
+import 'whole_words.dart';
 
 /// One line in a `PanelGroup`: an icon, words and something on the right.
 ///
 /// No word of the title is torn to make everything fit. With large letters, or on a small phone,
-/// the [value] goes below the title first, then the picture goes, and at last a wide [trailing]
-/// gets a line of its own. The rows of one group do that together, so that they look alike.
+/// the [value] goes below the title first, then the picture goes, then a wide [trailing] gets a
+/// line of its own, and at last the title gets smaller. The rows of one group do that together,
+/// so that they look alike, except for the size of their titles.
 class PanelRow extends StatelessWidget {
   const PanelRow({
     super.key,
@@ -66,7 +68,9 @@ class PanelRow extends StatelessWidget {
       careful: !roomy,
       endGap: arrow ? 6 : 12,
       lead: leading ?? (icon == null || !roomy ? null : IconWell(icon!, color: well, ink: iconInk)),
-      title: Text(title, style: context.text.titleMedium!.copyWith(color: ink)),
+      title: WholeWords(
+        child: Text(title, style: context.text.titleMedium!.copyWith(color: ink)),
+      ),
       subtitle: subtitle == null ? null : Text(subtitle!, style: context.text.bodySmall),
       value: value == null
           ? null

@@ -62,19 +62,24 @@ class _Example extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text('On a ${e.basket} basket', style: context.text.bodyMedium)),
-              const SizedBox(width: Gap.m),
-              Text(
-                result,
-                style: numberStyle(
-                  15,
-                  weight: FontWeight.w600,
-                  color: counts ? pal.ink : pal.muted,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Gap.m,
+              children: [
+                Text('On a ${e.basket} basket', style: context.text.bodyMedium),
+                Text(
+                  result,
+                  style: numberStyle(
+                    15,
+                    weight: FontWeight.w600,
+                    color: counts ? pal.ink : pal.muted,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 7),
           _Bar(

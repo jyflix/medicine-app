@@ -267,7 +267,7 @@ class _PrescriptionCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Have a prescription?', style: context.text.titleLarge),
+                WholeWords(child: Text('Have a prescription?', style: context.text.titleLarge)),
                 const SizedBox(height: 2),
                 Text('Send a photo and we fill the basket for you.', style: context.text.bodySmall),
               ],

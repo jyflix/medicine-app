@@ -59,3 +59,4 @@ export 'widgets/stored_photo.dart';
 export 'widgets/swipe_to_confirm.dart';
 export 'widgets/timeline.dart';
 export 'widgets/toast.dart';
+export 'widgets/whole_words.dart';

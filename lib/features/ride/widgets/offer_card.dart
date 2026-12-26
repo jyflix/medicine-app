@@ -59,19 +59,27 @@ class OfferCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Row(
-                  children: [
-                    Flexible(child: _Pays(order)),
-                    if (context.roomForThree)
-                      Flexible(
-                        child: Swap(
-                          alignment: Alignment.centerLeft,
-                          child: compact
-                              ? _Where(order, key: const ValueKey('where'))
-                              : const SizedBox(),
+                child: LayoutBuilder(
+                  builder: (context, box) => Row(
+                    children: [
+                      // The place gets whatever the pay leaves, and never less than a third.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * (compact && context.roomBesidePay ? 2 / 3 : 1),
                         ),
+                        child: _Pays(order),
                       ),
-                  ],
+                      if (context.roomBesidePay)
+                        Flexible(
+                          child: Swap(
+                            alignment: Alignment.centerLeft,
+                            child: compact
+                                ? _Where(order, key: const ValueKey('where'))
+                                : const SizedBox(),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               _pass(context),
@@ -113,6 +121,12 @@ class OfferCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+extension on BuildContext {
+  /// Whether the name of a place fits between the pay and "Pass". With larger letters it goes
+  /// below, where it has a line of its own.
+  bool get roomBesidePay => roomForThree && MediaQuery.textScalerOf(this).scale(10) < 12;
 }
 
 /// What a job pays, as large as it gets.
@@ -157,11 +171,13 @@ class _Where extends StatelessWidget {
       children: [
         Text(distanceLabel(order.distanceKm), style: numberStyle(18, color: context.pal.ink)),
         const SizedBox(height: 1),
-        Text(
-          order.areaName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.text.titleSmall!.copyWith(color: context.pal.muted, height: 1.15),
+        WholeWords(
+          child: Text(
+            order.areaName,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.titleSmall!.copyWith(color: context.pal.muted, height: 1.15),
+          ),
         ),
       ],
     ),
@@ -185,7 +201,7 @@ class JobFacts extends StatelessWidget {
     children: [
       if (order.isScheduled)
         JobFact(Icons.schedule_rounded, slotLabel(order.slot, now), strong: true),
-      if (brief && !context.roomForThree)
+      if (brief && !context.roomBesidePay)
         JobFact(Icons.near_me_rounded, '${distanceLabel(order.distanceKm)}, ${order.areaName}'),
       if (!brief) JobFact(Icons.shopping_bag_rounded, packs(order.units)),
       JobFact(
