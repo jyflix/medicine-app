@@ -507,16 +507,19 @@ void main() {
       }
     });
 
-    testWidgets('a phone that asks for less motion has decided already', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-        disableAnimations: true,
-      );
-      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-      final app = await open(tester, calm: false);
-      expect(find.text('Your phone asks every app for this'), findsOneWidget);
-      await tap(app, find.text('Less motion'));
-      expect(settings(app).lessMotion, isFalse);
-    });
+    for (final (phone, asks) in const [
+      ('an Android phone', FakeAccessibilityFeatures(disableAnimations: true)),
+      ('an iPhone', FakeAccessibilityFeatures(reduceMotion: true)),
+    ]) {
+      testWidgets('$phone that asks for less motion has decided already', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue = asks;
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final app = await open(tester, calm: false);
+        expect(find.text('Your phone asks every app for this'), findsOneWidget);
+        await tap(app, find.text('Less motion'));
+        expect(settings(app).lessMotion, isFalse);
+      });
+    }
 
     testWidgets('starts the demo again', (tester) async {
       final app = await open(tester);

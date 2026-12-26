@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -20,6 +21,9 @@ class Boot extends StatefulWidget {
 
   /// Opens storage and data, and returns the app.
   final Future<Widget> Function() start;
+
+  /// The setting for less motion in the app itself. [start] fills it in as soon as it knows.
+  static bool calm = false;
 
   static const green = Color(0xFF087F5B);
   static const butter = Color(0xFFFFD45E);
@@ -50,11 +54,16 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     _begin();
   }
 
+  /// Whether to leave the opening out. Asked again each time, because an iPhone says what it
+  /// wants only after the first frame.
+  bool get _still {
+    final phone = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+    return Boot.calm || phone.disableAnimations || phone.reduceMotion;
+  }
+
   Future<void> _begin() async {
-    final still =
-        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
-    final patience = Future<void>.delayed(const Duration(milliseconds: 700), () {
-      if (mounted && _app == null && !still) _wait.repeat();
+    final patience = Timer(const Duration(milliseconds: 700), () {
+      if (mounted && !_still) _wait.repeat();
     });
     Widget app;
     try {
@@ -65,17 +74,22 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
       );
       app = _NotStarted(error: error, onRetry: _again);
     }
+    // Whatever is still running from here on would go on unseen behind the app.
+    patience.cancel();
     if (!mounted) return;
-    if (still) {
+    if (_still) {
+      _wait.stop();
       setState(() {
         _app = app;
         _done = true;
       });
       return;
     }
-    patience.ignore();
-    if (_wait.isAnimating) await _wait.forward();
-    if (!mounted) return;
+    if (_wait.isAnimating) {
+      // The capsule levels out while the tumble comes to its end.
+      if (_wait.value < 0.6) await _wait.animateTo(0.6);
+      _wait.forward().ignore();
+    }
     await _shut.forward();
     Haptics.snap();
     await _name.forward();
@@ -207,7 +221,8 @@ class _BootPainter extends CustomPainter {
     canvas
       ..save()
       ..translate(size.width / 2, size.height / 2)
-      ..rotate(-math.pi / 4 * (1 - t) + math.pi * turn)
+      // A whole turn, not half of one: each half has to land on the door of the other colour.
+      ..rotate(-math.pi / 4 * (1 - t) + 2 * math.pi * turn)
       ..drawRRect(
         RRect.fromLTRBAndCorners(
           -long - gap,

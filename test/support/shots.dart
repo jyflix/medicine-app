@@ -63,6 +63,22 @@ Future<ui.Image> grab(WidgetTester tester) async {
   }
 }
 
+/// The colour of the screen at [at].
+Future<Color> look(WidgetTester tester, Offset at) async {
+  // ignore: invalid_use_of_protected_member, the layer is only reachable this way in tests
+  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+  final bytes = await tester.runAsync(() async {
+    final image = await layer.toImage(at & const Size(1, 1));
+    final bytes = await image.toByteData();
+    image.dispose();
+    return bytes!.buffer.asUint8List();
+  });
+  return Color.fromARGB(255, bytes![0], bytes[1], bytes[2]);
+}
+
+/// Colours on the screen are rounded to whole steps.
+Matcher isColor(Color color) => within<Color>(distance: 0.02, from: color);
+
 /// Saves one picture as `build/shots/<name>.png`.
 Future<void> shot(WidgetTester tester, String name) async =>
     _save(tester, name, [await grab(tester)], columns: 1);

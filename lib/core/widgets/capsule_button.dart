@@ -84,9 +84,12 @@ typedef _Look = ({Color body, Color ink, Color half, Color amount});
 class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateMixin {
   /// 0 is the full button, 1 the tumbling capsule.
   late final _morph = AnimationController.unbounded(vsync: this, value: 0);
+
+  /// Two tumbles, from 0 to 2, because only after the second one does each half lie where it was.
   late final _tumble = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: (CapsuleLoader.period * 1000).round()),
+    upperBound: 2,
+    duration: Duration(milliseconds: (CapsuleLoader.period * 2000).round()),
   );
   late final _check = AnimationController(
     vsync: this,
@@ -331,16 +334,18 @@ class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateM
         animation: Listenable.merge([_morph, _tumble, _check]),
         builder: (context, child) {
           final m = _morph.value;
+          final (a, b) = (widget.tone == ButtonTone.primary ? pal.primary : look.ink, pal.accent);
+          final turned = _tumble.value >= 1;
           // The words are gone before the check is drawn across them.
           final show = (1 - m * 2.2 - _check.value * 6).clamp(0.0, 1.0);
           return CustomPaint(
             painter: _BodyPainter(
               morph: m,
-              pose: CapsuleLoader.pose(_tumble.value),
+              pose: CapsuleLoader.pose(_tumble.value % 1),
               turns: _tumble.isAnimating ? _tumble.value : 0,
               body: look.body,
-              a: widget.tone == ButtonTone.primary ? pal.primary : look.ink,
-              b: pal.accent,
+              a: turned ? b : a,
+              b: turned ? a : b,
             ),
             foregroundPainter: _CenterCheck(t: _check.value, color: look.ink),
             child: Opacity(opacity: show, child: child),

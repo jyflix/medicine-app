@@ -49,18 +49,6 @@ void main() {
     return share;
   }
 
-  /// The colour of the screen at [at].
-  Future<Color> look(WidgetTester tester, Offset at) async {
-    final image = await grab(tester);
-    final bytes = (await tester.runAsync(image.toByteData))!;
-    final i = (at.dy.round() * image.width + at.dx.round()) * 4;
-    image.dispose();
-    return Color.fromARGB(255, bytes.getUint8(i), bytes.getUint8(i + 1), bytes.getUint8(i + 2));
-  }
-
-  /// Colours on the screen are rounded to whole steps.
-  Matcher isColor(Color color) => within<Color>(distance: 0.02, from: color);
-
   group('a button that goes on to the next step', () {
     Widget button(String label, {Object? step, ButtonTone tone = ButtonTone.primary}) =>
         CapsuleButton(label: label, step: step, tone: tone, onPressed: () {});
@@ -118,6 +106,30 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(seen(tester, 'A label that is rather long'), greaterThan(0.3));
     });
+  });
+
+  testWidgets('the halves of a waiting button stay where they are when the next tumble begins', (
+    tester,
+  ) async {
+    final answer = Completer<void>();
+    await show(tester, CapsuleButton(label: 'Place order', onPressed: () => answer.future));
+    final middle = tester.getCenter(find.byType(CapsuleButton));
+    await tester.tap(find.text('Place order'));
+    var now = 0;
+    // Each tumble takes 1250 ms and is half a turn. Nothing turns around its end.
+    for (final (end, below, above) in [
+      (1360, pal.accent, pal.primary),
+      (2610, pal.primary, pal.accent),
+    ]) {
+      await pass(tester, end - 120 - now);
+      for (now = end - 120; now < end + 120; now += 20) {
+        expect(await look(tester, middle + const Offset(-9, 9)), isColor(below), reason: '$now ms');
+        expect(await look(tester, middle + const Offset(9, -9)), isColor(above), reason: '$now ms');
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+    answer.complete();
+    await pass(tester, 2000);
   });
 
   testWidgets('the step button shows its check and is then ready for the next step', (

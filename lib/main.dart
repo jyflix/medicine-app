@@ -9,6 +9,7 @@ import 'app/backends.dart';
 import 'app/boot.dart';
 import 'core/backend/files.dart';
 import 'core/backend/secrets.dart';
+import 'core/services/haptics.dart';
 import 'core/state/reads.dart';
 import 'core/state/settings.dart';
 import 'core/state/store.dart';
@@ -21,9 +22,13 @@ void main() {
 
 Future<Widget> _start() async {
   final store = await PrefsStore.open();
+  final settings = AppSettings.read(store);
+  // The opening runs before the app is there to follow its settings.
+  Boot.calm = settings.lessMotion;
+  Haptics.enabled = settings.haptics;
   final files = kIsWeb ? MemoryFiles() : DiskFiles((await getApplicationSupportDirectory()).path);
   const secrets = DeviceSecrets();
-  final backend = backendFor(AppSettings.read(store).server, files, secrets);
+  final backend = backendFor(settings.server, files, secrets);
   await backend.open();
   return ProviderScope(
     overrides: [

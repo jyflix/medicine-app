@@ -88,7 +88,8 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
         use24HourClock = media.alwaysUse24HourFormat;
         return MediaQuery(
           data: media.copyWith(
-            disableAnimations: media.disableAnimations || settings.lessMotion,
+            // An iPhone asks for less motion under a name of its own.
+            disableAnimations: media.disableAnimations || media.reduceMotion || settings.lessMotion,
             textScaler: _larger(media.textScaler, settings.textScale),
           ),
           // For words that are not on a page: they fly above it, or are stamped on it.

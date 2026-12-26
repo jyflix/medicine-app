@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,19 +61,6 @@ void main() {
     fullscreenDialog: sheet,
     builder: (_) => page(next, blue, Alignment.bottomCenter),
   );
-
-  /// The colour at [at], as it is on the screen.
-  Future<Color> look(WidgetTester tester, Offset at) async {
-    // ignore: invalid_use_of_protected_member
-    final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
-    final bytes = await tester.runAsync(() async {
-      final image = await layer.toImage(at & const Size(1, 1));
-      final bytes = await image.toByteData();
-      image.dispose();
-      return bytes!.buffer.asUint8List();
-    });
-    return Color.fromARGB(255, bytes![0], bytes[1], bytes[2]);
-  }
 
   /// How much of the old page and of the next one a person sees right now, from 0 to 1.
   Future<({double old, double next})> seen(WidgetTester tester) async {
