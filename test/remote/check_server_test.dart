@@ -197,7 +197,7 @@ void main() {
       ]) {
         await expectLater(
           find('shop.example.com', (_) => answer),
-          says('not-ours', 'it is not a $appName shop'),
+          says('not-ours', 'there is no $appName shop there'),
         );
       }
     });

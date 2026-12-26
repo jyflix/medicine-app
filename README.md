@@ -1,4 +1,4 @@
-# Pillion
+# Upchaar
 
 An app for a local pharmacy that delivers medicines, for Android and iPhone. Customers, the people
 behind the counter, riders, the owner and support all use the same app, and each of them sees their
@@ -187,8 +187,6 @@ built to prove that it can be, and is not signed.
   fine for a small shop. A busy one should use a paid provider: change `MapStyle` in
   `lib/core/map/map_style.dart`. Without a connection the app draws a simple map of its own.
 - **One server is for one pharmacy.** There are no branches and no marketplace.
-- **The name Pillion is only a working title.** It stands in `lib/core/brand.dart`, in
-  `android/app/src/main/AndroidManifest.xml` and in `ios/Runner/Info.plist`.
 
 ## For developers
 

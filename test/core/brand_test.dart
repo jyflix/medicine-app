@@ -15,5 +15,6 @@ void main() {
     final ios = File('ios/Runner/Info.plist').readAsStringSync();
     expect(ios, matches('<key>CFBundleDisplayName</key>\\s*<string>$appName</string>'));
     expect(ios, matches('<key>CFBundleName</key>\\s*<string>$appName</string>'));
+    expect(File('README.md').readAsLinesSync().first, '# $appName');
   });
 }

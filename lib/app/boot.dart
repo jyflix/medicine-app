@@ -40,7 +40,7 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
   late final _shut = AnimationController(vsync: this, duration: const Duration(milliseconds: 460));
   late final _name = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
   late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
-  final _words = [_half(brandLeft, Boot.green), _half(brandRight, Boot.butter)];
+  final _words = [_word(Boot.green), _word(Boot.butter)];
   Widget? _app;
   bool _done = false;
 
@@ -111,9 +111,9 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  static TextPainter _half(String text, Color color) => TextPainter(
+  static TextPainter _word(Color color) => TextPainter(
     text: TextSpan(
-      text: text,
+      text: appName,
       style: TextStyle(
         fontFamily: 'Lexend',
         fontWeight: FontWeight.w700,
@@ -178,7 +178,7 @@ class _BootPainter extends CustomPainter {
 
   final Animation<double> wait, shut, name, open;
 
-  /// The two halves of the name.
+  /// The name as it looks on the left and on the right half of the capsule.
   final List<TextPainter> words;
 
   /// Size of the letters.
@@ -230,7 +230,7 @@ class _BootPainter extends CustomPainter {
   /// name comes out of the seam, and both part with the doors.
   void _paintName(Canvas canvas, Size size) {
     final h = doorCapsuleHeight(size.height);
-    final want = math.max(words[0].width, words[1].width) + h * 0.45;
+    final want = words.first.width * math.max(nameSeam, 1 - nameSeam) + h * 0.45;
     // A narrow or a low screen gets smaller letters.
     final fit = [1.0, (size.width / 2 - 20) / want, h / 64].reduce(math.min);
     final long = lerpDouble(h * kDoorCapsule, want * fit, Motion.pop.transform(name.value))!;
@@ -246,15 +246,14 @@ class _BootPainter extends CustomPainter {
     );
     final told = Motion.out.transform(name.value);
     for (final (i, side) in [(0, -1.0), (1, 1.0)]) {
-      final word = words[i], width = word.width * fit;
+      final word = words[i];
       final seam = size.width / 2 + side * away;
+      // How much of the word is left of the seam. Each half begins with all of it out of sight.
+      final left = lerpDouble(i, nameSeam, told)!;
       canvas
         ..save()
         ..clipRect(Rect.fromPoints(Offset(seam, 0), Offset(seam + side * (long + 40), size.height)))
-        ..translate(
-          side < 0 ? seam - width * told : seam - width * (1 - told),
-          size.height / 2 - word.height * fit / 2,
-        )
+        ..translate(seam - word.width * fit * left, size.height / 2 - word.height * fit / 2)
         ..scale(fit);
       word.paint(canvas, Offset.zero);
       canvas.restore();

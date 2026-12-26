@@ -897,7 +897,7 @@ final class RemoteBackend implements Backend {
         default:
           throw AppFault(
             'not-ours',
-            '$where answered, but it is not a $appName shop. Check the address with the pharmacy.',
+            '$where answered, but there is no $appName shop there. Check the address with the pharmacy.',
           );
       }
     } on TlsException catch (e) {

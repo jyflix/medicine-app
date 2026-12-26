@@ -20,7 +20,7 @@
     <!-- Backups, and copies to a new phone, are off because the app stores prescriptions and dose
          history. -->
     <application
-        android:label="Pillion"
+        android:label="Upchaar"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
