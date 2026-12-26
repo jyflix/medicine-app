@@ -490,7 +490,7 @@ extension Orders on Engine {
   /// Until when the packs in [o] have to be good. It may have waited for longer than anybody
   /// thought.
   DateTime _arrivalOf(Order o) {
-    final soonest = now.add(_ride(o.distanceKm)), promised = o.eta ?? soonest;
+    final soonest = now.add(rideTime(o.distanceKm)), promised = o.eta ?? soonest;
     return promised.isAfter(soonest) ? promised : soonest;
   }
 
@@ -1403,9 +1403,6 @@ extension Orders on Engine {
     return null;
   }
 
-  /// Time on the road for [km], with a minute to park. The packing is already done.
-  static Duration _ride(double km) => Duration(seconds: (km * 3.5 * 60).round() + 60);
-
   /// Until the customer has come to the door, found the code and paid.
   static const _atDoor = Duration(minutes: 4);
 
@@ -1422,7 +1419,7 @@ extension Orders on Engine {
         // Only the road from the shop is known. Others run about a third longer than the
         // straight line.
         final km = doors == 0 && from == null ? o.distanceKm : at.kmTo(door) * 1.35;
-        there = ridesOn.add(_ride(km));
+        there = ridesOn.add(rideTime(km));
         ridesOn = there.add(_atDoor);
         doors++;
       }

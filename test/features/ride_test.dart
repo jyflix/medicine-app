@@ -1640,6 +1640,23 @@ void main() {
       expect(roadLeft(const [a, b, c], beside), hasLength(4));
     });
 
+    test('the time to a door, also for somebody who is late', () {
+      final now = DateTime(2026, 6, 18, 11, 20), db = buildDemoWorld(now).db;
+      final job = db.all(Col.orders).firstWhere((o) => o.status == OrderStatus.packed);
+      int left(int planned, GeoPoint at) => job
+          .copyWith(
+            eta: () => now.add(Duration(minutes: planned)),
+            riderAt: () => at,
+          )
+          .minutesLeft(now);
+      final road = (rideTime(job.distanceKm).inSeconds / 60).round();
+      expect(road, 12);
+      expect(left(road, db.shop.at), road);
+      expect(left(road + 15, db.shop.at), road + 15, reason: 'another door comes first');
+      expect(left(-40, db.shop.at), road, reason: 'the road is no shorter for it');
+      expect(left(-40, job.address!.at), 1);
+    });
+
     test('weeks to look back on', () {
       final thursday = DateTime(2026, 6, 18, 11);
       expect(mondayOf(thursday), DateTime(2026, 6, 15));

@@ -877,3 +877,6 @@ List<DeliverySlot> slotsFrom(ShopSettings shop, DateTime now, {int days = 3}) {
 
 /// Minutes from the shop's yes to the customer's door for [km] of road.
 int etaMinutes(double km) => 12 + (km * 3.5).ceil();
+
+/// Time on the road for [km], with a minute to park. The packing is already done.
+Duration rideTime(double km) => Duration(seconds: (km * 3.5 * 60).round() + 60);

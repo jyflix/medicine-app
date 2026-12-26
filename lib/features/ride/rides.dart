@@ -83,9 +83,11 @@ extension JobRules on Order {
     return path.length < 2 ? at.kmTo(door) * 1.35 : pathKm(roadLeft(path, at));
   }
 
-  /// Minutes to the door, at least one while the rider is still on the way.
-  int minutesLeft(DateTime now) =>
-      math.max(1, ((eta ?? now).difference(now).inSeconds / 60).round());
+  /// Minutes to the door. Never fewer than the road ahead takes, however late it is.
+  int minutesLeft(DateTime now) {
+    final planned = (eta ?? now).difference(now).inSeconds;
+    return (math.max(planned, rideTime(kmLeft).inSeconds) / 60).round();
+  }
 
   /// Close enough to the door to ask whether they have arrived.
   bool get isNearDoor => switch ((riderAt, address?.at)) {

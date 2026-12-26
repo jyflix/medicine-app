@@ -360,6 +360,8 @@ void main() {
       expect(etaMinutes(0), 12);
       expect(etaMinutes(2), 19);
       expect(etaMinutes(8), 40);
+      expect(rideTime(0), const Duration(minutes: 1));
+      expect(rideTime(2), const Duration(minutes: 8));
     });
   });
 
