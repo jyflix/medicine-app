@@ -49,6 +49,7 @@ export 'widgets/nav_bar.dart';
 export 'widgets/numbers.dart';
 export 'widgets/page.dart';
 export 'widgets/panel.dart';
+export 'widgets/phone_bars.dart';
 export 'widgets/pressable.dart';
 export 'widgets/sheet.dart';
 export 'widgets/skeleton.dart';

@@ -262,14 +262,15 @@ ThemeData buildTheme(Role role, Brightness brightness) {
   );
 }
 
-/// Status bar icons that stay readable on a page of the given brightness.
-SystemUiOverlayStyle overlayStyleFor(Brightness brightness) {
+/// Symbols of the phone that stay readable on a page of the given brightness. [below] is the colour
+/// behind its buttons.
+SystemUiOverlayStyle overlayStyleFor(Brightness brightness, {Color below = Colors.transparent}) {
   final icons = brightness == Brightness.dark ? Brightness.light : Brightness.dark;
   return SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: icons,
     statusBarBrightness: brightness,
-    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarColor: below,
     systemNavigationBarIconBrightness: icons,
     systemNavigationBarContrastEnforced: false,
   );

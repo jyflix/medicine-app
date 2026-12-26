@@ -11,6 +11,7 @@ import '../core/state/mine.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 import '../core/theme/app_theme.dart';
+import '../core/widgets/phone_bars.dart';
 import '../features/common/every_minute.dart';
 import '../features/ride/ride_tracker.dart';
 import '../features/staff/riders_here.dart';
@@ -95,12 +96,14 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
           // For words that are not on a page: they fly above it, or are stamped on it.
           child: DefaultTextStyle(
             style: Theme.of(context).textTheme.bodyMedium!,
-            child: RevealHost(
-              child: LinkStrip(
-                child: WorkBell(
-                  child: RidersHere(
-                    router: ref.read(routerProvider),
-                    child: LiveNotices(child: child!),
+            child: PhoneBars(
+              child: RevealHost(
+                child: LinkStrip(
+                  child: WorkBell(
+                    child: RidersHere(
+                      router: ref.read(routerProvider),
+                      child: LiveNotices(child: child!),
+                    ),
                   ),
                 ),
               ),

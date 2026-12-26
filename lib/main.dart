@@ -16,6 +16,8 @@ import 'core/state/store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Behind the buttons of the phone too, as an iPhone and Android 15 have it anyway.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).ignore();
   LicenseRegistry.addLicense(_fontLicences);
   runApp(const Boot(start: _start));
 }

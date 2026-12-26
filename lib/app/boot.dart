@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
@@ -10,6 +11,7 @@ import '../core/services/haptics.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/capsule.dart';
 import '../core/widgets/empty.dart';
+import '../core/widgets/phone_bars.dart';
 import 'reveal.dart';
 
 /// The first thing on screen: the brand capsule on green, exactly where the system
@@ -145,15 +147,19 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     children: [
       ?_app,
       if (!_done)
-        AbsorbPointer(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: _BootPainter(
-                wait: _wait,
-                shut: _shut,
-                name: _name,
-                open: _open,
-                words: _words,
+        AnnotatedRegion<SystemUiOverlayStyle>(
+          // Dark symbols can be read on both doors.
+          value: overlayStyleFor(Brightness.light),
+          child: AbsorbPointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _BootPainter(
+                  wait: _wait,
+                  shut: _shut,
+                  name: _name,
+                  open: _open,
+                  words: _words,
+                ),
               ),
             ),
           ),
@@ -180,7 +186,7 @@ class _NotStarted extends StatelessWidget {
     darkTheme: buildTheme(Role.customer, Brightness.dark),
     builder: (context, page) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: still),
-      child: page!,
+      child: PhoneBars(child: page!),
     ),
     home: Scaffold(
       body: ErrorState(error: error, onRetry: onRetry),

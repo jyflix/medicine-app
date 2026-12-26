@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +18,7 @@ import '../theme/app_theme.dart';
 import 'empty.dart';
 import 'motion.dart';
 import 'page.dart';
+import 'phone_bars.dart';
 import 'skeleton.dart';
 
 /// A photo by the id that `Photos.pick` gave: a prescription, a product, a picture in a chat.
@@ -537,10 +537,9 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
       ),
     );
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlayStyleFor(Brightness.dark),
-      child: Theme(
-        data: _look,
+    return Theme(
+      data: _look,
+      child: PhoneBars(
         child: Material(
           type: MaterialType.transparency,
           child: Semantics(
