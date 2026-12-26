@@ -382,6 +382,7 @@ class _SheetState extends State<_Sheet> {
               onNotification: (n) => _look(n, n.metrics, n.context),
               child: _Edges(
                 more: _more,
+                buttons: route.scrolls ? ButtonGround.heightOf(context) : 0,
                 child: KeyedSubtree(
                   key: _content,
                   child: route.scrolls
@@ -606,10 +607,15 @@ typedef _More = ({bool above, bool below, double top, double bottom});
 /// A hairline where content has slipped under what is above it, and a short fade where it
 /// is cut off below.
 class _Edges extends StatelessWidget {
-  const _Edges({required this.more, required this.child});
+  const _Edges({required this.more, required this.buttons, required this.child});
 
   final ValueNotifier<_More> more;
+
+  /// Room at the lower end that the phone's own buttons need for themselves.
+  final double buttons;
   final Widget child;
+
+  static const _fade = 28.0;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -633,7 +639,7 @@ class _Edges extends StatelessWidget {
             left: 0,
             right: 0,
             bottom: more.bottom,
-            height: 28,
+            height: _fade + buttons,
             child: IgnorePointer(
               child: AnimatedContainer(
                 duration: Motion.quick,
@@ -641,6 +647,7 @@ class _Edges extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
+                    stops: [0, _fade / (_fade + buttons)],
                     colors: [
                       pal.surface.withValues(alpha: 0),
                       pal.surface.withValues(alpha: more.below ? 1 : 0),

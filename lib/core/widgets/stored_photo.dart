@@ -627,6 +627,9 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
             ),
           ),
         ),
+        IgnorePointer(
+          child: Opacity(opacity: around, child: const _Shade()),
+        ),
         Align(
           alignment: Alignment.topCenter,
           child: Opacity(
@@ -660,6 +663,43 @@ class _Window extends CustomClipper<RRect> {
   RRect getClip(Size size) => shape;
   @override
   bool shouldReclip(_Window old) => shape != old.shape;
+}
+
+/// Dims a photo behind the clock and the buttons of the phone, where white paper would hide them.
+class _Shade extends StatelessWidget {
+  const _Shade();
+
+  static const _fade = 24.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final dim = context.pal.bg.withValues(alpha: 0.6);
+    Widget shade(double height, Alignment edge) => Align(
+      alignment: edge,
+      child: height == 0
+          ? null
+          : SizedBox(
+              width: double.infinity,
+              height: height + _fade,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: edge,
+                    end: -edge,
+                    stops: [height / (height + _fade), 1],
+                    colors: [dim, dim.withValues(alpha: 0)],
+                  ),
+                ),
+              ),
+            ),
+    );
+    return Stack(
+      children: [
+        shade(MediaQuery.viewPaddingOf(context).top, Alignment.topCenter),
+        shade(ButtonGround.heightOf(context), Alignment.bottomCenter),
+      ],
+    );
+  }
 }
 
 class _Bar extends StatelessWidget {

@@ -8,6 +8,7 @@ import 'package:pharmacy/app/link_strip.dart';
 import 'package:pharmacy/app/reveal.dart';
 import 'package:pharmacy/core/backend/backend.dart';
 import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -62,6 +63,15 @@ void main() {
   testWidgets('it turns when the circle of the new look reaches it', (tester) async {
     final app = await startApp(tester, role: Role.customer, path: Paths.settings);
     final above = Offset(phone.width / 2, tester.view.padding.top / 2);
+    final told = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+      call,
+    ) async {
+      if (call.method == 'SystemChrome.setSystemUIOverlayStyle') {
+        told.add((call.arguments as Map)['statusBarIconBrightness']);
+      }
+      return null;
+    });
     for (final (name, symbols) in [('Dark', _light), ('Light', _dark)]) {
       await tester.tap(find.text(name));
       var turned = 0;
@@ -74,6 +84,12 @@ void main() {
       expect(turned, inInclusiveRange(100, 500), reason: 'the circle takes a while to get there');
       await app.settle();
     }
+    // Twice for each look, because the circle gets to the buttons below at another time.
+    final turns = [
+      for (final (i, to) in told.indexed)
+        if (i == 0 || to != told[i - 1]) to,
+    ];
+    expect(turns, ['Brightness.light', 'Brightness.dark'], reason: 'it never flickers');
   });
 
   testWidgets('it can be read on the doors between two roles', (tester) async {
@@ -153,6 +169,80 @@ void main() {
     expect(tester.takeException(), isStateError);
     expect(find.text('Try again'), findsOne);
     expect(_bars.statusBarIconBrightness, _light);
+  });
+
+  testWidgets('it can be read over white paper that was drawn closer', (tester) async {
+    final app = await startApp(tester, role: Role.customer);
+    PhotoViewer.open(tester.element(find.text('Buy again')), const ['sample:1']).ignore();
+    await app.settle();
+    final middle = phone.center(Offset.zero);
+    await tester.tapAt(middle);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(middle);
+    await app.settle();
+    // The paper is under the clock now, a little darker there than on the rest of the screen.
+    final below = (await look(tester, Offset(8, phone.height / 2))).computeLuminance();
+    final behind = (await look(tester, const Offset(8, 24))).computeLuminance();
+    expect(below, greaterThan(0.6));
+    expect(behind, inExclusiveRange(0.05, 0.3));
+    expect(await hiddenClock(tester), 0);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets("the phone's buttons have calm ground on a ${dark ? 'dark' : 'light'} page", (
+      tester,
+    ) async {
+      final app = await startApp(tester, role: Role.customer, dark: dark, buttons: true);
+      final delivered = app.container
+          .read(ordersProvider)
+          .firstWhere((o) => o.status == OrderStatus.delivered);
+      for (final path in [
+        Paths.customerHome,
+        Paths.customerAccount,
+        Paths.settings,
+        Paths.search,
+        Paths.customerOrder(delivered.id),
+      ]) {
+        app.router.go(path);
+        await app.settle();
+        final list = find.byType(CustomScrollView).hitTestable().first;
+        for (var i = 0; i < 8; i++) {
+          expect(await busyButtons(tester), 0, reason: '$path, $i steps down');
+          await tester.drag(list, const Offset(0, -130), warnIfMissed: false);
+          await app.settle(400);
+        }
+      }
+    });
+  }
+
+  testWidgets('with gestures a page goes on to the edge', (tester) async {
+    final app = await startApp(tester, role: Role.customer, path: Paths.settings);
+    final busy = <double>[];
+    for (var i = 0; i < 4; i++) {
+      busy.add(await busyButtons(tester));
+      await tester.drag(find.byType(CustomScrollView).hitTestable().first, const Offset(0, -60));
+      await app.settle(400);
+    }
+    expect(busy, contains(greaterThan(0.05)));
+  });
+
+  testWidgets('the end of a long sheet stays clear of the buttons', (tester) async {
+    final app = await startApp(tester, role: Role.customer, buttons: true);
+    showAppSheet<void>(
+      tester.element(find.text('Buy again')),
+      title: 'Everything',
+      builder: (_) => Column(children: [for (var i = 0; i < 40; i++) Text('Line number $i of it')]),
+    ).ignore();
+    await app.settle();
+    expect(await busyButtons(tester), 0);
+    await tester.drag(find.text('Line number 9 of it'), const Offset(0, -300));
+    await app.settle(400);
+    expect(await busyButtons(tester), 0);
+    await tester.fling(find.text('Line number 25 of it'), const Offset(0, -300), 6000);
+    await app.settle(2000);
+    expect(await busyButtons(tester), 0);
+    final last = tester.getRect(find.text('Line number 39 of it'));
+    expect(last.bottom, lessThanOrEqualTo(phone.height - 48));
   });
 
   testWidgets('the buttons of an older phone stand on the colour of the page', (tester) async {

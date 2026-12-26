@@ -78,26 +78,32 @@ class _Placed extends StatelessWidget {
             ),
           ),
         ),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Opacity(
-                key: party?.scene,
-                opacity: party?.covered.value ?? true ? 1 : 0,
-                child: _Ride(moving: landed),
-              ),
+        body: Stack(
+          children: [
+            CustomScrollView(
+              primary: true,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Opacity(
+                    key: party?.scene,
+                    opacity: party?.covered.value ?? true ? 1 : 0,
+                    child: _Ride(moving: landed),
+                  ),
+                ),
+                if (landed)
+                  PageSliver(
+                    top: Gap.xl,
+                    child: SliverToBoxAdapter(child: _News(order)),
+                  ),
+                SliverToBoxAdapter(
+                  child: Builder(
+                    builder: (context) =>
+                        SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.l),
+                  ),
+                ),
+              ],
             ),
-            if (landed)
-              PageSliver(
-                top: Gap.xl,
-                child: SliverToBoxAdapter(child: _News(order)),
-              ),
-            SliverToBoxAdapter(
-              child: Builder(
-                builder: (context) =>
-                    SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.l),
-              ),
-            ),
+            const _ClockGround(),
           ],
         ),
       );
@@ -144,11 +150,41 @@ class _WhereTo extends StatelessWidget {
   }
 }
 
+/// Ground for the phone's clock when very large words have scrolled up to it. This page has no bar
+/// for them to go under.
+class _ClockGround extends StatelessWidget {
+  const _ClockGround();
+
+  @override
+  Widget build(BuildContext context) {
+    final scroll = PrimaryScrollController.of(context);
+    final top = MediaQuery.paddingOf(context).top, words = _Ride.heightOf(context) - top;
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: scroll,
+        builder: (context, child) => Opacity(
+          opacity: scroll.hasClients ? ((scroll.offset - words) / Gap.xl).clamp(0, 1) : 0,
+          child: child,
+        ),
+        child: ColoredBox(
+          color: context.pal.bg,
+          child: SizedBox(width: double.infinity, height: top),
+        ),
+      ),
+    );
+  }
+}
+
 /// The scooter that the order just landed on. The rider hops on and they are off.
 class _Ride extends StatefulWidget {
   const _Ride({required this.moving});
 
   final bool moving;
+
+  /// On a small screen and with very large words those need the room more.
+  static double heightOf(BuildContext context) =>
+      math.min(250, MediaQuery.sizeOf(context).height * (context.roomy ? 0.3 : 0.2)) +
+      MediaQuery.paddingOf(context).top;
 
   @override
   State<_Ride> createState() => _RideState();
@@ -173,14 +209,8 @@ class _RideState extends State<_Ride> {
   }
 
   @override
-  Widget build(BuildContext context) => RideScene(
-    // On a small screen and with very large words those need the room more.
-    height:
-        math.min(250, MediaQuery.sizeOf(context).height * (context.roomy ? 0.3 : 0.2)) +
-        MediaQuery.paddingOf(context).top,
-    speed: _off ? 1 : 0,
-    rider: widget.moving,
-  );
+  Widget build(BuildContext context) =>
+      RideScene(height: _Ride.heightOf(context), speed: _off ? 1 : 0, rider: widget.moving);
 }
 
 class _News extends ConsumerWidget {

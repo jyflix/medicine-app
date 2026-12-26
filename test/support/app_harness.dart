@@ -129,10 +129,11 @@ Future<TestApp> startApp(
   bool welcomed = true,
   Size size = phone,
   double scale = 1,
+  bool buttons = false,
   DateTime? now,
   void Function(Db db)? prepare,
 }) async {
-  usePhone(tester, size: size, scale: scale, text: text);
+  usePhone(tester, size: size, scale: scale, text: text, buttons: buttons);
   final started = now ?? DateTime(2026, 6, 18, 11, 20); // A Thursday, late in the morning.
   // Moves with the test's pretend time, so countdowns and pauses behave.
   final watch = tester.binding.clock.stopwatch()..start();

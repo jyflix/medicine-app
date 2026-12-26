@@ -30,13 +30,21 @@ Future<void> loadFonts() async {
   }
 }
 
-/// Gives the test a phone-sized screen with a status bar and home indicator.
-void usePhone(WidgetTester tester, {Size size = phone, double scale = 1, double text = 1}) {
+/// Gives the test a phone-sized screen with a status bar and home indicator, or with the three
+/// [buttons] that many Android phones have instead.
+void usePhone(
+  WidgetTester tester, {
+  Size size = phone,
+  double scale = 1,
+  double text = 1,
+  bool buttons = false,
+}) {
+  final edges = FakeViewPadding(top: 47 * scale, bottom: (buttons ? 48 : 28) * scale);
   tester.view
     ..devicePixelRatio = scale
     ..physicalSize = size * scale
-    ..padding = FakeViewPadding(top: 47 * scale, bottom: 28 * scale)
-    ..viewPadding = FakeViewPadding(top: 47 * scale, bottom: 28 * scale);
+    ..padding = edges
+    ..viewPadding = edges;
   tester.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(() {
     tester.view.reset();
@@ -78,36 +86,58 @@ Future<Color> look(WidgetTester tester, Offset at) async {
 
 /// How much of the phone's clock and battery cannot be told from what is behind them, 0 to 1.
 Future<double> hiddenClock(WidgetTester tester) async {
-  // ignore: invalid_use_of_protected_member, the layer is only reachable this way in tests
-  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
-  final bar = Size(tester.view.physicalSize.width, tester.view.padding.top);
-  final pixels = (await tester.runAsync(() async {
-    final image = await layer.toImage(Offset.zero & bar);
-    final bytes = await image.toByteData();
-    image.dispose();
-    return bytes;
-  }))!;
-  final symbols = switch (SystemChrome.latestStyle!.statusBarIconBrightness!) {
-    Brightness.dark => 0.0,
-    Brightness.light => 1.0,
-  };
+  final behind = await _brightness(tester, Offset.zero & _edge(tester, tester.view.padding.top));
+  final symbols = _luminance(SystemChrome.latestStyle!.statusBarIconBrightness!);
   var all = 0, hidden = 0;
   for (var x = 0.04; x < 0.96; x += 0.01) {
     if (x > 0.26 && x < 0.74) continue; // The middle stays empty for the camera.
     for (var y = 0.3; y < 0.75; y += 0.05) {
-      final at = ((y * bar.height).floor() * bar.width.floor() + (x * bar.width).floor()) * 4;
-      final behind = Color.fromARGB(
-        255,
-        pixels.getUint8(at),
-        pixels.getUint8(at + 1),
-        pixels.getUint8(at + 2),
-      ).computeLuminance();
       all++;
-      if ((math.max(symbols, behind) + 0.05) / (math.min(symbols, behind) + 0.05) < 3) hidden++;
+      if (_contrast(symbols, behind(x, y)) < 3) hidden++;
     }
   }
   return hidden / all;
 }
+
+/// How much of the row with the phone's own buttons has words or pictures behind it, or a colour
+/// that the buttons cannot be told from, 0 to 1.
+Future<double> busyButtons(WidgetTester tester) async {
+  final row = _edge(tester, tester.view.viewPadding.bottom);
+  final screen = tester.view.physicalSize;
+  final behind = await _brightness(tester, Offset(0, screen.height - row.height) & row);
+  final symbols = _luminance(SystemChrome.latestStyle!.systemNavigationBarIconBrightness!);
+  final seen = [
+    for (var x = 0.02; x < 0.98; x += 0.005)
+      for (var y = 0.2; y < 0.8; y += 0.05) behind(x, y),
+  ];
+  final ground = ([...seen]..sort())[seen.length ~/ 2];
+  final busy = seen.where((at) => _contrast(symbols, at) < 3 || _contrast(ground, at) > 1.2);
+  return busy.length / seen.length;
+}
+
+Size _edge(WidgetTester tester, double height) => Size(tester.view.physicalSize.width, height);
+
+/// How bright a [part] of the screen is, asked with 0 to 1 across and down.
+Future<double Function(double x, double y)> _brightness(WidgetTester tester, Rect part) async {
+  // ignore: invalid_use_of_protected_member, the layer is only reachable this way in tests
+  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+  final (pixels, width) = (await tester.runAsync(() async {
+    final image = await layer.toImage(part);
+    final bytes = await image.toByteData(), width = image.width;
+    image.dispose();
+    return (bytes!, width);
+  }))!;
+  return (double x, double y) {
+    final at = ((y * part.height).floor() * width + (x * part.width).floor()) * 4;
+    final (r, g, b) = (pixels.getUint8(at), pixels.getUint8(at + 1), pixels.getUint8(at + 2));
+    return Color.fromARGB(255, r, g, b).computeLuminance();
+  };
+}
+
+/// The phone draws its symbols in black or white.
+double _luminance(Brightness symbols) => symbols == Brightness.dark ? 0 : 1;
+
+double _contrast(double a, double b) => (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
 
 /// Colours on the screen are rounded to whole steps.
 Matcher isColor(Color color) => within<Color>(distance: 0.02, from: color);

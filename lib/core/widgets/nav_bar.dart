@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
 import 'motion.dart';
+import 'page.dart';
 
 @immutable
 final class NavItem {
@@ -81,51 +82,54 @@ class _CapsuleNavBarState extends State<CapsuleNavBar> with TickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        math.max(MediaQuery.viewPaddingOf(context).bottom, 12),
-      ),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: pal.surface,
-              borderRadius: BorderRadius.circular(CapsuleNavBar.height / 2),
-              border: Border.all(color: pal.line.withValues(alpha: 0.7)),
-              boxShadow: pal.lift,
-            ),
-            child: SizedBox(
-              height: CapsuleNavBar.height,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: CustomPaint(
-                  painter: _MarkerPainter(
-                    left: _left,
-                    right: _right,
-                    rightwards: () => _rightwards,
-                    count: widget.items.length,
-                    a: pal.primary,
-                    b: pal.accent,
-                  ),
-                  child: Row(
-                    children: [
-                      for (final (i, item) in widget.items.indexed)
-                        Expanded(
-                          child: _Tab(
-                            item: item,
-                            selected: i == widget.index,
-                            onTap: () {
-                              if (i != widget.index) Haptics.tick();
-                              widget.onTap(i);
-                            },
+    // The pages of the tabs do not know that there are buttons below.
+    return ButtonGround(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          math.max(MediaQuery.viewPaddingOf(context).bottom, 12),
+        ),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: pal.surface,
+                borderRadius: BorderRadius.circular(CapsuleNavBar.height / 2),
+                border: Border.all(color: pal.line.withValues(alpha: 0.7)),
+                boxShadow: pal.lift,
+              ),
+              child: SizedBox(
+                height: CapsuleNavBar.height,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: CustomPaint(
+                    painter: _MarkerPainter(
+                      left: _left,
+                      right: _right,
+                      rightwards: () => _rightwards,
+                      count: widget.items.length,
+                      a: pal.primary,
+                      b: pal.accent,
+                    ),
+                    child: Row(
+                      children: [
+                        for (final (i, item) in widget.items.indexed)
+                          Expanded(
+                            child: _Tab(
+                              item: item,
+                              selected: i == widget.index,
+                              onTap: () {
+                                if (i != widget.index) Haptics.tick();
+                                widget.onTap(i);
+                              },
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

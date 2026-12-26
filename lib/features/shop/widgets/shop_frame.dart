@@ -46,6 +46,7 @@ class ShopFrame extends ConsumerWidget {
           data: media.copyWith(padding: media.padding.copyWith(bottom: room)),
           child: child,
         ),
+        const Positioned.fill(child: ButtonGround()),
         if (dock case final dock?)
           Positioned(
             left: 0,

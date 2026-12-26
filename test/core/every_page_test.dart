@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/features/admin/admin_paths.dart';
@@ -8,7 +10,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../support/app_harness.dart';
 
 /// Opens every page of every role and expects no errors: no overflow, no missing record, no
-/// broken layout, and a clock that can be read above it. Each role is one test, so `--plain-name rider` checks just that one.
+/// broken layout, and a clock and buttons of the phone that can be told from what is behind them.
+/// Each role is one test, so `--plain-name rider` checks just that one.
 void main() {
   const gone = 'no-such-id';
 
@@ -160,8 +163,28 @@ void main() {
     };
   }
 
+  /// Goes a little further down the page, so that all of it passes the clock and the buttons.
+  /// False at its end.
+  Future<bool> down(TestApp app) async {
+    for (final element in find.byType(Scrollable).hitTestable().evaluate()) {
+      final list = (element as StatefulElement).state as ScrollableState;
+      if (list.widget.axis != Axis.vertical || element.size!.height < 300) continue;
+      final at = list.position.pixels, end = list.position.maxScrollExtent;
+      if (at >= end) return false;
+      list.position.jumpTo(math.min(at + 137, end));
+      await app.settle(300);
+      return true;
+    }
+    return false;
+  }
+
   /// Visits [paths] and returns what went wrong, one line for each page.
-  Future<List<String>> visit(WidgetTester tester, TestApp app, Iterable<String> paths) async {
+  Future<List<String>> visit(
+    WidgetTester tester,
+    TestApp app,
+    Iterable<String> paths, {
+    bool buttons = false,
+  }) async {
     final faults = <String>[];
     var here = '';
     final before = FlutterError.onError;
@@ -173,8 +196,15 @@ void main() {
         app.router.go(path);
         await app.settle(500);
         if (app.path != path) faults.add('$path: ended up at ${app.path}');
-        final hidden = (await hiddenClock(tester) * 100).round();
-        if (hidden > 10) faults.add("$path: hides $hidden% of the phone's clock");
+        var step = 0;
+        do {
+          here = '$path, $step steps down';
+          final hidden = (await hiddenClock(tester) * 100).round();
+          if (hidden > 10) faults.add("$here: hides $hidden% of the phone's clock");
+          if (!buttons) break;
+          final busy = (await busyButtons(tester) * 100).round();
+          if (busy > 0) faults.add("$here: $busy% of what is behind the phone's buttons is busy");
+        } while (step++ < 6 && await down(app));
       }
     } finally {
       FlutterError.onError = before;
@@ -183,16 +213,24 @@ void main() {
   }
 
   const looks = [
-    (name: 'phone', size: phone, dark: false, text: 1.0, still: false),
+    (name: 'phone', size: phone, dark: false, text: 1.0, still: false, buttons: false),
     (
       name: 'small phone, large text, dark',
       size: Size(320, 640),
       dark: true,
       text: 2.0,
       still: true,
+      buttons: true,
     ),
-    (name: 'tablet', size: Size(834, 1112), dark: false, text: 1.0, still: true),
-    (name: 'phone held sideways', size: Size(844, 390), dark: false, text: 1.0, still: true),
+    (name: 'tablet', size: Size(834, 1112), dark: false, text: 1.0, still: true, buttons: true),
+    (
+      name: 'phone held sideways',
+      size: Size(844, 390),
+      dark: false,
+      text: 1.0,
+      still: true,
+      buttons: false,
+    ),
   ];
 
   for (final look in looks) {
@@ -205,8 +243,9 @@ void main() {
           dark: look.dark,
           text: look.text,
           lessMotion: look.still,
+          buttons: look.buttons,
         );
-        final faults = await visit(tester, app, pages(app, role));
+        final faults = await visit(tester, app, pages(app, role), buttons: look.buttons);
         expect(faults, isEmpty, reason: faults.join('\n'));
       });
     }
@@ -218,9 +257,14 @@ void main() {
         dark: look.dark,
         text: look.text,
         lessMotion: look.still,
+        buttons: look.buttons,
         welcomed: false,
       );
-      final faults = await visit(tester, app, [Paths.welcome, Paths.signIn, Paths.signUp]);
+      final faults = await visit(tester, app, [
+        Paths.welcome,
+        Paths.signIn,
+        Paths.signUp,
+      ], buttons: look.buttons);
       expect(faults, isEmpty, reason: faults.join('\n'));
     });
   }

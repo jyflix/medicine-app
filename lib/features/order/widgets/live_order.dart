@@ -214,6 +214,7 @@ class _LiveOrderState extends ConsumerState<LiveOrder> with TickerProviderStateM
                   ),
                 ],
               ),
+              const Positioned.fill(child: ButtonGround()),
               _Bar(
                 scroll: _scroll,
                 rest: height - _lap - barHeight,
@@ -379,7 +380,7 @@ class _Sheet extends ConsumerWidget {
                         onPressed: () => orderAgain(context, ref, order),
                       ),
               ),
-              SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.s),
+              SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.l),
             ],
           ),
         ),

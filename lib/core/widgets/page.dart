@@ -636,7 +636,7 @@ class _FootState extends State<_Foot> with SingleTickerProviderStateMixin {
     // Without an action the page still has to end above the edge of the phone or the tabs.
     final edge = SizedBox(height: MediaQuery.paddingOf(context).bottom);
     final action = _action;
-    if (action == null) return edge;
+    if (action == null) return ButtonGround(child: edge);
     final bar = IgnorePointer(
       ignoring: _leaves,
       child: ExcludeSemantics(
@@ -644,13 +644,15 @@ class _FootState extends State<_Foot> with SingleTickerProviderStateMixin {
         child: PinnedBar(child: action),
       ),
     );
-    return AnimatedBuilder(
-      animation: _up,
-      builder: (context, child) => ConstrainedBox(
-        constraints: BoxConstraints(minHeight: edge.height!),
-        child: Align(alignment: Alignment.topCenter, heightFactor: _up.value, child: child),
+    return ButtonGround(
+      child: AnimatedBuilder(
+        animation: _up,
+        builder: (context, child) => ConstrainedBox(
+          constraints: BoxConstraints(minHeight: edge.height!),
+          child: Align(alignment: Alignment.topCenter, heightFactor: _up.value, child: child),
+        ),
+        child: bar,
       ),
-      child: bar,
     );
   }
 }
@@ -684,22 +686,61 @@ class PinnedBar extends StatelessWidget {
   }
 }
 
+/// Calm ground at the lower end of a page for the phone's own row of buttons, which would be lost
+/// among words and pictures. The page fades out above it.
+///
+/// Phones that are steered with gestures only have a thin line there and get nothing.
+class ButtonGround extends StatelessWidget {
+  const ButtonGround({super.key, this.child});
+
+  final Widget? child;
+
+  /// How much of the page the buttons take, less what a keyboard already covers. The line for
+  /// gestures takes 34 at most.
+  static double heightOf(BuildContext context) {
+    final row = MediaQuery.viewPaddingOf(context).bottom;
+    return row > 40 ? math.max(0, row - MediaQuery.viewInsetsOf(context).bottom) : 0;
+  }
+
+  static const _fade = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = heightOf(context);
+    return CustomPaint(
+      painter: row == 0 ? null : _FadeOut(context.pal.bg, over: _fade, height: row + _fade),
+      child: child,
+    );
+  }
+}
+
 /// From nothing to the colour of the page, over the first few pixels.
 class _FadeOut extends CustomPainter {
-  const _FadeOut(this.color);
+  const _FadeOut(this.color, {this.over = 32, this.height});
 
   final Color color;
+  final double over;
+
+  /// Counts from the lower end, and touches go through. Null for all there is.
+  final double? height;
 
   @override
-  void paint(Canvas canvas, Size size) => canvas.drawRect(
-    Offset.zero & size,
-    Paint()
-      ..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 32), [
-        color.withValues(alpha: 0),
-        color,
-      ]),
-  );
+  void paint(Canvas canvas, Size size) {
+    final top = height == null ? 0.0 : size.height - height!;
+    canvas.drawRect(
+      Rect.fromLTRB(0, top, size.width, size.height),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset(0, top), Offset(0, top + over), [
+          color.withValues(alpha: 0),
+          color,
+        ]),
+    );
+  }
 
   @override
-  bool shouldRepaint(_FadeOut old) => old.color != color;
+  bool? hitTest(Offset position) => height == null ? null : false;
+
+  @override
+  bool shouldRepaint(_FadeOut old) =>
+      old.color != color || old.over != over || old.height != height;
 }
