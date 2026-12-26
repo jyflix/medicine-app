@@ -70,6 +70,12 @@ enum AlertAccess {
   blocked,
 }
 
+/// Whether this phone may show notifications. Invalidate it each time the app comes back to the
+/// front, because it can be changed in the settings of the phone.
+final alertAccessProvider = FutureProvider<AlertAccess>(
+  (ref) => ref.watch(alertsProvider).access(),
+);
+
 /// Notifications on the phone itself: news while the app is out of sight, and reminders to
 /// take a medicine that ring even when the app is closed.
 ///
@@ -727,6 +733,7 @@ Future<AlertAccess> askForAlerts(BuildContext context, AlertTopic topic) async {
     context,
     builder: (_) => _Question(alerts: alerts, topic: topic),
   );
+  app.invalidate(alertAccessProvider);
   // The answer counts, not how the sheet was closed.
   if (await alerts.access() == AlertAccess.granted) {
     app.invalidate(reminderAlertsProvider);

@@ -55,8 +55,10 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     _life = AppLifecycleListener(
       onShow: () {
         _onScreen = true;
-        // Moves the week of reminders the phone holds along with the date.
-        ref.invalidate(reminderAlertsProvider);
+        ref
+          ..invalidate(alertAccessProvider)
+          // Moves the week of reminders the phone holds along with the date.
+          ..invalidate(reminderAlertsProvider);
       },
       onHide: () => _onScreen = false,
     );

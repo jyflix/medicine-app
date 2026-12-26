@@ -1594,6 +1594,41 @@ void main() {
         await app.rest(6000);
       });
 
+      const silent = 'Reminders are silent';
+
+      testWidgets('the Care page says so when it may not', (tester) async {
+        final app = await startApp(tester, role: Role.customer, path: Paths.customerCare);
+        expect(find.text(silent), findsNothing);
+        // It was switched off in the settings of the phone.
+        app.alerts.answer = AlertAccess.denied;
+        await app.putAway(const Duration(seconds: 5));
+        await app.pressText(silent);
+        expect(find.text('Shall we remind you?'), findsOne);
+        await app.pressText('Not now');
+        await app.pressText(silent);
+        app.alerts.answer = AlertAccess.granted;
+        await app.pressText('Turn on reminders');
+        expect(find.text('Shall we remind you?'), findsNothing);
+        expect(find.text(silent), findsNothing);
+      });
+
+      testWidgets('nothing is said while there is nothing to ring for', (tester) async {
+        final app = await startApp(
+          tester,
+          role: Role.customer,
+          path: Paths.customerCare,
+          prepare: (db) {
+            for (final r in _hers(db, Col.reminders).toList()) {
+              db.put(Col.reminders, r.copyWith(active: false));
+            }
+          },
+        );
+        app.alerts.answer = AlertAccess.denied;
+        await app.putAway(const Duration(seconds: 5));
+        expect(app.path, Paths.customerCare);
+        expect(find.text(silent), findsNothing);
+      });
+
       testWidgets('only from its settings', (tester) async {
         final app = await saved(tester, AlertAccess.blocked);
         await app.pressText('Turn on reminders');

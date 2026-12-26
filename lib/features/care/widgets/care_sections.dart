@@ -19,6 +19,38 @@ import 'living_panel.dart';
 import 'rx_look.dart';
 import 'small_button.dart';
 
+/// Says so when there are doses to come and this phone may not ring for them: on a new phone, or
+/// after a no. Everything on the page would look as if it did.
+class SilentPhone extends ConsumerWidget {
+  const SilentPhone({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final access = ref.watch(alertAccessProvider).value ?? AlertAccess.granted;
+    final now = ref.watch(clockProvider)();
+    final isSilent =
+        access != AlertAccess.granted &&
+        ref.watch(remindersProvider).any((r) => nextDue(r, now) != null);
+    return Unfold(
+      child: !isSilent
+          ? null
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: Gap.s),
+              child: PanelGroup(
+                children: [
+                  PanelRow(
+                    icon: Icons.notifications_off_outlined,
+                    title: 'Reminders are silent',
+                    subtitle: 'Allow notifications to hear when a medicine is due',
+                    onTap: () => askForAlerts(context, AlertTopic.reminders).ignore(),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
 /// One of the lists below the doses.
 class _Section extends StatelessWidget {
   const _Section(this.title, {this.action, this.onAction, required this.children});

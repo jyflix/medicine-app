@@ -82,15 +82,13 @@ class _CapsuleNavBarState extends State<CapsuleNavBar> with TickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    // The pages of the tabs do not know that there are buttons below.
+    final below = math.max(MediaQuery.viewPaddingOf(context).bottom, 12.0);
+    // A page ends behind the tabs. Otherwise slices of its words would look out below them.
     return ButtonGround(
+      height: below,
+      fade: CapsuleNavBar.height / 2,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          math.max(MediaQuery.viewPaddingOf(context).bottom, 12),
-        ),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, below),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(

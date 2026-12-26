@@ -215,6 +215,15 @@ void main() {
     });
   }
 
+  testWidgets('with gestures too, nothing of a page looks out below the tabs', (tester) async {
+    final app = await startApp(tester, role: Role.customer);
+    for (var i = 0; i < 8; i++) {
+      expect(await busyButtons(tester), 0, reason: '$i steps down');
+      await tester.drag(find.byType(CustomScrollView).hitTestable().first, const Offset(0, -110));
+      await app.settle(400);
+    }
+  });
+
   testWidgets('with gestures a page goes on to the edge', (tester) async {
     final app = await startApp(tester, role: Role.customer, path: Paths.settings);
     final busy = <double>[];

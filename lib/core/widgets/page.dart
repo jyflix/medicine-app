@@ -691,8 +691,13 @@ class PinnedBar extends StatelessWidget {
 ///
 /// Phones that are steered with gestures only have a thin line there and get nothing.
 class ButtonGround extends StatelessWidget {
-  const ButtonGround({super.key, this.child});
+  const ButtonGround({super.key, this.height, this.fade = 16, this.child});
 
+  /// For a place that wants the ground on every phone. Null for as much as the buttons take.
+  final double? height;
+
+  /// How far above the ground the page begins to fade.
+  final double fade;
   final Widget? child;
 
   /// How much of the page the buttons take, less what a keyboard already covers. The line for
@@ -702,13 +707,11 @@ class ButtonGround extends StatelessWidget {
     return row > 40 ? math.max(0, row - MediaQuery.viewInsetsOf(context).bottom) : 0;
   }
 
-  static const _fade = 16.0;
-
   @override
   Widget build(BuildContext context) {
-    final row = heightOf(context);
+    final row = height ?? heightOf(context);
     return CustomPaint(
-      painter: row == 0 ? null : _FadeOut(context.pal.bg, over: _fade, height: row + _fade),
+      painter: row == 0 ? null : _FadeOut(context.pal.bg, over: fade, height: row + fade),
       child: child,
     );
   }

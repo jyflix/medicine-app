@@ -184,6 +184,7 @@ class _CareViewState extends ConsumerState<_CareView> {
               if (reminders.isEmpty)
                 piece(0, _Invitation(fresh.firstOrNull, onAdd: add), top: Gap.s)
               else ...[
+                piece(0, const SilentPhone(), top: 0),
                 piece(0, _dayCard(day), top: Gap.s),
                 piece(
                   1,
