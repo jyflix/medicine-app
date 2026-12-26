@@ -452,7 +452,8 @@ extension OrderRules on Order {
   DateTime? arrivesAt(DateTime now) {
     final planned = eta, at = riderAt;
     if (planned == null || at == null || status != OrderStatus.pickedUp) return planned;
-    final soonest = now.add(rideTime(kmFrom(at)));
+    // Without the minute to park, or whoever is at the door would never be there.
+    final soonest = now.add(rideTime(kmFrom(at)) - rideTime(0));
     return planned.isBefore(soonest) ? soonest : planned;
   }
 

@@ -11,13 +11,12 @@ import '../features/ride/rides.dart';
 import 'open_path.dart';
 import 'router.dart';
 
-/// Whether something can come in at any moment for whoever is signed in. Never in the demo,
-/// where people only look around.
+/// Whether work comes in for whoever is signed in. A shop that nobody has opened yet has none,
+/// and in the demo people only look around.
 final _atWorkProvider = Provider<bool>((ref) {
   if (ref.watch(backendProvider).isDemo) return false;
   return switch (ref.watch(roleProvider)) {
-    Role.shopkeeper ||
-    Role.admin => ref.row(Col.settings, 'shop')?.openOn(ref.watch(clockProvider)()) ?? false,
+    Role.shopkeeper || Role.admin => ref.row(Col.settings, 'shop')?.open ?? false,
     Role.rider => ref.watch(onlineProvider),
     Role.support => true,
     _ => false,

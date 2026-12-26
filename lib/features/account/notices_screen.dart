@@ -30,6 +30,7 @@ class NoticesScreen extends ConsumerWidget {
           ? 'All read'
           : '$unread unread',
       slivers: [
+        PageSliver(top: 0, child: SliverToBoxAdapter(child: _QuietPhone(role))),
         if (days.isEmpty)
           PageSliver(child: SliverToBoxAdapter(child: _Nothing(role)))
         else ...[
@@ -92,6 +93,37 @@ final _daysProvider = Provider.autoDispose<List<_Day>>((ref) {
   }
   return [for (final MapEntry(:key, :value) in days.entries) (day: key, notices: value)];
 });
+
+/// Says so when the phone may not show any of this, and leads to where that is changed. Whoever
+/// said "Not now" finds it again here.
+class _QuietPhone extends ConsumerWidget {
+  const _QuietPhone(this.role);
+
+  final Role role;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final access = ref.watch(alertAccessProvider).value ?? AlertAccess.granted;
+    final topic = role == Role.customer ? AlertTopic.orders : AlertTopic.work;
+    return Unfold(
+      child: access == AlertAccess.granted
+          ? null
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: Gap.s),
+              child: PanelGroup(
+                children: [
+                  PanelRow(
+                    icon: Icons.notifications_off_outlined,
+                    title: 'Your phone stays quiet',
+                    subtitle: 'Allow notifications to hear of this outside the app',
+                    onTap: () => askForAlerts(context, topic).ignore(),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
 
 /// The two things to do with all of them at once.
 class _Tidy extends ConsumerWidget {

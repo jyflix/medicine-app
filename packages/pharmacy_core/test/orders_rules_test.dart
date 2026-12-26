@@ -381,9 +381,10 @@ void main() {
             riderAt: () => at,
           )
           .arrivesAt(now);
-      final shop = w.db.shop.at, soonest = now.add(rideTime(o.distanceKm));
+      final shop = w.db.shop.at, soonest = now.add(rideTime(o.distanceKm) - rideTime(0));
       expect(due(60, at: shop), now.add(const Duration(minutes: 60)), reason: 'other doors first');
       expect(due(-20, at: shop), soonest);
+      expect(due(-20, at: o.address!.at), now, reason: 'they are there');
       expect(due(-20), now.subtract(const Duration(minutes: 20)), reason: 'nobody knows better');
       expect(o.copyWith(eta: () => null).arrivesAt(now), isNull);
     });

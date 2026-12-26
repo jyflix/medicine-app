@@ -117,9 +117,9 @@ void main() {
     testWidgets('the minutes count down, and the card goes when the order arrives', (tester) async {
       final app = await open(tester, Paths.customerHome);
       final order = app.container.read(openOrdersProvider).first;
-      expect(find.bySemanticsLabel(RegExp('On the way, about 8 min')), findsOneWidget);
-      await app.settle(61000);
       expect(find.bySemanticsLabel(RegExp('On the way, about 7 min')), findsOneWidget);
+      await app.settle(61000);
+      expect(find.bySemanticsLabel(RegExp('On the way, about 6 min')), findsOneWidget);
 
       double ridden() => tester.widget<OrderTrack>(find.byType(OrderTrack)).ride;
       final before = ridden();
@@ -158,7 +158,7 @@ void main() {
       final waiting = find.bySemanticsLabel(RegExp('^We need another prescription'));
       expect(
         tester.getTopLeft(waiting).dy,
-        lessThan(tester.getTopLeft(find.bySemanticsLabel(RegExp('^On the way, about 8 min'))).dy),
+        lessThan(tester.getTopLeft(find.bySemanticsLabel(RegExp('^On the way, about 7 min'))).dy),
       );
       await app.tap(waiting);
       expect(app.path, Paths.customerOrder('waiting'));
@@ -1296,7 +1296,7 @@ void main() {
     test('an order on its way, in a few words', () {
       final now = DateTime(2026, 6, 18, 11, 20);
       final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
-      expect(homeStory(order, now: now).headline, 'On the way, about 8 min');
+      expect(homeStory(order, now: now).headline, 'On the way, about 7 min');
       expect(homeStory(order, now: now).detail, 'Kiran has your bag');
       // Nobody can say how long it takes once the promised time has passed.
       final late = homeStory(order, now: now.add(const Duration(hours: 1)));
@@ -1313,7 +1313,7 @@ void main() {
       final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
       // The plan says they are at the door by now, but they still stand near the shop.
       final late = order.copyWith(eta: () => now, riderAt: () => start);
-      final minutes = (rideTime(late.kmFrom(start)).inSeconds / 60).ceil();
+      final minutes = (rideTime(late.kmFrom(start)).inSeconds / 60).ceil() - 1;
       expect(minutes, greaterThan(5));
       expect(homeStory(late, now: now).headline, 'On the way, about $minutes min');
       final story = storyOf(late, now: now, me: order.customer.id);

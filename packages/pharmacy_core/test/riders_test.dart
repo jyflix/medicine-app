@@ -303,7 +303,7 @@ void main() {
     wait(20);
     final late = w.order(o.id);
     expect(late.eta!.isBefore(w.time), isTrue);
-    expect(late.arrivesAt(w.time), w.time.add(rideTime(bridge.kmTo(door))));
+    expect(late.arrivesAt(w.time), w.time.add(rideTime(bridge.kmTo(door)) - rideTime(0)));
     await rider.arrive(o.id);
     expect(w.order(o.id).arrivesAt(w.time), w.time);
   });

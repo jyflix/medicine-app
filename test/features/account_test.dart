@@ -899,6 +899,29 @@ void main() {
       expect(find.text('Mark all read'), findsNothing);
     });
 
+    for (final (role, question, yes) in [
+      (Role.customer, 'Follow your order', 'Keep me posted'),
+      (Role.support, 'Hear about new work', 'Turn on notifications'),
+    ]) {
+      testWidgets('offer a ${role.name} a way back after a no', (tester) async {
+        const quiet = 'Your phone stays quiet';
+        final app = await startApp(tester, role: role);
+        await app.push(Paths.notices);
+        expect(find.text(quiet), findsNothing);
+        // It was switched off in the settings of the phone.
+        app.alerts.answer = AlertAccess.denied;
+        await app.putAway(const Duration(seconds: 5));
+        await app.pressText(quiet);
+        expect(find.text(question), findsOne);
+        await app.pressText('Not now');
+        await app.pressText(quiet);
+        app.alerts.answer = AlertAccess.granted;
+        await app.pressText(yes);
+        expect(find.text(question), findsNothing);
+        expect(find.text(quiet), findsNothing);
+      });
+    }
+
     testWidgets('are only cleared by somebody who is sure', (tester) async {
       final app = await customer(tester, Paths.notices);
       await app.pressText('Clear all');

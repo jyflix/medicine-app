@@ -78,8 +78,9 @@ extension JobRules on Order {
   /// Road still ahead of the rider, in kilometres.
   double get kmLeft => riderAt == null ? distanceKm : kmFrom(riderAt!);
 
-  /// Minutes to the door, however late it is.
-  int minutesLeft(DateTime now) => ((arrivesAt(now) ?? now).difference(now).inSeconds / 60).round();
+  /// Minutes to the door, at least 1, however late it is.
+  int minutesLeft(DateTime now) =>
+      math.max(1, ((arrivesAt(now) ?? now).difference(now).inSeconds / 60).round());
 
   /// Close enough to the door to ask whether they have arrived.
   bool get isNearDoor => switch ((riderAt, address?.at)) {

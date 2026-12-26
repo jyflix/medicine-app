@@ -57,6 +57,18 @@ void main() {
     expect(find.text(question), findsNothing);
   });
 
+  testWidgets('somebody who comes before the doors open is asked too', (tester) async {
+    final app = await atWork(
+      tester,
+      Role.shopkeeper,
+      // It is twenty past eleven.
+      prepare: (db) => db.put(Col.settings, db.shop.copyWith(opensAt: 14 * 60, closesAt: 22 * 60)),
+    );
+    await app.settle(4000);
+    expect(app.all.shop.openOn(DateTime(2026, 6, 18, 11, 20)), isFalse);
+    expect(find.text(question), findsOne);
+  });
+
   testWidgets('it waits until the shop opens', (tester) async {
     final app = await startApp(tester, prepare: (db) => open(db, isOpen: false));
     app.alerts.answer = AlertAccess.denied;

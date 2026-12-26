@@ -1676,7 +1676,7 @@ void main() {
       expect(road, 12);
       expect(left(road, db.shop.at), road);
       expect(left(road + 15, db.shop.at), road + 15, reason: 'another door comes first');
-      expect(left(-40, db.shop.at), road, reason: 'the road is no shorter for it');
+      expect(left(-40, db.shop.at), road - 1, reason: 'the road is no shorter for it');
       expect(left(-40, job.address!.at), 1);
     });
 

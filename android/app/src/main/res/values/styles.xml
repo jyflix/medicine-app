@@ -7,5 +7,7 @@
     <!-- Behind the app once it is running. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@color/window</item>
+        <!-- With a keyboard in use, Android draws a line around the whole app. -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
 </resources>
