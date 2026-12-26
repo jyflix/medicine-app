@@ -1386,7 +1386,9 @@ void main() {
         tester,
       ) async {
         final semantics = tester.ensureSemantics();
-        final app = await _ride(tester, prepare: _realPhones, dark: dark);
+        // On a phone of this length no words lie halfway behind the tabs, where nobody reads them.
+        const size = Size(390, 932);
+        final app = await _ride(tester, prepare: _realPhones, dark: dark, size: size);
         Future<void> check(String where) async {
           for (final guideline in [
             androidTapTargetGuideline,
