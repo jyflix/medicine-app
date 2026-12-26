@@ -363,6 +363,30 @@ void main() {
       expect(rideTime(0), const Duration(minutes: 1));
       expect(rideTime(2), const Duration(minutes: 8));
     });
+
+    test('are as far away as the road there, or a guess at it', () async {
+      final o = await w.orderAt(OrderStatus.packed), at = w.db.shop.at, door = o.address!.at;
+      expect(o.kmFrom(at), closeTo(o.distanceKm, 0.001));
+      expect(o.kmFrom(door), closeTo(0, 0.001));
+      final direct = o.copyWith(path: const []);
+      expect(direct.kmFrom(at), closeTo(at.kmTo(door) * 1.35, 0.001));
+      expect(o.copyWith(address: () => null).kmFrom(at), o.distanceKm);
+    });
+
+    test('come when they are planned, but no sooner than the rider can', () async {
+      final o = await w.orderAt(OrderStatus.pickedUp), now = w.time;
+      DateTime? due(int planned, {GeoPoint? at}) => o
+          .copyWith(
+            eta: () => now.add(Duration(minutes: planned)),
+            riderAt: () => at,
+          )
+          .arrivesAt(now);
+      final shop = w.db.shop.at, soonest = now.add(rideTime(o.distanceKm));
+      expect(due(60, at: shop), now.add(const Duration(minutes: 60)), reason: 'other doors first');
+      expect(due(-20, at: shop), soonest);
+      expect(due(-20), now.subtract(const Duration(minutes: 20)), reason: 'nobody knows better');
+      expect(o.copyWith(eta: () => null).arrivesAt(now), isNull);
+    });
   });
 
   test('a prescription can be used through its last day', () {

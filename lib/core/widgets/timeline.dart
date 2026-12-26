@@ -193,7 +193,7 @@ List<_Step> _story(
 
 /// When it should be there. Null once that has passed, as an old promise helps nobody.
 DateTime? _due(Order order, DateTime now) {
-  final due = order.isScheduled ? order.slot!.end : order.eta;
+  final due = order.isScheduled ? order.slot!.end : order.arrivesAt(now);
   return due != null && due.isAfter(now) ? due : null;
 }
 

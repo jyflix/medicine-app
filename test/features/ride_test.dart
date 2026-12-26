@@ -1662,23 +1662,12 @@ void main() {
   });
 
   group('the sums', () {
-    test('what is left of a road', () {
-      const a = GeoPoint(12.97, 77.60), b = GeoPoint(12.97, 77.62), c = GeoPoint(12.99, 77.62);
-      final whole = pathKm(const [a, b, c]);
-      expect(pathKm(roadLeft(const [a, b, c], a)), closeTo(whole, 0.001));
-      expect(pathKm(roadLeft(const [a, b, c], c)), closeTo(0, 0.001));
-      const onTheWay = GeoPoint(12.97, 77.61);
-      expect(pathKm(roadLeft(const [a, b, c], onTheWay)), closeTo(whole - a.kmTo(onTheWay), 0.01));
-      // Beside the road the way back to it counts too.
-      const beside = GeoPoint(12.971, 77.61);
-      expect(roadLeft(const [a, b, c], beside), hasLength(4));
-    });
-
     test('the time to a door, also for somebody who is late', () {
       final now = DateTime(2026, 6, 18, 11, 20), db = buildDemoWorld(now).db;
       final job = db.all(Col.orders).firstWhere((o) => o.status == OrderStatus.packed);
       int left(int planned, GeoPoint at) => job
           .copyWith(
+            status: OrderStatus.pickedUp,
             eta: () => now.add(Duration(minutes: planned)),
             riderAt: () => at,
           )

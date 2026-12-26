@@ -6,7 +6,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../../core/state/store.dart';
 import '../common/living_list.dart';
 import 'ride_tracker.dart';
 import 'rides.dart';
@@ -105,21 +104,15 @@ class _Switch extends ConsumerWidget {
   /// 1 with nothing else to do, 0 when the work needs the room.
   final double calm;
 
-  static const _asked = 'ride.asked_alerts';
-
   Future<void> _turn(BuildContext context, WidgetRef ref, bool on) async {
     await ref.read(apiProvider).setOnline(on);
-    if (!on || !context.mounted) return;
-    // Once is enough, and not before the street has come to life.
-    final store = ref.read(storeProvider);
-    if (store.read(_asked) != null) return;
-    store.write(_asked, 'yes');
-    _ask(context).ignore();
+    if (on && context.mounted) _ask(context).ignore();
   }
 
+  /// Not before the street has come to life.
   Future<void> _ask(BuildContext context) async {
     await Future<void>.delayed(const Duration(milliseconds: 1800));
-    if (context.mounted) await askForAlerts(context, AlertTopic.work);
+    if (context.mounted) await askAtWork(context);
   }
 
   @override

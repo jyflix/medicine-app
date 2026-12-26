@@ -1416,10 +1416,7 @@ extension Orders on Engine {
       // Two bags for one house are one stop.
       final person = o.customer.id.isEmpty ? o.customer.phone : o.customer.id;
       if (doors == 0 || person != whose || door.kmTo(at) > 0.05) {
-        // Only the road from the shop is known. Others run about a third longer than the
-        // straight line.
-        final km = doors == 0 && from == null ? o.distanceKm : at.kmTo(door) * 1.35;
-        there = ridesOn.add(rideTime(km));
+        there = ridesOn.add(rideTime(doors == 0 && from == null ? o.distanceKm : o.kmFrom(at)));
         ridesOn = there.add(_atDoor);
         doors++;
       }

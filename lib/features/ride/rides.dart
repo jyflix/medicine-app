@@ -76,47 +76,16 @@ extension JobRules on Order {
   Money get likelyGiven => changeToBring.isPositive ? payWith! : dueAtDoor;
 
   /// Road still ahead of the rider, in kilometres.
-  double get kmLeft {
-    final at = riderAt, door = address?.at;
-    if (at == null || door == null) return distanceKm;
-    // Roads run about a third longer than the straight line.
-    return path.length < 2 ? at.kmTo(door) * 1.35 : pathKm(roadLeft(path, at));
-  }
+  double get kmLeft => riderAt == null ? distanceKm : kmFrom(riderAt!);
 
-  /// Minutes to the door. Never fewer than the road ahead takes, however late it is.
-  int minutesLeft(DateTime now) {
-    final planned = (eta ?? now).difference(now).inSeconds;
-    return (math.max(planned, rideTime(kmLeft).inSeconds) / 60).round();
-  }
+  /// Minutes to the door, however late it is.
+  int minutesLeft(DateTime now) => ((arrivesAt(now) ?? now).difference(now).inSeconds / 60).round();
 
   /// Close enough to the door to ask whether they have arrived.
   bool get isNearDoor => switch ((riderAt, address?.at)) {
     (final at?, final door?) => at.kmTo(door) <= 0.08,
     _ => false,
   };
-}
-
-/// What is left of [path] for someone at [at]: over to the nearest spot on the road, and
-/// from there to its end.
-List<GeoPoint> roadLeft(List<GeoPoint> path, GeoPoint at) {
-  var best = double.infinity, next = path.length, join = at;
-  for (var i = 1; i < path.length; i++) {
-    final spot = _nearest(path[i - 1], path[i], at), away = spot.kmTo(at);
-    if (away >= best) continue;
-    (best, next, join) = (away, i, spot);
-  }
-  return [at, if (best > 0.001) join, ...path.skip(next)];
-}
-
-/// The spot between [a] and [b] that is closest to [to]. A street is short enough to treat
-/// the earth as flat.
-GeoPoint _nearest(GeoPoint a, GeoPoint b, GeoPoint to) {
-  final narrow = math.cos(a.lat * math.pi / 180);
-  final x = (b.lng - a.lng) * narrow, y = b.lat - a.lat;
-  final long = x * x + y * y;
-  if (long == 0) return a;
-  final t = ((to.lng - a.lng) * narrow * x + (to.lat - a.lat) * y) / long;
-  return a.lerp(b, t.clamp(0, 1));
 }
 
 // ── Jobs on offer ───────────────────────────────────────────────────────────

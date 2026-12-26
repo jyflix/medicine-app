@@ -77,6 +77,18 @@ void main() {
     });
   });
 
+  test('what is left of a road starts where somebody joins it', () {
+    const a = GeoPoint(12.97, 77.60), b = GeoPoint(12.97, 77.62), c = GeoPoint(12.99, 77.62);
+    final whole = pathKm(const [a, b, c]);
+    expect(pathKm(roadLeft(const [a, b, c], a)), closeTo(whole, 0.001));
+    expect(pathKm(roadLeft(const [a, b, c], c)), closeTo(0, 0.001));
+    const onTheWay = GeoPoint(12.97, 77.61);
+    expect(pathKm(roadLeft(const [a, b, c], onTheWay)), closeTo(whole - a.kmTo(onTheWay), 0.01));
+    // Beside the road the way back to it counts too.
+    const beside = GeoPoint(12.971, 77.61);
+    expect(roadLeft(const [a, b, c], beside), hasLength(4));
+  });
+
   test('coordinates off the map are turned down', () {
     expect(GeoPoint.fromJson(home.toJson()), home);
     expect(GeoPoint.fromJson(const {'lat': -90, 'lng': 180}), const GeoPoint(-90, 180));

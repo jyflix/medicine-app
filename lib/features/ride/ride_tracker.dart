@@ -8,7 +8,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/backend/backend.dart';
 import '../../core/state/reads.dart';
-import 'rides.dart';
 
 /// Whether customers can follow the rider, and what stands in the way if they cannot.
 enum RideShare {

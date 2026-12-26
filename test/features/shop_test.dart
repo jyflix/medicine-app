@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/cart.dart';
 import 'package:pharmacy/core/state/mine.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/features/common/open_hours.dart';
-import 'package:pharmacy/features/common/order_words.dart' show StoryWords;
+import 'package:pharmacy/features/common/order_words.dart' show StoryWords, storyOf;
 import 'package:pharmacy/features/common/pack_photo.dart';
 import 'package:pharmacy/features/common/promo_pager.dart';
 import 'package:pharmacy/features/common/shelf.dart';
@@ -1305,6 +1306,22 @@ void main() {
         homeStory(order.copyWith(status: OrderStatus.arrived), now: now).detail,
         'Your code for Kiran is ${order.deliveryCode}',
       );
+    });
+
+    test('a rider who is late is not nearly there', () {
+      final now = DateTime(2026, 6, 18, 11, 20), start = world.shop.at;
+      final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
+      // The plan says they are at the door by now, but they still stand near the shop.
+      final late = order.copyWith(eta: () => now, riderAt: () => start);
+      final minutes = (rideTime(late.kmFrom(start)).inSeconds / 60).ceil();
+      expect(minutes, greaterThan(5));
+      expect(homeStory(late, now: now).headline, 'On the way, about $minutes min');
+      final story = storyOf(late, now: now, me: order.customer.id);
+      expect(story.headline, 'Kiran is $minutes min away');
+      expect(story.detail, 'With you around ${clockLabel(late.arrivesAt(now)!)}');
+      // At the last corner they are.
+      final near = late.copyWith(riderAt: () => order.address!.at);
+      expect(storyOf(near, now: now, me: order.customer.id).headline, 'Kiran is nearly there');
     });
   });
 }

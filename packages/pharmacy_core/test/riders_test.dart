@@ -175,7 +175,7 @@ void main() {
   group('two bags', () {
     const atDoor = Duration(minutes: 4);
     Duration ride(double km) => Duration(seconds: (km * 210).round() + 60);
-    Duration between(Order a, Order b) => ride(a.address!.at.kmTo(b.address!.at) * 1.35);
+    Duration between(Order a, Order b) => ride(b.kmFrom(a.address!.at));
 
     /// Two that are packed for the same rider, the second for a door further on.
     Future<(Order, Order)> both({double km = 1}) async {
@@ -204,8 +204,9 @@ void main() {
       // Half way to the first door.
       wait(4);
       await rider.moveRider(w.db.shop.at.lerp(near.address!.at, 0.5));
-      final left = w.db.shop.at.lerp(near.address!.at, 0.5).kmTo(near.address!.at);
-      expect(first().eta, w.time.add(ride(left * 1.35)));
+      final left = near.kmFrom(w.db.shop.at.lerp(near.address!.at, 0.5));
+      expect(left, inExclusiveRange(near.distanceKm * 0.3, near.distanceKm * 0.8));
+      expect(first().eta, w.time.add(ride(left)));
       expect(second().eta, first().eta!.add(atDoor).add(between(near, far)));
 
       wait(4);
@@ -279,6 +280,32 @@ void main() {
       expect(last.stopsLabel, '2 stops before you');
       expect(Order.fromJson(last.toJson()).stopsBefore, 2);
     });
+  });
+
+  test('the time to the door goes by the road, not by the straight line', () async {
+    // Over the bridge and back: the door is near, but the way there is long.
+    final o = await bag(OrderStatus.packed), at = w.db.shop.at, door = o.address!.at;
+    final bridge = GeoPoint(at.lat, at.lng + 0.03);
+    final road = [at, bridge, door];
+    w.db.put(Col.orders, o.copyWith(path: road, distanceKm: pathKm(road)));
+    await rider.pickUp(o.id, o.pickupCode!);
+    final promised = w.order(o.id).eta!.difference(w.time);
+    expect(promised, rideTime(pathKm(road)));
+
+    // The first metres change nothing much.
+    await rider.moveRider(at.lerp(bridge, 0.01));
+    final after = w.order(o.id).eta!.difference(w.time);
+    expect((promised - after).inSeconds, inInclusiveRange(0, 15));
+    await rider.moveRider(bridge);
+    expect(w.order(o.id).eta, w.time.add(rideTime(bridge.kmTo(door))));
+
+    // Somebody who stands still gets no nearer, however long it takes.
+    wait(20);
+    final late = w.order(o.id);
+    expect(late.eta!.isBefore(w.time), isTrue);
+    expect(late.arrivesAt(w.time), w.time.add(rideTime(bridge.kmTo(door))));
+    await rider.arrive(o.id);
+    expect(w.order(o.id).arrivesAt(w.time), w.time);
   });
 
   group('a bag that is opened again', () {

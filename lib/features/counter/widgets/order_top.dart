@@ -235,11 +235,12 @@ class RoadPanel extends ConsumerWidget {
     );
   }
 
-  static String _arrival(Order order, DateTime now) => switch (order.eta?.difference(now)) {
-    null => 'On the way',
-    final left when left.inSeconds < 45 => 'There any moment now',
-    final left => 'There in about ${spanLabel(left + const Duration(seconds: 30))}',
-  };
+  static String _arrival(Order order, DateTime now) =>
+      switch (order.arrivesAt(now)?.difference(now)) {
+        null => 'On the way',
+        final left when left.inSeconds < 45 => 'There any moment now',
+        final left => 'There in about ${spanLabel(left + const Duration(seconds: 30))}',
+      };
 }
 
 /// An order that is over: how it ended, and what the customer thought of it.

@@ -15,6 +15,7 @@ import '../brand.dart';
 import '../dose_languages.dart';
 import '../state/reads.dart';
 import '../state/settings.dart';
+import '../state/store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/capsule_button.dart';
 import '../widgets/motion.dart';
@@ -729,6 +730,7 @@ Future<AlertAccess> askForAlerts(BuildContext context, AlertTopic topic) async {
   final alerts = app.read(alertsProvider);
   if (await alerts.access() == AlertAccess.granted) return AlertAccess.granted;
   if (!context.mounted) return AlertAccess.denied;
+  if (topic == AlertTopic.work) app.read(storeProvider).write(_askedAtWork(app), 'yes');
   final said = await showAppSheet<AlertAccess>(
     context,
     builder: (_) => _Question(alerts: alerts, topic: topic),
@@ -751,6 +753,17 @@ Future<AlertAccess> askForAlerts(BuildContext context, AlertTopic topic) async {
   }
   return said ?? AlertAccess.denied;
 }
+
+/// [askForAlerts] about new work, unless this phone has put that question before.
+Future<void> askAtWork(BuildContext context) async {
+  final app = ProviderScope.containerOf(context, listen: false);
+  if (app.read(storeProvider).read(_askedAtWork(app)) != null) return;
+  await askForAlerts(context, AlertTopic.work);
+}
+
+/// Whoever said no in the demo is asked again once they really work with it.
+String _askedAtWork(ProviderContainer app) =>
+    app.read(backendProvider).isDemo ? 'asked_at_work.demo' : 'asked_at_work';
 
 enum _Step { reason, onTheMinute, settings }
 

@@ -15,6 +15,7 @@ import '../core/widgets/phone_bars.dart';
 import '../features/common/every_minute.dart';
 import '../features/ride/ride_tracker.dart';
 import '../features/staff/riders_here.dart';
+import 'ask_at_work.dart';
 import 'link_strip.dart';
 import 'live_notices.dart';
 import 'new_work.dart';
@@ -102,7 +103,7 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
                   child: WorkBell(
                     child: RidersHere(
                       router: ref.read(routerProvider),
-                      child: LiveNotices(child: child!),
+                      child: LiveNotices(child: AskAtWork(child: child!)),
                     ),
                   ),
                 ),

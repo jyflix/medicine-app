@@ -233,12 +233,13 @@ extension RiderBookReads on RiderBook {
 String? watchTimeLeft(WidgetRef ref, Order order) {
   final clock = ref.watch(clockProvider);
   return ref.watch(
-    orderNowProvider(order.id).select(
-      (o) => switch (o?.eta?.difference(clock())) {
+    orderNowProvider(order.id).select((o) {
+      final now = clock();
+      return switch (o?.arrivesAt(now)?.difference(now)) {
         final left? when left.inSeconds > 45 => spanLabel(left + const Duration(seconds: 30)),
         _ => null,
-      },
-    ),
+      };
+    }),
   );
 }
 

@@ -438,6 +438,24 @@ extension OrderRules on Order {
       nextStatuses[status]!.contains(next) ||
       (isCounter && status == OrderStatus.delivered && next == OrderStatus.cancelled);
 
+  /// Road from [at] to the door, in kilometres. Somebody beside the road from the shop joins it
+  /// where it is nearest.
+  double kmFrom(GeoPoint at) {
+    final door = address?.at;
+    if (door == null) return distanceKm;
+    // Roads run about a third longer than the straight line.
+    return path.length < 2 ? at.kmTo(door) * 1.35 : pathKm(roadLeft(path, at));
+  }
+
+  /// When it should be at the door, as it looks at [now]: as planned, but no sooner than the
+  /// rider can get there from where they are.
+  DateTime? arrivesAt(DateTime now) {
+    final planned = eta, at = riderAt;
+    if (planned == null || at == null || status != OrderStatus.pickedUp) return planned;
+    final soonest = now.add(rideTime(kmFrom(at)));
+    return planned.isBefore(soonest) ? soonest : planned;
+  }
+
   /// "Paracetamol 650, ORS sachet and 2 more".
   String get summary => shortList([for (final l in lines) l.name]);
 }

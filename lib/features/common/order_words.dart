@@ -120,8 +120,9 @@ String _toHandOver(Order order) {
 /// Whole minutes until the order should be there, at least 1. Null when nobody knows, or
 /// when that moment has clearly passed.
 int? minutesLeft(Order order, DateTime now) {
-  final left = order.eta?.difference(now);
-  if (left == null || left < const Duration(minutes: -3)) return null;
+  final planned = order.eta;
+  if (planned == null || planned.difference(now) < const Duration(minutes: -3)) return null;
+  final left = order.arrivesAt(now)!.difference(now);
   return left.isNegative ? 1 : (left.inSeconds / 60).ceil().clamp(1, 1 << 20);
 }
 
@@ -134,9 +135,10 @@ String arrivalWords(Order order, DateTime now) {
   }
   if (eta == null) return '';
   if (now.difference(eta).inMinutes >= 3) return 'Taking a little longer than planned';
-  return DateUtils.isSameDay(eta, now)
-      ? 'With you around ${clockLabel(eta)}'
-      : 'With you ${midSentence(dayLabel(eta, now))}, around ${clockLabel(eta)}';
+  final at = order.arrivesAt(now)!;
+  return DateUtils.isSameDay(at, now)
+      ? 'With you around ${clockLabel(at)}'
+      : 'With you ${midSentence(dayLabel(at, now))}, around ${clockLabel(at)}';
 }
 
 /// How much of the road to the door the rider has done, 0 to 1.
