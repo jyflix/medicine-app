@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/services/haptics.dart';
 import '../core/theme/app_theme.dart';
+import '../core/widgets/phone_bars.dart';
 
 /// Covers the whole app for the two moments that change everything at once: switching
 /// the theme, and stepping into or out of a role.
@@ -28,7 +28,10 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
 
   /// The capsule breathes while [doors] waits for something slow.
   late final _wait = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
-  CustomPainter? _cover;
+  Widget? _cover;
+
+  /// The clock of the phone stands on doors.
+  var _shut = false;
 
   /// Something is already covering the screen.
   bool get busy => _cover != null;
@@ -45,12 +48,24 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
   Future<void> peel({required Offset from, required VoidCallback change}) async {
     if (busy || Motion.reduced(context)) return change();
     final screen = _screen.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final old = Theme.of(context).brightness;
     final before = await screen.toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context));
     if (!mounted) return change();
     _run
       ..value = 0
       ..duration = const Duration(milliseconds: 640);
-    setState(() => _cover = _PeelPainter(before, from, _run));
+    setState(
+      () => _cover = ClipPath(
+        clipper: _Peel(from, _run),
+        // Its clock is still the one of the old look, and turns when the circle gets there.
+        child: PhoneBars(
+          on: old,
+          child: RepaintBoundary(
+            child: RawImage(image: before, fit: BoxFit.fill, filterQuality: FilterQuality.none),
+          ),
+        ),
+      ),
+    );
     change();
     await _run.forward();
     if (mounted) setState(() => _cover = null);
@@ -76,6 +91,7 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
     void click() {
       if (shut.isCompleted || closing.transform(_run.value) < covered) return;
       shut.complete();
+      setState(() => _shut = true);
       Haptics.snap();
     }
 
@@ -84,8 +100,9 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
       ..duration = Duration(milliseconds: from == null ? 300 : 360)
       ..addListener(click);
     setState(
-      () =>
-          _cover = _DoorsPainter(run: _run, wait: _wait, opening: opening, from: from, a: a, b: b),
+      () => _cover = CustomPaint(
+        painter: _DoorsPainter(run: _run, wait: _wait, opening: opening, from: from, a: a, b: b),
+      ),
     );
     final slow = Timer(const Duration(milliseconds: 1000), _wait.repeat);
     try {
@@ -114,7 +131,10 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
       _run.removeListener(click);
       if (mounted) {
         _wait.value = 0;
-        setState(() => _cover = null);
+        setState(() {
+          _cover = null;
+          _shut = false;
+        });
       }
     }
   }
@@ -126,45 +146,40 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
       RepaintBoundary(key: _screen, child: widget.child),
       if (_cover case final cover?)
         Positioned.fill(
-          child: AbsorbPointer(
-            child: RepaintBoundary(child: CustomPaint(painter: cover)),
-          ),
+          child: AbsorbPointer(child: RepaintBoundary(child: cover)),
+        ),
+      if (_shut)
+        const Positioned.fill(
+          // One half at least is light, whoever they belong to.
+          child: PhoneBars(on: Brightness.light, child: SizedBox.expand()),
         ),
     ],
   );
 }
 
-class _PeelPainter extends CustomPainter {
-  _PeelPainter(this.before, this.from, this.run) : super(repaint: run);
+/// All of the screen but a circle that grows from [from].
+class _Peel extends CustomClipper<Path> {
+  _Peel(this.from, this.run) : super(reclip: run);
 
-  final ui.Image before;
   final Offset from;
   final Animation<double> run;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  Path getClip(Size size) {
     final reach = [
       Offset.zero,
       size.topRight(Offset.zero),
       size.bottomLeft(Offset.zero),
       size.bottomRight(Offset.zero),
     ].map((corner) => (corner - from).distance).reduce(math.max);
-    final hole = Path()
+    return Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(Offset.zero & size)
       ..addOval(Rect.fromCircle(center: from, radius: reach * Motion.travel.transform(run.value)));
-    canvas
-      ..clipPath(hole)
-      ..drawImageRect(
-        before,
-        Offset.zero & Size(before.width.toDouble(), before.height.toDouble()),
-        Offset.zero & size,
-        Paint(),
-      );
   }
 
   @override
-  bool shouldRepaint(_PeelPainter old) => before != old.before;
+  bool shouldReclip(_Peel old) => from != old.from;
 }
 
 class _DoorsPainter extends CustomPainter {

@@ -8,7 +8,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../support/app_harness.dart';
 
 /// Opens every page of every role and expects no errors: no overflow, no missing record, no
-/// broken layout. Each role is one test, so `--plain-name rider` checks just that one.
+/// broken layout, and a clock that can be read above it. Each role is one test, so `--plain-name rider` checks just that one.
 void main() {
   const gone = 'no-such-id';
 
@@ -173,6 +173,8 @@ void main() {
         app.router.go(path);
         await app.settle(500);
         if (app.path != path) faults.add('$path: ended up at ${app.path}');
+        final hidden = (await hiddenClock(tester) * 100).round();
+        if (hidden > 10) faults.add("$path: hides $hidden% of the phone's clock");
       }
     } finally {
       FlutterError.onError = before;

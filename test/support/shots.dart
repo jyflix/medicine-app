@@ -76,6 +76,39 @@ Future<Color> look(WidgetTester tester, Offset at) async {
   return Color.fromARGB(255, bytes![0], bytes[1], bytes[2]);
 }
 
+/// How much of the phone's clock and battery cannot be told from what is behind them, 0 to 1.
+Future<double> hiddenClock(WidgetTester tester) async {
+  // ignore: invalid_use_of_protected_member, the layer is only reachable this way in tests
+  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+  final bar = Size(tester.view.physicalSize.width, tester.view.padding.top);
+  final pixels = (await tester.runAsync(() async {
+    final image = await layer.toImage(Offset.zero & bar);
+    final bytes = await image.toByteData();
+    image.dispose();
+    return bytes;
+  }))!;
+  final symbols = switch (SystemChrome.latestStyle!.statusBarIconBrightness!) {
+    Brightness.dark => 0.0,
+    Brightness.light => 1.0,
+  };
+  var all = 0, hidden = 0;
+  for (var x = 0.04; x < 0.96; x += 0.01) {
+    if (x > 0.26 && x < 0.74) continue; // The middle stays empty for the camera.
+    for (var y = 0.3; y < 0.75; y += 0.05) {
+      final at = ((y * bar.height).floor() * bar.width.floor() + (x * bar.width).floor()) * 4;
+      final behind = Color.fromARGB(
+        255,
+        pixels.getUint8(at),
+        pixels.getUint8(at + 1),
+        pixels.getUint8(at + 2),
+      ).computeLuminance();
+      all++;
+      if ((math.max(symbols, behind) + 0.05) / (math.min(symbols, behind) + 0.05) < 3) hidden++;
+    }
+  }
+  return hidden / all;
+}
+
 /// Colours on the screen are rounded to whole steps.
 Matcher isColor(Color color) => within<Color>(distance: 0.02, from: color);
 
