@@ -28,7 +28,20 @@ void main() {
     await tester.pumpWidget(Boot(start: () => loaded.future));
     await tester.pump(const Duration(milliseconds: 100));
     loaded.complete(page(Role.customer, 'Good morning'));
-    await filmstrip(tester, 'boot', [0, 120, 240, 340, 470, 640, 760, 860, 960, 1100, 1250, 1400]);
+    await filmstrip(tester, 'boot', [
+      0,
+      240,
+      400,
+      480,
+      560,
+      660,
+      860,
+      1240,
+      1360,
+      1480,
+      1640,
+      1860,
+    ]);
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Good morning'), findsOneWidget);
   });
@@ -47,7 +60,7 @@ void main() {
     expect(tester.takeException(), isStateError);
     await shot(tester, 'boot_failed');
     await tester.tap(find.text('Try again'));
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < 50; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.text('Hello'), findsOneWidget);

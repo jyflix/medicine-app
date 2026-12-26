@@ -215,7 +215,7 @@ double doorCapsuleHeight(double height) => math.min(height * 0.16, 64);
 
 /// Two halves meeting in the middle, with the brand capsule across the seam in swapped
 /// colours. When the halves move [away] from each other, the capsule parts with them.
-/// [gap] opens the capsule alone.
+/// [gap] opens the capsule alone, and [long] is the length of each half of it.
 void paintDoors(
   Canvas canvas,
   Rect box,
@@ -225,6 +225,7 @@ void paintDoors(
   double away = 0,
   double lip = 0,
   double gap = 0,
+  double? long,
 }) {
   final mid = box.center.dx, y = box.center.dy;
 
@@ -272,7 +273,7 @@ void paintDoors(
     );
     half(
       side,
-      reach: h * kDoorCapsule,
+      reach: long ?? h * kDoorCapsule,
       top: y - h / 2,
       bottom: y + h / 2,
       end: h / 2,

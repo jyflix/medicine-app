@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
+import '../core/brand.dart';
 import '../core/services/haptics.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/capsule.dart';
@@ -12,7 +13,8 @@ import 'reveal.dart';
 
 /// The first thing on screen: the brand capsule on green, exactly where the system
 /// splash left it. Once everything is loaded the second colour slides in, the capsule
-/// levels out across the seam, and the two halves part onto the app.
+/// levels out across the seam and grows long enough for the name of the app, and the two
+/// halves part onto the app, each with its half of the name.
 class Boot extends StatefulWidget {
   const Boot({super.key, required this.start});
 
@@ -36,7 +38,9 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     duration: Duration(milliseconds: (CapsuleLoader.period * 1000).round()),
   );
   late final _shut = AnimationController(vsync: this, duration: const Duration(milliseconds: 460));
+  late final _name = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
   late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+  final _words = [_half(brandLeft, Boot.green), _half(brandRight, Boot.butter)];
   Widget? _app;
   bool _done = false;
 
@@ -74,9 +78,11 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     if (!mounted) return;
     await _shut.forward();
     Haptics.snap();
-    // The app builds behind closed doors, so they never open onto a half-drawn screen.
+    await _name.forward();
+    // The app builds behind closed doors, so they never open onto a half-drawn screen, and
+    // while nothing moves, so nothing stutters. Meanwhile there is time to read the name.
     setState(() => _app = app);
-    await Future<void>.delayed(const Duration(milliseconds: 180));
+    await Future<void>.delayed(const Duration(milliseconds: 320));
     if (!mounted) return;
     await _open.forward();
     if (mounted) setState(() => _done = true);
@@ -87,7 +93,7 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
       _app = null;
       _done = false;
     });
-    for (final c in [_wait, _shut, _open]) {
+    for (final c in [_wait, _shut, _name, _open]) {
       c.value = 0;
     }
     _begin();
@@ -97,9 +103,26 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
   void dispose() {
     _wait.dispose();
     _shut.dispose();
+    _name.dispose();
     _open.dispose();
+    for (final word in _words) {
+      word.dispose();
+    }
     super.dispose();
   }
+
+  static TextPainter _half(String text, Color color) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontFamily: 'Lexend',
+        fontWeight: FontWeight.w700,
+        fontSize: _BootPainter.letters,
+        color: color,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -111,7 +134,13 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
         AbsorbPointer(
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _BootPainter(wait: _wait, shut: _shut, open: _open),
+              painter: _BootPainter(
+                wait: _wait,
+                shut: _shut,
+                name: _name,
+                open: _open,
+                words: _words,
+              ),
             ),
           ),
         ),
@@ -139,23 +168,27 @@ class _NotStarted extends StatelessWidget {
 }
 
 class _BootPainter extends CustomPainter {
-  _BootPainter({required this.wait, required this.shut, required this.open})
-    : super(repaint: Listenable.merge([wait, shut, open]));
+  _BootPainter({
+    required this.wait,
+    required this.shut,
+    required this.name,
+    required this.open,
+    required this.words,
+  }) : super(repaint: Listenable.merge([wait, shut, name, open]));
 
-  final Animation<double> wait, shut, open;
+  final Animation<double> wait, shut, name, open;
+
+  /// The two halves of the name.
+  final List<TextPainter> words;
+
+  /// Size of the letters.
+  static const letters = 34.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final screen = Offset.zero & size;
-    if (open.value > 0) {
-      paintDoors(
-        canvas,
-        screen,
-        Boot.green,
-        Boot.butter,
-        away: Motion.travel.transform(open.value) * (size.width / 2 + 40),
-        lip: 36 * math.sin(math.pi * open.value),
-      );
+    if (name.value > 0) {
+      _paintName(canvas, size);
       return;
     }
     final t = Motion.travel.transform(shut.value);
@@ -191,6 +224,41 @@ class _BootPainter extends CustomPainter {
         Paint()..color = Color.lerp(Colors.white, Boot.green, t)!,
       )
       ..restore();
+  }
+
+  /// The doors with the capsule across them. It springs to the length of the name while the
+  /// name comes out of the seam, and both part with the doors.
+  void _paintName(Canvas canvas, Size size) {
+    final h = doorCapsuleHeight(size.height);
+    final want = math.max(words[0].width, words[1].width) + h * 0.45;
+    // A narrow or a low screen gets smaller letters.
+    final fit = [1.0, (size.width / 2 - 20) / want, h / 64].reduce(math.min);
+    final long = lerpDouble(h * kDoorCapsule, want * fit, Motion.pop.transform(name.value))!;
+    final away = Motion.travel.transform(open.value) * (size.width / 2 + 40);
+    paintDoors(
+      canvas,
+      Offset.zero & size,
+      Boot.green,
+      Boot.butter,
+      away: away,
+      lip: 36 * math.sin(math.pi * open.value),
+      long: long,
+    );
+    final told = Motion.out.transform(name.value);
+    for (final (i, side) in [(0, -1.0), (1, 1.0)]) {
+      final word = words[i], width = word.width * fit;
+      final seam = size.width / 2 + side * away;
+      canvas
+        ..save()
+        ..clipRect(Rect.fromPoints(Offset(seam, 0), Offset(seam + side * (long + 40), size.height)))
+        ..translate(
+          side < 0 ? seam - width * told : seam - width * (1 - told),
+          size.height / 2 - word.height * fit / 2,
+        )
+        ..scale(fit);
+      word.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
   }
 
   static const _aspect = 2.3;
