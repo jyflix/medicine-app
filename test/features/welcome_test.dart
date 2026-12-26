@@ -80,6 +80,14 @@ void main() {
       expect(settings(app).welcomed, isTrue);
     });
 
+    testWidgets('is not shown again at the next start', (tester) async {
+      final app = await startApp(tester);
+      expect(app.path, Paths.signIn);
+      app.router.go('/a/page/that/does/not/exist');
+      await app.settle();
+      expect(app.path, Paths.signIn);
+    });
+
     testWidgets('can be skipped', (tester) async {
       final app = await startApp(tester, welcomed: false);
       await tap(app, find.text('Skip'));

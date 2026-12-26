@@ -98,11 +98,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     ..listen(meProvider.select((u) => u?.status), (_, _) => gate.value++);
   final router = GoRouter(
     navigatorKey: rootKey,
-    initialLocation: Paths.welcome,
+    initialLocation: _outside(ref),
     refreshListenable: gate,
     debugLogDiagnostics: false,
     redirect: (context, state) => _guard(ref, state.uri),
-    onException: (context, state, router) => router.go(Paths.welcome),
+    onException: (context, state, router) => router.go(_outside(ref)),
     routes: _routes,
   );
   ref
@@ -112,6 +112,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 const _public = {Paths.welcome, Paths.signIn, Paths.signUp};
+
+/// The first page for whoever is not signed in. Nobody has to take the tour twice.
+String _outside(Ref ref) => ref.read(settingsProvider).welcomed ? Paths.signIn : Paths.welcome;
 
 /// Where whatever leads to a tab of the shop takes an owner. They have tabs of their own: with a
 /// second set on top, one tap on a tab would lead out of their part of the app for good. The
@@ -127,10 +130,7 @@ const _ownersWay = {
 /// Keeps everyone in the part of the app that belongs to their role.
 String? _guard(Ref ref, Uri to) {
   final session = ref.read(sessionProvider);
-  if (session == null) {
-    if (_public.contains(to.path)) return null;
-    return ref.read(settingsProvider).welcomed ? Paths.signIn : Paths.welcome;
-  }
+  if (session == null) return _public.contains(to.path) ? null : _outside(ref);
   final status = ref.read(meProvider)?.status ?? UserStatus.active;
   if (status != UserStatus.active) return to.path == Paths.waiting ? null : Paths.waiting;
   if (!Paths.allowed(session.role, to.path)) return Paths.homeOf(session.role);
