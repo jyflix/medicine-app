@@ -86,6 +86,18 @@ void main() {
         expect(find.text('Open').hitTestable(), findsOneWidget);
         expect(felt, isEmpty);
       });
+
+      testWidgets('$where, and a start that fails stands still as well', (tester) async {
+        usePhone(tester);
+        addTearDown(() => Boot.calm = false);
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        ask(tester);
+        await tester.pumpWidget(Boot(start: () async => throw StateError('disk')));
+        await pass(tester, 1000);
+        expect(tester.takeException(), isStateError);
+        expect(find.text('Try again').hitTestable(), findsOneWidget);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
     }
   });
 }

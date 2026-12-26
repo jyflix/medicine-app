@@ -72,7 +72,7 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack, library: 'start-up'),
       );
-      app = _NotStarted(error: error, onRetry: _again);
+      app = _NotStarted(error: error, still: _still, onRetry: _again);
     }
     // Whatever is still running from here on would go on unseen behind the app.
     patience.cancel();
@@ -165,9 +165,12 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
 /// Shown when the data could not be opened at all, so nobody is left with a splash screen
 /// that never ends.
 class _NotStarted extends StatelessWidget {
-  const _NotStarted({required this.error, required this.onRetry});
+  const _NotStarted({required this.error, required this.still, required this.onRetry});
 
   final Object error;
+
+  /// Whether somebody asked for less motion.
+  final bool still;
   final VoidCallback onRetry;
 
   @override
@@ -175,6 +178,10 @@ class _NotStarted extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: buildTheme(Role.customer, Brightness.light),
     darkTheme: buildTheme(Role.customer, Brightness.dark),
+    builder: (context, page) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: still),
+      child: page!,
+    ),
     home: Scaffold(
       body: ErrorState(error: error, onRetry: onRetry),
     ),
