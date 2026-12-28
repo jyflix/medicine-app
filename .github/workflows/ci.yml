@@ -1,6 +1,7 @@
 name: Checks
 
-# Runs for every push to main and every pull request. The release runs the same jobs first.
+# Runs for every push to main and every pull request. A release runs the same jobs, and publishes the
+# files that they made and tried out.
 on:
   push:
     branches: [main]
@@ -18,23 +19,29 @@ concurrency:
 
 jobs:
   code:
-    name: Format and analysis
+    name: Format, analysis and documents
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
       - name: Format
         run: dart format --output=none --set-exit-if-changed .
       - name: Analysis
-        run: dart analyze --fatal-infos lib test integration_test test_driver packages/pharmacy_core server
+        run: dart analyze --fatal-infos lib test integration_test test_driver tool packages/pharmacy_core server
+      - name: Links in the documents
+        run: python3 tool/check_docs.py
 
   rules:
     name: Rules and server
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
       - name: Test the rules
         working-directory: packages/pharmacy_core
@@ -52,14 +59,16 @@ jobs:
       matrix:
         part: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
       - name: Test every fourth file
         env:
           PART: ${{ matrix.part }}
         run: find test -name '*_test.dart' | sort | awk -v part="$PART" 'NR % 4 == part - 1' | xargs flutter test
       # The tests in test/shots draw every screen. This is what the app looks like with the change.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: pictures-${{ matrix.part }}
@@ -67,12 +76,50 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The server as people download it: one file with the program in it.
+  server:
+    name: Server for Linux on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      PACKED: build/server/upchaar-server-linux-${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - name: Pack it
+        run: python3 tool/pack_server.py
+      - name: Unpack it and open a new pharmacy
+        run: |
+          mkdir "$RUNNER_TEMP/shop"
+          tar xzf "$PACKED" -C "$RUNNER_TEMP/shop" --strip-components 1
+          cd "$RUNNER_TEMP/shop"
+          PHARMACY_ADMIN_PHONE=9876543210 ./pharmacy-server &
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/v1/hello
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-${{ matrix.arch }}
+          path: ${{ env.PACKED }}
+          retention-days: 14
+          if-no-files-found: error
+
   server-image:
     name: Server in Docker
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build -f server/Dockerfile -t pharmacy-server .
       - name: Open a new pharmacy with it
         run: |
@@ -89,46 +136,54 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+          # A release is built from nothing but the code.
+          cache: ${{ github.ref_type != 'tag' && 'gradle' || '' }}
       - run: flutter build apk --release
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-app
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+          if-no-files-found: error
 
-  # Places an order in the real app on a real Android system.
+  # Places an order in the real app on a real Android system. Without an address for the street map,
+  # because its servers are run by volunteers and not there for tests.
   android-phone:
     name: On an Android phone
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+          # A release is built from nothing but the code.
+          cache: ${{ github.ref_type != 'tag' && 'gradle' || '' }}
       - name: Let the emulator use the processor directly
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_7
-          script: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart
-      - uses: actions/upload-artifact@v7
+          script: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart --dart-define=MAP_TILES=
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: pictures-android-phone
@@ -143,7 +198,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
       - run: flutter build ios --release --no-codesign
 
@@ -153,7 +210,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/flutter
       - name: Start a simulator
         run: |
@@ -165,8 +224,8 @@ jobs:
           xcrun simctl bootstatus "$device"
           xcrun simctl list devices booted
           echo "DEVICE=$device" >> "$GITHUB_ENV"
-      - run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart -d "$DEVICE"
-      - uses: actions/upload-artifact@v7
+      - run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart --dart-define=MAP_TILES= -d "$DEVICE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: pictures-iphone

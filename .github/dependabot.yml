@@ -1,0 +1,41 @@
+# Once a month Dependabot looks for new versions of everything that comes from elsewhere, and opens
+# one pull request for each kind. The checks then show whether the app still works with them. A new
+# version has to be a week old, because bad ones are mostly found out and withdrawn by then.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/flutter]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pub
+    directories: [/, /server]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      dart:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      android:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7

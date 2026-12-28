@@ -1,6 +1,5 @@
 name: pharmacy_server
 description: Runs one pharmacy for many phones, with the same rules the app uses in demo mode.
-version: 1.0.0
 publish_to: none
 
 environment:

@@ -6,7 +6,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The shop's own signing key. The file stays on the computer that builds the app: see README.
+// The pharmacy's own signing key. The file stays on the computer that builds the app, see
+// docs/phones.md.
 val signingKey = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -50,6 +51,12 @@ android {
             // but app stores refuse it.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+    }
+
+    // People download the finished app from the release page, and with its native code compressed it
+    // is less than half as big. App stores get a bundle, where this would only be in the way.
+    packaging {
+        jniLibs.useLegacyPackaging = gradle.startParameter.taskNames.any { "assembleRelease" in it }
     }
 }
 

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Makes the key that the Android app is signed with, and gives a copy to GitHub.
+#
+#   bash tool/signing.sh
+#
+# A phone only installs a new version over the old one if both are signed with the same key. So this
+# is done once, before the first release that people should be able to update.
+#
+# The key goes into the folder upchaar-signing in your home folder. Keep a copy of that folder in a
+# safe place: without it nobody can ever update the app again, and whoever has it can publish updates
+# in your name. It never goes into the repository.
+#
+# Needs keytool, which comes with Java and with Android Studio, and gh, signed in as the owner of the
+# repository. Without gh the key still works for apps that you build on this computer.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+folder="$HOME/upchaar-signing"
+key="$folder/upchaar.jks"
+password_file="$folder/password.txt"
+
+if ! command -v keytool > /dev/null; then
+  echo "There is no keytool. Install Java, or add the one of Android Studio to your PATH:" >&2
+  echo "https://developer.android.com/build/jdks" >&2
+  exit 1
+fi
+
+if [ -e "$key" ]; then
+  echo "Using the key that is already in $folder."
+else
+  (
+    umask 077
+    mkdir -p "$folder"
+    # Letters and digits only, so that it needs no quotes anywhere.
+    LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$password_file" || true
+    keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias upchaar \
+      -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Upchaar" \
+      -storepass:file "$password_file" > /dev/null
+  )
+  echo "Made a new key in $folder. Keep a copy of that folder in a safe place."
+fi
+password="$(cat "$password_file")"
+
+# For apps built on this computer. Git ignores this file.
+(
+  umask 077
+  printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upchaar\nkeyPassword=%s\n' \
+    "$key" "$password" "$password" > android/key.properties
+)
+echo "Apps built on this computer are signed with it from now on."
+
+# For the releases that GitHub builds.
+if command -v gh > /dev/null && gh auth status > /dev/null 2>&1; then
+  base64 < "$key" | gh secret set ANDROID_KEYSTORE
+  gh secret set ANDROID_KEYSTORE_PASSWORD < "$password_file"
+  echo "GitHub signs the releases with it from now on."
+else
+  echo "GitHub does not have it yet: install gh, run 'gh auth login', and start this again."
+fi

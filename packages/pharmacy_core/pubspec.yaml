@@ -1,6 +1,5 @@
 name: pharmacy_core
 description: Models, business rules and sample data shared by the app and the server.
-version: 1.0.0
 publish_to: none
 
 environment:
