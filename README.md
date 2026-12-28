@@ -21,8 +21,8 @@ their phones.
 **[See everything it can do](docs/features.md)** ·
 **[Run your own pharmacy](docs/real-pharmacy.md)**
 
-Upchaar (उपचार) is the everyday Hindi word for treatment. Everything in the app moves around one idea:
-a capsule that splits and joins. The basket, the code at the door, the switches and the page that
+Upchaar (उपचार) is Hindi for treatment. Everything in the app moves around one idea: a capsule that
+splits and joins. The basket, the code at the door, the switches and the page that
 opens when you step into a role all do it, and a small scooter carries the rest.
 
 ## Try it
@@ -30,6 +30,9 @@ opens when you step into a role all do it, and a small scooter carries the rest.
 **On an Android phone:** download the app from the
 [latest release](https://github.com/jyflix/medicine-app/releases/latest), open the file and allow your
 browser to install it.
+
+**On an iPhone** there is nothing to download, because Apple only lets people install apps from the App
+Store or from their own computer. With a Mac you can [put it on yours](docs/phones.md#iphone).
 
 **From the code,** with [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later and a
 phone, an Android emulator or, on a Mac, an iPhone simulator:
@@ -52,8 +55,8 @@ you would rather play every part yourself, turn off "Lively demo" in the setting
 
 They find a medicine by its brand, by what is in it or by what hurts, also in everyday Hindi and six
 other Indian languages. They order for themselves or somebody in the family, send a photo of the
-prescription, follow the scooter and hand over a code at the door. What the prescription says becomes
-reminders with one tap, and questions go straight to the pharmacist.
+prescription, follow the scooter and hand over a code at the door. Once the pharmacist has typed in when
+to take what, one tap turns it into reminders. Questions go straight to the pharmacist.
 
 ![Four screens of the customer: things to buy again, a medicine with cheaper ones of the same kind, the scooter on the map, and the doses of the day](docs/media/customer.webp)
 
@@ -83,8 +86,8 @@ the scooters are right now.
 
 ### Support
 
-Every question comes with the order it is about. Money goes back item by item, and what the shop, the
-rider or the pharmacist has to do is passed on with a tap.
+A question about an order comes with that order. Money goes back item by item, and a question about a
+medicine goes to the pharmacist with a tap.
 
 ![Four screens of support: the people who wait, a conversation, a refund for one item, and an order on its way](docs/media/support.webp)
 
@@ -101,10 +104,11 @@ phone asks for that.
 
 The demo lives on one phone. For a real shop, a small server lets all phones share one pharmacy:
 
-- **One program and one folder.** No database, no cloud account, no monthly fee to anybody but whoever
-  rents you the machine.
+- **One program and one folder.** No database and no cloud account. What you pay for is the machine, its
+  name on the internet and, if the app is to go on other people's iPhones, an account with Apple.
 - **The same rules as the demo,** because both run the same code.
-- **Your data stays with you.** Nothing counts or tracks your customers.
+- **Your data stays with you.** Nothing counts or tracks your customers. Only the streets on the map come
+  from outside, from OpenStreetMap unless you change it.
 
 ```sh
 cd server
@@ -112,8 +116,13 @@ dart pub get
 dart run bin/server.dart --demo
 ```
 
-This starts a demo that several phones can share. On the sign-in page of the app, tap "Connect to your
-pharmacy" and enter the address of your computer. Then:
+This starts a demo that several phones can share. On the page with the five people, tap "Connect to your
+pharmacy" and enter the address of your computer in the same Wi-Fi, with the port, such as
+`192.168.1.10:8080`. Nobody is played for you here. Sign in with `55500 00001` as the customer,
+`55500 00002` as the shopkeeper, `55500 00003` as the rider, `55500 00004` as the admin or `55500 00005`
+as support. The password is always `demo123`.
+
+For a real pharmacy, please [ask first](#licence), because there is no licence yet. Then:
 
 1. [Set up the server](server/README.md) on a machine that is always on.
 2. [Get the shop ready](docs/real-pharmacy.md): what to fill in, and what a pharmacist has to check
@@ -133,8 +142,8 @@ flowchart TB
 
 Everything people do goes through one function in the core, and what a phone is sent goes through
 another. The demo and the server run the same core, so they cannot disagree about who may do or see
-what. Every change is tested on Linux, built for Android, iPhone and Docker, and played through on an
-Android phone and an iPhone before it counts as good.
+what. Every change is tested on Linux, built for Android, iPhone and Docker, and played through on a
+simulated Android phone and a simulated iPhone before it counts as good.
 
 | Where | What |
 | --- | --- |
@@ -163,6 +172,9 @@ Android phone and an iPhone before it counts as good.
 - **It is made for India:** UPI, GST, the drug schedules and the emergency number 112. Phone numbers
   and currencies of other countries work, and [Make it yours](docs/make-it-yours.md#another-country)
   says what to change for the rest.
+- **The pages are in English.** The search also understands everyday words in seven Indian languages, and
+  doses can show in Hindi, Kannada, Tamil or Telugu.
+  [Translating the rest](docs/make-it-yours.md#languages) takes a programmer.
 - **News only arrives while the app runs.** There are no push messages, because they need accounts with
   Google and Apple that belong to you. Keep the app open on the phone at the counter. Medicine reminders
   ring anyway.
@@ -190,7 +202,8 @@ please tell us [in private](SECURITY.md).
 ## Licence
 
 There is no licence yet, so all rights are reserved for now: you can read and try everything here, but
-please ask before you use it for something of your own.
+please [ask](https://github.com/jyflix/medicine-app/issues/new/choose) before you use it for something of
+your own, a real pharmacy included.
 
 Two things belong to others and keep their own licences: the fonts in `assets/fonts`
 ([SIL Open Font License](assets/licenses)), and the roads of the demo in

@@ -200,7 +200,7 @@ class _EditorState extends ConsumerState<_Editor> {
                 Semantics(
                   container: true,
                   child: Text(
-                    'On the day we remind you and fill your basket. '
+                    'On the day we remind you, and one tap fills your basket. '
                     'Nothing is ordered until you do it.',
                     style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                   ),

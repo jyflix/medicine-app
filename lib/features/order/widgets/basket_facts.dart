@@ -15,7 +15,7 @@ import '../../common/shelf.dart';
 
 /// What can be wrong with a line of the basket.
 enum TroubleKind {
-  /// None on the
+  /// None on the shelf.
   gone,
 
   /// Fewer on the shelf than asked for.

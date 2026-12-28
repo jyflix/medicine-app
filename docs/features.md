@@ -46,7 +46,7 @@ One order, seen by three of them at the same time:
 **Until it is at the door**
 
 - Follow the scooter on the map, with the minutes that are left.
-- If something is missing, the shop can offer something else. You say yes or no.
+- If something without a prescription is missing, the shop can offer something else. You say yes or no.
 - Four digits make sure that the bag gets to the right person. Send them to a neighbour or the guard if
   somebody else takes it in.
 - Cancel until the bag is closed. What you paid is back in the wallet at once.
@@ -56,11 +56,11 @@ One order, seen by three of them at the same time:
 
 - Send up to five photos of a prescription. The answer comes as a stamp on the paper, with the words of the
   pharmacist.
-- One tap turns what the doctor wrote, such as 1-0-1, into reminders for all of its medicines.
+- One tap turns what the doctor wrote, such as 1-0-1, into reminders, once the pharmacist has typed it in.
 - The phone reminds you of every dose, up to a week ahead without opening the app. Pull the capsule apart to
   take it, or skip it.
-- Count what is left at home and hear when it runs out. A refill plan fills the basket every 30 days, or
-  however often you like, and orders nothing by itself.
+- Count what is left at home and hear when it runs out. A refill plan reminds you every 30 days, or every
+  7 to 180 days as you like. One tap then fills the basket, and nothing is ordered by itself.
 - See month by month how it went, and share the list of medicines with a doctor.
 
 **Family and account**
@@ -69,7 +69,7 @@ One order, seen by three of them at the same time:
   in Hindi, Kannada, Tamil or Telugu.
 - Addresses are set on the map, with the name of whoever opens the door.
 - A wallet for refunds and rewards, and points that pay for up to a fifth of a basket.
-- Invite a friend, and both of you get a reward once their first order has arrived.
+- Invite a friend. If the owner has set a reward, both of you get it once their first order has arrived.
 - Help asks what is wrong, lets you tick off the packs that it is about, and answers in a conversation.
 
 ## The shop
@@ -78,8 +78,9 @@ One order, seen by three of them at the same time:
 
 **New work**
 
-- The phone rings for a new order, again every 20 seconds for five minutes, and stops at a touch. The
-  order drops in as a card on whatever page is open.
+- The phone rings for a new order, again every 20 seconds for five minutes, and stops at a touch. For that,
+  keep the app open on the phone at the counter.
+- The order drops in as a card on every tab. On any other page a short message leads to it.
 - Today shows everything that waits for a person, the most urgent first: riders at the counter, new
   orders, prescriptions, questions, bags to pack or unpack, cash to collect.
 - Opening and closing the shop is a drawn shutter that you pull.
@@ -87,12 +88,14 @@ One order, seen by three of them at the same time:
 **An order**
 
 - One button at the bottom is always the next step.
-- The list for packing takes the batch that expires first, and a barcode scanner can tick it off. A
-  wrong pack is noticed.
-- For something that is missing, offer the customer another maker or something else. They have ten
-  minutes to say yes or no. Or take it off, and the money goes back.
+- The list for packing takes the batch that expires first. A barcode scanner that is connected to the phone
+  can tick it off, the camera cannot. A wrong pack is noticed.
+- For something that is missing and needs no prescription, offer the customer another maker or something
+  else. They have ten minutes to say yes or no. Another prescription medicine is for the doctor to choose, so
+  call the customer. Or take it off, and the money goes back.
 - Accepting, closing a bag and approving a prescription can be undone for six seconds.
-- Every packed bag is offered to the riders on duty. The shop can also choose one itself.
+- An order for now is offered to the riders on duty as soon as it is accepted, one for later once it is
+  packed. The shop can also choose a rider itself.
 
 **Prescriptions**
 
@@ -124,8 +127,9 @@ One order, seen by three of them at the same time:
 
 - Settle up with a rider in one go: the cash they carry against the pay they are owed.
 - Count the drawer in the evening by notes. The app says whether it fits.
-- Reports for 7 days, 30 days or any month: sales, what is left after tax and buying, best sellers, the
-  busiest hours, tax by rate. All of it can be shared as tables.
+- Reports for 7 days, 30 days or any month: sales, best sellers, the busiest hours, tax by rate, and what is
+  left once you have entered buying prices. Sales by day, by medicine and by bill, and the tax, can be shared
+  as tables.
 
 ## Riders
 
@@ -168,10 +172,10 @@ as a shopkeeper.
 
 ![The people who wait, a conversation, a refund for one item, and an order on its way](media/support.webp)
 
-- Whoever has waited longest comes first. Push a card to the right to take it, to the left to mark it as
-  solved.
+- Urgent questions come first, then whoever has waited longest. Push a card to the right to take it, to the
+  left to mark it as solved.
 - The order, the account and earlier orders are one pull away from the conversation.
-- Give money back for single items or any amount: into the wallet, or the way it was paid.
+- Give money back for single items or any amount: into the wallet, the way it was paid, in cash or by UPI.
 - Ready answers with the name and the order number filled in.
 - Hand a question to the pharmacist, and see the answer as well.
 - Orders that need a look before anybody asks: late, not accepted, or without a rider.
@@ -187,14 +191,16 @@ Support does not see prescriptions, allergies or the codes of an order.
 - **Screen readers:** buttons, pictures, charts and maps say what they are, and what is done by swiping
   has a button or an action as well.
 - **Less motion:** follows the phone, or a switch in the settings.
-- **Chat** with a mark that clicks shut when the message has been read. What was typed without a
-  connection goes out later.
+- **Chat** with a mark that clicks shut when the message has been read. A message that did not get through
+  stays in the chat, and one tap sends it again.
 - **Undo** instead of "Are you sure?" wherever that is possible.
 - **A map without the internet:** if the streets cannot be loaded, the app draws a simple map itself.
 
 ## What it does not do
 
-- No online payment, no push messages, no branches, and no tablets one by one: the till sells whole packs.
+- No online payment, no branches, and no tablets one by one: the till sells whole packs.
+- No news while the app is closed, because there are no push messages. Medicine reminders ring anyway.
+- The pages are only in English. The search and the doses know more languages.
 - No list of medicines to load from a file. Each one is typed in once.
 - No advice on whether a medicine is right for somebody. It points out allergies and the same ingredient
   twice, and the pharmacist decides.

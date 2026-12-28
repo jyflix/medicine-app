@@ -243,7 +243,7 @@ class RefillPlans extends ConsumerWidget {
             key: const ValueKey('first'),
             icon: Icons.event_repeat_rounded,
             title: 'Plan a refill',
-            subtitle: 'For what you buy every month. We remind you and fill the basket.',
+            subtitle: 'For what you buy every month. We remind you, and one tap fills the basket.',
             onTap: add,
           ),
         for (final plan in plans)

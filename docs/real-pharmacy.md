@@ -17,9 +17,9 @@ It is made for one local pharmacy in India that has riders of its own: with UPI,
 and the emergency number 112. Another country is possible, see
 [Make it yours](make-it-yours.md#another-country). It is not a marketplace, and it has no branches.
 
-The project is young. It was tested with thousands of automatic tests and with orders on an Android
-phone and an iPhone, but nobody has told us yet about a pharmacy that runs on it. Start small, with a few
-customers you know, and keep your old way of taking orders next to it for a while.
+The project is young. It was tested with thousands of automatic tests and with orders on a simulated
+Android phone and a simulated iPhone, but nobody has told us yet about a pharmacy that runs on it. Start
+small, with a few customers you know, and keep your old way of taking orders next to it for a while.
 
 ## What you need
 
