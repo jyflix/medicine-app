@@ -13,8 +13,8 @@ import '../support/app_harness.dart';
 
 void main() {
   /// Lets the shop answer in the customer's newest support ticket, so a notice arrives.
-  Notice answer(TestApp app, String words) {
-    final me = app.me.id;
+  Notice answer(TestApp app, String words, {String? to}) {
+    final me = to ?? app.me.id;
     final ticket = app.as(me, 'openTicket', {
       'topic': 'Something else',
       'subject': 'A question',
@@ -56,6 +56,45 @@ void main() {
     await app.settle(600);
     expect(find.text('View'), findsNothing);
     expect(app.all.get(Col.notices, notice.id).read, isTrue);
+  });
+
+  group('the next person is not told', () {
+    /// The customer, about to tap "Switch to Shopkeeper".
+    Future<(TestApp, Finder)> leaving(WidgetTester tester) async {
+      final app = await startApp(tester, role: Role.customer, path: Paths.customerAccount);
+      final button = find.bySemanticsLabel('Switch to Shopkeeper');
+      await tester.ensureVisible(button);
+      await app.settle();
+      return (app, button);
+    }
+
+    testWidgets('news that was still waiting for its turn', (tester) async {
+      final (app, button) = await leaving(tester);
+      answer(app, 'Yes, from eight.');
+      await app.settle(600);
+      answer(app, 'And until ten.');
+      await app.settle(600);
+      expect(find.text('View'), findsOneWidget);
+      await tester.tap(button);
+      await app.settle(3000);
+      expect(app.me.role, Role.shopkeeper);
+      expect(find.text('View'), findsNothing);
+    });
+
+    for (final ms in const [0, 100, 200, 300, 400]) {
+      testWidgets('news that came $ms ms after they left', (tester) async {
+        final (app, button) = await leaving(tester);
+        final customer = app.me.id;
+        await tester.tap(button);
+        for (var t = 0; t < ms; t += 20) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        answer(app, 'Yes, from eight.', to: customer);
+        await app.settle(1500);
+        expect(app.me.role, Role.shopkeeper);
+        expect(find.text('View'), findsNothing);
+      });
+    }
   });
 
   testWidgets('what comes in about the page on show is read at once', (tester) async {

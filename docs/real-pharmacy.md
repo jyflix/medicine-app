@@ -105,7 +105,8 @@ This is where data goes, so that you can write that page:
 | Accounts, orders, prescriptions, chats, reminders | only to your server, and to the phones of those who may see them |
 | The place of a rider | to your server, only while a bag is on its way |
 | The part of the map that somebody looks at | to the map server, OpenStreetMap unless you change it |
-| An address, a phone number or an amount | to Google Maps, Apple Maps, WhatsApp or a UPI app, only when somebody taps the button for it |
+| An address or a phone number | to Google Maps, Apple Maps or WhatsApp, only when somebody taps the button for it |
+| A copy of what somebody may see | on their phone, until they sign out. Backups of the phone do not contain it |
 
 There is no tracking, no advertising and nothing that counts visitors.
 

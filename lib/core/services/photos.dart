@@ -22,6 +22,7 @@ import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 import 'haptics.dart';
 import 'launch.dart';
+import 'leftovers.dart';
 
 /// Brings photos into the app, from the camera or the phone's gallery: a prescription, a
 /// product, something to show in a chat.
@@ -204,6 +205,8 @@ class _PhotoSheetState extends State<_PhotoSheet> {
       if (bytes != null && mounted) setState(() => _found = bytes);
     } on Object {
       // Nothing usable was left. The person can take the photo again.
+    } finally {
+      clearLeftovers().ignore();
     }
   }
 
@@ -230,6 +233,7 @@ class _PhotoSheetState extends State<_PhotoSheet> {
       _refuse(error);
     } finally {
       _away = false;
+      clearLeftovers().ignore();
     }
   }
 

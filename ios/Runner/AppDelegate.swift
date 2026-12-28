@@ -17,8 +17,8 @@ import UserNotifications
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  /// The app keeps prescriptions and dose history in Application Support. They stay on this
-  /// phone, as on Android, where backups are switched off in the manifest.
+  /// The app keeps everything in Application Support: prescriptions, dose history, the basket. It
+  /// stays on this phone, as on Android, where backups are switched off in the manifest.
   private func keepHealthDataOutOfBackups() {
     let files = FileManager.default
     guard var folder = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

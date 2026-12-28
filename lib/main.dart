@@ -25,13 +25,13 @@ void main() {
 /// Opens what the app needs before its first page: the settings, the files, and either the demo or
 /// the pharmacy's server. [Boot] shows the opening in the meantime.
 Future<Widget> _start() async {
-  final store = await PrefsStore.open();
+  // A browser gives the app no folder, so everything there lasts until the page is closed.
+  final files = kIsWeb ? MemoryFiles() : DiskFiles((await getApplicationSupportDirectory()).path);
+  final store = await FileStore.open(files);
   final settings = AppSettings.read(store);
   // The opening runs before the app is there to follow its settings.
   Boot.calm = settings.lessMotion;
   Haptics.enabled = settings.haptics;
-  // A browser gives the app no folder, so the demo there lasts until the page is closed.
-  final files = kIsWeb ? MemoryFiles() : DiskFiles((await getApplicationSupportDirectory()).path);
   const secrets = DeviceSecrets();
   final backend = backendFor(settings.server, files, secrets);
   await backend.open();

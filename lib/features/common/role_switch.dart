@@ -51,7 +51,7 @@ Future<void> leaveRole(BuildContext context, WidgetRef ref) async {
 /// gone, but nobody waits long for that without a connection.
 Future<void> _finishFirst(WidgetRef ref, Future<void> Function() leave) async {
   // In front of the next person this "Undo" would do nothing.
-  Toast.hide();
+  Toast.clear();
   final sent = Future.wait([for (final send in ref.read(unsentProvider).toList()) send()]);
   await sent.timeout(const Duration(seconds: 3), onTimeout: () => const []);
   await leave();

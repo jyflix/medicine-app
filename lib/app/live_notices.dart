@@ -70,6 +70,8 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     ref.read(alertsProvider).init(onOpen: _open).ignore();
     _routes.addListener(_moved);
     ref
+      // News for one person that came while they were leaving is nobody else's business.
+      ..listenManual(sessionProvider.select((s) => s?.userId), (_, _) => Toast.clear())
       ..listenManual(noticesProvider, (_, now) => _look(now), fireImmediately: true)
       ..listenManual(ringsProvider, (_, _) => _rang())
       ..listenManual(reminderAlertsProvider, (_, _) {}, fireImmediately: true);

@@ -103,7 +103,7 @@ together.
 | `lib/core/theme/` | the colours of each role (`Pal`), sizes and spaces (`Gap`), speeds and curves |
 | `lib/core/widgets/` | buttons, fields, sheets, the capsule, everything that moves. `kit.dart` brings all of it with one import |
 | `lib/core/art/`, `charts/`, `map/` | drawings, charts and the map. All drawn in code, there are no pictures to load |
-| `lib/core/services/` | notifications, the bell, sharing, invoices, UPI codes |
+| `lib/core/services/` | what the phone does for the app: notifications, the bell, photos, where it is, sharing, invoices, UPI codes |
 
 Reading goes through providers, changing through commands:
 

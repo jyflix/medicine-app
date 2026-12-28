@@ -7,6 +7,7 @@ import '../core/backend/local_backend.dart';
 import '../core/brand.dart';
 import '../core/format.dart';
 import '../core/services/haptics.dart';
+import '../core/services/leftovers.dart';
 import '../core/state/mine.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
@@ -71,8 +72,10 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
       // The app can stay open for days, as on the tablet of a shop. After midnight whatever says
       // "Today" has to look at the clock again.
       ..listen(minuteProvider.select(dayOf), (_, _) => ref.invalidate(clockProvider));
-    // Kept alive from here, so that it can clear up what belongs to somebody who signs out.
-    ref.listen(myStoreProvider, (_, _) {});
+    // Clears up what belongs to somebody who signs out. The first is only kept alive for that.
+    ref
+      ..listen(myStoreProvider, (_, _) {})
+      ..listen(sessionProvider.select((s) => s?.userId), (_, _) => clearLeftovers().ignore());
     // Customers follow the rider whatever page the rider is looking at.
     if (role == Role.rider) ref.listen(rideTrackerProvider, (_, _) {});
     // Prices everywhere follow the shop's currency, and expiry dates the clock of the app.

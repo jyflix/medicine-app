@@ -133,7 +133,19 @@ abstract final class Toast {
     _ => Overlay.of(context, rootOverlay: true),
   };
 
-  static void hide() => _now?.key.currentState?.leave();
+  static void hide() {
+    final now = _now;
+    if (now?.key.currentState case final view?) return view.leave();
+    // It was only just asked for and is not on the screen yet.
+    now?.entry.remove();
+    _now = null;
+  }
+
+  /// Takes down the message on show and forgets what waits, because somebody else has the app now.
+  static void clear() {
+    _next = null;
+    hide();
+  }
 
   /// Takes down the message on show if it is [about] this.
   static void settled(Object about) {
