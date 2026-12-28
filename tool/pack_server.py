@@ -81,6 +81,9 @@ def licences():
         parts = sorted(RUNTIME & set(names.split("\n")))
         if parts:
             entries.append("\n".join(parts) + "\n\n" + text)
+    # The roads of the demo are in the program too.
+    more = (ROOT / "licenses" / "more.txt").read_text(encoding="utf-8").split(LINE)
+    entries += [entry.strip() for entry in more if entry.startswith("OpenStreetMap\n")]
     return LINE.join(entries) + "\n"
 
 

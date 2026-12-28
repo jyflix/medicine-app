@@ -54,8 +54,9 @@ What you do stays in the folder `data/demo`. Delete it to begin again.
 
 ```sh
 curl -fLO https://github.com/jyflix/medicine-app/releases/latest/download/upchaar-server-linux-x64.tar.gz
-tar xzf upchaar-server-linux-x64.tar.gz
-cd upchaar-server-*
+mkdir -p upchaar-server
+tar xzf upchaar-server-linux-x64.tar.gz -C upchaar-server --strip-components 1
+cd upchaar-server
 ```
 
 On an ARM processor, such as that of a Raspberry Pi with a 64-bit system, write `arm64` instead of
@@ -158,7 +159,11 @@ Another proxy will do as well, if it is set up for this:
 ### 5. Open the shop
 
 Connect the app to `shop.example.com` and sign in with the phone number and password of the admin.
-Change the password. The new shop is closed and has no medicines, and the app leads you through what is
+Change the password, and keep the new one in a safe place. Better still, add a second admin under People. Only
+another admin can set a new password for an admin who forgot it, and the settings of the server cannot do it
+either.
+
+The new shop is closed and has no medicines, and the app leads you through what is
 left to do. [Get the shop ready](../docs/real-pharmacy.md#get-the-shop-ready) says what to think of.
 
 ## Look after it
@@ -192,11 +197,19 @@ sudo /etc/cron.daily/pharmacy-backup
 sudo ls /var/backups/pharmacy
 ```
 
+A program called cron starts this every day, and some small Linux systems come without it.
+`systemctl is-active cron` should say `active` (on Fedora and its relatives it is called `crond`). If it does
+not, install the package `cron`, or `cronie` on Fedora. Look again tomorrow whether there is a second folder.
+
 A disk that breaks takes its backups with it. So copy the newest folder to another machine as
 well, every week at least. It holds everything about your customers, prescriptions included:
 keep it where nobody else can read it.
 
 ### Restore
+
+On a new machine, go through steps 1 to 4 first, and copy the folder of the backup into
+`/var/backups/pharmacy`. After restoring, the accounts and passwords from the backup count, not the password
+that the new server showed.
 
 Take the name of the backup from `sudo ls /var/backups/pharmacy`.
 
@@ -237,6 +250,7 @@ wrong. Before you touch the folder, stop the server and make a copy of it all:
 | Another server is already using … | It is running already. Stop that one first. |
 | Cannot listen for phones: Address already in use. | This server is running already, or another program has the port. Then choose another `PORT`, also in the Caddyfile. |
 | Cannot use …: Permission denied. | `sudo chown -R pharmacy: /var/lib/pharmacy`, or what stands under [With Docker](#with-docker). |
+| Cannot use …: No space left on device. | The disk is full. Make room, and the server starts again by itself. Nothing in its folder is damaged. |
 | There is no shop yet. … | On the first start, set `PHARMACY_ADMIN_PHONE`. Later, `DATA_DIR` leads to the wrong folder. |
 | … has photos, but the shop itself is missing. | Files were deleted or not copied. Restore a backup. |
 | snapshot-7.jsonl is damaged, is not complete | If there is a `snapshot` with a lower number, move the damaged one out of the folder and start again. Nothing is lost, because the journals since then are still there. Otherwise restore a backup. |
@@ -251,7 +265,7 @@ saved, before anybody was told about it, and the server starts without it.
 shop goes on, but nobody can send a photo of a prescription until you make room.
 
 "The server stopped, because the disk did not take a change" mostly means that the disk is full.
-Make room, and the server is back within ten seconds.
+Make room, and the server is back by itself, mostly within half a minute.
 
 ## Settings
 
@@ -282,8 +296,9 @@ docker logs pharmacy
 ```
 
 Step 4 and 5 are the same as above. The data is in the volume `pharmacy-data`. For the backup, use
-the folder that `docker volume inspect -f '{{.Mountpoint}}' pharmacy-data` shows. To update, build
-again, run `docker rm -f pharmacy`, and then the same `docker run` as before.
+the folder that `docker volume inspect -f '{{.Mountpoint}}' pharmacy-data` shows, in place of
+`/var/lib/pharmacy`. To update, make a backup, get the new code with `git pull`, and build again. Then run
+`docker rm -f pharmacy`, and the same `docker run` as before.
 
 There is no user `pharmacy` here. In the container the program is user 10001, and the data has to
 belong to that number. So this is how to restore a backup:

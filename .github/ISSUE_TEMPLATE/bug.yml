@@ -56,5 +56,5 @@ body:
     id: version
     attributes:
       label: Version
-      description: At the bottom of the page "About" in the app, or the commit that you built.
+      description: Under the name on the page "About", which opens from the settings of the app. For the server, the number of the release that you downloaded. Or the commit that you built.
       placeholder: 1.0.0

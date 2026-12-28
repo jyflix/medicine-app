@@ -1,5 +1,6 @@
 // Who sees what. Every record goes through [viewOf] on its way to a phone, in the demo and on the
-// server. The rest works out what a phone gets when it starts, and after each change.
+// server. The one exception is the command `addressesOf`, with which the shop looks up where somebody
+// lives who orders by phone. The rest works out what a phone gets when it starts, and after each change.
 
 import 'dart:math';
 

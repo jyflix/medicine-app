@@ -12,7 +12,9 @@ whatever they believe, however old they are and however much they know about cod
 Insults, threats, jokes at the cost of a group of people, unwanted advances and publishing somebody's
 private details have no place here: not in issues, not in pull requests, not in reviews.
 
-If somebody does not keep to this, use "Report content" in the menu "…" beside what they wrote, or
-tell [@jyflix](https://github.com/jyflix), who looks after this project. What breaks these rules is
-taken down, and whoever goes on can be shut out of the project. Nobody has to fear anything for
-reporting something.
+If somebody does not keep to this, use "Report content" in the menu "…" beside what they wrote. That
+report goes to GitHub, not to this project. To reach [@jyflix](https://github.com/jyflix), who looks
+after this project, open an issue that only says that you would like to talk, without names or details,
+because everybody can read it. We then find a way to talk in private. What breaks these rules is taken
+down, and whoever goes on can be shut out of the project. Nobody has to fear anything for reporting
+something.

@@ -27,11 +27,13 @@ repairs for older versions, because every version reads the data of all earlier 
 ## What is protected, and how
 
 - **Who may do and see what** is decided on the server, in one place for each: `Engine.run` checks the
-  role before every command, and `viewOf` decides about every record before it goes to a phone. The
-  tests go through all commands and all roles.
+  role before every command, and `viewOf` decides about every record before it goes to a phone. There is one
+  exception: with `addressesOf`, shopkeepers and admins look up the saved addresses of a customer who orders
+  by phone. The tests go through all commands and all roles.
 - **Passwords** are kept as salted PBKDF2-HMAC-SHA256 hashes with 600,000 rounds, as
   [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) recommends.
-  After 6 wrong ones for an account every further try has to wait, twice as long each time.
+  After 6 wrong ones for an account every further try has to wait, twice as long each time, up to 15
+  minutes. The right password or an hour without a try ends that.
 - **Sign-ins** are random tokens of 32 bytes. The server only keeps their hashes, and the phone keeps
   its token where the system keeps secrets (Keystore on Android, Keychain on iPhone).
 - **On the phone** lies a copy of what the person may see, so that the app works without a connection.
@@ -39,7 +41,11 @@ repairs for older versions, because every version reads the data of all earlier 
   camera and the share menu leave behind. Backups of the phone do not contain it.
 - **On the way**, the app insists on HTTPS. It only does without inside a private network.
 - **In the log** of the server stands nothing about customers.
-- **Nobody else is told anything.** There is no tracking, no advertising and no counting of visitors.
+- **Nobody else gets the data of the shop.** There is no tracking, no advertising and no counting of visitors.
+  Only the streets on a map come from outside, from OpenStreetMap unless the shop changes that. Its servers
+  can tell what part of town somebody looks at. "Street map" in the settings of the app switches it off. An
+  address or a phone number goes to Google Maps, Apple Maps or WhatsApp only when somebody taps the button
+  for it.
 
 [docs/architecture.md](docs/architecture.md) and [server/PROTOCOL.md](server/PROTOCOL.md) have the
 details.

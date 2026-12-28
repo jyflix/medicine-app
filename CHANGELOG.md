@@ -27,7 +27,8 @@ a small server that the pharmacy runs itself.
 
 **The pharmacy**
 
-- New orders ring at the counter, again and again for five minutes or until somebody touches the phone
+- New orders ring at the counter, again and again for five minutes or until somebody touches the phone.
+  For that, the app has to stay open there
 - Check prescriptions, pack with a list that knows batches and expiry dates, and offer something else
   for what is missing
 - A till for people who walk in, orders by phone, a drawer that is counted in the evening
