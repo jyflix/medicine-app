@@ -81,7 +81,11 @@ extension on WidgetTester {
   /// Moves the page up until [what] is on the screen.
   Future<void> scrollTo(Finder what) async {
     await see(find.byType(CustomScrollView));
-    await dragUntilVisible(what, find.byType(CustomScrollView).hitTestable().last, const Offset(0, -160));
+    await dragUntilVisible(
+      what,
+      find.byType(CustomScrollView).hitTestable().last,
+      const Offset(0, -160),
+    );
   }
 
   /// Taps [what] as soon as it is there.

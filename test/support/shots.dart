@@ -14,6 +14,10 @@ import 'package:material_ui/material_ui.dart';
 /// Logical size of the pretend phone.
 const phone = Size(390, 844);
 
+/// Draws everything with this many times the pixels, for pictures that people will look at:
+/// `flutter test test/shots --dart-define=SHOT_SCALE=2`.
+const _finer = int.fromEnvironment('SHOT_SCALE', defaultValue: 1);
+
 bool _fontsReady = false;
 
 /// Loads the app's real fonts and icons. Tests otherwise draw boxes for letters.
@@ -39,10 +43,11 @@ void usePhone(
   double text = 1,
   bool buttons = false,
 }) {
-  final edges = FakeViewPadding(top: 47 * scale, bottom: (buttons ? 48 : 28) * scale);
+  final pixels = scale * _finer;
+  final edges = FakeViewPadding(top: 47 * pixels, bottom: (buttons ? 48 : 28) * pixels);
   tester.view
-    ..devicePixelRatio = scale
-    ..physicalSize = size * scale
+    ..devicePixelRatio = pixels
+    ..physicalSize = size * pixels
     ..padding = edges
     ..viewPadding = edges;
   tester.platformDispatcher.textScaleFactorTestValue = text;
