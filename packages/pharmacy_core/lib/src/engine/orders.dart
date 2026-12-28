@@ -264,13 +264,13 @@ extension Orders on Engine {
           if (p == null || !p.active) {
             Engine._refuse('out-of-stock', 'One of your items is no longer sold here.');
           }
-          final have = p.stockOn(day);
+          final have = p.stockOn(day), fair = counter ? qty : min(qty, p.maxPerOrder);
           // How much is on the shelf is for the shop to know. When it is more than one order may
           // take, the limit further down answers instead.
           if (have < qty && (counter || have <= p.maxPerOrder)) {
             Engine._refuse(
               'out-of-stock',
-              p.stockOn(now) >= qty
+              have < fair && p.stockOn(now) >= fair
                   ? 'Our ${p.name} expires before that delivery. Pick an earlier slot or leave it '
                         'out.'
                   : have == 0

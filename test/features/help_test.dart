@@ -337,6 +337,16 @@ void main() {
       expect(find.text('Please send the right one'), findsNothing);
     });
 
+    testWidgets('names a request by its whole first sentence', (tester) async {
+      final app = await customer(tester, path: Paths.help);
+      await app.say('Write to us');
+      await app.say('Something else');
+      // The dot of "Rs." does not end a sentence.
+      await app.write('Rs. 50 too much was charged. Why?');
+      await app.say('Send');
+      expect(app.sent.subject, 'Rs. 50 too much was charged');
+    });
+
     testWidgets('finds any other order', (tester) async {
       final app = await customer(tester, path: Paths.help);
       await app.say('Write to us');

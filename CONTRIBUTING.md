@@ -31,13 +31,20 @@ change belongs.
 GitHub checks every pull request the same way:
 
 ```sh
+flutter pub get
+(cd packages/pharmacy_core && dart pub get)
+(cd server && dart pub get)
+
 dart format .
 dart analyze --fatal-infos lib test integration_test test_driver tool packages/pharmacy_core server
 python3 tool/check_docs.py
 (cd packages/pharmacy_core && dart test)
-(cd server && dart pub get && dart test)
+(cd server && dart test)
 flutter test
 ```
+
+The first three lines fetch the packages. You need them once, and again when the packages change.
+Without them the analysis finds thousands of mistakes that are none.
 
 `flutter test` runs everything, which takes 20 minutes on a usual computer. While you work, the tests
 of the part you touched are enough, for example `flutter test test/features/shop_test.dart`.

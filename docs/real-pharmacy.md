@@ -1,7 +1,8 @@
 # Run a real pharmacy with it
 
 What it takes to get from the demo to the first real order. You need somebody who knows a little Linux
-for the server, and a pharmacist who reads every medical sentence before customers do.
+for the server, and a pharmacist who reads every medical sentence before customers do. There is no
+[licence](../README.md#licence) yet, so please ask first.
 
 1. [Is it for you?](#is-it-for-you)
 2. [What you need](#what-you-need)

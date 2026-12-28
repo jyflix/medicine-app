@@ -65,27 +65,33 @@ again, stop the server and delete the folder `server/data/demo`.
 These are the checks that GitHub runs for every change:
 
 ```sh
+flutter pub get
+(cd packages/pharmacy_core && dart pub get)
+(cd server && dart pub get)
+
 dart format .
 dart analyze --fatal-infos lib test integration_test test_driver tool packages/pharmacy_core server
 python3 tool/check_docs.py
 (cd packages/pharmacy_core && dart test)
-(cd server && dart pub get && dart test)
+(cd server && dart test)
 flutter test
 ```
 
-Run `flutter pub get` first, or `dart format` does not know how wide the lines are here (100 letters).
+The first three lines fetch the packages. You need them once, and again when the packages change. Without them
+`dart format` does not know how wide the lines are here (100 letters), and the analysis finds thousands of
+mistakes that are none.
 
 All of it takes about 25 minutes on a computer with four cores. After a small change, the part you touched is
 enough:
 
 ```sh
 flutter test test/features/ride_test.dart
-flutter test test/kit --plain-name "toast"
+flutter test test/kit --plain-name "swipe"
 (cd packages/pharmacy_core && dart test test/refunds_test.dart)
 ```
 
-And this is an order in the real app, from the basket to the code at the door, on a phone or simulator that is
-connected:
+And this is an order in the real app, from the basket to the packed bag, and then a look at the pages of everybody
+else. It needs a phone or simulator that is connected:
 
 ```sh
 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart
@@ -100,7 +106,7 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 | `test/features` | whole screens with the real rules behind them, one file for each area |
 | `test/kit` | the pieces that screens are made of: buttons, fields, charts, the map, bills |
 | `test/core` | the opening, tabs, notices, the bell |
-| `test/remote` | the link to a server, with one that loses every second answer, and with the real one |
+| `test/remote` | the link to a server, with a pretend one that loses answers and connections, and with the real one |
 | `test/shots` | draw every screen, light and dark, with large letters and on small phones |
 | `integration_test` | one order in the real app |
 
@@ -108,8 +114,13 @@ flutter drive --driver=test_driver/integration_test.dart --target=integration_te
 
 ```dart
 final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
-await app.tap(find.text('Take it'));
-app.as(app.person(Role.shopkeeper).id, 'packOrder', {'id': order.id}); // Somebody else does something.
+expect(find.text('Take it'), findsNWidgets(2));
+
+// Somebody else does something: the shop cancels the first of the two orders.
+final job = app.all.all(Col.orders).firstWhere((order) => order.isOpenJob);
+app.as(app.person(Role.shopkeeper).id, 'cancelOrder', {'id': job.id, 'reason': 'Sold out'});
+await app.settle();
+expect(find.text('Take it'), findsOneWidget);
 ```
 
 ## Pictures and films

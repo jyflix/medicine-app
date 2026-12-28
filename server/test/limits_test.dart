@@ -210,7 +210,7 @@ void main() {
       // One that takes a while, and behind it as many as may wait.
       final others = [
         hasher.matches(secret, const Passwords(rounds: 200000).decoy),
-        for (var i = 0; i < 40; i++) hasher.matches(secret, null),
+        for (var i = 0; i < 6; i++) hasher.matches(secret, null),
       ];
       final turnedAway = await server.signInAs('9000000001');
       expect(turnedAway.outcome, '429 slow-down');

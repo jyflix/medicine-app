@@ -12,7 +12,7 @@ indent_size = 2
 [*.dart]
 max_line_length = 100
 
-[*.{py,kt,kts,swift,java}]
+[*.{py,kt,kts,java,xml}]
 indent_size = 4
 
 # Two spaces at the end of a line are a line break in Markdown.

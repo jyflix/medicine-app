@@ -16,15 +16,18 @@ const quickPasswords = Passwords(rounds: 1);
 final class Hasher {
   /// 600,000 rounds are what OWASP recommends for this kind of hash:
   /// https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
-  Hasher({this.strong = const Passwords(rounds: 600000), int? atOnce})
+  Hasher({Passwords strong = const Passwords(rounds: 600000), int? atOnce})
     // One processor stays free for everything else.
-    : _free = atOnce ?? max(1, Platform.numberOfProcessors - 1);
+    : this._(strong, atOnce ?? max(1, Platform.numberOfProcessors - 1));
+
+  Hasher._(this.strong, this._free) : _longestQueue = 6 * _free;
 
   /// How passwords are kept.
   final Passwords strong;
 
-  /// How many may wait. Sign-ins beyond that would only time out on the phone.
-  static const _longestQueue = 40;
+  /// How many may wait: six for each processor. Sign-ins beyond that would only time out on the
+  /// phone, which gives up after 15 seconds.
+  final int _longestQueue;
 
   int _free;
   final _waiting = Queue<Completer<void>>();

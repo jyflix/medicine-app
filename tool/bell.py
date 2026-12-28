@@ -7,8 +7,8 @@ Run from the repository root after changing the notes below. It needs nothing bu
 Two clicks a moment apart, each ringing on as a note. The second one is higher and stays
 longer, so it sounds finished and not like a question.
 
-Android keeps the sound a channel was made with. After a change, give the channel in
-lib/core/services/alerts.dart a new id as well, or phones go on with the old sound.
+Android keeps the sound a channel was made with. After a change, give the channel `work` in
+lib/core/services/alerts.dart a new name as well, or phones go on with the old sound.
 """
 
 import math

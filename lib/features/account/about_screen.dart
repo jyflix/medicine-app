@@ -71,9 +71,9 @@ class AboutScreen extends ConsumerWidget {
             PanelRow(
               icon: Icons.map_rounded,
               title: 'The street map',
-              subtitle: settings.streetMap
-                  ? 'Streets come from OpenStreetMap, which can tell what part of town you look '
-                        'at. You can switch that off in Settings.'
+              subtitle: settings.streetMap && MapStyle.tiles.isNotEmpty
+                  ? 'Streets come from a map service on the internet, which can tell what part of '
+                        'town you look at. You can switch that off in Settings.'
                   : 'It is off, so the app draws its own map and asks nobody.',
             ),
             if (policy.isNotEmpty) PrivacyRow(policy),

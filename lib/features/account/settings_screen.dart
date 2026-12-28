@@ -71,13 +71,14 @@ class SettingsScreen extends ConsumerWidget {
               value: settings.privateAlerts,
               onChanged: (on) => change((s) => s.copyWith(privateAlerts: on)),
             ),
-            SwitchRow(
-              title: 'Street map',
-              subtitle: 'Real streets, loaded from OpenStreetMap',
-              icon: Icons.map_rounded,
-              value: settings.streetMap,
-              onChanged: (on) => change((s) => s.copyWith(streetMap: on)),
-            ),
+            if (MapStyle.tiles.isNotEmpty)
+              SwitchRow(
+                title: 'Street map',
+                subtitle: 'Real streets, loaded from the internet',
+                icon: Icons.map_rounded,
+                value: settings.streetMap,
+                onChanged: (on) => change((s) => s.copyWith(streetMap: on)),
+              ),
             if (policy.isNotEmpty) PrivacyRow(policy),
           ],
         ),

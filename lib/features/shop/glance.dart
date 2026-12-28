@@ -100,7 +100,9 @@ final offersProvider = Provider<List<Offer>>((ref) {
   Offer look(Coupon c) {
     final history = couponHistory(orders, c), offer = offers[c.id];
     final short = Money.max(c.minOrder - subtotal, Money.zero);
-    final saves = offer == null || offer.problem != null ? Money.zero : offer.saves;
+    final saves = offer == null || offer.problem != null
+        ? Money.zero
+        : Money.max(offer.saves, Money.zero);
     return (
       coupon: c,
       // Asked as if the basket were full enough, so what is left can never be put right.

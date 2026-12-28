@@ -137,7 +137,7 @@ void main() {
               .then((_) => 'answered')
               .onError<SlowDown>((_, _) => 'turned away'),
       ]);
-      expect(all.where((a) => a == 'answered'), hasLength(41));
+      expect(all.where((a) => a == 'answered'), hasLength(7));
       // Afterwards there is room again.
       expect(await hasher.matches(secret, null), isFalse);
     });

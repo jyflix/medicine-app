@@ -118,7 +118,7 @@ class _CouponRow extends ConsumerWidget {
             : problem ??
                   (saves != null && saves.isPositive
                       ? 'You save $saves'
-                      : 'It changes nothing this time'),
+                      : 'It saves nothing this time'),
         onTap: open,
         trailing: RoundButton(
           icon: Icons.close_rounded,

@@ -92,7 +92,7 @@ class _Example extends StatelessWidget {
           Unfold(
             child: switch (e) {
               _ when e.idle && kind != CouponKind.freeDelivery => const _Remark(
-                'Delivery is free without the coupon, and that saves them more.',
+                'Delivery is free without the coupon, and that saves them as much or more.',
                 key: ValueKey('idle'),
               ),
               _ when e.losesFreeDelivery => _Remark(

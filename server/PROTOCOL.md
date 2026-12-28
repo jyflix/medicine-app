@@ -189,7 +189,7 @@ People who use the app should not meet any of these.
 | Calls for each device | 120 at once, then 4 a second |
 | Rider positions (`moveRider`) for each device | 30 at once, then 2 a second |
 | Calls that check or set a password, for each person | 20 at once, then one a minute |
-| Passwords that wait to be checked or set, for everybody together | 40. Whoever comes after that is asked to try again in 5 seconds |
+| Passwords that wait to be checked or set, for everybody together | 6 for each processor that works on them, which are all but one. Whoever comes after that is asked to try again in 5 seconds |
 | Photos sent, for each person | 30 at once, then one a minute |
 | Photos that nothing uses | 20 of each person and 200 of everybody. One more deletes the oldest |
 | Photos fetched, for each device | 300 at once, then 10 a second |

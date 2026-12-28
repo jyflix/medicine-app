@@ -65,6 +65,22 @@ void main() {
       expect(taken(await cust.placeOrder(w.draft({'para': 1}))), ['1 SOON']);
     });
 
+    test('never tells a customer how many packs expire before their slot', () async {
+      final slot = slotsFrom(w.db.shop, w.time).firstWhere((s) => s.start.day == 17);
+      stock([batch('SOON', DateTime(2026, 6, 16), 437)]);
+      final answers = <String>{};
+      for (final qty in [w.product('para').maxPerOrder, 437, 438]) {
+        final fault = await w.refuses(
+          'out-of-stock',
+          () => cust.placeOrder(w.draft({'para': qty}, slot: slot)),
+        );
+        answers.add(fault.message);
+      }
+      expect(answers, {
+        'Our para expires before that delivery. Pick an earlier slot or leave it out.',
+      });
+    });
+
     test('over the counter follows the same order', () async {
       stock([batch('LATE', DateTime(2028), 5), batch('SOON', DateTime(2026, 8), 3)]);
       final sale = await shop.counterSale(

@@ -63,8 +63,10 @@ String? couponProblem(
     return 'Delivery is already free. Keep this code for another order.';
   }
   // Whoever falls below the limit pays for delivery again. That must not eat up the discount.
-  final off = couponDiscount(coupon, subtotal), fee = shop.deliveryFee;
-  return fee.isPositive && off <= fee && subtotal - off < shop.freeDeliveryAbove
+  // Where bills are whole amounts, a few paise more than the fee change nothing.
+  final left = subtotal - couponDiscount(coupon, subtotal), fee = shop.deliveryFee;
+  Money asked(Money sum) => shop.wholeBills ? sum.round() : sum;
+  return fee.isPositive && left < shop.freeDeliveryAbove && asked(left + fee) >= asked(subtotal)
       ? 'It would cost you free delivery. Keep this code for another order.'
       : null;
 }

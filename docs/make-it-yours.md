@@ -2,7 +2,8 @@
 
 What to change when you build the app under your own name, or for another country. Each part can be done by
 itself. When you are through, run `flutter test test/core/brand_test.dart` and the
-[other checks](development.md#check-your-work).
+[other checks](development.md#check-your-work). There is no [licence](../README.md#licence) yet, so please ask
+before you hand out an app of your own.
 
 - [Name](#name)
 - [Identifier](#identifier)
@@ -96,9 +97,7 @@ flutter build apk --release \
 With an empty `MAP_TILES` the app never loads any streets and draws a simple map itself.
 
 Give the same settings to `flutter build appbundle` and `flutter build ipa`, and to `flutter build apk` in
-`.github/workflows/ci.yml`, which builds the app for the releases. Then correct the two sentences that say the
-streets come from OpenStreetMap: in `lib/features/account/about_screen.dart`, where people read who learns what
-about them, and in `lib/features/account/settings_screen.dart`.
+`.github/workflows/ci.yml`, which builds the app for the releases.
 
 ## Languages
 

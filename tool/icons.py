@@ -1,12 +1,13 @@
-"""Draws the app icon and splash images for Android and iOS.
+"""Draws the app icon for iOS and Android 7, and the splash images for iOS.
 
 Run from the repository root after changing the shapes or colours below:
 
     pip install pillow
     python3 tool/icons.py
 
-Android 8 and newer use the vector drawables in android/app/src/main/res/drawable
-instead, so change the colours there too (values/colors.xml).
+The icon of Android 8 and newer, and the splash of every Android, are the vector drawables in
+android/app/src/main/res/drawable. So change the shapes there too, and the colours in
+values/colors.xml.
 """
 
 import json
