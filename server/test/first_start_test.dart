@@ -87,8 +87,9 @@ void main() {
     setUp(() => folder = Directory.systemTemp.createTempSync('pharmacy_first_'));
     tearDown(() => folder.deleteSync(recursive: true));
 
-    final said = <String>[];
-    setUp(said.clear);
+    // A new one for each test, because the server of the last one may still say something.
+    late List<String> said;
+    setUp(() => said = []);
 
     Future<_Started> start(
       Map<String, String> settings, {
