@@ -147,7 +147,7 @@ const longest = <String, Map<String, int>>{
   'creditWallet': {'reason': 120},
   'refundOrder': {'reason': 200},
   'updateTicket': {'topic': 40},
-  'openTicket': {'subject': 80, 'topic': 40, 'text': 1000, 'photo': 100},
+  'openTicket': {'subject': 80, 'topic': 40, 'text': 10000, 'photo': 100},
   'sendMessage': {'text': 1000, 'photo': 100},
 };
 

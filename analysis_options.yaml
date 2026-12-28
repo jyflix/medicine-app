@@ -21,3 +21,4 @@ linter:
     - prefer_final_locals
     - unawaited_futures
     - directives_ordering
+    - comment_references
