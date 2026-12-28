@@ -10,8 +10,8 @@
 # safe place: without it nobody can ever update the app again, and whoever has it can publish updates
 # in your name. It never goes into the repository.
 #
-# Needs keytool, which comes with Java and with Android Studio, and gh, signed in as the owner of the
-# repository. Without gh the key still works for apps that you build on this computer.
+# Needs keytool, which comes with Java, or openssl, which every Mac has. And gh, signed in as the owner
+# of the repository. Without gh the key still works for apps that you build on this computer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,11 +19,14 @@ folder="$HOME/upchaar-signing"
 key="$folder/upchaar.jks"
 password_file="$folder/password.txt"
 
-if ! command -v keytool > /dev/null; then
-  echo "There is no keytool. Install Java, or add the one of Android Studio to your PATH:" >&2
-  echo "https://developer.android.com/build/jdks" >&2
-  exit 1
-fi
+# Runs a program that talks a lot. What it says is only shown when it fails.
+quietly() {
+  local words
+  words="$("$@" 2>&1)" || {
+    echo "$words" >&2
+    return 1
+  }
+}
 
 if [ -e "$key" ]; then
   echo "Using the key that is already in $folder."
@@ -33,9 +36,22 @@ else
     mkdir -p "$folder"
     # Letters and digits only, so that it needs no quotes anywhere.
     LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$password_file" || true
-    keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias upchaar \
-      -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Upchaar" \
-      -storepass:file "$password_file" > /dev/null
+    # A Mac without Java has a keytool too, but all it does is to say that Java is missing.
+    if keytool -help > /dev/null 2>&1; then
+      quietly keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias upchaar \
+        -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Upchaar" \
+        -storepass:file "$password_file"
+    else
+      # Settings of its own, because it stops when those of the computer are missing.
+      printf '[req]\ndistinguished_name = name\n[name]\n' > "$folder/openssl.cnf"
+      quietly openssl req -config "$folder/openssl.cnf" -x509 -newkey rsa:4096 -nodes -sha256 \
+        -days 10000 -subj "/CN=Upchaar" -keyout "$folder/key.pem" -out "$folder/certificate.pem"
+      quietly openssl pkcs12 -export -name upchaar -keypbe AES-256-CBC -certpbe AES-256-CBC \
+        -macalg sha256 -inkey "$folder/key.pem" -in "$folder/certificate.pem" \
+        -passout "file:$password_file" -out "$folder/new.jks"
+      rm "$folder/key.pem" "$folder/certificate.pem" "$folder/openssl.cnf"
+      mv "$folder/new.jks" "$key"
+    fi
   )
   echo "Made a new key in $folder. Keep a copy of that folder in a safe place."
 fi
@@ -50,7 +66,7 @@ password="$(cat "$password_file")"
 echo "Apps built on this computer are signed with it from now on."
 
 # For the releases that GitHub builds.
-if command -v gh > /dev/null && gh auth status > /dev/null 2>&1; then
+if gh auth token > /dev/null 2>&1; then
   if base64 < "$key" | gh secret set ANDROID_KEYSTORE &&
     gh secret set ANDROID_KEYSTORE_PASSWORD < "$password_file"; then
     echo "GitHub signs the releases with it from now on."
