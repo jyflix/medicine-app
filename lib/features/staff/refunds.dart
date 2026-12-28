@@ -6,11 +6,15 @@ import '../../core/kit.dart';
 import '../common/order_parts.dart' show PayMethodWords;
 import 'pack_chips.dart';
 
+// Money that went back to customers, in words and as a list.
+
+/// The picture for each way to give money back.
 extension RefundWayIcon on RefundWay {
   /// The one of the same way to pay.
   IconData get icon => PayMethod.values.byName(name).icon;
 }
 
+/// What went back, in words.
 extension RefundWords on Refund {
   /// "₹31", or "120 points" when nothing else was paid.
   String get sum => amount.isPositive ? '$amount' : count(points, 'point');

@@ -382,6 +382,7 @@ class _EditorState extends ConsumerState<_Editor> {
   ];
 }
 
+/// A PIN code, the postal code of India, has six digits and never starts with a 0.
 String? _checkPincode(String? pincode) => RegExp(r'^[1-9]\d{5}$').hasMatch(pincode ?? '')
     ? null
     : pincode!.length < 6

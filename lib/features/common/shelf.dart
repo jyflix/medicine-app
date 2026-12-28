@@ -1,3 +1,6 @@
+// What stands on the shelves and in which order. Everything the shopping screens sort, filter or
+// add up is worked out here.
+
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,13 +9,11 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
 
-/// What stands on the shelves and in which order. Everything the shopping screens sort,
-/// filter or add up is worked out here.
-
 /// From this many percent off, a price is worth calling an offer. Nearly everything in a
 /// pharmacy is a little below the printed price.
 const kOfferPercent = 15;
 
+/// What the products on a page can be narrowed down to.
 enum ShelfFilter {
   inStock('In stock'),
   noRx('No prescription'),
@@ -34,6 +35,7 @@ enum ShelfFilter {
   bool parts(Iterable<Product> all) => all.any(fits) && !all.every(fits);
 }
 
+/// The orders products can stand in. Where two are equal, [arrange] puts them by name.
 enum ShelfSort {
   popular('Most bought'),
   cheapest('Lowest price'),
@@ -72,6 +74,7 @@ final inCategoryProvider = Provider.family<List<Product>, String>(
 
 // ── Searching ───────────────────────────────────────────────────────────────
 
+/// The products that fit what was typed, the best match first.
 final foundProvider = Provider.autoDispose.family<List<Product>, String>(
   (ref, query) => searchProducts(ref.watch(productsProvider), query),
 );
@@ -157,14 +160,14 @@ final buyAgainProvider = Provider<List<Bought>>((ref) {
   ]..sort((a, b) => a.times != b.times ? b.times - a.times : b.last.compareTo(a.last));
 });
 
-/// Whether a delivered order had [productId] in it. Only then may it be reviewed.
+/// Whether a delivered order had the product with this id in it. Only then may it be reviewed.
 final hadDeliveredProvider = Provider.family<bool, String>(
   (ref, id) => ref
       .watch(ordersProvider)
       .any((o) => o.status == OrderStatus.delivered && o.lines.any((l) => l.productId == id)),
 );
 
-/// Whether the signed-in person has saved [productId].
+/// Whether the signed-in person has saved the product with this id.
 final isSavedProvider = Provider.family<bool, String>(
   (ref, id) => ref.watch(meProvider)?.favourites.contains(id) ?? false,
 );

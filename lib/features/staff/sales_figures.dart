@@ -7,8 +7,8 @@ import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
 
-/// What was sold and what runs out, worked out from the live records and kept away from the
-/// screens.
+// What was sold and what runs out, worked out from the live records and kept away from the
+// screens.
 
 // ── Sales ───────────────────────────────────────────────────────────────────
 
@@ -45,9 +45,12 @@ final salesProvider = Provider<List<Order>>((ref) {
   return ref.read(ordersProvider);
 });
 
+/// Those of [orders] that were placed from [from] on and before [to].
 Iterable<Order> placedBetween(Iterable<Order> orders, DateTime from, DateTime to) =>
     orders.where((o) => !o.createdAt.isBefore(from) && o.createdAt.isBefore(to));
 
+/// The day [n] days after [day], or before it when [n] is below zero. It counts on the calendar, so
+/// it is right when the clocks change.
 DateTime daysAfter(DateTime day, int n) => DateTime(day.year, day.month, day.day + n);
 
 /// "Thursday". The app's words name the days to come, so this looks from a few days before.

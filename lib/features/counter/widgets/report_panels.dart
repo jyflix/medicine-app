@@ -13,6 +13,8 @@ import '../report.dart';
 import 'folding_group.dart';
 import 'shares.dart';
 
+// The panels of a report, one for each question that it answers.
+
 /// How a report speaks about its days and about the time before them.
 extension ReportWords on Report {
   /// "These 30 days", "Jun 2026".
@@ -235,7 +237,8 @@ class PaymentsPanel extends StatelessWidget {
   }
 }
 
-/// Orders by weekday and hour, without the hours in which nothing ever happens.
+/// Orders by weekday and hour. The hours from 9 to 20 are always there, earlier and later ones only
+/// as far as somebody ordered in them.
 class BusyHours extends StatelessWidget {
   const BusyHours(this.hours, {super.key});
 

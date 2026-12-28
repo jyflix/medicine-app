@@ -12,10 +12,12 @@ import '../regulars.dart';
 /// on the bill behind it.
 final tillSheetsProvider = NotifierProvider<TillSheets, int>(TillSheets.new);
 
+/// Opens the sheets of the till and counts those that are open.
 final class TillSheets extends Notifier<int> {
   @override
   int build() => 0;
 
+  /// Shows [body] in a sheet. Completes with the answer, or with null when the sheet was put away.
   Future<T?> show<T>(BuildContext context, {required String title, required Widget body}) async {
     state++;
     try {
@@ -200,7 +202,7 @@ class _ForWhom extends StatelessWidget {
   final AppUser regular;
   final String patientId;
 
-  /// What the register does with it.
+  /// What the prescription register does with the answers, as a line below them.
   final String register;
   final ValueChanged<String> onChanged;
 

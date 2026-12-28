@@ -232,8 +232,7 @@ class _Carried extends ConsumerWidget {
   }
 }
 
-/// Money between a rider and the shop. The amount rolls down when it is settled, and the
-/// button leaves with it.
+/// Money between a rider and the shop. The amount rolls down when it is settled.
 class _Purse extends StatelessWidget {
   const _Purse({required this.label, required this.amount, required this.nothing});
 

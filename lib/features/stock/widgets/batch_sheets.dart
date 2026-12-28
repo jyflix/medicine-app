@@ -13,6 +13,9 @@ import 'count_field.dart';
 import 'month_picker.dart';
 import 'recall_form.dart';
 
+// The sheets around one batch of a product: adding packs, counting those that are there, and
+// correcting what they cost. The form for a batch stands here too, and other pages use it.
+
 // ── A delivery ──────────────────────────────────────────────────────────────
 
 /// Puts packs that arrived on the shelf: the batch and month that are printed on them, and
@@ -93,6 +96,8 @@ class _AddStockState extends ConsumerState<_AddStock> {
 /// What has been filled in about a batch so far.
 final class BatchEntry {
   final number = TextEditingController();
+
+  /// The last day of the month that is printed on the pack. Null until somebody has said it.
   DateTime? expiry;
   int qty = 0;
 
@@ -523,7 +528,7 @@ class _Paid extends StatelessWidget {
   }
 }
 
-/// Packs of the batch that are sold already count with the new price too.
+/// Asks what a pack of the batch cost. Packs that are sold already count with the answer too.
 Future<void> _correctCost(BuildContext context, String productId, String batchNo) =>
     showAppSheet<void>(
       context,

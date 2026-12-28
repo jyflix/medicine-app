@@ -5,6 +5,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../common/sales.dart';
 
+// The figures of the admin's overview, worked out from the orders and kept away from the screens.
+
 /// How far back the overview looks. Each one ends now and has whole days before today.
 enum Period {
   today('Today', 1),
@@ -75,7 +77,7 @@ final class Tally {
   final int orders;
   final int cancelled;
 
-  /// Deliveries that were kept or missed by now, and how many of them were [kept].
+  /// Deliveries whose promised time was kept or missed by now, and how many of them were [kept].
   final int promises, kept;
 
   /// All stars given to the pharmacy, in [ratings] ratings.

@@ -25,7 +25,10 @@ typedef SentOrder = ({
 /// Changing the basket ends it: that is a new order.
 final sentOrderProvider = NotifierProvider<OrderSender, SentOrder?>(OrderSender.new);
 
+/// Sends orders, one at a time. Its state is the order that has had no answer.
 final class OrderSender extends Notifier<SentOrder?> {
+  /// True while the shop is being asked. Until it answers, a change of the basket does not end the
+  /// order.
   bool _waiting = false;
 
   /// The order on its way. The server only recognises one that comes again after an answer was

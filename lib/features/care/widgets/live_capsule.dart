@@ -110,7 +110,7 @@ class _LivePainter extends CustomPainter {
       from != old.from || to != old.to || t != old.t || sway != old.sway || shadow != old.shadow;
 }
 
-/// The colours a half of the capsule can have.
+/// The colours a half of the capsule can have: the name of each and its ARGB value.
 const capsuleColours = <(String, int)>[
   ('White', 0xFFF6F3EA),
   ('Yellow', 0xFFFFD45E),

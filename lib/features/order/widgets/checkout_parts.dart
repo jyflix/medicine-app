@@ -1,3 +1,6 @@
+// The pieces of the checkout: the delivery at a glance, the rows that open, the ways to pay, the
+// bill in one line, and the words for all of it.
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';

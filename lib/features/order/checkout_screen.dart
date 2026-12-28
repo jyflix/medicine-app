@@ -29,6 +29,7 @@ class CheckoutScreen extends ConsumerStatefulWidget {
   ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
+/// The rows that a tap opens. One is open at a time.
 enum _Section { rx, when, pay, tip }
 
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {

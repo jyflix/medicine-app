@@ -6,6 +6,8 @@ import '../../core/state/reads.dart';
 import '../common/every_minute.dart';
 import '../staff/quiet.dart';
 
+// The counts of the cash drawer, and how they read in words and as a table.
+
 /// Every count of the cash in the drawer, the latest day first.
 final dayClosesProvider = Provider.autoDispose<List<DayClose>>(
   (ref) => [...ref.rows(Col.dayCloses)]..sort((a, b) => b.day.compareTo(a.day)),

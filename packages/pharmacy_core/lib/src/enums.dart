@@ -1,20 +1,38 @@
+// The fixed choices in the models. JSON holds the name of a value, such as `pickedUp`, so a value
+// has to keep its name. People read the `label`.
+
 /// Who is using the app. Each role gets its own home, colours and permissions.
 enum Role {
+  /// Orders medicines, keeps prescriptions and sets reminders.
   customer('Customer'),
+
+  /// The pharmacist, and whoever else stands behind the counter. Besides the customer, only this
+  /// role sees prescriptions.
   shopkeeper('Shopkeeper'),
+
+  /// Collects packed orders and brings them to the door.
   rider('Rider'),
+
+  /// The owner: settings, coupons, money and accounts. Can also do a shopkeeper's work, except
+  /// check prescriptions.
   admin('Admin'),
+
+  /// Answers tickets and can give money back.
   support('Support');
 
   const Role(this.label);
   final String label;
 }
 
+/// Whether an account may be used. After somebody has signed up, only an admin changes this.
 enum UserStatus {
   active('Active'),
 
   /// Signed up as shopkeeper or rider and waiting for an admin to approve.
   pending('Waiting for approval'),
+
+  /// Shut out by an admin, who also does this to turn an application down. They cannot sign in,
+  /// and every command is refused.
   blocked('Blocked');
 
   const UserStatus(this.label);
@@ -32,7 +50,11 @@ enum DosageForm {
   inhaler('Inhaler'),
   sachet('Sachet'),
   spray('Spray'),
+
+  /// No medicine at all, such as a thermometer.
   device('Device'),
+
+  /// Everything else for the body, such as a lotion, a bandage or baby wipes.
   care('Care');
 
   const DosageForm(this.label);
@@ -57,6 +79,8 @@ enum DoseLanguage {
 /// and to write down before it hands one over.
 enum Schedule {
   none('Without prescription'),
+
+  /// Most medicines that need a prescription.
   h('Schedule H'),
 
   /// Some antibiotics, medicines for tuberculosis and ones that people can come to depend on.
@@ -82,25 +106,44 @@ enum Schedule {
 
 /// The life of an order, in the order it happens.
 enum OrderStatus {
+  /// Waits for the shop to say yes.
   placed('Order placed'),
+
+  /// The shop has said yes and fills the bag.
   accepted('Accepted'),
+
+  /// The bag is closed and waits for the rider.
   packed('Packed'),
+
+  /// The rider has the bag.
   pickedUp('On the way'),
+
+  /// The rider is at the door and asks for the delivery code.
   arrived('At your door'),
+
+  /// The customer has it. A sale over the counter starts here.
   delivered('Delivered'),
+
+  /// Ended before it left the shop. An undone sale over the counter ends here too.
   cancelled('Cancelled'),
 
-  /// The rider could not hand it over and brought it back.
+  /// The rider could not hand it over. The bag goes back to the shop, see `Order.comingBack`.
   returned('Returned');
 
   const OrderStatus(this.label);
   final String label;
 
+  /// Whether it is still on its way to the customer, from [placed] to [arrived].
   bool get isOpen => index < delivered.index;
+
+  /// Whether it is over, however it ended: delivered, cancelled or returned.
   bool get isDone => !isOpen;
+
+  /// Whether it is over without a sale.
   bool get isFailed => this == cancelled || this == returned;
 }
 
+/// How an order reached the shop.
 enum OrderChannel {
   app('App'),
 
@@ -114,6 +157,8 @@ enum OrderChannel {
   final String label;
 }
 
+/// How an order is paid. Only the wallet pays inside the app, at the moment of ordering. With the
+/// others the money goes to the rider at the door or straight to the shop.
 enum PayMethod {
   cash('Cash'),
   upi('UPI'),
@@ -124,9 +169,12 @@ enum PayMethod {
   final String label;
 }
 
+/// Whether the customer has paid for an order.
 enum PayStatus {
   due('To pay'),
   paid('Paid'),
+
+  /// All that was paid has gone back. After a refund of a part it stays [paid].
   refunded('Refunded');
 
   const PayStatus(this.label);
@@ -151,8 +199,13 @@ enum RefundWay {
   final String phrase;
 }
 
+/// When somebody wants a delivery.
 enum SlotKind {
+  /// As soon as possible, for `ShopSettings.expressFee` on top. In the app only while the shop is
+  /// open.
   express('Express'),
+
+  /// In one of the windows that `slotsFrom` offers.
   scheduled('Scheduled');
 
   const SlotKind(this.label);
@@ -173,15 +226,20 @@ enum Told {
   final String label;
 }
 
+/// What a pharmacist has said about a prescription.
 enum RxStatus {
   pending('Being checked'),
   approved('Approved'),
+
+  /// The paper is no good. One that only lacks some medicines is still [approved], see
+  /// `Prescription.lacks`.
   rejected('Not accepted');
 
   const RxStatus(this.label);
   final String label;
 }
 
+/// What a coupon takes off the bill. `Coupon.value` says how much.
 enum CouponKind {
   percent('Percent off'),
   flat('Amount off'),
@@ -191,7 +249,7 @@ enum CouponKind {
   final String label;
 }
 
-/// Which running balance a [LedgerEntry] belongs to.
+/// Which running balance a `LedgerEntry` belongs to.
 enum LedgerKind {
   /// Customer wallet, in minor units.
   wallet,
@@ -206,17 +264,26 @@ enum LedgerKind {
   cash,
 }
 
+/// What a conversation is about: one order, with the customer, the rider and the shop in it, or a
+/// ticket for support or the pharmacist.
 enum ThreadKind { order, support }
 
+/// Whose turn it is in a ticket.
 enum TicketStatus {
+  /// Somebody of the team has to answer.
   open('Open'),
+
+  /// Answered. It waits for whoever opened it, who can also be a rider or a shopkeeper.
   waiting('Waiting for customer'),
+
+  /// Closed. A reply opens it again.
   resolved('Resolved');
 
   const TicketStatus(this.label);
   final String label;
 }
 
+/// How urgent a ticket is. The team sets it, and whoever opened the ticket never sees it.
 enum TicketPriority {
   low('Low'),
   normal('Normal'),
@@ -226,6 +293,7 @@ enum TicketPriority {
   final String label;
 }
 
+/// What somebody answered about a dose. A dose without an answer has no `DoseLog`.
 enum DoseState {
   taken('Taken'),
   skipped('Skipped');
@@ -234,6 +302,7 @@ enum DoseState {
   final String label;
 }
 
+/// When to take a medicine, seen from the meals.
 enum MealTiming {
   any('Any time'),
   before('Before food'),
@@ -244,6 +313,7 @@ enum MealTiming {
   final String label;
 }
 
+/// What a rider rides.
 enum VehicleType {
   scooter('Scooter'),
   motorbike('Motorbike'),
@@ -253,4 +323,6 @@ enum VehicleType {
   final String label;
 }
 
+/// What a notice is about. It decides the icon beside it, and whether a pending or blocked account
+/// can read it, see `seenBy`.
 enum NoticeKind { order, prescription, offer, reminder, wallet, chat, stock, account, system }

@@ -163,6 +163,8 @@ class _Half extends StatelessWidget {
   );
 }
 
+/// Paints the two halves. They are shut when [open] is 0, a small gap apart at 1, and further apart
+/// above that, which is where they come from when the page opens.
 class _HalvesPainter extends CustomPainter {
   const _HalvesPainter({required this.a, required this.b, required this.open, required this.seam});
 

@@ -38,6 +38,8 @@ final class DayClose implements Entity {
 
   @override
   final String id;
+
+  /// The day that it is for. A count before the shop opens is for the day before, see `drawerDay`.
   final DateTime day;
 
   /// The last count of an earlier day. The sums are of what came and went after it.
@@ -54,9 +56,13 @@ final class DayClose implements Entity {
 
   /// Cash that went back to customers.
   final Money back;
+
+  /// What was in it.
   final Money counted;
   final String note;
   final String byName;
+
+  /// When it was counted.
   final DateTime at;
 
   /// What should be in it.

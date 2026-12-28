@@ -1,3 +1,6 @@
+// What the basket and the checkout both have to know, worked out from the same live data so that
+// they never disagree.
+
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,11 +11,9 @@ import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import '../../common/shelf.dart' as shelf;
 
-/// What the basket and the checkout both have to know, worked out from the same live data
-/// so that they never disagree.
-
 // ── What cannot be delivered as it stands ───────────────────────────────────
 
+/// What can be wrong with a line of the basket.
 enum TroubleKind {
   /// None on the shelf.
   gone,
@@ -30,6 +31,8 @@ enum TroubleKind {
 /// Why a line cannot be delivered as it stands, and how many could be.
 typedef Trouble = ({TroubleKind kind, int left});
 
+/// What is wrong with [line] in this [basket], or null when it can be delivered as it is. [slot] is
+/// the chosen delivery time, null for as soon as possible.
 Trouble? troubleWith(CartLine line, List<CartLine> basket, DateTime now, DeliverySlot? slot) {
   final (:product, :qty) = line;
   final left = product.stockOn(now);
@@ -65,6 +68,7 @@ final troubleProvider = Provider<Map<String, Trouble>>((ref) {
   return {for (final line in lines) line.product.id: ?troubleWith(line, lines, now, slot)};
 });
 
+/// Ways to put the basket right.
 extension BasketFixes on CartNotifier {
   /// Makes one line deliverable: fewer of it, none of it, or an earlier delivery.
   void fix(String productId, Trouble trouble) => trouble.kind == TroubleKind.expires
@@ -75,6 +79,7 @@ extension BasketFixes on CartNotifier {
           return c.copyWith(items: items);
         });
 
+  /// The same as [fix] for every line in trouble, by product id.
   void fixAll(Map<String, Trouble> all) => all.forEach(fix);
 
   /// Puts a line back where it was before it was taken out.
@@ -134,6 +139,7 @@ final basketRxProvider = Provider<Prescription?>((ref) {
   return ref.watch(usableRxProvider).where((rx) => rx.listsAll(needed, find)).firstOrNull;
 });
 
+/// How well a prescription fits what is in the basket.
 extension RxForBasket on Prescription {
   /// Whether the pharmacist has found all of [productIds] on it.
   bool listsAll(Iterable<String> productIds, FindProduct find) =>

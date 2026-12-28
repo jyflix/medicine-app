@@ -14,6 +14,9 @@ import 'customer_sheet.dart';
 import 'into_view.dart';
 import 'till_products.dart' show Ring;
 
+// What the till shows about a customer it knows: the products they usually take, and whose bill it
+// is.
+
 /// The place of the regular's face at the top of the bill.
 const customerFace = 'customer';
 

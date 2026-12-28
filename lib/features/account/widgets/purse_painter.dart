@@ -1,3 +1,6 @@
+// The picture of the purse on the wallet page: where its coins lie and how they fall, and the
+// painter that draws it.
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -27,10 +30,16 @@ abstract final class Coins {
   static const _from = 130.0;
   static const _ceiling = -Gap.xl - 24;
 
+  /// Between one coin and the next, in seconds.
   static const _gap = 0.085;
+
+  /// How fast they fall, in pixels per second squared.
   static const _pull = 3000.0;
+
+  /// How long the fall takes.
   static final _down = math.sqrt(2 * _from / _pull);
 
+  /// When coin number [i] is let go.
   static double startOf(int i) => i * _gap;
 
   /// How many of [dropped] have touched down after [t] seconds.
@@ -95,6 +104,8 @@ class PursePainter extends CustomPainter {
 
   /// Since the first coin was let go. Null when none is falling.
   final double? seconds;
+
+  /// How many come in, with those that find no room on top.
   final int dropped;
 
   @override

@@ -1,8 +1,10 @@
+// How people and what they take are put into words, for the family page and the medical card.
+
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 
-/// The account holder, when they are on their own list of people.
+/// The relation of the account holder, when they are on their own list of people.
 const selfRelation = 'Self';
 
 /// How someone the customer looks after is described.
@@ -36,6 +38,7 @@ extension PersonWords on Patient {
   }
 }
 
+/// How a medicine is taken, as one line on the medical card.
 extension MedicineWords on Reminder {
   /// "1 tablet, 8:30 am and 8:30 pm, with food".
   String get howTaken => [

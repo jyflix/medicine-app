@@ -26,8 +26,13 @@ final class RiderHere {
   /// waited for longest.
   final List<Order> bags;
 
+  /// The bag to hand out first.
   Order get next => bags.first;
+
+  /// Since when they wait for it.
   DateTime get since => next.riderHereAt!;
+
+  /// Whether it is packed, so that it can go with them at once.
   bool get isReady => next.status == OrderStatus.packed;
   String get name => firstNameOf(rider.name, unknown: 'The rider');
 }
@@ -58,7 +63,8 @@ final ridersHereProvider = Provider<List<RiderHere>>((ref) {
   return here..sort((a, b) => inOrder(a.next, b.next));
 });
 
-/// Those that somebody has pushed up at the top edge.
+/// Those that somebody has pushed up at the top edge, by rider and by when they came, so that their
+/// next visit shows again.
 final _awayProvider = NotifierProvider<_Away, Set<(String, DateTime)>>(_Away.new);
 
 class _Away extends Notifier<Set<(String, DateTime)>> {
@@ -128,9 +134,14 @@ class _RidersHereState extends ConsumerState<RidersHere> with SingleTickerProvid
 
   /// Who is on show. They keep their room until it has closed.
   RiderHere? _now;
+
+  /// How they leave. Null while they are wanted.
   _Exit? _exit;
+
+  /// Whether nobody is to be seen. The room of the last one may still be open.
   bool _isGone = true;
 
+  /// The fingers on the page, and what waits until they have been gone for [_calm].
   var _fingers = 0;
   Timer? _still;
   VoidCallback? _later;
@@ -181,6 +192,8 @@ class _RidersHereState extends ConsumerState<RidersHere> with SingleTickerProvid
     }).ignore();
   }
 
+  /// Brings the top edge in line with [_wanted]: lets somebody come, or sends whoever is on show
+  /// away first.
   void _follow() {
     final now = _now, next = _wanted;
     if (_isGone) {
@@ -361,6 +374,7 @@ class _CapsuleState extends State<_Capsule> with TickerProviderStateMixin {
 
   static const _round = Radius.circular(34), _seam = Radius.circular(9);
 
+  /// How far the capsule has to go to be out of sight. Measured when a finger takes hold of it.
   double _reach = 90;
   bool _started = false;
 

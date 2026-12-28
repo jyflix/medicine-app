@@ -30,6 +30,7 @@ enum _Show {
   };
 }
 
+/// Everything that is not on its way: delivered, cancelled or returned.
 final _pastProvider = Provider<List<Order>>(
   (ref) => [...ref.watch(ordersProvider).where((o) => !o.status.isOpen)],
 );

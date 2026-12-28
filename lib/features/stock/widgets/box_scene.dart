@@ -143,6 +143,9 @@ class _BoxSceneState extends State<BoxScene> with TickerProviderStateMixin {
   }
 }
 
+/// Where things are in the picture, in logical pixels. The box stands around [boxX], [half] of its
+/// width to each side, from its [rim] down to the [floor]. The shelf is a [board] that begins at
+/// [shelfFrom].
 abstract final class _Spots {
   static const boxX = 64.0, floor = 99.0, half = 35.0, rim = 55.0, board = 82.0, shelfFrom = 128.0;
 
@@ -154,6 +157,10 @@ abstract final class _Spots {
     (at: Offset(1, 30), angle: 0.0),
   ];
 
+  /// Where a pack is. [hop] runs from 0 in the box to 1 on the shelf. [rank] is its turn among
+  /// those that are still in the box, [place] its spot on the shelf, and [risen] how far the packs
+  /// have come up since the box was opened, from 0 to 1. With `isBehind` the front of the box
+  /// covers it.
   static ({Offset at, double angle, bool isBehind}) pose(
     double hop,
     double rank,
@@ -181,6 +188,7 @@ abstract final class _Spots {
   }
 }
 
+/// The colours of the box, mixed from those of the theme.
 final class _Ink {
   _Ink.of(Pal pal) : inks = pal.inks {
     final paper = Color.lerp(Color.lerp(pal.accent, pal.onAccent, 0.2), Colors.white, 0.3)!;

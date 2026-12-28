@@ -1,3 +1,6 @@
+// Orders and everything that is on them, prescriptions, and the ledger with the money and points of
+// people.
+
 import '../enums.dart';
 import '../geo.dart';
 import '../json.dart';
@@ -98,7 +101,11 @@ final class BatchBuyer {
 
   /// How many packs of the batch they got.
   final int qty;
+
+  /// When they got them.
   final DateTime at;
+
+  /// Always [Told.no] while the batch is not recalled.
   final Told told;
 
   Json toJson() => {
@@ -152,18 +159,23 @@ final class OrderLine implements Scheduled {
     batches: j.list('batches', BatchUse.fromJson),
   );
 
+  /// Empty for a rider who may not see what is in the bag.
   final String productId;
   @override
   final String name;
 
-  /// Empty on orders from before this was written down.
+  /// Empty when the order does not say.
   final String maker;
   final String pack;
   final DosageForm form;
   final int colorA;
   final int colorB;
   final int qty;
+
+  /// What one pack costs, with GST.
   final Money price;
+
+  /// The price that is printed on a pack.
   final Money mrp;
   @override
   final Schedule schedule;
@@ -175,6 +187,8 @@ final class OrderLine implements Scheduled {
 
   /// Ticked off by the shopkeeper while packing.
   final bool packed;
+
+  /// Which packs were taken off the shelf for it.
   final List<BatchUse> batches;
 
   Json toJson() => {
@@ -281,27 +295,42 @@ final class Bill {
   /// Sum of shop prices.
   final Money subtotal;
 
-  /// Tells coupons apart that had the same code one after the other.
+  /// The coupon on it, null without one. The id tells coupons apart that had the same code one
+  /// after the other.
   final String? couponId;
   final String? couponCode;
 
   /// The percentage [couponOff] was worked out from. 0 for any other kind of coupon.
   final int couponPercent;
+
+  /// What the coupon takes off [subtotal]. A code for free delivery takes off [deliveryOff]
+  /// instead.
   final Money couponOff;
+
+  /// How many points paid for a part of it. They were worth [pointsOff].
   final int pointsUsed;
   final Money pointsOff;
+
+  /// Zero when delivery is free.
   final Money deliveryFee;
 
   /// What delivery would have cost without a code that makes it free. It is not in [deliveryFee].
   final Money deliveryOff;
+
+  /// For an order that is wanted as soon as possible.
   final Money expressFee;
+
+  /// A flat fee on every order that is delivered.
   final Money handlingFee;
+
+  /// For the rider, who gets all of it with the delivery.
   final Money tip;
 
   /// What makes [total] a whole amount: up to half a unit more or less.
   final Money roundOff;
 
-  /// Everything above, added up.
+  /// What the order costs: [subtotal] without [couponOff] and [pointsOff], and with the fees, [tip]
+  /// and [roundOff] on top.
   final Money total;
 
   /// Part of [total] paid from the customer's wallet.
@@ -370,6 +399,8 @@ final class Bill {
   );
 }
 
+/// The time in which an order should arrive. That of an express order goes from the moment it was
+/// placed to the first estimate of its arrival.
 final class DeliverySlot {
   const DeliverySlot({required this.kind, required this.start, required this.end});
 
@@ -393,6 +424,7 @@ final class DeliverySlot {
       DeliverySlot(kind: kind ?? this.kind, start: start ?? this.start, end: end ?? this.end);
 }
 
+/// One step in the life of an order: the status it got, and when.
 final class OrderEvent {
   const OrderEvent({required this.status, required this.at, this.note = '', this.byUserId = ''});
 
@@ -405,7 +437,11 @@ final class OrderEvent {
 
   final OrderStatus status;
   final DateTime at;
+
+  /// Why it was cancelled or could not be delivered. Empty for all other steps.
   final String note;
+
+  /// Who did it. Empty when you may not see it.
   final String byUserId;
 
   Json toJson() => {
@@ -442,12 +478,17 @@ final class Contact {
     rating: j.number('rating', or: 0),
   );
 
+  /// Id of the account. Empty without one, and when you may not see it.
   final String id;
   final String name;
+
+  /// Empty when there is none, and when you may not see it.
   final String phone;
 
   /// Vehicle and plate for riders, empty otherwise.
   final String detail;
+
+  /// Average stars of a rider. 0 before the first ones, and for customers.
   final double rating;
 
   Json toJson() => {'id': id, 'name': name, 'phone': phone, 'detail': detail, 'rating': rating};
@@ -462,6 +503,7 @@ final class Contact {
       );
 }
 
+/// What a customer thought of a delivery. An order can be rated once.
 final class OrderRating {
   const OrderRating({
     required this.shopStars,
@@ -477,6 +519,7 @@ final class OrderRating {
     at: j.date('at'),
   );
 
+  /// From 1 to 5, like [riderStars].
   final int shopStars;
   final int riderStars;
   final String comment;
@@ -531,7 +574,7 @@ final class Refund {
   final int points;
   final RefundWay how;
 
-  /// Empty for old ones, where only the sum is known.
+  /// Empty when nobody wrote it down.
   final String reason;
 
   /// Who gave it back. Empty when you may not see it.
@@ -600,6 +643,8 @@ final class ItemOffer {
 
   /// The item on the order that is missing.
   final String productId;
+
+  /// The product that would come in its place, [qty] packs of it.
   final String insteadId;
   final int qty;
 
@@ -618,6 +663,8 @@ final class ItemOffer {
   };
 }
 
+/// An order, from placing it to long after it was delivered. A sale over the counter is one too,
+/// and starts out as delivered. `viewOf` decides what each role sees of it.
 final class Order implements Entity {
   const Order({
     required this.id,
@@ -709,7 +756,7 @@ final class Order implements Entity {
     updatedAt: j.date('updatedAt'),
   );
 
-  /// Orders used to keep only the sum. That counts as one refund on the day they last changed.
+  /// Some stored orders only have the sum. It counts as one refund on the day they last changed.
   static List<Refund> _refundsOf(Json j) {
     final known = j.list('refunds', Refund.fromJson), sum = j.money('refunded', or: Money.zero);
     if (known.isNotEmpty || sum.isZero) return known;
@@ -730,9 +777,14 @@ final class Order implements Entity {
   /// Short number people read out, such as "P-1042".
   final String number;
   final OrderChannel channel;
+
+  /// Who gets it. For a delivery the name and the number are those on the address, which can be
+  /// different from those of the account.
   final Contact customer;
   final List<OrderLine> lines;
   final Bill bill;
+
+  /// How it was paid. While something is due, how the customer wants to pay.
   final PayMethod payMethod;
   final PayStatus payStatus;
 
@@ -745,20 +797,33 @@ final class Order implements Entity {
 
   /// Null for counter sales.
   final Address? address;
+
+  /// Null for counter sales.
   final DeliverySlot? slot;
   final OrderStatus status;
+
+  /// The steps it went through, oldest first.
   final List<OrderEvent> events;
+
+  /// The prescription for what needs one. Null for counter sales and orders by phone, where the
+  /// shop saw the paper itself.
   final String? prescriptionId;
 
-  /// Who the prescription medicines were for, who prescribed them and which pharmacist checked
-  /// that. Written down when they are handed over, because the register has to outlive both
-  /// the prescription and the account. Empty until then.
+  /// Who the prescription medicines are for, who prescribed them ([doctorName]) and which
+  /// pharmacist saw the paper ([checkedBy]). The prescription register is made from these, and has
+  /// to outlive both the prescription and the account.
+  ///
+  /// They are written down when the medicines are handed over, or at once for a counter sale and an
+  /// order by phone. In all other cases they are empty.
   final String patientName;
   final String doctorName;
 
   /// Always there when a medicine on Schedule H1 or X was handed over.
   final String doctorAddress;
   final String checkedBy;
+
+  /// Null until a rider has the job. The customer sees the phone number for as long as the order is
+  /// open.
   final Contact? rider;
 
   /// Shown to the shopkeeper; the rider asks for it when collecting. Null when you may not see it.
@@ -767,7 +832,7 @@ final class Order implements Entity {
   /// Shown to the customer; the rider asks for it at the door. Null when you may not see it.
   final String? deliveryCode;
 
-  /// Riders who passed on this job.
+  /// Ids of the riders who said no to this job.
   final List<String> declinedBy;
 
   /// Since when the rider has been at the counter to collect it. Null before, and again as soon
@@ -776,6 +841,8 @@ final class Order implements Entity {
 
   /// Where the rider is, from collecting the order until handing it over.
   final GeoPoint? riderAt;
+
+  /// Where the rider is heading, in degrees, 0 = north.
   final double riderHeading;
 
   /// How many doors the rider goes to before this one, while the order is on its way.
@@ -783,10 +850,14 @@ final class Order implements Entity {
 
   /// Road path from the shop to the customer. Empty means draw a direct line.
   final List<GeoPoint> path;
+
+  /// Road from the shop to the customer. 0 for counter sales.
   final double distanceKm;
 
   /// What the rider earns for this job, before tip.
   final Money riderPay;
+
+  /// What the customer wrote to the shop and the rider.
   final String customerNote;
 
   /// What the shop wrote to the customer.
@@ -794,6 +865,8 @@ final class Order implements Entity {
 
   /// What the shop has asked the customer, as long as nobody has answered.
   final ItemOffer? offer;
+
+  /// Why it was cancelled or could not be delivered.
   final String cancelReason;
 
   /// It could not be delivered and the rider still has the bag. Its packs are on no shelf until
@@ -803,15 +876,22 @@ final class Order implements Entity {
   /// When the shop unpacked a bag that came back.
   final DateTime? backAt;
 
-  /// Money given back out of the bill as it stands now: the sum of [refunds]. Taking an item off
+  /// Money given back out of the bill as it stands: the sum of [refunds]. Taking an item off
   /// lowers the bill itself, so that is not in here.
   final Money refunded;
 
   /// Every time something went back, newest last.
   final List<Refund> refunds;
+
+  /// Null until the customer has rated it.
   final OrderRating? rating;
+
+  /// When it should be at the door. It begins as the end of [slot], starts over when the shop
+  /// accepts an express order, and follows the rider on the road. Null for counter sales.
   final DateTime? eta;
   final DateTime createdAt;
+
+  /// When something was last done with it. The rider on the road does not count.
   final DateTime updatedAt;
 
   @override
@@ -977,7 +1057,7 @@ final class Directions {
   final double night;
   final MealTiming meal;
 
-  /// For how many days. Null for every day from now on.
+  /// For how many days. Null when there is no last day.
   final int? days;
 
   /// What does not fit into the numbers, such as "2 puffs when needed".
@@ -1009,6 +1089,8 @@ final class Directions {
   );
 }
 
+/// A prescription that a customer sent as photos. A pharmacist reads it and writes down what it is
+/// good for. Besides the customer only shopkeepers see it.
 final class Prescription implements Entity {
   const Prescription({
     required this.id,
@@ -1065,9 +1147,15 @@ final class Prescription implements Entity {
   @override
   final String id;
   final String userId;
+
+  /// Name and number of the account. They change along with the profile.
   final String customerName;
   final String customerPhone;
+
+  /// Who the medicines are for.
   final String patientName;
+
+  /// As the customer typed it or the pharmacist read it. Can be empty.
   final String doctorName;
 
   /// Where the doctor works, as the pharmacist read it off the paper.
@@ -1075,25 +1163,36 @@ final class Prescription implements Entity {
 
   /// Blob references, or `sample:<n>` for the built-in demo prescriptions.
   final List<String> photos;
+
+  /// What the customer wrote to the pharmacist.
   final String note;
   final RxStatus status;
+
+  /// What the pharmacist wrote to the customer. Says why when it was turned down.
   final String reviewNote;
+
+  /// Name of the pharmacist who checked it last. Null before that, like [reviewedAt].
   final String? reviewedBy;
   final DateTime? reviewedAt;
 
-  /// Orders placed after this need a new prescription.
+  /// The last day on which somebody can order with it. Null unless it is approved.
   final DateTime? validUntil;
 
   /// Cart the pharmacist prepared from this prescription.
   final List<CartItem> suggested;
 
-  /// Ids of the products a pharmacist found on it, and of those that somebody ordered on it and
-  /// that are not there. Ask `lists` and `misses`, which know the same medicine by another maker.
+  /// Ids of the products that a pharmacist found on it. Ask `lists`, which also knows the same
+  /// medicine by another maker.
   final List<String> covers;
+
+  /// Ids of the products that somebody ordered on it and that are not there. Ask `misses` about
+  /// these.
   final List<String> lacks;
 
-  /// Good for one order. [usedOn] is the number of the order that has it now.
+  /// Whether it is good for one order only.
   final bool onceOnly;
+
+  /// The number of the order that uses it up, if it is [onceOnly]. Null while it is free.
   final String? usedOn;
 
   /// How to take what is on it, by product id, as far as the pharmacist copied that.
@@ -1174,6 +1273,7 @@ final class Prescription implements Entity {
   );
 }
 
+/// Some packs of a product: in a basket, a refill plan or a refund.
 final class CartItem {
   const CartItem({required this.productId, required this.qty});
 
@@ -1220,11 +1320,15 @@ final class LedgerEntry implements Entity {
 
   /// Minor units, or points for [LedgerKind.points]. Negative takes away.
   final int amount;
+
+  /// What it was for, such as "Refund for P-1042". People read this.
   final String title;
+
+  /// The order it is about, if there is one.
   final String? orderId;
 
-  /// How a rider got the money they had earned: in cash, out of the drawer, or by UPI. Null when
-  /// nobody was paid, and in entries from before the shop wrote it down.
+  /// How a rider got the money they had earned: in cash, out of the drawer, or by UPI. Null for all
+  /// other entries, and when nobody wrote it down.
   final PayMethod? paidBy;
   final DateTime at;
 

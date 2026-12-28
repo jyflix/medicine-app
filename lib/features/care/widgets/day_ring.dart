@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 
-/// A place in a [DayRing]: one dose, in the colours of its medicine. It [isSet] once there is a
-/// reminder for it, and is empty before.
+/// A place in a [DayRing]: one dose, in the colours of its medicine. `isSet` says whether there is
+/// a reminder for it. Without one the place is empty.
 typedef DaySeat = ({String id, (Color, Color) halves, bool isSet});
 
 /// Everything somebody takes in a day, as a ring of capsules in the order in which they are due.
@@ -37,6 +37,8 @@ class DayRing extends StatefulWidget {
   State<DayRing> createState() => DayRingState();
 }
 
+/// What a place shows: nothing, a capsule that poured in as the ring came into sight, one that was
+/// thrown in, or one that runs empty because its reminder is gone.
 enum _How { empty, poured, dropped, drained }
 
 /// What happened last to a place, and in which second.
@@ -45,14 +47,18 @@ typedef _Change = ({_How how, double at});
 /// One capsule on its way to another place in the ring.
 typedef _Move = ({double from, double to, double at});
 
+/// Moves the capsules of a [DayRing]. A page that throws one in asks it through a [GlobalKey] where
+/// the seat is, with [placeOf], and how [thick] the capsules are.
 class DayRingState extends State<DayRing> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
 
   /// Seconds since the ring was first on show, while something in it moves.
   final _now = ValueNotifier<double>(0);
+
+  /// The seconds that earlier runs of [_ticker] lasted, and the second at which it may stop.
   double _before = 0, _until = 0;
 
-  /// When the last empty place was taken.
+  /// The second in which the last empty place was taken. Infinity until then.
   double _closed = double.infinity;
 
   late RingShape _shape = RingShape(widget.size, widget.seats.length);
@@ -60,6 +66,8 @@ class DayRingState extends State<DayRing> with SingleTickerProviderStateMixin {
   final _moves = <String, _Move>{};
   bool _started = false;
 
+  /// How many seconds a capsule takes to pour in, to move to another place, to stretch into its
+  /// own, and to come to rest.
   static const _pouring = 0.4, _moving = 0.5, _stretching = 0.16, _settling = 0.9;
 
   /// How thick its capsules are.
@@ -214,7 +222,7 @@ class _DayPainter extends CustomPainter {
       _How.drained => 1 - flown,
     };
     final fell = change.how == _How.dropped;
-    // What was thrown in is as long as any capsule. In a ring of few it stretches to fill its place.
+    // What is thrown in has the usual length. In a ring of few it stretches to fill its place.
     final least = math.min(1.0, shape.thick * 2.3 / (shape.sweep * shape.radius));
     final reach = fell
         ? lerpDouble(least, 1, Motion.out.transform((s / DayRingState._stretching).clamp(0, 1)))!

@@ -41,7 +41,11 @@ class _PurseState extends State<Purse> with SingleTickerProviderStateMixin {
 
   /// How many looked out of the purse before the newest money came in.
   int _before = 0;
+
+  /// How many coins fall for that money.
   int _dropped = 0;
+
+  /// How many of them are down.
   int _landed = 0;
 
   static const _span = Duration(milliseconds: 1300);

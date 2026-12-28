@@ -7,23 +7,30 @@ import '../common/sales.dart';
 import 'figures.dart';
 import 'quiet.dart';
 
-/// What the orders of the last [Engine.daysOnPhones] days say about somebody, as a customer or
-/// as the rider who brought them. [orders] are newest first.
+// What the orders say about a person, for the pages on which the admin and support look somebody
+// up.
+
+/// What the orders of the last [Engine.daysOnPhones] days say about somebody, as a customer or as
+/// the rider who brought them. `orders` are newest first.
 typedef PersonFacts = ({
   List<Order> orders,
 
   /// Bought, or delivered.
   int done,
   Money spent,
+
+  /// Orders with a promised time that was kept or missed by now, and how many of them were kept.
   int promises,
   int kept,
 });
 
-/// How many of the promised times were kept, as a share. Null when there were none.
+/// What follows from [PersonFacts].
 extension PersonFactsReads on PersonFacts {
+  /// How many of the promised times were kept, as a share from 0 to 1. Null when there were none.
   double? get onTime => promises == 0 ? null : kept / promises;
 }
 
+/// Adds up what a customer bought, or what a rider delivered.
 PersonFacts factsOf(AppUser person, Iterable<Order> all, DateTime now) {
   final delivers = person.role == Role.rider;
   final own = [

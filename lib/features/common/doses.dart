@@ -1,3 +1,5 @@
+// What the app works out from reminders and the doses that were ticked off.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -6,8 +8,6 @@ import '../../core/kit.dart' show DayDoses;
 import '../../core/state/reads.dart';
 import 'every_minute.dart';
 import 'removals.dart';
-
-/// What the app works out from reminders and the doses that were ticked off.
 
 /// The parts of a day that doses are listed under.
 enum DayPart {
@@ -30,13 +30,16 @@ enum DayPart {
   };
 }
 
-/// How long before and after its time a dose is simply due.
+/// How long before and after its time a dose counts as due.
 const dueFor = Duration(hours: 1);
 
-/// How an open dose stands to the clock.
+/// How an open dose stands to the clock: more than [dueFor] before its time, around it, or more
+/// than [dueFor] past it.
 enum Timing { early, due, late }
 
+/// What became of a dose, and what the clock says about one that is still open.
 extension DoseFacts on Dose {
+  /// The id of its [DoseLog], also before there is one.
   String get id => 'dose_${reminder.id}_${dueAt.millisecondsSinceEpoch}';
   bool get isTaken => log?.state == DoseState.taken;
   bool get isSkipped => log?.state == DoseState.skipped;
@@ -335,6 +338,7 @@ typedef Answer = ({DoseState? state, DateTime at});
 /// Ticks doses off. The answer shows at once and is taken back if it is refused.
 final answersProvider = NotifierProvider<Answers, Map<String, Answer>>(Answers.new);
 
+/// The answers that are on their way, by the id of their dose.
 final class Answers extends Notifier<Map<String, Answer>> {
   @override
   Map<String, Answer> build() => const {};
@@ -365,7 +369,8 @@ final _logsProvider = Provider<Map<DateTime, Map<String, List<DoseLog>>>>((ref) 
   return days;
 });
 
-/// The doses of one day, with the answers that are still on their way.
+/// The doses of one day, with the answers that are still on their way. The day comes without a
+/// time, see [dayOf].
 final dosesProvider = Provider.autoDispose.family<List<Dose>, DateTime>((ref, day) {
   final answers = ref.watch(answersProvider);
   return [

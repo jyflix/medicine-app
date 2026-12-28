@@ -1,13 +1,13 @@
+// What the shopping pages say about the basket, and what the coupons would do for it.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
 
-/// What the shopping pages say about the basket, and what the coupons would do for it.
-
-/// What the basket bar says. [goods] is what the products cost after a coupon. Delivery is
-/// left out, or adding something for ₹20 would make the number jump by ₹65.
+/// What the basket bar says. `goods` is what the products cost after a coupon. Delivery is left
+/// out, or adding something for ₹20 would make the number jump by ₹65.
 typedef Glance = ({
   int units,
   Money goods,
@@ -23,6 +23,7 @@ typedef Glance = ({
   Product? back,
 });
 
+/// What there is to say about an empty basket.
 const Glance emptyGlance = (
   units: 0,
   goods: Money.zero,
@@ -32,6 +33,7 @@ const Glance emptyGlance = (
   back: null,
 );
 
+/// The basket of the signed-in person as the basket bar shows it.
 final glanceProvider = Provider<Glance>((ref) {
   final view = ref.watch(cartViewProvider);
   final shop = ref.watch(shopProvider);
@@ -58,6 +60,8 @@ final glanceProvider = Provider<Glance>((ref) {
 /// Ids of the packs that went into the basket last, newest first.
 final lastPacksProvider = NotifierProvider<LastPacks, List<String>>(LastPacks.new);
 
+/// Remembers the four products that were touched last. The bar shows the first two of them that are
+/// still in the basket.
 final class LastPacks extends Notifier<List<String>> {
   @override
   List<String> build() => const [];

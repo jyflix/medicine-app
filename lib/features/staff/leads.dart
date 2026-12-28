@@ -8,6 +8,8 @@ import '../common/pickers.dart';
 import '../common/promo_pager.dart' show promoPath;
 import 'coupon_words.dart';
 
+// Where a banner or a message can lead, and the field to choose that with.
+
 /// The places in the shop that a banner or a message can lead to.
 enum LeadKind {
   nowhere('Nowhere', Icons.block_rounded),
@@ -51,7 +53,8 @@ String _idIn(String target) => target.substring(target.indexOf(':') + 1);
 /// The page a target opens, for a message. Empty when it leads nowhere.
 String routeOf(String target) => target.isEmpty ? '' : promoPath(target);
 
-/// Where something leads, in words, and why nobody can get there now.
+/// Where something leads, in words, and why nobody can get there at the moment. `problem` is null
+/// when everybody can.
 typedef Lead = ({String place, String? problem});
 
 /// Reads [target] against what is in the shop at the moment.
@@ -107,6 +110,9 @@ class LeadPicker extends ConsumerWidget {
   /// See [Promo.target].
   final String target;
   final ValueChanged<String> onChanged;
+
+  /// The kinds to choose from. A banner always leads somewhere, and a message cannot lead to a
+  /// coupon.
   final List<LeadKind> kinds;
 
   Future<void> _pick(BuildContext context, LeadKind kind) async {

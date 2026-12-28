@@ -80,10 +80,14 @@ final class Purchase implements Entity {
   final String supplier;
   final List<PurchaseLine> lines;
   final DateTime createdAt;
+
+  /// Who wrote it.
   final String byName;
 
   /// When it went on the shelves. Null while the shop waits for it.
   final DateTime? arrivedAt;
+
+  /// Who unpacked it. Empty until then.
   final String arrivedBy;
 
   bool get hasArrived => arrivedAt != null;

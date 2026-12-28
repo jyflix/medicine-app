@@ -112,7 +112,7 @@ class _LivingListState<T> extends State<LivingList<T>> {
   }
 }
 
-/// Unfolds when it is new and folds up when it is no longer [open].
+/// Unfolds when it comes in, and folds up when [open] turns false.
 class _Fold extends StatefulWidget {
   const _Fold({required this.open, required this.fresh, required this.onShut, required this.child});
 
@@ -285,6 +285,8 @@ class _GlideBox extends SingleChildRenderObjectWidget {
     ..shuffles = shuffles;
 }
 
+/// Paints a card where it stood before and lets the distance to its new place run out. Only the
+/// painting and the taps follow this: in the layout it is in the new place at once.
 class _RenderGlide extends RenderProxyBox {
   _RenderGlide(this._way, this._shuffles, this.still, this.onMoved);
 

@@ -51,7 +51,7 @@ class _NewPrescriptionScreenState extends ConsumerState<NewPrescriptionScreen> {
   /// Whether the prescription opens after it was sent. Null until the page knows.
   bool? _opensAfter;
 
-  /// The engine takes no more for one prescription.
+  /// The most pages that one prescription can have.
   static const _most = 5;
 
   @override

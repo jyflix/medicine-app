@@ -31,6 +31,7 @@ class CareRow extends StatelessWidget {
   /// The [longestWord] in the rows around this one, so that all of them look the same.
   final String alike;
 
+  /// The longest word in [titles], for [alike].
   static String longestWord(Iterable<String> titles) => titles
       .expand((title) => title.split(' '))
       .fold('', (longest, word) => word.length > longest.length ? word : longest);

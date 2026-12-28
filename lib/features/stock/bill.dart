@@ -8,6 +8,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
 
+// Bills that are not paid yet: the one at the counter, those that were put aside, and what each of
+// them comes to at today's prices.
+
 /// The bill of the customer at the counter. It stays on this phone until the sale is done, so
 /// a look at another tab, a call or an empty battery costs nobody a second scan.
 @immutable
@@ -90,8 +93,11 @@ final class CounterBill {
   );
 }
 
+/// The bill at the counter.
 final counterBillProvider = NotifierProvider<CounterBillKeeper, CounterBill>(CounterBillKeeper.new);
 
+/// Changes the bill at the counter and writes every change to this phone, so that it is still there
+/// after a restart of the app.
 final class CounterBillKeeper extends Notifier<CounterBill> {
   static const _key = 'counter-bill';
 
@@ -187,8 +193,9 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
     ),
   );
 
-  /// The bill to write [name] on, or the account [id]. The prescription of somebody else does
-  /// not count for them. A name of which only more was typed is the same one.
+  /// The bill to write [name] on, or the account [id]. A prescription that was noted for somebody
+  /// else does not count for them. Typing more of a name, or less of it, does not make it another
+  /// person.
   CounterBill _billFor(String name, [String id = '']) {
     final had = state.customer.toLowerCase(), now = name.toLowerCase();
     final isOther = id.isNotEmpty && state.customerId.isNotEmpty && state.customerId != id;
@@ -228,10 +235,11 @@ final class AsideBill {
   Json toJson() => {'bill': bill.toJson(), 'since': since.millisecondsSinceEpoch};
 }
 
+/// The bills that wait for their customers.
 final asideBillsProvider = NotifierProvider<AsideBills, List<AsideBill>>(AsideBills.new);
 
-/// Bills that were put aside so that the queue can go on, the latest first. Like the one at the
-/// counter they stay on this phone, and they hold nothing back from the shelves.
+/// Bills that were put aside so that the queue can go on, the latest first and at most five. Like
+/// the one at the counter they stay on this phone, and they hold nothing back from the shelves.
 final class AsideBills extends Notifier<List<AsideBill>> {
   static const _key = 'counter-bills-aside', _most = 5;
 
@@ -314,6 +322,7 @@ final class BillView {
   Iterable<BillLine> get short => lines.where((l) => l.qty > l.stock);
 }
 
+/// The bill at the counter with its prices, its total and what is left on the shelves.
 final billViewProvider = Provider<BillView>(
   (ref) => _workOut(ref, ref.watch(counterBillProvider.select((b) => b.items))),
 );

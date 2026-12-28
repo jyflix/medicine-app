@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'money.dart';
 
+/// A JSON object. Money in it is a whole number of minor units, and a moment is the number of
+/// milliseconds since 1970 in UTC.
 typedef Json = Map<String, Object?>;
 
 /// Anything kept in a `Db` table.
@@ -10,8 +12,11 @@ abstract interface class Entity {
   Json toJson();
 }
 
-/// Typed reads that fail with a clear [FormatException] on bad input, so data
-/// from the network is checked at the edge. A missing optional field uses `or`.
+/// Typed reads that fail with a clear [FormatException] on bad input, so data from the network is
+/// checked at the edge.
+///
+/// A field that is missing or null uses `or`, and is an error without one. The methods that end in
+/// `OrNull` give null for it. A list or a map that is missing is empty.
 extension JsonReads on Json {
   T _read<T extends Object>(String key, T? or) {
     final v = this[key];
@@ -40,12 +45,15 @@ extension JsonReads on Json {
   int integer(String key, {int? or}) => _read<int>(key, or);
   int? integerOrNull(String key) => _readOrNull<int>(key);
   bool flag(String key, {bool? or}) => _read<bool>(key, or);
+
+  /// Also takes a whole number. One too large to hold is an error.
   double number(String key, {num? or}) {
     final v = _read<num>(key, or).toDouble();
     if (!v.isFinite) throw FormatException('Bad value for "$key"');
     return v;
   }
 
+  /// The moment, in this device's time zone.
   DateTime date(String key) => _date(key, integer(key));
   DateTime? dateOrNull(String key) => switch (integerOrNull(key)) {
     null => null,
@@ -65,6 +73,7 @@ extension JsonReads on Json {
     final minor => Money(minor),
   };
 
+  /// One of [values] by its name. An unknown name is an error, also when there is an [or].
   E pick<E extends Enum>(String key, List<E> values, {E? or}) =>
       pickOrNull(key, values) ?? or ?? (throw FormatException('Missing "$key"'));
 
@@ -103,6 +112,8 @@ extension JsonReads on Json {
   };
 }
 
+/// [value] as a JSON object. Fails with a [FormatException] that names [what] when it is something
+/// else.
 Json asJson(Object? value, [String what = 'value']) => value is Json
     ? value
     : value is Map

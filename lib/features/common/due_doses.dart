@@ -336,6 +336,8 @@ class _SpillPainter extends CustomPainter {
   final double seam;
   final List<Color> colours;
 
+  /// Where in the seam each grain starts, how far it flies to the side and up, its radius, and how
+  /// long it waits.
   static final _grains = [
     for (var i = 0, r = math.Random(7); i < 16; i++)
       (

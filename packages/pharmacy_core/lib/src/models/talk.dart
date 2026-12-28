@@ -1,6 +1,9 @@
+// Conversations with the shop and support, and the notices that people get.
+
 import '../enums.dart';
 import '../json.dart';
 
+/// One message in a [ChatThread]: words, a photo or both.
 final class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -26,9 +29,13 @@ final class ChatMessage {
 
   final String id;
   final String senderId;
+
+  /// What they were called when they wrote it.
   final String senderName;
   final Role senderRole;
   final String text;
+
+  /// Blob reference of a photo. Null without one.
   final String? photo;
 
   /// A product to show as a card. The words say what it is, for whoever cannot see products.
@@ -117,22 +124,40 @@ final class ChatThread implements Entity {
   @override
   final String id;
   final ThreadKind kind;
+
+  /// The customer of the order, or whoever opened the ticket. That can also be a rider or a
+  /// shopkeeper.
   final String customerId;
   final String customerName;
 
-  /// Everyone who may read and write, besides support and admin.
+  /// Ids of everyone who may read and write, besides the team. Support and admins see every
+  /// conversation, shopkeepers those about orders and the questions for the pharmacist.
   final List<String> members;
+
+  /// The order it is about, if there is one.
   final String? orderId;
   final String? orderNumber;
 
   /// The product that a question was asked about.
   final String? productId;
   final String subject;
+
+  /// What kind of question it is, such as "Payment". `pharmacistTopic` sends a ticket to the shop
+  /// instead of to support. Empty in the chat of an order.
   final String topic;
+
+  /// Only for tickets, like [priority] and [agentId].
   final TicketStatus status;
+
+  /// How urgent the team finds it. Whoever opened the ticket always sees [TicketPriority.normal].
   final TicketPriority priority;
+
+  /// Who looks after the ticket. Null until somebody has taken it.
   final String? agentId;
   final String? agentName;
+
+  /// Oldest first. The engine keeps the latest 300, or fewer when those would be longer than 50,000
+  /// characters.
   final List<ChatMessage> messages;
 
   /// Last time each user opened the thread, as milliseconds since epoch.

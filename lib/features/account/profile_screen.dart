@@ -128,7 +128,8 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
                   builder: (context, _) => Avatar(name: _name.text, tint: me.tint, size: 112),
                 ),
               ),
-              // One piece, so that fields further down are checked before anyone has seen them.
+              // In one piece: a page only builds what is in sight, and a form only checks fields
+              // that are there.
               Column(
                 children: [
                   AppField(

@@ -23,6 +23,7 @@ enum PeopleView {
 /// The tab that is open. The overview picks one before it goes there.
 final peopleViewProvider = NotifierProvider<PeopleViewChoice, PeopleView>(PeopleViewChoice.new);
 
+/// Remembers the open tab.
 final class PeopleViewChoice extends Notifier<PeopleView> {
   @override
   PeopleView build() => PeopleView.customers;

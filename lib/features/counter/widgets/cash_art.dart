@@ -5,6 +5,8 @@ import 'package:pharmacy_core/pharmacy_core.dart' show Money;
 
 import '../../../core/kit.dart';
 
+// Banknotes and coins for the trays of the cash drawer, painted in code.
+
 /// A few notes of one kind lying on each other. The last one may still be falling: [layers] is
 /// 2.4 while the third is on its way down.
 class NoteArt extends CustomPainter {

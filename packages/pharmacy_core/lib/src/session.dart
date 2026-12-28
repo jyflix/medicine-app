@@ -49,13 +49,19 @@ final class SignUp {
   final String name;
   final String phone;
   final String password;
+
+  /// Empty when they gave none.
   final String email;
 
   /// Customer, shopkeeper or rider. Shopkeepers and riders wait for an admin's approval.
   final Role role;
+
+  /// Only for riders, like [plate] and [licenceNo].
   final VehicleType vehicle;
   final String plate;
   final String licenceNo;
+
+  /// The code of the customer who invited them. It only counts for customers.
   final String referralCode;
 
   Json toJson() => {

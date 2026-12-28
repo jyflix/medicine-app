@@ -18,6 +18,8 @@ class ShopFrame extends ConsumerWidget {
   /// The main action of the page. It stands on a panel at the bottom edge, and moves up to
   /// let the basket in under it.
   final Widget? dock;
+
+  /// How high [dock] is, without the panel around it.
   final double dockHeight;
 
   static const double _inset = 12;

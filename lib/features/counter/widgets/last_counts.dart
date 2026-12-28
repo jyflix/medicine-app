@@ -11,7 +11,7 @@ class LastCounts extends StatelessWidget {
 
   final List<DayClose> closes;
 
-  /// The first day that is not shown any more.
+  /// The day after the last one shown.
   final DateTime before;
   final DateTime now;
 

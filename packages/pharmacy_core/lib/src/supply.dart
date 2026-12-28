@@ -1,3 +1,5 @@
+// What the wholesaler brings: checks before it goes on the shelf, and what is still on its way.
+
 import 'fault.dart';
 import 'models/catalog.dart';
 import 'models/supply.dart';
@@ -5,13 +7,11 @@ import 'money.dart';
 import 'rules.dart';
 import 'text.dart';
 
-/// What the wholesaler brings, before it is on the shelf.
-
 /// The number on a batch the way the shop keeps it: "kvp 9457" is KVP 9457. Null when it is too
 /// long to be one.
 String? batchNoOf(String typed) => tidy(typed, max: 40, code: true)?.toUpperCase();
 
-/// More than any pack costs: one crore rupees.
+/// More than any pack costs: one crore rupees, which is ten million.
 const maxCost = Money(1000000000);
 
 /// Why nobody can have paid [cost] for a pack. Null when they can, or when it is not known.

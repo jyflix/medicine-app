@@ -53,6 +53,7 @@ class PhotoTips extends StatelessWidget {
 
 enum _Tip { whole, light, sharp }
 
+/// The picture of one tip, drawn on a field of 76 by 64.
 class _TipPainter extends CustomPainter {
   const _TipPainter(this.tip, this.pal);
 

@@ -32,6 +32,8 @@ abstract final class PaperFlight {
   }
 }
 
+/// The paper on its way: it folds twice, rolls up, dips a little and flies off over the upper edge
+/// of the screen.
 class _Sheet extends AnimatedWidget {
   const _Sheet(Animation<double> way, {required this.from, required this.photo})
     : super(listenable: way);
@@ -39,7 +41,7 @@ class _Sheet extends AnimatedWidget {
   final Rect from;
   final String photo;
 
-  /// By now the capsule has taken off.
+  /// The share of the time after which the capsule has taken off.
   static const leaves = 0.74;
 
   static const _thick = 50.0, _long = _thick * 2.3;

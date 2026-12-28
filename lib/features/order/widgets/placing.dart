@@ -28,8 +28,11 @@ final class Celebration {
   final landed = ValueNotifier(false);
 }
 
+/// The celebration that was started last. It stays here after it has ended, and is null before the
+/// first one.
 final celebrationProvider = NotifierProvider<CelebrationHost, Celebration?>(CelebrationHost.new);
 
+/// Starts a [Celebration] and keeps it, so that the next page can take part in it.
 final class CelebrationHost extends Notifier<Celebration?> {
   @override
   Celebration? build() => null;
@@ -153,6 +156,8 @@ class _FlightState extends State<_Flight> with SingleTickerProviderStateMixin {
           ? _boxIn(scene.localToGlobal(Offset.zero) & scene.size, widget.pal)
           : (_middle, _thick, 0.0);
 
+      // How far each step has come: lifting off, flying, standing open, and the squeeze and the
+      // jump around the burst.
       final lift = part(0, 420, const Cubic(0.3, 1.25, 0.45, 1));
       final fly = part(_burst + 120, 1720, Motion.travel);
       final open = part(140, 420, Motion.pop) - part(_shut - 90, _shut, Curves.easeIn);

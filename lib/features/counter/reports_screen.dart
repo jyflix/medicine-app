@@ -24,13 +24,13 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  /// Null shows a month.
+  /// How many days the report covers. Null shows a month of the calendar.
   int? _days = 7;
 
-  /// The one to show then. Null until somebody has chosen.
+  /// The month on show when [_days] is null. Null until somebody has chosen one, see [_latest].
   DateTime? _month;
 
-  /// In the first days of a month people want to see the one that has just ended.
+  /// The month to begin with. In the first days of a month people want to see the one before it.
   DateTime _latest(DateTime now) {
     final current = DateTime(now.year, now.month), opened = ref.read(openedProvider);
     final hadOne = opened != null && opened.isBefore(current);

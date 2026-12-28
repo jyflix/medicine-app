@@ -24,7 +24,7 @@ class PictureHeader extends StatelessWidget {
   /// Comes into the bar once the page is scrolled.
   final String title;
 
-  /// How much there is under the bar before anything is scrolled.
+  /// The height of the header below the bar before anything is scrolled.
   final double room;
 
   /// Where [picture] stands then: from the left edge of the page and the bottom of the bar.

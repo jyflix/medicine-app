@@ -19,7 +19,7 @@ class StepButton extends StatefulWidget {
   });
 
   /// Which step this is. When it changes, the words and the colours change softly. Other words
-  /// for the same step are simply there.
+  /// for the same step take their place at once.
   final Object step;
   final String label;
   final IconData? icon;

@@ -33,6 +33,7 @@ class SignInScreen extends ConsumerWidget {
 
 // ── The demo ────────────────────────────────────────────────────────────────
 
+/// The five roles of the demo: what each is called, and what it does.
 const _roles = {
   Role.customer: ('Customer', 'Order medicines and follow them home'),
   Role.shopkeeper: ('Shopkeeper', 'Check prescriptions and pack orders'),
@@ -73,7 +74,8 @@ class _LookAroundState extends ConsumerState<_LookAround> {
     });
   }
 
-  /// People try everything in the demo, and then a capsule may no longer open its account.
+  /// Why nobody can step into [role] at the moment, or null when they can. People try everything in
+  /// the demo, so its account may be blocked or deleted.
   AppFault? _whyNot(Role role) {
     try {
       (ref.read(backendProvider) as LocalBackend).demoAccount(role);
@@ -275,7 +277,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
     final t => PhoneField.check(t),
   };
 
-  /// A refusal is about both fields together, so it no longer counts once either changes.
+  /// A refusal is about both fields together, so it ends as soon as either of them changes.
   void _loginChanged(String _) {
     if (_refused.isEmpty) return;
     _refused.clear();

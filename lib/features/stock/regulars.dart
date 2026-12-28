@@ -7,8 +7,8 @@ import '../staff/people_views.dart' show matchesPerson;
 import '../staff/quiet.dart';
 import 'bill.dart';
 
-/// Customers with an account who come to the counter: finding them by a few letters, and what
-/// they come for. Kept away from the screens, so that it can be checked on its own.
+// Customers with an account who come to the counter: finding them by a few letters, and what
+// they come for. Kept away from the screens, so that it can be checked on its own.
 
 /// Everybody a sale can be for.
 final regularsProvider = Provider<List<AppUser>>(

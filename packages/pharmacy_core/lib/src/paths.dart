@@ -1,7 +1,10 @@
 import 'enums.dart';
 
-/// Every screen's address. The app's router uses these, and so do notifications, so a
-/// tap on "Your order is on the way" always lands on the right screen.
+/// The address of nearly every screen. The app's router uses these, and so do notices, so a tap on
+/// "Your order is on the way" always lands on the right screen.
+///
+/// The first letter says whose screens they are: `c` for customers, `s` for the shop, `r` for
+/// riders, `a` for admins and `h` for support. See [allowed].
 abstract final class Paths {
   // Before signing in
   static const welcome = '/welcome';
@@ -18,6 +21,8 @@ abstract final class Paths {
   static const customerAccount = '/c/account';
   // Customer: shopping
   static const search = '/c/search';
+
+  /// The search with [words] filled in.
   static String searchFor(String words) =>
       Uri(path: search, queryParameters: {'q': words}).toString();
   static const favourites = '/c/favourites';
@@ -110,6 +115,7 @@ abstract final class Paths {
   static const about = '/me/about';
   static String chat(String threadId) => '/chat/$threadId';
 
+  /// Where somebody of this role starts.
   static String homeOf(Role role) => switch (role) {
     Role.customer => customerHome,
     Role.shopkeeper => shopHome,

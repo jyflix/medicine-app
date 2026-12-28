@@ -1,3 +1,5 @@
+// Shows why a search found something: which letters matched, and where.
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -5,15 +7,13 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 
-/// Shows why a search found something: which letters matched, and where.
-
 /// Where the words that a search for [query] looks for are in [text], as start and end. The
 /// start of a word counts first, the way the search ranks them. With [inside] a longer part
 /// from the middle of a word counts too, which says something in a name and nowhere else.
 List<(int, int)> matchesIn(String text, String query, {bool inside = false}) =>
     _find(text, _wordsFor(query), inside: inside);
 
-/// Every row of the results asks for the same words.
+/// The last question and its answer, because every row of the results asks for the same words.
 (String, List<String>)? _last;
 
 List<String> _wordsFor(String query) {
@@ -23,10 +23,13 @@ List<String> _wordsFor(String query) {
   return words;
 }
 
+/// Where [words] begin in [text], as start and end. Places that touch or overlap are joined into
+/// one. With [inside] a word of five letters or more may also stand in the middle of another.
 List<(int, int)> _find(String text, Iterable<String> words, {bool inside = false}) {
   final low = text.toLowerCase();
   final found = <(int, int)>[];
   for (final word in words) {
+    // A word starts where no letter, accent or digit stands in front of it.
     final starts = RegExp(
       '(?<![\\p{L}\\p{M}\\p{N}])${RegExp.escape(word)}',
       unicode: true,

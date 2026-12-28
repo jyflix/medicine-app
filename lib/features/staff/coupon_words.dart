@@ -2,9 +2,18 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 
-/// Where a coupon is in its life. Whether it is switched on is a different question.
-enum CouponStage { running, scheduled, ended }
+// Coupons in words and in examples, so that whoever makes one sees what customers will get.
 
+/// Where a coupon is in its life. Whether it is switched on is a different question.
+enum CouponStage {
+  running,
+
+  /// It has not begun yet.
+  scheduled,
+  ended,
+}
+
+/// A coupon in words, for the pages of the admin.
 extension CouponWords on Coupon {
   CouponStage stageOn(DateTime now) => now.isBefore(startsAt)
       ? CouponStage.scheduled
@@ -176,6 +185,7 @@ Money _tidy(Money amount) {
   return Money.of((steps < 1 ? 1 : steps) * step);
 }
 
+/// Words that say nothing in a code.
 const _filler = {
   'THE', 'AND', 'FOR', 'OFF', 'YOUR', 'YOU', 'OUR', 'WITH', 'FROM', 'OFFER', 'OFFERS', 'ORDER', //
   'ORDERS', 'COUPON', 'DEAL', 'DEALS', 'BIGGER', 'BIG', 'NEW', 'ALL', 'ANY', 'EVERY', 'GET',

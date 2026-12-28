@@ -1,4 +1,5 @@
-/// A rule said no. [message] is written for the person using the app.
+/// Why something did not work, mostly because a rule said no. [message] is written for the person
+/// who uses the app.
 final class AppFault implements Exception {
   const AppFault(this.code, this.message);
 

@@ -357,7 +357,8 @@ class _Dock extends ConsumerWidget {
   }
 }
 
-/// The last word on every medicine.
+/// The end of the page: a way to ask the pharmacist, and that this is general information and no
+/// medical advice.
 class _Small extends ConsumerWidget {
   const _Small(this.product);
 

@@ -5,6 +5,7 @@ import 'models/catalog.dart';
 import 'models/people.dart';
 import 'text.dart';
 
+/// What a [SafetyNote] is about: one medicine twice, or one that somebody is allergic to.
 enum SafetyKind { sameIngredient, allergy }
 
 /// Something a pharmacist would point out about a basket. It never blocks an order: it
@@ -18,8 +19,14 @@ final class SafetyNote {
   });
 
   final SafetyKind kind;
+
+  /// A few words, such as "Paracetamol twice".
   final String title;
+
+  /// The whole of it in a sentence or two, written for the customer.
   final String text;
+
+  /// The items of the basket that it is about.
   final List<String> productIds;
 }
 
@@ -193,6 +200,7 @@ bool _isSame(String a, String b) =>
     min(a.length, b.length) > 6 && (a.contains(b) || b.contains(a)) ||
     a.split(' ').any((one) => b.split(' ').any((two) => _isNear(one, two)));
 
+/// Whether two long words are one slip apart. Two short ones like that are different medicines.
 bool _isNear(String a, String b) =>
     min(a.length, b.length) > 7 && (a.length - b.length).abs() < 2 && slips(a, b) < 2;
 
@@ -387,6 +395,7 @@ String _spelled(String name) => _folded(comparable(name))
     .replaceAll(RegExp(r'(?<=[a-z]{2}[^isu])s\b|(?<=\banti) '), '')
     .trim();
 
+/// Letters that sound alike become the same one. Patterns go through this too, so that they fit.
 String _folded(String text) => text
     .replaceAll('ph', 'f')
     .replaceAll('th', 't')

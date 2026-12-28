@@ -1,9 +1,10 @@
+// Other words for what is on the shelves, so that the search understands people: brands, what a
+// complaint is called in the languages of India, and the words that need help and not a product.
+//
+// They are for finding things only. What somebody is allergic to is never looked up here.
+
 import 'enums.dart';
 import 'text.dart';
-
-/// Other words for what is on the shelves, so that the search understands people.
-///
-/// They are for finding things only. What somebody is allergic to is never looked up here.
 
 /// A name that is printed on a strip, a tube or a packet.
 final class Brand {
@@ -422,6 +423,7 @@ const despair = [
       'আত্মহত্যা~|মরতে চাই',
 ];
 
+/// What somebody says who needs an ambulance, for themselves or for somebody else.
 const urgent = [
   // Chest pain.
   'chest pain|chest pains|chest paining|chest is paining|pain in chest|pain in my chest|'
@@ -463,8 +465,8 @@ const urgent = [
       'blood vomit|electric shock|drowning|drowned',
 ];
 
-/// A few words that belong together: their [letters] in one piece, and where each of them [ends].
-/// The last one can have any ending if it is [open].
+/// A few words that belong together: their `letters` in one piece, and where each word `ends` in
+/// there. The last one can have any ending if the phrase is `open`.
 typedef _Phrase = ({String letters, Set<int> ends, bool open});
 
 final _despair = _phrasesIn(despair), _urgent = _phrasesIn(urgent);
@@ -488,8 +490,8 @@ final _wordOrNumber = RegExp(r'[\p{L}\p{M}]+|\p{N}+', unicode: true);
 /// Whether [text] has any of [phrases] as whole words, whatever language they are in and however
 /// they are spaced: "snakebite" as well as "snake bite".
 ///
-/// One pattern with all of them would do as well, but it takes longer to make than a screen may
-/// stand still, and the first letter that somebody looks for would have to wait for that.
+/// One pattern with all of them would do as well. But it takes so long to build that the screen
+/// would stand still after the first letter that somebody types.
 bool _says(String text, List<_Phrase> phrases) {
   final words = [for (final m in _wordOrNumber.allMatches(text)) m[0]!];
   for (var i = 0; i < words.length; i++) {

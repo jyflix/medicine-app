@@ -17,6 +17,8 @@ class ComingDates extends StatelessWidget {
   });
 
   final DateTime next, now;
+
+  /// Days from one date to the next.
   final int every;
   final VoidCallback onPick;
 

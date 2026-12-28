@@ -11,6 +11,7 @@ DateTime minuteOf(DateTime t) => DateTime(t.year, t.month, t.day, t.hour, t.minu
 /// The time, a minute at a time: one clock for all that waits for a time of day.
 final minuteProvider = NotifierProvider.autoDispose<Minutes, DateTime>(Minutes.new);
 
+/// Gives the minute that is running, and moves on when it is over.
 final class Minutes extends Notifier<DateTime> {
   Timer? _next;
 

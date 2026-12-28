@@ -12,6 +12,8 @@ abstract interface class PackCatcher {
 
   /// A pack is on its way, so the news about the basket can wait for it.
   void expectPack();
+
+  /// The pack has landed.
   void catchPack();
 }
 
@@ -22,8 +24,10 @@ abstract interface class PackCatcher {
 /// Nothing flies when less movement is asked for or when no basket is on show, so never wait
 /// for it.
 abstract final class PackFlight {
+  /// The basket bars of all open pages. The last one that is on show catches the pack.
   static final _catchers = <PackCatcher>[];
 
+  /// A basket bar joins when it appears, and has to [leave] when it goes.
   static void join(PackCatcher catcher) => _catchers.add(catcher);
   static void leave(PackCatcher catcher) => _catchers.remove(catcher);
 
@@ -114,7 +118,7 @@ class _FlightState extends State<_Flight> with SingleTickerProviderStateMixin {
   /// Followed all the way, because the page may still be moving under it.
   late Offset _end = widget.to;
 
-  /// Milliseconds in the air. Further takes longer, but never long enough to be in the way.
+  /// Milliseconds in the air. A longer way takes longer, but never so long that it is in the way.
   late final double _air = (440 + (_end - widget.start).distance * 0.3).clamp(500, 680);
   late final _run = AnimationController(
     vsync: this,

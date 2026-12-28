@@ -1,3 +1,7 @@
+// Small facts that follow from the records: what can be sold, who can cancel, when the shop is
+// open, how long a trip takes. They are kept beside the data, so that the app and the server always
+// agree on them.
+
 import 'dart:math';
 
 import 'enums.dart';
@@ -12,14 +16,13 @@ import 'money.dart';
 import 'paths.dart';
 import 'pricing.dart';
 
-/// Small derived facts about the models, kept beside the data so the app and the
-/// server always agree on them.
-
+/// The day of [t], without the time.
 DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
 
 /// Medicines are sellable through the last day of their [expiry] date.
 bool _isPast(DateTime expiry, DateTime now) => dayOf(now).isAfter(dayOf(expiry));
 
+/// Until when the packs of a batch can be sold.
 extension StockBatchRules on StockBatch {
   bool expiredOn(DateTime now) => _isPast(expiry, now);
 
@@ -31,6 +34,7 @@ extension StockBatchRules on StockBatch {
       sellsOn(now) && expiry.isBefore(now.add(Duration(days: days)));
 }
 
+/// What became of the packs that went into an order.
 extension BatchUseRules on BatchUse {
   bool expiredOn(DateTime now) => _isPast(expiry, now);
 
@@ -106,7 +110,7 @@ String? ageWarning(Product p, Patient who, DateTime now) {
 /// thousands would keep everybody else waiting.
 const maxProducts = 50;
 
-/// What to say when there are more.
+/// What to say when there are more than [maxProducts].
 const tooManyProducts =
     'You can order up to $maxProducts different products at once. '
     'Put the rest in a second order.';
@@ -133,15 +137,19 @@ List<OrderLine> ratable(Order o, FindProduct find) => [
     if (!(find(l.productId) ?? l).schedule.needsRx) l,
 ];
 
+/// What can be sold of a product, how much of it one order takes, and what can stand in for it.
 extension ProductRules on Product {
   /// Units that can be sold on [now]. Expired and recalled batches never count.
   int stockOn(DateTime now) => batches.fold(0, (t, b) => b.sellsOn(now) ? t + b.qty : t);
 
+  /// Whether it is time to order more: [lowAt] units or less are left.
   bool isLowOn(DateTime now) => stockOn(now) <= lowAt;
 
-  /// Tells [stock] and everything below it what today is.
+  /// The clock that [stock], [inStock], [isLow] and [buyLimit] go by. These are for screens, and
+  /// the app puts its own clock in here. The engine asks [stockOn] instead.
   static DateTime Function() clock = DateTime.now;
 
+  /// Units that can be sold today, see [clock].
   int get stock => stockOn(clock());
   bool get inStock => stock > 0;
   bool get isLow => isLowOn(clock());
@@ -165,6 +173,7 @@ extension ProductRules on Product {
       form == other.form &&
       strength.toLowerCase() == other.strength.toLowerCase();
 
+  /// Whether it is another product with the same medicine, and on sale.
   bool isSubstituteFor(Product other) => id != other.id && active && isSameMedicine(other);
 
   /// How many of this fit in one order next to [items]. The limit counts for the medicine,
@@ -236,7 +245,9 @@ String? missingForRegister(
       : '${item.name} is on ${item.schedule.label}. Write down ${missing.join(', and ')}.';
 }
 
+/// When a coupon can be used, and what it says on its ticket.
 extension CouponRules on Coupon {
+  /// Whether it is switched on, has begun and is not over.
   bool liveOn(DateTime now) => active && !now.isBefore(startsAt) && now.isBefore(endsAt);
 
   /// "20% off up to ₹100", "₹50 off", "Free delivery".
@@ -263,8 +274,11 @@ String publicName(String name) {
 /// Whole characters only: half an emoji cannot be drawn.
 String _firstLetter(String word) => String.fromCharCode(word.runes.first);
 
+/// What to call somebody, and where their account stands.
 extension AppUserRules on AppUser {
   String get firstName => givenNameOf(name);
+
+  /// "AR" for "Asha Rao", in whole characters of any alphabet. "?" without a name.
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '?';
@@ -279,6 +293,7 @@ extension AppUserRules on AppUser {
   bool get needsApproval => status == UserStatus.pending || turnedDown;
 }
 
+/// An address in words.
 extension AddressRules on Address {
   String get oneLine =>
       [line1, line2, landmark, city, pincode].where((p) => p.trim().isNotEmpty).join(', ');
@@ -287,14 +302,18 @@ extension AddressRules on Address {
   String get areaOnly => [line2, city].where((p) => p.trim().isNotEmpty).join(', ');
 }
 
+/// What an item comes to, and whether it was recalled.
 extension OrderLineRules on OrderLine {
   Money get total => price * qty;
+
+  /// The same packs at the printed price.
   Money get mrpValue => mrp * qty;
 
   /// Whether it has packs that are recalled and have not come back.
   bool get hasRecalled => batches.any((b) => b.recalled && b.out > 0);
 }
 
+/// Sums that follow from a bill.
 extension BillRules on Bill {
   /// What is still to be paid after the wallet.
   Money get payable => total - walletUsed;
@@ -316,6 +335,8 @@ const Map<OrderStatus, Set<OrderStatus>> nextStatuses = {
   OrderStatus.returned: {},
 };
 
+/// What follows from where an order stands: who can do what with it, which money is still open, and
+/// where the rider is.
 extension OrderRules on Order {
   bool get isCounter => channel == OrderChannel.counter;
   bool get byPhone => channel == OrderChannel.phone;
@@ -329,9 +350,15 @@ extension OrderRules on Order {
       for (final l in lines)
         if (l.needsRx) l.productId: l.name,
   };
+
+  /// How many packs are in the bag.
   int get units => lines.fold(0, (t, l) => t + l.qty);
+
+  /// How many items are ticked off, whatever the number of packs.
   int get packedCount => lines.where((l) => l.packed).length;
   bool get allPacked => lines.every((l) => l.packed);
+
+  /// Whether it is for a time that the customer chose, not as soon as possible.
   bool get isScheduled => slot?.kind == SlotKind.scheduled;
   bool get hasRecalled => lines.any((l) => l.hasRecalled);
   OrderLine? lineOf(String productId) => lines.where((l) => l.productId == productId).firstOrNull;
@@ -426,6 +453,7 @@ extension OrderRules on Order {
       ? 'Take $changeToBring change with you. They pay with $payWith.'
       : null;
 
+  /// When it got [status]. Null when it never had it.
   DateTime? timeOf(OrderStatus status) {
     for (final e in events.reversed) {
       if (e.status == status) return e.at;
@@ -433,7 +461,8 @@ extension OrderRules on Order {
     return null;
   }
 
-  /// A sale over the counter is over at once, but it can be taken back.
+  /// Whether it can get the status [next], see [nextStatuses]. A sale over the counter is over at
+  /// once, but it can be taken back.
   bool canMoveTo(OrderStatus next) =>
       nextStatuses[status]!.contains(next) ||
       (isCounter && status == OrderStatus.delivered && next == OrderStatus.cancelled);
@@ -503,11 +532,15 @@ List<Order> stopsOf(Iterable<Order> jobs) {
   return [...jobs.where((o) => o.isOut)]..sort((a, b) => since(a).compareTo(since(b)));
 }
 
+/// What a prescription is good for.
 extension PrescriptionRules on Prescription {
+  /// Whether its last day has passed. Before somebody approves it there is none.
   bool expiredOn(DateTime now) => validUntil != null && dayOf(now).isAfter(validUntil!);
 
   /// Whether a new order can go on it. One that the pharmacist has not seen yet counts.
   bool usableOn(DateTime now) => status != RxStatus.rejected && usedOn == null && !expiredOn(now);
+
+  /// Whether the pharmacist has filled a basket from it.
   bool get hasSuggestion => suggested.isNotEmpty;
 
   /// Whether a pharmacist found this product on it, or the same medicine by another maker.
@@ -519,7 +552,7 @@ extension PrescriptionRules on Prescription {
       lacks.any((id) => _isAsGood(id, productId, find));
 
   /// This prescription after somebody has looked for medicines on it: [found] says by product id
-  /// whether they are there. What was noted about the same medicine before no longer counts.
+  /// whether they are there. That replaces what was noted about the same medicine before.
   Prescription withFound(Map<String, bool> found, FindProduct find) {
     List<String> noted(List<String> before, {required bool isThere}) => [
       ...before.where((id) => !found.keys.any((other) => _isAsGood(id, other, find))),
@@ -545,8 +578,8 @@ extension PrescriptionRules on Prescription {
 
   /// Why it is no good for an order on [now], for the customer who chose it. [medicines] are the
   /// names of what has to be on it, by product id, and [order] is the number of the order once it
-  /// has one. Null when nothing speaks against it: a pharmacist may still have to look for some of
-  /// them, those that it does not [lists].
+  /// has one. Null when nothing speaks against it. A pharmacist may still have to look for some of
+  /// the medicines on it: those for which [lists] says no.
   String? whyNotFor(
     Map<String, String> medicines,
     FindProduct find, {
@@ -603,6 +636,7 @@ List<OrderLine> uncovered(Order order, Prescription? rx, FindProduct find) {
 
 /// What has to happen with the prescription of an order before the shop can go on with it.
 enum RxNeed {
+  /// All is well, or nothing on the order needs a prescription.
   nothing,
 
   /// A pharmacist has to look at it: for the first time, or for what is new on the order.
@@ -612,6 +646,8 @@ enum RxNeed {
   another,
 }
 
+/// What has to happen with [rx], the prescription of [order], before the shop can go on. [rx] is
+/// null for an order without one.
 RxNeed rxNeedOf(Order order, Prescription? rx, FindProduct find) {
   final medicines = order.onRx;
   if (medicines.isEmpty) return RxNeed.nothing;
@@ -640,16 +676,19 @@ Order? orderWaitingOn(Prescription rx, Iterable<Order> orders, FindProduct find)
 /// One dose of a reminder on a given day.
 typedef Dose = ({Reminder reminder, DateTime dueAt, DoseLog? log});
 
+/// When the doses of a reminder are due, and how long the units at home last.
 extension ReminderRules on Reminder {
   /// Whether its last day has passed on [day].
   bool isOverOn(DateTime day) => endsOn != null && dayOf(day).isAfter(dayOf(endsOn!));
 
+  /// Whether it has a dose on [day]. Never while it is paused.
   bool dueOnDay(DateTime day) {
     final d = dayOf(day);
     if (!active || d.isBefore(dayOf(startsOn)) || isOverOn(d)) return false;
     return weekdays.isEmpty || weekdays.contains(d.weekday);
   }
 
+  /// All times on [day] at which a dose is due.
   List<DateTime> dosesOn(DateTime day) => [
     if (dueOnDay(day))
       for (final m in times) DateTime(day.year, day.month, day.day, m ~/ 60, m % 60),
@@ -657,8 +696,8 @@ extension ReminderRules on Reminder {
 
   /// The doses of [day] that still wait for an answer. [logs] are the answers of that day.
   ///
-  /// A dose may have been taken at a time that this reminder no longer has, because it was
-  /// changed since, or because the phone is in another time zone now. Such a dose stands for the
+  /// A dose may have been taken at a time that this reminder does not have, because somebody
+  /// changed it since, or because the phone is in another time zone. Such a dose stands for the
   /// nearest one, or the phone would ask for it twice. That only goes for less than three hours,
   /// because some medicines are taken that often. Once the day [isOver] it goes for any time, or
   /// changing a reminder would look like having missed it all along.
@@ -680,6 +719,7 @@ extension ReminderRules on Reminder {
     return open;
   }
 
+  /// Whether it is time to buy more. Never when nobody counts the units.
   bool get needsRefill => stockLeft != null && stockLeft! <= refillAt;
 
   /// How many units a dose uses: 2 for "2 tablets", and also for "1½ tablets", so nobody runs
@@ -715,10 +755,13 @@ const usualTimes = [8 * 60, 13 * 60, 21 * 60];
 /// The words on a doctor's paper, and the same in full for whoever takes the medicine. They only
 /// ever repeat the paper.
 extension DirectionsRules on Directions {
+  /// In the order of [usualTimes].
   List<double> get amounts => [morning, noon, night];
 
   /// Whether there is anything to be reminded of: some medicines are only taken when needed.
   bool get hasTimes => amounts.any((a) => a > 0);
+
+  /// Whether it says nothing. A meal or a number of days means nothing by itself.
   bool get isEmpty => !hasTimes && note.isEmpty;
 
   /// "1-0-1, after food, 5 days".
@@ -762,11 +805,14 @@ int? unitsInPack(Product p) => int.tryParse(
 /// something about a medicine.
 const pharmacistTopic = 'Medicine';
 
+/// Who has to answer in a conversation, and what is unread.
 extension ChatThreadRules on ChatThread {
   ChatMessage? get last => messages.isEmpty ? null : messages.last;
 
+  /// Whether it is a ticket that the shop answers and not support.
   bool get isForPharmacist => kind == ThreadKind.support && topic == pharmacistTopic;
 
+  /// How many messages of others came after [userId] looked at it last.
   int unreadFor(String userId) {
     final seen = readAt[userId] ?? 0;
     return messages.where((m) => m.senderId != userId && m.at.millisecondsSinceEpoch > seen).length;
@@ -792,6 +838,7 @@ final class _ShopClock {
       : DateTime.utc(day.year, day.month, day.day, 0, minutes - _offset).toLocal();
 }
 
+/// When the shop is open and where it delivers. All hours go by the clock in the shop.
 extension ShopSettingsRules on ShopSettings {
   /// What the clock in the shop shows at [now], for a phone in another time zone. Null when it
   /// is the same as here.
@@ -812,6 +859,7 @@ extension ShopSettingsRules on ShopSettings {
   /// Whether the shutter is up. On a day off it is down by itself.
   bool shutterUpOn(DateTime now) => open && opensOnDay(shopDayOf(now));
 
+  /// Whether the shop should be open by its hours and days off. The shutter does not count here.
   bool withinHours(DateTime now) {
     final there = _ShopClock(this, now).at(now), m = there.hour * 60 + there.minute;
     final inHours = opensAt <= closesAt
@@ -846,6 +894,7 @@ extension ShopSettingsRules on ShopSettings {
     return null;
   }
 
+  /// Whether [to] is inside the delivery area, measured in a straight line.
   bool delivers(GeoPoint to) => at.kmTo(to) <= radiusKm;
 
   /// Whether the owner has said where the shop is. A new one starts in the sea off Africa.

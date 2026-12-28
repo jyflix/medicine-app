@@ -9,11 +9,14 @@ final class Money implements Comparable<Money> {
 
   static const zero = Money(0);
 
-  /// Currency shown everywhere. The app sets these from the shop's settings.
+  /// The currency sign in front of every amount. The app sets it from the shop's settings. It also
+  /// decides how digits are grouped.
   static String symbol = '₹';
 
+  /// The amount in minor units: 4550 for ₹45.50.
   final int minor;
 
+  /// The amount in whole units, 45.5 for ₹45.50. For charts and steps, never to add up.
   double get major => minor / 100;
   bool get isZero => minor == 0;
   bool get isPositive => minor > 0;
@@ -22,6 +25,8 @@ final class Money implements Comparable<Money> {
   Money operator +(Money other) => Money(minor + other.minor);
   Money operator -(Money other) => Money(minor - other.minor);
   Money operator -() => Money(-minor);
+
+  /// Rounded to the nearest minor unit.
   Money operator *(num factor) => Money((minor * factor).round());
   bool operator <(Money other) => minor < other.minor;
   bool operator >(Money other) => minor > other.minor;
@@ -30,7 +35,11 @@ final class Money implements Comparable<Money> {
 
   /// The nearest whole unit. Half of one goes up.
   Money round() => Money((minor / 100).round() * 100);
+
+  /// Down to a whole unit.
   Money floor() => Money((minor / 100).floor() * 100);
+
+  /// Up to a whole unit.
   Money ceil() => Money((minor / 100).ceil() * 100);
 
   /// This amount as a share of [total], from 0 to 1.
@@ -43,7 +52,9 @@ final class Money implements Comparable<Money> {
   static Money sum(Iterable<Money> all) => Money(all.fold(0, (t, m) => t + m.minor));
 
   /// Formats with grouping. Rupees group as 1,28,450; other currencies as 128,450.
-  /// Paise are dropped when zero unless [decimals] is true.
+  ///
+  /// Paise are left out when there are none. With [decimals] true they always show, and with false
+  /// the amount is rounded. [plus] puts a plus sign in front of what is above zero.
   String format({bool? decimals, bool plus = false}) {
     final abs = minor.abs();
     final showMinor = decimals ?? abs % 100 != 0;

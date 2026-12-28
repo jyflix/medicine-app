@@ -9,8 +9,10 @@ import 'models/shop.dart';
 import 'models/supply.dart';
 import 'models/talk.dart';
 
-/// Every kind of record the app keeps.
+/// Every kind of record the app keeps. The names are the keys in files and on the wire, so they
+/// have to stay as they are.
 enum Col<T extends Entity> {
+  /// Exactly one, with the id `shop`.
   settings<ShopSettings>(ShopSettings.fromJson),
   users<AppUser>(AppUser.fromJson),
   addresses<Address>(Address.fromJson),
@@ -33,6 +35,7 @@ enum Col<T extends Entity> {
 
   const Col(this.read);
 
+  /// Makes a record of this kind from its JSON.
   final T Function(Json) read;
 }
 
@@ -65,14 +68,17 @@ final class Db {
   /// Running numbers, such as the next order number. Never sent to devices.
   final Map<String, int> counters = {};
 
+  /// The records of a kind, in the order they came.
   Iterable<T> all<T extends Entity>(Col<T> col) => _rows[col]!.values.whereType<T>();
 
+  /// Null when there is no such record, or no [id].
   T? find<T extends Entity>(Col<T> col, String? id) => id == null ? null : _rows[col]![id] as T?;
 
   /// Like [find], but a missing record is a fault the user can read.
   T get<T extends Entity>(Col<T> col, String id) =>
       find(col, id) ?? (throw const AppFault.notFound());
 
+  /// Adds [row], or puts it in the place of the one with the same id.
   void put(Col<Entity> col, Entity row) => _rows[col]![row.id] = row;
   void remove(Col<Entity> col, String id) => _rows[col]!.remove(id);
 
@@ -80,12 +86,14 @@ final class Db {
   /// Use [remove] once it is gone for good.
   void vacate(Col<Entity> col, String id) => _rows[col]![id] = null;
 
+  /// Takes out all records. The [counters] stay.
   void clear() {
     for (final rows in _rows.values) {
       rows.clear();
     }
   }
 
+  /// Whether [shop] is there. A phone has nothing until the first [Delta] has come.
   bool get hasShop => _rows[Col.settings]!.isNotEmpty;
   ShopSettings get shop => get(Col.settings, 'shop');
 
@@ -140,7 +148,11 @@ final class Delta {
 
   /// Start again from nothing: this is everything the user may see.
   final bool reset;
+
+  /// The records to add or to replace, as JSON.
   final Map<Col<Entity>, List<Json>> puts;
+
+  /// The ids of the records to take out.
   final Map<Col<Entity>, List<String>> removes;
 
   bool get isEmpty => !reset && puts.isEmpty && removes.isEmpty;

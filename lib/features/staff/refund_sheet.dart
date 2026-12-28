@@ -43,7 +43,7 @@ class _Refund extends ConsumerStatefulWidget {
 }
 
 class _RefundState extends ConsumerState<_Refund> {
-  /// The last shortcut. The others are the places of the items.
+  /// The shortcut for all of the order. The others are its items, by their place in it.
   static const _everything = -1;
 
   static const _afterDelivery = ['Wrong item', 'Item missing', 'Damaged pack', 'Arrived too late'];
@@ -57,8 +57,8 @@ class _RefundState extends ConsumerState<_Refund> {
   /// How many packs of an item, where it is not all that are left.
   final _packs = <int, int>{};
 
-  /// What the refund is for, as it was when that was chosen. It does not follow the order any
-  /// more, so that trying again sends the very same words and nothing is ever paid twice.
+  /// What the refund is for, as it was when that was chosen. From then on it does not follow the
+  /// order, so that trying again sends the very same words and nothing is paid twice.
   List<CartItem> _items = const [];
 
   /// The likeliest way until somebody chooses.
@@ -385,7 +385,7 @@ class _Ways extends StatelessWidget {
   );
 }
 
-/// Usually only one of three is broken.
+/// Asks how many packs of an item it is about. Usually only one of three is broken.
 class _HowMany extends StatelessWidget {
   const _HowMany({
     required this.name,

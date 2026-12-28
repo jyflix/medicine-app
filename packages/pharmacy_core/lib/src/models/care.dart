@@ -1,3 +1,6 @@
+// What customers keep to take their medicines: reminders, the doses they answered, and plans to
+// order again. Nobody else sees any of it.
+
 import '../enums.dart';
 import '../json.dart';
 import 'orders.dart';
@@ -67,6 +70,8 @@ final class Reminder implements Entity {
   final List<int> weekdays;
   final MealTiming meal;
   final DateTime startsOn;
+
+  /// The last day, itself included. Null when it goes on for good.
   final DateTime? endsOn;
 
   /// Units left at home. Null when not tracked.
@@ -74,10 +79,16 @@ final class Reminder implements Entity {
 
   /// Suggest a refill at or below this many units.
   final int refillAt;
+
+  /// The product to buy again. Null when the shop does not have it.
   final String? productId;
+
+  /// Pack colours, ARGB.
   final int colorA;
   final int colorB;
   final String note;
+
+  /// False while it is paused.
   final bool active;
   final DateTime createdAt;
 
@@ -181,6 +192,8 @@ final class DoseLog implements Entity {
 
   /// How much it took off [Reminder.stockLeft], so that undoing it puts the same back.
   final int used;
+
+  /// When it was answered.
   final DateTime at;
 
   @override
@@ -242,8 +255,15 @@ final class RefillPlan implements Entity {
   final String userId;
   final String title;
   final List<CartItem> items;
+
+  /// From 7 to 180.
   final int everyDays;
+
+  /// The day of the next notice. Nothing is ordered by itself: the customer puts [items] in the
+  /// basket and orders. After that day it moves on by [everyDays].
   final DateTime nextOn;
+
+  /// False while it is paused.
   final bool active;
   final DateTime createdAt;
 

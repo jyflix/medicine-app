@@ -7,15 +7,16 @@ import '../../core/state/reads.dart';
 import 'decisions.dart';
 import 'order_steps.dart';
 
-/// Which prescriptions wait for a pharmacist, and what each of them is about.
+// Which prescriptions wait for a pharmacist, and what each of them is about.
 
-/// Opens a prescription. After the decision the next one that waits slides in, except for
-/// whoever came [fromOrder]: they go back to it, because it can go on now.
+/// Opens a prescription. After the decision the next one that waits slides in. Whoever came
+/// [fromOrder] goes back to that order instead, because it can go on.
 void openPrescription(BuildContext context, String id, {bool fromOrder = false}) =>
     context.push<void>(Paths.shopPrescription(id), extra: fromOrder ? _fromOrder : null).ignore();
 
 const _fromOrder = 'order';
 
+/// Whether [openPrescription] opened this page from an order.
 bool cameFromOrder(BuildContext context) => GoRouterState.of(context).extra == _fromOrder;
 
 /// Waiting for an answer, the longest wait first. Also those that were approved before, while an

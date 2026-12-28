@@ -7,6 +7,9 @@ import '../staff/sales_figures.dart' show salesProvider;
 import '../staff/shelves.dart';
 import 'bill.dart';
 
+// A sale over the counter, step by step from the first pack to the printed bill, and the products
+// that the till offers for it.
+
 /// Where the sale at the counter has got to.
 @immutable
 sealed class TillStep {
@@ -57,12 +60,14 @@ typedef Sale = ({
   Money total,
 });
 
+/// The step that the sale at the counter is at.
 final tillProvider = NotifierProvider<Till, TillStep>(Till.new);
 
 /// The steps of a sale over the counter. They stay where they are while the person looks at
 /// another tab.
 final class Till extends Notifier<TillStep> {
-  /// Most tills are paid the same way again and again.
+  /// How the last bill was paid. The next one begins with the same, because most are paid the same
+  /// way again and again.
   PayMethod _method = PayMethod.cash;
 
   @override
@@ -147,7 +152,7 @@ final class Till extends Notifier<TillStep> {
     return order;
   }
 
-  /// The next customer, please.
+  /// Starts again with the next customer.
   void next() => state = const Filling();
 
   /// Opens the bill of an undone sale again.
@@ -169,8 +174,9 @@ final dueProvider = Provider<Money>((ref) {
   };
 });
 
-/// Products for the quick tiles: what goes over the counter most, then what sells most at all.
-/// They are worked out once and keep their places, so that a hand finds them without looking.
+/// The products on the quick tiles, at most 16: the best sellers over the counter first, then the
+/// best sellers of the whole shop. They are worked out once and keep their places, so that a hand
+/// finds them without looking.
 final quickPicksProvider = Provider<List<String>>((ref) {
   ref.watch(productsProvider.select((all) => all.length));
   final now = ref.watch(clockProvider)();

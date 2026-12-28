@@ -111,6 +111,7 @@ class _Placed extends StatelessWidget {
   );
 }
 
+/// The two ways on from here: to the order, or back into the shop.
 class _WhereTo extends StatelessWidget {
   const _WhereTo(this.order);
 
@@ -213,6 +214,8 @@ class _RideState extends State<_Ride> {
       RideScene(height: _Ride.heightOf(context), speed: _off ? 1 : 0, rider: widget.moving);
 }
 
+/// What there is to know about the order at this moment: when it comes, how far it is, and what the
+/// customer can do meanwhile.
 class _News extends ConsumerWidget {
   const _News(this.order);
 

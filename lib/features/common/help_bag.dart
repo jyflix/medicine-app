@@ -1,3 +1,6 @@
+// Help with what is in a bag: ticking what is missing or wrong, the message that comes of it, and
+// what happens next with a question.
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 

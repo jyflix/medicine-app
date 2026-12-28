@@ -35,7 +35,8 @@ abstract final class GrainFlight {
   }
 }
 
-/// One grain: when it leaves, how far to the side it swings and how big it is.
+/// One grain: the share of the time it waits, how far it swings to the side and how high it is
+/// thrown, its radius, and where in the capsule it was.
 typedef _Grain = ({double wait, double side, double rise, double size, Offset seat});
 
 class _GrainPainter extends CustomPainter {
@@ -52,10 +53,10 @@ class _GrainPainter extends CustomPainter {
   final Offset Function() to;
   final (Color, Color) own, ring;
 
-  /// How long the last grain waits before it leaves.
+  /// How long the last grain waits before it leaves, as a share of the whole time.
   static const _spread = 0.3;
 
-  /// The first ones are nearly there by now.
+  /// The share of the time after which the first grains are nearly there.
   static const firstLanding = (1 - _spread) * 0.94;
 
   static final List<_Grain> _grains = [

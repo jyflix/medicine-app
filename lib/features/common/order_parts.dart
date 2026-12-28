@@ -1,3 +1,6 @@
+// The pieces of an order that look the same for everyone: a row in a list, what is in the bag, the
+// bill, and the people involved.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,9 +20,6 @@ import '../../core/widgets/pressable.dart';
 import '../../core/widgets/sheet.dart';
 import '../../core/widgets/toast.dart';
 import 'layout.dart';
-
-/// The pieces of an order that look the same for everyone: a row in a list, what is in
-/// the bag, the bill, and the people involved.
 
 /// One order in a list.
 class OrderTile extends StatelessWidget {
@@ -423,6 +423,7 @@ class _Ends extends StatelessWidget {
   );
 }
 
+/// What a way to pay is called inside a sentence, and its sign.
 extension PayMethodWords on PayMethod {
   /// For the middle of a sentence: "Paid by cash".
   String get phrase => this == PayMethod.upi ? label : label.toLowerCase();

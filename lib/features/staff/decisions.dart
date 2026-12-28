@@ -259,10 +259,13 @@ final ordersNowProvider = Provider<List<Order>>((ref) {
   return decided.isEmpty ? all : [for (final o in all) decided.fold(o, (o, d) => d._order(o))];
 });
 
+/// Those of [ordersNowProvider] that are still open.
 final openOrdersNowProvider = Provider<List<Order>>(
   (ref) => [...ref.watch(ordersNowProvider).where((o) => o.status.isOpen)],
 );
 
+/// One order by its id, with what was decided here a moment ago. Unlike the lists it follows the
+/// rider on the road. Null when this phone does not have it.
 final orderNowProvider = Provider.family<Order?, String>((ref, id) {
   final order = ref.row(Col.orders, id);
   if (order == null) return null;
@@ -275,6 +278,8 @@ final prescriptionsNowProvider = Provider<List<Prescription>>((ref) {
   return decided.isEmpty ? all : [for (final rx in all) decided.fold(rx, (rx, d) => d._rx(rx))];
 });
 
+/// One prescription by its id, with what was decided here a moment ago. Null when this phone does
+/// not have it, and without an id.
 final prescriptionNowProvider = Provider.family<Prescription?, String?>((ref, id) {
   final rx = ref.row(Col.prescriptions, id);
   if (rx == null) return null;

@@ -1,3 +1,6 @@
+// The money of an order: the bill, discounts, points, GST, and what goes back. All prices include
+// GST.
+
 import 'dart:math';
 
 import 'enums.dart';
@@ -7,10 +10,13 @@ import 'models/shop.dart';
 import 'money.dart';
 import 'rules.dart';
 
+/// A product at its price of today, and how many packs of it.
 typedef PricedItem = ({Product product, int qty});
 
-/// At most this much of the basket can be paid with points.
+/// The most that points can pay, in percent of the goods after a coupon.
 const maxPointsPercent = 20;
+
+/// [maxPointsPercent] as a fraction.
 const maxPointsShare = maxPointsPercent / 100;
 
 /// A worked-out bill plus the hints the cart shows around it.
@@ -62,8 +68,8 @@ String? couponProblem(
   return null;
 }
 
-/// What a customer's own [orders] mean for [coupon]. Cancelled ones do not count, nor does what
-/// they bought at the counter.
+/// What a customer's own [orders] mean for [coupon]. Those that were cancelled or came back do not
+/// count, nor does what they bought at the counter.
 ({int uses, bool firstOrder}) couponHistory(Iterable<Order> orders, Coupon? coupon) {
   final kept = orders.where((o) => !o.status.isFailed && !o.isCounter);
   return (
@@ -72,7 +78,8 @@ String? couponProblem(
   );
 }
 
-/// Whole paise, half rounded up. Going through a fraction would lose some of the halves.
+/// So many [percent] of [amount], in whole paise. Halves go up, and going through a fraction would
+/// lose some of them.
 Money percentOf(Money amount, int percent) => Money((amount.minor * percent + 50) ~/ 100);
 
 /// What [coupon] takes off goods worth [subtotal]: never more than they cost.
@@ -101,6 +108,9 @@ Money _fromWallet(ShopSettings shop, Money wallet, Money total) =>
     (shop.wholeBills ? wallet.floor() : wallet).clamp(Money.zero, total);
 
 /// Works out what a basket costs.
+///
+/// The coupon comes off the goods first, and points pay for a part of what is left. Then come the
+/// fees and the tip, and where bills are whole amounts the sum is rounded. The wallet pays last.
 ///
 /// The cart uses it for live totals and the engine uses it again when the order is
 /// placed, from its own prices, so what the customer sees is what they are charged.
@@ -187,14 +197,14 @@ Quote quote({
 typedef Rebilled = ({
   Bill bill,
 
-  /// Goes back to the customer's wallet.
+  /// Money that goes back to the customer.
   Money back,
 
   /// Points that go back to the customer.
   int points,
 });
 
-/// [qty] packs of [p] on an order.
+/// An item for an order: [qty] packs of [p], at [price] or else at what it costs today.
 OrderLine newLine(Product p, int qty, {Money? price}) => OrderLine(
   productId: p.id,
   name: p.name,
@@ -211,8 +221,8 @@ OrderLine newLine(Product p, int qty, {Money? price}) => OrderLine(
   gstPercent: p.gstPercent,
 );
 
-/// What [order] becomes with [qty] packs of [instead] in place of [line], at today's price or
-/// at [price]. It costs [more] than before, or less when that is negative.
+/// What [order] becomes with [qty] packs of [instead] in place of [line], at [price] or else at
+/// what they cost today. `more` is what it costs on top, and is negative when it costs less.
 ({Bill bill, Money back, int points, Money more}) offerPreview(
   Order order,
   OrderLine line,
@@ -228,7 +238,7 @@ OrderLine newLine(Product p, int qty, {Money? price}) => OrderLine(
   return (bill: bill, back: back, points: points, more: bill.total - order.bill.total);
 }
 
-/// Why the shop cannot offer that. Null when it can.
+/// Why the shop cannot offer [qty] packs of [instead] in place of [line]. Null when it can.
 String? offerProblem(
   Order order,
   OrderLine line,
@@ -284,7 +294,7 @@ Rebilled billFor(Order order, List<OrderLine> lines, {required ShopSettings shop
       old.handlingFee +
       old.tip;
   var total = shop.wholeBills ? sum.round() : sum;
-  // Nobody pays more for less, also when the shop did not round its bills yet at the time.
+  // Nobody pays more for less, also when the order is from before the shop rounded its bills.
   if (shop.wholeBills && subtotal <= old.subtotal) total = Money.min(total, old.total.floor());
   final walletUsed = _fromWallet(shop, old.walletUsed, total);
   return (
@@ -389,7 +399,7 @@ List<int> _settle(List<double> parts, [int? sum]) {
   return whole;
 }
 
-/// GST contained in tax-inclusive [lines] after a discount spread across them.
+/// The GST inside the prices of [lines], once the discount [off] is spread across them.
 Money gstInside(Iterable<({Money total, int percent})> lines, {Money off = Money.zero}) {
   final gross = lines.fold(0, (t, l) => t + l.total.minor);
   if (gross <= 0) return Money.zero;

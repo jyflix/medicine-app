@@ -1,3 +1,6 @@
+// What the shop sells and how it puts that forward: products with their stock, categories, coupons,
+// banners and reviews.
+
 import '../enums.dart';
 import '../json.dart';
 import '../money.dart';
@@ -29,6 +32,8 @@ final class Category implements Entity {
 
   /// ARGB colour behind the artwork.
   final int tint;
+
+  /// Place among the categories, lowest first.
   final int sort;
 
   @override
@@ -61,8 +66,13 @@ final class StockBatch {
     recalled: j.objOrNull('recalled', Recall.fromJson),
   );
 
+  /// As printed on the pack, in capitals.
   final String batchNo;
+
+  /// The last day on which it can be sold.
   final DateTime expiry;
+
+  /// How many packs are on the shelf.
   final int qty;
 
   /// What the shop paid for a pack, without GST. Null when nobody wrote it down. Only the shop and
@@ -125,6 +135,10 @@ abstract interface class Scheduled {
   Schedule get schedule;
 }
 
+/// Something the shop sells, with its stock.
+///
+/// The shop and its admins see all of it. Customers get a copy without what is the shop's own
+/// business, such as costs and the exact stock, see `viewOf`.
 final class Product implements Entity, Scheduled {
   /// Leave [schedule] out when all you know is whether it needs a prescription.
   const Product({
@@ -217,7 +231,8 @@ final class Product implements Entity, Scheduled {
   /// Other names people ask for it by, such as a brand that it replaces.
   final List<String> alsoKnownAs;
 
-  /// Active ingredients. Products with the same value are substitutes.
+  /// Active ingredients, such as "Montelukast and levocetirizine". Products with the same ones in
+  /// the same form and strength are substitutes.
   final String salt;
   final String maker;
   final String categoryId;
@@ -238,22 +253,32 @@ final class Product implements Entity, Scheduled {
   @override
   final Schedule schedule;
 
-  /// Needs an approved prescription before it can be dispensed.
+  /// Whether a pharmacist has to see a prescription before anybody gets it.
   bool get needsRx => schedule.needsRx;
 
-  /// Belongs in the fridge. One that comes back from a trip is not for sale again.
+  /// Belongs in the fridge. One that comes back from a trip should not be sold again, see
+  /// `notForShelf`.
   final bool cold;
 
   /// The youngest somebody should be to use it without asking anybody, in years. Null when there
   /// is no such age, and for medicines on prescription, where the doctor decides.
   final int? fromYears;
+
+  /// The packs on the shelf, also those that are recalled or out of date. `stockOn` counts what can
+  /// be sold.
   final List<StockBatch> batches;
 
   /// Warn the shopkeeper at or below this many units.
   final int lowAt;
+
+  /// Most packs in one order from the app. The same medicine by another maker counts too.
   final int maxPerOrder;
+
+  /// The rate of GST, which [price] includes.
   final int gstPercent;
   final String about;
+
+  /// What it is for, such as "Fever". The search looks here too.
   final List<String> uses;
   final String howToUse;
   final List<String> sideEffects;
@@ -266,13 +291,24 @@ final class Product implements Entity, Scheduled {
 
   /// Blob reference of a photo taken by the shopkeeper.
   final String? photo;
+
+  /// Null when nobody has scanned it. No two products have the same.
   final String? barcode;
+
+  /// Average stars from 1 to 5, without hidden reviews. 0 when there are none.
   final double rating;
+
+  /// How many reviews [rating] is made of.
   final int ratingCount;
+
+  /// How many packs were sold, without those that went back on the shelf. Customers see it rounded
+  /// down.
   final int sold;
+
+  /// Whether the shop puts it before the others. Never for a medicine on prescription.
   final bool featured;
 
-  /// Hidden from customers when false.
+  /// Whether it is on sale. Customers do not see a product that is not.
   final bool active;
 
   /// What a pack cost when some came in the last time, without GST. It is still known when the
@@ -297,7 +333,7 @@ final class Product implements Entity, Scheduled {
     'mrp': mrp.minor,
     'price': price.minor,
     'needsRx': needsRx,
-    // For the other two the line above says it all, also to apps that know no schedules yet.
+    // Schedule H and none follow from the line above, so only the other two have to be named.
     if (schedule.namesDoctor) 'schedule': schedule.name,
     if (cold) 'cold': true,
     if (fromYears != null) 'fromYears': fromYears,
@@ -405,6 +441,7 @@ final class Product implements Entity, Scheduled {
   );
 }
 
+/// A code that takes something off a bill. `couponProblem` says why one cannot be used.
 final class Coupon implements Entity {
   const Coupon({
     required this.id,
@@ -452,16 +489,27 @@ final class Coupon implements Entity {
   /// Percent for [CouponKind.percent]; minor units for [CouponKind.flat].
   final int value;
 
-  /// Cap on a percent discount.
+  /// Cap on a percent discount. Null when there is none.
   final Money? maxOff;
+
+  /// What the goods have to cost, before any discount.
   final Money minOrder;
   final DateTime startsAt;
+
+  /// The moment at which it is over.
   final DateTime endsAt;
 
   /// Times one customer may use it. 0 means no limit.
   final int perUser;
+
+  /// Whether it is only for a first order, going by the account and the phone number.
   final bool firstOrderOnly;
+
+  /// Whether it is switched on. Customers only hear of coupons that are.
   final bool active;
+
+  /// How many orders have it, without those that were cancelled or came back. Only the shop and its
+  /// admins see it.
   final int used;
 
   @override
@@ -548,16 +596,24 @@ final class Promo implements Entity {
   final String id;
   final String title;
   final String body;
+
+  /// The words on the button.
   final String cta;
 
   /// Where tapping goes: `category:<id>`, `product:<id>`, `coupon:<code>` or `route:<path>`.
   final String target;
 
-  /// Artwork key.
+  /// Key of the artwork drawn on it.
   final String art;
+
+  /// Background colours, ARGB.
   final int colorA;
   final int colorB;
+
+  /// Place in the carousel, lowest first.
   final int sort;
+
+  /// Whether it is up. Only admins see a banner that is not.
   final bool active;
 
   @override
@@ -599,6 +655,8 @@ final class Promo implements Entity {
   );
 }
 
+/// What a customer thinks of a product that they received. There is one for each customer and
+/// product, and none for medicines on prescription.
 final class Review implements Entity {
   const Review({
     required this.id,
@@ -625,11 +683,22 @@ final class Review implements Entity {
   @override
   final String id;
   final String productId;
+
+  /// Whose review it is. Empty for customers when it is not their own.
   final String userId;
+
+  /// The full name. Other customers see "Asha R." instead.
   final String userName;
+
+  /// From 1 to 5.
   final int stars;
   final String text;
+
+  /// Whether only its author, the shop and its admins see it. An admin can hide a review, and the
+  /// engine does so when the product comes to need a prescription.
   final bool hidden;
+
+  /// When it was written the last time.
   final DateTime createdAt;
 
   @override

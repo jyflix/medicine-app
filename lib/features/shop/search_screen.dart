@@ -185,7 +185,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
               padding: EdgeInsets.symmetric(horizontal: side),
               child: Row(
                 children: [
-                  // Only where it tells some from others, and then before all the rest.
+                  // "For a child" shows only where it tells some from others, and then it comes
+                  // first.
                   Stretch(
                     alignment: Alignment.centerLeft,
                     child: kids

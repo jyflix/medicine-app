@@ -169,7 +169,7 @@ class _Note extends StatelessWidget {
   /// Null for a note that only adds up and is never chosen.
   final bool? chosen;
 
-  /// No money, but the way back.
+  /// Whether it is no banknote, but the button that takes all of them back.
   final bool quiet;
 
   @override

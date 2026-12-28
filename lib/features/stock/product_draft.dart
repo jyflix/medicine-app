@@ -4,8 +4,30 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 
+// Everything behind the page on which a product is typed in: what was typed, whether it can be
+// saved, and how it reads in words. Kept away from the screens, so that it can be checked on its
+// own.
+
 /// The parts of the page on which a product is typed in.
-enum ProductPart { basics, price, stock, prescription, look, customers }
+enum ProductPart {
+  /// What it is: name, kind, strength, pack, maker, ingredients, category and barcode.
+  basics,
+
+  /// The MRP, the price of the shop, and the GST in it.
+  price,
+
+  /// When it runs low, how many one customer may take, and whether it belongs in the fridge.
+  stock,
+
+  /// Whether it needs one, the schedule it is on, and from which age it may be sold.
+  prescription,
+
+  /// The two colours of the pack, and a photo.
+  look,
+
+  /// What customers read about it, and the other names they may search for.
+  customers,
+}
 
 /// A product while somebody works on it: as it was, and as it stands on the page.
 final class ProductDraft {
@@ -30,11 +52,15 @@ final class ProductDraft {
     ),
   );
 
+  /// As it was when the page opened. Empty for a product that is being added.
   final Product before;
+
+  /// As it stands on the page. What gets saved is [finished].
   Product now;
 
   bool get isNew => before.id.isEmpty;
 
+  /// Which part of the page each stored field is on, by its name in the record.
   static const _parts = <String, ProductPart>{
     'name': ProductPart.basics,
     'form': ProductPart.basics,

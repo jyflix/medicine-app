@@ -4,6 +4,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 
+// What a pharmacist should look at twice before medicines leave the shop, and how pages show it.
+
 /// Something to ask about before the medicines leave the shop.
 typedef Caution = ({String title, String text, Set<String> productIds});
 

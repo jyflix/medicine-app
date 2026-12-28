@@ -1,3 +1,6 @@
+// Who sees what. Every record goes through [viewOf] on its way to a phone, in the demo and on the
+// server. The rest works out what a phone gets when it starts, and after each change.
+
 import 'dart:math';
 
 import 'db.dart';
@@ -135,6 +138,8 @@ List<OrderLine> _withoutCost(Order o) => [
     l.copyWith(batches: [for (final b in l.batches) b.copyWith(cost: () => null)]),
 ];
 
+/// What each role sees of an order. Customers see their own, the shop and its admins all, support
+/// all but counter sales, and riders their own jobs and those that they can take.
 Order? _orderFor(Actor who, Order o) {
   // The road matters to the customer, who may look at the map again. Staff have thousands of
   // finished orders on their phones.
@@ -269,15 +274,15 @@ Entity? seenBy(AppUser user, Col<Entity> col, Entity row) {
   return isOpen ? viewOf((id: user.id, role: user.role), col, row) : null;
 }
 
-/// [seenBy] for whoever [who] is in [db]. An account that no longer exists gets nothing.
+/// [seenBy] for whoever [who] is in [db]. An account that is not there gets nothing.
 Entity? Function(Col<Entity> col, Entity row) _eyesOf(Actor who, Db db) {
   final me = db.find(Col.users, who.id);
   return me == null ? (_, _) => null : (col, row) => seenBy(me, col, row);
 }
 
-/// Decides which of the records that somebody with [role] may see go on their phone when it
-/// starts from nothing: all but the work that was finished before [from]. Years of that would
-/// not fit on the phones of a busy shop. Customers always get all of theirs, which is not much.
+/// Decides which of the records that somebody may see go on their phone when it starts from
+/// nothing: all but the work that was finished before a certain day. Years of that would not fit
+/// on the phones of a busy shop. Customers always get all of theirs, which is not much.
 final class FirstLoad {
   FirstLoad(Role role, DateTime? from) : _from = role == Role.customer ? null : from;
 
@@ -346,7 +351,8 @@ Delta snapshotFor(Actor who, Db db, {DateTime? from}) {
   return Delta(reset: true, puts: puts);
 }
 
-/// The part of a change that [who] may see. A record they can no longer see is removed.
+/// The part of a change that [who] may see. [touched] has the ids of what was changed or removed.
+/// A record that stops being theirs to see goes on the list of what their phone has to remove.
 Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTime? from}) {
   // Approving, blocking or deleting an account changes what every record looks like to its
   // owner, so their device starts again. Apart from a new name or licence, this is the only
@@ -386,7 +392,7 @@ Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTim
 bool _mayHaveHad(Actor who, Col<Entity> col, String id) =>
     col != Col.notices || id.split('_').length < 3 || id.endsWith('_${who.id}');
 
-/// Whether [row], which [who] cannot see now, could have been on their device before.
+/// Whether [row], which [who] may not see, could be on their device from before.
 ///
 /// The shop can hide things from the catalogue, a rider sees a job until somebody else takes it,
 /// a customer sees a sale at the counter until it is undone, and a question for the pharmacist can

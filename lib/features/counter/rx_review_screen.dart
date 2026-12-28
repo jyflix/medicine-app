@@ -50,11 +50,12 @@ typedef _Draft = ({
 class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
   late String _id = widget.id;
 
-  /// The paper on show took the place of another one, and a thumb may still be on its way to
-  /// the buttons of that.
+  /// Whether the paper on show slid in after another one. A thumb may still be on its way to the
+  /// buttons of the one before.
   bool _followed = false;
 
-  /// It is back from the pile, because its approval was undone. This is how it was filled in.
+  /// How the paper on show was filled in, when it is back because its approval was undone. Null for
+  /// any other.
   _Draft? _undone;
 
   @override
@@ -73,7 +74,7 @@ class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
         _undone = null;
       });
     }
-    // Not in the place of "Undo".
+    // While the last decision can still be undone, the message that offers it stays on show.
     if (!back && ref.read(decisionsProvider).isEmpty) {
       Toast.show(context, 'Every prescription is checked', tone: Tone.good);
     }
@@ -81,7 +82,7 @@ class _RxReviewScreenState extends ConsumerState<RxReviewScreen> {
   }
 
   void _bringBack(String id, _Draft draft) {
-    // The last paper took the whole screen with it.
+    // After the last paper the page is closed, and there is nothing to bring this one back to.
     if (!mounted || id == _id) return;
     setState(() {
       _id = id;
@@ -177,14 +178,18 @@ class _RxPageState extends ConsumerState<_RxPage> {
   /// The answer is on its way to the customer, so the page keeps its shape.
   bool _sending = false;
 
-  /// The decision has come down on the paper. Until the page goes away it shows what was
-  /// decided about, even though that has moved on.
+  /// The stamp that has come down on the paper. Null until there is a decision.
   RxStamp? _stamp;
+
+  /// What the stamp is about, as it was at that moment. The page goes on showing this until it
+  /// goes away, although the records have changed by then.
   ({Prescription rx, Order? order})? _under;
 
+  /// Whether [_fill] has run.
   bool _filled = false;
 
-  /// Nothing is decided by a tap that was meant for the paper before.
+  /// Whether the two buttons take taps. After another paper they wait a moment, so that nothing
+  /// is decided by a tap that was meant for that one.
   late bool _awake = !widget.followed;
   Timer? _wake;
 
@@ -334,7 +339,8 @@ class _RxPageState extends ConsumerState<_RxPage> {
     _bringDown(rx, order, const RxStamp.missing());
   }
 
-  /// Lets the [stamp] fall and be seen. Nobody waits for it.
+  /// Lets the [stamp] fall and be seen. Then the next paper comes, or, for a decision that was
+  /// changed, this one shows how it was decided. The answer is not held up by it.
   void _bringDown(Prescription rx, Order? order, RxStamp stamp) {
     FocusScope.of(context).unfocus();
     setState(() {

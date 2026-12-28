@@ -78,6 +78,8 @@ enum _Care {
 
   /// For one of two complaints: "cough and cold".
   either,
+
+  /// Words with a letter wrong, missing or too many.
   slips,
 }
 
@@ -151,8 +153,8 @@ final class _Asked {
     unicode: true,
   );
 
-  /// Whoever is four years old is a child. Weights say nothing: a diaper goes by the kilo as
-  /// well, and is found without.
+  /// Whoever is four years old is a child. A number is only an age with "age", "aged" or "old"
+  /// beside it. Weights say nothing: a diaper goes by the kilo as well, and is found without.
   String _somebody(Match m) {
     if (m[1] == null && m[4] == null) return ' ';
     final count = int.tryParse(m[1] ?? m[2]!) ?? 99;
@@ -211,7 +213,8 @@ final class _Want {
         if (test(name)) brand,
   ];
 
-  /// The same for words from home.
+  /// What the shelves call it when it is a word that people use at home: "fever" for "bukhar". As
+  /// in [brands], one that begins like this counts too, and so does one with a slip in it.
   List<List<String>> others(_Care care) => switch (_careFor(care)) {
     _ when meant.isNotEmpty => meant,
     _Care.unfinished => _begunSaying,
@@ -299,6 +302,12 @@ final class _Own {
   bool get isCalled => leads && line != 1;
 }
 
+/// How well a product fits what was asked for. Zero when it is no result.
+///
+/// Each want adds the weight of its best match: the word itself, a brand that it stands for, or
+/// what the shelves call it. A want that matches nothing rules the product out, unless one of two
+/// complaints is enough. So what has the name comes first, then what has the same in it, and then
+/// what is for the same complaint.
 int _score(_Index index, _Asked asked, _Care care) {
   if (care == _Care.either && !asked._allComplaints) return 0;
   var total = 0;

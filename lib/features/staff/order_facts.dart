@@ -16,8 +16,8 @@ import 'prescriptions.dart';
 import 'refund_sheet.dart';
 import 'rx_look.dart';
 
-/// The blocks of an order's page that stay the same from start to finish: where it goes, the
-/// prescription, the money and everything that can be done besides the next step.
+// The blocks of an order's page that stay the same from start to finish: where it goes, the
+// prescription, the money and everything that can be done besides the next step.
 
 /// What the customer wrote at the checkout.
 class CustomerNote extends StatelessWidget {
@@ -475,8 +475,8 @@ class SaleReceipt extends StatelessWidget {
   }
 }
 
-/// An order that is so old that phones no longer carry it, told from the copy the register
-/// has: enough to answer a question about it, and to print its invoice again.
+/// An order that is too old to be on phones, told from the copy that the register has: enough to
+/// answer a question about it, and to print its invoice again.
 class PastSale extends ConsumerWidget {
   const PastSale(this.order, {super.key, required this.at});
 

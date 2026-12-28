@@ -1,3 +1,5 @@
+// Text that people type or paste: how it is kept, and how two pieces of it are compared.
+
 import 'dart:math';
 
 import 'package:characters/characters.dart';
@@ -75,7 +77,7 @@ const _oneWay = {
   '\u093c': '', '\u0901': '\u0902', '\u0972': '\u0905\u0945',
   // Bengali: "ড়", "ঢ়" and "য়". Without the dot these are other letters, so it stays.
   '\u09dc': '\u09a1\u09bc', '\u09dd': '\u09a2\u09bc', '\u09df': '\u09af\u09bc',
-  // Malayalam: letters without a vowel at the end of a word, which used to need a joiner.
+  // Malayalam: letters without a vowel at the end of a word, which many write with a joiner.
   '\u0d23\u0d4d\u200d': '\u0d7a', '\u0d28\u0d4d\u200d': '\u0d7b', '\u0d30\u0d4d\u200d': '\u0d7c',
   '\u0d32\u0d4d\u200d': '\u0d7d', '\u0d33\u0d4d\u200d': '\u0d7e',
 };

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 
-/// A small button in a row that can be tapped as well, or next to others.
+/// A small button for a row that can be tapped itself, or for a place beside other buttons.
 class SmallButton extends StatelessWidget {
   const SmallButton(this.label, {super.key, this.expand = false, required this.onPressed});
 

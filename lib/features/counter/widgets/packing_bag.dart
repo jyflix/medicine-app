@@ -8,6 +8,10 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 
+// The bag scene of an order. `_World` moves everything on one clock: the packs, and how the bag
+// gives, fills and folds. `_Bag` works out the shape of the bag at one moment, and `_Back` and
+// `_Front` paint it with the packs between them. `_Ride` is the scooter that fetches it at the end.
+
 /// The paper bag an order is packed into. A ticked item leaves its place in the list, flies
 /// in an arc over the rim and drops in, and the bag stands a little fuller. When everything
 /// is inside, the bag folds shut by itself. Unticking takes the pack out again. At last the
@@ -297,6 +301,7 @@ final class _Pack {
   /// Up to here it rises in front of the bag. After that it falls in behind the front.
   static const _over = 0.6;
 
+  /// How long the flight between the list and the bag takes.
   static const _seconds = 0.58;
 
   final OrderLine line;
@@ -401,7 +406,7 @@ final class _World extends ChangeNotifier {
       sinceLanding > 0.5 &&
       fold == (_closing ? 1 : 0);
 
-  /// Packs at the bottom are only there in the mind.
+  /// Whether a pack lies so deep in the bag, or under its folded top, that it is not drawn.
   bool isHidden(_Pack p) => p.inside && (p.under.at > 2.9 || fold > 0.4);
 
   void follow(List<OrderLine> lines, Set<String> packed, Rect? Function(String id) spotOf) {
@@ -541,7 +546,8 @@ final class _Ride {
 
   double get _hop => part(now, _jumps, _lands);
 
-  /// From where it falls into the box, one half of that is in front of it.
+  /// Whether it has begun to fall into the box. From then on the scooter draws it, because one half
+  /// of the box is in front of it.
   bool get isIn => _hop > 0.7;
 
   /// The bottom of the bag, seen from the middle between the wheels, in units of the scooter.

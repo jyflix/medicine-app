@@ -10,15 +10,15 @@ import '../../core/state/reads.dart';
 import '../../core/state/unsent.dart';
 import 'order_steps.dart' show firstNameOf;
 
-/// The desk where requests for help are answered: by support, and by the admins of a small
-/// pharmacy that has nobody else for it. Everything here is worked out from the live
-/// conversations.
+// The desk where requests for help are answered: by support, and by the admins of a small
+// pharmacy that has nobody else for it. Everything here is worked out from the live
+// conversations.
 
 // ── Changes that can be undone ──────────────────────────────────────────────
 
-/// What somebody has just done with a ticket. It shows everywhere at once and goes out when
-/// the chance to undo it has passed: nobody can take back the message that it is solved, or
-/// that it waits for somebody else now.
+/// What somebody did with a ticket a moment ago. It shows everywhere at once and goes out when the
+/// chance to undo it has passed: nobody can take back the message that it is solved, or that
+/// somebody else looks after it.
 @immutable
 final class HeldChange {
   const HeldChange({
@@ -30,6 +30,7 @@ final class HeldChange {
     required this.until,
   });
 
+  /// How far it is after this. Null leaves that as it was, unless there is another [topic].
   final TicketStatus? status;
 
   /// Makes it mine, or gives it back to everybody at the desk.
@@ -44,6 +45,7 @@ final class HeldChange {
   /// When it goes out.
   final DateTime until;
 
+  /// How [t] looks once [me] has done this to it.
   ChatThread on(ChatThread t, AppUser me) {
     final frees = giveBack || topic != null;
     return t.copyWith(
@@ -55,8 +57,10 @@ final class HeldChange {
   }
 }
 
+/// What was done at the desk and can still be undone, by the id of the ticket.
 final heldChangesProvider = NotifierProvider<HeldChanges, Map<String, HeldChange>>(HeldChanges.new);
 
+/// Keeps every change until the time to undo it is over, and then sends it.
 final class HeldChanges extends Notifier<Map<String, HeldChange>> {
   /// How long the way back is there, and a little more for a finger that is late.
   static Duration get undoFor => Toast.timeFor(const Duration(seconds: 5));
@@ -315,10 +319,12 @@ int mostPressing(ChatThread a, ChatThread b) {
   return (a.waitingSince ?? _lastAt(a)).compareTo(b.waitingSince ?? _lastAt(b));
 }
 
-/// The ticket to go on with after [id]: the most pressing one that nobody else has.
+/// The ticket to go on with after the one with the id [after]: the most pressing one that nobody
+/// else has. [open] has to come in that order.
 ChatThread? nextTicket(Iterable<ChatThread> open, {required String after, required String me}) =>
     open.where((t) => t.id != after && (t.agentId == null || t.agentId == me)).firstOrNull;
 
+/// How far a ticket is, in the words of the desk.
 extension TicketStatusWords on TicketStatus {
   /// What it means for whoever sits at the desk. The customer sees the other side of it.
   String get atDesk => switch (this) {
@@ -328,6 +334,7 @@ extension TicketStatusWords on TicketStatus {
   };
 }
 
+/// Who answers a ticket, and how long its customer has been waiting.
 extension TicketFacts on ChatThread {
   /// Whether [who] is one of those who answer it: the shop when it is about a medicine, support
   /// everything else, and an admin both.

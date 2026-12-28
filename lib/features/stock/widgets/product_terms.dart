@@ -12,6 +12,9 @@ import 'batch_sheets.dart';
 import 'cost_field.dart';
 import 'product_fields.dart';
 
+// Four parts of the page on which a product is typed in: the price, the stock, the prescription,
+// and what customers read about it.
+
 /// The printed price, the shop's own and the tax in it.
 class PriceFields extends StatelessWidget {
   const PriceFields(this.product, this.edit, {super.key});

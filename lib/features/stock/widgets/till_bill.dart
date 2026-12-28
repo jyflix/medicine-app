@@ -19,10 +19,14 @@ import 'landing.dart';
 import 'regular.dart';
 import 'till_sheets.dart';
 
+// The bill as the till shows it: the running total, and the paper with a line for every product. A
+// pack that is added falls onto its line first, and only then does the total count it.
+
 /// The packs that are falling onto the bill, and how many have landed. The bill knows at once
 /// what is on it, but the total waits for them: first the pack, then the money.
 final fallingProvider = NotifierProvider<Falling, ({int packs, int landed})>(Falling.new);
 
+/// Counts the packs in the air. `packs` are still falling, `landed` have come down so far.
 final class Falling extends Notifier<({int packs, int landed})> {
   @override
   ({int packs, int landed}) build() => (packs: 0, landed: 0);
@@ -44,7 +48,10 @@ class BillTotal extends ConsumerStatefulWidget {
 }
 
 class _BillTotalState extends ConsumerState<BillTotal> {
+  /// The bill that the total is of. It stays behind the real one while a pack is falling.
   late BillView _shown = ref.read(billViewProvider);
+
+  /// How many packs had landed when this was built last.
   int _landed = 0;
 
   /// The regular whose face is up here. It is still needed while it leaves.

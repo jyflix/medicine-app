@@ -7,6 +7,8 @@ import '../../core/state/reads.dart';
 import '../common/ledger.dart';
 import 'large_text.dart';
 
+// The sheets for the money between a rider and the shop: cash from the doors, and pay for trips.
+
 /// Writes down that a rider has handed in the cash from the doors.
 Future<void> takeCash(BuildContext context, AppUser rider) =>
     _settle(context, rider, LedgerKind.cash, title: 'Cash from ${rider.firstName}');

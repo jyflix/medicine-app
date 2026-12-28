@@ -1,3 +1,5 @@
+// The lists below the doses on the care page: what is running low, refill plans and prescriptions.
+
 import 'dart:math' show max;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,8 +21,8 @@ import 'living_panel.dart';
 import 'rx_look.dart';
 import 'small_button.dart';
 
-/// Says so when there are doses to come and this phone may not ring for them: on a new phone, or
-/// after a no. Everything on the page would look as if it did.
+/// Says so when there are doses to come and this phone may not ring for them, because nobody has
+/// allowed it yet or somebody has said no. Everything else on the page would look as if it did.
 class SilentPhone extends ConsumerWidget {
   const SilentPhone({super.key});
 

@@ -1,3 +1,6 @@
+// The parts of the page of an order. The page of a live order and the one of a finished order are
+// both put together from them.
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';

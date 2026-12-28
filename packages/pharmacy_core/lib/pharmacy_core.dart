@@ -1,4 +1,8 @@
 /// Models, business rules and sample data shared by the app and the server.
+///
+/// `Db` holds the records, and what people do to them goes through an `Engine`. `viewOf` decides
+/// who may see what, and `PharmacyApi` has the commands that an app can send. Smaller rules, such
+/// as prices and opening hours, are functions that both sides can call.
 library;
 
 export 'src/access.dart';

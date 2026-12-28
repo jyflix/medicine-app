@@ -40,7 +40,7 @@ String _placeOf(AsideBill aside) => 'aside/${aside.id}';
 class AsideSlips extends ConsumerWidget {
   const AsideSlips({super.key, required this.onOpen});
 
-  /// Before a bill is opened, so that nobody is in the middle of a payment.
+  /// Called before a bill is opened, so that nobody is in the middle of a payment.
   final VoidCallback onOpen;
 
   void _open(BuildContext context, WidgetRef ref, AsideBill aside) {

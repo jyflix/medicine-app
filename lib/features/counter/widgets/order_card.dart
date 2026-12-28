@@ -23,8 +23,8 @@ class OrderCard extends ConsumerWidget {
 
   final Order order;
 
-  /// It stands among the new orders, which are all equally far. What is in it says more than
-  /// that, and is enough to say yes without opening it.
+  /// Whether it stands among the new orders. How far it is says nothing there, so it shows what was
+  /// ordered instead, which is enough to accept it without opening it.
   final bool isNew;
 
   @override

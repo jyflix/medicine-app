@@ -6,8 +6,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../common/address_words.dart';
 
-/// Minutes for [km] as the crow flies, in fives. Streets make at most a square of it, so
-/// nobody waits longer than they were told here.
+/// Minutes for [km] as the crow flies, in steps of five. Along the streets it is at most as far as
+/// two sides of a square instead of its diagonal, so nobody waits longer than they are told here.
 int _minutes(double km) => (etaMinutes(km * math.sqrt2) / 5).ceil() * 5;
 
 /// What people ask most, answered from what this pharmacy really does.

@@ -1,3 +1,6 @@
+// The two lists that a phone keeps for a customer: what they searched for last, and the saved
+// products that were out of stock.
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -7,9 +10,10 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
 
-/// A few words kept on this phone until they sign out: what people look for in a pharmacy says
-/// something about their health.
+/// A short list that stays on this phone, and goes when its owner signs out. What people look for
+/// in a pharmacy says something about their health.
 abstract base class _Kept extends Notifier<List<String>> {
+  /// What the list is stored under.
   String get name;
 
   @override
@@ -35,6 +39,8 @@ abstract base class _Kept extends Notifier<List<String>> {
 /// The last eight searches that led somewhere, newest first.
 final recentSearchesProvider = NotifierProvider<RecentSearches, List<String>>(RecentSearches.new);
 
+/// Keeps the last [most] searches. A single letter is not kept, and the same words in capitals or
+/// small letters count once.
 final class RecentSearches extends _Kept {
   static const most = 8;
 
@@ -58,6 +64,8 @@ final class RecentSearches extends _Kept {
 /// Saved products that were out of stock when this phone last looked, by id.
 final waitingProvider = NotifierProvider<WaitingList, List<String>>(WaitingList.new);
 
+/// A saved product goes on this list when it is out of stock. It leaves once the person has seen
+/// that it is back, or when they do not save it any more.
 final class WaitingList extends _Kept {
   @override
   String get name => 'waiting';
@@ -76,7 +84,7 @@ final class WaitingList extends _Kept {
     return next;
   }
 
-  /// The person knows that it is back.
+  /// Takes a product off the list, once the person knows that it is back.
   void seen(String id) => _keep([...state.where((w) => w != id)]);
 }
 

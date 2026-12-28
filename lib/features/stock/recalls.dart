@@ -5,8 +5,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/reads.dart';
 import '../staff/clearing.dart' show BatchKey;
 
-/// Who got packs of a batch, and who of them knows that it was called back. Kept away from the
-/// screens, so that it can be checked on its own.
+// Who got packs of a batch, and who of them knows that it was called back. Kept away from the
+// screens, so that it can be checked on its own.
 
 /// Why nobody may use a batch any more, or null.
 final recallProvider = Provider.autoDispose.family<Recall?, BatchKey>(
@@ -56,8 +56,8 @@ final class Buyer {
   bool canHear(Recall? recall) => phone.isNotEmpty || toldBy(recall) != Told.no;
 }
 
-/// One entry for each person, however often they bought it. Who is told by nobody unless the
-/// shop calls comes first, and who left no number last.
+/// One entry for each person, however often they bought it. First come those who only hear of it
+/// when the shop calls them, and last those who left no number.
 List<Buyer> buyersOf(List<BatchBuyer> found) {
   final people = <String, List<BatchBuyer>>{};
   for (final time in found) {

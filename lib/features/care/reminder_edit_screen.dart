@@ -35,6 +35,8 @@ final class ReminderStart {
   };
 
   final String? productId;
+
+  /// Empty for the account holder.
   final String patientId;
 
   /// "2 of 3". Empty for a single one.
@@ -43,7 +45,8 @@ final class ReminderStart {
   Map<String, String?> get extra => {'product': productId, 'patient': patientId, 'step': step};
 }
 
-/// How the page for a new reminder was left. Closing it gives null.
+/// How the page for a new reminder was left: [saved], or [skipped] by somebody who makes several in
+/// a row. Closing it gives null.
 enum ReminderMade { saved, skipped }
 
 /// Sets up a reminder, or changes one: which medicine, for whom, how much and when.
@@ -727,6 +730,8 @@ class _Offers extends ConsumerWidget {
   }
 }
 
+/// What the field for the medicine suggests. Before anything is typed: what was bought before and
+/// has no reminder yet. After that: what the search finds, with what was bought before on top.
 final _offersProvider = Provider.autoDispose.family<List<Product>, String>((ref, typed) {
   final medicines = [
     for (final p in ref.watch(productsProvider))

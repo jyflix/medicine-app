@@ -19,6 +19,9 @@ import 'batch_sheets.dart';
 import 'into_view.dart';
 import 'recall_form.dart';
 
+// The sheets for a batch that its maker calls back: choosing the batch, and going through everybody
+// who got packs of it.
+
 // ── Any batch of a product ──────────────────────────────────────────────────
 
 /// Calls back a batch of a product by its number, also one that is sold out: whoever bought it

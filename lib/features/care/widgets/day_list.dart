@@ -18,6 +18,8 @@ class DaySlide extends StatelessWidget {
   const DaySlide({super.key, required this.day, required this.onward, required this.child});
 
   final DateTime day;
+
+  /// Whether [day] comes after the one that was on show before.
   final bool onward;
   final Widget child;
 
@@ -55,8 +57,8 @@ class DaySlide extends StatelessWidget {
     return Stretch(clipBehavior: Clip.none, child: slide);
   }
 
-  /// What leaves no longer holds the space open. Both have the same widgets around them, or the
-  /// day that leaves would start again.
+  /// What leaves does not hold the space open. Both have the same widgets around them, or the day
+  /// that leaves would start again.
   static Widget _part(Widget child, {bool leaving = false}) => Positioned(
     key: child.key,
     top: leaving ? 0 : null,
@@ -80,6 +82,8 @@ class DayList extends ConsumerStatefulWidget {
   ConsumerState<DayList> createState() => DayListState();
 }
 
+/// Holds on to the rows of a [DayList]. A page reaches it through a [GlobalKey], to bring the next
+/// dose into sight with [reveal], or to ask whether one is there with [shows].
 class DayListState extends ConsumerState<DayList> {
   final _rows = <String, GlobalKey<DoseRowState>>{};
 
@@ -340,6 +344,7 @@ class SkyMark extends StatelessWidget {
   );
 }
 
+/// Draws a [SkyMark] on a field of 22 by 22 and scales it to its size.
 class _SkyPainter extends CustomPainter {
   const _SkyPainter(this.part, this.color);
 

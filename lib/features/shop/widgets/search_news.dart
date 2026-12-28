@@ -1,3 +1,6 @@
+// What the search says beside its results: who to call in an emergency, and why the results are the
+// ones they are.
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 

@@ -117,7 +117,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               onChanged: (role) => setState(() => _role = role),
             ),
             _About(_role),
-            // One piece, so that fields further down are checked before anyone has seen them.
+            // In one piece: a page only builds what is in sight, and a form only checks fields that
+            // are there.
             _fields(),
             if (ref.watch(privacyUrlProvider).value case final policy? when policy.isNotEmpty)
               PanelGroup(children: [PrivacyRow(policy)]),

@@ -12,16 +12,16 @@ import '../../staff/large_text.dart';
 import '../../staff/order_steps.dart';
 import 'wait_ring.dart';
 
-/// What stands at the top of an order's page. It says where the order is, and changes with
-/// every step it takes.
+// What stands at the top of an order's page. It says where the order is, and changes with
+// every step it takes.
 
 /// Keeps the bag in view while the list scrolls underneath. It gets smaller there, but
 /// every pack still visibly falls into it.
 class BagHeader extends StatefulWidget {
   const BagHeader(this.bag, {super.key});
 
-  /// Null while there is nothing to pack. A page that opens with a bag simply shows it, later
-  /// it makes its own room, and gives that back when it is gone.
+  /// Null while there is nothing to pack. On a page that opens with a bag it is there at once. One
+  /// that comes later makes its own room, and gives that back when it is gone.
   final Widget? bag;
 
   @override

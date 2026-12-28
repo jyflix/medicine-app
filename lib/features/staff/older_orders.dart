@@ -4,13 +4,16 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/reads.dart';
 import 'quiet.dart';
 
-/// Orders that phones no longer carry, as far back as somebody has asked for them.
+/// Finished orders that are too old to be on phones: those that were `found`, and the day that the
+/// search has `reached` on its way back.
 typedef OlderOrders = ({List<Order> found, DateTime reached});
 
 /// A phone has the finished orders of the last [Engine.daysOnPhones] days. The pharmacy has
 /// the rest, and hands them out by the month.
 final olderOrdersProvider = NotifierProvider<OlderOrdersBook, OlderOrders>(OlderOrdersBook.new);
 
+/// Fetches older orders from the pharmacy whenever somebody asks for more. It starts again when the
+/// app moves to another backend.
 final class OlderOrdersBook extends Notifier<OlderOrders> {
   @override
   OlderOrders build() {

@@ -1,12 +1,14 @@
+// When the shop is open and how soon something from it is at a door, in the words customers read on
+// every page.
+
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 
-/// When the shop is open and how soon something from it is at a door, in the words customers
-/// read on every page.
-
 /// For a shop that does not say yet where it is. Nobody can order from it.
 const notReadyTitle = 'We are still setting up';
+
+/// The line below [notReadyTitle].
 const notReadyBody = 'Please order in a few days.';
 
 /// Whether the shop never closes.

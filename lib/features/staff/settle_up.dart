@@ -43,7 +43,7 @@ class _SettleUpState extends ConsumerState<_SettleUp> {
     try {
       await ref.read(apiProvider).settleRider(widget.rider.id, cash: cash, pay: pay, by: _by);
     } catch (_) {
-      // More came in meanwhile, or the shop did not answer. The sums of now count again.
+      // More came in meanwhile, or the shop did not answer. The current sums count again.
       if (mounted) setState(() => _done = null);
       rethrow;
     }

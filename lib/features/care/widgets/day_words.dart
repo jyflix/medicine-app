@@ -45,7 +45,7 @@ class DayWords extends StatelessWidget {
   /// Goes back to today, from any other day.
   final VoidCallback onToday;
 
-  /// Takes what is due. [from] is the middle of the button on the screen.
+  /// Takes what is due. `from` is the middle of the button on the screen.
   final void Function(List<Dose> due, Offset from) onTake;
 
   @override

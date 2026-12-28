@@ -12,13 +12,16 @@ import '../../core/state/unsent.dart';
 /// that was made again would have lost every dose ticked off so far.
 final removedProvider = NotifierProvider<Removals, Set<String>>(Removals.new);
 
+/// Holds the ids of what is gone from the screens. Each record is deleted when [grace] is over, or
+/// earlier when the app is put away or somebody signs out.
 final class Removals extends Notifier<Set<String>> {
   final _waiting = <String, (Timer, Future<void> Function())>{};
 
   /// How long the message with "Undo" in it stays.
   static Duration get regret => Toast.timeFor(const Duration(seconds: 5));
 
-  /// A little longer than that.
+  /// How long a record waits before it is deleted: a little longer than [regret], so that a late
+  /// tap on "Undo" still counts.
   static Duration get grace => regret + const Duration(milliseconds: 600);
 
   @override

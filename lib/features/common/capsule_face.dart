@@ -9,7 +9,7 @@ class CapsuleFace extends StatelessWidget {
 
   final Widget child;
 
-  /// Above and below the words, for when they need more than that.
+  /// The space above and below the words in it. Large ones make the capsule taller.
   static const double pad = 13;
 
   @override

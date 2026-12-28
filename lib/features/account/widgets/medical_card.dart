@@ -12,6 +12,7 @@ import 'person_words.dart';
 Future<void> openMedicalCard(BuildContext context, String patientId) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _MedicalCard(patientId)));
 
+/// The tag of the [Hero] around somebody's picture, on the family page and on their card.
 Object personHero(String patientId) => ('person', patientId);
 
 class _MedicalCard extends ConsumerWidget {

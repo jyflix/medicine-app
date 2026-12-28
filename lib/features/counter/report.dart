@@ -9,8 +9,11 @@ import '../../core/state/reads.dart';
 import '../common/sales.dart';
 import '../staff/sales_figures.dart';
 
-/// What a report is about: the last [days], today included, or a [month] of the calendar,
-/// given by its first day.
+// The figures of a report, worked out from the orders and kept away from the screens. Orders that
+// are too old to be on phones come from the pharmacy's records.
+
+/// What a report is about: the last `days`, today included, or a `month` of the calendar, given by
+/// its first day. One of the two is null.
 typedef ReportTime = ({int? days, DateTime? month});
 
 /// How the shop did in that time, worked out once and kept until something is sold.
@@ -39,7 +42,7 @@ final reportProvider = Provider.autoDispose.family<AsyncValue<Report>, ReportTim
 /// Asks for the records of a month again after they could not be had.
 void askAgain(WidgetRef ref, DateTime month) => ref.invalidate(_recordsProvider(month));
 
-/// The stretches of a month, and of the one before it, that phones no longer carry.
+/// The stretches of a month, and of the one before it, that are too old to be on phones.
 List<(DateTime from, DateTime to)> _missing(DateTime month, DateTime now) {
   final next = DateTime(month.year, month.month + 1);
   final onPhones = daysAfter(dayOf(now), 1 - Engine.daysOnPhones);
@@ -66,7 +69,7 @@ final _recordsProvider = FutureProvider.autoDispose.family<List<Order>, DateTime
   return [for (final orders in found) ...orders];
 }, retry: (_, _) => null);
 
-/// One step along the sales chart. [before] is null when the time before had no such day.
+/// One step along the sales chart. `before` is null when the time before had no such day.
 typedef SalesDay = ({DateTime day, Money sales, Money? before});
 
 /// What it takes to bring orders to the door, and what customers pay for that.
@@ -81,8 +84,8 @@ typedef DeliveryCost = ({
   int free,
 });
 
-/// How the prices on the packs become the sales: [off] and [refunds] are taken away, the
-/// others are added.
+/// How the prices on the packs become the sales: `off` and `refunds` are taken away, `fees` and
+/// `rounded` are added.
 typedef AddingUp = ({
   Money goods,
 
@@ -94,7 +97,7 @@ typedef AddingUp = ({
   Money rounded,
   Money refunds,
 
-  /// What riders were given on top. It was never counted.
+  /// What riders were given on top. It is no part of the sales.
   Money tips,
 });
 

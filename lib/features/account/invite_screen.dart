@@ -67,6 +67,7 @@ final _friendsProvider = Provider.autoDispose<List<LedgerEntry>>(
   ],
 );
 
+/// How the title of such a reward ends: "Kiran joined".
 const _joined = ' joined';
 
 String _nameIn(LedgerEntry e) => e.title.substring(0, e.title.length - _joined.length);

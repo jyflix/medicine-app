@@ -1,18 +1,19 @@
+// What the shop earns on goods. Buying prices are kept without GST, the way they stand on the
+// wholesaler's bill, so the tax comes off the selling prices first.
+
 import 'enums.dart';
 import 'models/orders.dart';
 import 'money.dart';
 import 'pricing.dart';
 import 'rules.dart';
 
-/// What the shop earns on goods. Buying prices are kept without GST, the way they stand on the
-/// wholesaler's bill, so the tax comes off the selling prices first.
-
 /// What a pack sold for [price] leaves when it was bought for [cost]. Negative when it was bought
 /// for more.
 Money leftOf(Money price, {required Money cost, required int gstPercent}) =>
     price - gstInside([(total: price, percent: gstPercent)]) - cost;
 
-/// "Leaves ₹6.20 a pack, 22%", or "Loses ₹1.20 a pack" when it was bought for more.
+/// "Leaves ₹6.20 a pack, 22%", or "Loses ₹1.20 a pack" when it was bought for more. The share is of
+/// the selling price without GST.
 String leftWords(Money price, {required Money cost, required int gstPercent}) {
   final left = leftOf(price, cost: cost, gstPercent: gstPercent);
   if (left.isNegative) return 'Loses ${-left} a pack';
@@ -20,8 +21,8 @@ String leftWords(Money price, {required Money cost, required int gstPercent}) {
   return 'Leaves $left a pack, ${(100 * left.minor / (left + cost).minor).round()}%';
 }
 
-/// What goods brought in and what the shop had paid for them, both without GST, on [known] of
-/// [orders] orders. The others hold something nobody wrote the buying price of.
+/// What goods brought in and what the shop had paid for them, both without GST. This is about
+/// `known` of all the `orders`. The others hold something nobody wrote the buying price of.
 typedef Earned = ({Money sales, Money cost, int known, int orders});
 
 /// The sums for all of [orders] that were handed over, after discounts and refunds. Packs that came

@@ -1,3 +1,5 @@
+// Everybody with an account, the people they order for, and the addresses that things go to.
+
 import '../enums.dart';
 import '../geo.dart';
 import '../json.dart';
@@ -31,9 +33,16 @@ final class Patient {
 
   /// "Self", "Mother", "Son".
   final String relation;
+
+  /// Null when nobody said. Warnings about medicines that are not for children go by it.
   final int? birthYear;
   final String? bloodGroup;
+
+  /// Medicines and ingredients, such as "Penicillin". What is ordered for them is checked against
+  /// these.
   final List<String> allergies;
+
+  /// Illnesses that the pharmacist should know of. Nothing is checked against these.
   final List<String> conditions;
 
   /// The language their doses are also written in, for somebody who is not sure in English.
@@ -72,7 +81,7 @@ final class Patient {
   );
 }
 
-/// Extra details for riders.
+/// What an account says about a rider on top of the rest.
 final class RiderInfo {
   const RiderInfo({
     required this.vehicle,
@@ -97,11 +106,23 @@ final class RiderInfo {
   );
 
   final VehicleType vehicle;
+
+  /// Empty when there is none.
   final String plate;
+
+  /// Of the driving licence. Only the rider and admins see it.
   final String licenceNo;
+
+  /// Whether they take jobs at the moment.
   final bool online;
+
+  /// Where they were last. Null before their phone has said so, and when you may not see it.
   final GeoPoint? at;
+
+  /// Where they are heading, in degrees, 0 = north.
   final double heading;
+
+  /// Average stars from customers. 0 before the first ones.
   final double rating;
   final int ratingCount;
 
@@ -158,6 +179,8 @@ final class PastProfile {
   final String name;
   final String phone;
   final String? email;
+
+  /// When they changed it.
   final DateTime until;
 
   Json toJson() => {
@@ -168,6 +191,8 @@ final class PastProfile {
   };
 }
 
+/// Somebody with an account, in one of the five roles. There is no password in here, not even as a
+/// hash: the engine keeps those apart, in its vault.
 final class AppUser implements Entity {
   const AppUser({
     required this.id,
@@ -210,17 +235,27 @@ final class AppUser implements Entity {
   final Role role;
   final String name;
   final String phone;
+
+  /// In lower case. Null when they gave none.
   final String? email;
   final UserStatus status;
 
   /// Blocked before anybody had approved them.
   final bool turnedDown;
+
+  /// Ids of products, the latest one first. Nobody else sees them.
   final List<String> favourites;
+
+  /// The people they order for. Besides themselves only the shop and its admins see them.
   final List<Patient> patients;
+
+  /// Null for everybody who is not a rider.
   final RiderInfo? rider;
 
-  /// Code this customer shares to invite others.
+  /// Code this customer shares to invite others. Empty for the other roles.
   final String referralCode;
+
+  /// Id of the customer who invited them. Null when nobody did.
   final String? referredBy;
 
   /// Their earlier names, numbers and email addresses, oldest first. Without them, records that
@@ -294,6 +329,7 @@ final class AppUser implements Entity {
   );
 }
 
+/// A door that a customer has saved. An order keeps its own copy of it.
 final class Address implements Entity {
   const Address({
     required this.id,
@@ -331,14 +367,26 @@ final class Address implements Entity {
 
   /// "Home", "Work" or anything the customer types.
   final String label;
+
+  /// Who takes the order there, which need not be the customer.
   final String recipient;
+
+  /// The number for the rider to call.
   final String phone;
+
+  /// House or flat, and street.
   final String line1;
+
+  /// The area. A rider who has not taken the job sees this and the city, not [line1].
   final String line2;
   final String landmark;
   final String city;
   final String pincode;
+
+  /// The pin on the map. Distances and the way go by it, not by the words.
   final GeoPoint at;
+
+  /// Whether it is the one that the app suggests. Somebody with addresses has exactly one such.
   final bool isDefault;
 
   @override

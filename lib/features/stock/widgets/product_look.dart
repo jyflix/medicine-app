@@ -110,14 +110,15 @@ class _Palette extends StatelessWidget {
   final String title;
   final List<(int, String)> colours;
 
-  /// What it was before. It stays on offer, even if it is from before there was a palette.
+  /// The colour the product had when the page opened. It stays on offer, also when it is not one of
+  /// [colours].
   final int first;
   final int value;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    // A colour from before there was a palette takes the place of the one closest to it.
+    // A colour that is not in the palette takes the place of the one closest to it.
     final all = [
       for (final (colour, name) in colours)
         name == colourName(first, among: colours) ? (first, name) : (colour, name),

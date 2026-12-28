@@ -6,6 +6,10 @@ import '../../staff/leads.dart' show FaultNote;
 import '../product_draft.dart';
 import 'product_look.dart';
 
+// The page on which a product is typed in has six parts, in three files. What the product is stands
+// here, how its pack looks in product_look.dart, and the price, the stock, the prescription and
+// what customers read in product_terms.dart.
+
 /// Changes the product on the page.
 typedef EditProduct = void Function(Product Function(Product p) change);
 

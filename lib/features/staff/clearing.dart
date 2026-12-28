@@ -11,7 +11,7 @@ import '../../core/widgets/toast.dart' show Toast;
 /// A batch on one product's shelf.
 typedef BatchKey = ({String productId, String batchNo});
 
-/// The batches somebody is just clearing away.
+/// The batches that are being cleared away and can still be brought back.
 final clearingProvider = NotifierProvider<Clearing, Set<BatchKey>>(Clearing.new);
 
 /// Takes expired batches off the shelf, a few seconds after somebody asked for it.

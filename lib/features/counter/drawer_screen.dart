@@ -13,7 +13,7 @@ import 'drawer.dart';
 import 'widgets/cash_tray.dart';
 import 'widgets/last_counts.dart';
 
-/// The way to the page below, with how the last count went.
+/// The row that leads to [DrawerScreen]. It says how the last count went.
 class DrawerRow extends ConsumerWidget {
   const DrawerRow({super.key});
 
@@ -31,6 +31,7 @@ class DrawerRow extends ConsumerWidget {
 class DrawerScreen extends ConsumerStatefulWidget {
   const DrawerScreen({super.key});
 
+  /// The address of this page.
   static const path = '/s/drawer';
 
   @override
@@ -46,7 +47,8 @@ class _DrawerScreenState extends ConsumerState<DrawerScreen> {
   /// What was in it before the first sale. Null as long as nobody has changed it.
   Money? _opening;
 
-  /// While numbers go in, it cannot fit yet.
+  /// Whether a number is being typed. Until the last one is in the sum cannot fit, so nobody is
+  /// asked yet why it does not.
   bool _typing = false;
 
   /// The count that was sent, once the day is closed.

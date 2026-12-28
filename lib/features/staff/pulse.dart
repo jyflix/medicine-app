@@ -9,6 +9,9 @@ import '../common/sales.dart';
 import 'figures.dart';
 import 'quiet.dart';
 
+// What the pages of the admin and of support follow live: the time, sales as they come in, and the
+// riders on duty.
+
 /// For pages whose words and figures depend on the time. Builds again at the start of every
 /// minute, and when the phone wakes up.
 mixin EveryMinute<T extends ConsumerStatefulWidget> on ConsumerState<T> {
@@ -55,6 +58,7 @@ mixin EveryMinute<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 /// them when its amount has dropped into the total.
 final landedProvider = NotifierProvider.autoDispose<Landed, Set<String>>(Landed.new);
 
+/// Begins with every order there is, so that only those that come in later make an entrance.
 final class Landed extends Notifier<Set<String>> {
   @override
   Set<String> build() {
@@ -94,6 +98,7 @@ final figuresProvider = Provider.autoDispose.family<Figures, (Period, DateTime)>
 /// A rider and what they have to deliver, soonest promise first.
 typedef RiderOnDuty = ({AppUser rider, List<Order> jobs});
 
+/// Where a rider is, and what they have with them.
 extension RiderOnDutyFacts on RiderOnDuty {
   /// Orders that have left the shop with them.
   List<Order> get carrying => [
@@ -131,5 +136,5 @@ final waitingProvider = Provider<List<Order>>(
   ],
 );
 
-/// The newest of them. The map draws the road to it.
+/// The newest order that has not left the shop. The map draws the road to it.
 final newestWaitingProvider = Provider<Order?>((ref) => ref.watch(waitingProvider).firstOrNull);

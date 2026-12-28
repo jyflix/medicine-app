@@ -1,3 +1,6 @@
+// The parts that every card, row and page of a product is made of: its picture, its price and the
+// button that puts it into the basket.
+
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,6 +38,8 @@ class PackPicture extends StatefulWidget {
   State<PackPicture> createState() => PackPictureState();
 }
 
+/// What a card does with its picture, through a [GlobalKey]: [open] the page of the product, or
+/// [toss] a pack into the basket.
 class PackPictureState extends State<PackPicture> with SingleTickerProviderStateMixin {
   /// Dips as a pack leaves, and the next one moves up.
   late final _next = AnimationController.unbounded(vsync: this, value: 1);
@@ -45,6 +50,7 @@ class PackPictureState extends State<PackPicture> with SingleTickerProviderState
     super.dispose();
   }
 
+  /// Opens the page of the product, and the picture travels there.
   void open() {
     Animation<double> cover = kAlwaysDismissedAnimation;
     // Pops nothing, only looks at the page on top. In a tab that is the one around the tabs.

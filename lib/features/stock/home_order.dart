@@ -44,6 +44,7 @@ typedef SentHomeOrder = ({
 /// second one. Another bill is another order.
 final sentHomeProvider = NotifierProvider<HomeSender, SentHomeOrder?>(HomeSender.new);
 
+/// Sends an order by phone and remembers it until the shop has answered.
 final class HomeSender extends Notifier<SentHomeOrder?> {
   Future<Order>? _going;
 
@@ -104,7 +105,8 @@ final class HomeSender extends Notifier<SentHomeOrder?> {
     }
   }
 
-  /// The order whose answer was lost, if it is among [orders] now. Its bill is done with then.
+  /// The order whose answer was lost, if it has turned up among [orders]. Its bill is done with
+  /// then, so this also clears it.
   Order? foundIn(Iterable<Order> orders) {
     final sent = state;
     if (sent == null || !sent.isLost) return null;

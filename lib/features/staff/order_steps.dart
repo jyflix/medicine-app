@@ -6,8 +6,8 @@ import '../../core/state/reads.dart';
 import 'decisions.dart';
 import 'quiet.dart';
 
-/// Which orders wait for a person, what has to be done with them next, and who can bring
-/// them. Everything here is worked out from the live records and kept away from the screens.
+// Which orders wait for a person, what has to be done with them next, and who can bring
+// them. Everything here is worked out from the live records and kept away from the screens.
 
 // ── Stages ──────────────────────────────────────────────────────────────────
 
@@ -33,6 +33,7 @@ enum Stage {
 /// The tab of the orders screen that is open. Today's list opens the right one from outside.
 final stageProvider = NotifierProvider<StageChoice, Stage>(StageChoice.new);
 
+/// Remembers the open tab.
 final class StageChoice extends Notifier<Stage> {
   @override
   Stage build() => Stage.fresh;
@@ -130,6 +131,8 @@ enum RxGate {
   hidden,
 }
 
+/// Works out the gate from the prescription [rx] of [order]. The [role] counts because admins do
+/// not get to see prescriptions: for them a missing one says nothing.
 RxGate rxGateOf(Order order, Prescription? rx, Role? role, FindProduct find) =>
     switch (rxNeedOf(order, rx, find)) {
       RxNeed.nothing => RxGate.open,
@@ -220,6 +223,7 @@ List<Prescription> rxToCheck(Iterable<Prescription> all, Iterable<Order> orders,
 /// A rider and what is between them and the shop.
 typedef RiderBook = ({AppUser rider, Money cash, Money owed, List<Order> carrying});
 
+/// What a [RiderBook] says about its rider.
 extension RiderBookReads on RiderBook {
   bool get onDuty => rider.rider?.online ?? false;
 
@@ -288,7 +292,8 @@ List<RiderBook> ridersFor(Order order, Iterable<RiderBook> books, GeoPoint shop)
   });
 }
 
-/// What waits for somebody at the counter, each list with the longest wait first.
+/// What waits for somebody at the counter. Each list has the longest wait first, only `cash` starts
+/// with the rider who has the most.
 typedef Waiting = ({
   List<Order> fresh,
   List<Prescription> rx,
@@ -297,6 +302,8 @@ typedef Waiting = ({
   List<RiderBook> cash,
 });
 
+/// Works out what waits at [now]. New orders that need something from the customer first are left
+/// out, and an order for a later slot counts once its packing has to start.
 Waiting waitingAt(
   DateTime now, {
   required Iterable<Order> orders,
@@ -327,6 +334,7 @@ Waiting waitingAt(
   );
 }
 
+/// How much there is to do.
 extension WaitingReads on Waiting {
   /// How many kinds of work there are, each a row on Today.
   int get rows => [fresh, rx, pack, bags, cash].where((some) => some.isNotEmpty).length;

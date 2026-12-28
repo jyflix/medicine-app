@@ -14,7 +14,7 @@ class TimeChips extends StatelessWidget {
   final List<int> times;
   final ValueChanged<List<int>> onChanged;
 
-  /// The engine takes no more in a day.
+  /// The most times a day that a reminder can have.
   static const _most = 8;
 
   /// Where the clock opens for another dose: the usual hours, far from the ones there are.

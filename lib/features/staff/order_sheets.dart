@@ -54,7 +54,7 @@ class _TakeOffState extends ConsumerState<_TakeOff> {
     );
   }
 
-  /// Now it is for the customer to say what happens with the item.
+  /// From here on it is for the customer to say what happens with the item.
   void _asked(BuildContext context) {
     if (context.mounted) popIfOnTop(context);
   }
@@ -189,6 +189,7 @@ class NewBill extends StatelessWidget {
   }
 }
 
+/// What to do about an order with a single item: without it there is nothing to send.
 class _OnlyItem extends ConsumerWidget {
   const _OnlyItem(this.order, {required this.onCancel, required this.onAsked});
 
@@ -357,6 +358,8 @@ class _RiderRow extends StatelessWidget {
 
   /// This one has the order already.
   final bool has;
+
+  /// They were offered this order and said no.
   final bool passed;
   final VoidCallback onTap;
 

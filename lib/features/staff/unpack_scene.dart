@@ -34,6 +34,8 @@ class UnpackScene extends StatefulWidget {
 }
 
 class _UnpackSceneState extends State<UnpackScene> with TickerProviderStateMixin {
+  /// Milliseconds: for the hop of one pack, until the bag begins to open, until it is open, and for
+  /// the empty bag to leave.
   static const _hop = 440, _opens = 200, _open = 420, _leaves = 280;
 
   /// So long after one pack the next one jumps. Many of them have to hurry.
@@ -61,6 +63,8 @@ class _UnpackSceneState extends State<UnpackScene> with TickerProviderStateMixin
   ];
   late final _arts = [for (final line in widget.lines) MedicineArt.line(line, size: _Spots.art)];
   late final _all = Listenable.merge([_start, _end, _lid, ..._sides]);
+
+  /// How many landings have been felt so far.
   int _heard = 0;
 
   @override
@@ -216,6 +220,7 @@ class _Falls extends Curve {
       t < 0.7 ? math.pow(t / 0.7, 2).toDouble() : 1 - 0.14 * toss(t, 0.7, 1);
 }
 
+/// How far the bag is open, and how much of it has gone, both from 0 to 1.
 typedef _Bag = ({double open, double gone});
 
 /// Where things stand, on a grid 100 wide.
@@ -231,7 +236,9 @@ abstract final class _Spots {
   /// How far a pack is over to the bin. The rest of its way it falls.
   static double across(double side) => Curves.easeInOutSine.transform(part(side, 0, 0.85));
 
-  /// [place] is where on the shelf it stands, or would.
+  /// Where a pack is. [place] is where on the shelf it stands, or would. [out] runs from 0 in the
+  /// bag to 1 where it lands, [side] from 0 on the shelf to 1 in the bin, and [end] while the lid
+  /// falls shut. With `isBehind` the front of the bag or of the bin covers it.
   static ({Offset at, double angle, double size, bool isBehind}) pose(
     int i,
     double place, {

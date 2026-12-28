@@ -1,3 +1,6 @@
+// What is on a prescription, worked out for the pages that use it: the medicines for a basket, and
+// the reminders that can start from it.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,18 +71,19 @@ final rxMedicinesProvider = Provider.autoDispose.family<RxMedicines, String>((re
 /// the same in words.
 typedef OnPaper = ({Product product, List<double> amounts, String words});
 
-/// What somebody has no reminder for yet: what is [written] on the paper can start with one tap,
-/// the [others] are set up one by one.
+/// What somebody has no reminder for yet: what is `written` on the paper can start with one tap,
+/// the `others` are set up one by one.
 typedef ToRemind = ({List<OnPaper> written, List<PricedItem> others});
 
-/// What is on a prescription and still without a reminder of the person with the id [who].
+/// What is on a prescription and still without a reminder of the person with the id `who`, which is
+/// empty for the account holder.
 final toRemindProvider = Provider.autoDispose.family<ToRemind, ({String rxId, String who})>((
   ref,
   key,
 ) {
   final rx = ref.row(Col.prescriptions, key.rxId), find = ref.watch(findProductProvider);
   if (rx == null) return (written: const [], others: const []);
-  // A paper that is over no longer says what to take today.
+  // A paper that has expired does not say what to take today.
   final now = ref.watch(clockProvider)(), isOver = rx.expiredOn(now);
   // Checking a paper begins a course, and so does every order on it. What was started since then,
   // or in the two days before, has had its turn: nobody is asked to begin once more because it is
@@ -140,6 +144,7 @@ String startWords(int reminders) => 'Start ${count(reminders, 'reminder')}';
 /// The page that turns what is written on a prescription into reminders.
 String startRemindersPath(String rxId) => '${Paths.customerPrescription(rxId)}/reminders';
 
+/// Opens the page that turns what is written on [rx] into reminders.
 void openStart(BuildContext context, Prescription rx) =>
     context.push<void>(startRemindersPath(rx.id)).ignore();
 

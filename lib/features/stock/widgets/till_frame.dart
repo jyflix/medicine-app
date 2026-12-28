@@ -10,7 +10,7 @@ class TillFrame extends StatelessWidget {
   final TillStep step;
   final Widget page;
 
-  /// Null while something else has to be done first.
+  /// Null while the results of a search take the place of the bill.
   final Widget? button;
 
   static int _placeOf(TillStep step) => switch (step) {

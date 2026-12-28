@@ -72,7 +72,8 @@ abstract final class DoseFlight {
 
   /// The capsule grows out of the digit at [from]. [to] is asked again on every frame, because the
   /// page may scroll under it, and gives the place and how the ring runs there. [thick] is what
-  /// fits into the ring. [onLand] runs once, at once when less movement is asked for.
+  /// fits into the ring. An [amount] of 2 flies as two capsules, a half as half of one. [onLand]
+  /// runs once, at once when less movement is asked for.
   static void launch(
     BuildContext context, {
     required Rect from,

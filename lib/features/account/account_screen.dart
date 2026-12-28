@@ -12,8 +12,8 @@ import '../common/tickets.dart';
 import 'wallet_screen.dart';
 import 'widgets/balance_capsule.dart';
 
-/// Everything about the customer that is not an order or a medicine. What other pages have a
-/// better place for is not here as well.
+/// Everything about the customer that is not an order or a medicine. Each thing has one place in
+/// the app, so what is found on another page is not repeated here.
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
 

@@ -346,7 +346,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
           packed: packed,
           pictureOf: _pictureOf,
           shakerOf: _rowOf,
-          // Orders from before lines had one have to ask the shelf.
+          // A line may come without its maker. Then the shelf knows it.
           makerOf: (line) => line.maker.isEmpty ? shelf[line.productId]?.maker ?? '' : line.maker,
           batches: status != OrderStatus.placed,
           flagged: {for (final c in cautions) ...c.productIds},

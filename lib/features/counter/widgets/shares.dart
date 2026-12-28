@@ -5,6 +5,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
 
+// Two ways to show how a whole is shared out.
+
 /// One side of a [SplitCapsule], with a few words about it.
 typedef Half = ({String label, Money amount, String note});
 

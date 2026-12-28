@@ -17,6 +17,7 @@ import 'rules.dart' show usualTimes;
 /// Every command either succeeds completely or throws an `AppFault` and changes nothing.
 /// Results arrive in the local `Db` through sync, so screens rarely need the return value.
 abstract interface class Rpc {
+  /// Sends one command. The names are those of the methods in [PharmacyApi].
   Future<Object?> call(String method, [Json args]);
 }
 
@@ -53,26 +54,37 @@ final class OrderDraft {
   );
 
   final List<CartItem> items;
+
+  /// One of the addresses that the customer has saved.
   final String addressId;
   final DeliverySlot slot;
 
-  /// Cash, UPI and card are collected at the door. Wallet pays now and must cover the total.
+  /// Cash, UPI and card are collected at the door. Wallet pays at once and must cover the total.
   final PayMethod payMethod;
   final String? couponCode;
+
+  /// How many points to pay with. The bill takes fewer when that is more than it allows.
   final int points;
+
+  /// Whether the wallet pays as much as it can. [payMethod] is for the rest.
   final bool useWallet;
+
+  /// For the rider, up to `Orders.maxTip`.
   final Money tip;
 
   /// Required when any item needs a prescription.
   final String? prescriptionId;
+
+  /// A message to the shop and the rider, up to 300 characters.
   final String note;
 
-  /// The total on screen. If prices moved since, the order is refused with `price-changed`.
+  /// The total on screen. If prices moved since, the order is refused with `price-changed`. Null
+  /// skips that check.
   final Money? expectedTotal;
 
   /// What the customer hands over at the door when they pay in cash, so that the rider can bring
-  /// change. [notesFor] has what to choose from, and [cashProblem] what is wrong with an amount.
-  /// Left alone for every other way to pay.
+  /// change. `notesFor` has what to choose from, and `cashProblem` what is wrong with an amount.
+  /// It is ignored for every other way to pay.
   final Money? payWith;
 
   Json toJson() => {
@@ -91,35 +103,52 @@ final class OrderDraft {
   };
 }
 
+/// Every command as a typed method, for the app to call. The rules are in the engine, which refuses
+/// with an `AppFault` that people can read.
 extension PharmacyApi on Rpc {
   Future<T> _one<T>(String method, Json args, T Function(Json) read) async =>
       read(asJson(await call(method, args)));
 
   // ── Account (everyone) ────────────────────────────────────────────────────
+  /// Changes what is not null, up to 10 times a day. An empty [email] removes it. A changed [phone]
+  /// has to be confirmed by the shop again, see [confirmNumber].
   Future<void> updateProfile({String? name, String? phone, String? email}) =>
       call('updateProfile', {'name': ?name, 'phone': ?phone, 'email': ?email});
+
+  /// A password has 6 to 128 characters, and one that is easy to guess is refused.
   Future<void> changePassword({required String current, required String next}) =>
       call('changePassword', {'current': current, 'next': next});
 
-  /// Erases personal data. Refused while an order is still open.
+  /// Erases personal data. The bills stay, without the name. Refused while an order is still open.
   Future<void> deleteAccount(String password) => call('deleteAccount', {'password': password});
 
   /// Pass null to mark everything read.
   Future<void> readNotices([List<String>? ids]) => call('readNotices', {'ids': ?ids});
+
+  /// Deletes all notices of whoever calls it.
   Future<void> clearNotices() => call('clearNotices');
 
   // ── Customer ──────────────────────────────────────────────────────────────
-  /// Creates when [Address.id] is empty, otherwise updates.
+  /// Creates when [Address.id] is empty, otherwise updates. The first one is the default.
   Future<Address> saveAddress(Address address) =>
       _one('saveAddress', address.toJson(), Address.fromJson);
+
+  /// Another address becomes the default when this one was it.
   Future<void> deleteAddress(String id) => call('deleteAddress', {'id': id});
+
+  /// Creates when [Patient.id] is empty, otherwise updates.
   Future<void> savePatient(Patient patient) => call('savePatient', patient.toJson());
+
+  /// Deletes their medicine reminders too.
   Future<void> deletePatient(String id) => call('deletePatient', {'id': id});
   Future<void> toggleFavourite(String productId) => call('toggleFavourite', {'id': productId});
 
+  /// Takes the packs off the shelf, and the points and the money out of the wallet, at once. Points
+  /// and money come back if the order is cancelled or cannot be delivered.
   Future<Order> placeOrder(OrderDraft draft) => _one('placeOrder', draft.toJson(), Order.fromJson);
 
-  /// Customers may cancel until the bag is packed; the shop and admin until it is collected.
+  /// Customers may cancel until the bag is packed, the shop and admins until it is collected. They
+  /// also undo a sale over the counter with this, for a day.
   Future<void> cancelOrder(String orderId, String reason) =>
       call('cancelOrder', {'id': orderId, 'reason': reason});
 
@@ -127,6 +156,8 @@ extension PharmacyApi on Rpc {
   /// turned down.
   Future<void> swapPrescription(String orderId, String prescriptionId) =>
       call('swapPrescription', {'id': orderId, 'prescriptionId': prescriptionId});
+
+  /// Works once for each order that was delivered. Stars go from 1 to 5.
   Future<void> rateOrder(
     String orderId, {
     required int shopStars,
@@ -145,9 +176,12 @@ extension PharmacyApi on Rpc {
   Future<void> answerOffer(String orderId, {required bool yes}) =>
       call('answerOffer', {'id': orderId, 'yes': yes});
 
+  /// Writes a review of something the customer received, or replaces the one they wrote before. Not
+  /// for medicines on prescription.
   Future<void> reviewProduct(String productId, {required int stars, String text = ''}) =>
       call('reviewProduct', {'id': productId, 'stars': stars, 'text': text});
 
+  /// [photos] are the ids of 1 to 5 stored photos.
   Future<Prescription> addPrescription({
     required String patientName,
     required List<String> photos,
@@ -159,8 +193,11 @@ extension PharmacyApi on Rpc {
     'doctorName': doctorName,
     'note': note,
   }, Prescription.fromJson);
+
+  /// Refused once an order was made with it, unless that order was cancelled or came back.
   Future<void> deletePrescription(String id) => call('deletePrescription', {'id': id});
 
+  /// Creates when [Reminder.id] is empty, otherwise updates.
   Future<Reminder> saveReminder(Reminder reminder) =>
       _one('saveReminder', reminder.toJson(), Reminder.fromJson);
   Future<void> deleteReminder(String id) => call('deleteReminder', {'id': id});
@@ -187,6 +224,8 @@ extension PharmacyApi on Rpc {
     'dueAt': dueAt.millisecondsSinceEpoch,
     'state': ?state?.name,
   });
+
+  /// Creates when [RefillPlan.id] is empty, otherwise updates.
   Future<RefillPlan> saveRefill(RefillPlan plan) =>
       _one('saveRefill', plan.toJson(), RefillPlan.fromJson);
   Future<void> deleteRefill(String id) => call('deleteRefill', {'id': id});
@@ -195,8 +234,13 @@ extension PharmacyApi on Rpc {
   Future<void> addTestMoney(Money amount) => call('addTestMoney', {'amount': amount.minor});
 
   // ── Shopkeeper ────────────────────────────────────────────────────────────
+  /// Moves the shutter. On a day off this is about that day only.
   Future<void> setShopOpen(bool open) => call('setShopOpen', {'open': open});
+
+  /// Refused with `needs-rx` until its prescription has been checked.
   Future<void> acceptOrder(String orderId) => call('acceptOrder', {'id': orderId});
+
+  /// Ticks an item off while the bag is being filled, or takes the tick away.
   Future<void> setLinePacked(String orderId, String productId, bool packed) =>
       call('setLinePacked', {'id': orderId, 'productId': productId, 'packed': packed});
 
@@ -205,8 +249,8 @@ extension PharmacyApi on Rpc {
       call('dropLine', {'id': orderId, 'productId': productId});
 
   /// Asks the customer whether [qty] of [insteadId] will do for an item that is not there. They
-  /// have [offerOpenFor] to answer, and until then the bag cannot be closed. A new question about
-  /// the same item replaces the first. [offerPreview] says what it would cost, and [offerProblem]
+  /// have `offerOpenFor` to answer, and until then the bag cannot be closed. A new question about
+  /// the same item replaces the first. `offerPreview` says what it would cost, and `offerProblem`
   /// why something cannot be offered.
   Future<void> offerInstead(String orderId, String productId, String insteadId, int qty) => call(
     'offerInstead',
@@ -217,18 +261,25 @@ extension PharmacyApi on Rpc {
   /// others from the shelf.
   Future<void> swapBatch(String orderId, String productId) =>
       call('swapBatch', {'id': orderId, 'productId': productId});
+
+  /// Closes the bag once every item is ticked off.
   Future<void> packOrder(String orderId) => call('packOrder', {'id': orderId});
 
   /// Opens a closed bag again, as long as it is in the shop. What was ticked stays ticked.
   Future<void> reopenBag(String orderId) => call('reopenBag', {'id': orderId});
 
   /// The bag of an order that could not be delivered is in the shop again. Everything in it goes
-  /// back on the shelf, except the products in [waste], which are thrown away. [notForShelf] says
+  /// back on the shelf, except the products in [waste], which are thrown away. `notForShelf` says
   /// which those should be.
   Future<void> bagIsBack(String orderId, {List<String> waste = const []}) =>
       call('bagIsBack', {'id': orderId, 'waste': waste});
+
+  /// Gives an order to a rider who may be offline or have passed on it. They carry `maxJobs` at
+  /// most.
   Future<void> assignRider(String orderId, String riderId) =>
       call('assignRider', {'id': orderId, 'riderId': riderId});
+
+  /// For money that came straight to the shop, never with the wallet.
   Future<void> markPaid(String orderId, PayMethod method) =>
       call('markPaid', {'id': orderId, 'method': method.name});
 
@@ -269,9 +320,9 @@ extension PharmacyApi on Rpc {
   ///
   /// It is for the account [customerId], or for the name and number on [address]. It goes to a
   /// place that the account has saved ([addressId], see [addressesOf]) or to [address]. The price
-  /// is that of an order from the app, `quote(shop: ..., slot: slot.kind)`, without a smallest
-  /// order. What is `counterOnly` cannot go. The reply has the code that the customer has to
-  /// know at the door: tell them.
+  /// is that of an order from the app, `quote(shop: ..., slot: slot.kind)`, but there is no
+  /// minimum. Medicines that are `counterOnly` are refused. The reply has the code that the
+  /// customer needs at the door: tell them.
   Future<Order> phoneOrder({
     required List<CartItem> items,
     required PayMethod payMethod,
@@ -312,10 +363,10 @@ extension PharmacyApi on Rpc {
     return {'found': found}.list('found', Address.fromJson);
   }
 
-  /// The orders that were finished from [from] until just before [to], a month at most. The
-  /// phones of staff only have those of the last hundred days. With [onlyRx] it is only the
-  /// ones for the prescription register, and with [refunds] also older ones that money went back
-  /// for in that time.
+  /// The orders that were finished from [from] until before [to], 32 days at most. The phones of
+  /// staff only have those of the last hundred days. With [onlyRx] it is only the ones for the
+  /// prescription register, and with [refunds] also older ones that money went back for in that
+  /// time.
   Future<List<Order>> pastOrders({
     required DateTime from,
     required DateTime to,
@@ -331,13 +382,15 @@ extension PharmacyApi on Rpc {
     return {'found': found}.list('found', Order.fromJson);
   }
 
-  /// Whoever approves one that was approved before leaves out what stays as it is. A new one is
-  /// good for 90 days unless [validDays] says something else, or for one order if it is [onceOnly].
-  /// An order with a medicine on Schedule H1 is only packed once the prescription has both
-  /// [doctorName] and [doctorAddress].
+  /// Approves a prescription, or turns it down with a [note] that says why. Only shopkeepers can.
+  ///
+  /// An approval is good for 90 days unless [validDays] says otherwise, and for one order only when
+  /// it is [onceOnly]. For a prescription that is approved already, whatever is left out stays as
+  /// it is. [doctorName] and [doctorAddress] are for the prescription register, [suggested] fills a
+  /// basket for the customer, and [directions] say by product how to take it.
   ///
   /// [found] says for each product, by id, whether it is on the paper. Without it the answer is
-  /// for everything on prescription in the order that waits, see [orderWaitingOn]. If something on
+  /// for everything on prescription in the order that waits, see `orderWaitingOn`. If something on
   /// that order is new to an approved paper, `approve: false` only says that this is not on it, and
   /// the paper stays good for the rest. An empty [found] turns the whole paper down.
   Future<void> reviewPrescription(
@@ -374,17 +427,22 @@ extension PharmacyApi on Rpc {
     'fromYears': product.fromYears,
     'alsoKnownAs': product.alsoKnownAs,
   }, Product.fromJson);
+
+  /// Puts a product on sale or takes it off. What was ordered stays.
   Future<void> setProductActive(String id, bool active) =>
       call('setProductActive', {'id': id, 'active': active});
+
+  /// Adds packs to the shelf. They join the same batch if there is one.
   Future<void> addStock(String productId, StockBatch batch) =>
       call('addStock', {'id': productId, 'batch': batch.toJson()});
 
-  /// Sets a batch to a counted quantity. Zero removes it.
+  /// Sets a batch to a counted quantity. Zero removes it, except a recalled one that is not out of
+  /// date yet: packs of it could still come back.
   Future<void> adjustStock(String productId, String batchNo, int qty, String reason) =>
       call('adjustStock', {'id': productId, 'batchNo': batchNo, 'qty': qty, 'reason': reason});
 
   /// Puts right what a pack of a batch cost, without GST. Null when nobody knows. Orders with packs
-  /// for the wrong price get the right one too, so that [earnedOn] is right afterwards.
+  /// for the wrong price get the right one too, so that `earnedOn` is right afterwards.
   Future<void> setCost(String productId, String batchNo, Money? cost) =>
       call('setCost', {'id': productId, 'batchNo': batchNo, 'cost': cost?.minor});
 
@@ -402,8 +460,8 @@ extension PharmacyApi on Rpc {
 
   /// Puts everything that was in a box on the shelves, or nothing when something is wrong with
   /// one of the [items]. A product can come in several batches. [purchaseId] is the order it
-  /// belongs to: what is missing is no longer on its way then. Ask [batchFault] about each batch
-  /// first.
+  /// belongs to, which is closed by this, also when something is missing. Ask `batchFault` about
+  /// each batch first.
   Future<void> receiveStock(
     List<(String productId, StockBatch batch)> items, {
     String? purchaseId,
@@ -434,7 +492,11 @@ extension PharmacyApi on Rpc {
   /// back.
   Future<void> setTold(String productId, String batchNo, String orderId, bool told) =>
       call('setTold', {'id': productId, 'batchNo': batchNo, 'orderId': orderId, 'told': told});
+
+  /// Creates when [Category.id] is empty, otherwise updates.
   Future<void> saveCategory(Category category) => call('saveCategory', category.toJson());
+
+  /// Refused while there are products in it. Banners that lead to it are taken down as well.
   Future<void> deleteCategory(String id) => call('deleteCategory', {'id': id});
 
   /// The rider handed over cash they collected.
@@ -445,7 +507,7 @@ extension PharmacyApi on Rpc {
   Future<void> payRider(String riderId, Money amount, {PayMethod by = PayMethod.cash}) =>
       call('payRider', {'riderId': riderId, 'amount': amount.minor, 'by': by.name});
 
-  /// Keeps a count of the cash in the drawer, one for each day. Show what [drawerSince] says first
+  /// Keeps a count of the cash in the drawer, one for each day. Show what `drawerSince` says first
   /// and send it as [expected]: a sale in the meantime is refused with `changed`. [opening] is what
   /// was in it before the first sale, if that is not what the last count found.
   Future<DayClose> closeDay({
@@ -461,7 +523,7 @@ extension PharmacyApi on Rpc {
   }, DayClose.fromJson);
 
   /// Both in one go: the rider hands in all the [cash] they have, and is paid all the [pay] they
-  /// earned. Refused as `changed` when these are no longer the right sums. [settleWords] says
+  /// earned. Refused as `changed` when these are not the right sums any more. `settleWords` says
   /// what changes hands.
   Future<void> settleRider(
     String riderId, {
@@ -476,8 +538,13 @@ extension PharmacyApi on Rpc {
   });
 
   // ── Rider ─────────────────────────────────────────────────────────────────
+  /// Whether the rider takes jobs. They cannot go offline with a delivery to finish.
   Future<void> setOnline(bool online) => call('setOnline', {'online': online});
+
+  /// Whoever takes a job first has it. A rider carries `maxJobs` at most.
   Future<void> takeJob(String orderId) => call('takeJob', {'id': orderId});
+
+  /// Says no to a job, or gives one back that is not collected yet. The rider is not asked again.
   Future<void> passJob(String orderId) => call('passJob', {'id': orderId});
 
   /// Tells the shop that the rider is there for everything they have to collect.
@@ -485,14 +552,19 @@ extension PharmacyApi on Rpc {
 
   /// [code] is on the shopkeeper's screen.
   Future<void> pickUp(String orderId, String code) => call('pickUp', {'id': orderId, 'code': code});
+
+  /// Says where the rider is. [heading] is in degrees, 0 = north. A place more than 200 km from the
+  /// shop is ignored.
   Future<void> moveRider(GeoPoint at, {double heading = 0}) =>
       call('moveRider', {'at': at.toJson(), 'heading': heading});
+
+  /// Says that the rider is at the door. The customer gets a notice.
   Future<void> arrive(String orderId) => call('arrive', {'id': orderId});
 
   /// [code] is on the customer's screen. [paidBy] is how they paid at the door, if anything was
   /// due. [given] is what they handed over in cash when the rider had no change: the rest goes
-  /// into their wallet. The shop can do this without a code, but only for a bag that the customer
-  /// got just when something in it was recalled.
+  /// into their wallet. The shop can do this without a code, but only when something in the bag was
+  /// recalled while the customer already had it.
   Future<void> deliver(String orderId, String code, {PayMethod? paidBy, Money? given}) => call(
     'deliver',
     {'id': orderId, 'code': code, 'paidBy': ?paidBy?.name, 'given': ?given?.minor},
@@ -502,17 +574,32 @@ extension PharmacyApi on Rpc {
   /// Its packs are out of stock until [bagIsBack].
   Future<void> failDelivery(String orderId, String reason) =>
       call('failDelivery', {'id': orderId, 'reason': reason});
+
+  /// Works while a rider waits for approval too. After that, admins get a notice when [licenceNo]
+  /// changes.
   Future<void> updateVehicle(VehicleType vehicle, {String plate = '', String licenceNo = ''}) =>
       call('updateVehicle', {'vehicle': vehicle.name, 'plate': plate, 'licenceNo': licenceNo});
 
   // ── Admin ─────────────────────────────────────────────────────────────────
+  /// Everything except the shutter, which [setShopOpen] moves.
   Future<void> saveSettings(ShopSettings settings) => call('saveSettings', settings.toJson());
+
+  /// Creates when [Coupon.id] is empty, otherwise updates. A code that was used cannot change.
   Future<void> saveCoupon(Coupon coupon) => call('saveCoupon', coupon.toJson());
+
+  /// Banners that lead to it are taken down as well.
   Future<void> deleteCoupon(String id) => call('deleteCoupon', {'id': id});
+
+  /// Creates when [Promo.id] is empty, otherwise updates.
   Future<void> savePromo(Promo promo) => call('savePromo', promo.toJson());
   Future<void> deletePromo(String id) => call('deletePromo', {'id': id});
+
+  /// Approves, blocks or unblocks an account. Blocking also ends the open orders of a customer, or
+  /// takes the jobs of a rider away.
   Future<void> setUserStatus(String userId, UserStatus status) =>
       call('setUserStatus', {'id': userId, 'status': status.name});
+
+  /// Makes an account for any [role] except customer. It works at once.
   Future<void> createStaff({
     required String name,
     required String phone,
@@ -520,10 +607,17 @@ extension PharmacyApi on Rpc {
     required String password,
   }) =>
       call('createStaff', {'name': name, 'phone': phone, 'role': role.name, 'password': password});
+
+  /// Sets another person's password. For their own, admins use [changePassword].
   Future<void> resetPassword(String userId, String next) =>
       call('resetPassword', {'id': userId, 'next': next});
+
+  /// Hides a review from customers and takes it out of the product's stars.
   Future<void> setReviewHidden(String reviewId, bool hidden) =>
       call('setReviewHidden', {'id': reviewId, 'hidden': hidden});
+
+  /// Sends a notice to everybody in [roles]. [route] is the screen it opens, for those who may see
+  /// that one.
   Future<void> broadcast({
     required String title,
     required String body,
@@ -541,7 +635,7 @@ extension PharmacyApi on Rpc {
   Future<void> creditWallet(String userId, Money amount, String reason) =>
       call('creditWallet', {'userId': userId, 'amount': amount.minor, 'reason': reason});
 
-  /// Gives [amount] back for a finished order, which can be for some of its [items]. Ask
+  /// Gives [amount] back for a delivered order, which can be for some of its [items]. Ask
   /// `Order.refundWays` how, and `refundFor` how much. The shop itself hands over what does not go
   /// to the wallet. [restock] puts packs that were sold over the counter back on the shelf.
   Future<void> refundOrder(
@@ -560,7 +654,7 @@ extension PharmacyApi on Rpc {
     'restock': restock,
   });
 
-  /// With [pharmacistTopic] as its [topic] a ticket goes to the shop, with any other one to
+  /// With `pharmacistTopic` as its [topic] a ticket goes to the shop, with any other one to
   /// support. [release] gives it back to the whole team.
   Future<void> updateTicket(
     String threadId, {
@@ -583,7 +677,7 @@ extension PharmacyApi on Rpc {
   Future<ChatThread> orderChat(String orderId) =>
       _one('orderChat', {'id': orderId}, ChatThread.fromJson);
 
-  /// Asks support, or the pharmacist when the [topic] is [pharmacistTopic].
+  /// Asks support, or the pharmacist when the [topic] is `pharmacistTopic`.
   Future<ChatThread> openTicket({
     required String subject,
     required String text,
@@ -603,5 +697,7 @@ extension PharmacyApi on Rpc {
   /// [productId] is shown as a card. Without a [text] the message says the product's name.
   Future<void> sendMessage(String threadId, {String text = '', String? photo, String? productId}) =>
       call('sendMessage', {'id': threadId, 'text': text, 'photo': ?photo, 'productId': ?productId});
+
+  /// Marks everything in a conversation as read, and the notice about it too.
   Future<void> readThread(String threadId) => call('readThread', {'id': threadId});
 }

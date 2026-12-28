@@ -48,7 +48,8 @@ class _Start extends ConsumerStatefulWidget {
   ConsumerState<_Start> createState() => _StartState();
 }
 
-/// One digit that becomes a place in the ring.
+/// One digit that becomes a place in the ring. `part` is 0 in the morning, 1 at noon and 2 at
+/// night, and `at` is its time in minutes after midnight.
 typedef _Seat = ({String id, OnPaper item, int part, int at});
 
 class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMixin {
@@ -62,10 +63,12 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
 
   /// What the person takes already. The new ones are drawn from the paper, also once they exist.
   late List<Reminder> _known = _taken();
+
+  /// When the doses in the morning, at noon and at night are due, in minutes after midnight.
   late List<int> _times = _likely();
 
-  /// The same for the rules, which want three times that differ. Where nothing is taken, no
-  /// reminder is made of it.
+  /// [_times] the way the rules want them, all three different. One that no medicine uses moves
+  /// aside for that, and no reminder is made of it.
   List<int> get _apartTimes {
     final used = {for (final s in _seats) s.part}, times = [..._times];
     for (var part = 0; part < 3; part++) {
@@ -226,7 +229,8 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
     _times = _likely();
   });
 
-  /// The phone may have to be asked first. Until now that would have covered the ring.
+  /// Asks whether the phone may ring at all, if nobody has been asked yet, and then leaves. Any
+  /// earlier the question would cover the ring.
   Future<void> _finish() async {
     await sayWhatIsNext(context, ref, first: true, next: null);
     if (!mounted || !isOnTop(context)) return;

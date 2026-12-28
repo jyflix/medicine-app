@@ -37,7 +37,8 @@ class OrderListScreen extends ConsumerWidget {
     await _askHowMany(context, product.id);
   }
 
-  /// It is on its way now, so it leaves the list, and the next box is another order.
+  /// Saves the list as an order that is on its way. Its products leave the list, which starts again
+  /// for the next one.
   Future<void> _ordered(BuildContext context, WidgetRef ref, List<BuyLine> lines) async {
     final before = [...ref.read(backendProvider).db.all(Col.purchases)]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -309,7 +310,7 @@ class _Enough extends ConsumerWidget {
   );
 }
 
-/// Types or steps to larger numbers, with the sum behind the suggestion at hand.
+/// A sheet to type a larger number or step to it. It also shows how the suggestion was worked out.
 Future<void> _askHowMany(BuildContext context, String productId) =>
     showAppSheet<void>(context, title: 'How many packs?', builder: (_) => _HowMany(productId));
 

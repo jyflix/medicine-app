@@ -1,3 +1,6 @@
+// Ways to measure words and to keep them in one piece, and two small parts that many pages share:
+// `Part`, which opens and closes, and `Ticking`, which follows the clock.
+
 import 'dart:async';
 import 'dart:math' as math;
 

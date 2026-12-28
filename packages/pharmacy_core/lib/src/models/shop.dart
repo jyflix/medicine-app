@@ -1,3 +1,5 @@
+// The settings of the shop, and the audit log of what its team did.
+
 import '../enums.dart';
 import '../geo.dart';
 import '../json.dart';
@@ -82,21 +84,33 @@ final class ShopSettings implements Entity {
   final String name;
   final String tagline;
   final String phone;
+
+  /// Empty when there is none.
   final String whatsapp;
   final String email;
   final String addressLine;
+
+  /// Where the shop is on the map. A new one is at 0, 0, and nobody can order until that is
+  /// changed.
   final GeoPoint at;
 
   /// Drug licence number, printed on invoices.
   final String licenceNo;
+
+  /// GST number, printed on invoices. Empty when there is none.
   final String gstin;
+
+  /// The sign in front of prices, such as ₹.
   final String currency;
 
-  /// Flipped by the shopkeeper. Express delivery needs an open shop.
+  /// Whether the shutter is up, which only the shop itself can say. Express delivery needs an open
+  /// shop.
   final bool open;
 
   /// Minutes after midnight.
   final int opensAt;
+
+  /// Earlier than [opensAt] when the shop stays open past midnight.
   final int closesAt;
 
   /// Days off that come back every week. Monday is 1, as in [DateTime.weekday].
@@ -112,12 +126,24 @@ final class ShopSettings implements Entity {
   /// How far the clock in the shop is ahead of UTC, in minutes, as its server says. A phone can be
   /// in another time zone, and the shop opens and delivers by its own clock. Null in the demo.
   final int? utcOffset;
+
+  /// What the goods of an order have to cost at least, before any discount.
   final Money minOrder;
   final Money deliveryFee;
+
+  /// Delivery is free when the goods cost this much or more after a coupon.
   final Money freeDeliveryAbove;
+
+  /// On top of [deliveryFee], for orders that are wanted as soon as possible.
   final Money expressFee;
+
+  /// A flat fee on every order that is delivered.
   final Money handlingFee;
+
+  /// How far the shop delivers, in a straight line.
   final double radiusKm;
+
+  /// What a rider earns for a trip, before [riderPerKm] for the road. Only admins see these two.
   final Money riderBase;
   final Money riderPerKm;
 
@@ -126,6 +152,9 @@ final class ShopSettings implements Entity {
 
   /// What one point is worth when redeemed.
   final Money pointValue;
+
+  /// What both get when an invited customer has received their first order. Zero when there is no
+  /// reward.
   final Money referralReward;
 
   /// UPI address customers pay to, such as `shop@bank`.
@@ -279,7 +308,8 @@ final class ShopSettings implements Entity {
   );
 }
 
-/// A record of who changed what. Never edited.
+/// A record of who changed what, for admins only. Nobody can edit one. When a customer deletes
+/// their account, what names them goes from here too.
 final class AuditEntry implements Entity {
   const AuditEntry({
     required this.id,
@@ -306,13 +336,20 @@ final class AuditEntry implements Entity {
   @override
   final String id;
   final String actorId;
+
+  /// What they were called at the time.
   final String actorName;
   final Role actorRole;
+
+  /// What they did, such as "Changed a price".
   final String action;
+
+  /// What they did it to, such as "Cetirizine 10 mg: ₹20 to ₹18". Can be empty.
   final String details;
 
-  /// Id of the account or the order that this was done to. [details] only say its name or number,
-  /// and names can change or belong to two people.
+  /// Id of what this was done to, mostly an account or an order. [details] only say its name or
+  /// number, and names can change or belong to two people. Null when no id was written down, as
+  /// for a coupon.
   final String? subjectId;
   final DateTime at;
 

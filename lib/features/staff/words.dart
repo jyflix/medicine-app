@@ -2,6 +2,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 
+// Words and sums that the pages of the staff write the same way.
+
 /// Totals without small change, which nobody needs in a large number.
 Money whole(Money amount) => Money((amount.minor / 100).round() * 100);
 

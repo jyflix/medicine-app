@@ -1,3 +1,6 @@
+// What forms share: the question over a field, the words after saving, the row that deletes, the
+// page for a record that is gone, and the photo that goes along.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -100,13 +100,13 @@ class _Closed extends ConsumerStatefulWidget {
 }
 
 class _ClosedState extends ConsumerState<_Closed> {
-  /// Opening time comes while someone is looking.
+  /// Looks at the clock every half minute, because the shop may open while the page is on show.
   late final Timer _tick = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
 
   @override
   void initState() {
     super.initState();
-    _tick; // Starts with the first look.
+    _tick; // A late field is only made when it is first read.
   }
 
   @override

@@ -1,3 +1,6 @@
+// What the app says about an order: where it is, when it comes, what is still to be paid, and what
+// went back.
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -14,10 +17,14 @@ typedef Story = ({
   String before,
   int? number,
   String after,
+
+  /// A smaller line below the headline. Often empty.
   String detail,
 });
 
+/// A [Story] in one piece.
 extension StoryWords on Story {
+  /// The words with the number in its place: "Kiran is 4 min away".
   String get headline => '$before${number ?? ''}$after';
 }
 
@@ -153,6 +160,7 @@ double rideShare(Order order, GeoPoint shop) {
   return (track.nearest(plane.at(at)).along / track.length).clamp(0.0, 1.0);
 }
 
+/// The first word of a name: "Kiran".
 String firstNameOf(String name) => name.trim().split(RegExp(r'\s+')).first;
 
 /// Where the money is of an order that did not reach them. Empty for any other.

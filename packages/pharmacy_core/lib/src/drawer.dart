@@ -12,12 +12,12 @@ DateTime drawerDay(ShopSettings shop, DateTime now) {
   return isEarly ? DateTime(today.year, today.month, today.day - 1) : today;
 }
 
-/// What should be in the drawer at [now], as a count that has found just that. Put in what is
+/// What should be in the drawer at [now], as a count that has found exactly that. Put in what is
 /// there with `copyWith(counted: …)`, and [DayClose.verdict] says whether it fits.
 ///
-/// It goes on from the last count of an earlier day. After a month without one nobody knows any
-/// more what was in it, so then it begins with the day itself. [opening] is for when somebody took
-/// money to the bank after that count, or put some in.
+/// It goes on from the last count of an earlier day. When that is more than a month ago, nobody can
+/// say what was in it, and it begins with the day itself. [opening] is for when somebody took money
+/// to the bank after that count, or put some in.
 ///
 /// Everything newer than that count is in it, whatever the clock of this phone says. [until] is for
 /// looking back at an evening in the past.
@@ -50,7 +50,7 @@ DayClose drawerSince(
     for (final r in o.refunds) {
       if (r.how == RefundWay.cash && counts(r.at)) back += r.amount;
     }
-    // Sales that were taken back before the shop wrote down how the money went.
+    // A cash sale that only has the sum, and no entry for how it went back, went back in cash.
     if (o.isCounter && o.refunds.isEmpty && o.payMethod == PayMethod.cash && counts(o.updatedAt)) {
       back += o.refunded;
     }
@@ -58,7 +58,7 @@ DayClose drawerSince(
   for (final e in ledger) {
     if (e.amount >= 0 || !counts(e.at)) continue;
     if (e.kind == LedgerKind.cash) fromRiders -= e.amount;
-    // Entries from before the shop wrote down how it paid were in cash.
+    // An entry that does not say how the shop paid was in cash.
     if (e.kind == LedgerKind.earning && e.paidBy != PayMethod.upi) toRiders -= e.amount;
   }
   final draft = DayClose(

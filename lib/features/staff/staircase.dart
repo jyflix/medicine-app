@@ -6,7 +6,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 
-/// One step of a [Staircase]: what is added there or, below zero, taken away. A [sum] stands on
+/// One step of a [Staircase]: what is added there or, below zero, taken away. A `sum` stands on
 /// the ground, like the first and the last one.
 typedef Stair = ({String label, Money amount, bool sum});
 

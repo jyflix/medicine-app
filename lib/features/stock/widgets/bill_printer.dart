@@ -8,7 +8,7 @@ import '../../../core/kit.dart';
 
 /// Prints a bill, and lets it be torn off.
 ///
-/// The kit's printer feeds the paper. Once it hangs, a pull on it takes it away: it gives a
+/// A [ReceiptPrinter] feeds the paper. Once that hangs, a pull on it takes it away: it gives a
 /// little, rips along the slot and falls out of the picture. [BillPrinterState.tearOff] does
 /// the same for whoever uses the button.
 class BillPrinter extends StatefulWidget {
@@ -36,8 +36,9 @@ class BillPrinter extends StatefulWidget {
   State<BillPrinter> createState() => BillPrinterState();
 }
 
+/// Public, so that a button outside of the printer can call [tearOff].
 class BillPrinterState extends State<BillPrinter> with TickerProviderStateMixin {
-  /// Where the kit's printer lets the paper out, and how much narrower than itself it is.
+  /// Where a [ReceiptPrinter] lets the paper out, and how much narrower than itself it is.
   static const _slot = EdgeInsets.fromLTRB(26, 29, 26, 0);
 
   /// How far a finger pulls before the paper rips.
@@ -52,8 +53,12 @@ class BillPrinterState extends State<BillPrinter> with TickerProviderStateMixin 
 
   /// How far to the side the finger is.
   double _aside = 0;
+
+  /// How far behind the finger the paper hangs at the moment it rips.
   double _behind = 0;
 
+  /// The life of the paper: it is printed, somebody has got hold of it, it is off the printer, and
+  /// it is out of the picture.
   bool _printed = false, _loose = false, _torn = false, _gone = false;
 
   /// Where the ragged edge is, above the first line of the bill.
@@ -161,11 +166,11 @@ class BillPrinterState extends State<BillPrinter> with TickerProviderStateMixin 
         : ReceiptPrinter(onDone: () => _printed = true, child: widget.child),
   );
 
-  /// The same picture as the kit's printer once it is done, but with paper that can move.
+  /// The same picture as a [ReceiptPrinter] that is done, but with paper that can move.
   Widget _hanging(BuildContext context) => Stack(
     clipBehavior: Clip.none,
     children: [
-      // An empty printer. It would print again after a day.
+      // The printer without its paper. The long delay keeps it from printing again.
       const Positioned.fill(
         child: ReceiptPrinter(delay: Duration(days: 1), child: SizedBox.shrink()),
       ),
@@ -259,7 +264,7 @@ class _SlotShade extends CustomPainter {
   bool shouldRepaint(_SlotShade old) => false;
 }
 
-/// The same paper as the kit's, with a top edge that can be torn.
+/// The same paper as that of a [ReceiptPrinter], with a top edge that can be torn.
 class _SlipPainter extends CustomPainter {
   const _SlipPainter(this.pal, {required this.top, required this.ragged});
 

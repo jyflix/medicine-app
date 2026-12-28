@@ -12,6 +12,9 @@ import 'order_steps.dart' show customerOf;
 import 'refunds.dart';
 import 'words.dart';
 
+// How far an order is and how it ended, for the admin and for support. The counter has its own
+// pages for that.
+
 /// How far an open order has come and whether it will be there in time.
 class ProgressPanel extends ConsumerWidget {
   const ProgressPanel(this.order, {super.key, required this.now});

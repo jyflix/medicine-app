@@ -68,7 +68,8 @@ class _EditorState extends ConsumerState<_Editor> {
   late final _title = TextEditingController(text: _draft.title);
   bool _touched = false;
 
-  /// Whether the next date was chosen by hand, and no longer follows from the days between.
+  /// Whether the next date stays as it is, because somebody chose it or the plan had it already.
+  /// Otherwise it follows from the days between.
   late bool _dated = !_isNew;
 
   /// The last basket was bought on this day, so the days count from there.

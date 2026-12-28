@@ -1,3 +1,5 @@
+// Products on a page: in a grid, in a list, or side by side in a row that scrolls.
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -7,8 +9,8 @@ import '../../../core/kit.dart';
 import 'glide.dart';
 import 'product_card.dart';
 
-/// Products in a grid that gains columns with the width, as a sliver. With very large text
-/// it turns into a list, because whole words no longer fit on a card.
+/// Products in a grid that gains columns with the width, as a sliver. With very large text it turns
+/// into a list, because whole words do not fit on a card then.
 class ShelfGrid extends StatelessWidget {
   const ShelfGrid({
     super.key,

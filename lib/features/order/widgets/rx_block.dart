@@ -180,6 +180,8 @@ class RxStrip extends ConsumerWidget {
 
   /// Where the words around it begin.
   final double inset;
+
+  /// Id of the one that is chosen, null when none is.
   final String? chosen;
   final ValueChanged<Prescription> onChosen;
   final VoidCallback onAdd;

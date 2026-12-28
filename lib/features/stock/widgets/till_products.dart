@@ -9,6 +9,8 @@ import '../../../core/state/reads.dart';
 import '../bill.dart';
 import '../till.dart';
 
+// The products beside the bill: tiles for the best sellers, and what the search has found.
+
 /// Puts one of a product on the bill. The context is that of the widget it leaves from.
 typedef Ring = void Function(BuildContext from, Product product);
 

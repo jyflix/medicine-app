@@ -14,7 +14,7 @@ import 'widgets/picture_header.dart';
 import 'widgets/shelf_grid.dart';
 import 'widgets/shop_page.dart';
 
-/// The shelf that is on no wall: what most people buy, from all the others.
+/// A shelf that is no category of the shop: what most people buy, out of all the others.
 const popularShelf = Category(id: 'popular', name: 'Popular', art: 'capsule');
 
 /// One shelf of the shop, in its own colour.

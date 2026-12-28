@@ -3,6 +3,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 
+// What pages with settings are built from: groups that fold, fields side by side, and fields that
+// take over what was changed on another phone.
+
 /// A group of settings that says in one line what is set, and opens to change it.
 class SettingsCard extends StatelessWidget {
   const SettingsCard({

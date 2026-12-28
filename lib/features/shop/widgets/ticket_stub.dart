@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 
-/// The end with the code. Under it lies what is there once it is torn off.
+/// The end of a ticket with the code on it. Once it is torn off, a way to take the code out of the
+/// basket lies in its place.
 class TicketStub extends StatelessWidget {
   const TicketStub({
     super.key,
@@ -81,6 +82,8 @@ class StubFace extends StatelessWidget {
 
   final String code;
   final TicketEdge edge;
+
+  /// Grey, and without the word "Use".
   final bool quiet;
 
   @override
@@ -157,7 +160,7 @@ class _InBasket extends StatelessWidget {
   );
 }
 
-/// Where a part of a ticket is torn off, or was.
+/// The side on which one part of a ticket hangs on the other, or hung before it was torn off.
 enum TicketEdge { left, top, right, bottom }
 
 /// Round corners on three sides, and a row of half holes on the fourth, where the other

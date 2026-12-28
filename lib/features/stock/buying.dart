@@ -9,8 +9,8 @@ import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
 import '../staff/shelves.dart';
 
-/// The list of what to buy from the wholesaler: what the shelves ask for, and what the
-/// shopkeeper made of it.
+// The list of what to buy from the wholesaler: what the shelves ask for, and what the
+// shopkeeper made of it.
 
 /// One product on the order list.
 typedef BuyLine = ({
@@ -30,6 +30,7 @@ typedef BuyLine = ({
 /// the shelf at that moment.
 typedef BuyChange = ({int qty, int stock});
 
+/// What was changed by hand on the order list, by product id.
 final buyChangesProvider = NotifierProvider<BuyChanges, Map<String, BuyChange>>(BuyChanges.new);
 
 /// Remembers what was changed by hand, so that a list can be made in between two customers.
@@ -81,7 +82,7 @@ final class BuyChanges extends Notifier<Map<String, BuyChange>> {
 }
 
 /// The list as it stands. What was changed by hand counts until the packs have come in, and what
-/// is [coming] is no longer suggested.
+/// is already [coming] is not suggested.
 List<BuyLine> buyList(
   List<Product> products,
   Map<String, int> sold,
@@ -106,12 +107,14 @@ List<BuyLine> buyList(
   ];
 }
 
-/// A change is over once the shelf has grown by about what was to be bought.
+/// The change, as long as it counts. It is over once the shelf has grown by at least half of what
+/// was to be bought.
 BuyChange? _standing(BuyChange? change, int stock) =>
     change != null && change.qty > 0 && stock - change.stock >= (change.qty / 2).ceil()
     ? null
     : change;
 
+/// What to buy, worked out from the live shelves.
 final buyListProvider = Provider<List<BuyLine>>(
   (ref) => buyList(
     ref.watch(shelvesProvider),

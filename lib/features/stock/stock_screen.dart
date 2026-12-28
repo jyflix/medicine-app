@@ -365,8 +365,8 @@ class _Shelf extends StatefulWidget {
 class _ShelfState extends State<_Shelf> {
   static const _short = 40;
 
-  /// The rows on the first screen. They arrive one after another, and those further down are
-  /// simply there when somebody scrolls to them.
+  /// The rows on the first screen, each with its turn. They arrive one after another, and those
+  /// further down are in their place already when somebody scrolls to them.
   final _first = <String, int>{};
   bool _opening = true;
 

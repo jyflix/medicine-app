@@ -176,6 +176,7 @@ class _SharedPainter extends CustomPainter {
   /// How far each half moves.
   static const pull = 20.0;
 
+  /// Where in the gap each grain comes to lie, its radius, and how late it comes.
   static final _grains = [
     for (var i = 0, r = math.Random(11); i < 14; i++)
       (

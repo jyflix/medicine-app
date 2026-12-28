@@ -43,13 +43,15 @@ class DoseRow extends StatefulWidget {
   /// Answered some time ago, so taking it back is not what anybody came for.
   final bool settled;
 
-  /// The answer, or null to take it back. [from] is the middle of the capsule on the screen.
+  /// The answer, or null to take it back. `from` is the middle of the capsule on the screen.
   final void Function(DoseState? answer, Offset from) onAnswer;
 
   @override
   State<DoseRow> createState() => DoseRowState();
 }
 
+/// Pulls the capsule of a [DoseRow] apart and puts it together again. A list reaches it through a
+/// [GlobalKey], to [answer] for the dose or to [ask].
 class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
   /// Pixels between the halves while a finger, or the spring after it, holds them.
   late final _gap = AnimationController.unbounded(vsync: this, value: 0);
@@ -75,8 +77,11 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
 
   /// Pulled far enough that letting go counts.
   bool _armed = false;
+
+  /// How far the finger has pulled, in pixels. [_gap] follows it, and holds back from 90 on.
   double _pulled = 0;
 
+  /// Pixels from which letting go counts as taken.
   static const _enough = 54.0;
 
   bool get _live => widget.dose.isOpen && !widget.locked;

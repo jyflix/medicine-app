@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'json.dart';
 
-/// A place on the map.
+/// A place on the map, in degrees of latitude and longitude.
 final class GeoPoint {
   const GeoPoint(this.lat, this.lng);
 
@@ -38,6 +38,7 @@ final class GeoPoint {
     return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
   }
 
+  /// The point a fraction [t] of the way to [to], in a straight line.
   GeoPoint lerp(GeoPoint to, double t) =>
       GeoPoint(lat + (to.lat - lat) * t, lng + (to.lng - lng) * t);
 

@@ -10,13 +10,13 @@ import '../common/sales.dart';
 import 'clearing.dart';
 import 'sales_figures.dart' show daysAfter, expirySoonDays, salesProvider;
 
-/// What stands on the shelves, how fast it goes and how much of it to buy. Kept away from the
-/// screens, so that every sum can be checked on its own.
+// What stands on the shelves, how fast it goes and how much of it to buy. Kept away from the
+// screens, so that every sum can be checked on its own.
 
 // ── What is there ───────────────────────────────────────────────────────────
 
-/// Everything the shop keeps, also what customers do not see, by name. A batch that is just
-/// being cleared away is already gone here.
+/// Everything the shop keeps, also what customers do not see, by name. A batch that was cleared
+/// away is gone from here at once, also while that can still be undone.
 final shelvesProvider = Provider<List<Product>>((ref) {
   final leaving = ref.watch(clearingProvider);
   return [for (final p in ref.rows(Col.products)) withoutLeaving(p, leaving)]
@@ -34,6 +34,8 @@ int _byName(Product a, Product b) {
   return name != 0 ? name : a.id.compareTo(b.id);
 }
 
+/// What the shelf of a product says: which batches stand on it, which one goes next, and how full
+/// it looks.
 extension ShelfFacts on Product {
   /// Batches in the order they are sold: whatever expires first goes first. One that was
   /// recalled is not sold at all.
@@ -47,6 +49,7 @@ extension ShelfFacts on Product {
       [...batches.where((b) => b.recalled != null)]
         ..sort((a, b) => b.recalled!.at.compareTo(a.recalled!.at));
 
+  /// Batches that are out of date but still stand there, the oldest first.
   List<StockBatch> expiredOn(DateTime now) => [...inSellingOrder.where((b) => b.expiredOn(now))];
 
   /// The batch the next customer gets.
@@ -59,6 +62,7 @@ extension ShelfFacts on Product {
 
 // ── Filters and order ───────────────────────────────────────────────────────
 
+/// Which products the stock list shows.
 enum StockFilter {
   all('All'),
   low('Low'),
@@ -90,6 +94,7 @@ enum StockFilter {
   };
 }
 
+/// In which order the stock list shows them.
 enum StockSort {
   name('A to Z'),
   emptiest('Emptiest first'),
@@ -104,8 +109,10 @@ enum StockSort {
 /// `ref.read(stockViewProvider.notifier).show(StockFilter.low)`.
 typedef StockView = ({StockFilter filter, StockSort sort});
 
+/// What the stock list shows, and in which order.
 final stockViewProvider = NotifierProvider<StockViewChoice, StockView>(StockViewChoice.new);
 
+/// Remembers the filter and the order for as long as the same person is signed in.
 final class StockViewChoice extends Notifier<StockView> {
   @override
   StockView build() {
@@ -114,6 +121,7 @@ final class StockViewChoice extends Notifier<StockView> {
     return (filter: StockFilter.all, sort: StockFilter.all.sort);
   }
 
+  /// Shows what fits [filter], in the order that suits it.
   void show(StockFilter filter) => state = (filter: filter, sort: filter.sort);
 
   void sortBy(StockSort sort) => state = (filter: state.filter, sort: sort);
@@ -214,7 +222,7 @@ const runsOutDays = 7;
 
 /// The parts of [packsToBuy], so that the person who has to trust it can add them up.
 typedef BuySum = ({
-  /// What goes in [paceDays] days at the pace of now.
+  /// What sells in [paceDays] days at the current pace.
   int sells,
 
   /// The low-stock level, kept as a reserve.
