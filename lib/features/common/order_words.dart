@@ -38,7 +38,7 @@ Story storyOf(
 }) {
   Story tell(String key, String headline, [String detail = '']) =>
       (key: key, before: headline, number: null, after: '', detail: detail);
-  final rider = order.rider == null ? 'The rider' : firstNameOf(order.rider!.name);
+  final rider = order.rider == null ? 'The rider' : givenNameOf(order.rider!.name);
   final arrival = arrivalWords(order, now);
   switch (order.status) {
     case OrderStatus.placed:
@@ -159,9 +159,6 @@ double rideShare(Order order, GeoPoint shop) {
   if (track.length < 1) return 1;
   return (track.nearest(plane.at(at)).along / track.length).clamp(0.0, 1.0);
 }
-
-/// The first word of a name: "Kiran".
-String firstNameOf(String name) => name.trim().split(RegExp(r'\s+')).first;
 
 /// Where the money is of an order that did not reach them. Empty for any other.
 String moneyWords(Order order) {

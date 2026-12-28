@@ -19,7 +19,7 @@ class SupportOrdersScreen extends ConsumerStatefulWidget {
   ConsumerState<SupportOrdersScreen> createState() => _SupportOrdersScreenState();
 }
 
-class _SupportOrdersScreenState extends ConsumerState<SupportOrdersScreen> with EveryMinute {
+class _SupportOrdersScreenState extends ConsumerState<SupportOrdersScreen> with MinutePage {
   final _search = TextEditingController();
 
   @override

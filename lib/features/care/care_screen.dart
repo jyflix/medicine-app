@@ -381,7 +381,7 @@ class _Invitation extends StatelessWidget {
         Text(
           switch (fresh) {
             (final rx, _) =>
-              'We know the times from the prescription for ${firstWord(rx.patientName)}. The phone '
+              'We know the times from the prescription for ${givenNameOf(rx.patientName)}. The phone '
                   'reminds you, and you tick each dose off here.',
             null => 'Add the medicines you or your family take, and tick each dose off here.',
           },

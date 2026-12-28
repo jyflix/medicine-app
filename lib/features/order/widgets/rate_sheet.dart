@@ -7,7 +7,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/help_sheet.dart';
-import '../../common/order_words.dart';
 
 /// So few stars for the pharmacy mean that something is wrong with what came.
 const _unhappy = 2;
@@ -94,7 +93,7 @@ class _RateFormState extends ConsumerState<_RateForm> {
   @override
   Widget build(BuildContext context) {
     final Order(:rider, :bill) = widget.order;
-    final name = rider == null ? null : firstNameOf(rider.name);
+    final name = rider == null ? null : givenNameOf(rider.name);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

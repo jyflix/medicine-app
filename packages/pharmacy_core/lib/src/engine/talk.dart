@@ -35,8 +35,8 @@ extension Talk on Engine {
     return p;
   }
 
-  ChatMessage _message(AppUser from, Json args, {Product? product}) {
-    final typed = Engine._text(args, 'text', or: '', max: 1000, lines: true);
+  ChatMessage _message(AppUser from, Json args, {Product? product, int max = 1000}) {
+    final typed = Engine._text(args, 'text', or: '', max: max, lines: true);
     // Riders, support and older apps have no picture of it, so the words have to name it.
     final text = typed.isEmpty && product != null ? product.name : typed;
     final photo = ShopWork._photoRef(args.strOrNull('photo'));
@@ -152,7 +152,8 @@ extension Talk on Engine {
         productId: _shown(me, args)?.id,
         subject: Engine._text(args, 'subject', max: 80, need: 'What is it about?'),
         topic: Engine._text(args, 'topic', or: '', max: 40),
-        messages: [_message(me, args)],
+        // In front of somebody's own words the app writes what they ticked, which can be a whole bag.
+        messages: [_message(me, args, max: 10000)],
         readAt: {me.id: now.millisecondsSinceEpoch},
         createdAt: now,
         updatedAt: now,

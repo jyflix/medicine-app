@@ -145,7 +145,7 @@ extension ProductRules on Product {
   /// Whether it is time to order more: [lowAt] units or less are left.
   bool isLowOn(DateTime now) => stockOn(now) <= lowAt;
 
-  /// The clock that [stock], [inStock], [isLow] and [buyLimit] go by. These are for screens, and
+  /// The clock that [stock], [inStock] and [isLow] go by. These are for screens, and
   /// the app puts its own clock in here. The engine asks [stockOn] instead.
   static DateTime Function() clock = DateTime.now;
 
@@ -160,9 +160,6 @@ extension ProductRules on Product {
 
   /// Whole percent below the printed price.
   int get offPercent => mrp.minor <= price.minor ? 0 : (mrp.minor - price.minor) * 100 ~/ mrp.minor;
-
-  /// Most units one order may take right now.
-  int get buyLimit => stock < maxPerOrder ? stock : maxPerOrder;
 
   /// Whether it is made for children or babies, going by what it is for.
   bool get forChildren => uses.any(_forChildren.hasMatch);
@@ -261,6 +258,9 @@ extension CouponRules on Coupon {
 /// The name left on the reviews and orders of someone who deleted their account.
 const formerCustomer = 'Former customer';
 
+/// What a bill calls somebody who bought over the counter and gave no name.
+const walkInCustomer = 'Walk-in customer';
+
 /// "Asha" for "Asha Rao", whichever kind of space is between them.
 String givenNameOf(String name) => name.trim().split(RegExp(r'\s+')).first;
 
@@ -278,19 +278,22 @@ String _firstLetter(String word) => String.fromCharCode(word.runes.first);
 extension AppUserRules on AppUser {
   String get firstName => givenNameOf(name);
 
-  /// "AR" for "Asha Rao", in whole characters of any alphabet. "?" without a name.
-  String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '?';
-    final last = parts.length > 1 ? _firstLetter(parts.last) : '';
-    return (_firstLetter(parts.first) + last).toUpperCase();
-  }
-
   bool get isActive => status == UserStatus.active;
 
   /// Whether making this account active approves somebody who has never worked here, instead of
   /// letting them back in.
   bool get needsApproval => status == UserStatus.pending || turnedDown;
+}
+
+/// The relation of the account holder, when they are on their own list of people.
+const selfRelation = 'Self';
+
+/// Who a person on somebody's list is.
+extension PatientRules on Patient {
+  String get firstName => givenNameOf(name);
+
+  /// Whether it is the account holder.
+  bool get isSelf => relation.toLowerCase() == selfRelation.toLowerCase();
 }
 
 /// An address in words.
@@ -334,6 +337,15 @@ const Map<OrderStatus, Set<OrderStatus>> nextStatuses = {
   OrderStatus.cancelled: {},
   OrderStatus.returned: {},
 };
+
+/// How long a customer should wait for an answer. After this the shop is reminded.
+const answerWithin = Duration(minutes: 5);
+
+/// How long a packed bag may wait before the shop is asked to choose a rider itself.
+const riderWithin = Duration(minutes: 10);
+
+/// Packing for a later slot starts this long before the slot does.
+const packAhead = Duration(hours: 1);
 
 /// What follows from where an order stands: who can do what with it, which money is still open, and
 /// where the rider is.
@@ -472,8 +484,7 @@ extension OrderRules on Order {
   double kmFrom(GeoPoint at) {
     final door = address?.at;
     if (door == null) return distanceKm;
-    // Roads run about a third longer than the straight line.
-    return path.length < 2 ? at.kmTo(door) * 1.35 : pathKm(roadLeft(path, at));
+    return path.length < 2 ? roadGuess(at, door) : pathKm(roadLeft(path, at));
   }
 
   /// When it should be at the door, as it looks at [now]: as planned, but no sooner than the
@@ -792,14 +803,14 @@ extension DirectionsRules on Directions {
 }
 
 /// How many tablets, capsules or sachets a pack holds, read from words such as "Strip of 15
-/// chewable tablets". Null for anything that is not counted out.
-int? unitsInPack(Product p) => int.tryParse(
-  RegExp(
-        r'(\d{1,4})\s+(?:[a-z]+\s+)?(?:tablet|capsule|sachet)',
-        caseSensitive: false,
-      ).firstMatch(p.pack)?[1] ??
-      '',
-);
+/// chewable tablets" or "2 strips of 10 tablets". Null for anything that is not counted out.
+int? unitsInPack(Product p) {
+  final m = RegExp(
+    r'(?:(\d{1,3}) +[a-z]+ +of +)?(\d{1,3}(?:,?\d{3})?) +(?:[a-z]+ +)?(?:tablet|capsule|sachet)',
+    caseSensitive: false,
+  ).firstMatch(p.pack);
+  return m == null ? null : int.parse(m[1] ?? '1') * int.parse(m[2]!.replaceAll(',', ''));
+}
 
 /// The topic of a ticket that the shop answers instead of support. Only a pharmacist can say
 /// something about a medicine.
@@ -942,6 +953,10 @@ List<DeliverySlot> slotsFrom(ShopSettings shop, DateTime now, {int days = 3}) {
   }
   return slots;
 }
+
+/// About how many kilometres of road lie between two places when nobody has worked out the way:
+/// roads run about a third longer than the straight line.
+double roadGuess(GeoPoint from, GeoPoint to) => from.kmTo(to) * 1.35;
 
 /// Minutes from the shop's yes to the customer's door for [km] of road.
 int etaMinutes(double km) => 12 + (km * 3.5).ceil();

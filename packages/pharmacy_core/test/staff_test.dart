@@ -667,7 +667,7 @@ void main() {
         (n.title, n.body, n.route),
         ('₹75 added to your wallet', 'Late order', Paths.customerWallet),
       );
-      expect(audit(), ['Credited a wallet: ₹75 to Person cust. Late order']);
+      expect(audit(), ['Credited a wallet: ₹75 to Person cust: Late order']);
     });
 
     test('has a limit, needs a reason and is for customers', () async {

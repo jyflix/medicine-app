@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../staff/every_minute.dart';
-import '../../staff/order_steps.dart';
+import '../../staff/minute_builder.dart';
 
 /// How long a customer has been waiting for an answer. The ring empties over the time in
 /// which the shop should give one.
@@ -24,7 +24,7 @@ class WaitRing extends ConsumerWidget {
     total: answerWithin,
     size: size,
     clock: ref.watch(clockProvider),
-    child: child ?? EveryMinute(since: since, builder: _minutes),
+    child: child ?? MinuteBuilder(since: since, builder: _minutes),
   );
 
   Widget _minutes(BuildContext context, DateTime now) {

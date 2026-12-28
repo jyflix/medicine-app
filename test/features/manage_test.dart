@@ -288,7 +288,7 @@ void main() {
       expect(cut.saves, Money.of(70) - shop.deliveryFee);
       final free = make(kind: CouponKind.freeDelivery, value: 0);
       expect(exampleOf(free, Money.of(200), shop).saves, shop.deliveryFee);
-      expect(exampleOf(free, Money.of(500), shop).freeAnyway, isTrue);
+      expect(exampleOf(free, Money.of(500), shop).idle, isTrue);
     });
 
     test('knows where a coupon is in its life', () {
@@ -1536,7 +1536,7 @@ void main() {
 
     test('says who got it in plain words', () {
       expect(receivers('customer'), 'Customers');
-      expect(receivers('customer, delivery partner'), 'Customers and riders');
+      expect(receivers('customer, rider'), 'Customers and riders');
       expect(receivers('customer, rider'), 'Customers and riders');
       expect(receivers('something new'), 'Something new');
     });
@@ -1670,7 +1670,7 @@ void main() {
           '',
         ),
         (
-          'Sent a message to customer, delivery partner',
+          'Sent a message to customer, rider',
           'Closed on Sunday',
           'wrote to customers and riders',
           'Closed on Sunday',
@@ -1682,7 +1682,7 @@ void main() {
           'The coupon was deleted',
         ),
         ('Blocked an account', 'Zoya Khan, customer', 'blocked Zoya Khan, customer', ''),
-        ('Approved an account', 'Kiran Gowda, delivery partner', 'approved Kiran Gowda, rider', ''),
+        ('Approved an account', 'Kiran Gowda, rider', 'approved Kiran Gowda, rider', ''),
         ('Opened a bag again', 'PL-1042', 'opened the bag of PL-1042 again', ''),
         (
           'Recalled a batch',
@@ -1735,6 +1735,12 @@ void main() {
           '₹20 short. Wrong change',
         ),
         ('Paid a rider', '₹120 by UPI to Faizan Ahmed', 'paid Faizan Ahmed ₹120 by UPI', ''),
+        (
+          'Credited a wallet',
+          '₹50 to S. Kumar: Sorry. It came late',
+          'gave S. Kumar ₹50 in the wallet',
+          'Sorry. It came late',
+        ),
         (
           'Settled up with a rider',
           'Faizan Ahmed: received ₹769, paid ₹542 in cash',

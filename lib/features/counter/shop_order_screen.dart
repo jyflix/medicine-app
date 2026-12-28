@@ -243,8 +243,7 @@ class _OrderPageState extends ConsumerState<_OrderPage> {
     final name = order.customer.name;
     return AppPage(
       title: order.number,
-      subtitle:
-          '${name.isEmpty ? 'Walk-in customer' : name}, ${dayTimeLabel(order.createdAt, now)}',
+      subtitle: '${name.isEmpty ? walkInCustomer : name}, ${dayTimeLabel(order.createdAt, now)}',
       actions: [if (order.customer.phone.isNotEmpty) _call(order)],
       children: [
         if (order.status.isFailed) Arrive(child: OverPanel(order)),

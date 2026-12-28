@@ -13,8 +13,8 @@ import '../common/order_parts.dart';
 import '../common/rx_stamp.dart';
 import '../staff/cautions.dart';
 import '../staff/decisions.dart';
-import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
+import '../staff/minute_builder.dart';
 import '../staff/order_steps.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_look.dart';
@@ -438,7 +438,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
       for (final l in order?.lines ?? const <OrderLine>[])
         if (!isSecondLook && _absent.contains(l.productId)) l.name,
     ];
-    final page = EveryMinute(
+    final page = MinuteBuilder(
       since: rx.createdAt,
       builder: (context, now) => AppPage(
         controller: _scroll,
@@ -458,6 +458,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
         bottom: deciding
             ? _Verdict(
                 awake: _awake,
+                plain: absent.isEmpty && !_goesOn(order),
                 yes: absent.isNotEmpty
                     ? 'Approve the rest'
                     : _goesOn(order)
@@ -901,6 +902,7 @@ class _Mark extends StatelessWidget {
 class _Verdict extends StatelessWidget {
   const _Verdict({
     required this.awake,
+    required this.plain,
     required this.yes,
     required this.no,
     required this.onApprove,
@@ -908,6 +910,9 @@ class _Verdict extends StatelessWidget {
   });
 
   final bool awake;
+
+  /// Whether there is nothing to it but a yes or a no. Then both buttons are equally wide.
+  final bool plain;
   final String yes, no;
 
   /// Null when there is nothing on the paper to say yes to.
@@ -918,13 +923,13 @@ class _Verdict extends StatelessWidget {
   Widget build(BuildContext context) {
     final approve = CapsuleButton(
       label: yes,
-      icon: yes == 'Approve' ? Icons.check_rounded : null,
+      icon: plain ? Icons.check_rounded : null,
       onPressed: onApprove,
     );
     final refuse = CapsuleButton(label: no, tone: ButtonTone.soft, onPressed: onRefuse);
     // The good answer stays on one line, also on a narrow phone.
     final (small, large) = switch (MediaQuery.sizeOf(context).width) {
-      _ when yes == 'Approve' => (1, 1),
+      _ when plain => (1, 1),
       >= 380 when no.length > 6 => (3, 5),
       _ => (1, 2),
     };
@@ -972,7 +977,7 @@ class _AboutPatient extends StatelessWidget {
 
   static List<_Fact> of(Prescription rx, AppUser? customer) {
     final patient = patientOf(rx, customer);
-    final self = patient?.relation.toLowerCase() == 'self';
+    final self = patient?.isSelf ?? false;
     return [
       if (patient != null && (!self || patient.birthYear != null))
         (

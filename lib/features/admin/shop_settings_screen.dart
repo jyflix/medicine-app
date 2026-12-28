@@ -27,7 +27,7 @@ class ShopSettingsScreen extends ConsumerStatefulWidget {
   ConsumerState<ShopSettingsScreen> createState() => _ShopSettingsScreenState();
 }
 
-class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with EveryMinute {
+class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with MinutePage {
   final _form = GlobalKey<FormState>();
   late final _draft = SettingsDraft(ref.read(shopProvider));
 

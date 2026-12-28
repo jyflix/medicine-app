@@ -7,6 +7,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/coupon_offers.dart';
 import 'basket_facts.dart';
 import 'coupon_sheet.dart';
 
@@ -93,24 +94,21 @@ class _CouponRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final code = ref.watch(cartProvider.select((c) => c.couponCode));
-    final (:problem, :off, :known) = ref.watch(
-      cartViewProvider.select(
-        (v) => (problem: v.quote.couponProblem, off: v.bill.couponOff, known: v.coupon != null),
-      ),
+    final (:problem, :known) = ref.watch(
+      cartViewProvider.select((v) => (problem: v.quote.couponProblem, known: v.coupon != null)),
     );
     final best = ref.watch(bestCouponProvider);
     void open() => showCoupons(context).ignore();
     final Widget row;
     if (code != null) {
       final good = known && problem == null;
-      // Free delivery is not an amount that comes off, but it saves one all the same.
-      final saves = off.isPositive
-          ? off
-          : ref
-                .watch(couponOffersProvider)
-                .where((o) => o.coupon.code == code.toUpperCase())
-                .firstOrNull
-                ?.saves;
+      // What the order costs less in the end. The amount that comes off the goods can be more:
+      // whoever falls below the limit for free delivery with it pays for that.
+      final saves = ref
+          .watch(couponOffersProvider)
+          .where((o) => o.coupon.code == code.toUpperCase())
+          .firstOrNull
+          ?.saves;
       row = PanelRow(
         key: ValueKey('$code $good'),
         icon: good ? Icons.check_rounded : Icons.local_offer_rounded,

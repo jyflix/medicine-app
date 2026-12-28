@@ -59,7 +59,7 @@ class _Pulse extends ConsumerStatefulWidget {
   ConsumerState<_Pulse> createState() => _PulseState();
 }
 
-class _PulseState extends ConsumerState<_Pulse> with EveryMinute {
+class _PulseState extends ConsumerState<_Pulse> with MinutePage {
   final _map = GlobalKey(), _total = GlobalKey(), _needs = GlobalKey();
   Period _period = Period.today;
 

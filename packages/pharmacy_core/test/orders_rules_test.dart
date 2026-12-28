@@ -62,17 +62,6 @@ void main() {
   });
 
   group('names', () {
-    String initials(String name) => w.user('cust').copyWith(name: name).initials;
-
-    test('shorten to initials without breaking any alphabet', () {
-      expect(initials('Asha Rao'), 'AR');
-      expect(initials('  asha   k  rao '), 'AR');
-      expect(initials('Asha'), 'A');
-      expect(initials('  '), '?');
-      expect(initials('आशा राव'), 'आर');
-      expect(initials('😀 Rao'), '😀R');
-    });
-
     test('are shown to strangers without the surname', () {
       expect(publicName('Asha Rao'), 'Asha R.');
       expect(publicName(' asha  k rao '), 'asha R.');

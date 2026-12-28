@@ -286,8 +286,9 @@ typedef _Door = ({
 
 /// Every address in the demo. Names and house numbers are invented; the roads are real.
 ///
-/// Road geometry © OpenStreetMap contributors, available under the Open Database License
-/// (ODbL). Worked out once with the OSRM demo server and simplified to within 3 metres.
+/// Road geometry © OpenStreetMap contributors, https://www.openstreetmap.org/copyright, available
+/// under the Open Database License (ODbL), https://opendatacommons.org/licenses/odbl/1-0/. It keeps
+/// that licence. Worked out once with the OSRM demo server and simplified to within 3 metres.
 const _doors = <_Door>[
   (
     id: 'adr_home',

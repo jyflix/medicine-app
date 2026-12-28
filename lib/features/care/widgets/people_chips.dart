@@ -55,7 +55,7 @@ class _PeopleChipsState extends ConsumerState<PeopleChips> {
       children: [
         for (final p in everyoneAt(me))
           _PersonChip(
-            label: p.isMe ? 'You' : firstWord(p.name),
+            label: p.isMe ? 'You' : givenNameOf(p.name),
             spoken: p.isMe ? 'You' : p.name,
             leading: Avatar(name: p.name, tint: p.tint, size: 30),
             chosen: p.id == chosen,

@@ -15,7 +15,7 @@ import '../chats.dart' show DayLine, Say;
 /// How a message gets into the conversation: out of the field it was typed in, or out of the
 /// capsule in which the other side's grains were bouncing.
 final class Arrival {
-  Arrival({this.from, this.color, this.inset = Offset.zero, this.room = 0});
+  Arrival({this.from, this.color, this.room = 0});
 
   /// The shape it grows out of, on the screen. Without one it starts as a small capsule in
   /// its own place.
@@ -23,9 +23,6 @@ final class Arrival {
 
   /// The colour of that shape.
   final Color? color;
-
-  /// How much further in the words stood there than they do in a bubble.
-  final Offset inset;
 
   /// The height the conversation already had for it.
   final double room;
@@ -308,7 +305,7 @@ class RenderBubbleShape extends RenderProxyBox {
       Offset.zero,
       rect,
       shape,
-      (context, _) => super.paint(context, rect.topLeft + arrival!.inset * (1 - arrived)),
+      (context, _) => super.paint(context, rect.topLeft),
       oldLayer: _clip.layer,
     );
   }

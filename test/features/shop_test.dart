@@ -1078,6 +1078,26 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Use SAVE50')), findsOneWidget);
     });
 
+    testWidgets('a ticket names what the order really costs less', (tester) async {
+      final app = await open(tester, Paths.offers);
+      final lotion = app.all.get(Col.products, 'moisturiser-lotion-200');
+      Money total() => app.container.read(cartViewProvider).bill.total;
+      app.cart.setQty(lotion, 1);
+      app.cart.setQty(app.all.get(Col.products, 'calamine-lotion-100'), 1);
+      await app.settle();
+      final before = total(), fee = app.all.shop.deliveryFee;
+      expect(app.container.read(cartViewProvider).bill.deliveryFee, Money.zero);
+      app.cart.change((c) => c.copyWith(couponCode: () => 'CARE15'));
+      await app.settle();
+      final bill = app.container.read(cartViewProvider).bill;
+      expect(bill.deliveryFee, fee, reason: 'the coupon takes the basket below the limit');
+      final saves = before - bill.total;
+      expect(saves, lessThan(bill.couponOff));
+      expect(find.text('You save $saves'), findsOneWidget);
+      await app.push(Paths.cart);
+      expect(find.text('You save $saves'), findsOneWidget);
+    });
+
     testWidgets('a ticket that would change nothing cannot be used', (tester) async {
       final app = await open(tester, Paths.offers);
       final lotion = app.all.get(Col.products, 'moisturiser-lotion-200');
@@ -1223,6 +1243,8 @@ void main() {
       final small = p.copyWith(id: 'x', pack: 'Strip of 10 tablets', price: p.price * (2 / 3));
       expect(priceBeside(small, p), closeTo(1, 0.01));
       expect(priceBeside(product(_cheapParol), p), closeTo(21.5 / 28.8, 0.001));
+      expect(unitsIn(p.copyWith(pack: '2 strips of 10 tablets')), 20);
+      expect(unitsIn(p.copyWith(pack: 'Tube of 0.5 g')), 0.5);
       expect(unitsIn(p.copyWith(pack: 'One tube')), isNull);
     });
 

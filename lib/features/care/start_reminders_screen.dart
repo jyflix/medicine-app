@@ -260,7 +260,7 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
     }
     final longest = CareRow.longestWord(_items.map((i) => i.product.name));
     return AppPage(
-      title: who == null || who.isMe ? 'Your reminders' : 'Reminders for ${firstWord(who.name)}',
+      title: who == null || who.isMe ? 'Your reminders' : 'Reminders for ${givenNameOf(who.name)}',
       controller: _scroll,
       gap: 0,
       bottom: Column(

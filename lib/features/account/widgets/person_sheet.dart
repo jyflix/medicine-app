@@ -14,7 +14,6 @@ import '../../common/form_parts.dart';
 import '../../common/in_language.dart';
 import '../../common/leave_guard.dart';
 import 'label_picker.dart';
-import 'person_words.dart';
 
 /// Adds someone the customer looks after, or changes what is written down about them.
 /// [start] fills in what is already known.

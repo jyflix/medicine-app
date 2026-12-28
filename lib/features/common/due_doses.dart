@@ -77,7 +77,7 @@ class _DueDosesState extends ConsumerState<DueDoses> {
     final people = me == null
         ? const <Person>{}
         : {for (final d in doses) personOf(me, d.reminder.patientId)};
-    final whom = people.length == 1 && !people.first.isMe ? firstWord(people.first.name) : '';
+    final whom = people.length == 1 && !people.first.isMe ? givenNameOf(people.first.name) : '';
     // Large letters leave no room for the details, but whose medicine it is has to be there.
     final roomy = context.roomy;
     return Unfold(

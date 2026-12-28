@@ -63,7 +63,7 @@ class _ProductCardState extends State<ProductCard> {
                     Stack(
                       children: [
                         PackPicture(key: _pack, product: p, size: box.maxWidth),
-                        if (p.inStock && p.offPercent > 0 && mayPraise(p))
+                        if (p.inStock && p.offPercent > 0 && p.mayPromote)
                           Positioned(
                             left: 8,
                             bottom: 8,
@@ -277,7 +277,7 @@ String spokenProduct(Product p) => [
   p.pack,
   p.maker,
   '${p.price}',
-  if (p.offPercent > 0 && mayPraise(p)) '${p.offPercent}% off',
+  if (p.offPercent > 0 && p.mayPromote) '${p.offPercent}% off',
   if (p.needsRx) 'needs a prescription' else if (p.fromYears != null) 'from ${p.fromYears} years',
   if (!p.inStock) 'out of stock',
 ].join(', ');

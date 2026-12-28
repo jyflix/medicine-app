@@ -26,7 +26,7 @@ class BroadcastScreen extends ConsumerStatefulWidget {
   ConsumerState<BroadcastScreen> createState() => _BroadcastScreenState();
 }
 
-class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with EveryMinute {
+class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePage {
   final _form = GlobalKey<FormState>();
   final _title = TextEditingController(), _body = TextEditingController();
   Set<Role> _to = {Role.customer};

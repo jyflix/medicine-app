@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart' show IconData, Icons;
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import 'audience.dart' show receivers, roleCalled;
+import 'audience.dart' show receivers;
 
 // Turns the activity log into sentences. An entry has an action, always in the same words, and
 // a line of details. For every action a pattern takes the details apart, and a sentence is
@@ -57,9 +57,6 @@ _Saying _saying(
 
 /// A name first, whatever comes after the last comma second: "Kiran Gowda, rider".
 const _named = r'(.+), ([^,]+)';
-
-/// The word for a role in a sentence. Riders are always called so, whatever the entry says.
-String _role(String logged) => roleCalled(logged) == Role.rider ? 'rider' : logged;
 
 final Map<String, _Saying> _sayings = {
   'Took an item off an order': _saying(
@@ -123,7 +120,7 @@ final Map<String, _Saying> _sayings = {
   ),
   'Credited a wallet': _saying(
     AuditKind.money,
-    r'(.+?) to (.+?)\. (.+)',
+    '(.+?) to (.+?): (.+)',
     (p) => 'gave ${p[1]} ${p[0]} in the wallet',
     note: (p) => p[2],
     about: (p) => (AuditSubject.person, p[1]),
@@ -269,13 +266,13 @@ final Map<String, _Saying> _sayings = {
     '$did an account': _saying(
       AuditKind.people,
       _named,
-      (p) => '${did.toLowerCase()} ${p[0]}, ${_role(p[1])}',
+      (p) => '${did.toLowerCase()} ${p[0]}, ${p[1]}',
       about: (p) => (AuditSubject.person, p[0]),
     ),
   'Added a team member': _saying(
     AuditKind.people,
     _named,
-    (p) => 'added ${p[0]} to the team, ${_role(p[1])}',
+    (p) => 'added ${p[0]} to the team, ${p[1]}',
     about: (p) => (AuditSubject.person, p[0]),
   ),
   'Reset a password': _saying(

@@ -48,7 +48,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   Widget build(BuildContext context) {
     final view = ref.watch(cartViewProvider);
     final notes = ref.watch(basketNotesProvider);
-    final again = ref.watch(buyAgainProvider).take(8).toList();
+    final again = ref.watch(orderAgainProvider).take(8).toList();
     final shipsForNothing = ref.watch(shopProvider.select((s) => s.deliveryFee.isZero));
     final empty = view.isEmpty;
     _startedEmpty = _startedEmpty || empty;

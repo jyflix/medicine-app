@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/coupon_words.dart';
 
@@ -54,6 +53,3 @@ String usedWords(int used, int lately) => used == 0
 int bannersFor(Coupon c, Iterable<Promo> promos) => promos
     .where((p) => p.active && p.target.toLowerCase() == 'coupon:${c.code}'.toLowerCase())
     .length;
-
-/// "1 banner leads here".
-String bannerWords(int n) => '${count(n, 'banner')} ${n == 1 ? 'leads' : 'lead'} here';

@@ -46,13 +46,13 @@ String tied(BuildContext context, String words, TextStyle style, double width) {
 }
 
 /// How wide the longest of [words] is. With less room than this it is torn.
-double longestWord(String words, TextStyle style, TextScaler scaler) =>
+double widestWord(String words, TextStyle style, TextScaler scaler) =>
     words.split(' ').map((word) => lineWidth(word, style, scaler)).reduce(math.max);
 
 /// [style], smaller where the longest of [words] would not fit into [width] in one piece.
 TextStyle unbroken(BuildContext context, String words, TextStyle style, double width) {
   final scaler = MediaQuery.textScalerOf(context), size = style.fontSize!;
-  final share = width / longestWord(words, style, scaler);
+  final share = width / widestWord(words, style, scaler);
   // Never so small that it is hard to read. Then a word is better in two pieces.
   return share >= 1
       ? style
@@ -73,7 +73,7 @@ double evenWidth(BuildContext context, String words, TextStyle style, double wid
 
   final lines = linesIn(width);
   // No narrower than its longest word, which would break.
-  final least = lines == 1 ? width : math.max(width / 2, longestWord(words, style, scaler) + 1);
+  final least = lines == 1 ? width : math.max(width / 2, widestWord(words, style, scaler) + 1);
   var low = math.min(least, width), high = width;
   while (high - low > 4) {
     final middle = (low + high) / 2;

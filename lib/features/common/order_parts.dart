@@ -19,6 +19,7 @@ import '../../core/widgets/panel.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/sheet.dart';
 import '../../core/widgets/toast.dart';
+import 'address_words.dart';
 import 'layout.dart';
 
 /// One order in a list.
@@ -52,7 +53,7 @@ class OrderTile extends StatelessWidget {
     final name = !showCustomer
         ? order.summary
         : order.customer.name.isEmpty
-        ? 'Walk-in customer'
+        ? walkInCustomer
         : order.customer.name;
     final what = '${packs(order.units)}, ${order.number}';
     final status = showContents ? order.summary : order.status.labelFor(order, staff: showCustomer);
@@ -82,7 +83,7 @@ class OrderTile extends StatelessWidget {
                   // Below the name where a word of it would be torn beside the amount.
                   final beside =
                       roomy &&
-                      longestWord(name, words.style!, scaler) + 10 <
+                      widestWord(name, words.style!, scaler) + 10 <
                           box.maxWidth - lineWidth(total.data!, total.style!, scaler);
                   return beside
                       ? Row(
@@ -511,11 +512,7 @@ class AddressRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PanelRow(
-    icon: switch (address.label.toLowerCase()) {
-      'home' => Icons.home_rounded,
-      'work' || 'office' => Icons.work_rounded,
-      _ => Icons.place_rounded,
-    },
+    icon: address.icon,
     title: address.label.isEmpty ? 'Delivery address' : address.label,
     subtitle: address.oneLine,
     onTap: onTap,

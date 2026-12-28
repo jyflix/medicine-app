@@ -5,8 +5,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
+import '../staff/minute_builder.dart';
 import '../staff/moving_list.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_look.dart';
@@ -145,7 +145,7 @@ class _WaitingRx extends ConsumerWidget {
     final order = ref.watch(orderHeldUpByProvider(rx.id));
     final since = ref.watch(rxWaitsSinceProvider(rx.id)) ?? rx.createdAt;
     final large = isLargeText(context);
-    return EveryMinute(
+    return MinuteBuilder(
       since: since,
       builder: (context, now) => Panel(
         padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),

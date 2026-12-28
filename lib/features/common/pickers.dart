@@ -18,6 +18,7 @@ import '../../core/widgets/fields.dart';
 import '../../core/widgets/panel.dart';
 import '../../core/widgets/sheet.dart';
 import '../../core/widgets/stepper.dart';
+import 'address_words.dart';
 
 /// Lets the customer choose where to deliver. The choice is kept with the basket.
 Future<void> pickAddress(BuildContext context) => showAppSheet<void>(
@@ -40,8 +41,8 @@ class _Addresses extends ConsumerWidget {
       children: [
         for (final a in ref.watch(addressesProvider))
           PanelRow(
-            icon: a.label.toLowerCase() == 'home' ? Icons.home_rounded : Icons.place_rounded,
-            title: a.label.isEmpty ? a.line1 : a.label,
+            icon: a.icon,
+            title: a.title,
             subtitle: shop.delivers(a.at) ? a.oneLine : '${a.oneLine}\nOutside the delivery area',
             trailing: Icon(
               a.id == chosen ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,

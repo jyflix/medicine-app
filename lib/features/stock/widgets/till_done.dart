@@ -57,7 +57,8 @@ class _TillDoneState extends ConsumerState<TillDone> {
       title: undone ? 'Sale undone' : 'Sale finished',
       subtitle: [
         order.number,
-        if (order.customer.phone.isNotEmpty || order.customer.name != walkIn) order.customer.name,
+        if (order.customer.phone.isNotEmpty || order.customer.name != walkInCustomer)
+          order.customer.name,
       ].join(', '),
       controller: _scroll,
       // Up here they stay in one place, however long the bill is.
@@ -140,9 +141,6 @@ class _TillDoneState extends ConsumerState<TillDone> {
     child: AnimatedOpacity(opacity: _ripped ? 0 : 1, duration: Motion.quick, child: child),
   );
 }
-
-/// What the engine calls somebody who gave no name.
-const walkIn = 'Walk-in customer';
 
 /// The words on the paper.
 class PrintedBill extends ConsumerWidget {

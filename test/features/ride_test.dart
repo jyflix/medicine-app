@@ -1633,6 +1633,26 @@ void main() {
       expect(app.shows('The gate is locked'), isTrue);
     });
 
+    testWidgets('a message to the pharmacy needs no real sentence', (tester) async {
+      final app = await _ride(tester, path: Paths.riderAccount, prepare: _realPhones);
+      for (final (words, subject) in [
+        ('?', '?'),
+        ('Rs. 50 is missing. Who has it?', 'Rs. 50 is missing'),
+        ('Help! My scooter broke down.\nI am at the lake.', 'Help! My scooter broke down'),
+        ('No petrol', 'No petrol'),
+      ]) {
+        await app.press(row('Help'));
+        await app.say('Write to the pharmacy');
+        await tester.enterText(find.byType(TextField), words);
+        await app.settle();
+        await app.say('Send');
+        final ticket = app.all.all(Col.threads).last;
+        expect((ticket.subject, ticket.messages.single.text), (subject, words));
+        app.router.pop();
+        await app.settle();
+      }
+    });
+
     testWidgets('nobody signs out with a bag on the scooter', (tester) async {
       final app = await _ride(tester, path: Paths.riderAccount);
       final job = app.take(app.cashJob, OrderStatus.pickedUp);

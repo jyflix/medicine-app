@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
 
@@ -52,9 +51,6 @@ Iterable<Order> placedBetween(Iterable<Order> orders, DateTime from, DateTime to
 /// The day [n] days after [day], or before it when [n] is below zero. It counts on the calendar, so
 /// it is right when the clocks change.
 DateTime daysAfter(DateTime day, int n) => DateTime(day.year, day.month, day.day + n);
-
-/// "Thursday". The app's words name the days to come, so this looks from a few days before.
-String weekdayOf(DateTime day) => dayLabel(day, daysAfter(day, -3));
 
 /// How much better or worse each figure is than [before], as a share of it. There is nothing
 /// to say after a handful of orders: "900% more" than a single one is only noise.

@@ -7,18 +7,18 @@ import '../../core/state/reads.dart';
 
 /// Builds again every minute, for words that go with the time: "Waiting for 4 min". Keep
 /// what is inside small, so that a page does not rebuild around it.
-class EveryMinute extends ConsumerStatefulWidget {
-  const EveryMinute({super.key, this.since, required this.builder});
+class MinuteBuilder extends ConsumerStatefulWidget {
+  const MinuteBuilder({super.key, this.since, required this.builder});
 
   /// Counts whole minutes from here. Otherwise it goes along with the clock on the wall.
   final DateTime? since;
   final Widget Function(BuildContext context, DateTime now) builder;
 
   @override
-  ConsumerState<EveryMinute> createState() => _EveryMinuteState();
+  ConsumerState<MinuteBuilder> createState() => _MinuteBuilderState();
 }
 
-class _EveryMinuteState extends ConsumerState<EveryMinute> {
+class _MinuteBuilderState extends ConsumerState<MinuteBuilder> {
   late final AppLifecycleListener _life;
   Timer? _next;
 
@@ -31,7 +31,7 @@ class _EveryMinuteState extends ConsumerState<EveryMinute> {
   }
 
   @override
-  void didUpdateWidget(EveryMinute old) {
+  void didUpdateWidget(MinuteBuilder old) {
     super.didUpdateWidget(old);
     if (old.since != widget.since) _wait();
   }

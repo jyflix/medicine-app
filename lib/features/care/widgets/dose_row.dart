@@ -356,7 +356,7 @@ class DoseRowState extends State<DoseRow> with TickerProviderStateMixin {
 
   Widget _buttons(Timing timing) {
     final late = timing == Timing.late, person = widget.person;
-    final who = person == null || person.isMe ? 'you' : firstWord(person.name);
+    final who = person == null || person.isMe ? 'you' : givenNameOf(person.name);
     return Padding(
       key: const ValueKey('buttons'),
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
@@ -421,7 +421,7 @@ class PersonLine extends StatelessWidget {
       ),
       Flexible(
         child: Text(
-          person.isMe ? 'You' : firstWord(person.name),
+          person.isMe ? 'You' : givenNameOf(person.name),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: context.text.labelMedium!.copyWith(color: context.pal.muted),

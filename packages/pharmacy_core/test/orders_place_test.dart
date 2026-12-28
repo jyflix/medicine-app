@@ -226,9 +226,9 @@ void main() {
       await refused('bad-input', w.draft({'para': 2, 'amox': -1}));
       // Counts this large add up to a negative number in 64 bits.
       const huge = CartItem(productId: 'para', qty: 9223372036854775807);
-      await refused('out-of-stock', _with(w.draft({}), [huge, huge]));
+      await refused('too-many', _with(w.draft({}), [huge, huge]));
       await refused(
-        'out-of-stock',
+        'too-many',
         _with(w.draft({}), [huge, huge, const CartItem(productId: 'para', qty: 4)]),
       );
     });

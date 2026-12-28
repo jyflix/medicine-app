@@ -16,9 +16,6 @@ typedef PricedItem = ({Product product, int qty});
 /// The most that points can pay, in percent of the goods after a coupon.
 const maxPointsPercent = 20;
 
-/// [maxPointsPercent] as a fraction.
-const maxPointsShare = maxPointsPercent / 100;
-
 /// A worked-out bill plus the hints the cart shows around it.
 final class Quote {
   const Quote({
@@ -44,16 +41,15 @@ final class Quote {
   final String? couponProblem;
 }
 
-/// Why [coupon] cannot be used, or null when it can.
+/// Why [coupon] cannot be used, or null when it can. With the [shop] and its delivery fee it can
+/// also tell when the code would be used up for nothing.
 String? couponProblem(
   Coupon coupon, {
   required Money subtotal,
   required DateTime now,
   required int timesUsed,
   required bool firstOrder,
-
-  /// The basket already ships free, so a free delivery code would be used up for nothing.
-  bool shipsFree = false,
+  ShopSettings? shop,
 }) {
   if (!coupon.active || now.isBefore(coupon.startsAt)) return 'This code is not active.';
   if (!now.isBefore(coupon.endsAt)) return 'This code has expired.';
@@ -62,10 +58,15 @@ String? couponProblem(
   if (subtotal < coupon.minOrder) {
     return 'Add ${coupon.minOrder - subtotal} more to use this code.';
   }
-  if (coupon.kind == CouponKind.freeDelivery && shipsFree) {
+  if (shop == null || !shop.deliveryFee.isZero && subtotal < shop.freeDeliveryAbove) return null;
+  if (coupon.kind == CouponKind.freeDelivery) {
     return 'Delivery is already free. Keep this code for another order.';
   }
-  return null;
+  // Whoever falls below the limit pays for delivery again. That must not eat up the discount.
+  final off = couponDiscount(coupon, subtotal), fee = shop.deliveryFee;
+  return fee.isPositive && off <= fee && subtotal - off < shop.freeDeliveryAbove
+      ? 'It would cost you free delivery. Keep this code for another order.'
+      : null;
 }
 
 /// What a customer's own [orders] mean for [coupon]. Those that were cancelled or came back do not
@@ -142,7 +143,7 @@ Quote quote({
           now: now,
           timesUsed: couponUses,
           firstOrder: firstOrder,
-          shipsFree: subtotal >= shop.freeDeliveryAbove || shop.deliveryFee.isZero,
+          shop: shop,
         );
   final applied = problem == null ? coupon : null;
   final couponOff = applied == null ? Money.zero : couponDiscount(applied, subtotal);

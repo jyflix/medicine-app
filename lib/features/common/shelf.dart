@@ -96,9 +96,6 @@ final shelvesFoundProvider = Provider.autoDispose.family<List<Category>, String>
 // row that recommends something. They are found by searching, on their shelves, and under
 // "Buy again" for as long as a prescription is good for them.
 
-/// Whether stars, reviews and "% off" may stand beside [p].
-bool mayPraise(Product p) => p.mayPromote;
-
 /// The shelves for the front page: the eight with the most that anybody may buy, in the shop's
 /// own order.
 final frontShelvesProvider = Provider<List<Category>>((ref) {
@@ -182,11 +179,14 @@ final savedProvider = Provider<List<Product>>(
 
 // ── The same medicine for less ──────────────────────────────────────────────
 
-/// How many tablets, millilitres or pieces are in a pack: "Strip of 15 tablets" is 15.
-/// Null when the words do not say.
+/// How many tablets, millilitres or pieces are in a pack: "Strip of 15 tablets" is 15, and
+/// "2 strips of 10 tablets" is 20. Null when the words do not say.
 double? unitsIn(Product p) {
-  final number = RegExp(r'\d+(?:\.\d+)?').firstMatch(p.pack)?[0];
-  return number == null ? null : double.parse(number);
+  final m = RegExp(
+    r'(?:(\d+) +[a-z]+ +of +)?(\d+(?:\.\d+)?)',
+    caseSensitive: false,
+  ).firstMatch(p.pack);
+  return m == null ? null : double.parse(m[1] ?? '1') * double.parse(m[2]!);
 }
 
 /// What one tablet costs next to one of [other], as a share: 0.75 is a quarter less. Packs of

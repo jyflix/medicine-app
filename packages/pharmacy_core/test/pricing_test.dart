@@ -213,6 +213,24 @@ void main() {
       expect(price(100, coupon: free).couponProblem, contains('already free'));
     });
 
+    test('never make an order dearer by taking free delivery away', () {
+      // Delivery is ₹30, and free from ₹500.
+      final small = price(510, coupon: coupon(CouponKind.flat, value: 2500));
+      expect(small.couponProblem, contains('cost you free delivery'));
+      expect(small.bill.total, price(510).bill.total);
+      expect(small.bill.couponCode, isNull, reason: 'The code must not count as used');
+      final same = price(510, coupon: coupon(CouponKind.flat, value: 3000));
+      expect(same.couponProblem, isNotNull, reason: 'It would be used up for nothing');
+      final large = price(510, coupon: coupon(CouponKind.flat, value: 5000));
+      expect(large.couponProblem, isNull);
+      expect(price(510).bill.total - large.bill.total, Money.of(20));
+      // Above the limit it stays free, and below it nobody had it.
+      expect(price(530, coupon: coupon(CouponKind.flat, value: 2500)).couponProblem, isNull);
+      expect(price(490, coupon: coupon(CouponKind.flat, value: 2500)).couponProblem, isNull);
+      shop = shop.copyWith(deliveryFee: Money.zero);
+      expect(price(510, coupon: coupon(CouponKind.flat, value: 2500)).couponProblem, isNull);
+    });
+
     test('need the smallest order, to the paisa', () {
       final c = coupon(CouponKind.flat, value: 1000, minOrder: Money.of(200));
       expect(price(200, coupon: c).couponProblem, isNull);

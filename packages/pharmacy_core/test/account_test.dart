@@ -961,13 +961,13 @@ void main() {
       // The trail says what the staff did, and nothing about whom.
       final trail = [for (final a in w.db.all(Col.audit)) '${a.action}: ${a.details}'];
       expect(trail, [
-        'Credited a wallet: ₹20 to Former customer. Former customer waited too long',
+        'Credited a wallet: ₹20 to Former customer: Former customer waited too long',
         'Refunded an order: ₹10 on ${order.number}. Former customer got a torn strip',
         'Reset a password: Former customer',
         'Blocked an account: Former customer, customer',
         'Unblocked an account: Former customer, customer',
-        'Credited a wallet: ₹5 to Former customer. Goodwill',
-        'Credited a wallet: ₹5 to Person other. Goodwill',
+        'Credited a wallet: ₹5 to Former customer: Goodwill',
+        'Credited a wallet: ₹5 to Person other: Goodwill',
         'Deleted their account: ',
       ]);
       expect(

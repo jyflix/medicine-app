@@ -403,7 +403,7 @@ class MoreActions extends ConsumerWidget {
             onTap: () => attempt(context, () => InvoiceActions.share(context, printed, shop)),
           ),
         ],
-        if (order.isCounter && order.refundWays(ref.watch(roleProvider)!).isNotEmpty)
+        if (order.refundWays(ref.watch(roleProvider)!).isNotEmpty)
           PanelRow(
             icon: Icons.currency_exchange_rounded,
             title: 'Refund',

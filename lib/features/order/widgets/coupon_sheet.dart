@@ -5,7 +5,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
-import 'basket_facts.dart';
+import '../../common/coupon_offers.dart';
 
 /// Shows every coupon with what it would do for this basket, and takes a typed code.
 Future<void> showCoupons(BuildContext context) =>
@@ -208,7 +208,11 @@ class _Ticket extends StatelessWidget {
       depth: 0.98,
       label:
           '${coupon.code}. ${coupon.details} '
-          '${offer.problem ?? (isUsed ? 'In use.' : 'Saves you ${offer.saves}.')}',
+          '${offer.problem ?? (isUsed
+                  ? 'In use.'
+                  : offer.saves.isPositive
+                  ? 'Saves you ${offer.saves}.'
+                  : 'Ready to use.')}',
       shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
       child: body,
     );

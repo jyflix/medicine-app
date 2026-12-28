@@ -7,7 +7,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/desk_views.dart';
-import '../../staff/every_minute.dart';
+import '../../staff/minute_builder.dart';
 import '../chats.dart';
 import '../tickets.dart';
 import 'swipe_card.dart';
@@ -34,7 +34,7 @@ class TicketCard extends ConsumerWidget {
         ? 'Photo'
         : last.text.replaceAll('\n', ' ');
     final line = last?.senderId == me ? 'You: $said' : said;
-    final card = EveryMinute(
+    final card = MinuteBuilder(
       since: since,
       builder: (context, now) {
         final wait = _wait(now), tags = _tags(me), roomy = context.roomy;

@@ -2985,7 +2985,8 @@ void main() {
           unitsInPack(world.get(Col.products, 'metformin-500').copyWith(pack: words));
       expect(inPack('Strip of 15 tablets'), 15);
       expect(inPack('Strip of 10 chewable tablets'), 10);
-      expect(inPack('Box of 1,000 capsules'), isNot(1), reason: 'Better none than a wrong one.');
+      expect(inPack('2 strips of 10 tablets'), 20);
+      expect(inPack('Box of 1,000 capsules'), 1000);
       expect(inPack('Bottle of 100 ml'), isNull);
       expect(inPack('1 device'), isNull);
     });

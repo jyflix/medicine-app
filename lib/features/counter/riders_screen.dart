@@ -6,8 +6,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
+import '../staff/minute_builder.dart';
 import '../staff/moving_list.dart';
 import '../staff/order_sheets.dart';
 import '../staff/order_steps.dart';
@@ -146,7 +146,7 @@ class _RiderCard extends ConsumerWidget {
               const SizedBox(width: 12),
             ],
           ),
-          for (final order in carrying) EveryMinute(builder: (_, _) => _Carried(order)),
+          for (final order in carrying) MinuteBuilder(builder: (_, _) => _Carried(order)),
           const Divider(indent: 16, endIndent: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),

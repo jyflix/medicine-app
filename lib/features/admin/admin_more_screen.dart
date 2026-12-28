@@ -28,7 +28,7 @@ class AdminMoreScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminMoreScreen> createState() => _AdminMoreScreenState();
 }
 
-class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with EveryMinute {
+class _AdminMoreScreenState extends ConsumerState<AdminMoreScreen> with MinutePage {
   void _open(String path) => context.push<void>(path).ignore();
 
   @override

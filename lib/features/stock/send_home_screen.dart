@@ -710,9 +710,8 @@ class _SendHomeScreenState extends ConsumerState<SendHomeScreen> {
 
   Widget _when(ShopSettings shop, DateTime now, Address? door) {
     final to = door?.at ?? _at;
-    // As the shop works it out for an order that is accepted at once, to five minutes. Roads
-    // are about a third longer than a straight line.
-    final minutes = to == null ? 0 : (etaMinutes(shop.at.kmTo(to) * 1.35) / 5).round() * 5;
+    // As the shop works it out for an order that is accepted at once, to five minutes.
+    final minutes = to == null ? 0 : (etaMinutes(roadGuess(shop.at, to)) / 5).round() * 5;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

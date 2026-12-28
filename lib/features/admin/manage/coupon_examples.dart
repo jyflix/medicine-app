@@ -48,11 +48,13 @@ class _Example extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, e = example;
-    final counts = !e.short.isPositive && !e.freeAnyway;
+    final counts = !e.short.isPositive && !e.idle;
     final result = e.short.isPositive
         ? '${e.short} too small'
-        : e.freeAnyway
-        ? 'Already free'
+        : e.idle
+        ? kind == CouponKind.freeDelivery
+              ? 'Already free'
+              : 'Not used'
         : kind == CouponKind.freeDelivery
         ? 'Saves ${e.saves}'
         : '${e.saves} off';
@@ -88,21 +90,35 @@ class _Example extends StatelessWidget {
             quiet: !counts,
           ),
           Unfold(
-            child: !e.losesFreeDelivery
-                ? null
-                : Padding(
-                    key: const ValueKey('fee'),
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Delivery is no longer free for this basket. They pay ${e.pays} in all.',
-                      style: context.text.bodySmall,
-                    ),
-                  ),
+            child: switch (e) {
+              _ when e.idle && kind != CouponKind.freeDelivery => const _Remark(
+                'Delivery is free without the coupon, and that saves them more.',
+                key: ValueKey('idle'),
+              ),
+              _ when e.losesFreeDelivery => _Remark(
+                'Delivery is no longer free for this basket. They pay ${e.pays} in all.',
+                key: const ValueKey('fee'),
+              ),
+              _ => null,
+            },
           ),
         ],
       ),
     );
   }
+}
+
+/// A sentence about a basket for which more changes than its price.
+class _Remark extends StatelessWidget {
+  const _Remark(this.words, {super.key});
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Text(words, style: context.text.bodySmall),
+  );
 }
 
 /// A capsule for a basket. Both parts move to their new place when the coupon changes.

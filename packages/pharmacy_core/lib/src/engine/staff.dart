@@ -405,7 +405,7 @@ extension StaffWork on Engine {
       body: reason,
       route: Paths.customerWallet,
     );
-    _log(me, 'Credited a wallet', '$amount to ${user.name}. $reason', user.id);
+    _log(me, 'Credited a wallet', '$amount to ${user.name}: $reason', user.id);
     return null;
   }
 

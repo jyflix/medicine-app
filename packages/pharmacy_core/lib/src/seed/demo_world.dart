@@ -913,7 +913,7 @@ final class _Builder {
     );
     final told = _chance(70) ? null : _any(names);
     final who = db.find(Col.users, p.buyer);
-    final name = who?.name ?? told ?? (needsRx ? names[serial % names.length] : 'Walk-in customer');
+    final name = who?.name ?? told ?? (needsRx ? names[serial % names.length] : walkInCustomer);
     final bill = quote(shop: counter, items: items, now: p.at, slot: SlotKind.scheduled).bill;
     db.put(
       Col.orders,

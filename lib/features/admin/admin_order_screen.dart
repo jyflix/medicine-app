@@ -33,7 +33,7 @@ class AdminOrderScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminOrderScreen> createState() => _AdminOrderScreenState();
 }
 
-class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with EveryMinute {
+class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with MinutePage {
   @override
   Widget build(BuildContext context) {
     final now = this.now, order = ref.watch(anyOrderProvider(widget.id));
@@ -186,7 +186,7 @@ class _People extends ConsumerWidget {
         if (order.isCounter && ref.row(Col.users, customer.id) == null)
           PanelRow(
             icon: Icons.person_rounded,
-            title: customer.name.isEmpty ? 'Walk-in customer' : customer.name,
+            title: customer.name.isEmpty ? walkInCustomer : customer.name,
             subtitle: customer.phone.isEmpty ? 'Bought at the counter' : phoneLabel(customer.phone),
             trailing: customer.phone.isEmpty ? null : _call(context, customer.name, customer.phone),
           )

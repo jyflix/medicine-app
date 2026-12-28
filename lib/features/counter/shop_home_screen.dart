@@ -8,8 +8,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../staff/every_minute.dart';
 import '../staff/large_text.dart';
+import '../staff/minute_builder.dart';
 import '../staff/notice_bell.dart';
 import '../staff/order_steps.dart';
 import '../staff/riders_here.dart';
@@ -17,6 +17,7 @@ import '../staff/sales_figures.dart';
 import '../staff/shelves.dart';
 import '../staff/unpack_bag.dart';
 import '../staff/when_seen.dart';
+import '../staff/words.dart';
 import 'widgets/needs_you.dart';
 
 /// Today at the counter: the shutter, what needs a person now, how the day is going and
@@ -34,7 +35,7 @@ class ShopHomeScreen extends ConsumerWidget {
       actions: const [NoticeBell()],
       children: [
         Arrive(
-          child: EveryMinute(
+          child: MinuteBuilder(
             builder: (_, now) => _Door(
               waits:
                   watchWaiting(ref, now).rows +
@@ -45,7 +46,7 @@ class ShopHomeScreen extends ConsumerWidget {
         ),
         Arrive(
           index: 1,
-          child: EveryMinute(
+          child: MinuteBuilder(
             builder: (_, now) => WhenSeen(
               value: watchWaiting(ref, now),
               builder: (_, waiting) => NeedsYou(waiting, now: now),
@@ -55,7 +56,7 @@ class ShopHomeScreen extends ConsumerWidget {
         const SectionTitle('Today so far'),
         Arrive(
           index: 2,
-          child: EveryMinute(builder: (context, now) => _Figures(now: now)),
+          child: MinuteBuilder(builder: (context, now) => _Figures(now: now)),
         ),
         const SectionTitle('Stock'),
         _Stock(now: now),
@@ -120,7 +121,7 @@ class _DoorState extends ConsumerState<_Door> {
           duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
           curve: Motion.travel,
           // A day off begins and ends at midnight, also while nobody touches the phone.
-          builder: (context, height, _) => EveryMinute(
+          builder: (context, height, _) => MinuteBuilder(
             builder: (context, now) => ShopShutter(
               open: shop.shutterUpOn(now),
               name: shop.name,
@@ -134,7 +135,7 @@ class _DoorState extends ConsumerState<_Door> {
           ),
         ),
         const SizedBox(height: Gap.m),
-        EveryMinute(
+        MinuteBuilder(
           builder: (context, now) {
             final open = ref.watch(openOrdersProvider.select((orders) => orders.length));
             final (title, text) = _meaning(shop, now, open);
@@ -201,7 +202,7 @@ class _Figures extends ConsumerWidget {
     final change = changes(before, today);
     final hours = hourlySales(orders, dayOf(now));
     final week = dailySales(orders, daysAfter(dayOf(now), -6), 7);
-    final day = weekdayOf(now);
+    final day = weekdayName(now);
     final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

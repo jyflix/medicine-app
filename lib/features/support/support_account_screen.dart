@@ -19,7 +19,7 @@ class SupportAccountScreen extends ConsumerStatefulWidget {
   ConsumerState<SupportAccountScreen> createState() => _SupportAccountScreenState();
 }
 
-class _SupportAccountScreenState extends ConsumerState<SupportAccountScreen> with EveryMinute {
+class _SupportAccountScreenState extends ConsumerState<SupportAccountScreen> with MinutePage {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider);

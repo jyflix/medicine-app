@@ -63,7 +63,7 @@ class _ProductState extends ConsumerState<_Product> {
       confirm: 'Save review',
       initial: mine.text,
       required: false,
-      maxLength: 1000,
+      maxLength: 500,
     );
     if (words != null && mounted) await _send(mine.stars, words, done: 'Review saved');
   }

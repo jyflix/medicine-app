@@ -9,6 +9,7 @@ import '../../core/state/reads.dart';
 import '../common/capsule_face.dart';
 import '../staff/moving_list.dart';
 import '../staff/notice_bell.dart';
+import '../staff/sales_figures.dart' show expirySoonDays;
 import '../staff/shelves.dart';
 import 'order_list.dart';
 import 'receive_screen.dart';
@@ -228,7 +229,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       StockFilter.out => ('Nothing is sold out', 'Every product on sale has at least one left.'),
       StockFilter.expiring => (
         'Nothing expires soon',
-        'Every batch is good for more than 60 days.',
+        'Every batch is good for more than $expirySoonDays days.',
       ),
       StockFilter.expired => ('Nothing is expired', 'Every batch on the shelves can be sold.'),
       StockFilter.recalled => ('Nothing is recalled', 'No batch on the shelves was called back.'),

@@ -41,15 +41,6 @@ final class StageChoice extends Notifier<Stage> {
   void show(Stage stage) => state = stage;
 }
 
-/// How long a customer should wait for an answer. After this the shop is reminded.
-const answerWithin = Duration(minutes: 5);
-
-/// How long a packed bag may wait before the shop is asked to choose a rider itself.
-const riderWithin = Duration(minutes: 10);
-
-/// Packing for a later slot starts this long before the slot does.
-const packAhead = Duration(hours: 1);
-
 /// When packing has to start: straight away, or an hour before a later slot.
 DateTime packingStarts(Order order) =>
     order.isScheduled ? order.slot!.start.subtract(packAhead) : order.createdAt;

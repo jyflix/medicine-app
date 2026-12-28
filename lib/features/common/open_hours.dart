@@ -69,10 +69,9 @@ String lookedAtWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
         final moment => 'We look at it when we open, $moment.',
       };
 
-/// Minutes until an order leaves the shop and reaches [address], as the shop plans it. Roads
-/// are about a third longer than a straight line.
+/// Minutes until an order leaves the shop and reaches [address], as the shop plans it.
 int minutesTo(ShopSettings shop, Address address) =>
-    10 + etaMinutes(shop.at.kmTo(address.at) * 1.35);
+    10 + etaMinutes(roadGuess(shop.at, address.at));
 
 /// The same as people are told it: to five minutes, because a promise to the minute would be
 /// made up.

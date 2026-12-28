@@ -47,11 +47,9 @@ final sentMessagesProvider = Provider.autoDispose<List<SentMessage>>((ref) {
   ]..sort((a, b) => b.at.compareTo(a.at));
 });
 
-/// The role that the log calls [name]. It may also call a rider a "delivery partner".
-Role? roleCalled(String name) => switch (name.toLowerCase()) {
-  'rider' || 'delivery partner' => Role.rider,
-  final name => Role.values.where((r) => r.label.toLowerCase() == name).firstOrNull,
-};
+/// The role that the log calls [name], such as "customer".
+Role? roleCalled(String name) =>
+    Role.values.where((r) => r.label.toLowerCase() == name.toLowerCase()).firstOrNull;
 
 /// "Customers and riders" for the roles as the log writes them: "customer, rider".
 String receivers(String logged) {

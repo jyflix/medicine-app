@@ -4,15 +4,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 
-/// The relation of the account holder, when they are on their own list of people.
-const selfRelation = 'Self';
-
 /// How someone the customer looks after is described.
 extension PersonWords on Patient {
-  bool get isSelf => relation.toLowerCase() == selfRelation.toLowerCase();
-
-  String get firstName => name.trim().split(RegExp(r'\s+')).first;
-
   /// "68 years", or null when the year of birth is not known.
   String? age(DateTime now) => switch (birthYear) {
     null => null,

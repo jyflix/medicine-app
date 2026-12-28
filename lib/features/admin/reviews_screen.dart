@@ -16,7 +16,7 @@ class ReviewsScreen extends ConsumerStatefulWidget {
   ConsumerState<ReviewsScreen> createState() => _ReviewsScreenState();
 }
 
-class _ReviewsScreenState extends ConsumerState<ReviewsScreen> with EveryMinute {
+class _ReviewsScreenState extends ConsumerState<ReviewsScreen> with MinutePage {
   ReviewFilter _filter = allReviews;
 
   void _show(ReviewFilter filter) => setState(() => _filter = filter);

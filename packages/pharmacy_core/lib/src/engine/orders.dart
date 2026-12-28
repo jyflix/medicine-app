@@ -265,7 +265,9 @@ extension Orders on Engine {
             Engine._refuse('out-of-stock', 'One of your items is no longer sold here.');
           }
           final have = p.stockOn(day);
-          if (have < qty) {
+          // How much is on the shelf is for the shop to know. When it is more than one order may
+          // take, the limit further down answers instead.
+          if (have < qty && (counter || have <= p.maxPerOrder)) {
             Engine._refuse(
               'out-of-stock',
               p.stockOn(now) >= qty
@@ -491,8 +493,6 @@ extension Orders on Engine {
           : 'Check and approve the prescription first.',
     );
   }
-
-  Product? _product(String id) => db.find(Col.products, id);
 
   /// What may only go over the counter has to come off [o] before the bag is closed. A bag that is
   /// closed already goes on, because somebody is waiting for it.
@@ -1893,7 +1893,6 @@ extension Orders on Engine {
       doctorAddress: doctorAddress,
     );
     if (missing != null) Engine._refuse('needs-doctor', missing);
-    const unknown = 'Walk-in customer';
     final sale = _put(
       Col.orders,
       Order(
@@ -1902,10 +1901,10 @@ extension Orders on Engine {
         channel: OrderChannel.counter,
         customer: Contact(
           id: _fileOf(account),
-          name: name.isEmpty ? unknown : name,
+          name: name.isEmpty ? walkInCustomer : name,
           phone: account?.phone ?? Engine._text(args, 'customerPhone', or: '', max: 20),
         ),
-        patientName: needsRx ? (patient.isEmpty ? unknown : patient) : '',
+        patientName: needsRx ? (patient.isEmpty ? walkInCustomer : patient) : '',
         doctorName: needsRx ? doctor : '',
         doctorAddress: needsRx ? doctorAddress : '',
         checkedBy: needsRx ? me.name : '',
@@ -2155,8 +2154,11 @@ extension Orders on Engine {
       // The rider may have got it long after it was packed.
       final untouched = now.difference(o.updatedAt).inMinutes;
       final words = switch (o.status) {
-        OrderStatus.placed when waited >= 5 => ('${o.number} is waiting for your yes', o.summary),
-        OrderStatus.accepted when o.isScheduled && leavesWithin(o, 60) => (
+        OrderStatus.placed when waited >= answerWithin.inMinutes => (
+          '${o.number} is waiting for your yes',
+          o.summary,
+        ),
+        OrderStatus.accepted when o.isScheduled && leavesWithin(o, packAhead.inMinutes) => (
           'Time to pack ${o.number}',
           'Riders are offered it once it is packed.',
         ),
@@ -2164,10 +2166,9 @@ extension Orders on Engine {
           '${o.number} is still not packed',
           'The customer is waiting for it.',
         ),
-        OrderStatus.packed when o.rider == null && waited >= 10 && leavesWithin(o, 30) => (
-          'Nobody has taken ${o.number} yet',
-          'Choose a rider for it yourself.',
-        ),
+        OrderStatus.packed
+            when o.rider == null && waited >= riderWithin.inMinutes && leavesWithin(o, 30) =>
+          ('Nobody has taken ${o.number} yet', 'Choose a rider for it yourself.'),
         OrderStatus.packed when o.rider != null && untouched >= 75 && leavesWithin(o, 0) => (
           _notCollected(o),
           'Call ${o.rider!.name}, or give it to another rider.',

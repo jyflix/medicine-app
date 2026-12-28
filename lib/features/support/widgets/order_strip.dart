@@ -6,7 +6,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_words.dart' show StoryWords, rideShare, storyOf;
-import '../../staff/every_minute.dart';
+import '../../staff/minute_builder.dart';
 import '../../staff/pack_chips.dart';
 import '../../staff/words.dart';
 
@@ -39,7 +39,7 @@ class OrderStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider.select((s) => s.at));
-    return EveryMinute(
+    return MinuteBuilder(
       builder: (context, now) {
         final words = _wordsFor(ref, now);
         final line = Row(

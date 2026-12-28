@@ -108,7 +108,7 @@ class _Card extends ConsumerWidget {
 /// minutes, and at the door the code is already here.
 Story homeStory(Order order, {required DateTime now, RxNeed rx = RxNeed.nothing}) {
   final story = storyOf(order, now: now, me: order.customer.id, rx: rx);
-  final rider = order.rider == null ? 'the rider' : firstNameOf(order.rider!.name);
+  final rider = order.rider == null ? 'the rider' : givenNameOf(order.rider!.name);
   final Story(:key, :before, :number, :after) = story;
   return switch (order.status) {
     OrderStatus.pickedUp when number != null => (

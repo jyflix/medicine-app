@@ -14,7 +14,7 @@ import 'quiet.dart';
 
 /// For pages whose words and figures depend on the time. Builds again at the start of every
 /// minute, and when the phone wakes up.
-mixin EveryMinute<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+mixin MinutePage<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   late final AppLifecycleListener _life;
   Timer? _next;
 

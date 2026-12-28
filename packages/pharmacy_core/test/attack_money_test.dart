@@ -298,6 +298,16 @@ void main() {
     });
   });
 
+  test('nobody learns from an order how much is on the shelf', () async {
+    w.addProduct('syrup', price: 90, mrp: 99, stock: 437);
+    Future<AppFault> ask(String code, int qty) =>
+        w.refuses(code, () => w.as('cust').placeOrder(w.draft({'syrup': qty})));
+    expect((await ask('too-many', 500)).message, 'You can order up to 10 of syrup.');
+    // What one order could still take is worth knowing.
+    w.addProduct('syrup', price: 90, mrp: 99, stock: 4);
+    expect((await ask('out-of-stock', 500)).message, 'Only 4 of syrup left.');
+  });
+
   group('one customer', () {
     late List<Order> orders;
     Future<Order> order() => w.as('cust').placeOrder(w.draft({'syrup': 10}));
@@ -344,7 +354,7 @@ void main() {
 
   test('blocking a customer gives back what their open orders took, and tells everybody', () async {
     w
-      ..addProduct('soap', price: 500, mrp: 500, stock: 5)
+      ..addProduct('soap', price: 510, mrp: 510, stock: 5)
       ..addCoupon('ONCE', CouponKind.flat, value: 1000, perUser: 0)
       ..give('cust', LedgerKind.wallet, 5000)
       ..give('cust', LedgerKind.points, 30);

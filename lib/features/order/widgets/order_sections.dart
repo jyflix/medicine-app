@@ -81,7 +81,7 @@ class AtTheDoor extends ConsumerWidget {
       return (Icons.check_circle_outline_rounded, 'Paid', 'Nothing to pay at the door');
     }
     final amount = bill.payable, change = order.changeToBring;
-    final rider = order.rider == null ? 'The rider' : firstNameOf(order.rider!.name);
+    final rider = order.rider == null ? 'The rider' : givenNameOf(order.rider!.name);
     return switch (payMethod) {
       PayMethod.cash when change.isPositive => (
         payMethod.icon,
@@ -363,7 +363,7 @@ class _HowWasItState extends State<HowWasIt> {
                   const SizedBox(height: 8),
                   _given(context, 'The pharmacy', rating.shopStars),
                   if (order.rider case final rider?)
-                    _given(context, firstNameOf(rider.name), rating.riderStars),
+                    _given(context, givenNameOf(rider.name), rating.riderStars),
                   if (rating.comment.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),

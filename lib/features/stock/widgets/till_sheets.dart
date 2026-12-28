@@ -209,7 +209,7 @@ class _ForWhom extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // They may have a card of their own among those of the family.
-    final others = regular.patients.where((p) => p.relation.toLowerCase() != 'self');
+    final others = regular.patients.where((p) => !p.isSelf);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Gap.s,

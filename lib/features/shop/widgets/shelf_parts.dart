@@ -160,7 +160,7 @@ class PriceTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product, pal = context.pal;
-    final cut = p.offPercent > 0, offer = mayPraise(p);
+    final cut = p.offPercent > 0, offer = p.mayPromote;
     final price = Text('${p.price}', maxLines: 1, style: numberStyle(_size, color: pal.ink));
     final small = context.text.bodySmall!.copyWith(fontSize: _small, height: 1.25);
     final before = offer

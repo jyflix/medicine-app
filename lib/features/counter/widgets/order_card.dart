@@ -8,8 +8,8 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/order_parts.dart';
 import '../../staff/decisions.dart';
-import '../../staff/every_minute.dart';
 import '../../staff/large_text.dart';
+import '../../staff/minute_builder.dart';
 import '../../staff/order_sheets.dart';
 import '../../staff/order_steps.dart';
 import '../../staff/prescriptions.dart';
@@ -33,7 +33,7 @@ class OrderCard extends ConsumerWidget {
     final find = ref.watch(findProductProvider);
     final step = NextStep.of(order, rxGateOf(order, rx, ref.watch(roleProvider), find), find);
     void open() => context.push<void>(Paths.shopOrder(order.id)).ignore();
-    return EveryMinute(
+    return MinuteBuilder(
       since: order.createdAt,
       builder: (context, now) {
         final tile = OrderTile(

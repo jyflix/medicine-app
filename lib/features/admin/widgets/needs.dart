@@ -5,7 +5,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../staff/desk.dart';
 import '../../staff/figures.dart';
-import '../../staff/order_steps.dart' show answerWithin, customerOf, firstNameOf, riderWithin;
+import '../../staff/order_steps.dart' show customerOf, firstNameOf;
 import '../../staff/quiet.dart';
 import '../../staff/words.dart';
 import 'remembered.dart';

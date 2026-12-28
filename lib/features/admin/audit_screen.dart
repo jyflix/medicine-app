@@ -17,7 +17,7 @@ class AuditScreen extends ConsumerStatefulWidget {
   ConsumerState<AuditScreen> createState() => _AuditScreenState();
 }
 
-class _AuditScreenState extends ConsumerState<AuditScreen> with EveryMinute {
+class _AuditScreenState extends ConsumerState<AuditScreen> with MinutePage {
   final _search = TextEditingController();
   ActivityFilter _filter = wholeLog;
 

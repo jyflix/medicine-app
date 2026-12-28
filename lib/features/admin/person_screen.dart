@@ -28,7 +28,7 @@ class PersonScreen extends ConsumerStatefulWidget {
   ConsumerState<PersonScreen> createState() => _PersonScreenState();
 }
 
-class _PersonScreenState extends ConsumerState<PersonScreen> with EveryMinute {
+class _PersonScreenState extends ConsumerState<PersonScreen> with MinutePage {
   @override
   Widget build(BuildContext context) {
     final now = this.now, person = ref.row(Col.users, widget.id);

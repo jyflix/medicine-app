@@ -5,7 +5,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/doses.dart';
-import 'person_words.dart';
 
 /// The second language for the doses of the account holder. For everybody else it is chosen
 /// where the rest about them is, on the family page.

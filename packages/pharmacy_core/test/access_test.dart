@@ -363,7 +363,7 @@ void main() {
         ('shop1', true, true),
         ('boss', true, true),
         ('cust', true, false),
-        ('help', false, true),
+        ('help', false, false),
         ('ride1', false, true),
       ]) {
         final it = seen(id, o)!;

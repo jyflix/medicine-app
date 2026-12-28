@@ -6,7 +6,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../staff/figures.dart' show OrderFigures;
 import '../staff/older_orders.dart';
-import '../staff/order_steps.dart' show answerWithin, findOrders, riderWithin;
+import '../staff/order_steps.dart' show findOrders;
 import 'tickets.dart';
 
 // Which orders somebody will probably write about next, and why.

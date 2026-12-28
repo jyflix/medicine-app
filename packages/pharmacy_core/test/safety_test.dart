@@ -14,7 +14,7 @@ Product item(String name, String salt, [DosageForm form = DosageForm.tablet]) =>
   createdAt: DateTime(2026),
 );
 
-/// What people write down as an allergy, the packs to [ask] about, and some that are [fine].
+/// What people write down as an allergy, the packs to `ask` about, and some that are `fine`.
 const _allergies = <(String, {List<String> ask, List<String> fine})>[
   (
     'Penicillin',

@@ -26,7 +26,7 @@ class SupportPersonScreen extends ConsumerStatefulWidget {
   ConsumerState<SupportPersonScreen> createState() => _SupportPersonScreenState();
 }
 
-class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with EveryMinute {
+class _SupportPersonScreenState extends ConsumerState<SupportPersonScreen> with MinutePage {
   static const _few = 3, _step = 10;
   int _orders = _few;
 

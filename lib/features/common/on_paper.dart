@@ -162,7 +162,7 @@ class StartRow extends StatelessWidget {
   Widget build(BuildContext context) => PanelRow(
     icon: Icons.alarm_add_rounded,
     title: startWords(reminders),
-    subtitle: 'As on the prescription for ${firstWord(rx.patientName)}.',
+    subtitle: 'As on the prescription for ${givenNameOf(rx.patientName)}.',
     onTap: () => openStart(context, rx),
   );
 }

@@ -28,7 +28,7 @@ class CouponEditScreen extends ConsumerStatefulWidget {
   ConsumerState<CouponEditScreen> createState() => _CouponEditScreenState();
 }
 
-class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with EveryMinute {
+class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with MinutePage {
   final _form = GlobalKey<FormState>();
 
   /// Null when there is no such coupon.

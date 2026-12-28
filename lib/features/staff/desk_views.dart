@@ -6,7 +6,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'desk.dart';
-import 'every_minute.dart';
+import 'minute_builder.dart';
 import 'order_steps.dart' show customerOf;
 
 /// Whoever asked, on everything that stands for their ticket. It travels along when the
@@ -84,7 +84,7 @@ class WriteButton extends ConsumerWidget {
         onPressed: () => openConversation(context, ref, order),
       );
     }
-    return EveryMinute(
+    return MinuteBuilder(
       since: since,
       builder: (context, now) {
         final waited = now.difference(since);

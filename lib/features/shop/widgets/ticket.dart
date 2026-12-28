@@ -246,7 +246,9 @@ class _Words extends ConsumerWidget {
       );
     }
     if (offer.idle) {
-      return (Icons.check_circle_outline_rounded, 'Delivery is already free', pal.ink);
+      return c.kind == CouponKind.freeDelivery
+          ? (Icons.check_circle_outline_rounded, 'Delivery is already free', pal.ink)
+          : (Icons.schedule_rounded, 'Better for another basket', pal.ink);
     }
     return (
       isIn ? Icons.check_circle_rounded : Icons.savings_rounded,

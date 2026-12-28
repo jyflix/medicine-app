@@ -107,8 +107,9 @@ typedef CouponExample = ({
   /// How much the basket is short of the minimum. Zero when the coupon counts.
   Money short,
 
-  /// The delivery is free without the coupon, so it does nothing.
-  bool freeAnyway,
+  /// Delivery is free without the coupon, and that saves as much or more, so it stays for another
+  /// order.
+  bool idle,
 
   /// The basket falls below free delivery, so part of what comes off goes into the fee.
   bool losesFreeDelivery,
@@ -139,7 +140,7 @@ CouponExample exampleOf(Coupon coupon, Money basket, ShopSettings shop) {
     saves: before.total - after.total,
     pays: after.total,
     short: short.isPositive ? short : Money.zero,
-    freeAnyway: coupon.kind == CouponKind.freeDelivery && before.deliveryFee.isZero,
+    idle: !short.isPositive && after.couponId == null,
     losesFreeDelivery: before.deliveryFee.isZero && after.deliveryFee.isPositive,
   );
 }

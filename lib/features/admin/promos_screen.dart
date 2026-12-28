@@ -19,7 +19,7 @@ class PromosScreen extends ConsumerStatefulWidget {
   ConsumerState<PromosScreen> createState() => _PromosScreenState();
 }
 
-class _PromosScreenState extends ConsumerState<PromosScreen> with EveryMinute {
+class _PromosScreenState extends ConsumerState<PromosScreen> with MinutePage {
   /// The new order while it is being saved, so that the list does not jump back meanwhile.
   List<String>? _order;
 

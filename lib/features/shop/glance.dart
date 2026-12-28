@@ -5,6 +5,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
+import '../common/coupon_offers.dart';
 
 /// What the basket bar says. `goods` is what the products cost after a coupon. Delivery is left
 /// out, or adding something for ₹20 would make the number jump by ₹65.
@@ -84,7 +85,7 @@ typedef Offer = ({
   /// What it takes off now. Zero while it takes nothing off.
   Money saves,
 
-  /// The basket is full enough, but it would change nothing: delivery is free without it.
+  /// The basket is full enough, but it would save nothing, because delivery is free without it.
   bool idle,
 });
 
@@ -92,34 +93,24 @@ typedef Offer = ({
 /// can come last.
 final offersProvider = Provider<List<Offer>>((ref) {
   final now = ref.watch(clockProvider)();
-  final shop = ref.watch(shopProvider);
-  final (:subtotal, :shipsFree) = ref.watch(
-    cartViewProvider.select(
-      (v) => (subtotal: v.bill.subtotal, shipsFree: !v.isEmpty && v.quote.toFreeDelivery.isZero),
-    ),
-  );
+  final subtotal = ref.watch(cartViewProvider.select((v) => v.bill.subtotal));
   final orders = ref.watch(ordersProvider);
+  final offers = {for (final o in ref.watch(couponOffersProvider)) o.coupon.id: o};
 
   Offer look(Coupon c) {
-    final history = couponHistory(orders, c);
-    String? problem(Money goods, {bool free = false}) => couponProblem(
-      c,
-      subtotal: goods,
-      now: now,
-      timesUsed: history.uses,
-      firstOrder: history.firstOrder,
-      shipsFree: free,
-    );
+    final history = couponHistory(orders, c), offer = offers[c.id];
     final short = Money.max(c.minOrder - subtotal, Money.zero);
-    final saves = subtotal.isZero || problem(subtotal, free: shipsFree) != null
-        ? Money.zero
-        : c.kind == CouponKind.freeDelivery
-        ? shop.deliveryFee
-        : couponDiscount(c, subtotal);
+    final saves = offer == null || offer.problem != null ? Money.zero : offer.saves;
     return (
       coupon: c,
       // Asked as if the basket were full enough, so what is left can never be put right.
-      never: problem(c.minOrder),
+      never: couponProblem(
+        c,
+        subtotal: c.minOrder,
+        now: now,
+        timesUsed: history.uses,
+        firstOrder: history.firstOrder,
+      ),
       short: short,
       saves: saves,
       idle: subtotal.isPositive && short.isZero && saves.isZero,

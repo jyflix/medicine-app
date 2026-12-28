@@ -7,8 +7,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../staff/every_minute.dart';
 import '../../staff/large_text.dart';
+import '../../staff/minute_builder.dart';
 import '../../staff/order_steps.dart';
 import 'wait_ring.dart';
 
@@ -215,7 +215,7 @@ class RoadPanel extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: there
               ? Text('At the door', key: const ValueKey('there'), style: context.text.headlineSmall)
-              : EveryMinute(
+              : MinuteBuilder(
                   key: const ValueKey('riding'),
                   builder: (context, now) =>
                       Text(_arrival(order, now), style: context.text.headlineSmall),

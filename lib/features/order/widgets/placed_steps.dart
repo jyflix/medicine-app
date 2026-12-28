@@ -3,7 +3,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../common/order_words.dart';
 import '../../common/tube_steps.dart';
 
 /// What happens with an order that was just placed, while it happens: the step somebody is at
@@ -41,7 +40,7 @@ class PlacedSteps extends StatelessWidget {
 
   List<_Step> get _steps {
     final status = order.status;
-    final name = order.rider == null ? null : firstNameOf(order.rider!.name);
+    final name = order.rider == null ? null : givenNameOf(order.rider!.name);
     final by = order.checkedBy.isEmpty ? '' : 'By ${order.checkedBy}';
     bool from(OrderStatus other) => status.index >= other.index;
     String at(OrderStatus done, String words) =>

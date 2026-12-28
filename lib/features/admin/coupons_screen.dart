@@ -19,7 +19,7 @@ class CouponsScreen extends ConsumerStatefulWidget {
   ConsumerState<CouponsScreen> createState() => _CouponsScreenState();
 }
 
-class _CouponsScreenState extends ConsumerState<CouponsScreen> with EveryMinute {
+class _CouponsScreenState extends ConsumerState<CouponsScreen> with MinutePage {
   static const _titles = {
     CouponStage.running: 'Running',
     CouponStage.scheduled: 'Scheduled',

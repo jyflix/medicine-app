@@ -21,7 +21,7 @@ class PeopleScreen extends ConsumerStatefulWidget {
   ConsumerState<PeopleScreen> createState() => _PeopleScreenState();
 }
 
-class _PeopleScreenState extends ConsumerState<PeopleScreen> with EveryMinute {
+class _PeopleScreenState extends ConsumerState<PeopleScreen> with MinutePage {
   final _search = TextEditingController();
   String _typed = '';
 

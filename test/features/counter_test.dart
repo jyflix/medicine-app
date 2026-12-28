@@ -1800,6 +1800,35 @@ void main() {
       expect(find.text('Undo this sale'), findsNothing);
     });
 
+    testWidgets('money goes back for an order by phone too, when nobody has an account', (
+      tester,
+    ) async {
+      final app = await counter(tester);
+      final home = app.all.get(Col.addresses, 'adr_home').toJson(), now = app.now;
+      final sold = app.as(_shop, 'phoneOrder', {
+        'items': [const CartItem(productId: 'paracetamol-650', qty: 2).toJson()],
+        'payMethod': PayMethod.cash.name,
+        'slot': DeliverySlot(kind: SlotKind.express, start: now, end: now).toJson(),
+        'address': {...home, 'recipient': 'Joseph Mathew', 'phone': '55501 23456'},
+        'packed': true,
+      });
+      final id = Order.fromJson(asJson(sold)).id;
+      app
+        ..as(_rider, 'setOnline', {'online': true})
+        ..as(_shop, 'assignRider', {'id': id, 'riderId': _rider})
+        ..as(_rider, 'pickUp', {'id': id, 'code': app.order(id).pickupCode});
+      await app.push(Paths.shopOrder(id));
+      expect(find.text('Refund'), findsNothing, reason: 'nobody has paid yet');
+      app
+        ..as(_rider, 'arrive', {'id': id})
+        ..as(_rider, 'deliver', {'id': id, 'code': app.order(id).deliveryCode});
+      await app.settle(5000);
+      expect(app.order(id).status, OrderStatus.delivered);
+      await app.reach(find.text('Refund'));
+      await app.say('Refund');
+      expect(find.text('Cash'), findsWidgets);
+    });
+
     testWidgets('what went back for it stands below the receipt, at any age', (tester) async {
       final app = await counter(
         tester,

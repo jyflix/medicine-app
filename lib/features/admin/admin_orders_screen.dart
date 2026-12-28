@@ -21,7 +21,7 @@ class AdminOrdersScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminOrdersScreen> createState() => _AdminOrdersScreenState();
 }
 
-class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with EveryMinute {
+class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with MinutePage {
   final _search = TextEditingController();
   String _typed = '';
 

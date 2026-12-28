@@ -232,13 +232,10 @@ String whenWords(DateTime at, DateTime now) {
 /// Somebody a reminder can be for, and the language their doses are written in once more.
 typedef Person = ({String id, String name, int tint, bool isMe, DoseLanguage? reads});
 
-/// Customers can put themselves on their own list of people.
-bool _isSelf(Patient p) => p.relation.toLowerCase() == 'self';
-
 /// Who a reminder is for. An empty [patientId] is the account holder.
 Person personOf(AppUser me, String patientId) {
   final p = patientOf(me, patientId);
-  if (patientId.isEmpty || (p != null && _isSelf(p))) {
+  if (patientId.isEmpty || (p != null && p.isSelf)) {
     return (id: '', name: me.name, tint: me.tint, isMe: true, reads: p?.reads);
   }
   return (
@@ -253,7 +250,7 @@ Person personOf(AppUser me, String patientId) {
 /// What is written down about the person with [patientId]. An empty one is the account holder,
 /// about whom there may be nothing.
 Patient? patientOf(AppUser me, String patientId) =>
-    me.patients.where((p) => patientId.isEmpty ? _isSelf(p) : p.id == patientId).firstOrNull;
+    me.patients.where((p) => patientId.isEmpty ? p.isSelf : p.id == patientId).firstOrNull;
 
 /// Id of the person with this [name], empty for the account holder. Null when there is nobody of
 /// that name.
@@ -268,16 +265,13 @@ String? whoIs(AppUser? me, String name) => me == null
 List<Person> everyoneAt(AppUser me) => [
   personOf(me, ''),
   for (final p in me.patients)
-    if (!_isSelf(p)) personOf(me, p.id),
+    if (!p.isSelf) personOf(me, p.id),
 ];
-
-/// The first word of a name: "Lakshmi".
-String firstWord(String name) => name.trim().split(RegExp(r'\s+')).first;
 
 /// "For Lakshmi". Empty for the account holder, who knows.
 String forWhom(AppUser? me, Reminder r) {
   final person = me == null ? null : personOf(me, r.patientId);
-  return person == null || person.isMe ? '' : 'For ${firstWord(person.name)}';
+  return person == null || person.isMe ? '' : 'For ${givenNameOf(person.name)}';
 }
 
 /// The reminders of each person who has any, the account holder first.

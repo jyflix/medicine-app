@@ -89,7 +89,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
               ),
               section(Arrive(index: 2, child: Twins(product: p))),
               section(Arrive(index: 3, child: Facts(product: p))),
-              if (mayPraise(p))
+              if (p.mayPromote)
                 section(
                   KeyedSubtree(
                     key: _reviews,
@@ -173,7 +173,7 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product, pal = context.pal;
-    final cut = p.offPercent > 0, offer = mayPraise(p);
+    final cut = p.offPercent > 0, offer = p.mayPromote;
     final each = _each(p);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

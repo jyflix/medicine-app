@@ -176,6 +176,7 @@ Order? _orderFor(Actor who, Order o) {
         pickupCode: () => null,
         deliveryCode: () => null,
         declinedBy: const [],
+        riderPay: Money.zero,
       );
     case Role.rider:
       final hidden = _withoutRegister(o).copyWith(

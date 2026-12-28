@@ -7,6 +7,7 @@ import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/cart.dart';
 import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/features/common/coupon_offers.dart';
 import 'package:pharmacy/features/common/order_words.dart';
 import 'package:pharmacy/features/order/order_placed_screen.dart';
 import 'package:pharmacy/features/order/widgets/basket_facts.dart';

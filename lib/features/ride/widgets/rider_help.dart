@@ -150,9 +150,11 @@ class _LetterState extends ConsumerState<_Letter> {
     if (mounted) popIfOnTop(context, thread);
   }
 
-  /// The first sentence says what it is about, so nobody has to type a heading as well.
+  /// The first sentence says what it is about, so nobody has to type a heading as well. A dot after
+  /// only a few letters does not end one, because it may belong to "Rs." or "St.".
   static String _subject(String words) {
-    final first = words.split(RegExp(r'[.!?\n]')).firstWhere((s) => s.trim().isNotEmpty).trim();
+    final line = words.split('\n').first.trim();
+    final first = RegExp(r'^.{8,}?(?=[.!?]+(\s|$))').stringMatch(line) ?? line;
     if (first.length <= 60) return first;
     final cut = first.substring(0, 60), space = cut.lastIndexOf(' ');
     return '${space > 30 ? cut.substring(0, space) : cut}…';

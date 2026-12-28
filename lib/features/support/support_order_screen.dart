@@ -30,7 +30,7 @@ class SupportOrderScreen extends ConsumerStatefulWidget {
   ConsumerState<SupportOrderScreen> createState() => _SupportOrderScreenState();
 }
 
-class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with EveryMinute {
+class _SupportOrderScreenState extends ConsumerState<SupportOrderScreen> with MinutePage {
   @override
   Widget build(BuildContext context) {
     final now = this.now, order = ref.watch(anyOrderProvider(widget.id));

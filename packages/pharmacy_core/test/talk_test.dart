@@ -361,6 +361,16 @@ void main() {
       expect((await open(by: shop, orderId: o.id)).orderNumber, o.number);
     });
 
+    test('has room for a whole bag and what somebody wrote about it', () async {
+      final bag = [for (var i = 0; i < maxProducts; i++) 'Cough syrup of the maker number $i'];
+      final text = 'Missing: ${bag.join(', ')}\n${'I need it today. ' * 58}'.trim();
+      expect(text.length, greaterThan(2000));
+      final t = await cust.openTicket(subject: 'Missing', text: text);
+      expect(t.messages.single.text, text);
+      // What people write to each other stays short.
+      await w.refuses('bad-input', () => cust.sendMessage(t.id, text: text));
+    });
+
     test('needs a subject and a first message', () async {
       await w.refuses('bad-input', () => cust.openTicket(subject: ' ', text: 'Hello'));
       await w.refuses('bad-input', () => cust.openTicket(subject: 'Hello', text: ' '));
