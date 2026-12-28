@@ -1,0 +1,26 @@
+name: Set up Flutter
+description: Installs the version of Flutter that this project is built, formatted and tested with, and fetches the packages.
+
+inputs:
+  version:
+    description: A release of Flutter
+    default: 3.50.4
+
+runs:
+  using: composite
+  steps:
+    - name: Install Flutter
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        git clone --quiet --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/flutter/bin/flutter" config --no-analytics > /dev/null
+        "$RUNNER_TEMP/flutter/bin/flutter" --version
+    - name: Fetch the packages
+      shell: bash
+      run: |
+        flutter pub get --enforce-lockfile
+        (cd packages/pharmacy_core && dart pub get)
+        (cd server && dart pub get --enforce-lockfile)

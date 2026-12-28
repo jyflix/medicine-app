@@ -1,0 +1,175 @@
+name: Checks
+
+# Runs for every push to main and every pull request. The release runs the same jobs first.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer commit in a pull request makes the run for the older one pointless.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  code:
+    name: Format and analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analysis
+        run: dart analyze --fatal-infos lib test integration_test test_driver packages/pharmacy_core server
+
+  rules:
+    name: Rules and server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - name: Test the rules
+        working-directory: packages/pharmacy_core
+        run: dart test
+      - name: Test the server
+        working-directory: server
+        run: dart test
+
+  app:
+    name: App tests, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - name: Test every fourth file
+        env:
+          PART: ${{ matrix.part }}
+        run: find test -name '*_test.dart' | sort | awk -v part="$PART" 'NR % 4 == part - 1' | xargs flutter test
+      # The tests in test/shots draw every screen. This is what the app looks like with the change.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: build/shots
+          retention-days: 7
+          if-no-files-found: ignore
+
+  server-image:
+    name: Server in Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -f server/Dockerfile -t pharmacy-server .
+      - name: Open a new pharmacy with it
+        run: |
+          docker run -d --name pharmacy -p 8080:8080 -e PHARMACY_ADMIN_PHONE=9876543210 pharmacy-server
+          for _ in $(seq 20); do
+            curl --fail --silent --show-error http://127.0.0.1:8080/v1/hello && exit
+            sleep 1
+          done
+          docker logs pharmacy
+          exit 1
+
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-app
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
+
+  # Places an order in the real app on a real Android system.
+  android-phone:
+    name: On an Android phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          script: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-android-phone
+          path: build/device
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Proves that the app for a real iPhone builds. It is not signed, so nobody can install it: that
+  # takes an Apple developer account.
+  ios:
+    name: iPhone app
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - run: flutter build ios --release --no-codesign
+
+  # Places an order in the real app on a simulated iPhone.
+  iphone:
+    name: On an iPhone
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/flutter
+      - name: Start a simulator
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS")) | .value[]
+             | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
+          xcrun simctl list devices booted
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+      - run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/one_order_test.dart -d "$DEVICE"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-iphone
+          path: build/device
+          retention-days: 14
+          if-no-files-found: ignore
