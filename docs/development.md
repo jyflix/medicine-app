@@ -170,6 +170,9 @@ You can check that a file really was built by GitHub from this code:
 gh attestation verify Upchaar-android.apk --repo jyflix/upchaar
 ```
 
+Version 1.0.0 was built just before this repository got its name, so for that one write
+`--repo jyflix/medicine-app`.
+
 ## Newer versions
 
 Once a month, Dependabot opens pull requests with newer versions of the packages and of the Actions, and the
