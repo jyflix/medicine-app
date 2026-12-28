@@ -15,6 +15,7 @@ final filesProvider = Provider<Files>((ref) => throw UnimplementedError('filesPr
 /// Where the proof of being signed in to a pharmacy's server is kept.
 final secretsProvider = Provider<Secrets>((ref) => const DeviceSecrets());
 
+/// Connects to a pharmacy's server and leads back to the demo, see [Backends].
 final backendsProvider = Provider<Backends>(Backends.new);
 
 /// A pharmacy's server that answered.
@@ -44,7 +45,8 @@ final class Backends {
   /// stay on this phone for later.
   Future<void> connect(Pharmacy shop) => _use('${shop.address}', shop.name);
 
-  /// Goes back to the demo. Nothing from the pharmacy stays on this phone.
+  /// Goes back to the demo. The session at the pharmacy ends, and the copy of its data and its
+  /// photos are removed from this phone.
   Future<void> useDemo() => _use('', '');
 
   Future<void> _use(String server, String name) async {

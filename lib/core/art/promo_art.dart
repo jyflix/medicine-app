@@ -86,7 +86,7 @@ class PromoCard extends StatefulWidget {
   static const double rise = 16;
 
   /// The height at which every one of [promos] fits on a card this wide, [rise] included.
-  /// A card that is given no height takes just what it needs.
+  /// A card that is given no height takes only what it needs.
   static double heightFor(BuildContext context, double width, Iterable<Promo> promos) {
     final type = _Type.of(context, width);
     return rise + promos.fold<double>(width / 2.1, (most, p) => math.max(most, type.height(p)));

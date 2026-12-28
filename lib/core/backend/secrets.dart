@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Short secrets, such as the proof that someone is signed in.
 abstract interface class Secrets {
+  /// Null when there is none.
   Future<String?> read(String key);
 
   /// A null [value] removes it.

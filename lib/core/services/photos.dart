@@ -92,6 +92,8 @@ abstract final class Photos {
 
   static const _damaged = AppFault('photo', 'This photo is damaged. Please choose another one.');
 
+  /// A PNG is a row of parts, and some of them can hold notes, such as when and with what it was
+  /// made. Copies the file without those.
   static Uint8List _pngWithoutTrail(Uint8List png) {
     const notes = {'eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME'};
     final kept = BytesBuilder(copy: false)..add(Uint8List.sublistView(png, 0, 8));
@@ -109,7 +111,8 @@ abstract final class Photos {
   }
 
   /// A JPEG from a phone says where, when and with what it was taken. Keeps the picture, its
-  /// colours and which way is up, and leaves the rest behind.
+  /// colours and which way is up, and leaves the rest behind. The picture itself is copied as it
+  /// is, so it loses nothing.
   static Uint8List _jpegWithoutTrail(Uint8List jpeg) {
     const exif = 0xE1, captions = 0xED, comment = 0xFE, picture = 0xDA;
     final kept = BytesBuilder(copy: false);
@@ -142,7 +145,7 @@ abstract final class Photos {
         .takeBytes();
   }
 
-  /// Which way is up, from 1 to 8, if [exif] says so.
+  /// Which way is up, from 1 to 8 as the EXIF standard counts them, if [exif] says so.
   static int? _turnIn(Uint8List exif) {
     try {
       final note = ByteData.sublistView(exif, 10);
@@ -200,7 +203,7 @@ class _PhotoSheetState extends State<_PhotoSheet> {
       final bytes = photo == null ? null : await Photos.prepare(await photo.readAsBytes());
       if (bytes != null && mounted) setState(() => _found = bytes);
     } on Object {
-      // Nothing usable was left. The person can simply take the photo again.
+      // Nothing usable was left. The person can take the photo again.
     }
   }
 
@@ -420,6 +423,7 @@ class _Choices extends StatelessWidget {
   }
 }
 
+/// One of the two choices, as half of the capsule.
 class _Half extends StatelessWidget {
   const _Half({
     required this.icon,
@@ -559,6 +563,7 @@ class _JoinPainter extends CustomPainter {
       t != old.t || beat != old.beat || a != old.a || b != old.b || end != old.end;
 }
 
+/// Says what went wrong, with a button to the phone's settings where that can help.
 class _TroubleNote extends StatelessWidget {
   const _TroubleNote({super.key, required this.trouble});
 
@@ -613,6 +618,7 @@ class _TroubleNote extends StatelessWidget {
   }
 }
 
+/// Offers the photo that Android kept while it had closed the app.
 class _FoundPhoto extends StatelessWidget {
   const _FoundPhoto({required this.photo, required this.onUse});
 

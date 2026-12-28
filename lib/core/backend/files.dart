@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Small named files, private to the app.
+/// Small named files, private to the app. A name can lead into a folder, such as `photos/pic_1`.
+/// Reading a file that is not there gives null.
 abstract interface class Files {
   Future<String?> readText(String name);
   Future<void> writeText(String name, String text);
@@ -13,6 +14,7 @@ abstract interface class Files {
   Future<Map<String, DateTime>> list(String folder);
 }
 
+/// Keeps the files on the phone, in the folder [root].
 final class DiskFiles implements Files {
   const DiskFiles(this.root);
 

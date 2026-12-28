@@ -315,6 +315,8 @@ final class _Works {
     }
   }
 
+  /// Runs at every move of the shutter. Switches the lights, and sees when it reaches one of its
+  /// ends or leaves it.
   void _follow() {
     final p = roll.value;
     // It hits the ground between two frames, so the first one going up again counts too.
@@ -554,7 +556,7 @@ final class _Plan {
   /// The bottom edge of the shutter before crowding, for [climb].
   double flat(double roll) => _down + (_up - _down) * roll;
 
-  /// The handle rides on the shutter, just above its edge, and ends up in front of the
+  /// The handle rides on the shutter, a little above its edge, and ends up in front of the
   /// awning.
   Offset handle(double roll) =>
       Offset(wide / 2, climb(flat(roll)) - lerpDouble(27, 31, roll.clamp(0, 1))!);
@@ -873,11 +875,13 @@ final _pot = Solid(
   softPolygon(const [Offset(6.5, 200), Offset(33.5, 200), Offset(30, 226), Offset(10, 226)], 4),
 );
 
-/// One leaf, one unit long, growing up from the origin. The angle and length of each.
+/// One leaf, one unit long, growing up from the origin.
 final _leaf = Path()
   ..quadraticBezierTo(0.42, -0.5, 0, -1)
   ..quadraticBezierTo(-0.42, -0.5, 0, 0);
 final _leafShade = Path()
   ..quadraticBezierTo(0.42, -0.5, 0, -1)
   ..close();
+
+/// The angle and the length of each leaf of the plant.
 const _leaves = [(-1.0, 28.0), (0.95, 29.0), (-0.52, 39.0), (0.48, 41.0), (-0.02, 49.0)];

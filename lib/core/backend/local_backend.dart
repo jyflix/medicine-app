@@ -28,6 +28,7 @@ final class LocalBackend implements Backend {
   final DateTime Function() _clock;
   final _memoryPhotos = MemoryFiles();
 
+  /// The rules of the pharmacy together with all of its data. A server runs the same engine.
   late Engine engine;
   DemoAutopilot? _pilot;
 
@@ -292,8 +293,14 @@ final class _World {
   }
 
   final Db db;
+
+  /// The password hashes, by the id of the account.
   final Map<String, String> vault;
+
+  /// Who was signed in. Null for nobody.
   final String? userId;
+
+  /// The records of [db] once more as JSON, by collection and id.
   final Map<String, Map<String, String>> rows;
 
   static Map<String, Map<String, String>> _encodeRows(Db db) => {

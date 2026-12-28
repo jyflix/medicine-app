@@ -27,8 +27,8 @@ extension on AnimationController {
 ///
 /// Taking a dose pours colour into the next capsule until it clicks shut; the last one
 /// sends a ripple round the ring. Taking one back drains it. Skipped doses thin out to a
-/// line at the end of the ring, so the others keep their places. Put it at the top of
-/// the reminders page and just change the numbers.
+/// line at the end of the ring, so the others keep their places. All it needs for that are
+/// new numbers.
 ///
 /// ```dart
 /// DoseRing(taken: 2, skipped: 0, total: 4)
@@ -313,6 +313,9 @@ final class RingShape {
   final double size;
   final int count;
   final Offset middle;
+
+  /// In pixels: how thick a capsule is, and how far its middle line is from [middle]. In radians:
+  /// how far apart two capsules start, how long one is, and where the first one starts.
   late final double thick, radius, span, sweep, first;
   late final List<Path> capsules = [for (var i = 0; i < count; i++) _bend(i, thick)];
   late final List<Path> _shines = [for (var i = 0; i < count; i++) _shine(i)];
@@ -325,8 +328,13 @@ final class RingShape {
     ..addOval(Rect.fromCircle(center: _lit(0.18), radius: radius + thick / 2))
     ..addOval(Rect.fromCircle(center: _lit(0.18), radius: radius - thick / 2));
 
+  /// The radius of the free room inside the ring.
   double get hole => radius - thick / 2;
+
+  /// The angle at which capsule [i] starts, in radians.
   double start(int i) => first + span * i;
+
+  /// The middle of capsule [i].
   Offset heart(int i) => middle + Offset.fromDirection(start(i) + sweep / 2, radius);
 
   /// Where the colour pours into capsule [i].
@@ -499,7 +507,7 @@ class _DosePainter extends CustomPainter {
       ),
   ];
 
-  /// A few specks fly off the capsule that just clicked.
+  /// A few specks fly off the capsule that has clicked shut.
   void _sparks(Canvas canvas, double s) {
     final i = pour.to.round() - 1;
     if (i < 0 || i >= shape.count) return;

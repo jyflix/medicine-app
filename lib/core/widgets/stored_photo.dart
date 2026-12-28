@@ -566,7 +566,7 @@ class _ViewerState extends ConsumerState<_Viewer> with SingleTickerProviderState
       AnimationStatus.reverse || AnimationStatus.dismissed => true,
       AnimationStatus.forward || AnimationStatus.completed => false,
     };
-    // Quick to start both ways: the hand has just let go.
+    // Quick to start both ways, because the hand let go a moment ago.
     final t = leaving
         ? 1 - Motion.out.transform(1 - widget.open.value)
         : Motion.out.transform(widget.open.value);

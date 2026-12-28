@@ -116,11 +116,15 @@ final class RemoteBackend implements Backend {
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure();
 
+  /// The version of the language between app and server that this app speaks. A server that speaks
+  /// a later one is too new for it.
   static const _protocol = 1;
   static const _outdated = AppFault(
     'newer-server',
     'This shop uses a newer version of $appName. Update the app and try again.',
   );
+
+  /// Where the keychain has the session, together with the address of the server it is for.
   static const _secret = 'server-session';
   static const _copyFile = 'server/copy.json';
   static const _largestPhoto = 6 << 20;
@@ -151,6 +155,8 @@ final class RemoteBackend implements Backend {
 
   bool _active = true;
   bool _asleep = false;
+
+  /// When something last needed the live link while the app was out of sight.
   late DateTime _awakeAt;
   Timer? _sleep;
 
@@ -466,6 +472,7 @@ final class RemoteBackend implements Backend {
   void _onEnd(_Stay stay, _Line line, int? code) {
     _line = null;
     if (!line.madeSense) stay.copy.place = null;
+    // What the server says when a token is not valid or its session has ended.
     if (code == 4401) return unawaited(_leave(const AppFault.signedOut()));
     if (line.isOutdated) {
       // The next try would bring the same, so there is none until somebody opens the app again.
@@ -766,8 +773,8 @@ final class RemoteBackend implements Backend {
     });
   }
 
-  /// Removes every trace of the last person. The token goes first, so stopping half-way can
-  /// never leave anyone signed in.
+  /// Removes what is kept of the last person: the token, the copy and the photos. The token goes
+  /// first, so stopping half-way can never leave anyone signed in.
   Future<void> _wipe() {
     _photos.clearNear();
     unawaited(_onDisk(() => _secrets.write(_secret, null)));
@@ -782,8 +789,8 @@ final class RemoteBackend implements Backend {
 
   // ── Waiting ───────────────────────────────────────────────────────────────
 
-  /// Waits for [event], until [limit] has passed or this is closed. Without an [event] it is
-  /// simply a pause.
+  /// Waits for [event], until [limit] has passed or this is closed. Without an [event] it is a
+  /// pause.
   Future<void> _wait(Duration limit, [Completer<void>? event]) {
     final done = event ?? Completer<void>();
     if (_closed) _finish(done);
@@ -1201,7 +1208,7 @@ final class _Line {
     if (_isOver) return;
     if (!isUp) {
       // Changes mean nothing without what they build on. So first comes everything, unless
-      // this line asked to go on from what the phone has, and the server does just that.
+      // this line asked to go on from what the phone has, and that is what the server does.
       final from = this.from;
       final goesOn = from != null && frame.run == from.run && frame.seq >= from.seq;
       if (!frame.reset && !goesOn) return _reject();
@@ -1257,6 +1264,7 @@ final class _Frame {
     return _Frame._(text, j, delta, rows, touched);
   }
 
+  /// The message as it came in, for the copy on the phone.
   final String text;
   final int seq;
   final String? run;
@@ -1503,6 +1511,7 @@ final class _Wire extends StreamView<Uint8List> implements Socket {
 }
 
 extension on Db {
+  /// Adds every record of [other], and replaces those that are here already.
   void takeIn(Db other) {
     for (final col in Col.values) {
       for (final row in other.all<Entity>(col)) {

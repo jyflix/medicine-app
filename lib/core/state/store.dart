@@ -6,10 +6,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// person, use `myStoreProvider` instead.
 abstract interface class Store {
   Iterable<String> get keys;
+
+  /// Null when nothing is kept under [key].
   String? read(String key);
+
+  /// Null removes what is there.
   void write(String key, String? value);
 }
 
+/// Keeps them on the phone.
 final class PrefsStore implements Store {
   const PrefsStore(this._prefs);
 
@@ -35,6 +40,7 @@ final class PrefsStore implements Store {
       value == null ? _prefs.remove(key) : _prefs.setString(key, value);
 }
 
+/// Forgets everything when the app closes. For tests, and wherever nothing can or should be saved.
 final class MemoryStore implements Store {
   final Map<String, String> _all = {};
 

@@ -12,8 +12,8 @@ export 'chart_base.dart' show ChartFormat, ChartPoint;
 /// Compares amounts side by side: sales per day, orders per month.
 ///
 /// Every bar is a capsule. The one that matters, or the one under a finger, opens into
-/// both of the role's colours. Going from a week to a month splits each bar into its
-/// days; going back joins them again.
+/// both of the role's colours. When the chart changes to a longer time, such as from a week to a
+/// month, each bar splits into several, and they join again on the way back.
 ///
 /// ```dart
 /// BarChart(
@@ -284,8 +284,9 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
   }
 }
 
-/// One bar in pixels across and values up. [focus] and [quiet] are its look at rest.
-/// A [strand] is one of several that split from a bar or join into it.
+/// One bar, in pixels across and in values up. At rest `focus` is 1 for the highlighted bar, and
+/// `quiet` is 1 for the others beside it. A `strand` is one of several that split from a bar or
+/// join into it.
 typedef _Bar = ({
   double x,
   double width,

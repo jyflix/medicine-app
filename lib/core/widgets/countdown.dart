@@ -70,7 +70,7 @@ class _CountdownState extends State<Countdown> {
     _left = widget.endsAt.difference(widget.clock());
     _next?.cancel();
     if (_left > Duration.zero) {
-      // Wakes up just as the next second starts.
+      // Wakes up when the next second starts.
       final part = _left.inMicroseconds % Duration.microsecondsPerSecond;
       _next = Timer(
         Duration(microseconds: part == 0 ? Duration.microsecondsPerSecond : part),
@@ -291,6 +291,8 @@ class _CountdownRingState extends State<CountdownRing> with SingleTickerProvider
   }
 }
 
+/// The faint track, and the part of the ring that is left on it. With [beats] the ring swells
+/// once in each of the last seconds.
 class _RingPainter extends CustomPainter {
   _RingPainter({
     required this.seconds,

@@ -1,3 +1,6 @@
+// The form fields of the app: the plain one, [AppField], with ready-made kinds for passwords,
+// phone numbers and money, the check of a whole form, and the search box.
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -679,7 +682,7 @@ class _EyePainter extends CustomPainter {
       open != old.open || color != old.color || behind != old.behind;
 }
 
-/// A phone number, grouped as you type: 98765 43210. Checks that it can be dialled.
+/// A phone number, grouped as you type: 98765 43210. Checks that it has 8 to 15 digits.
 class PhoneField extends StatelessWidget {
   const PhoneField({
     super.key,
@@ -710,7 +713,7 @@ class PhoneField extends StatelessWidget {
   final bool enabled;
   final bool autofocus;
 
-  /// What is wrong with [phone], or null when it can be dialled.
+  /// What is wrong with [phone], or null when it has the 8 to 15 digits of a phone number.
   static String? check(String? phone) => switch (_Grouped.only(phone ?? '', '0123456789').length) {
     >= 8 && <= 15 => null,
     _ => 'Please enter a valid phone number.',
@@ -818,7 +821,7 @@ class _MoneyFieldState extends State<MoneyField> {
   static String _group(String typed) {
     final [whole, ...rest] = typed.split('.');
     final digits = whole.replaceFirst(RegExp('^0+(?=.)'), '');
-    // Up to 99 crore. Anything longer is a slip of the finger.
+    // Nine digits, so 99,99,99,999 at most. Anything longer is a slip of the finger.
     final amount = int.tryParse(digits.substring(0, math.min(digits.length, 9)));
     final paise = rest.join();
     return [

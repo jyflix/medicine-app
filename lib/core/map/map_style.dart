@@ -1,3 +1,6 @@
+// What all maps share: where street tiles come from and how they look, the colours of the drawn
+// town, and the pins, buttons and small print that lie on a map.
+
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
@@ -21,6 +24,7 @@ import '../widgets/pressable.dart';
 /// work) or host its own tiles: change [tiles], [credit] and [licence], and nothing else.
 /// See https://operations.osmfoundation.org/policies/tiles.
 abstract final class MapStyle {
+  /// The address of one tile. `{z}` is the zoom, `{x}` and `{y}` its place in the grid.
   static const tiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   /// Tells the tile server who is asking, which its rules require.
@@ -213,6 +217,7 @@ class MapCredit extends StatelessWidget {
 class MapFooter extends StatelessWidget {
   const MapFooter({super.key, required this.street, this.padding = EdgeInsets.zero, this.button});
 
+  /// Whether real street tiles are showing. The ground of the map keeps this up to date.
   final ValueNotifier<bool> street;
 
   /// The part of the map that is covered.
@@ -375,6 +380,8 @@ class MapPin extends StatelessWidget {
 
   final IconData icon;
   final Color head, ink, tip;
+
+  /// As in [MapPinPainter].
   final double lift, squash, opacity;
 
   @override

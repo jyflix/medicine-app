@@ -11,8 +11,8 @@ import 'chart_base.dart';
 
 /// One number that matters: what it is, how it is doing, and where it is heading.
 ///
-/// Made for two in a row at the top of a dashboard, and just as happy across the full
-/// width. Wrap the row in an [IntrinsicHeight] to give neighbours the same height.
+/// Made for two in a row at the top of a dashboard, and works across the full width as well.
+/// Wrap the row in an [IntrinsicHeight] to give neighbours the same height.
 ///
 /// ```dart
 /// StatTile(
@@ -192,8 +192,8 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// A line without axes, just enough to show the way things are going. Part of [StatTile],
-/// and small enough for a table row.
+/// A line without axes, enough to show the way things are going. Part of [StatTile], and small
+/// enough for a table row.
 class Sparkline extends StatefulWidget {
   const Sparkline({super.key, required this.values, this.height = 36, this.color, this.label});
 

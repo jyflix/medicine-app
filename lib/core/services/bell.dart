@@ -17,7 +17,8 @@ abstract interface class Bell {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  /// Rings once, as loud as the phone's notifications are. False when nobody can hear it.
+  /// Rings once, as loud as the phone's notifications are. False when nobody can hear it. Only
+  /// Android can tell: an iPhone does not show apps its silent switch, so the answer there is true.
   Future<bool> ring();
 
   /// Keeps the screen on for as long as the app is on it.
@@ -28,6 +29,7 @@ abstract interface class Bell {
 final class PhoneBell implements Bell {
   const PhoneBell();
 
+  /// Takes two calls. `ring` answers whether it could be heard, and `stayAwake` comes with a bool.
   static const channel = MethodChannel('pharmacy/bell');
 
   @override
@@ -50,6 +52,8 @@ final class PhoneBell implements Bell {
 /// have rung.
 final class SilentBell implements Bell {
   int rings = 0;
+
+  /// What [stayAwake] was told last.
   bool awake = false;
 
   /// What [ring] says.

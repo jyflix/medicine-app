@@ -32,6 +32,7 @@ final class WorkItem {
 /// somebody puts it away.
 final newWorkProvider = NotifierProvider<NewWork, List<Notice>>(NewWork.new);
 
+/// Holds the list of [newWorkProvider]. It starts empty for everybody who signs in.
 final class NewWork extends Notifier<List<Notice>> {
   @override
   List<Notice> build() {
@@ -99,6 +100,8 @@ final _workProvider = Provider.family<WorkItem?, String>((ref, id) {
 /// Counts how often the bell has rung, so that what it rings for can move with it.
 final ringsProvider = NotifierProvider<Rings, int>(Rings.new);
 
+/// Holds the count of [ringsProvider]. Only rings of the open app are in it: a notification that
+/// rings while the app is out of sight has nothing on the screen to move.
 final class Rings extends Notifier<int> {
   @override
   int build() => 0;

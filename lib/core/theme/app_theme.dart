@@ -16,6 +16,7 @@ const String kDisplayFont = 'Lexend';
 /// Everything you read. Built so 0/O and 1/l/I cannot be confused.
 const String kBodyFont = 'Atkinson';
 
+/// Short ways to the theme: `context.pal.primary`, `context.text.titleLarge`.
 extension ThemeReads on BuildContext {
   Pal get pal => Theme.of(this).extension<Pal>()!;
   TextTheme get text => Theme.of(this).textTheme;
@@ -75,6 +76,8 @@ TextTheme _textTheme(Pal pal) {
   );
 }
 
+/// The Material theme for one role in one brightness, made from [Pal], [Corner] and the two
+/// fonts.
 ThemeData buildTheme(Role role, Brightness brightness) {
   final pal = Pal.of(role, brightness);
   final text = _textTheme(pal);

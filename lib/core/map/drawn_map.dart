@@ -1,3 +1,10 @@
+// The drawn town that stands in for street tiles, and the flat plane in metres that all maps
+// measure on.
+//
+// From the outside in: [DrawnMap] shows a [Town], which is a loose net of main roads. The ground
+// between four of them is a [_Mesh], and a mesh is cut up into [_Plot]s for blocks and houses.
+// What is in view is merged into one [_Sheet], and that is what gets painted.
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -149,6 +156,7 @@ class _DrawnMapState extends State<DrawnMap> with SingleTickerProviderStateMixin
   }
 }
 
+/// Paints [town]. While [shown] runs it fades in over [old], or over bare land if there is none.
 class _TownPainter extends CustomPainter {
   const _TownPainter(
     this.town,
@@ -196,8 +204,9 @@ class _TownPainter extends CustomPainter {
       tones != old.tones;
 }
 
-/// A flat patch of the world, measured in metres east and south of [area]. Good for a town:
-/// thirty kilometres out it is still right to within a pavement.
+/// A flat patch of the world, measured in metres east and south of [area]. It is the projection
+/// of the street tiles, so both lie exactly on top of each other. Thirty kilometres out its
+/// distances are still right to within one percent, which is good enough for a town.
 final class MapPlane {
   MapPlane(this.area) : _squash = math.cos(area.lat * math.pi / 180);
 
@@ -206,11 +215,13 @@ final class MapPlane {
   final GeoPoint area;
   final double _squash;
 
+  /// Where [p] is on this plane.
   Offset at(GeoPoint p) => Offset(
     (p.lng - area.lng) * math.pi / 180 * _earth * _squash,
     (_north(area.lat) - _north(p.lat)) * _earth * _squash,
   );
 
+  /// The place in the world that is [p] on this plane, the reverse of [at].
   GeoPoint from(Offset p) => GeoPoint(
     (math.atan(math.exp(_north(area.lat) - p.dy / (_earth * _squash))) * 4 - math.pi) *
         90 /
@@ -226,6 +237,7 @@ final class MapPlane {
   /// The zoom at which a metre takes [scale] pixels.
   double zoomFor(double scale) => math.log(scale / _scale0) / math.ln2;
 
+  /// Pixels per metre at zoom 0, where the whole world is 256 pixels wide.
   double get _scale0 => 256 / (2 * math.pi * _earth * _squash);
 
   /// Where [area] is on the screen.
@@ -245,13 +257,17 @@ final class MapTrack {
     }
   }
 
+  /// On a [MapPlane], so in metres.
   final List<Offset> points;
   final _marks = <double>[];
 
+  /// In metres.
   double get length => _marks.last;
 
   late final Path path = Path()..addPolygon(points, false);
   late final Rect bounds = path.getBounds().inflate(1);
+
+  /// The straight pieces, each with its two ends.
   late final legs = [for (var k = 1; k < points.length; k++) (points[k - 1], points[k])];
 
   /// The leg that [along] falls on.
@@ -264,6 +280,7 @@ final class MapTrack {
     return low;
   }
 
+  /// The place [along] metres from the start. Before the start and past the end it stays there.
   Offset at(double along) {
     final k = _leg(along), long = _marks[k] - _marks[k - 1];
     final t = long == 0 ? 0.0 : ((along - _marks[k - 1]) / long).clamp(0.0, 1.0);
@@ -309,7 +326,7 @@ final class MapTrack {
 /// each block into lots with houses. All of it follows from the place on the map, so the
 /// same corner looks the same every time.
 ///
-/// Pass the town that was there before as [like] when the routes change. Then only the
+/// Pass the town that was there before as `like` when the routes change. Then only the
 /// streets around them do.
 final class Town {
   Town({
@@ -345,7 +362,7 @@ final class Town {
   static const _pace = 130;
 
   /// The best height near [zoom] for a camera that is free to choose. Half way between two
-  /// levels of detail the town looks hazy, so this stops just short of it.
+  /// levels of detail the town looks hazy, so this stops a little short of it.
   static double settle(double zoom) =>
       zoom > _homesFrom - _ahead && zoom < _homesTo ? _homesFrom - _ahead - 0.01 : zoom;
 
@@ -658,6 +675,8 @@ final class _Sheet {
   final parks = Path(), gardens = Path(), lawns = Path(), beds = Path(), walks = Path();
   final lakes = Path(), circles = Path(), islands = Path();
   ({Path water, Path banks, List<double> ripples})? river;
+
+  /// Trees are listed as x and y by turns, ripples as the two ends of each line.
   final _trees = <double>[], _ripples = <double>[];
   Float32List trees = Float32List(0), ripples = Float32List(0);
 
@@ -704,6 +723,7 @@ final class _Sheet {
     }
   }
 
+  /// Packs the lists for drawing. Due whenever something was taken or the window has moved.
   void seal() {
     if (trees.length != _trees.length) trees = Float32List.fromList(_trees);
     ripples = Float32List.fromList([..._ripples, ...?river?.ripples]);
@@ -829,6 +849,7 @@ final class _Mesh {
     return 5;
   }
 
+  /// A mesh without houses: a lake or a lawn, a path that loops around it, and trees.
   _Park _layPark() {
     final random = _random(1);
     final edge = plot.inset(8)!;
@@ -929,6 +950,8 @@ final class _Mesh {
     return [plot];
   }
 
+  /// Cuts the ground into blocks, first along the routes and then into halves until each is small
+  /// enough. Here and there one becomes a garden or a square.
   _Quarter _layBlocks() {
     final random = _random(2);
     final streets = Path();
@@ -1052,6 +1075,7 @@ final class _Mesh {
     }
   }
 
+  /// Tries to plant a tree in as many places as [tries], clear of roads, water and other trees.
   void _scatter(
     _Plot ground,
     math.Random random,
@@ -1130,6 +1154,7 @@ final class _River {
     return (across - _bend(t)).abs() / math.sqrt(1 + slope * slope);
   }
 
+  /// The stretch that may show in [window], as shapes to paint.
   ({Path water, Path banks, List<double> ripples})? within(Rect window) {
     const step = 62.0;
     final corners = [window.topLeft, window.topRight, window.bottomLeft, window.bottomRight];
@@ -1231,6 +1256,7 @@ final class _Plot {
     return least;
   }
 
+  /// How far it reaches in the direction [way], as the least and the greatest distance from 0.
   (double, double) extent(Offset way) => _span1(corners.map((p) => p.dx * way.dx + p.dy * way.dy));
 
   bool contains(Offset p) {
@@ -1322,6 +1348,7 @@ final class _Plot {
 
 // Small sums ------------------------------------------------------------------------------
 
+/// Above 0 when [b] points clockwise from [a] on the screen, below 0 when the other way round.
 double _cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
 
 Offset _turned(Offset p, double angle) {
@@ -1335,6 +1362,7 @@ bool _within(Rect inner, Rect outer) =>
     inner.right <= outer.right &&
     inner.bottom <= outer.bottom;
 
+/// The least and the greatest of [values].
 (double, double) _span1(Iterable<double> values) {
   var least = double.infinity, most = double.negativeInfinity;
   for (final v in values) {
@@ -1344,6 +1372,7 @@ bool _within(Rect inner, Rect outer) =>
   return (least, most);
 }
 
+/// The place closest to [p] on the straight line from [a] to [b].
 Offset _closest(Offset p, Offset a, Offset b) {
   final way = b - a, length = way.distanceSquared;
   if (length == 0) return a;

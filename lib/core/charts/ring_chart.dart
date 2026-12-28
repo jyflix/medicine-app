@@ -100,6 +100,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
   /// Room around the ring for a part to lift into.
   static const _lift = 7.0;
 
+  /// Past six parts the five largest stay in their order, and "Other" adds up the rest.
   static List<RingSlice> _fold(List<RingSlice> all) {
     if (all.length <= 6) return all;
     final big = ([...all]..sort((a, b) => b._size.compareTo(a._size))).take(5).toSet();

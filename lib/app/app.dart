@@ -22,6 +22,12 @@ import 'new_work.dart';
 import 'reveal.dart';
 import 'router.dart';
 
+/// The app once everything is loaded: its look, its pages, and what goes on behind every page.
+///
+/// Around the pages lie these layers, from the outside in: [PhoneBars] for the colours of the
+/// phone's own bars, [RevealHost] for the moments that cover the whole screen, [LinkStrip] for a
+/// lost connection, [WorkBell] for the sound of incoming work, [RidersHere] for riders who wait at
+/// the counter, [LiveNotices] for news, and [AskAtWork] for the question about notifications.
 class PharmacyApp extends ConsumerStatefulWidget {
   const PharmacyApp({super.key});
 
@@ -62,13 +68,14 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
       ..listen(settingsProvider.select((s) => s.lively), (_, lively) {
         if (ref.read(backendProvider) case final LocalBackend b) b.lively = lively;
       })
-      // Nobody closes the tablet of a shop in the evening.
+      // The app can stay open for days, as on the tablet of a shop. After midnight whatever says
+      // "Today" has to look at the clock again.
       ..listen(minuteProvider.select(dayOf), (_, _) => ref.invalidate(clockProvider));
-    // It has to be there to clear up when somebody signs out.
+    // Kept alive from here, so that it can clear up what belongs to somebody who signs out.
     ref.listen(myStoreProvider, (_, _) {});
     // Customers follow the rider whatever page the rider is looking at.
     if (role == Role.rider) ref.listen(rideTrackerProvider, (_, _) {});
-    // Prices everywhere follow the shop's currency, and packs their expiry dates.
+    // Prices everywhere follow the shop's currency, and expiry dates the clock of the app.
     Money.symbol = ref.watch(currencyProvider);
     ProductRules.clock = ref.watch(clockProvider);
     return MaterialApp.router(
@@ -115,7 +122,8 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
     );
   }
 
-  /// The phone's own text size, times the choice made in the app.
+  /// The phone's own text size, times the choice made in the app, within the limits that the pages
+  /// are made for. Without a choice the phone's size stays exactly as it is.
   static TextScaler _larger(TextScaler system, double factor) =>
       factor == 1 ? system : TextScaler.linear((system.scale(16) / 16 * factor).clamp(0.8, 2.4));
 }

@@ -1,9 +1,10 @@
+// Dates, times and numbers in the words people use. Everything the app says about time goes through
+// here, so it always sounds the same.
+
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-/// Dates, times and numbers in the words people use. Everything the app says about time
-/// goes through here, so it always sounds the same.
-
-/// Follows the phone's own setting. Set by the app when it builds.
+/// Whether times are written with 24 hours. The app copies the phone's own setting here whenever it
+/// builds.
 bool use24HourClock = false;
 
 const _months = [
@@ -22,7 +23,7 @@ const _months = [
 ];
 const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-/// "9:41 am", or "09:41" on a 24-hour phone. Whole hours are just "9 am".
+/// "9:41 am", or "09:41" on a 24-hour phone. A whole hour is "9 am".
 String clockLabel(DateTime t) => minuteLabel(t.hour * 60 + t.minute);
 
 /// A time of day given as minutes after midnight.

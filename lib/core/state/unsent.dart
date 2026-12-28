@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Whatever can still be taken back is only known to this phone. Everything that holds something
-/// back like that puts its way of sending it here, for those few seconds that end too early:
-/// afterwards nobody may, so it has to go before somebody signs out.
+/// What is done with an "Undo" next to it goes out a few seconds later, and until then only this
+/// phone knows of it. Whoever holds something back like that leaves the way to send it here.
+/// Signing out calls them all first, because nobody may send it afterwards.
 final unsentProvider = Provider((ref) => <Future<void> Function()>{});
 
+/// For providers that hold something back, see [unsentProvider].
 extension Unsent on Ref {
   /// Lets [send] be called before the account is gone, for as long as this provider lives.
   void sendsBeforeLeaving(Future<void> Function() send) {

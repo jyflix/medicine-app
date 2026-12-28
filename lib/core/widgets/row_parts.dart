@@ -59,7 +59,18 @@ enum _Fit {
 }
 
 /// What a row is made of, from left to right.
-enum RowPart { lead, title, subtitle, value, end }
+enum RowPart {
+  /// The picture or the icon.
+  lead,
+  title,
+  subtitle,
+
+  /// An amount, beside the title or below it.
+  value,
+
+  /// What ends the row, such as an arrow or a button.
+  end,
+}
 
 /// The inside of a `PanelRow`: a picture, words, an amount and something at the end, in as many
 /// lines as it takes to leave the words of the title whole.
@@ -77,6 +88,8 @@ class RowParts extends SlottedMultiChildRenderObjectWidget<RowPart, RenderBox> {
 
   /// Letters are so large that every word counts, also those of the subtitle.
   final bool careful;
+
+  /// The room in front of [end], in pixels.
   final double endGap;
   final Widget? lead, subtitle, value, end;
   final Widget title;

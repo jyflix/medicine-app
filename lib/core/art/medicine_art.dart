@@ -1,3 +1,7 @@
+// Pictures of medicine packs. [Lit] is the brush. Each kind of pack has a painter of its own,
+// [MedicineArt] picks the right one for a product, and [MedicineTile] puts it on a shelf together
+// with the marks that a shopper has to see.
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -19,7 +23,11 @@ final class Lit {
 
   static const paper = Color(0xFFFFFFFF);
   static const foil = Color(0xFFD3DDDA);
+
+  /// Nearly black. For print and dark parts, and to darken other colours.
   static const night = Color(0xFF1F302A);
+
+  /// The display of a thermometer or a meter.
   static const screen = Color(0xFFD6E8DC);
   static const glass = Color(0x73BFD3D6);
 
@@ -39,6 +47,7 @@ final class Lit {
   /// rather than switching on, so a picture that grows gains detail smoothly.
   final double detail;
 
+  /// For what has no method here. Ask for it each time: [still] and [repeat] draw on another one.
   Canvas get canvas => _canvas;
   Canvas _canvas;
   final Map<String, ui.Picture>? _stills;
@@ -501,8 +510,9 @@ enum _Kind {
       };
 }
 
-/// A picture of a medicine's pack in its own two colours. There are no product photos in the
-/// shop, so use this wherever a medicine appears: rows, baskets, bills, reminders.
+/// A picture of a medicine's pack in its own two colours. Every medicine has one, so use this
+/// wherever a medicine appears: rows, baskets, bills, reminders. A photo that the pharmacy took
+/// only stands beside it on the product's own page.
 ///
 /// For a product on a shelf or its own page use [MedicineTile], which adds the soft well
 /// behind it and the stock and prescription marks.
@@ -2047,9 +2057,9 @@ final class _CartonPainter extends _ArtPainter {
 /// A product's picture on a soft well tinted with its own colours, for shelves, search
 /// results and the top of the product page.
 ///
-/// It says what a shopper must know before tapping: a badge when a prescription is needed,
-/// and a ribbon over a grey picture when it is out of stock. Set [hero] on both screens and
-/// it flies from one to the other.
+/// It says what a shopper must know before tapping: a badge when a prescription is needed or
+/// when it is not for young children, and a ribbon over a grey picture when it is out of stock.
+/// Set [hero] on both screens and it flies from one to the other.
 class MedicineTile extends StatelessWidget {
   const MedicineTile({
     super.key,
@@ -2104,7 +2114,7 @@ class MedicineTile extends StatelessWidget {
     final face = _TileFace(product: product, alive: alive);
     return SizedBox.square(
       dimension: size,
-      // A picture crossing the whole screen is just what "less movement" asks us to skip.
+      // A picture crossing the whole screen is exactly what "less movement" asks to leave out.
       child: !hero || Motion.reduced(context)
           ? face
           : Hero(

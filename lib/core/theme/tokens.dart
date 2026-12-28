@@ -28,8 +28,8 @@ abstract final class Corner {
 
 /// How things move.
 ///
-/// Things you touch follow a spring. Things that appear use [out]. Nothing that blocks
-/// the person takes longer than [slow]; only celebrations use [scene].
+/// Things you touch follow a spring. Things that appear use [out]. [scene] is for longer pieces
+/// that nobody has to wait for, such as a map that opens or a celebration.
 abstract final class Motion {
   static const Duration tap = Duration(milliseconds: 110);
   static const Duration quick = Duration(milliseconds: 200);

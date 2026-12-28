@@ -50,7 +50,7 @@ class QuantityStepper extends StatefulWidget {
   final VoidCallback? onFull;
   final String addLabel;
 
-  /// For product tiles. Smaller to look at but just as easy to hit.
+  /// For product tiles. Smaller to look at but as easy to hit.
   final bool small;
 
   /// For the one thing to do on a page: "Add" stands on the strong colour.
@@ -79,7 +79,11 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
   /// Which half is under a finger: -1 minus, 1 plus, 0 neither.
   int _held = 0;
   Timer? _again;
+
+  /// Runs for a moment after the capsule has opened or shut.
   Timer? _settling;
+
+  /// On the way shut, until the halves meet.
   bool _shutting = false;
 
   bool get _isOpen => widget.value > 0;

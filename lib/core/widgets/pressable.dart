@@ -32,12 +32,20 @@ class Pressable extends StatefulWidget {
 
   /// Read aloud instead of the child's own text.
   final String? label;
+
+  /// Read aloud last. Says what a tap does, such as "Opens Care".
   final String? hint;
+
+  /// For one of several choices, or for something to turn on and off: whether it is on. Null for
+  /// everything else.
   final bool? selected;
 
   /// Whether there are more buttons inside something with a [label]. They are then read after
   /// it. Wrap what [label] already says in an [ExcludeSemantics].
   final bool nested;
+
+  /// Whether the phone answers a tap with [Haptics.tap]. Turn it off when [onTap] has an answer of
+  /// its own.
   final bool haptic;
 
   /// Outline drawn when reached with a keyboard.

@@ -27,6 +27,8 @@ class LinkStrip extends ConsumerStatefulWidget {
 
 class _LinkStripState extends ConsumerState<LinkStrip> {
   Timer? _wait;
+
+  /// Whether the link has been away for longer than [LinkStrip.patience].
   var _late = false;
 
   @override

@@ -1,3 +1,6 @@
+// What stands in for the content of a page or a list: nothing there yet, a failure, or still
+// loading.
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -50,7 +53,10 @@ class EmptyState extends StatelessWidget {
 class ErrorState extends StatelessWidget {
   const ErrorState({super.key, required this.error, this.onRetry});
 
+  /// An [AppFault] says what the matter is. Anything else gets general words.
   final Object error;
+
+  /// Null leaves the button out.
   final VoidCallback? onRetry;
 
   @override

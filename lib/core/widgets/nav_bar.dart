@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import 'motion.dart';
 import 'page.dart';
 
+/// One tab in the [CapsuleNavBar].
 @immutable
 final class NavItem {
   const NavItem(this.icon, this.active, this.label, {this.badge = 0});
@@ -233,6 +234,8 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// The capsule behind the icon of the current tab. [left] and [right] are its two ends, measured in
+/// tabs. While it is longer than at rest, the part that hangs back shows the second colour.
 class _MarkerPainter extends CustomPainter {
   _MarkerPainter({
     required this.left,

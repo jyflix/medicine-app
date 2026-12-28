@@ -3,7 +3,7 @@ import 'package:pharmacy_core/pharmacy_core.dart' show OrderStatus;
 
 /// One vocabulary of touches, so the same thing always feels the same.
 abstract final class Haptics {
-  /// Follows the setting on the phone's settings screen.
+  /// Follows the app's own setting for vibration, see `AppSettings.haptics`.
   static bool enabled = true;
 
   /// A button or card was pressed.

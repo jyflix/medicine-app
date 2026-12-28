@@ -50,7 +50,11 @@ final class ScooterLook {
 
   /// Rims, gloves, shoes and the lamp.
   final Color pale;
+
+  /// The light at the back.
   final Color signal;
+
+  /// The lamp while it is on, and its light on the road.
   final Color beam;
 
   @override
@@ -93,7 +97,7 @@ final class ScooterPose {
   /// How far the suspension is pressed, 0 to 1. Below zero it stretches.
   final double squash;
 
-  /// 1 when propped on its stand with the front wheel just off the ground.
+  /// 1 when propped on its stand with the front wheel a little off the ground.
   final double stand;
 
   /// 1 when the rider has a foot on the ground.
@@ -809,8 +813,9 @@ class _MarkPainter extends CustomPainter {
   bool shouldRepaint(_MarkPainter old) => a != old.a || b != old.b || ink != old.ink;
 }
 
-/// The scooter from above on a round marker, for the map. It points up at [heading] 0 and
-/// turns the short way round when that changes. Place its centre on the spot it marks.
+/// The scooter from above on a round marker. It points up at [heading] 0 and turns the short way
+/// round when that changes. Place its centre on the spot it marks. The live map has a scooter of
+/// its own, which is painted straight onto the map: `MapScooterPainter`.
 class ScooterPin extends StatefulWidget {
   const ScooterPin({super.key, this.size = 56, this.heading = 0, this.a, this.b});
 

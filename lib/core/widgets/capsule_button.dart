@@ -13,6 +13,7 @@ import 'motion.dart';
 import 'pressable.dart';
 import 'toast.dart';
 
+/// What a [CapsuleButton] is for, which decides its colours.
 enum ButtonTone {
   /// The one main action on a screen.
   primary,
@@ -70,7 +71,7 @@ class CapsuleButton extends StatefulWidget {
 
   /// Which of several things the button does right now, for one that stays where it is while
   /// its work changes. When this changes, the new words push the old ones out and the check goes
-  /// with them. Other words for the same step are simply there.
+  /// with them. Other words for the same step are there at once.
   final Object? step;
 
   bool get _on => onPressed != null;

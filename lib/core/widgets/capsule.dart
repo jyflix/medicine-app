@@ -32,6 +32,8 @@ class CapsulePainter extends CustomPainter {
 
   /// How much of the medicine inside shows between the halves, 0 to 1.
   final double grains;
+
+  /// Whether light falls on it, so that it looks solid. Without it the halves are flat.
   final bool gloss;
   final double opacity;
 
@@ -159,7 +161,8 @@ class CapsuleMark extends StatelessWidget {
   );
 }
 
-/// The waiting animation: the capsule opens, tumbles half a turn and clicks shut.
+/// The waiting animation: the capsule opens, tumbles half a turn and clicks shut. Uses the current
+/// role's colours unless told otherwise.
 class CapsuleLoader extends StatelessWidget {
   const CapsuleLoader({super.key, this.size = 40, this.a, this.b, this.label = 'Loading'});
 
@@ -177,6 +180,7 @@ class CapsuleLoader extends StatelessWidget {
     return (split: open, turn: turn);
   }
 
+  /// Seconds for one tumble.
   static const period = 1.25;
 
   @override

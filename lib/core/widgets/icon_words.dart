@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// The two parts of [IconWords].
 enum IconWordsPart { icon, words }
 
 /// An icon with words beside it, as wide as they are. Where a word would be torn in two for want

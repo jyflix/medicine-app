@@ -112,8 +112,14 @@ class IconWell extends StatelessWidget {
   const IconWell(this.icon, {super.key, this.color, this.ink, this.size = 42});
 
   final IconData icon;
+
+  /// Of the circle. Null uses the quiet tint of the role.
   final Color? color;
+
+  /// Of the icon. Null uses the colour that goes with that tint.
   final Color? ink;
+
+  /// Across the circle.
   final double size;
 
   @override

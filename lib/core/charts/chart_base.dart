@@ -1,3 +1,7 @@
+// What the charts share: the data they take, how numbers are written and read aloud, colours,
+// scales and axes, reading a chart point by point, and the callout that names the point. All
+// charts of the app are painted here and in the files beside this one, without a chart package.
+
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -29,6 +33,7 @@ final class ChartPoint {
   /// Stacked on [value] when a bar chart shows two series.
   num get second => real(_second);
 
+  /// [value] as something a chart can draw: whatever is not a finite number counts as zero.
   static num real(num value) => value.isFinite ? value : 0;
 
   /// In full, for the callout and screen readers: "Saturday 14 June".
@@ -159,8 +164,8 @@ const _sizes = {'K': 'thousand', 'L': 'lakh', 'Cr': 'crore', 'M': 'million', '%'
 
 // ── Colour ──────────────────────────────────────────────────────────────────
 
-/// Chart colours, all mixed from the role's own two, so a chart belongs to its screen.
-/// The steps were checked for contrast and colour blindness in every role and theme.
+/// Chart colours, all mixed from the role's own two, so a chart belongs to its screen. A test
+/// checks that words on them can be read, for every role in light and in dark.
 extension ChartColors on Pal {
   /// The empty part of something that fills up.
   Color get track => Color.lerp(surface, primary, isDark ? 0.24 : 0.2)!;
@@ -234,11 +239,14 @@ final class AxisScale {
   /// For data that is all zero: only the baseline means anything.
   static const flat = AxisScale(0, 1, 0);
 
+  /// The values at the bottom and at the top, and what lies between two lines. With a [step] of 0
+  /// there is only the baseline.
   final double low, high, step;
 
   /// Where [value] sits, 0 at the bottom to 1 at the top.
   double at(num value) => (value - low) / (high - low);
 
+  /// The values that get a line, from the bottom up.
   List<double> get ticks => step == 0
       ? const [0]
       : [for (var i = 0; i <= ((high - low) / step).round(); i++) low + step * i];
@@ -505,18 +513,30 @@ final class ChartAxis {
   }
 
   final Size size;
+
+  /// The part for the bars or the line, without the labels around it.
   final Rect plot;
   final AxisScale scale;
+
+  /// How many points there are.
   final int count;
+
+  /// Whether each point has a column of its own, as bars do.
   final bool slotted;
+
+  /// The labels at the side.
   final List<AxisLabel> values;
+
+  /// The labels below, as many as there is room for.
   final List<AxisLabel> names;
 
   /// Keeps the ends of a line, and the dots on them, inside the plot.
   static const _inset = 9.0;
 
+  /// How wide the column of one point is.
   double get slot => plot.width / math.max(1, count);
 
+  /// Where a point is across the chart. [position] counts in points and may lie between two.
   double xAt(num position) => slotted || count < 2
       ? plot.left + slot * (position + 0.5)
       : plot.left + _inset + (plot.width - _inset * 2) * position / (count - 1);
@@ -563,7 +583,7 @@ class AxisSheet extends StatelessWidget {
       switchOutCurve: const Interval(0.6, 1),
       switchInCurve: const Interval(0.4, 1),
       child: RepaintBoundary(
-        // Only new words fade. A chart that merely changes size keeps its labels.
+        // Only new words fade. A chart that only changes size keeps its labels.
         key: ValueKey([...axis.values, ...axis.names].map((l) => l.text).join(' ')),
         child: CustomPaint(
           size: axis.size,
@@ -641,6 +661,7 @@ final class Glider extends ChangeNotifier {
 
   Offset get at => Offset(_x.value, _y.value);
 
+  /// Moves to [to]: at once with [jump], otherwise on a spring.
   void go(Offset to, {bool jump = false}) {
     if (jump) {
       _x.value = to.dx;
@@ -689,6 +710,7 @@ mixin Scrubs<T extends StatefulWidget> on State<T>, TickerProviderStateMixin<T> 
     super.dispose();
   }
 
+  /// Reads the point at [index]. Null lets go of it.
   void pick(int? index) {
     final before = picked.value;
     if (index == before) return;
@@ -913,8 +935,18 @@ Path bentCapsule(
 /// One line of a callout or a legend: a mark in the series' own shape and colour.
 typedef SeriesKey = ({String name, Color color, SeriesMark mark});
 
-/// The shape a series is drawn in, so its colour never has to speak alone.
-enum SeriesMark { bar, line, dots }
+/// The shape a series has in its chart. The mark beside its name has the same one, so a line and
+/// the dots underneath can be told apart without their colours.
+enum SeriesMark {
+  /// A small capsule, for bars, parts of a ring and days.
+  bar,
+
+  /// The line of a line chart.
+  line,
+
+  /// The period before, which lies under the line.
+  dots,
+}
 
 /// The dark capsule that names a point and says its value. Shrinks rather than wraps, so
 /// it always fits the lane a chart keeps free for it.
@@ -1002,6 +1034,7 @@ class FloatAbove extends StatelessWidget {
     this.left = 0,
   });
 
+  /// The spot it floats above. Asked for again on every repaint.
   final Offset Function() spot;
 
   /// 0 hidden, 1 there. May spring a little past 1.

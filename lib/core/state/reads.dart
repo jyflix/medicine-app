@@ -1,3 +1,7 @@
+// How screens read the app's data. When a command has changed a record, whatever was worked out
+// from it here is worked out again, and the widgets that watch it follow. The providers that most
+// screens need are in the second half.
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -19,8 +23,11 @@ final firstBackendProvider = Provider<Backend>(
   (ref) => throw UnimplementedError('firstBackendProvider'),
 );
 
+/// Where the data comes from: the demo on this phone, or a pharmacy's server.
 final backendProvider = NotifierProvider<BackendHost, Backend>(BackendHost.new);
 
+/// Holds the backend in use. Screens change it through `Backends` in lib/app/backends.dart, which
+/// also signs out of a server that is left and remembers the choice.
 final class BackendHost extends Notifier<Backend> {
   @override
   Backend build() => ref.watch(firstBackendProvider);
@@ -51,15 +58,19 @@ abstract base class _Mirror<T> extends Notifier<T> {
   }
 }
 
+/// Who is signed in. Null when nobody is.
 final sessionProvider = NotifierProvider<SessionMirror, Session?>(SessionMirror.new);
 
+/// Follows [Backend.session].
 final class SessionMirror extends _Mirror<Session?> {
   @override
   ValueListenable<Session?> source(Backend backend) => backend.session;
 }
 
+/// Whether the data can be reached, see [Link].
 final linkProvider = NotifierProvider<LinkMirror, Link>(LinkMirror.new);
 
+/// Follows [Backend.link].
 final class LinkMirror extends _Mirror<Link> {
   @override
   ValueListenable<Link> source(Backend backend) => backend.link;
@@ -68,6 +79,9 @@ final class LinkMirror extends _Mirror<Link> {
 /// Counts changes to one collection, so readers rebuild only for what they use.
 final tickProvider = NotifierProvider.family<CollectionTick, int, Col<Entity>>(CollectionTick.new);
 
+/// A number that changes whenever a record in [col] does. It means nothing by itself. All
+/// collections count on together, so another backend never begins with a number that was there
+/// before.
 final class CollectionTick extends Notifier<int> {
   CollectionTick(this.col);
 
@@ -84,6 +98,8 @@ final class CollectionTick extends Notifier<int> {
   }
 }
 
+/// One record, by its collection and its id. Null when it is gone. `ref.row(col, id)` is the short
+/// way to it.
 final rowProvider = Provider.family<Entity?, (Col<Entity>, String)>((ref, key) {
   ref.watch(tickProvider(key.$1));
   return ref.watch(backendProvider).db.find<Entity>(key.$1, key.$2);
@@ -115,6 +131,7 @@ extension ProviderReads on Ref {
 
 // ── Facts most screens need ─────────────────────────────────────────────────
 
+/// The role of whoever is signed in. Null when nobody is.
 final roleProvider = Provider<Role?>((ref) => ref.watch(sessionProvider.select((s) => s?.role)));
 
 /// The signed-in person's own record.
@@ -125,6 +142,7 @@ final meProvider = Provider<AppUser?>(
 /// Only read this below the sign-in screens, where the shop's settings are always loaded.
 final shopProvider = NotifierProvider<ShopDetails, ShopSettings>(ShopDetails.new);
 
+/// Holds the shop's settings for [shopProvider].
 final class ShopDetails extends Notifier<ShopSettings> {
   /// Signing out empties the store while the last pages are still on their way off the
   /// screen, so those go on showing the shop as it was.
@@ -143,6 +161,7 @@ final privacyUrlProvider = FutureProvider.autoDispose<String>((ref) async {
   }
 });
 
+/// The sign that goes before an amount. The rupee sign until the shop's settings are here.
 final currencyProvider = Provider<String>((ref) => ref.row(Col.settings, 'shop')?.currency ?? '₹');
 
 /// Looks a product up for the rules that compare medicines. Those do not change once they are
@@ -167,6 +186,7 @@ final ordersProvider = Provider<List<Order>>(
   (ref) => ref.rows(Col.orders)..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
 );
 
+/// Those of [ordersProvider] that are not over yet, newest first.
 final openOrdersProvider = Provider<List<Order>>(
   (ref) => [...ref.watch(ordersProvider).where((o) => o.status.isOpen)],
 );
@@ -178,10 +198,12 @@ final productsProvider = Provider<List<Product>>(
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
 );
 
+/// The categories of the shop, in the order that the shop gave them.
 final categoriesProvider = Provider<List<Category>>(
   (ref) => ref.rows(Col.categories)..sort((a, b) => a.sort.compareTo(b.sort)),
 );
 
+/// The signed-in person's own addresses: the default one first, the others by name.
 final addressesProvider = Provider<List<Address>>(
   (ref) => ref.rows(Col.addresses)
     ..sort(
@@ -189,14 +211,17 @@ final addressesProvider = Provider<List<Address>>(
     ),
 );
 
+/// Every prescription the signed-in person may see, newest first.
 final prescriptionsProvider = Provider<List<Prescription>>(
   (ref) => ref.rows(Col.prescriptions)..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
 );
 
+/// The news for the signed-in person, read and unread, newest first.
 final noticesProvider = Provider<List<Notice>>(
   (ref) => ref.rows(Col.notices)..sort((a, b) => b.at.compareTo(a.at)),
 );
 
+/// How many of [noticesProvider] are unread.
 final unreadNoticesProvider = Provider<int>(
   (ref) => ref.watch(noticesProvider).where((n) => !n.read).length,
 );

@@ -118,6 +118,8 @@ final class _Strip {
 
   /// Share of the scooter's speed this strip moves at. Far things move less.
   final double pace;
+
+  /// Width of one lot, in scooter units.
   final double lot;
   final int seed;
   final void Function(Canvas canvas, math.Random dice) draw;
@@ -520,7 +522,7 @@ final class Street {
         }
       case 2: // Bread.
         canvas.drawRRect(_top(dx - 5, dy - 3.2, dx + 5, dy + 3, 3.2), fill);
-      case _: // Just a name.
+      case _: // Only a name.
         canvas
           ..drawRRect(_pill(dx - 11, dy - 1.4, dx + 3, dy + 1.4), fill)
           ..drawRRect(_pill(dx + 6, dy - 1.4, dx + 11, dy + 1.4), fill);
@@ -865,7 +867,8 @@ final class _Ride {
   }
 
   /// Keeps up with a distance that is measured elsewhere, smoothing over the time between two
-  /// readings. The street has no end, so after a long gap it only moves on by a little.
+  /// readings: a spring that never overshoots pulls the scooter there. The street has no end, so
+  /// after a long gap it only moves on by a little.
   void _follow(double at, double dt) {
     const pull = 2.2, most = 900.0;
     var gap = at + (_origin ??= travel - at) - travel;

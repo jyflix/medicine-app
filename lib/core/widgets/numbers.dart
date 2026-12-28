@@ -74,6 +74,8 @@ class RollingMoney extends StatelessWidget {
 /// it keeps its wheel while the number grows on its left.
 typedef _Place = ({double rank, String face});
 
+/// Draws [text] in one line. [lead], [tail] and every character of [figures] have a wheel each,
+/// which turns when what stands on it changes.
 class _Odometer extends StatefulWidget {
   const _Odometer({
     required this.lead,

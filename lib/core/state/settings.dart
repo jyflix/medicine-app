@@ -54,7 +54,11 @@ final class AppSettings {
 
   /// Multiplies the phone's own text size.
   final double textScale;
+
+  /// Leave out what slides, bounces or flies. The phone's own setting for that counts as well.
   final bool lessMotion;
+
+  /// Let the phone vibrate a little for taps and results.
   final bool haptics;
 
   /// The welcome tour has been seen.
@@ -66,7 +70,8 @@ final class AppSettings {
   /// Load street map tiles. When off, a drawn map is used and nothing is downloaded.
   final bool streetMap;
 
-  /// Reminders on the lock screen do not name the medicine.
+  /// Notifications name no medicine and quote no message, because anybody can read them on a lock
+  /// screen.
   final bool privateAlerts;
 
   /// At work the phone rings for what comes in, and stays awake to be seen.
@@ -119,8 +124,10 @@ final class AppSettings {
   );
 }
 
+/// The settings of this phone, see [AppSettings].
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
+/// Changes the settings and saves them right away.
 final class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() => AppSettings.read(ref.watch(storeProvider));

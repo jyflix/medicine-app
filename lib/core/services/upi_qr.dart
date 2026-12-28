@@ -160,11 +160,14 @@ final class QrModules {
     return math.sqrt(past * past + across * across) < markWidth / 2 + 1;
   }
 
-  /// With the light edge around it the mark hides about 4% of the code.
+  /// How long the capsule is, in squares. With the light edge around it the mark hides about 4% of
+  /// the code.
   double get markLength => count * 0.24;
+
+  /// How thick the capsule is, in squares.
   double get markWidth => markLength / 2.3;
 
-  /// The square that the tilted mark just fits in.
+  /// Side of the smallest square that the tilted mark fits in.
   double get markBox => markWidth + (markLength - markWidth) * math.sqrt1_2;
 
   /// The three big corner squares, drawn separately.

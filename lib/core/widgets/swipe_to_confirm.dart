@@ -420,6 +420,8 @@ class _Thumb extends StatelessWidget {
   }
 }
 
+/// The thumb, a capsule in two halves. Each half moves outwards by [gap] pixels, and its inner
+/// corners get as round as that.
 class _ThumbPainter extends CustomPainter {
   const _ThumbPainter({required this.a, required this.b, required this.gap, required this.shut});
 

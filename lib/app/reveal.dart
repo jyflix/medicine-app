@@ -22,15 +22,18 @@ class RevealHost extends StatefulWidget {
   State<RevealHost> createState() => RevealHostState();
 }
 
+/// Runs the two covers, [peel] and [doors]. Find it with [RevealHost.of].
 class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
   final _screen = GlobalKey();
+
+  /// Drives whichever cover is on: the circle, or the doors on their way to and then apart.
   late final _run = AnimationController(vsync: this);
 
   /// The capsule breathes while [doors] waits for something slow.
   late final _wait = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
   Widget? _cover;
 
-  /// The clock of the phone stands on doors.
+  /// Whether the doors are shut. The phone's own clock lies on them then and has to be readable.
   var _shut = false;
 
   /// Something is already covering the screen.
@@ -57,7 +60,7 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
     setState(
       () => _cover = ClipPath(
         clipper: _Peel(from, _run),
-        // Its clock is still the one of the old look, and turns when the circle gets there.
+        // The phone's clock keeps the colour of the old look until the circle has reached it.
         child: PhoneBars(
           on: old,
           child: RepaintBoundary(
@@ -150,7 +153,7 @@ class RevealHostState extends State<RevealHost> with TickerProviderStateMixin {
         ),
       if (_shut)
         const Positioned.fill(
-          // One half at least is light, whoever they belong to.
+          // At least one of the two colours is light, whatever the role.
           child: PhoneBars(on: Brightness.light, child: SizedBox.expand()),
         ),
     ],
@@ -182,6 +185,8 @@ class _Peel extends CustomClipper<Path> {
   bool shouldReclip(_Peel old) => from != old.from;
 }
 
+/// Draws the doors at every moment of [RevealHostState.doors]: growing out of the button at [from]
+/// or closing in from the sides, breathing while they wait, and parting once [opening] is true.
 class _DoorsPainter extends CustomPainter {
   _DoorsPainter({
     required this.run,
@@ -222,15 +227,18 @@ class _DoorsPainter extends CustomPainter {
   bool shouldRepaint(_DoorsPainter old) => true;
 }
 
-/// Half the length of the capsule that sits across the doors, in heights.
+/// Half the length of the capsule that sits across the doors, as a multiple of its height.
 const kDoorCapsule = 1.15;
 
 /// Height of that capsule on a screen of [height].
 double doorCapsuleHeight(double height) => math.min(height * 0.16, 64);
 
-/// Two halves meeting in the middle, with the brand capsule across the seam in swapped
-/// colours. When the halves move [away] from each other, the capsule parts with them.
-/// [gap] opens the capsule alone, and [long] is the length of each half of it.
+/// Paints two halves of [box] that meet in the middle, [a] on the left and [b] on the right, with
+/// the brand capsule across the seam in swapped colours.
+///
+/// When the halves move [away] from each other, the capsule parts with them. [round] is the radius
+/// of the outer corners and [lip] that of the corners at the seam. [gap] opens the capsule alone,
+/// and [long] is the length of each half of it.
 void paintDoors(
   Canvas canvas,
   Rect box,

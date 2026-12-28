@@ -1,12 +1,12 @@
+// A dose in the language that somebody at home reads better than English.
+//
+// Only the amounts that the app offers itself are here. Whatever people typed stays as it is: a
+// wrong word about a medicine is worse than none. Somebody who speaks the language and knows
+// medicines should read it before anything is changed or added.
+
 import 'dart:ui' show Locale;
 
 import 'package:pharmacy_core/pharmacy_core.dart';
-
-/// A dose in the language that somebody at home reads better than English.
-///
-/// Only the amounts that the app offers itself are here. Whatever people typed stays as it is:
-/// a wrong word about a medicine is worse than none. Somebody who speaks the language and knows
-/// medicines should read it before anything is changed or added.
 
 /// "1 tablet, after food" in [language], or null when [r] has a dose of its own words.
 String? doseIn(DoseLanguage language, Reminder r) {
@@ -53,6 +53,7 @@ Locale localeOf(DoseLanguage language) => Locale(switch (language) {
   DoseLanguage.telugu => 'te',
 });
 
+/// The words of one language.
 final class _Words {
   const _Words({
     required this.now,
@@ -72,6 +73,8 @@ final class _Words {
   /// Half of one, and one and a half. The figure comes first, as with all the others: a word for
   /// half can look much like another number.
   final Map<String, (String, String)> halves;
+
+  /// Amounts that are not counted, such as "A thin layer", by their English words.
   final Map<String, String> others;
 
   static final _counted = RegExp(r'^(½|1½|\d{1,2}) ([a-z]+?)s?$');

@@ -87,6 +87,7 @@ Future<Uint8List> invoiceBytes(Order order, ShopSettings shop) async {
   return compute(_draw, (order: order, shop: shop, fonts: fonts), debugLabel: 'invoice');
 }
 
+/// What the isolate needs to draw an invoice. It cannot load the fonts itself.
 typedef _Job = ({Order order, ShopSettings shop, List<ByteData> fonts});
 
 Future<Uint8List> _draw(_Job job) {
@@ -139,6 +140,7 @@ const _tens = [
   '', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', //
 ];
 
+/// Lays the invoice out from top to bottom. All sizes are in points, 72 to the inch.
 final class _Invoice {
   _Invoice(_Job job) : order = job.order, shop = job.shop {
     final [body, bold, label, title] = [for (final f in job.fonts) pw.Font.ttf(f)];

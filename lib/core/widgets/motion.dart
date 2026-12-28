@@ -1,3 +1,6 @@
+// The moving parts that the rest of the app is built from. Each of them looks after people who
+// want less movement: it only fades, holds still, or is there at once.
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -90,6 +93,8 @@ class Arrive extends StatefulWidget {
   const Arrive({super.key, this.index = 0, this.from = const Offset(0, 22), required this.child});
 
   final int index;
+
+  /// How far from its place it sets out, in pixels.
   final Offset from;
   final Widget child;
 
@@ -98,7 +103,8 @@ class Arrive extends StatefulWidget {
 }
 
 class _ArriveState extends State<Arrive> with SingleTickerProviderStateMixin {
-  // Later neighbours stop waiting longer, so that a full page is there in a third of a second.
+  // From the sixth on nobody waits longer than that, so that a long page does not hold back its
+  // end.
   late final _delay = Motion.stagger * math.min(widget.index, 5);
   late final _run = AnimationController(vsync: this, duration: _delay + Motion.slow);
   late final _t = CurvedAnimation(
@@ -280,7 +286,8 @@ class _UnfoldState extends State<Unfold> {
   );
 }
 
-/// Shakes its child sideways each time [play] is called, like someone shaking their head.
+/// Shakes its child sideways each time [ShakerState.play] is called, like someone shaking their
+/// head.
 class Shaker extends StatefulWidget {
   const Shaker({super.key, required this.child});
 
@@ -290,6 +297,7 @@ class Shaker extends StatefulWidget {
   State<Shaker> createState() => ShakerState();
 }
 
+/// Reach it through a [GlobalKey] to [play] the shake.
 class ShakerState extends State<Shaker> with SingleTickerProviderStateMixin {
   late final _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
 
@@ -315,8 +323,9 @@ class ShakerState extends State<Shaker> with SingleTickerProviderStateMixin {
   );
 }
 
-/// Seconds since it appeared, for scenes that never stop, such as the road under the
-/// scooter. Holds still at [rest] when less movement is asked for.
+/// Counts the seconds for scenes that never stop, such as the road under the scooter. Starts at
+/// [rest], stands still while [playing] is off, and never leaves [rest] when less movement is
+/// asked for.
 class Ambient extends StatefulWidget {
   const Ambient({super.key, required this.builder, this.playing = true, this.rest = 0, this.child});
 

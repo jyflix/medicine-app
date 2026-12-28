@@ -1,3 +1,6 @@
+// Notifications on the phone, in three parts: what they say and when they come, how the phone is
+// given them, and how people are asked whether they want them.
+
 import 'dart:async';
 import 'dart:collection';
 
@@ -130,7 +133,7 @@ abstract interface class Alerts {
 
 // ── What to say, and when ───────────────────────────────────────────────────
 
-/// One reminder the phone should show [at] a local time.
+/// One reminder for the phone to show. Its `at` is a local time.
 typedef PlannedAlert = ({int id, DateTime at, String title, String body});
 
 /// Works out which reminders the phone should hold from [now] on: every dose of the next
@@ -271,7 +274,7 @@ PlannedAlert _remind(
 ({String title, String body}) noticeWords(Notice notice, {bool private = false}) {
   if (!private) return (title: notice.title, body: notice.body);
   final title = switch (notice.kind) {
-    // A recall. Nobody may take it for just another step of an order.
+    // A recall. Nobody may take it for one more step of an order.
     NoticeKind.order when notice.title.contains(' from batch ') =>
       'Important news about a medicine you bought',
     // The order's number, or a rider at the door, says nothing about what is in the bag. The
@@ -286,7 +289,8 @@ PlannedAlert _remind(
   return (title: title, body: '');
 }
 
-/// The groups a person can switch off one by one in the phone's settings.
+/// The kinds of notifications. In the settings of an Android phone people can switch each of them
+/// off by itself, and an iPhone stacks those of one kind.
 enum _Channel {
   doses(
     'Medicine reminders',
@@ -366,7 +370,7 @@ enum _Channel {
   final AndroidNotificationCategory category;
   final InterruptionLevel level;
 
-  /// Null has the sound of every other app.
+  /// A sound file of the app. Null for the sound that the phone gives every app.
   final String? sound;
 
   NotificationDetails details(String body) => NotificationDetails(
@@ -765,8 +769,11 @@ Future<void> askAtWork(BuildContext context) async {
 String _askedAtWork(ProviderContainer app) =>
     app.read(backendProvider).isDemo ? 'asked_at_work.demo' : 'asked_at_work';
 
+/// What the question is about: why the app would like to notify, whether alarms may come on the
+/// exact minute, or the way to the phone's settings when it no longer asks.
 enum _Step { reason, onTheMinute, settings }
 
+/// The sheet of [askForAlerts], which goes from one [_Step] to the next. It closes with the answer.
 class _Question extends StatefulWidget {
   const _Question({required this.alerts, required this.topic});
 

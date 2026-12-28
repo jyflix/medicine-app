@@ -457,6 +457,7 @@ class _HeatKey extends StatelessWidget {
   }
 }
 
+/// The cells of the week. An hour with nothing is a dot, and a cell opens out of such a dot.
 class _CellsPainter extends CustomPainter {
   _CellsPainter({
     required this.layout,
@@ -560,7 +561,8 @@ class _MonthGrid extends HeatGrid {
   State<_MonthGrid> createState() => _MonthGridState();
 }
 
-/// How one day is drawn. [size] is its circle, [done] how solid it is, both 0 to 1.
+/// How one day is drawn, with both numbers from 0 to 1: `size` is how far its circle has opened,
+/// and `done` is 1 when every dose was taken.
 typedef _Day = ({double size, double done, Color fill, Color ink});
 
 class _MonthGridState extends State<_MonthGrid> with TickerProviderStateMixin {
@@ -896,6 +898,8 @@ class _DayButton extends StatelessWidget {
   }
 }
 
+/// The circles behind the dates. Days in a row with every dose taken grow together into one long
+/// capsule. When that is a whole week, its last three days take on the second colour.
 class _MonthPainter extends CustomPainter {
   _MonthPainter({
     required this.days,

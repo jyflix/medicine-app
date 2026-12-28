@@ -27,6 +27,7 @@ class Boot extends StatefulWidget {
   /// The setting for less motion in the app itself. [start] fills it in as soon as it knows.
   static bool calm = false;
 
+  /// The two halves of the capsule, in the colours of the app's icon.
   static const green = Color(0xFF087F5B);
   static const butter = Color(0xFFFFD45E);
 
@@ -43,8 +44,14 @@ class _BootState extends State<Boot> with TickerProviderStateMixin {
     vsync: this,
     duration: Duration(milliseconds: (CapsuleLoader.period * 1000).round()),
   );
+
+  /// The capsule levels out while the second colour slides in.
   late final _shut = AnimationController(vsync: this, duration: const Duration(milliseconds: 460));
+
+  /// The name comes out of the seam.
   late final _name = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+
+  /// The doors part onto the app.
   late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
   final _words = [_word(Boot.green), _word(Boot.butter)];
   Widget? _app;
@@ -194,6 +201,9 @@ class _NotStarted extends StatelessWidget {
   );
 }
 
+/// Draws the opening in two parts. First the tilted capsule of the splash levels out while the
+/// second colour slides in, then the name comes out of the seam and the two halves part. They are
+/// the same doors that people go through when they step into a role, see [paintDoors].
 class _BootPainter extends CustomPainter {
   _BootPainter({
     required this.wait,
@@ -288,6 +298,7 @@ class _BootPainter extends CustomPainter {
     }
   }
 
+  /// Length of the capsule on the splash, as a multiple of its thickness.
   static const _aspect = 2.3;
 
   /// The thickness CapsulePainter gives a tilted capsule in a box of [Boot.markSize].

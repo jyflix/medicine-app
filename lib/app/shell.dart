@@ -15,6 +15,8 @@ import 'work_tray.dart';
 typedef ShellTab = ({
   String path,
   Widget screen,
+
+  /// The icon while another tab is on show, and while this one is.
   IconData icon,
   IconData active,
   String label,
@@ -63,6 +65,7 @@ class _Tabs extends StatefulWidget {
 }
 
 class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
+  /// How far away a page starts, in logical pixels.
   static const _far = 28.0;
 
   late final _way = AnimationController(vsync: this, duration: Motion.base, value: 1);
@@ -89,8 +92,9 @@ class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
       index: widget.index,
       children: [
         for (final (i, page) in widget.pages.indexed)
-          // Nothing moves on a page that nobody sees, and nothing flies out of it. The stack alone
-          // hides it: with an Offstage as well, the words for screen readers break on narrow phones.
+          // Nothing moves on a page that nobody sees, and nothing flies out of it. The stack
+          // alone hides it: with an Offstage as well, the words for screen readers break on
+          // narrow phones.
           TickerMode(
             enabled: i == widget.index,
             child: HeroMode(enabled: i == widget.index, child: page),
@@ -107,6 +111,8 @@ class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
   );
 }
 
+/// What stays while the tabs of a role change: the bar below them, and the tray for incoming work
+/// above.
 class _RoleShell extends ConsumerWidget {
   const _RoleShell({required this.tabs, required this.shell});
 

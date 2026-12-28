@@ -1,3 +1,6 @@
+// The small pictures for empty, waiting and finished screens, and the drawing kit that the other
+// pictures in this folder share: colours, lit shapes, lines and timing.
+
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -94,6 +97,7 @@ typedef Inks = ({
   Color mid,
 });
 
+/// Mixes the colours of a picture from the palette of a role, see [Inks].
 extension PalInks on Pal {
   Inks get inks => (
     a: primary,
@@ -107,11 +111,14 @@ extension PalInks on Pal {
   );
 }
 
-/// The two tones of the light: a soft dark underside and a bright line on top.
+/// Laid over the underside of a shape, which lies in its own shadow.
 const kShade = Color(0x1A000000);
+
+/// The bright line near the top edge of a shape, where the light falls.
 const kShine = Color(0x6BFFFFFF);
 
-/// Draws one moment of a picture on a grid of 100 by 100.
+/// Draws one moment of a picture on a grid of 100 by 100. What `at` counts is up to the picture:
+/// the seconds for one that never stops, or from 0 to 1 for one that plays once.
 typedef Scene = void Function(Canvas canvas, Inks ink, double at);
 
 /// Shows a [Scene] at the moment [at], scaled to fit.
@@ -154,7 +161,8 @@ final class Solid {
   final Path under;
 }
 
-/// A polygon with round corners. [radii] gives single corners their own size.
+/// A polygon with round corners. [radii] gives single corners their own size, by their place in
+/// [points]. No corner takes up more than half of a side, so a radius can never be too large.
 Path softPolygon(List<Offset> points, double radius, {Map<int, double> radii = const {}}) {
   final path = Path();
   final n = points.length;
@@ -176,6 +184,8 @@ Path softPolygon(List<Offset> points, double radius, {Map<int, double> radii = c
 /// A path through [points] with straight lines.
 Path track(List<Offset> points) => Path()..addPolygon(points, false);
 
+/// What most pictures are made with: lit solids, flat pills and dots, lines with round ends, and
+/// ways to turn and place them.
 extension ArtCanvas on Canvas {
   void solid(Solid shape, Color color) {
     drawPath(shape.shape, Paint()..color = color);
@@ -266,7 +276,7 @@ double toss(double t, double from, double to) {
   return 4 * u * (1 - u);
 }
 
-/// Swings around zero and dies out, for things that were just bumped [t] seconds ago.
+/// Swings around zero and dies out, for things that were bumped [t] seconds ago.
 double wobble(double t, {double speed = 22, double fade = 6}) =>
     t <= 0 ? 0 : math.sin(t * speed) * math.exp(-t * fade);
 
@@ -388,7 +398,8 @@ final _jar = Solid.round(-8, -15, 8, 0, 4, depth: 2.4);
 final _carton = Solid.round(-8.5, -18, 8.5, 0, 2.4, depth: 2.4);
 final _flask = Solid.round(-6, -17, 6, 0, 4, depth: 2.4);
 
-/// Something from the shelves, standing on the origin.
+/// Something from the shelves, standing on the origin: a carton, a flask or a jar. [kind] can be
+/// any number, because it goes around these three.
 void paintGood(Canvas canvas, Inks ink, int kind) => switch (kind % 3) {
   0 =>
     canvas

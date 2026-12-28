@@ -1,3 +1,7 @@
+// The large pictures with the shop and the front door: the welcome tour, and the scooter that
+// arrives. Both are painted from the same shop, house, bag and packs, and play in the street of
+// ride_scene.dart.
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
@@ -275,7 +279,7 @@ final class _Stage {
   /// The inside of the bag, drawn before what falls in.
   void bagBack(Canvas canvas, double fold) {
     if (fold >= 0.5) return;
-    // Goes down until it is just behind the edge of the front.
+    // Goes down until it is right behind the edge of the front.
     final top = 1 - _shut - (_open - _shut + 6) * math.cos(math.pi * fold);
     canvas.drawRRect(_box(-21.6, top, 21.6, 8 - _shut, 2), Paint()..color = ink.paperBack);
   }
@@ -745,9 +749,11 @@ class _WelcomeScenesState extends State<WelcomeScenes> with _Staged {
   );
 }
 
-/// Something on its way from the shelf into the bag. At [fall] 1 it is inside.
+/// Something on its way from the shelf into the bag. When `fall` is 1 it is inside.
 typedef _Drop = ({_Pack pack, double x, double fall, double size});
 
+/// Works out the whole tour from [page] alone: where the camera is, how the scooter stands, and
+/// where the bag flies. Only what goes on by itself, such as waving, also depends on the time.
 class _WelcomePainter extends CustomPainter {
   const _WelcomePainter({
     required this.stage,
@@ -952,7 +958,7 @@ class _WelcomePainter extends CustomPainter {
     if (puff > 0) _sparks(canvas, const Offset(0, _Stage.counter - 58), puff);
   }
 
-  /// From 1 down to 0 just after [at]. Zero at any other time.
+  /// Goes from 1 down to 0 over the [length] after [at]. Zero at any other time.
   static double _puff(double x, double at, double length) =>
       x < at || x > at + length ? 0 : 1 - (x - at) / length;
 
@@ -1027,7 +1033,7 @@ class _WelcomePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
     final groove = Color.lerp(ink.a, disc, 0.82)!;
-    // The last dose of the day is taken again every few seconds, just after the bell rang.
+    // The last dose of the day is taken again every few seconds, right after the bell rang.
     final last = _ease(beat, 0.9, 1.5) * (1 - _ease(beat, 4.5, 4.9));
     for (var i = 0; i < 4; i++) {
       final shown = _ramp(t, 0.48 + i * 0.05, 0.62 + i * 0.05);
@@ -1098,7 +1104,7 @@ const _pictured = 1.6;
 /// )
 /// ```
 ///
-/// Whoever is looking when the rider gets there sees that as well: run [enter] from 0 to 1.
+/// For somebody who is looking when the rider gets there, run [enter] from 0 to 1 first.
 class ArrivalScene extends StatefulWidget {
   const ArrivalScene({
     super.key,
@@ -1125,6 +1131,7 @@ class ArrivalScene extends StatefulWidget {
   /// What a screen reader says. Leave it out when the words beside the picture say it already.
   final String? label;
 
+  /// How long the way to the door takes.
   static const way = Duration(milliseconds: 1150);
 
   /// When the rider's foot is on the ground, on [enter].
@@ -1180,6 +1187,8 @@ class _ArrivalSceneState extends State<ArrivalScene> with _Staged {
   );
 }
 
+/// Paints the last metres of the ride, the handover, and what follows by itself: two toots, a cat
+/// at the window and a wave.
 class _ArrivalPainter extends CustomPainter {
   const _ArrivalPainter({
     required this.stage,

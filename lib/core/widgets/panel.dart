@@ -1,3 +1,6 @@
+// Cards, headings and small labels, which most screens are built from, and the words for the
+// status of an order and for the money that went back.
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -25,6 +28,8 @@ class Panel extends StatelessWidget {
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+
+  /// Null uses the colour of cards, [Pal.surface].
   final Color? color;
   final VoidCallback? onTap;
 
@@ -129,7 +134,11 @@ class Tag extends StatelessWidget {
   /// Null uses the role's own soft colour.
   final Tone? tone;
   final IconData? icon;
+
+  /// Replaces the background that comes with [tone].
   final Color? color;
+
+  /// Replaces the colour of the icon and the words that comes with [tone].
   final Color? ink;
 
   @override
@@ -170,8 +179,9 @@ class Tag extends StatelessWidget {
 
 /// How an order's status looks and reads everywhere in the app.
 extension OrderStatusLook on OrderStatus {
-  /// What [order] is called when it has this status. It is not "your" door to [staff], and a
-  /// sale at the counter is not delivered. A [brief] one stands beside something else.
+  /// The words for [order] when it has this status. A sale at the counter has words of its own,
+  /// because nothing is delivered. The people who work here, [staff], read "At the door" where the
+  /// customer reads "At your door". [brief] is for a label with little room.
   String labelFor(Order order, {bool staff = false, bool brief = false}) => switch (this) {
     OrderStatus.arrived when staff => 'At the door',
     OrderStatus.delivered when order.isCounter =>
@@ -184,6 +194,7 @@ extension OrderStatusLook on OrderStatus {
     _ => label,
   };
 
+  /// Null for the steps in between, which take the soft colour of the role.
   Tone? get tone => switch (this) {
     OrderStatus.placed => Tone.warn,
     OrderStatus.delivered => Tone.good,
@@ -224,6 +235,7 @@ extension MoneyBack on Order {
         };
 }
 
+/// The status of an order as a small label.
 class StatusTag extends StatelessWidget {
   const StatusTag(this.order, {super.key, this.staff = false});
 

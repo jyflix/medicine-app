@@ -220,6 +220,7 @@ class _PaperCard extends StatelessWidget {
 
 // ── The pile ────────────────────────────────────────────────────────────────
 
+/// Something that came in, as a card for the pile. The [_Pile] tells its cards apart by their id.
 typedef _Card = ({
   String id,
 
@@ -391,6 +392,9 @@ class _DropState extends State<_Drop> with TickerProviderStateMixin {
   /// 0 behind another card, 1 at the front.
   late final AnimationController _forward;
   bool _started = false;
+
+  /// The way from above the edge into place, in logical pixels. Turns the way of a finger into a
+  /// share of it.
   double _reach = 1;
 
   /// Runs while it is so new that a tap cannot be an answer to it.

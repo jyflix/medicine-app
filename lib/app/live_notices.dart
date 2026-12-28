@@ -43,10 +43,15 @@ class LiveNotices extends ConsumerStatefulWidget {
 class _LiveNoticesState extends ConsumerState<LiveNotices> {
   late final AppLifecycleListener _life;
   bool _onScreen = true;
+
+  /// Whose notices [_look] saw last. What is there when somebody signs in is not news to them.
   String? _userId;
 
-  /// With the time, because news can take the place of older news about the same thing.
+  /// The notices that [_look] has seen, by id and time: news can take the place of older news about
+  /// the same thing.
   Set<(String, DateTime)> _known = {};
+
+  /// Those that were unread at the last look, to notice when they have been read elsewhere.
   Set<String> _unread = {};
 
   @override
@@ -131,7 +136,6 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     _known = {for (final n in all) (n.id, n.at)};
     _unread = unread;
     if (fresh.isEmpty) return;
-    // The first ring comes in the middle of this, and the words for it right after.
     _isNew = true;
     final work = ref.read(newWorkProvider.notifier).add(fresh);
     _isNew = false;
@@ -153,6 +157,8 @@ class _LiveNoticesState extends ConsumerState<LiveNotices> {
     }
   }
 
+  /// True while [_look] hands in what came. The bell rings in the middle of that, and [_look] finds
+  /// the words for it itself.
   bool _isNew = false;
 
   /// The bell rings again for work that still waits. Whoever comes to look now has missed the

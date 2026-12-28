@@ -11,8 +11,8 @@ import '../theme/app_theme.dart';
 /// PillBurst.play(context);
 /// ```
 ///
-/// They fly up from the middle of the widget at [context], or from the screen position
-/// [from], tumble, land on the bottom edge and are gone in under two seconds. Touches pass
+/// They fly up from the middle of the widget at `context`, or from the screen position
+/// `from`, tumble, land on the bottom edge and are gone in under two seconds. Touches pass
 /// straight through. With less movement asked for they only fade in and out where they are.
 abstract final class PillBurst {
   static void play(BuildContext context, {Offset? from}) {

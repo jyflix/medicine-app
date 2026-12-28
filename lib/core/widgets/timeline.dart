@@ -124,7 +124,7 @@ class _OrderTimelineState extends State<OrderTimeline> with TickerProviderStateM
 
 enum _Stage { done, now, ahead, failed }
 
-/// One line of the story.
+/// One line of the story. Whatever there is nothing to say about is an empty string.
 typedef _Step = ({
   OrderStatus status,
   _Stage stage,
@@ -136,6 +136,9 @@ typedef _Step = ({
   String refund,
 });
 
+/// The steps of [order] from first to last: those that happened and, while it is open, those still
+/// to come. A step names its day only when that differs from the one before, and the first step
+/// when it was not today.
 List<_Step> _story(
   Order order, {
   required String? me,
@@ -224,8 +227,8 @@ final class _Flow {
 
   static final lead = _spring(460), follow = _spring(700);
 
-  /// Positions of the rider arrive every second or so. This is slow enough to run them
-  /// together into one ride.
+  /// Positions of the rider arrive one after another. This is slow enough to run them together
+  /// into one ride.
   static final drive = _spring(1100);
 
   static SpringDescription _spring(int ms) =>

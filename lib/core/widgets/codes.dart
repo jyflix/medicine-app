@@ -1,3 +1,7 @@
+// Codes that pass between two people, such as the one a customer gives the rider at the door:
+// typing one in with [CodeInput], and showing one's own with [CodeBlister]. Both are drawn as the
+// same strip of capsules.
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
@@ -53,6 +57,8 @@ class CodeInput extends StatefulWidget {
 
 enum _Answer { none, waiting, right, wrong }
 
+/// Takes in the digits, hands the code over when the last one is in, and shows the answer. Reach
+/// it through a [GlobalKey] to [type] a code from outside.
 class CodeInputState extends State<CodeInput> with SingleTickerProviderStateMixin {
   final _text = TextEditingController();
   final _focus = FocusNode();
@@ -315,7 +321,7 @@ class _CodeBlisterState extends State<CodeBlister> {
   int? _held;
   int _last = 0;
 
-  /// Whether the code is just being passed on.
+  /// Whether the code is being passed on at this moment.
   bool _sending = false;
 
   Iterable<int> get _all => Iterable.generate(widget.code.length);

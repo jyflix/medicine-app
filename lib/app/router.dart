@@ -90,6 +90,7 @@ import 'shell.dart';
 /// The navigator that covers everything, for toasts and dialogs from outside a screen.
 final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
+/// All pages and tabs of the app, with the guard that keeps everybody in the part of their role.
 final routerProvider = Provider<GoRouter>((ref) {
   // Re-check where the person may be whenever their session or approval changes.
   final gate = ValueNotifier(0);
@@ -111,14 +112,15 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// The pages for whoever is not signed in.
 const _public = {Paths.welcome, Paths.signIn, Paths.signUp};
 
 /// The first page for whoever is not signed in. Nobody has to take the tour twice.
 String _outside(Ref ref) => ref.read(settingsProvider).welcomed ? Paths.signIn : Paths.welcome;
 
-/// Where whatever leads to a tab of the shop takes an owner. They have tabs of their own: with a
-/// second set on top, one tap on a tab would lead out of their part of the app for good. The
-/// shelves and the till are pages over "Manage" instead.
+/// Where a link to one of the shopkeeper's tabs takes an admin. Admins have tabs of their own: with
+/// a second set on top, one tap on a tab would lead out of their part of the app for good. Their
+/// shelves and their till are pages over "Manage" instead.
 const _ownersWay = {
   Paths.shopHome: Paths.adminHome,
   Paths.shopOrders: Paths.adminOrders,
@@ -127,7 +129,9 @@ const _ownersWay = {
   Paths.shopMore: Paths.adminMore,
 };
 
-/// Keeps everyone in the part of the app that belongs to their role.
+/// Keeps everyone in the part of the app that belongs to their role, and accounts that wait for
+/// approval or are blocked on the page that says so. Returns where to go instead of [to], or null
+/// when they may go there.
 String? _guard(Ref ref, Uri to) {
   final session = ref.read(sessionProvider);
   if (session == null) return _public.contains(to.path) ? null : _outside(ref);
@@ -137,6 +141,9 @@ String? _guard(Ref ref, Uri to) {
   return session.role == Role.admin ? _ownersWay[to.path] : null;
 }
 
+/// A page that covers the tabs. [build] gets the id in the address, which is empty when [path] has
+/// none, and the whole address. A page with [sheet] makes something, such as a reminder or a
+/// coupon. It rises from the bottom edge instead of taking the place of the page before it.
 GoRoute _page(String path, Widget Function(String id, Uri uri) build, {bool sheet = false}) =>
     GoRoute(
       path: path,
@@ -148,6 +155,7 @@ GoRoute _page(String path, Widget Function(String id, Uri uri) build, {bool shee
       ),
     );
 
+/// Every page, role by role. The addresses are in [Paths], because notices lead to them as well.
 final List<RouteBase> _routes = [
   _page(Paths.welcome, (_, _) => const WelcomeScreen()),
   _page(Paths.signIn, (_, _) => const SignInScreen()),

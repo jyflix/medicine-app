@@ -1,3 +1,7 @@
+// The map for anything on the move, [LiveMap], and the parts of it that other maps use as well:
+// [MapMover] eases the camera from view to view, [MapGround] shows the streets or the drawn town,
+// and [MapSpots] stands widgets on places.
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -58,7 +62,7 @@ final class MapPerson {
 /// updates, and the camera keeps the part that matters in view until the person takes over.
 ///
 /// ```dart
-/// LiveMap(shop: shop.at, home: order.address.at, path: order.path, rider: order.riderAt)
+/// LiveMap(shop: shop.at, home: order.address?.at, path: order.path, rider: order.riderAt)
 /// ```
 class LiveMap extends ConsumerStatefulWidget {
   const LiveMap({
@@ -757,15 +761,15 @@ final class MapMover {
   void dispose() => _run.dispose();
 }
 
-/// A place in a row of people who wait at the same spot of [ground], in metres, and how many
-/// pixels to one side of it that is.
+/// A place in a row of people who wait at the same spot. `ground` is that spot in metres from the
+/// shop, and `place` is how many pixels away from it they stand.
 typedef _Stand = ({Offset ground, Offset place});
 
 /// Carries someone smoothly from one position report to the next.
 ///
-/// Reports come about once a second. Each one is spread over the usual time between two of
-/// them, so the scooter arrives just as the next is due, and it leaves at the speed it came
-/// in with. Near the route it follows the bends of the road instead of cutting the corner.
+/// Reports come every second or every few seconds. Each one is spread over the usual time
+/// between two of them, so the scooter arrives when the next is due, and it leaves at the speed
+/// it came in with. Near the route it follows the bends of the road instead of cutting the corner.
 final class _Glide extends ChangeNotifier {
   _Glide(this.at, {required double? heading, required MapTrack? track}) {
     _reported = heading;
@@ -865,6 +869,7 @@ final class _Glide extends ChangeNotifier {
     return _joined != goal || (to != null && _stand != to);
   }
 
+  /// Takes in where they were seen last, and sets off for it. When [still] they are there at once.
   void report(
     Duration now,
     Offset to, {
@@ -960,8 +965,9 @@ final class _Glide extends ChangeNotifier {
     return moving || drawing;
   }
 
-  /// How far along the stretch at [t], and how fast. Leaves at the old speed and eases off
-  /// only slightly at the end, because the next report is usually on its way.
+  /// How far along the stretch at [t], and how fast: a cubic curve and its slope. Leaves at the
+  /// old speed and eases off only slightly at the end, because the next report is usually on its
+  /// way.
   (double, double) _ease(double t) {
     const end = 0.75;
     final t2 = t * t, t3 = t2 * t;
@@ -1039,6 +1045,9 @@ class _MapGroundState extends ConsumerState<MapGround> with SingleTickerProvider
       ..ensureVisualUpdate();
   }
 
+  /// Shows the streets once 70 percent of the tiles in view have loaded. When more than 30
+  /// percent have failed the drawn town comes back, and the tiles get another chance after 12
+  /// seconds, then after 24, 48 and 96.
   void _judge() {
     if (_source == null) {
       _retry?.cancel();

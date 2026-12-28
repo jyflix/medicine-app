@@ -9,7 +9,20 @@ import '../theme/app_theme.dart';
 import 'motion.dart';
 import 'pressable.dart';
 
-enum Tone { plain, good, warn, bad }
+/// What kind of news it is, which decides the colour. Toasts, tags and rows share it.
+enum Tone {
+  /// Nothing special.
+  plain,
+
+  /// Something went well.
+  good,
+
+  /// Something to look at or to wait for.
+  warn,
+
+  /// Something failed or ended badly.
+  bad,
+}
 
 /// A short message in a capsule that drops from the top, stays a moment and slips away. What
 /// can be done about it is the other half of the capsule. On a page with a way back it comes
@@ -195,6 +208,7 @@ class TellsNews extends StatefulWidget {
 
   static final _inSight = <_TellsNewsState>{};
 
+  /// Whether something in sight tells [news] by itself.
   static bool of(Notice news) => _inSight.any((place) => place._tells(news));
 
   @override

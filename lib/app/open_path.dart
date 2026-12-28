@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Finds the way to a page from outside the pages, for news and links.
 extension OpenPath on GoRouter {
   /// What lies over the page on show without being a page of the router: a sheet, or a page that
   /// was opened by hand. Null when there is nothing.
@@ -29,6 +30,7 @@ extension OpenPath on GoRouter {
     if (!isHere) go(path);
   }
 
+  /// Closes [route]. False when it asked about unsaved changes and somebody wants to keep them.
   Future<bool> _close(Route<Object?> route) async {
     final pages = route.navigator!;
     if (route.popDisposition != RoutePopDisposition.doNotPop) {

@@ -1,3 +1,5 @@
+// Controls for choosing between given answers: tabs, chips, the on and off switch and the stars.
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
@@ -483,7 +485,7 @@ class _CountState extends State<_Count> {
 /// ChoiceChips.multi(options: days, values: _days, wraps: true, onChanged: _setDays)
 /// ```
 class ChoiceChips<T> extends StatefulWidget {
-  /// Null [value] means nothing is chosen yet.
+  /// Picks one. A null `value` means that nothing is chosen yet.
   const ChoiceChips({
     super.key,
     required this.options,
@@ -832,6 +834,11 @@ class _CapsuleSwitchState extends State<CapsuleSwitch> with TickerProviderStateM
   }
 }
 
+/// The track, and the thumb that crosses it. All sizes are shares of the height.
+///
+/// Off, the thumb rests in the left half of an empty track. On its way it leaves the first colour
+/// behind, takes on the second one and grows until it is one half of a capsule that fills the
+/// track.
 class _SwitchPainter extends CustomPainter {
   _SwitchPainter({required this.ends, required this.on, required this.pal})
     : super(repaint: ends.moving);
@@ -929,8 +936,8 @@ class _SwitchPainter extends CustomPainter {
 /// SwitchRow(
 ///   title: 'Vibration',
 ///   icon: Icons.vibration_rounded,
-///   value: settings.vibration,
-///   onChanged: settings.setVibration,
+///   value: settings.haptics,
+///   onChanged: (on) => change((s) => s.copyWith(haptics: on)),
 /// )
 /// ```
 class SwitchRow extends StatefulWidget {
@@ -1117,7 +1124,7 @@ class _StarPickerState extends State<StarPicker> {
   late int _lit = widget.value;
   Timer? _next;
 
-  /// How many are there at all.
+  /// How many stars have popped up so far, when they arrive one after another.
   late int _there = widget.arrives ? 0 : 5;
   Timer? _coming;
 

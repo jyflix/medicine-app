@@ -12,7 +12,7 @@ import 'medicine_art.dart';
 /// `sample:1`, `sample:2` and `sample:3` are the three a customer can pick from. What the
 /// doctor wrote matches the medicines the demo dispenses for that sample. The third one is
 /// photographed badly on purpose: its date and stamp run off the bottom. Records of the demo's
-/// other customers spell out what is on their paper, see [demoPaper].
+/// other customers spell out what is on their paper, see `demoPaper` in pharmacy_core.
 ///
 /// It takes a 3:4 shape when it may choose, and otherwise fills its box like a photo that
 /// covers it. Every line is drawn, so it stays sharp however far someone zooms in.
@@ -22,6 +22,7 @@ class SamplePrescription extends StatelessWidget {
   /// The photo reference in the record.
   final String photo;
 
+  /// Whether [photo] is the name of one of these, and not the id of a real photo.
   static bool standsFor(String photo) => photo.startsWith('sample:');
 
   @override
@@ -60,6 +61,7 @@ const _Orders _infection = (
   days: '',
 );
 
+/// One painted prescription: who wrote it, what a screen reader says about it, and its picture.
 final class _Sheet {
   _Sheet(this.doctor, this.says, this._draw);
 
@@ -83,6 +85,8 @@ final class _Sheet {
     _ => _Sheet._written(photo.substring('sample:'.length).split('|')),
   };
 
+  /// For the sheets that spell out what is on them: the doctor, for how long, and then each
+  /// medicine with how to take it.
   factory _Sheet._written(List<String> words) {
     final [doctor, days, ...rest] = [...words, if (words.length < 2) ''];
     final _Orders orders = (
@@ -95,6 +99,7 @@ final class _Sheet {
       '${[for (final (name, _) in orders.lines) name.split(' ').skip(1).join(' ')].join(', ')}. '
       '$days.',
       switch (doctor) {
+        // This paper always shows the inhaler. In the demo he prescribes nothing else.
         'Dr. K. Srinivas' => (photo, doctor) => _pad(photo, doctor, whole: true),
         'Dr. Anita Paul' => (photo, doctor) => _practice(photo, doctor, orders),
         'Dr. S. Hegde' => (photo, doctor) => _clinic(photo, doctor, orders, age: 'uv'),
@@ -598,6 +603,7 @@ final class _Snapshot {
     ..strokeJoin = StrokeJoin.round;
 }
 
+/// One letter: how far it moves the pen along the line, and the strokes it is made of.
 typedef _Glyph = ({double width, List<List<Offset>> strokes});
 
 /// A doctor's handwriting. Each letter is the path of a pen: its width, then the points the
@@ -741,6 +747,8 @@ abstract final class _Hand {
     return path;
   }
 }
+
+// The signatures, in the same code as the letters.
 
 const _hegdeSign =
     '0 2,2 10,18 20,34 18,38 12,30 10,12 14,2 22,10 30,24 33,20 30,6 36,4 44,16 46,10 45,4 '

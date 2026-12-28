@@ -106,8 +106,8 @@ class AppPage extends StatelessWidget {
                         PageSliver(
                           child: SliverList.separated(
                             itemCount: children.length,
-                            // With a number each of them would be one thing to a screen reader, with
-                            // all its plain words read before the first of its fields.
+                            // With a number each of them would be one thing to a screen reader,
+                            // with all its plain words read before the first of its fields.
                             addSemanticIndexes: false,
                             separatorBuilder: (_, _) => SizedBox(height: gap),
                             itemBuilder: (_, i) => children[i],
@@ -117,7 +117,7 @@ class AppPage extends StatelessWidget {
                   SliverLayoutBuilder(
                     builder: (context, box) {
                       final over = box.precedingScrollExtent + below - box.viewportMainAxisExtent;
-                      // A page that is only just too long gets room to tuck its title away.
+                      // A page that is a little too long gets room to tuck its title away.
                       final more = over > 0 ? math.max(0.0, bar.fold - over) : 0.0;
                       return SliverToBoxAdapter(child: SizedBox(height: below + more));
                     },
@@ -230,6 +230,8 @@ class PageSliver extends StatelessWidget {
   );
 }
 
+/// The top of an [AppPage]: the way back, the actions, and the title, which gets smaller and moves
+/// up between them as the page scrolls.
 class _TitleBar extends SliverPersistentHeaderDelegate {
   _TitleBar({
     required this.title,
@@ -499,8 +501,14 @@ class RoundButton extends StatelessWidget {
 
   /// Read by screen readers and shown on a long press.
   final String label;
+
+  /// Null disables it and turns the icon grey.
   final VoidCallback? onTap;
+
+  /// Of the circle. Null uses the colour of cards.
   final Color? color;
+
+  /// Of the icon. Null uses the colour of text.
   final Color? ink;
 
   /// Things waiting behind this button. Zero hides it.
@@ -568,7 +576,7 @@ class RoundButton extends StatelessWidget {
   }
 }
 
-/// Keeps a place for the main action. What the page opens with is simply there; later one rises
+/// Keeps a place for the main action. What the page opens with is there at once; later one rises
 /// from the edge, and one that is no longer wanted sinks below it before the next one comes.
 class _Foot extends StatefulWidget {
   const _Foot(this.action);
