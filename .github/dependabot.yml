@@ -23,12 +23,18 @@ updates:
       dart:
         patterns: ["*"]
 
+  # Every version of Flutter is made for one version of these three. They are raised together with it,
+  # as docs/development.md says.
   - package-ecosystem: gradle
     directory: /android
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: gradle-wrapper
+      - dependency-name: com.android.application
+      - dependency-name: org.jetbrains.kotlin.android
     groups:
       android:
         patterns: ["*"]

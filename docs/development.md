@@ -6,6 +6,7 @@
 - [Where the tests are](#where-the-tests-are)
 - [Pictures and films](#pictures-and-films)
 - [Make a release](#make-a-release)
+- [Newer versions](#newer-versions)
 - [What the names mean](#what-the-names-mean)
 
 How the app is built is on a page of its own: [Architecture](architecture.md).
@@ -155,6 +156,16 @@ You can check that a file really was built by GitHub from this code:
 ```sh
 gh attestation verify Upchaar-android.apk --repo jyflix/medicine-app
 ```
+
+## Newer versions
+
+Once a month, Dependabot opens pull requests with newer versions of the packages and of the Actions, and the
+checks show whether the app still works with them.
+
+Flutter itself is raised by hand, in `.github/actions/flutter/action.yml`. Each version of it is made for one
+version of Gradle, of the Android plugin and of Kotlin. `flutter create` with the new version makes an empty app
+that shows which. Copy them from its `android/gradle/wrapper/gradle-wrapper.properties` and
+`android/settings.gradle.kts` into the same files here.
 
 ## What the names mean
 
