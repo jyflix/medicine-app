@@ -224,7 +224,9 @@ void main() {
     final answer = await phone.send('POST', '/v1/photos', body: jpeg);
     expect(answer.outcome, '500 server');
     expect(answer.json['message'], 'Something went wrong on the server. Please try again.');
-    expect(server.said.single, startsWith('A request failed with PathNotFoundException.\n#0'));
+    // The server also looks after its photos by itself, and may miss the folder in the same moment.
+    final failed = server.said.where((line) => line.startsWith('A request '));
+    expect(failed.single, startsWith('A request failed with PathNotFoundException.\n#0'));
     folder.createSync();
   });
 
