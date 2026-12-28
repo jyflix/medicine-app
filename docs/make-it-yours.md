@@ -2,8 +2,8 @@
 
 What to change when you build the app under your own name, or for another country. Each part can be done by
 itself. When you are through, run `flutter test test/core/brand_test.dart` and the
-[other checks](development.md#check-your-work). There is no [licence](../README.md#licence) yet, so please ask
-before you hand out an app of your own.
+[other checks](development.md#check-your-work). You need [permission](../README.md#licence) before you hand out an
+app of your own.
 
 - [Name](#name)
 - [Identifier](#identifier)

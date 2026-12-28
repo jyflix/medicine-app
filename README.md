@@ -123,7 +123,7 @@ pharmacy" and enter the address of your computer in the same Wi-Fi, with the por
 `55500 00002` as the shopkeeper, `55500 00003` as the rider, `55500 00004` as the admin or `55500 00005`
 as support. The password is always `demo123`.
 
-For a real pharmacy, please [ask first](#licence), because there is no licence yet. Then:
+For a real pharmacy you need [permission](#licence) first. Then:
 
 1. [Set up the server](server/README.md) on a machine that is always on.
 2. [Get the shop ready](docs/real-pharmacy.md): what to fill in, and what a pharmacist has to check
@@ -202,9 +202,10 @@ please tell us [in private](SECURITY.md).
 
 ## Licence
 
-There is no licence yet, so all rights are reserved for now: you can read and try everything here, but
-please [ask](https://github.com/jyflix/medicine-app/issues/new/choose) before you use it for something of
-your own, a real pharmacy included.
+All rights reserved. The code is public so that you can read it, and you are welcome to try the app and
+the demo. For anything else you need permission, for example to use the code in something of your own or
+to run a real pharmacy with it. Please [ask](https://github.com/jyflix/medicine-app/issues/new/choose)
+first. [LICENSE](LICENSE) has the details.
 
 Two things belong to others and keep their own licences: the fonts in `assets/fonts`
 ([SIL Open Font License](assets/licenses)), and the roads of the demo in
