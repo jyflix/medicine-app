@@ -162,8 +162,8 @@ Change the password, and keep the new one in a safe place. Better still, add a s
 another admin can set a new password for an admin who forgot it, and the settings of the server cannot do it
 either.
 
-The new shop is closed and has no medicines, and the app leads you through what is
-left to do. [Get the shop ready](../docs/real-pharmacy.md#get-the-shop-ready) says what to think of.
+The new shop is closed and has no medicines, and the app leads you through what is left to do.
+[Get the shop ready](../docs/real-pharmacy.md#get-the-shop-ready) says what to think of.
 
 ## Look after it
 
@@ -206,9 +206,10 @@ keep it where nobody else can read it.
 
 ### Restore
 
-On a new machine, go through steps 1 to 4 first, and copy the folder of the backup into
-`/var/backups/pharmacy`. After restoring, the accounts and passwords from the backup count, not the password
-that the new server showed.
+On a new machine, go through steps 1 to 4 first. Then run `sudo mkdir -p /var/backups/pharmacy` and copy the
+folder of the backup into it. After restoring, the accounts and passwords from the backup count, not the
+password that the new server showed. The new machine makes no backups yet, so set up [Back up](#back-up)
+there as well.
 
 Take the name of the backup from `sudo ls /var/backups/pharmacy`.
 

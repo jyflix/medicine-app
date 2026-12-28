@@ -48,6 +48,8 @@ to a store or next to somebody else's version on the same phone:
 - `ios/Runner.xcodeproj/project.pbxproj`: `PRODUCT_BUNDLE_IDENTIFIER`, three times for the app and three times
   for its tests. In Xcode that is Runner, "Signing & Capabilities".
 - `lib/core/map/map_style.dart`: `userAgent`, with which the app introduces itself to the map server
+- `.github/workflows/ci.yml`: three times, where the finished app is started on an Android phone. Without this
+  the checks fail, and GitHub makes no release.
 
 ## Icon and opening
 

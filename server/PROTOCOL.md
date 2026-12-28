@@ -113,7 +113,8 @@ So whatever was finished more than 100 days ago is left out: orders, order chats
 prescriptions, what came from wholesalers, counts of the drawer, and entries in the log and for
 money. To keep the balances right, one entry for each person and kind is the sum of the money
 entries that are left out. Its title is "Carried forward", and its `id` is something like
-`led_before_usr_1_cash`. Shopkeepers, admins and support can look up older orders with `pastOrders`. Riders cannot.
+`led_before_usr_1_cash`. Shopkeepers, admins and support can look up older orders with `pastOrders`.
+Riders cannot.
 
 If something old changes later, it is sent like any other change. What becomes old while a phone
 has it stays there. To be rid of it, the phone leaves out `run` and `seq` now and then.

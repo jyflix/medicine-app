@@ -109,7 +109,7 @@ together. An area never uses files of another one. What several need is in `lib/
 Reading goes through providers, changing through commands:
 
 ```dart
-final order = ref.row(Col.orders, id);         // Null if it is not there. Built again only when orders change.
+final order = ref.row(Col.orders, id);         // Null if there is none. Built again only when this order changes.
 await ref.read(apiProvider).takeJob(id);       // Throws an AppFault that says why not.
 ```
 
@@ -161,7 +161,7 @@ pharmacy has no online top-up.
    `everyRequest` in the same file. For orders the roles go into `_roles` in `orders_steps_test.dart`, and the
    request into `_everyCommand` in `attack_input_test.dart`. Then let `Crowd` in `support.dart` use the command.
 5. Run `dart test` in the core. `attack_input_test.dart` and `access_test.dart` fail as long as a command is
-   missing there. Nothing fails if you forget to write down the roles, so check that yourself.
+   missing there. For orders, nothing fails if you forget to write down the roles, so check that yourself.
 
 ### A field
 

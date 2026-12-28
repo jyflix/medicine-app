@@ -76,7 +76,13 @@ the phone again after that:
    have each.
 4. Connect the phone and call `flutter run --release`.
 
-**For other people** you need a paid Apple developer account:
+**For other people** you need a paid Apple developer account. With it, take one more step in Xcode after the
+first three above: select Runner, then "Signing & Capabilities", "+ Capability", "Time Sensitive Notifications".
+Medicine reminders and the bell for new orders then get through while a Focus such as Sleep is on. It is not in
+the project already because Apple does not sign it for a free account, and with that you could not try the app
+on your own iPhone.
+
+Then build the app:
 
 ```sh
 flutter build ipa --release
@@ -85,11 +91,6 @@ flutter build ipa --release
 This makes an `.ipa` file in `build/ios/ipa`. It cannot be sent to a phone like the file for Android. Make an entry
 for the app in [App Store Connect](https://appstoreconnect.apple.com) and upload the file with Apple's app
 Transporter. From there it goes to testers with TestFlight, and to everybody through the App Store.
-
-With a paid account, take one more step in Xcode: select Runner, then "Signing & Capabilities", "+ Capability",
-"Time Sensitive Notifications". Medicine reminders and the bell for new orders then get through while a Focus
-such as Sleep is on. It is not in the project already because Apple does not sign it for a free account, and with
-that you could not try the app on your own iPhone.
 
 Every change to this project is built for a real iPhone and played through on a simulated one. If you put it on a
 real one, [tell us how it went](https://github.com/jyflix/medicine-app/issues/new/choose).

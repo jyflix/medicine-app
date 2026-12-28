@@ -195,6 +195,18 @@ void main() {
       expect(stock('amox'), amox - 1);
     });
 
+    test('goes back into stock when the whole prescription is no good, too', () async {
+      final before = w.product('amox').stock;
+      final rx = await w.prescription(approve: null);
+      final o = await order(rx, ['amox', 'para']);
+      expect(w.product('amox').stock, before - 1);
+      await shop.reviewPrescription(rx, approve: false, note: 'Too blurred');
+      await shop.dropLine(o.id, 'amox');
+      expect(w.product('amox').stock, before);
+      expect(news().$1, 'amox is not covered by a prescription');
+      await shop.acceptOrder(o.id);
+    });
+
     test('may turn up at a second look', () async {
       final rx = await w.prescription();
       final o = await order(rx, ['cefix']);

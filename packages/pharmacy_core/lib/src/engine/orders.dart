@@ -659,21 +659,26 @@ extension Orders on Engine {
   Order _leaveOut(Order o, OrderLine line) {
     final isForShop = _staysInShop(line);
     final rx = db.find(Col.prescriptions, o.prescriptionId);
-    final isMissing = line.needsRx && (rx?.misses(line.productId, _product) ?? false);
-    final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'out of stock'}';
-    // If the shop has offered something else for it, the packs were not on the shelf anyway.
-    final isHere = isMissing && o.offer?.productId != line.productId;
-    final (:next, :back) = _changeLine(o, line, null, why, isHere: isHere);
+    final medicine = {line.productId: line.name};
+    // Without a paper that is good for it, that is the reason. Otherwise the shelf is.
+    final isUncovered =
+        line.needsRx &&
+        (rx == null
+            ? o.status == OrderStatus.placed
+            : rx.whyNotFor(medicine, _product, now: o.createdAt, order: o.number) != null);
+    final reason = !isUncovered
+        ? 'out of stock'
+        : rx?.misses(line.productId, _product) ?? false
+        ? 'not on your prescription'
+        : 'not covered by a prescription';
+    final why = '${line.name} was $reason';
+    final (:next, :back) = _changeLine(o, line, null, why, isHere: isUncovered);
     _settleUse(rx?.id);
     if (rxNeedOf(next, rx, _product) != RxNeed.another) _dropRxNews(o);
     _notify(
       o.customer.id,
       NoticeKind.order,
-      '${line.name} is ${isForShop
-          ? 'only handed over in the shop'
-          : isMissing
-          ? 'not on your prescription'
-          : 'out of stock'}',
+      '${line.name} is ${isForShop ? 'only handed over in the shop' : reason}',
       body: [
         back.isPositive
             ? 'We took it off ${o.number} and put $back in your wallet.'

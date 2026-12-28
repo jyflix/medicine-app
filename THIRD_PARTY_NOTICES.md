@@ -43,7 +43,7 @@ Google Play services for the parts inside of them.
 
 ## In the server
 
-- The **[Dart](https://dart.dev)** runtime, with BoringSSL, double-conversion, ICU, Perfetto and zlib.
+- The **[Dart](https://dart.dev)** runtime, with BoringSSL, double-conversion, fiat-crypto, ICU, Perfetto and zlib.
 - The Dart packages async, characters, collection, crypto, http_parser, meta, path, shelf, source_span, stack_trace,
   stream_channel, string_scanner, term_glyph and typed_data. Copyright the Dart project authors, BSD 3-Clause.
 - The **roads of the demo**, map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under

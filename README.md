@@ -22,8 +22,8 @@ their phones.
 **[Run your own pharmacy](docs/real-pharmacy.md)**
 
 Upchaar (उपचार) is Hindi for treatment. Everything in the app moves around one idea: a capsule that
-splits and joins. The basket, the code at the door, the switches and the page that
-opens when you step into a role all do it, and a small scooter carries the rest.
+splits and joins. The basket, the code at the door, the switches and the page that opens when you step
+into a role all do it, and a small scooter carries the rest.
 
 ## Try it
 
@@ -105,7 +105,8 @@ phone asks for that.
 The demo lives on one phone. For a real shop, a small server lets all phones share one pharmacy:
 
 - **One program and one folder.** No database and no cloud account. What you pay for is the machine, its
-  name on the internet and, if the app is to go on other people's iPhones, an account with Apple.
+  name on the internet and, for Google Play or for other people's iPhones, an account with Google or
+  Apple.
 - **The same rules as the demo,** because both run the same code.
 - **Your data stays with you.** Nothing counts or tracks your customers. Only the streets on the map come
   from outside, from OpenStreetMap unless you change it.
@@ -134,10 +135,10 @@ For a real pharmacy, please [ask first](#licence), because there is no licence y
 
 ```mermaid
 flowchart TB
-    screens["Screens<br><code>lib/features</code>"] --> api["One link to the data<br><code>lib/core/backend</code>"]
+    screens["Screens<br>lib/features"] --> api["One link to the data<br>lib/core/backend"]
     api -->|demo| engine
-    api <-->|"real pharmacy:<br>HTTPS and a live link"| server["Server<br><code>server</code>"]
-    server --> engine["Rules, prices, who sees what<br><code>packages/pharmacy_core</code>"]
+    api <-->|"real pharmacy:<br>HTTPS and a live link"| server["Server<br>server"]
+    server --> engine["Rules, prices, who sees what<br>packages/pharmacy_core"]
 ```
 
 Everything people do goes through one function in the core, and what a phone is sent goes through

@@ -28,8 +28,8 @@ small, with a few customers you know, and keep your old way of taking orders nex
   server is enough. [The server's own page](../server/README.md) goes through it step by step.
 - **The app with your own signature** on the phones of your team and your customers, see
   [On phones](phones.md). If you want it in the app stores, Google and Apple each ask for an account that
-  costs money. For an app like this it has to be in the name of your business, not of a person, and Google
-  asks for a D-U-N-S number, which is free.
+  costs money. For an app like this it has to be in the name of your business, not of a person, and both
+  ask for a D-U-N-S number, which is free.
 - **One phone or tablet for the counter** that stays plugged in, with the app open. It is the one that
   rings.
 
@@ -106,13 +106,15 @@ anybody.
   medicines. Some of these are only in Schedule H, such as lorazepam and clonazepam, and the app does not
   know them. Enter them as Schedule H1, then they stay at the counter too.
 - **Delivery has more rules.** The same text only allows it within the shop's own revenue district, with a
-  prescription that is at most 7 days old, or 30 days for a long illness. The app does not check the
-  district. Ask your drug inspector what applies to you today, also to prescriptions sent as a photo.
-- **A privacy policy** is what both app stores ask for, and in many countries the law. Put it on a web page and enter its address
-  under Manage, Shop settings, Shop. From then on everybody can open it from Settings, from About and
-  before they make an account. Google Play also wants a web page on which people can ask for their account
-  to be deleted. It can be the same page, but that part needs a heading of its own that is easy to find,
-  the name of the app, your email address, and what you keep, such as the prescription register.
+  prescription that is at most 7 days old, or 30 days for a long illness. The app checks neither, so look at
+  the date on the paper yourself. The days that you choose under "Valid for" count from your yes, not from
+  that date. Ask your drug inspector what applies to you today, also to prescriptions sent as a photo.
+- **A privacy policy** is what both app stores ask for, and in many countries the law. Put it on a web page
+  and enter its address under Manage, Shop settings, Shop. From then on everybody can open it from Settings,
+  from About and before they make an account. Google Play also wants a web page on which people can ask for
+  their account to be deleted. It can be the same page, but that part needs a heading of its own that is
+  easy to find, the name of the app, your email address, and what you keep, such as the prescription
+  register.
 
 This is where data goes, so that you can write that page:
 

@@ -124,7 +124,7 @@ String joinWords(List<String> words) => words.length < 2
 /// numbers in other ways, so theirs stay as they are, with every digit.
 String phoneLabel(String phone) {
   final digits = phone.replaceAll(RegExp(r'\D'), '');
-  final hasCode = phone.trim().startsWith('+');
+  final hasCode = phone.contains('+');
   final isIndian = hasCode ? digits.length == 12 && digits.startsWith('91') : digits.length == 10;
   if (!isIndian) return phone;
   final local = digits.substring(digits.length - 10);
