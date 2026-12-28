@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/capsule.dart';
-import '../widgets/motion.dart';
 
 /// The colours of one scooter and its rider, worked out from a role's palette.
 @immutable
@@ -19,20 +18,19 @@ final class ScooterLook {
     required this.beam,
   });
 
-  factory ScooterLook.of(Pal pal, {Color? a, Color? b}) {
-    final body = a ?? pal.primary, trim = b ?? pal.accent;
+  factory ScooterLook.of(Pal pal) {
     // Tyres and seat have to stand out from a dark page too, so they are never quite black.
     final ink = pal.isDark ? Color.lerp(pal.bg, pal.ink, 0.17)! : pal.ink;
-    final dark = Color.lerp(ink, body, 0.12)!;
+    final dark = Color.lerp(ink, pal.primary, 0.12)!;
     final pale = pal.isDark ? pal.ink : pal.surface;
     return ScooterLook(
-      a: body,
-      b: trim,
+      a: pal.primary,
+      b: pal.accent,
       dark: dark,
       cloth: Color.lerp(dark, pale, pal.isDark ? 0.24 : 0.26)!,
       pale: pale,
       signal: pal.isDark ? Color.lerp(pal.badSoft, pal.bad, 0.72)! : pal.bad,
-      beam: Color.lerp(trim, Colors.white, 0.45)!,
+      beam: Color.lerp(pal.accent, Colors.white, 0.45)!,
     );
   }
 
@@ -625,7 +623,6 @@ class Scooter extends StatelessWidget {
   const Scooter({
     super.key,
     this.size = 160,
-    this.wheels = 0,
     this.lean = 0,
     this.squash = 0,
     this.stand = 0,
@@ -635,16 +632,11 @@ class Scooter extends StatelessWidget {
     this.rider = true,
     this.parcel = true,
     this.light = false,
-    this.a,
-    this.b,
     this.label,
   });
 
   /// Width. It is a little less tall than wide, and lower still without a rider.
   final double size;
-
-  /// Radians the wheels have turned.
-  final double wheels;
 
   /// -1 nose up, as when pulling away, to 1 nose down, as when braking.
   final double lean;
@@ -673,12 +665,6 @@ class Scooter extends StatelessWidget {
   /// Whether the headlight is on. Its beam reaches past the right edge.
   final bool light;
 
-  /// Body and helmet. Defaults to the role's primary colour.
-  final Color? a;
-
-  /// Jacket and fender. Defaults to the role's accent colour.
-  final Color? b;
-
   /// What a screen reader says. Leave it out when the picture is only decoration.
   final String? label;
 
@@ -691,9 +677,8 @@ class Scooter extends StatelessWidget {
         size * (rider ? ScooterPainter.height : ScooterPainter.heightAlone) / ScooterPainter.width,
       ),
       painter: ScooterPainter(
-        look: ScooterLook.of(context.pal, a: a, b: b),
+        look: ScooterLook.of(context.pal),
         pose: ScooterPose(
-          wheels: wheels,
           lean: lean,
           squash: squash,
           stand: stand,
@@ -811,121 +796,4 @@ class _MarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MarkPainter old) => a != old.a || b != old.b || ink != old.ink;
-}
-
-/// The scooter from above on a round marker. It points up at [heading] 0 and turns the short way
-/// round when that changes. Place its centre on the spot it marks. The live map has a scooter of
-/// its own, which is painted straight onto the map: `MapScooterPainter`.
-class ScooterPin extends StatefulWidget {
-  const ScooterPin({super.key, this.size = 56, this.heading = 0, this.a, this.b});
-
-  final double size;
-
-  /// Degrees clockwise from north, as `GeoPoint.bearingTo` gives them.
-  final double heading;
-
-  /// Scooter and helmet. Defaults to the role's primary colour.
-  final Color? a;
-
-  /// Jacket and fender. Defaults to the role's accent colour.
-  final Color? b;
-
-  @override
-  State<ScooterPin> createState() => _ScooterPinState();
-}
-
-class _ScooterPinState extends State<ScooterPin> {
-  /// Counts past 360, so going from 350 to 10 turns 20 degrees and not 340 back.
-  late double _turned = widget.heading;
-
-  @override
-  void didUpdateWidget(ScooterPin old) {
-    super.didUpdateWidget(old);
-    _turned += (widget.heading - _turned + 180) % 360 - 180;
-  }
-
-  @override
-  Widget build(BuildContext context) => Springy(
-    target: _turned,
-    builder: (context, degrees, _) => CustomPaint(
-      size: Size.square(widget.size),
-      painter: _PinPainter(
-        look: ScooterLook.of(context.pal, a: widget.a, b: widget.b),
-        disc: context.pal.surface,
-        shadow: context.pal.shadow,
-        angle: degrees * math.pi / 180,
-      ),
-    ),
-  );
-}
-
-class _PinPainter extends CustomPainter {
-  const _PinPainter({
-    required this.look,
-    required this.disc,
-    required this.shadow,
-    required this.angle,
-  });
-
-  final ScooterLook look;
-  final Color disc, shadow;
-  final double angle;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fill = Paint();
-    Paint line(Color color, double width) => ScooterPainter._line(color, width);
-    // Light always falls from the top left of the screen, whichever way the scooter points.
-    final sun = Offset.fromDirection(-math.pi * 0.75 - angle);
-    canvas
-      ..save()
-      ..translate(size.width / 2, size.height / 2)
-      ..scale(size.width / 100)
-      ..drawCircle(
-        const Offset(0, 5),
-        38,
-        Paint()
-          ..color = shadow
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-      )
-      ..drawCircle(Offset.zero, 40, fill..color = disc)
-      ..rotate(angle)
-      ..drawLine(const Offset(0, -43), const Offset(0, -30), line(look.dark, 7))
-      ..drawLine(const Offset(0, -36), const Offset(0, -20), line(look.b, 11))
-      ..drawPath(
-        Path()
-          ..moveTo(-21, -14)
-          ..quadraticBezierTo(0, -24, 21, -14),
-        line(look.dark, 4.4),
-      )
-      ..drawLine(const Offset(-7, -21), const Offset(7, -21), line(look.a, 13))
-      ..drawLine(const Offset(0, 0), const Offset(0, 14), line(look.dark, 17))
-      ..drawLine(const Offset(-12, 1), const Offset(-17, -12), line(look.b, 8.4))
-      ..drawLine(const Offset(12, 1), const Offset(17, -12), line(look.b, 8.4))
-      ..drawLine(const Offset(-10, 2), const Offset(10, 2), line(look.b, 13))
-      ..drawCircle(const Offset(-17.5, -15), 4, fill..color = look.pale)
-      ..drawCircle(const Offset(17.5, -15), 4, fill..color = look.pale)
-      ..save()
-      ..translate(0, 28)
-      ..rotate(-math.pi / 2)
-      ..translate(-18, -12);
-    CapsulePainter(
-      a: look.b,
-      b: look.a,
-      aspect: 1.5,
-      gloss: false,
-    ).paint(canvas, const Size(36, 24));
-    canvas
-      ..restore()
-      ..drawCircle(const Offset(0, -7), 10, fill..color = look.dark)
-      ..drawCircle(const Offset(0, -2), 12, fill..color = Color.lerp(look.a, Colors.black, 0.12)!)
-      ..drawCircle(const Offset(0, -2) + sun * 1.6, 10.4, fill..color = look.a)
-      ..drawLine(const Offset(0, -5), const Offset(0, 6), line(look.b, 4))
-      ..drawCircle(const Offset(0, -2) + sun * 6, 1.6, ScooterPainter._gloss)
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_PinPainter old) =>
-      angle != old.angle || look != old.look || disc != old.disc || shadow != old.shadow;
 }

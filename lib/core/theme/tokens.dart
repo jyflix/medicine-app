@@ -8,7 +8,6 @@ abstract final class Gap {
   static const double l = 16;
   static const double xl = 24;
   static const double xxl = 32;
-  static const double huge = 48;
 
   /// Left and right margin of every page.
   static const double page = 20;

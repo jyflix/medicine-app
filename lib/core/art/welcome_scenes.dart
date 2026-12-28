@@ -1112,7 +1112,6 @@ class ArrivalScene extends StatefulWidget {
     required this.t,
     this.height = 240,
     this.behind = 0,
-    this.label,
   });
 
   /// The way to the door. At 0 the rider comes down the street at full speed, then the house
@@ -1127,9 +1126,6 @@ class ArrivalScene extends StatefulWidget {
   /// More of the street behind the scooter, in units of which about 356 fit on a phone. For a
   /// page with a button in that corner, or the bag would fly behind it.
   final double behind;
-
-  /// What a screen reader says. Leave it out when the words beside the picture say it already.
-  final String? label;
 
   /// How long the way to the door takes.
   static const way = Duration(milliseconds: 1150);
@@ -1159,7 +1155,6 @@ class _ArrivalSceneState extends State<ArrivalScene> with _Staged {
 
   @override
   Widget build(BuildContext context) => Pictured(
-    label: widget.label,
     child: SizedBox(
       height: widget.height,
       width: double.infinity,

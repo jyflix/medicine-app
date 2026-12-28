@@ -106,10 +106,6 @@ void main() {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [Scooter(size: 56), ScooterMark(), ScooterMark(size: 20)],
             ),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [ScooterPin(), ScooterPin(size: 44, heading: 60)],
-            ),
           ],
         ),
       ),
@@ -117,38 +113,26 @@ void main() {
     await shot(tester, 'ride_scooter_roles');
   });
 
-  testWidgets('mark and pin', (tester) async {
-    usePhone(tester, size: const Size(390, 300), scale: 3);
+  testWidgets('mark', (tester) async {
+    usePhone(tester, size: const Size(390, 100), scale: 3);
     for (final mode in Brightness.values.reversed) {
       await tester.pumpWidget(
         host(
           mode: mode,
-          const Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ScooterMark(size: 72),
-                  ScooterMark(size: 48),
-                  ScooterMark(),
-                  ScooterMark(size: 20),
-                ],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ScooterPin(size: 96),
-                  ScooterPin(),
-                  ScooterPin(heading: 60),
-                  ScooterPin(size: 40, heading: 200),
-                ],
-              ),
-            ],
+          const Center(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                ScooterMark(size: 72),
+                ScooterMark(size: 48),
+                ScooterMark(),
+                ScooterMark(size: 20),
+              ],
+            ),
           ),
         ),
       );
-      await shot(tester, 'ride_small_${mode.name}');
+      await shot(tester, 'ride_mark_${mode.name}');
     }
   });
 

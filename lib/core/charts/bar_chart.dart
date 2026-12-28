@@ -29,7 +29,6 @@ class BarChart extends StatefulWidget {
     required this.label,
     required this.points,
     this.format = ChartFormat.count,
-    this.axisFormat,
     this.highlight,
     this.series,
     this.height = 200,
@@ -40,11 +39,8 @@ class BarChart extends StatefulWidget {
   final String label;
   final List<ChartPoint> points;
 
-  /// Writes values in the callout. See [ChartFormat] for ready-made ones.
+  /// Writes values in the callout and on the axis. See [ChartFormat] for ready-made ones.
   final String Function(num) format;
-
-  /// Writes values on the axis. Leave out to use the short form of [format].
-  final String Function(num)? axisFormat;
 
   /// The bar to point out while nobody is touching the chart, usually today. An index
   /// outside [points], such as the -1 of a failed search, points out nothing.
@@ -119,7 +115,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
 
   /// The value over the highlighted bar, unless a taller neighbour is in the way.
   String? _tag(int home, TextStyle style, TextScaler scaler) {
-    final words = (widget.axisFormat ?? ChartFormat.axis(widget.format))(_points[home].total);
+    final words = ChartFormat.axis(widget.format)(_points[home].total);
     final box = measureText(words, style, scaler), to = _to!;
     double top(_Bar bar) => to.y(math.max(0, bar.value) + math.max(0, bar.second));
     final mine = to.bars[home];
@@ -196,7 +192,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
                 math.min(0, p.value) + math.min(0, p.second),
               ],
             ],
-            format: widget.axisFormat ?? ChartFormat.axis(widget.format),
+            format: ChartFormat.axis(widget.format),
             style: style,
             scaler: scaler,
             lane: lane,

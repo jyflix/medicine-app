@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/art/prescription_art.dart';
 import 'package:pharmacy/core/backend/backend.dart';
 import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/services/alerts.dart';
 import 'package:pharmacy/core/services/invoice.dart';
 import 'package:pharmacy/core/services/launch.dart';
@@ -1455,24 +1456,18 @@ void main() {
     });
     List<String> links() => [for (final (link, _) in opened) link];
 
-    testWidgets('dials, writes and mails', (tester) async {
+    testWidgets('dials and mails', (tester) async {
       final context = await screen(tester);
       if (!context.mounted) return;
       expect(await Launch.call(context, '98765 43210'), isTrue);
       if (!context.mounted) return;
       await Launch.call(context, '+91 98765-43210');
       if (!context.mounted) return;
-      await Launch.sms(context, '98765 43210', body: 'At the gate & waiting');
-      if (!context.mounted) return;
       await Launch.email(context, 'hello@example.com', subject: 'Order P-1042', body: 'a+b?');
-      if (!context.mounted) return;
-      await Launch.upi(context, Uri.parse('upi://pay?pa=a@b'));
       expect(links(), [
         'tel:9876543210',
         'tel:+919876543210',
-        'sms:9876543210?body=At%20the%20gate%20%26%20waiting',
         'mailto:hello@example.com?subject=Order%20P-1042&body=a%2Bb%3F',
-        'upi://pay?pa=a@b',
       ]);
       expect(opened.map((o) => o.$2).toSet(), {LaunchMode.externalApplication});
     });
@@ -1522,14 +1517,10 @@ void main() {
       ]);
     });
 
-    testWidgets('uses Apple Maps and Messages on an iPhone', (tester) async {
+    testWidgets('uses Apple Maps on an iPhone', (tester) async {
       final context = await screen(tester);
       await Launch.directions(context, const GeoPoint(12.9698, 77.6421));
-      if (context.mounted) await Launch.sms(context, '98765 43210', body: 'Here');
-      expect(links(), [
-        'https://maps.apple.com/?daddr=12.9698,77.6421&dirflg=d',
-        'sms:9876543210&body=Here',
-      ]);
+      expect(links(), ['https://maps.apple.com/?daddr=12.9698,77.6421&dirflg=d']);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('offers to copy what did not open', (tester) async {
@@ -1572,7 +1563,7 @@ void main() {
       final context = await screen(tester);
       for (final (go, phone) in [
         (Launch.call, '55500 00001'),
-        (Launch.sms, '+91 55500 00003'),
+        (Launch.call, '+91 55500 00003'),
         (Launch.whatsapp, '055500-00002'),
       ]) {
         if (!context.mounted) return;
@@ -2379,6 +2370,16 @@ void main() {
       }
       expect(page, contains(amountInWords(order.bill.total)));
       expect(page, isNot(contains('Scan to pay')));
+    });
+
+    test('writes times the way this phone does', () async {
+      addTearDown(() => use24HourClock = false);
+      final order = sampleOrder();
+      expect(pdfPages(await invoiceBytes(order, sampleShop)).single, contains('6:40 pm'));
+      use24HourClock = true;
+      final page = pdfPages(await invoiceBytes(order, sampleShop)).single;
+      expect(page, contains('23 Dec 2026, 18:40'));
+      expect(page, isNot(contains(' pm')));
     });
 
     test('grows to more pages, each with its own heading', () async {

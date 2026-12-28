@@ -110,7 +110,7 @@ class _CartTargetState extends State<CartTarget> with SingleTickerProviderStateM
 ///
 /// ```dart
 /// onTap: () {
-///   cart.add(product);
+///   cart.setQty(product, qty + 1);
 ///   FlyToCart.send(context, a: Color(product.colorA), b: Color(product.colorB));
 /// }
 /// ```

@@ -30,7 +30,6 @@ class LineChart extends StatefulWidget {
     this.before,
     this.series,
     this.format = ChartFormat.count,
-    this.axisFormat,
     this.height = 200,
     this.empty = 'Nothing to show yet',
   }) : assert(before == null || series != null, 'Name both lines with series.');
@@ -46,11 +45,8 @@ class LineChart extends StatefulWidget {
   /// Names for the two lines: `('This week', 'Last week')`. Needed with [before].
   final (String, String)? series;
 
-  /// Writes values in the callout. See [ChartFormat] for ready-made ones.
+  /// Writes values in the callout and on the axis. See [ChartFormat] for ready-made ones.
   final String Function(num) format;
-
-  /// Writes values on the axis. Leave out to use the short form of [format].
-  final String Function(num)? axisFormat;
 
   /// Height with standard text. Larger text adds what its labels need.
   final double height;
@@ -169,7 +165,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
             size: box.biggest,
             names: [for (final p in _points) p.label],
             values: [for (final p in _points) p.value, ..._before],
-            format: widget.axisFormat ?? ChartFormat.axis(widget.format),
+            format: ChartFormat.axis(widget.format),
             style: style,
             scaler: scaler,
             lane: lane,

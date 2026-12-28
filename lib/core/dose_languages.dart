@@ -39,10 +39,7 @@ String dueNowIn(DoseLanguage language, Reminder r) =>
 /// have for them. That is empty for the account holder.
 Map<String, DoseLanguage> readersOf(AppUser me) => {
   for (final p in me.patients)
-    if (p.reads case final language?) ...{
-      p.id: language,
-      if (p.relation.toLowerCase() == 'self') '': language,
-    },
+    if (p.reads case final language?) ...{p.id: language, if (p.isSelf) '': language},
 };
 
 /// For the letters of [language], and for a voice that reads them out in it.

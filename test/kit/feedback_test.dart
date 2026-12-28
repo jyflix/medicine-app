@@ -11,6 +11,7 @@ import 'package:pharmacy/core/widgets/confetti.dart';
 import 'package:pharmacy/core/widgets/countdown.dart';
 import 'package:pharmacy/core/widgets/empty.dart';
 import 'package:pharmacy/core/widgets/fly_to_cart.dart';
+import 'package:pharmacy/core/widgets/numbers.dart';
 import 'package:pharmacy/core/widgets/page.dart';
 import 'package:pharmacy/core/widgets/panel.dart';
 import 'package:pharmacy/core/widgets/sheet.dart';
@@ -606,13 +607,19 @@ void main() {
   });
 
   group('countdown', () {
-    test('writes the time left', () {
-      expect(Countdown.format(const Duration(seconds: 161)), '2:41');
-      expect(Countdown.format(const Duration(seconds: 9)), '0:09');
-      expect(Countdown.format(const Duration(milliseconds: 1)), '0:01');
-      expect(Countdown.format(Duration.zero), '0:00');
-      expect(Countdown.format(const Duration(seconds: -5)), '0:00');
-      expect(Countdown.format(const Duration(hours: 1, minutes: 2, seconds: 41)), '1:02:41');
+    testWidgets('writes the time left', (tester) async {
+      for (final (left, words) in [
+        (const Duration(seconds: 161), '2:41'),
+        (const Duration(seconds: 9), '0:09'),
+        (const Duration(milliseconds: 1), '0:01'),
+        (Duration.zero, '0:00'),
+        (const Duration(seconds: -5), '0:00'),
+        (const Duration(hours: 1, minutes: 2, seconds: 41), '1:02:41'),
+      ]) {
+        await show(tester, Countdown(clock: () => five, endsAt: five.add(left)));
+        final numbers = tester.widgetList<RollingNumber>(find.byType(RollingNumber));
+        expect([for (final n in numbers) '${n.value}'.padLeft(n.minDigits, '0')].join(':'), words);
+      }
     });
 
     /// A clock that goes along with the time in the test.

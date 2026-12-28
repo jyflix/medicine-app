@@ -30,19 +30,6 @@ class Countdown extends StatefulWidget {
   final VoidCallback? onDone;
   final DateTime Function() clock;
 
-  /// The same text for use inside a sentence or a button.
-  static String format(Duration left) {
-    final (h, m, s) = _split(left);
-    String two(int n) => n.toString().padLeft(2, '0');
-    return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
-  }
-
-  static (int h, int m, int s) _split(Duration left) {
-    // Rounds up, so it shows 0:00 only when there is nothing left.
-    final all = math.max(0, (left.inMilliseconds / 1000).ceil());
-    return (all ~/ 3600, all ~/ 60 % 60, all % 60);
-  }
-
   @override
   State<Countdown> createState() => _CountdownState();
 }
@@ -93,7 +80,9 @@ class _CountdownState extends State<Countdown> {
   @override
   Widget build(BuildContext context) {
     final style = widget.style ?? numberStyle(20, color: context.pal.ink);
-    final (h, m, s) = Countdown._split(_left);
+    // Rounds up, so it shows 0:00 only when there is nothing left.
+    final all = math.max(0, (_left.inMilliseconds / 1000).ceil());
+    final (h, m, s) = (all ~/ 3600, all ~/ 60 % 60, all % 60);
     final colon = Text(':', style: style);
     return Semantics(
       label: [

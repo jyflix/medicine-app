@@ -35,7 +35,6 @@ void main() {
 
   CartNotifier cart() => box.read(cartProvider.notifier);
   CartView view() => box.read(cartViewProvider);
-  Product product(String id) => backend.db.get(Col.products, id);
 
   /// A product with at least [stock] on the shelf that anyone may buy.
   Product pick({int stock = 4, bool rx = false, Product? not}) => backend.db
@@ -46,8 +45,8 @@ void main() {
   test('adds up like the engine does', () async {
     final a = pick(), b = pick(not: a);
     cart()
-      ..add(a, 2)
-      ..add(b);
+      ..setQty(a, 2)
+      ..setQty(b, 1);
     expect(view().units, 3);
     expect(view().bill.subtotal, a.price * 2 + b.price);
     expect(box.read(cartProvider).items.keys, [a.id, b.id]);
@@ -75,7 +74,7 @@ void main() {
     final p = pick(stock: 2);
     final most = p.stockOn(now) < p.maxPerOrder ? p.stockOn(now) : p.maxPerOrder;
     expect(cart().setQty(p, 999), most);
-    expect(cart().add(p), most);
+    expect(cart().setQty(p, most + 1), most);
     expect(cart().setQty(p, 0), 0);
     expect(box.read(cartProvider).isEmpty, isTrue);
   });
@@ -88,14 +87,14 @@ void main() {
     final [one, two, ...] = twins;
     expect(cart().setQty(one, 99), one.maxPerOrder);
     expect(cart().whyNoMore(one), 'You can order up to ${one.maxPerOrder} of ${one.name}.');
-    expect((cart().mostOf(two), cart().add(two)), (0, 0));
+    expect((cart().mostOf(two), cart().setQty(two, 1)), (0, 0));
     expect(
       cart().whyNoMore(two),
       'You can order up to ${one.maxPerOrder} of ${one.name}, whoever makes it.',
     );
 
     cart().setQty(one, one.maxPerOrder - 1);
-    expect(cart().add(two), 1, reason: 'Together they fit');
+    expect(cart().setQty(two, 1), 1, reason: 'Together they fit');
     expect(cart().setQty(one, 99), one.maxPerOrder - 1);
   });
 
@@ -107,19 +106,19 @@ void main() {
     }
     final [next, ...rest] = different.take(maxProducts + 1).toList();
     for (final p in rest) {
-      expect(cart().add(p), 1);
+      expect(cart().setQty(p, 1), 1);
     }
-    expect((cart().mostOf(next), cart().add(next)), (0, 0));
+    expect((cart().mostOf(next), cart().setQty(next, 1)), (0, 0));
     expect(cart().whyNoMore(next), tooManyProducts);
-    expect(cart().add(rest.first), 2, reason: 'More of what is in it still fits');
+    expect(cart().setQty(rest.first, 2), 2, reason: 'More of what is in it still fits');
     cart().setQty(rest.last, 0);
-    expect(cart().add(next), 1);
+    expect(cart().setQty(next, 1), 1);
   });
 
   test('survives a restart, per account', () async {
     final p = pick();
     cart()
-      ..add(p, 2)
+      ..setQty(p, 2)
       ..change((c) => c.copyWith(note: 'Ring twice', tip: Money.of(20)));
     box = open();
     expect(box.read(cartProvider).items, {p.id: 2});
@@ -134,25 +133,8 @@ void main() {
     expect(box.read(cartProvider).items, {p.id: 2});
   });
 
-  test('says which lines the shelf cannot fill any more', () async {
-    final p = pick();
-    cart().setQty(p, 3);
-    expect(view().short, isEmpty);
-    final shop = backend.engine.db.all(Col.users).firstWhere((u) => u.role == Role.shopkeeper);
-    for (final batch in product(p.id).batches) {
-      backend.engine.run(shop.id, 'adjustStock', {
-        'id': p.id,
-        'batchNo': batch.batchNo,
-        'qty': 0,
-        'reason': 'Counted',
-      });
-    }
-    await Future<void>.delayed(Duration.zero);
-    expect(view().short, {p.id: 0});
-  });
-
   test('a bad coupon says why and takes nothing off', () {
-    cart().add(pick());
+    cart().setQty(pick(), 1);
     final expired = backend.db.all(Col.coupons).firstWhere((c) => !c.liveOn(now));
     cart().change((c) => c.copyWith(couponCode: () => expired.code.toLowerCase()));
     expect(view().quote.couponProblem, isNotNull);
@@ -162,7 +144,7 @@ void main() {
   });
 
   test('knows who decided about the coupon, also after a restart', () async {
-    cart().add(pick());
+    cart().setQty(pick(), 1);
     bool own() => box.read(cartProvider).ownCoupon;
     expect(own(), isFalse);
     cart().change((c) => c.copyWith(couponCode: () => 'SAVE50', ownCoupon: false));
@@ -179,7 +161,7 @@ void main() {
   });
 
   test('wallet and points only when asked for', () {
-    cart().add(pick(), 2);
+    cart().setQty(pick(), 2);
     expect(view().bill.walletUsed, Money.zero);
     expect(view().bill.pointsUsed, 0);
     cart().change((c) => c.copyWith(useWallet: true, usePoints: true));
@@ -201,7 +183,7 @@ void main() {
   });
 
   test('a prescription item is noticed', () {
-    cart().add(pick(rx: true));
+    cart().setQty(pick(rx: true), 1);
     expect(view().needsRx, isTrue);
   });
 }

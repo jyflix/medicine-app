@@ -32,6 +32,7 @@ export 'services/launch.dart';
 export 'services/photos.dart';
 export 'services/share.dart';
 export 'services/upi_qr.dart';
+export 'services/whereabouts.dart';
 export 'theme/app_theme.dart';
 export 'widgets/avatar.dart';
 export 'widgets/capsule.dart';

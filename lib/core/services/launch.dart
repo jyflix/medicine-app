@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../widgets/toast.dart';
 import 'haptics.dart';
 
-/// Opens other apps: the dialler, messages, maps, the browser.
+/// Opens other apps: the dialler, WhatsApp, email, maps, the browser.
 ///
 /// Each call says whether something opened. When nothing did, a toast says so and offers
 /// to copy the number, address or link, so callers can ignore the answer. The made-up
@@ -25,19 +25,6 @@ abstract final class Launch {
   /// Fills in the number in the dialler. The person still has to press call.
   static Future<bool> call(BuildContext context, String phone) =>
       _reach(context, phone, 'tel:${_dialled(phone)}', sorry: 'This phone cannot make calls.');
-
-  /// Starts a text message, with [body] already typed.
-  static Future<bool> sms(BuildContext context, String phone, {String body = ''}) {
-    // iOS never adopted the question mark here.
-    final mark = _on(TargetPlatform.iOS) ? '&' : '?';
-    final words = body.isEmpty ? '' : '${mark}body=${Uri.encodeComponent(body)}';
-    return _reach(
-      context,
-      phone,
-      'sms:${_dialled(phone)}$words',
-      sorry: 'This phone cannot send messages.',
-    );
-  }
 
   /// Opens a WhatsApp chat, with [text] already typed. Without WhatsApp on the phone a web
   /// page offers it.
@@ -109,11 +96,6 @@ abstract final class Launch {
       copy: link,
     );
   }
-
-  /// Hands a link from `upiUri` to the customer's own UPI app, to pay on this phone.
-  static Future<bool> upi(BuildContext context, Uri uri) => _go(context, [
-    '$uri',
-  ], sorry: 'No UPI app opened. You can also scan the code with another phone.');
 
   /// Opens this app's page in the phone's settings, to change a permission.
   static Future<bool> settings(BuildContext context) async {

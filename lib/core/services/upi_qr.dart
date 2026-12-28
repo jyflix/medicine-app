@@ -13,8 +13,7 @@ import '../widgets/capsule.dart';
 bool isUpiId(String text) =>
     RegExp(r'^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$').hasMatch(text.trim());
 
-/// The link every UPI app understands, in the NPCI format. Show it with [UpiQr], or open
-/// it with `Launch.upi` when the customer pays on this phone.
+/// The link every UPI app understands, in the NPCI format. Show it with [UpiQr].
 ///
 /// An [amount] of zero lets the payer type it.
 Uri upiUri({

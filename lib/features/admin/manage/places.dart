@@ -1,66 +1,6 @@
-import 'package:geolocator/geolocator.dart';
-import 'package:material_ui/material_ui.dart';
+// Finds the place of the shop in what somebody copied from a map app: coordinates, or a link.
+
 import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint;
-
-import '../../../core/kit.dart';
-
-// Two ways to find the place of the shop without looking for it on the map: asking the phone, and
-// reading coordinates or the link of a map app.
-
-/// Asks the phone where it is. When it cannot tell, says why and what to do about it.
-Future<GeoPoint?> whereAmI(BuildContext context) async {
-  void say(String words, {String? action, VoidCallback? onAction}) {
-    if (!context.mounted) return;
-    Toast.show(
-      context,
-      words,
-      tone: Tone.warn,
-      icon: Icons.location_off_rounded,
-      action: action,
-      onAction: onAction,
-      stay: const Duration(seconds: 5),
-    );
-  }
-
-  try {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      say(
-        'Location is turned off on this phone.',
-        action: 'Turn on',
-        onAction: () => Geolocator.openLocationSettings().ignore(),
-      );
-      return null;
-    }
-    var allowed = await Geolocator.checkPermission();
-    if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
-    switch (allowed) {
-      case LocationPermission.denied || LocationPermission.unableToDetermine:
-        say('We need your permission to find you. You can also take the place from another map.');
-        return null;
-      case LocationPermission.deniedForever:
-        say(
-          'Location is blocked for this app.',
-          action: 'Settings',
-          onAction: () => context.mounted ? Launch.settings(context).ignore() : null,
-        );
-        return null;
-      case LocationPermission.whileInUse || LocationPermission.always:
-        final here = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(timeLimit: Duration(seconds: 12)),
-        );
-        if (here.accuracy > 120) {
-          say('This is only roughly where you are. Move the map to the shop.');
-        }
-        return GeoPoint(here.latitude, here.longitude);
-    }
-  } on PermissionRequestInProgressException {
-    // The phone is already asking. The answer brings the person back here.
-    return null;
-  } on Object {
-    say('We could not find you. Try again, or take the place from another map.');
-    return null;
-  }
-}
 
 /// Latitude and longitude as map apps write them, maybe with letters for the directions.
 final _pair = RegExp(

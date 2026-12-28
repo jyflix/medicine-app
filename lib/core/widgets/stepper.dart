@@ -23,7 +23,7 @@ import 'numbers.dart';
 ///   max: cart.mostOf(product),
 ///   name: product.name,
 ///   onChanged: (qty) => cart.setQty(product, qty),
-///   onFull: () => showToast(context, cart.whyNoMore(product)),
+///   onFull: () => Toast.show(context, cart.whyNoMore(product)),
 /// )
 /// ```
 class QuantityStepper extends StatefulWidget {

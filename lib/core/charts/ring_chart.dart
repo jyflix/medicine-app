@@ -15,24 +15,21 @@ export 'chart_base.dart' show ChartFormat;
 /// One part of a [RingChart].
 @immutable
 final class RingSlice {
-  const RingSlice(this.label, this.value, {this.color});
+  const RingSlice(this.label, this.value);
 
   final String label;
 
   /// Anything below zero counts as zero.
   final num value;
 
-  /// Leave out to use the role's chart colours in order.
-  final Color? color;
-
   num get _size => math.max(0, ChartPoint.real(value));
 
   @override
   bool operator ==(Object other) =>
-      other is RingSlice && other.label == label && other._size == _size && other.color == color;
+      other is RingSlice && other.label == label && other._size == _size;
 
   @override
-  int get hashCode => Object.hash(label, _size, color);
+  int get hashCode => Object.hash(label, _size);
 }
 
 /// Splits a whole into its parts: how people pay, which kinds of medicine sell.
@@ -58,7 +55,6 @@ class RingChart extends StatefulWidget {
     this.center,
     this.format = ChartFormat.count,
     this.size = 176,
-    this.empty = 'Nothing to show yet',
   });
 
   /// What the whole is, for screen readers: "How people paid".
@@ -73,9 +69,6 @@ class RingChart extends StatefulWidget {
 
   /// Across the ring.
   final double size;
-
-  /// Said in the middle when every part is zero.
-  final String empty;
 
   @override
   State<RingChart> createState() => _RingChartState();
@@ -95,6 +88,9 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
   bool _started = false;
 
   static const _other = 'Other';
+
+  /// Said in the middle when every part is zero.
+  static const _empty = 'Nothing to show yet';
   static const _thick = 24.0;
 
   /// Room around the ring for a part to lift into.
@@ -185,8 +181,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
 
   /// "Other" is always the quiet one, wherever it stands, and takes no colour from the rest.
   Color _color(int i, Pal pal) {
-    final own = _drawn[i].color, parts = pal.parts;
-    if (own != null) return own;
+    final parts = pal.parts;
     if (_drawn[i].label == _other) return parts.last;
     return parts[(i - _drawn.take(i).where((s) => s.label == _other).length) % parts.length];
   }
@@ -244,7 +239,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
                       child: ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: scaler.scale(84)),
                         child: Text(
-                          widget.empty,
+                          _empty,
                           textAlign: TextAlign.center,
                           textWidthBasis: TextWidthBasis.longestLine,
                           style: context.text.bodySmall,
@@ -277,7 +272,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
       return Semantics(
         container: true,
         excludeSemantics: true,
-        label: '${widget.label}: ${widget.empty}',
+        label: '${widget.label}: $_empty',
         child: Center(child: ring),
       );
     }
@@ -286,7 +281,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
       chart: this,
       count: _slices.length,
       start: 0,
-      label: nothing ? '${widget.label}: ${widget.empty}' : _summary(),
+      label: nothing ? '${widget.label}: $_empty' : _summary(),
       describe: _describe,
       indexAt: nothing ? (_) => null : _indexAt,
       child: ring,

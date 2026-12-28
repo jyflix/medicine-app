@@ -4,33 +4,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Text in which no word is torn in two. Where the longest one has too little room, all of them
-/// get smaller together, though never less than [least] of their size: then a word is better in
-/// two pieces than too small to read.
+/// get smaller together, though never less than 65% of their size: then a word is better in two
+/// pieces than too small to read.
 ///
 /// For names and other words that nobody can choose, on small phones and with large letters.
 class WholeWords extends SingleChildRenderObjectWidget {
-  const WholeWords({super.key, this.least = 0.65, required Widget super.child});
-
-  final double least;
+  const WholeWords({super.key, required Widget super.child});
 
   @override
-  RenderWholeWords createRenderObject(BuildContext context) => RenderWholeWords(least);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderWholeWords renderObject) =>
-      renderObject.least = least;
+  RenderWholeWords createRenderObject(BuildContext context) => RenderWholeWords();
 }
 
 /// See [WholeWords].
 class RenderWholeWords extends RenderProxyBox {
-  RenderWholeWords(this._least);
-
-  double _least;
-  set least(double least) {
-    if (least == _least) return;
-    _least = least;
-    markNeedsLayout();
-  }
+  /// Words never get smaller than this share of the size they were given.
+  static const _least = 0.65;
 
   /// How large the words are, as a share of the size they were given.
   double _scale = 1;

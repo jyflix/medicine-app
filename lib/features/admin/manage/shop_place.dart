@@ -98,10 +98,14 @@ class _ShopPlaceState extends State<_ShopPlace> {
   Future<void> _findMe() async {
     if (_finding) return;
     setState(() => _finding = true);
-    final here = await whereAmI(context);
+    final here = await whereAmI(
+      context,
+      spot: 'the shop',
+      instead: 'take the place from another map',
+    );
     if (!mounted) return;
     setState(() => _finding = false);
-    if (here != null) _goTo(here);
+    if (here != null) _goTo(here.at);
   }
 
   void _onTyped(String text) {

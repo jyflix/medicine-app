@@ -47,16 +47,6 @@
 			</array>
 		</dict>
 	</dict>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>tel</string>
-		<string>sms</string>
-		<string>mailto</string>
-		<string>https</string>
-		<string>upi</string>
-		<string>whatsapp</string>
-		<string>comgooglemaps</string>
-	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

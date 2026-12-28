@@ -6,7 +6,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_map/flutter_map.dart'
-    show InteractionOptions, InteractiveFlag, KeyboardOptions, NetworkTileProvider, TileProvider;
+    show
+        BuiltInMapCachingProvider,
+        InteractionOptions,
+        InteractiveFlag,
+        KeyboardOptions,
+        NetworkTileProvider,
+        TileProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,18 +27,35 @@ import '../widgets/pressable.dart';
 ///
 /// The default server is run by volunteers and is meant for light use. A shop with steady
 /// traffic should move to a commercial provider (MapTiler, Stadia and Thunderforest all
-/// work) or host its own tiles: change [tiles], [credit] and [licence], and nothing else.
+/// work) or host its own tiles. Nothing has to change here for that, the build is told:
+///
+/// ```sh
+/// flutter build apk --dart-define=MAP_TILES=https://tiles.example.com/{z}/{x}/{y}.png \
+///   --dart-define=MAP_CREDIT='© Example' --dart-define=MAP_LICENCE=https://example.com/maps
+/// ```
+///
 /// See https://operations.osmfoundation.org/policies/tiles.
 abstract final class MapStyle {
-  /// The address of one tile. `{z}` is the zoom, `{x}` and `{y}` its place in the grid.
-  static const tiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  /// The address of one tile. `{z}` is the zoom, `{x}` and `{y}` its place in the grid. Empty if
+  /// nothing is ever to be downloaded. Then every map is the drawn one.
+  static const tiles = String.fromEnvironment(
+    'MAP_TILES',
+    defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  );
 
-  /// Tells the tile server who is asking, which its rules require.
+  /// Tells the tile server who is asking, which its rules require. An app with an identifier of its
+  /// own puts that here.
   static const userAgent = 'com.jyflix.pharmacy';
 
   /// Must be readable on every map that shows street tiles, and lead to [licence].
-  static const credit = '© OpenStreetMap contributors';
-  static const licence = 'https://www.openstreetmap.org/copyright';
+  static const credit = String.fromEnvironment(
+    'MAP_CREDIT',
+    defaultValue: '© OpenStreetMap contributors',
+  );
+  static const licence = String.fromEnvironment(
+    'MAP_LICENCE',
+    defaultValue: 'https://www.openstreetmap.org/copyright',
+  );
 
   /// How far people can zoom out and in.
   static const minZoom = 11.5, maxZoom = 18.0;
@@ -70,10 +93,14 @@ abstract final class MapStyle {
 
 /// Makes the object that downloads street tiles. Null means never download, which is what
 /// tests get: they always see the drawn map.
-final mapTilesProvider = Provider<TileProvider Function()?>(
-  (ref) =>
-      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST') ? null : NetworkTileProvider.new,
-);
+final mapTilesProvider = Provider<TileProvider Function()?>((ref) {
+  final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+  if (isTest || MapStyle.tiles.isEmpty) return null;
+  // Kept on the phone, so that nobody downloads the same streets every day: 100 MB of them at most.
+  return () => NetworkTileProvider(
+    cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(maxCacheSize: 100000000),
+  );
+});
 
 /// The colours of the drawn town, mixed from the app's own palette so a map belongs to the
 /// screen around it in light and in dark.

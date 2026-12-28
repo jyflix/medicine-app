@@ -5,16 +5,14 @@ import 'dart:ui' show PointMode;
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint;
 
 import '../services/haptics.dart';
-import '../services/launch.dart';
+import '../services/whereabouts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/motion.dart';
-import '../widgets/toast.dart';
 import 'drawn_map.dart';
 import 'live_map.dart';
 import 'map_style.dart';
@@ -79,7 +77,7 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
   /// The place under the pin.
   late GeoPoint _spot;
   late MapPlane _plane;
-  ({GeoPoint at, double accuracy})? _me;
+  Whereabouts? _me;
   Timer? _settle;
   int _fingers = 0;
   bool _finding = false;
@@ -201,95 +199,18 @@ class _PlacePickerState extends State<PlacePicker> with TickerProviderStateMixin
     if (_finding) return;
     setState(() => _finding = true);
     try {
-      final here = await _whereAmI();
+      final here = await whereAmI(context, spot: 'your door', instead: 'move the map to your door');
       if (here == null || !mounted) return;
-      final at = GeoPoint(here.latitude, here.longitude);
-      setState(() => _me = (at: at, accuracy: here.accuracy));
+      setState(() => _me = here);
       _flyTo(
-        at,
+        here.at,
         zoom: math.max(_map.camera.zoom, 16.5),
-        duration: at.kmTo(_spot) < 0.15 ? Motion.slow : Motion.scene,
+        duration: here.at.kmTo(_spot) < 0.15 ? Motion.slow : Motion.scene,
         then: () => widget.onChanged(_spot),
       );
-      if (here.accuracy > 120) {
-        _say(
-          'This is only roughly where you are. Move the map to your door.',
-          icon: Icons.location_searching_rounded,
-        );
-      }
     } finally {
       if (mounted) setState(() => _finding = false);
     }
-  }
-
-  /// Asks the phone. When it cannot tell, says why and what to do about it.
-  Future<Position?> _whereAmI() async {
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        _say(
-          'Location is turned off on this phone.',
-          action: 'Turn on',
-          onAction: () => Geolocator.openLocationSettings().ignore(),
-        );
-        return null;
-      }
-      var allowed = await Geolocator.checkPermission();
-      if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
-      switch (allowed) {
-        case LocationPermission.denied || LocationPermission.unableToDetermine:
-          _say('We need your permission to find you. You can also move the map to your door.');
-          return null;
-        case LocationPermission.deniedForever:
-          _say(
-            'Location is blocked for this app.',
-            action: 'Settings',
-            onAction: () => mounted ? Launch.settings(context).ignore() : null,
-          );
-          return null;
-        case LocationPermission.whileInUse || LocationPermission.always:
-          return await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(timeLimit: Duration(seconds: 12)),
-          );
-      }
-    } on LocationServiceDisabledException {
-      _say('Location was turned off. Turn it on and try again.');
-    } on PermissionRequestInProgressException {
-      // The phone is already asking. The answer brings the person back here.
-    } on Object {
-      final last = await _lastSeen();
-      if (last != null) return last;
-      _say('We could not find you. Try again, or move the map to your door.');
-    }
-    return null;
-  }
-
-  static Future<Position?> _lastSeen() async {
-    try {
-      final last = await Geolocator.getLastKnownPosition();
-      final fresh =
-          last != null && DateTime.now().difference(last.timestamp) < const Duration(minutes: 5);
-      return fresh ? last : null;
-    } on Object {
-      return null;
-    }
-  }
-
-  void _say(
-    String message, {
-    IconData icon = Icons.location_off_rounded,
-    String? action,
-    VoidCallback? onAction,
-  }) {
-    if (!mounted) return;
-    Toast.show(
-      context,
-      message,
-      tone: Tone.warn,
-      icon: icon,
-      action: action,
-      onAction: onAction,
-      stay: const Duration(seconds: 5),
-    );
   }
 
   /// For people who cannot drag a map: moves the pin a short way in one direction.

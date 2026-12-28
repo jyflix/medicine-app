@@ -84,15 +84,22 @@ Future<Uint8List> invoiceBytes(Order order, ShopSettings shop) async {
     ])
       await rootBundle.load('assets/fonts/$file.ttf'),
   ];
-  return compute(_draw, (order: order, shop: shop, fonts: fonts), debugLabel: 'invoice');
+  return compute(_draw, (
+    order: order,
+    shop: shop,
+    fonts: fonts,
+    in24Hours: use24HourClock,
+  ), debugLabel: 'invoice');
 }
 
-/// What the isolate needs to draw an invoice. It cannot load the fonts itself.
-typedef _Job = ({Order order, ShopSettings shop, List<ByteData> fonts});
+/// What the isolate needs to draw an invoice. It cannot load the fonts itself, nor does it know how
+/// this phone writes times.
+typedef _Job = ({Order order, ShopSettings shop, List<ByteData> fonts, bool in24Hours});
 
 Future<Uint8List> _draw(_Job job) {
-  // An isolate starts with the default currency.
+  // An isolate starts with the settings of the code, not with those of the app around it.
   Money.symbol = job.shop.currency;
+  use24HourClock = job.in24Hours;
   return _Invoice(job).build().save();
 }
 
@@ -309,7 +316,7 @@ final class _Invoice {
             child: _fact(
               'Billed to',
               [
-                person.name.trim().isEmpty ? 'Walk-in customer' : person.name,
+                person.name.trim().isEmpty ? walkInCustomer : person.name,
                 if (person.phone.isNotEmpty) phoneLabel(person.phone),
               ],
               then: switch (_patient) {

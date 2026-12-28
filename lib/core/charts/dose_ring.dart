@@ -40,7 +40,6 @@ class DoseRing extends StatefulWidget {
     required this.skipped,
     required this.total,
     this.size = 176,
-    this.center,
   });
 
   final int taken;
@@ -49,9 +48,6 @@ class DoseRing extends StatefulWidget {
   /// All doses due today. Zero means nothing to take.
   final int total;
   final double size;
-
-  /// Replaces the count in the middle.
-  final Widget? center;
 
   @override
   State<DoseRing> createState() => _DoseRingState();
@@ -146,19 +142,17 @@ class _DoseRingState extends State<DoseRing> with SingleTickerProviderStateMixin
           ),
           SizedBox.square(
             dimension: _shape.hole * 1.45,
-            child:
-                widget.center ??
-                ExcludeSemantics(
-                  child: Center(
-                    child: _Tally(
-                      taken: _count,
-                      doses: _doses,
-                      roomy: widget.size >= 110,
-                      check: _check,
-                      clock: _clock,
-                    ),
-                  ),
+            child: ExcludeSemantics(
+              child: Center(
+                child: _Tally(
+                  taken: _count,
+                  doses: _doses,
+                  roomy: widget.size >= 110,
+                  check: _check,
+                  clock: _clock,
                 ),
+              ),
+            ),
           ),
         ],
       ),

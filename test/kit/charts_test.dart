@@ -12,6 +12,7 @@ import 'package:pharmacy/core/charts/heat_grid.dart';
 import 'package:pharmacy/core/charts/line_chart.dart';
 import 'package:pharmacy/core/charts/ring_chart.dart';
 import 'package:pharmacy/core/charts/stat_tile.dart';
+import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/theme/app_theme.dart';
 import 'package:pharmacy/core/widgets/numbers.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show Money, Role;
@@ -780,6 +781,30 @@ void main() {
       await tester.tapAt(box.bottomRight - const Offset(12, 40));
       await tester.pumpAndSettle();
       expect(find.text('Sunday, 12 to 1 pm'), findsOne);
+      sounds.dispose();
+    });
+
+    testWidgets('hours are written the way the phone writes them', (tester) async {
+      addTearDown(() => use24HourClock = false);
+      use24HourClock = true;
+      final sounds = tester.ensureSemantics();
+      usePhone(tester);
+      await tester.pumpWidget(
+        _app(
+          const HeatGrid.week(
+            label: 'Orders by hour',
+            firstHour: 22,
+            values: [
+              [2, 9],
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        _heard(tester, RegExp('^Orders')).label,
+        'Orders by hour: busiest Monday, 23:00 to 00:00, 9',
+      );
       sounds.dispose();
     });
 

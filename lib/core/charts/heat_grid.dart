@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../format.dart';
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
 import '../widgets/pressable.dart';
@@ -21,9 +22,8 @@ abstract class HeatGrid extends StatefulWidget {
 
   /// Seven days by hours. Touch or drag to read an hour.
   ///
-  /// [values] has one list per day with one number per hour. The first number belongs to
-  /// [firstHour], 0 to 23, and the first list to [firstDay], Monday unless you say
-  /// otherwise. [empty] is what it says when every number is zero.
+  /// [values] has one list per day, Monday first, with one number per hour. The first number
+  /// belongs to [firstHour], 0 to 23.
   ///
   /// ```dart
   /// HeatGrid.week(label: 'Orders by hour', values: ordersByDayAndHour, firstHour: 8)
@@ -33,9 +33,7 @@ abstract class HeatGrid extends StatefulWidget {
     required String label,
     required List<List<num>> values,
     int firstHour,
-    int firstDay,
     String Function(num) format,
-    String empty,
   }) = _WeekGrid;
 
   /// A calendar of one month. Picking a day calls [onPick]; without it the calendar is
@@ -75,21 +73,15 @@ class _WeekGrid extends HeatGrid {
     required super.label,
     required this.values,
     this.firstHour = 0,
-    this.firstDay = DateTime.monday,
     this.format = ChartFormat.count,
-    this.empty = 'Nothing to show yet',
   }) : super._();
 
-  /// One list per day, one value per hour.
+  /// One list per day, Monday first, with one value per hour.
   final List<List<num>> values;
 
   /// The hour of the first value in each list, 0 to 23.
   final int firstHour;
-
-  /// The weekday of the first list, such as [DateTime.monday].
-  final int firstDay;
   final String Function(num) format;
-  final String empty;
 
   @override
   State<_WeekGrid> createState() => _WeekGridState();
@@ -131,7 +123,9 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
   late _WeekLayout _layout;
   bool _started = false;
 
-  static const _names = [
+  /// Said when every number is zero.
+  static const _empty = 'Nothing to show yet';
+  static const _days = [
     'Monday',
     'Tuesday',
     'Wednesday',
@@ -218,14 +212,12 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
     ];
   }
 
-  String _day(int row) => _names[(widget.firstDay - 1 + row) % 7];
+  static String _clock(int hour) => minuteLabel(hour * 60);
 
-  static String _clock(int hour) => '${(hour + 11) % 12 + 1} ${hour % 24 < 12 ? 'am' : 'pm'}';
-
-  /// "6 to 7 pm", "11 am to 12 pm".
+  /// "6 to 7 pm", "11 am to 12 pm", or "18:00 to 19:00" on a 24-hour phone.
   String _hours(int column) {
     final from = _clock(widget.firstHour + column), to = _clock(widget.firstHour + column + 1);
-    return from.substring(from.length - 2) == to.substring(to.length - 2)
+    return !use24HourClock && from.substring(from.length - 2) == to.substring(to.length - 2)
         ? '${from.substring(0, from.length - 3)} to $to'
         : '$from to $to';
   }
@@ -238,9 +230,9 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
   String _describeDay(int row) {
     final cells = [for (var c = 0; c < _columns; c++) row * _columns + c];
     final sum = cells.fold<num>(0, (sum, i) => sum + _cellValue(i));
-    if (sum <= 0) return '${_day(row)}, nothing';
+    if (sum <= 0) return '${_days[row]}, nothing';
     final peak = _peak(cells);
-    return '${_day(row)}, ${spoken(widget.format(sum))} in all, '
+    return '${_days[row]}, ${spoken(widget.format(sum))} in all, '
         'most ${_hours(peak % _columns)} with ${spoken(widget.format(_cellValue(peak)))}';
   }
 
@@ -260,7 +252,7 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
       child: LayoutBuilder(
         builder: (context, box) {
           final gutter =
-              widestOf([for (var r = 0; r < rows; r++) _day(r).substring(0, 3)], style, scaler) +
+              widestOf([for (var r = 0; r < rows; r++) _days[r].substring(0, 3)], style, scaler) +
               10;
           final step = Size((box.maxWidth - gutter) / columns, high);
           final layout = _layout = _WeekLayout(
@@ -272,8 +264,8 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
           );
           final peak = _to.isEmpty ? 0 : _peak([for (var i = 0; i < _to.length; i++) i]);
           final words = nothing
-              ? '${widget.label}: ${widget.empty}'
-              : '${widget.label}: busiest ${_day(peak ~/ columns)}, ${_hours(peak % columns)}, '
+              ? '${widget.label}: $_empty'
+              : '${widget.label}: busiest ${_days[peak ~/ columns]}, ${_hours(peak % columns)}, '
                     '${spoken(widget.format(_cellValue(peak)))}';
           final moves = Listenable.merge([shown, _ring]);
 
@@ -323,7 +315,7 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
                             for (var r = 0; r < rows; r++)
                               (
                                 index: r,
-                                text: _day(r).substring(0, 3),
+                                text: _days[r].substring(0, 3),
                                 at: Offset(0, lane + (r + 0.5) * high - line / 2),
                               ),
                           ],
@@ -341,7 +333,7 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
                           Positioned.fill(
                             left: gutter,
                             bottom: box.maxHeight - rows * high,
-                            child: ChartMessage(widget.empty),
+                            child: const ChartMessage(_empty),
                           )
                         else
                           PositionedDirectional(
@@ -361,7 +353,7 @@ class _WeekGridState extends State<_WeekGrid> with TickerProviderStateMixin, Scr
                               shown: () => shown.value,
                               moves: moves,
                               child: Callout(
-                                title: '${_day(i ~/ columns)}, ${_hours(i % columns)}',
+                                title: '${_days[i ~/ columns]}, ${_hours(i % columns)}',
                                 value: widget.format(_cellValue(i)),
                               ),
                             );

@@ -157,9 +157,6 @@ final class CartNotifier extends Notifier<Cart> {
     return allowed;
   }
 
-  /// Puts [qty] more of [product] in the basket. Returns how many are in it then, see [setQty].
-  int add(Product product, [int qty = 1]) => setQty(product, qtyOf(product.id) + qty);
-
   /// How many of [product] the basket could hold as it is now.
   int mostOf(Product product) => max(0, min(product.stock, product.roomBeside(_items)));
 
@@ -198,7 +195,8 @@ final class CartNotifier extends Notifier<Cart> {
     return short;
   }
 
-  /// Starts over. The address and the way to pay stay chosen for the next order.
+  /// Starts over. The address and the way to pay stay chosen for the next order, as long as the app
+  /// is open: an empty basket is not kept on the phone.
   void clear() => change((c) => Cart(addressId: c.addressId, payMethod: c.payMethod));
 }
 
@@ -210,7 +208,6 @@ typedef CartLine = ({Product product, int qty});
 final class CartView {
   const CartView({
     required this.lines,
-    required this.short,
     required this.quote,
     required this.coupon,
     required this.address,
@@ -219,9 +216,6 @@ final class CartView {
   });
 
   final List<CartLine> lines;
-
-  /// Lines asking for more than is on the shelf now, by product id, with what is left.
-  final Map<String, int> short;
   final Quote quote;
 
   /// The one with [Cart.couponCode], whether or not it can be used for this basket. Null when there
@@ -248,12 +242,10 @@ final cartViewProvider = Provider<CartView>((ref) {
   final shop = ref.watch(shopProvider);
   final now = ref.watch(clockProvider)();
   final lines = <CartLine>[];
-  final short = <String, int>{};
   for (final MapEntry(key: id, value: qty) in cart.items.entries) {
     final product = ref.row(Col.products, id);
     if (product == null || !product.active) continue;
     lines.add((product: product, qty: qty));
-    if (product.stockOn(now) < qty) short[id] = product.stockOn(now);
   }
   final code = cart.couponCode?.toUpperCase();
   final coupon = code == null
@@ -266,7 +258,6 @@ final cartViewProvider = Provider<CartView>((ref) {
   final payFromWallet = cart.useWallet || cart.payMethod == PayMethod.wallet;
   return CartView(
     lines: lines,
-    short: short,
     coupon: coupon,
     address: addresses.where((a) => a.id == cart.addressId).firstOrNull ?? addresses.firstOrNull,
     points: points,

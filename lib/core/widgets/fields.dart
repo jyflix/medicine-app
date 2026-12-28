@@ -545,28 +545,22 @@ class PasswordField extends StatefulWidget {
     this.label = 'Password',
     this.helper,
     this.controller,
-    this.focusNode,
     this.validator,
-    this.onChanged,
     this.onSubmitted,
     this.textInputAction,
     this.isNew = false,
-    this.enabled = true,
     this.autofocus = false,
   });
 
   final String label;
   final String? helper;
   final TextEditingController? controller;
-  final FocusNode? focusNode;
   final FormFieldValidator<String>? validator;
-  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final TextInputAction? textInputAction;
 
   /// True when choosing a password, so the phone offers to make and save a strong one.
   final bool isNew;
-  final bool enabled;
   final bool autofocus;
 
   @override
@@ -584,21 +578,18 @@ class _PasswordFieldState extends State<PasswordField> {
       helper: widget.helper,
       icon: Icons.lock_rounded,
       controller: widget.controller,
-      focusNode: widget.focusNode,
       validator: widget.validator,
-      onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
       textInputAction: widget.textInputAction,
       keyboardType: TextInputType.visiblePassword,
       autofillHints: [widget.isNew ? AutofillHints.newPassword : AutofillHints.password],
-      enabled: widget.enabled,
       autofocus: widget.autofocus,
       obscure: !_shown,
       suffix: Pressable(
         shape: const CircleBorder(),
         depth: 0.9,
         label: _shown ? 'Hide password' : 'Show password',
-        onTap: widget.enabled ? () => setState(() => _shown = !_shown) : null,
+        onTap: () => setState(() => _shown = !_shown),
         child: SizedBox.square(
           dimension: 48,
           child: Center(
@@ -690,28 +681,22 @@ class PhoneField extends StatelessWidget {
     this.helper,
     this.controller,
     this.initialValue,
-    this.focusNode,
     this.validator = check,
     this.onChanged,
     this.onSubmitted,
     this.textInputAction,
-    this.enabled = true,
-    this.autofocus = false,
   });
 
   final String label;
   final String? helper;
   final TextEditingController? controller;
   final String? initialValue;
-  final FocusNode? focusNode;
 
   /// Replaces [check], for example when the number may be left out.
   final FormFieldValidator<String>? validator;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final TextInputAction? textInputAction;
-  final bool enabled;
-  final bool autofocus;
 
   /// What is wrong with [phone], or null when it has the 8 to 15 digits of a phone number.
   static String? check(String? phone) => switch (_Grouped.only(phone ?? '', '0123456789').length) {
@@ -730,7 +715,6 @@ class PhoneField extends StatelessWidget {
       final phone? => _phone(_Grouped.only(phone, _dialled)),
       null => null,
     },
-    focusNode: focusNode,
     validator: validator,
     onChanged: onChanged,
     onSubmitted: onSubmitted,
@@ -738,28 +722,25 @@ class PhoneField extends StatelessWidget {
     keyboardType: TextInputType.phone,
     autofillHints: const [AutofillHints.telephoneNumber],
     inputFormatters: const [_Grouped(_dialled, _phone)],
-    enabled: enabled,
-    autofocus: autofocus,
   );
 
   static const _dialled = '0123456789+';
 
   static String _phone(String typed) {
-    final abroad = typed.startsWith('+');
+    final withCode = typed.startsWith('+');
     var digits = typed.replaceAll('+', '');
     if (digits.length > 15) digits = digits.substring(0, 15);
+    // Other countries have codes of other lengths, and group their numbers in other ways.
+    if (withCode && (digits.length <= 2 || !digits.startsWith('91'))) return '+$digits';
     // Only the last ten are the number itself. What comes before is a country code or a 0.
-    final code = abroad ? 2 : math.max(digits.length - 10, 0);
+    final code = withCode ? 2 : math.max(digits.length - 10, 0);
     return [
-      if (abroad && digits.length <= code) '+$digits',
-      if (digits.length > code) ...[
-        if (abroad) '+${digits.substring(0, code)}' else if (code > 0) digits.substring(0, code),
-        if (digits.length <= code + 5)
-          digits.substring(code)
-        else ...[
-          digits.substring(code, code + 5),
-          digits.substring(code + 5),
-        ],
+      if (withCode) '+${digits.substring(0, code)}' else if (code > 0) digits.substring(0, code),
+      if (digits.length <= code + 5)
+        digits.substring(code)
+      else ...[
+        digits.substring(code, code + 5),
+        digits.substring(code + 5),
       ],
     ].join(' ');
   }
@@ -777,13 +758,11 @@ class MoneyField extends StatefulWidget {
     this.value,
     this.onChanged,
     this.label = 'Amount',
-    this.hint = '0',
     this.helper,
     this.focusNode,
     this.validator,
     this.onSubmitted,
     this.textInputAction,
-    this.enabled = true,
     this.autofocus = false,
   });
 
@@ -791,7 +770,6 @@ class MoneyField extends StatefulWidget {
   final Money? value;
   final ValueChanged<Money?>? onChanged;
   final String label;
-  final String? hint;
   final String? helper;
   final FocusNode? focusNode;
 
@@ -799,7 +777,6 @@ class MoneyField extends StatefulWidget {
   final String? Function(Money? amount)? validator;
   final ValueChanged<Money?>? onSubmitted;
   final TextInputAction? textInputAction;
-  final bool enabled;
   final bool autofocus;
 
   @override
@@ -850,7 +827,7 @@ class _MoneyFieldState extends State<MoneyField> {
   @override
   Widget build(BuildContext context) => AppField(
     label: widget.label,
-    hint: widget.hint,
+    hint: '0',
     helper: widget.helper,
     leading: Text(
       Money.symbol,
@@ -866,7 +843,6 @@ class _MoneyFieldState extends State<MoneyField> {
     textInputAction: widget.textInputAction,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     inputFormatters: const [_Grouped('0123456789.', _group)],
-    enabled: widget.enabled,
     autofocus: widget.autofocus,
   );
 }
@@ -1189,13 +1165,7 @@ class _ClearButton extends StatelessWidget {
 /// A hint that quietly changes its last words every few seconds, to show what can be
 /// typed: "Search for Dolo 650", "Search for vitamin C". Part of [SearchPill].
 class SmoothHint extends StatefulWidget {
-  const SmoothHint({
-    super.key,
-    this.lead = '',
-    this.examples = const [],
-    this.style,
-    this.stay = const Duration(milliseconds: 3200),
-  });
+  const SmoothHint({super.key, this.lead = '', this.examples = const [], this.style});
 
   /// Stays in front of every example. Two or three words at most. Large text leaves no
   /// room for both, so then the examples stand alone.
@@ -1203,14 +1173,14 @@ class SmoothHint extends StatefulWidget {
   final List<String> examples;
   final TextStyle? style;
 
-  /// How long each example is shown.
-  final Duration stay;
-
   @override
   State<SmoothHint> createState() => _SmoothHintState();
 }
 
 class _SmoothHintState extends State<SmoothHint> {
+  /// How long each example is shown.
+  static const _stay = Duration(milliseconds: 3200);
+
   int _at = 0;
   Timer? _next;
 
@@ -1219,7 +1189,7 @@ class _SmoothHintState extends State<SmoothHint> {
     _next?.cancel();
     final still = Motion.reduced(context) || !TickerMode.valuesOf(context).enabled;
     if (still || widget.examples.length < 2) return;
-    _next = Timer.periodic(widget.stay, (_) => setState(() => _at++));
+    _next = Timer.periodic(_stay, (_) => setState(() => _at++));
   }
 
   @override
@@ -1231,7 +1201,7 @@ class _SmoothHintState extends State<SmoothHint> {
   @override
   void didUpdateWidget(SmoothHint old) {
     super.didUpdateWidget(old);
-    if (widget.examples.length != old.examples.length || widget.stay != old.stay) _plan();
+    if (widget.examples.length != old.examples.length) _plan();
   }
 
   @override

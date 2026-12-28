@@ -193,19 +193,12 @@ class StatTile extends StatelessWidget {
 }
 
 /// A line without axes, enough to show the way things are going. Part of [StatTile], and small
-/// enough for a table row.
+/// enough for a table row. For screen readers it counts as decoration.
 class Sparkline extends StatefulWidget {
-  const Sparkline({super.key, required this.values, this.height = 36, this.color, this.label});
+  const Sparkline({super.key, required this.values});
 
   /// Oldest first.
   final List<num> values;
-  final double height;
-
-  /// Defaults to the role's own colour.
-  final Color? color;
-
-  /// Read aloud. Without it the line counts as decoration.
-  final String? label;
 
   @override
   State<Sparkline> createState() => _SparklineState();
@@ -274,23 +267,22 @@ class _SparklineState extends State<Sparkline> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final line = RepaintBoundary(
-      child: CustomPaint(
-        size: Size(double.infinity, widget.height),
-        painter: _SparkPainter(
-          values: _current,
-          moves: _shift,
-          color: widget.color ?? pal.primary,
-          core: widget.color == null ? pal.accent : pal.surface,
-          ring: pal.surface,
-          rest: pal.line,
-          wash: pal.isDark ? 0.16 : 0.1,
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: const Size(double.infinity, 36),
+          painter: _SparkPainter(
+            values: _current,
+            moves: _shift,
+            color: pal.primary,
+            core: pal.accent,
+            ring: pal.surface,
+            rest: pal.line,
+            wash: pal.isDark ? 0.16 : 0.1,
+          ),
         ),
       ),
     );
-    return widget.label == null
-        ? ExcludeSemantics(child: line)
-        : Semantics(label: widget.label, child: line);
   }
 }
 

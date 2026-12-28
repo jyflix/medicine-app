@@ -529,43 +529,32 @@ class MedicineArt extends StatelessWidget {
     this.onWell = false,
   });
 
-  MedicineArt.product(
-    Product p, {
-    super.key,
-    this.size = 72,
-    this.alive = false,
-    this.onWell = false,
-  }) : form = p.form,
-       a = Color(p.colorA),
-       b = Color(p.colorB),
-       seed = seedOf(p.id),
-       hint = '${p.name} ${p.pack}';
+  MedicineArt.product(Product p, {super.key, this.size = 72, this.onWell = false})
+    : form = p.form,
+      a = Color(p.colorA),
+      b = Color(p.colorB),
+      seed = seedOf(p.id),
+      hint = '${p.name} ${p.pack}',
+      alive = false;
 
   /// Looks the same as the product did, even if the product has changed since.
-  MedicineArt.line(
-    OrderLine l, {
-    super.key,
-    this.size = 72,
-    this.alive = false,
-    this.onWell = false,
-  }) : form = l.form,
-       a = Color(l.colorA),
-       b = Color(l.colorB),
-       seed = seedOf(l.productId),
-       hint = '${l.name} ${l.pack}';
+  MedicineArt.line(OrderLine l, {super.key, this.size = 72, this.onWell = false})
+    : form = l.form,
+      a = Color(l.colorA),
+      b = Color(l.colorB),
+      seed = seedOf(l.productId),
+      hint = '${l.name} ${l.pack}',
+      alive = false;
 
   /// The medicine someone set a reminder for.
-  MedicineArt.reminder(
-    Reminder r, {
-    super.key,
-    this.size = 72,
-    this.alive = false,
-    this.onWell = false,
-  }) : form = r.form,
-       a = Color(r.colorA),
-       b = Color(r.colorB),
-       seed = seedOf(r.productId ?? r.medicine),
-       hint = r.medicine;
+  MedicineArt.reminder(Reminder r, {super.key, this.size = 72})
+    : form = r.form,
+      a = Color(r.colorA),
+      b = Color(r.colorB),
+      seed = seedOf(r.productId ?? r.medicine),
+      hint = r.medicine,
+      alive = false,
+      onWell = false;
 
   final DosageForm form;
 

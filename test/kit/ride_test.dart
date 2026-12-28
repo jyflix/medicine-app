@@ -438,44 +438,6 @@ void main() {
       }
     });
   });
-
-  group('ScooterPin', () {
-    /// Degrees, read from the private painter by name.
-    double heading(WidgetTester tester) {
-      final paint = find.descendant(
-        of: find.byType(ScooterPin),
-        matching: find.byType(CustomPaint),
-      );
-      final dynamic painter = tester.widget<CustomPaint>(paint).painter;
-      return (painter.angle as double) * 180 / math.pi;
-    }
-
-    testWidgets('turns the short way round', (tester) async {
-      await tester.pumpWidget(host(const ScooterPin(heading: 350)));
-      expect(heading(tester), closeTo(350, 0.001));
-
-      await tester.pumpWidget(host(const ScooterPin(heading: 10)));
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(heading(tester), inInclusiveRange(349, 380));
-      }
-      expect(heading(tester), closeTo(370, 0.5));
-
-      await tester.pumpWidget(host(const ScooterPin(heading: 340)));
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(heading(tester), inInclusiveRange(330, 371));
-      }
-      expect(heading(tester), closeTo(340, 0.5));
-    });
-
-    testWidgets('points there at once when less motion is asked for', (tester) async {
-      await tester.pumpWidget(host(still: true, const ScooterPin()));
-      await tester.pumpWidget(host(still: true, const ScooterPin(heading: 90)));
-      await tester.pump();
-      expect(heading(tester), closeTo(90, 0.001));
-    });
-  });
 }
 
 /// Gives [snap] something to take a picture of.
