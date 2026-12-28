@@ -172,7 +172,7 @@ extension PharmacyApi on Rpc {
 
   /// Says whether something else will do for an item that the shop does not have ([Order.offer]).
   /// With yes it takes the place of that item, for the price that was offered. With no the item is
-  /// left out.
+  /// left out. If it is the only one, it stays on the order, and the shop is told to call or cancel.
   Future<void> answerOffer(String orderId, {required bool yes}) =>
       call('answerOffer', {'id': orderId, 'yes': yes});
 

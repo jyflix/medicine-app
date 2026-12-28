@@ -14,7 +14,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: pub
-    directories: [/, /server]
+    directories: [/, /server, /packages/pharmacy_core]
     schedule:
       interval: monthly
     cooldown:

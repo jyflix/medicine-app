@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 # Not "release-": the checks below use the name of this workflow for their own group, capital letters do
-# not count, and a run that waits for itself never ends.
+# not count, and GitHub cancels a run that waits for itself.
 concurrency:
   group: publish-${{ github.ref }}
 
@@ -114,8 +114,9 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           python3 tool/release_notes.py "$version" ${KEY:+"$KEY"} > notes.md
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "Upchaar $version" --notes-file notes.md
             gh release upload "$GITHUB_REF_NAME" files/* --clobber
+            # A release whose tag was deleted, or whose upload was cut off, is a draft that nobody else sees.
+            gh release edit "$GITHUB_REF_NAME" --draft=false --title "Upchaar $version" --notes-file notes.md
           else
             gh release create "$GITHUB_REF_NAME" files/* --title "Upchaar $version" --notes-file notes.md --verify-tag
           fi

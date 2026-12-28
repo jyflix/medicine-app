@@ -51,9 +51,13 @@ echo "Apps built on this computer are signed with it from now on."
 
 # For the releases that GitHub builds.
 if command -v gh > /dev/null && gh auth status > /dev/null 2>&1; then
-  base64 < "$key" | gh secret set ANDROID_KEYSTORE
-  gh secret set ANDROID_KEYSTORE_PASSWORD < "$password_file"
-  echo "GitHub signs the releases with it from now on."
+  if base64 < "$key" | gh secret set ANDROID_KEYSTORE &&
+    gh secret set ANDROID_KEYSTORE_PASSWORD < "$password_file"; then
+    echo "GitHub signs the releases with it from now on."
+  else
+    echo "GitHub did not take it. That only works in a repository of your own." >&2
+    echo "Apps that you build on this computer are signed with your key all the same." >&2
+  fi
 else
   echo "GitHub does not have it yet: install gh, run 'gh auth login', and start this again."
 fi

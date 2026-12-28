@@ -181,6 +181,20 @@ void main() {
       expect(news().$1, 'amox is out of stock');
     });
 
+    test('goes back into stock when it is taken off, because nobody has taken it', () async {
+      int stock(String id) => w.product(id).stock;
+      final cefix = stock('cefix'), amox = stock('amox');
+      final rx = await w.prescription(approve: null);
+      final o = await order(rx, ['amox', 'cefix', 'para']);
+      expect(stock('cefix'), cefix - 1);
+      await shop.reviewPrescription(rx, approve: true, found: {'amox': true, 'cefix': false});
+      await shop.dropLine(o.id, 'cefix');
+      expect(stock('cefix'), cefix);
+      // This one is on the paper, so it can only be missing on the shelf.
+      await shop.dropLine(o.id, 'amox');
+      expect(stock('amox'), amox - 1);
+    });
+
     test('may turn up at a second look', () async {
       final rx = await w.prescription();
       final o = await order(rx, ['cefix']);

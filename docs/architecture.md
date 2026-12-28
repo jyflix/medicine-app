@@ -61,7 +61,7 @@ A rider swipes "Take it":
 5. Everybody who may see one of these records gets it over the live link, as `viewOf` lets them see it. The
    other riders are told to remove the offer.
 6. On each phone, `Backend.db` changes, and exactly those widgets that watch these records are built again. The
-   card of the order folds out, and the customer's timeline moves on.
+   card of the order folds out, and the customer sees who will bring the order.
 
 ## The core
 
@@ -91,7 +91,8 @@ Good to know when you work on it:
 ## The app
 
 `lib/core` does not know the screens, `lib/features` has one folder for each area, and `lib/app` ties them
-together.
+together. An area never uses files of another one. What several need is in `lib/features/common`, or in
+`lib/features/staff` if customers never see it. `test/core/areas_test.dart` checks that.
 
 | Where | What |
 | --- | --- |
@@ -102,14 +103,14 @@ together.
 | `lib/core/backend/` | `Backend` and its two versions, `LocalBackend` and `RemoteBackend` |
 | `lib/core/theme/` | the colours of each role (`Pal`), sizes and spaces (`Gap`), speeds and curves |
 | `lib/core/widgets/` | buttons, fields, sheets, the capsule, everything that moves. `kit.dart` brings all of it with one import |
-| `lib/core/art/`, `charts/`, `map/` | drawings, charts and the map. All drawn in code, there are no pictures to load |
+| `lib/core/art/`, `charts/`, `map/` | drawings, charts and the map. Drawings and charts are made in code. The map loads its streets from the internet and shows a drawn town until they are there. `map_style.dart` says where they come from |
 | `lib/core/services/` | what the phone does for the app: notifications, the bell, photos, where it is, sharing, invoices, UPI codes |
 
 Reading goes through providers, changing through commands:
 
 ```dart
-final order = ref.row(Col.orders, id);               // Built again only when this order changes.
-await ref.read(apiProvider).takeJob(order.id);       // Throws an AppFault that says why not.
+final order = ref.row(Col.orders, id);         // Null if it is not there. Built again only when orders change.
+await ref.read(apiProvider).takeJob(id);       // Throws an AppFault that says why not.
 ```
 
 Some habits of the code:
@@ -131,21 +132,22 @@ Some habits of the code:
 | `journal.dart`, `books.dart` | the folder with the data: a snapshot, and a journal of every change since |
 | `live.dart`, `recent.dart` | the live link, and what phones missed while they were away |
 | `sessions.dart`, `limits.dart` | who is signed in where, and how often somebody may try |
-| `photos.dart` | prescriptions and pictures of products, and who may open them |
+| `photos.dart` | prescriptions, pictures of products and photos in messages, and who may open them |
 | `config.dart` | the settings, all from environment variables |
 
 It makes one change at a time, with everything in memory. That is enough for a pharmacy, and it means that two
-people can never sell the same last pack. Passwords, which take a second to check, are worked out next to that, so
-that a sign-in keeps nobody waiting. A change counts once it is in the journal on the disk. After a power cut the
-server reads the snapshot and the journal, and is where it was.
+people can never sell the same last pack. Passwords, which take a second to check, are worked out next to
+that, so that a sign-in keeps nobody waiting. A change counts once it is in the journal on the disk. After a
+power cut the server reads the snapshot and the journal, and is where it was.
 
 ## The demo
 
-`buildDemoWorld` makes a pharmacy with 45 days of orders, always the same one for the same day. The last hours are
-not made up but played through the real engine. After that `DemoAutopilot` plays everybody except you, with the
-same commands that real people send. So the demo cannot do anything that the real thing cannot, with one
-exception: its roads are real ones, looked up beforehand, while a real pharmacy gets an
-[estimate](real-pharmacy.md#good-to-know).
+`buildDemoWorld` makes a pharmacy with 45 days of orders, always the same one for the same date and time. The
+last hours are not made up but played through the real engine. After that `DemoAutopilot` plays everybody
+except you, with the same commands that real people send. So the demo cannot do anything that the real thing
+cannot, with two exceptions. Its roads are real ones, looked up beforehand, while a real pharmacy gets an
+[estimate](real-pharmacy.md#good-to-know). And customers can add pretend money to their wallet, while a real
+pharmacy has no online top-up.
 
 ## Add something new
 
@@ -155,20 +157,26 @@ exception: its roads are real ones, looked up beforehand, while a real pharmacy 
    the roles that may use it. Read every value that comes from the phone as if somebody wanted to do harm.
 2. Add a method to `PharmacyApi`.
 3. If it changes who sees what, change `viewOf`.
-4. Test it with `dart test` in the core. `permissions_test.dart` wants to know who may use it, and fails until
-   you say so.
+4. Tell the tests about it. Its roles go into `allowed` in `permissions_test.dart`, and a request that works into
+   `everyRequest` in the same file. For orders the roles go into `_roles` in `orders_steps_test.dart`, and the
+   request into `_everyCommand` in `attack_input_test.dart`. Then let `Crowd` in `support.dart` use the command.
+5. Run `dart test` in the core. `attack_input_test.dart` and `access_test.dart` fail as long as a command is
+   missing there. Nothing fails if you forget to write down the roles, so check that yourself.
 
 ### A field
 
 Add it to the record with a default in `fromJson`. Data on the disk and older apps do not have it.
-`server/test/first_version.json.gz` holds a shop as the first version wrote it, and a test makes sure that it can
-still be read.
+`server/test/first_version.json.gz` holds a shop as the first version wrote it, and a test makes sure that it
+can still be read.
 
-If older apps could no longer cope with a change, raise `protocol` in `server/lib/src/api.dart`. They then ask to be
-updated instead of doing something wrong.
+If older apps could no longer cope with a change, raise two numbers together: `protocolVersion` in
+`server/lib/src/api.dart` and `_protocol` in `lib/core/backend/remote_backend.dart`. Older apps then ask to be
+updated instead of doing something wrong. If only the server's number goes up, the new app is refused as well.
 
 ### A page
 
-Add its address to `paths.dart` in the core and its route to `lib/app/router.dart`. Build it from what
-`lib/core/kit.dart` has. Then add it to a test in `test/shots`, so that somebody sees it in both colours and with
-large letters.
+Add its address to `paths.dart` in the core and its route to `lib/app/router.dart`. The beginning of the
+address says who may open the page: `/c` customers, `/s` the shop and admins, `/r` riders, `/a` admins, `/h`
+support, `/me` everybody. `Paths.allowed` decides that, and sends everybody away from an address that it does
+not know. Build it from what `lib/core/kit.dart` has. Then add it to a test in `test/shots`, so that somebody
+sees it in both colours and with large letters.

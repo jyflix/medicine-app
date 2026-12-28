@@ -2421,6 +2421,14 @@ void main() {
       expect(counter, contains('Our counter'));
     });
 
+    test('shows no GST for a shop that has no GST number', () async {
+      final page = pdfPages(await invoiceBytes(sampleOrder(), sampleShop.copyWith(gstin: '')))
+          .single;
+      expect(page, contains('Invoice'));
+      expect(page, isNot(contains('GST')));
+      expect(page, contains('Total ${sampleOrder().bill.total.format(decimals: true)}'));
+    });
+
     test('says where the money went when it was given back', () async {
       Future<String> read(Order order) async =>
           pdfPages(await invoiceBytes(order, sampleShop)).single;

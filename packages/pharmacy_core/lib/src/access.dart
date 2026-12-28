@@ -202,8 +202,9 @@ Order? _orderFor(Actor who, Order o) {
 Order _withoutRegister(Order o) =>
     o.copyWith(patientName: '', doctorName: '', doctorAddress: '', checkedBy: '');
 
-/// What [rider] sees of a job that is not theirs at the moment: how far, how much and
-/// roughly where, but not who it is for or what is in the bag.
+/// What [rider] sees of a job that is not theirs at the moment: how far, how much, roughly where
+/// and the first name of the customer, but not the full name, the number or which medicines are in
+/// the bag.
 ///
 /// That also drops where the rider stood when they arrived, whatever anybody else wrote about
 /// it, and ids that would show which jobs are for the same person.
@@ -357,8 +358,8 @@ Delta snapshotFor(Actor who, Db db, {DateTime? from}) {
 /// A record that stops being theirs to see goes on the list of what their phone has to remove.
 Delta deltaFor(Actor who, Db db, Map<Col<Entity>, Set<String>> touched, {DateTime? from}) {
   // Approving, blocking or deleting an account changes what every record looks like to its
-  // owner, so their device starts again. Apart from a new name or licence, this is the only
-  // thing that touches both a person and the audit log.
+  // owner, so their device starts again. Apart from a new name or licence, or a number that the
+  // shop has confirmed, this is the only thing that touches both a person and the audit log.
   if (touched[Col.users]?.contains(who.id) ?? false) {
     final active = db.find(Col.users, who.id)?.isActive ?? false;
     if (!active || touched.containsKey(Col.audit)) return snapshotFor(who, db, from: from);

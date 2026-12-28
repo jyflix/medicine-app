@@ -118,7 +118,7 @@ final class Engine {
   final _news = Queue<Touched>();
   var _announcing = false;
 
-  /// Fires after each successful command with what it touched. Empty when only a
+  /// Fires after each command that changed something, with what it touched. Empty when only a
   /// password changed, which still needs saving. A listener may run more commands;
   /// everyone hears about those once they have heard about this one.
   Stream<Touched> get changes => _changes.stream;

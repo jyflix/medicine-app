@@ -29,8 +29,8 @@ Somebody who waits for approval or was blocked can stay signed in and connected.
 details of the shop, their own profile, and their medicine reminders with the doses taken, but
 nothing else. Customers keep their notices as well, everybody else only those about their account
 and those sent to a whole team. Whoever waits can change their profile, vehicle and password, tidy
-up their notices, delete the account, and send photos. Whoever is blocked can only sign out, and
-not sign in again. Every other request is refused with 403.
+up their notices, delete the account, and send and open [photos](#photos). Whoever is blocked can
+only sign out, and not sign in again. Every other request is refused with 403.
 
 `protocol` goes up when an older app could no longer cope. That is also so when a field can have a
 value that is new, such as another way to pay, because an app cannot read a record with a name that
@@ -40,7 +40,9 @@ the shop, and on every live link.
 ## Calls
 
 The methods are the commands of `Engine`, and `Engine.permissions` lists them with the roles that
-may use them. A call either succeeds completely or changes nothing.
+may use them. `PharmacyApi` in
+[`api.dart`](../packages/pharmacy_core/lib/src/api.dart) shows the arguments of each one and what it
+answers. A call either succeeds completely or changes nothing.
 
 `seq` counts the changes of the whole shop. It goes on after a restart. A call that changed nothing
 answers with the number of the latest change.
@@ -111,7 +113,7 @@ So whatever was finished more than 100 days ago is left out: orders, order chats
 prescriptions, what came from wholesalers, counts of the drawer, and entries in the log and for
 money. To keep the balances right, one entry for each person and kind is the sum of the money
 entries that are left out. Its title is "Carried forward", and its `id` is something like
-`led_before_usr_1_cash`. Older orders can be looked up with `pastOrders`.
+`led_before_usr_1_cash`. Shopkeepers, admins and support can look up older orders with `pastOrders`. Riders cannot.
 
 If something old changes later, it is sent like any other change. What becomes old while a phone
 has it stays there. To be rid of it, the phone leaves out `run` and `seq` now and then.
@@ -133,7 +135,7 @@ app takes a link for dead when nothing at all came in for 45 seconds.
 | 1001 | The server is being stopped | Connects again |
 | 1008 | The phone sent a second message, or the person has more than 10 links, which closes the oldest | Connects again |
 | 1011 | The server made a mistake | Connects again |
-| Nothing | The network failed, or the phone was too slow and more than about 1 MB was waiting for it | Connects again |
+| Nothing | The network failed, the phone was too slow and more than about 1 MB was waiting for it, or the phone sent more than 4 KB within 20 seconds | Connects again |
 
 Pauses between tries should grow, with a bit of chance in them, so that not all phones come back in
 the same second.
@@ -180,13 +182,14 @@ People who use the app should not meet any of these.
 
 | What | How much |
 |---|---|
-| Sign-ins with a wrong password, for each account | 6 at once, then a wait after each one that doubles from 2 seconds to 15 minutes. The right password or a quiet hour clears it |
+| Sign-ins with a wrong password, for each account | 6 at once, then a wait after each one that doubles from 2 seconds to 15 minutes. During the wait the right password is refused too. After it, the right password clears the count, and so does a quiet hour |
 | The same for each network address | 31 at once, then the same wait |
 | New accounts for each address | 20 at once, then one every 3 minutes |
 | Wrong pickup or door codes, for each person and order | 5 within 15 minutes, then a wait until the first of them is 15 minutes old |
 | Calls for each device | 120 at once, then 4 a second |
 | Rider positions (`moveRider`) for each device | 30 at once, then 2 a second |
 | Calls that check or set a password, for each person | 20 at once, then one a minute |
+| Passwords that wait to be checked or set, for everybody together | 40. Whoever comes after that is asked to try again in 5 seconds |
 | Photos sent, for each person | 30 at once, then one a minute |
 | Photos that nothing uses | 20 of each person and 200 of everybody. One more deletes the oldest |
 | Photos fetched, for each device | 300 at once, then 10 a second |

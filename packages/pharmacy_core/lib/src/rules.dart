@@ -83,7 +83,8 @@ String settleWords(
 }
 
 /// What people usually hand over for [due] when they do not have it exactly: the next sums that
-/// notes add up to. None for a sum that a few notes make anyway.
+/// notes add up to. None for a sum that the largest of these notes make exactly, such as ₹500 or
+/// ₹1,000.
 List<Money> notesFor(Money due) {
   final (small, middle, big) = Money.symbol == '₹' ? (10000, 20000, 50000) : (1000, 2000, 5000);
   int upTo(int note) => (due.minor / note).ceil() * note;
@@ -326,7 +327,8 @@ extension BillRules on Bill {
   Money get saved => (mrpTotal - subtotal) + couponOff + pointsOff + deliveryOff;
 }
 
-/// Which status can follow which. The engine refuses anything else.
+/// Which status can follow which. The engine refuses anything else, with two exceptions: the shop
+/// can open a packed bag again, and it can undo a sale over the counter.
 const Map<OrderStatus, Set<OrderStatus>> nextStatuses = {
   OrderStatus.placed: {OrderStatus.accepted, OrderStatus.cancelled},
   OrderStatus.accepted: {OrderStatus.packed, OrderStatus.cancelled},
@@ -622,7 +624,8 @@ extension PrescriptionRules on Prescription {
 
 /// Whether the shop may bring up [p] by itself to somebody who had it before. What a doctor chose
 /// needs one of their [papers] that is good for it today, or one that waits for the pharmacist
-/// with one of their [orders] of it. A finished course of antibiotics never comes up again.
+/// with one of their [orders] of it. A paper that was good for one order only does not count any
+/// more once an order has used it.
 bool mayOfferAgain(
   Product p, {
   required Iterable<Prescription> papers,

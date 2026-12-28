@@ -97,7 +97,8 @@ class MonthBar extends StatelessWidget {
   }
 }
 
-/// The months of this year and the two before, for a jump straight to one.
+/// The months to choose from, for a jump straight to one: all since [earliest] or, when that is not
+/// known, those of this year and the two before.
 class _MonthChoice extends StatelessWidget {
   const _MonthChoice({required this.month, required this.latest, required this.earliest});
 

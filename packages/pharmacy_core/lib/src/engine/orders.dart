@@ -475,7 +475,8 @@ extension Orders on Engine {
     };
   }
 
-  /// Nothing on prescription leaves the shelf until a pharmacist has found it on the paper.
+  /// The shop cannot accept an order until a pharmacist has found everything on it that needs a
+  /// prescription on the paper. It cannot close the bag while that paper is not approved.
   void _requireRx(AppUser me, Order o) {
     if (o.onRx.isEmpty) return;
     final rx = db.find(Col.prescriptions, o.prescriptionId);
@@ -660,7 +661,9 @@ extension Orders on Engine {
     final rx = db.find(Col.prescriptions, o.prescriptionId);
     final isMissing = line.needsRx && (rx?.misses(line.productId, _product) ?? false);
     final why = '${line.name} was ${isMissing ? 'not on your prescription' : 'out of stock'}';
-    final (:next, :back) = _changeLine(o, line, null, why);
+    // If the shop has offered something else for it, the packs were not on the shelf anyway.
+    final isHere = isMissing && o.offer?.productId != line.productId;
+    final (:next, :back) = _changeLine(o, line, null, why, isHere: isHere);
     _settleUse(rx?.id);
     if (rxNeedOf(next, rx, _product) != RxNeed.another) _dropRxNews(o);
     _notify(
@@ -684,11 +687,17 @@ extension Orders on Engine {
   }
 
   /// Puts [other] in the place of [old] on [o], or nothing, and gives back what is paid too much.
-  /// [why] is what their wallet says about it.
-  ({Order next, Money back}) _changeLine(Order o, OrderLine old, OrderLine? other, String why) {
-    // Packs that must not go out are still in the shop. Any other item is taken off because its
-    // units were counted as stock but were not on the shelf.
-    if (_staysInShop(old) || old.batches.any(_mustStay(o))) _returnToShelf(old);
+  /// [why] is what their wallet says about it, and [isHere] whether the packs are in the shop.
+  ({Order next, Money back}) _changeLine(
+    Order o,
+    OrderLine old,
+    OrderLine? other,
+    String why, {
+    bool isHere = false,
+  }) {
+    // Packs that must not go out are still in the shop too. Any other item is taken off because
+    // its units were counted as stock but were not on the shelf.
+    if (isHere || _staysInShop(old) || old.batches.any(_mustStay(o))) _returnToShelf(old);
     final lines = [
       for (final l in o.lines)
         if (l.productId != old.productId) l else ?other,

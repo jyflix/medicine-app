@@ -136,7 +136,9 @@ the settings of the repository, under "Social preview".
    go up each time as well, because app stores and phones compare it.
 2. In `CHANGELOG.md`, give what stands under "Not released yet" the number and the date, and add the link at the
    bottom.
-3. Get it into `main`, then tag it:
+3. Before the very first release, run `bash tool/signing.sh` once. Without a key of your own, nobody can install
+   the next version over this one.
+4. Get it into `main`, then tag it:
 
    ```sh
    git tag v1.1.0

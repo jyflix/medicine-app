@@ -81,6 +81,10 @@ void main() {
     expect(phoneLabel('9876543210'), '98765 43210');
     expect(phoneLabel('+919876543210'), '+91 98765 43210');
     expect(phoneLabel('108'), '108');
+    // A page that fills its field with this must not lose a digit of numbers from elsewhere.
+    expect(phoneLabel('0151 23456789'), '0151 23456789');
+    expect(phoneLabel('+6591234567'), '+6591234567');
+    expect(phoneLabel('+14155550132'), '+14155550132');
     expect(greeting(now), 'Good afternoon');
     expect(greeting(DateTime(2026, 1, 1, 2)), 'Good evening');
   });

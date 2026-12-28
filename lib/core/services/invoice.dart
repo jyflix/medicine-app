@@ -184,8 +184,12 @@ final class _Invoice {
     return name.isEmpty || name == order.customer.name.trim() || !order.needsRx ? null : name;
   }
 
+  /// Only a registered shop may collect GST, so without a GST number the paper shows none. That is
+  /// section 32 of India's CGST Act.
+  bool get _registered => shop.gstin.isNotEmpty;
+
   /// Only a registered shop may call it a tax invoice.
-  String get _name => shop.gstin.isEmpty ? 'Invoice' : 'Tax invoice';
+  String get _name => _registered ? 'Tax invoice' : 'Invoice';
 
   static String _money(Money m) => m.format(decimals: true);
   static String _when(DateTime t) => '${fullDateLabel(t)}, ${clockLabel(t)}';
@@ -382,14 +386,14 @@ final class _Invoice {
         cell(pw.Text(words, style: style ?? _body, textAlign: pw.TextAlign.right));
 
     return pw.Table(
-      columnWidths: const {
-        0: pw.FlexColumnWidth(),
-        1: pw.FixedColumnWidth(92),
-        2: pw.FixedColumnWidth(32),
-        3: pw.FixedColumnWidth(56),
-        4: pw.FixedColumnWidth(56),
-        5: pw.FixedColumnWidth(32),
-        6: pw.FixedColumnWidth(66),
+      columnWidths: {
+        0: const pw.FlexColumnWidth(),
+        1: const pw.FixedColumnWidth(92),
+        2: const pw.FixedColumnWidth(32),
+        3: const pw.FixedColumnWidth(56),
+        4: const pw.FixedColumnWidth(56),
+        if (_registered) 5: const pw.FixedColumnWidth(32),
+        _registered ? 6 : 5: const pw.FixedColumnWidth(66),
       },
       border: pw.TableBorder(
         horizontalInside: pw.BorderSide(color: _line, width: 0.6),
@@ -405,7 +409,7 @@ final class _Invoice {
             head('Qty'),
             head('MRP'),
             head('Price'),
-            head('GST'),
+            if (_registered) head('GST'),
             head('Amount'),
           ],
         ),
@@ -441,7 +445,7 @@ final class _Invoice {
               figure('${line.qty}'),
               figure(_money(line.mrp), style: _quiet),
               figure(_money(line.price)),
-              figure('${line.gstPercent}%', style: _quiet),
+              if (_registered) figure('${line.gstPercent}%', style: _quiet),
               figure(_money(line.total), style: _strong),
             ],
           ),
@@ -467,7 +471,7 @@ final class _Invoice {
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            if (_bill.gstIncluded.isPositive) ...[_gst(), pw.SizedBox(height: 16)],
+            if (_registered && _bill.gstIncluded.isPositive) ...[_gst(), pw.SizedBox(height: 16)],
             // Paise and lakh only mean something in rupees.
             if (shop.currency == '₹') ...[
               pw.Text('Total in words', style: _label),

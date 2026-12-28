@@ -45,7 +45,8 @@ final class News {
 ///
 /// A change is made in memory in one go, so two of them never mix. Then it is written to the
 /// disk, and once it is safe there, people are told. This way nobody ever sees or relies on
-/// anything that a power cut could undo.
+/// anything that a power cut could undo. The one exception is where a rider is (`soft`): that is
+/// told without waiting for the disk, because the next position replaces it.
 final class Shop {
   Shop(
     this.books,

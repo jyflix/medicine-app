@@ -206,7 +206,8 @@ extension ShopWork on Engine {
     return Money((sum.minor / (there.qty + arrived.qty)).round());
   }
 
-  /// Everything that comes into the shop goes through here.
+  /// Puts a delivery on the shelf. Only the first packs of a new product do not go through here, see
+  /// [_saveProduct].
   void _receive(Product p, StockBatch batch) => _put(
     Col.products,
     p.copyWith(

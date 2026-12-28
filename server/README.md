@@ -54,8 +54,7 @@ What you do stays in the folder `data/demo`. Delete it to begin again.
 
 ```sh
 curl -fLO https://github.com/jyflix/medicine-app/releases/latest/download/upchaar-server-linux-x64.tar.gz
-mkdir -p upchaar-server
-tar xzf upchaar-server-linux-x64.tar.gz -C upchaar-server --strip-components 1
+tar xzf upchaar-server-linux-x64.tar.gz
 cd upchaar-server
 ```
 

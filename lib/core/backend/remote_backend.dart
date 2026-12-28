@@ -378,7 +378,7 @@ final class RemoteBackend implements Backend {
 
   /// Lets the live link go on for a while in the background. Commands call this too: a rider's
   /// phone sends its position while they follow directions in another app, and they have to
-  /// hear about it when that order is cancelled.
+  /// hear about it when the shop closes that delivery.
   void _stayAwake() {
     _asleep = false;
     _awakeAt = _clock();

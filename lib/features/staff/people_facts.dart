@@ -83,7 +83,8 @@ String glanceOf(
   final role => role.label,
 };
 
-/// "Since 12 Mar 2025", or how long they have been waiting.
+/// "Customer since 12 Mar 2025", or "Asked to join on 12 Mar 2025" for somebody who waits for
+/// approval.
 String sinceOf(AppUser person) => person.status == UserStatus.pending
     ? 'Asked to join on ${fullDateLabel(person.createdAt)}'
     : '${person.role == Role.customer ? 'Customer' : 'In the team'} since '

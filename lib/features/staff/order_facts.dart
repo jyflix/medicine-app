@@ -443,13 +443,13 @@ class MoreActions extends ConsumerWidget {
 }
 
 /// An order the way it was printed: what was bought, the total and how it was paid.
-class SaleReceipt extends StatelessWidget {
+class SaleReceipt extends ConsumerWidget {
   const SaleReceipt(this.order, {super.key});
 
   final Order order;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final bill = order.bill;
     final undone = order.status.isFailed;
     return ReceiptPaper(
@@ -467,7 +467,9 @@ class SaleReceipt extends StatelessWidget {
             if (!amount.isZero) ReceiptLine(what, '$amount'),
           if (!bill.roundOff.isZero) ReceiptLine('Round off', bill.roundOff.format(plus: true)),
           ReceiptLine('Total', '${bill.total}', strong: true),
-          ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
+          // Only a registered shop may collect GST.
+          if (ref.watch(shopProvider).gstin.isNotEmpty)
+            ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
           ReceiptLine(undone ? 'Was paid by' : 'Paid by', order.payMethod.label),
         ],
       ),

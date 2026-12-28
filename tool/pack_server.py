@@ -25,7 +25,7 @@ TARGET = ROOT / "build" / "server"
 ARCH = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
 
 # What the Dart runtime in the program is made of, by the names that Flutter's list of licences uses.
-RUNTIME = {"boringssl", "dart", "double-conversion", "icu", "perfetto", "zlib"}
+RUNTIME = {"boringssl", "dart", "double-conversion", "fiat", "icu", "perfetto", "zlib"}
 LINE = "\n" + "-" * 80 + "\n"
 
 README = """\
@@ -45,7 +45,8 @@ licences.txt has the licences of everything the program is made of.
 
 def dart(*args):
     """Runs Dart in the folder of the server and gives back what it prints."""
-    done = subprocess.run(["dart", *args], cwd=SERVER, stdout=subprocess.PIPE, text=True, check=False)
+    program = Path(shutil.which("flutter")).resolve().parent / "dart"
+    done = subprocess.run([program, *args], cwd=SERVER, stdout=subprocess.PIPE, text=True, check=False)
     if done.returncode:
         sys.exit(f"dart {args[0]} failed.")
     return done.stdout
@@ -96,7 +97,7 @@ def main():
     pubspec = (ROOT / "pubspec.yaml").read_text(encoding="utf-8")
     version = re.search(r"^version: ([^+\s]+)", pubspec, re.M)[1]
 
-    folder = TARGET / f"upchaar-server-{version}"
+    folder = TARGET / "upchaar-server"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     dart("pub", "get", "--enforce-lockfile")

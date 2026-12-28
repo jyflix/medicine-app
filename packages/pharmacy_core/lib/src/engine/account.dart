@@ -506,9 +506,10 @@ extension Accounts on Engine {
 
 /// Takes someone out of the records that outlive their account.
 ///
-/// A customer disappears from all of them. A team member's name stays in three places where
-/// the pharmacy must be able to say who did what: the audit trail, cash handovers and the
-/// prescriptions they checked.
+/// A customer disappears from all of them, except that the names of the patient and the doctor stay
+/// on bills for prescription medicines, see [_billOnly]. A team member's name stays where the
+/// pharmacy must be able to say who did what: the audit trail, cash handovers, and the prescriptions
+/// they checked with the orders that were filled from them.
 final class _Eraser {
   _Eraser(this._engine, this._me);
 

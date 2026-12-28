@@ -169,7 +169,8 @@ class PrintedBill extends ConsumerWidget {
         const ReceiptRule(),
         if (!bill.roundOff.isZero) ReceiptLine('Round off', bill.roundOff.format(plus: true)),
         ReceiptLine('Total', '${bill.total}', strong: true),
-        ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
+        // Only a registered shop may collect GST.
+        if (shop.gstin.isNotEmpty) ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
         if (given > bill.total) ...[
           ReceiptLine('Cash', '$given'),
           ReceiptLine('Change', '${given - bill.total}'),

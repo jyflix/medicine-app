@@ -163,7 +163,7 @@ class _People extends ConsumerWidget {
 
   Widget _person(BuildContext context, WidgetRef ref, Contact who, String what) {
     final account = ref.row(Col.users, who.id);
-    // The order keeps no phone numbers once it is over, but the account has them.
+    // The number is on the order. If it is missing there, the account may have it.
     final phone = who.phone.isEmpty ? account?.phone ?? '' : who.phone;
     return ContactRow(
       contact: Contact(id: who.id, name: who.name, phone: phone, detail: who.detail),

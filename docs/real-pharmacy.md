@@ -27,7 +27,8 @@ small, with a few customers you know, and keep your old way of taking orders nex
   server is enough. [The server's own page](../server/README.md) goes through it step by step.
 - **The app with your own signature** on the phones of your team and your customers, see
   [On phones](phones.md). If you want it in the app stores, Google and Apple each ask for an account that
-  costs money.
+  costs money. For an app like this it has to be in the name of your business, not of a person, and Google
+  asks for a D-U-N-S number, which is free.
 - **One phone or tablet for the counter** that stays plugged in, with the app open. It is the one that
   rings.
 
@@ -51,7 +52,7 @@ that you know what to look at:
 
 **Who is who.** The owner is an "admin". The pharmacist and everybody else at the counter are
 "shopkeepers". Only shopkeepers check prescriptions, so whoever runs the shop alone needs an account of
-each kind.
+each kind, each with a phone number of its own.
 
 **Shop settings that are easy to forget:**
 
@@ -61,8 +62,10 @@ each kind.
 - The **phone number** that customers see when they need help.
 
 **Your medicines** are typed in one by one, in Stock, "Add a product". There is no way yet to load them from
-a file. Somebody who can program can send them to the server with the call `saveProduct`, see
-[the protocol](../server/PROTOCOL.md).
+a file. Somebody who can program can send them to the server with the call `saveProduct`.
+[The protocol](../server/PROTOCOL.md) shows how to make a call, and the fields are those of `Product` in
+`packages/pharmacy_core/lib/src/models/catalog.dart`. Prices are in paise. Always send `schedule` and
+`gstPercent`: without them a medicine is sold without a prescription and with 5% GST.
 
 ## What a pharmacist has to check
 
@@ -85,18 +88,30 @@ anybody.
 
 ## Papers and privacy
 
-- **Invoices** show the tax for each rate and your licence number. They do not have HSN codes. Ask your
-  accountant whether that is enough for you.
+- **Invoices** show your licence number and, once you have entered your GST number, the tax for each rate.
+  Without a GST number they show no GST, because only a registered shop may collect it. They do not have
+  HSN codes, and no tax is worked out for delivery and packing. Ask your accountant whether that is enough
+  for you.
+- **The composition scheme is not supported.** A shop in it has to give a "bill of supply" without GST. With
+  a GST number the app always prints a tax invoice, so do not hand out its invoices if you are in that
+  scheme.
 - **The prescription register** is written by itself. It keeps the patient and the doctor even when a
   customer deletes their account. Ask your drug inspector whether it has everything that is needed where
   you are.
 - **Some medicines never leave with a rider.** Schedule H1 and X are only handed over at the counter, as we
-  read the Indian rules for delivery. If yours are different, change `counterOnly` in
-  `packages/pharmacy_core/lib/src/enums.dart`.
+  read the Indian rules for delivery (G.S.R. 220(E) of March 2020). If yours are different, change
+  `counterOnly` in `packages/pharmacy_core/lib/src/enums.dart`.
+- **Some medicines you have to keep back yourself.** The same rules leave out narcotic and psychotropic
+  medicines. Some of these are only in Schedule H, such as lorazepam and clonazepam, and the app does not
+  know them. Enter them as Schedule H1, then they stay at the counter too.
+- **Delivery has more rules.** The same text only allows it within the shop's own revenue district, with a
+  prescription that is at most 7 days old, or 30 days for a long illness. The app does not check the
+  district. Ask your drug inspector what applies to you today, also to prescriptions sent as a photo.
 - **A privacy policy** is what both app stores ask for, and in many countries the law. Put it on a web page and enter its address
   under Manage, Shop settings, Shop. From then on everybody can open it from Settings, from About and
   before they make an account. Google Play also wants a web page on which people can ask for their account
-  to be deleted. A line about that on the same page, with your email address, is enough.
+  to be deleted. It can be the same page, but that part needs a heading of its own that is easy to find,
+  the name of the app, your email address, and what you keep, such as the prescription register.
 
 This is where data goes, so that you can write that page:
 

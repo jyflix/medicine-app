@@ -23,6 +23,10 @@ Without a key of your own it is signed with a test key, which every computer mak
 trying it. App stores refuse it, though, and a phone only takes a new version over an old one if both were signed
 with the same key.
 
+If you hand out the file yourself, without Google Play, register with Google and sign the app with your own key.
+In 2027 Android phones everywhere begin to hold back apps whose maker is not registered, also outside Google
+Play. See [Android developer verification](https://developer.android.com/developer-verification).
+
 ### Your own key
 
 Make it once, before anybody gets the app:
@@ -46,6 +50,8 @@ storePassword=the password of the file
 keyAlias=the name of the key in it
 keyPassword=the password of the key
 ```
+
+For the releases that GitHub builds, the key has to be called `upchaar` and have the same password as its file.
 
 ### Google Play
 
@@ -76,6 +82,10 @@ the phone again after that:
 flutter build ipa --release
 ```
 
+This makes an `.ipa` file in `build/ios/ipa`. It cannot be sent to a phone like the file for Android. Make an entry
+for the app in [App Store Connect](https://appstoreconnect.apple.com) and upload the file with Apple's app
+Transporter. From there it goes to testers with TestFlight, and to everybody through the App Store.
+
 With a paid account, take one more step in Xcode: select Runner, then "Signing & Capabilities", "+ Capability",
 "Time Sensitive Notifications". Medicine reminders and the bell for new orders then get through while a Focus
 such as Sleep is on. It is not in the project already because Apple does not sign it for a free account, and with
@@ -86,6 +96,11 @@ real one, [tell us how it went](https://github.com/jyflix/medicine-app/issues/ne
 
 ## What the stores ask
 
+- **An account in the name of the business.** Google asks for an
+  [organization account](https://support.google.com/googleplay/android-developer/answer/13634885) for health apps,
+  and that needs a D-U-N-S number. The number is free. Apple wants
+  [apps for healthcare](https://developer.apple.com/app-store/review/guidelines/#legal) from the company itself and
+  not from one person.
 - **A privacy policy,** see [Papers and privacy](real-pharmacy.md#papers-and-privacy).
 - **Why the app shows a rider's place while it is in the background.** The customer follows the delivery, and only
   while there is one. Google also wants a short film that shows it.

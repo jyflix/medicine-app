@@ -25,7 +25,12 @@ The name stands in five places. A test keeps them equal, so it tells you if you 
 | `README.md` | the first line |
 
 The files of a [release](development.md#make-a-release) are called after the app as well. Their names are in
-`.github/workflows/release.yml`, `tool/release_notes.py` and `tool/pack_server.py`.
+`.github/workflows/release.yml`, `.github/workflows/ci.yml` (`PACKED`), `tool/release_notes.py`,
+`tool/pack_server.py` and, for the film, `tool/media/film_test.dart`. The links at the top of `README.md` lead to
+these files. Leave `--ks-key-alias upchaar` in `release.yml` as it is: that is the name of the key that
+`tool/signing.sh` makes.
+
+The address of this repository also stands in links and in `tool`. `git grep jyflix/medicine-app` finds them all.
 
 Before you publish a name, look whether somebody else already uses it for medicines where you are.
 
@@ -37,7 +42,8 @@ The name of the *pharmacy* is something else. It is set in the app, under Manage
 to a store or next to somebody else's version on the same phone:
 
 - `android/app/build.gradle.kts`: `namespace` and `applicationId`
-- `android/app/src/main/kotlin/com/jyflix/pharmacy/MainActivity.kt`: the first line, and the folders it is in
+- `MainActivity.kt`, in the folders `com/jyflix/pharmacy` under `android/app/src/main/kotlin`: its first line, and
+  the names of these three folders
 - `ios/Runner.xcodeproj/project.pbxproj`: `PRODUCT_BUNDLE_IDENTIFIER`, three times for the app and three times
   for its tests. In Xcode that is Runner, "Signing & Capabilities".
 - `lib/core/map/map_style.dart`: `userAgent`, with which the app introduces itself to the map server
@@ -54,7 +60,8 @@ python3 tool/icons.py
 
 Android 8 and later draw the icon from `android/app/src/main/res/drawable` and `values/colors.xml` instead, so
 change those as well. The opening in `lib/app/boot.dart` begins exactly where that first picture ends. If you
-change the size or the tilt, change both.
+change the size, the tilt or the colours, change both: the colours are `green` and `butter` there. On the iPhone
+the colour behind the first picture is `backgroundColor` in `ios/Runner/Base.lproj/LaunchScreen.storyboard`.
 
 ## Colours
 
@@ -69,8 +76,10 @@ readable on all of them. Drawings, charts and the map take their colours from th
 python3 tool/bell.py
 ```
 
-Android keeps the first sound that a kind of notification was made with. So give the channel `work` in
-`lib/core/services/alerts.dart` a new name after a change, or phones go on with the old one.
+Android keeps the first sound that a kind of notification was made with. So after a change, rename the channel
+`work` in `lib/core/services/alerts.dart`, for example to `work2`, or phones go on with the old one. Change the
+word `work` itself, in `enum _Channel` and in `_Channel.work`, not the title "New orders and jobs" below it.
+`test/kit/services_test.dart` expects the old word, so change it there too.
 
 ## The map
 
@@ -85,6 +94,11 @@ flutter build apk --release \
 ```
 
 With an empty `MAP_TILES` the app never loads any streets and draws a simple map itself.
+
+Give the same settings to `flutter build appbundle` and `flutter build ipa`, and to `flutter build apk` in
+`.github/workflows/ci.yml`, which builds the app for the releases. Then correct the two sentences that say the
+streets come from OpenStreetMap: in `lib/features/account/about_screen.dart`, where people read who learns what
+about them, and in `lib/features/account/settings_screen.dart`.
 
 ## Languages
 
@@ -103,9 +117,10 @@ translating the whole app is a bigger job. Two things already speak other langua
 | Emergency number 112 | `lib/features/account/help_screen.dart`, `lib/features/ride/widgets/rider_help.dart`, `packages/pharmacy_core/lib/src/names.dart` (what the search answers, with a second number for people who need somebody to talk to), `lib/features/support/chats.dart` (makes "call 112" in a chat something to tap) |
 | Currency | in the app: Manage, Shop settings, Currency and rounding. Only the sign changes, and nothing is converted |
 | Which medicines need a prescription, and which never leave with a rider | `Schedule` in `packages/pharmacy_core/lib/src/enums.dart`, with the drug schedules of India |
+| Postal code | `lib/features/account/address_edit_screen.dart`: the field "PIN code" and `_checkPincode` only take the six digits of India. Without a change nobody elsewhere can save an address, and so nobody can order a delivery |
 | Tax | the rates to choose from are in `lib/features/stock/widgets/product_terms.dart`, and what stands on the invoice in `lib/core/services/invoice.dart` |
 | Paying by phone | `lib/core/services/upi_qr.dart` makes the UPI code. Without a UPI ID in the shop settings it never shows |
 | Brand names of medicines | `packages/pharmacy_core/lib/src/names.dart` |
 | The number plate on a rider's page, with "IND" in its corner | `lib/features/ride/widgets/vehicle_card.dart` |
 | The demo pharmacy | `packages/pharmacy_core/lib/src/seed`: products, people, places and 45 days of history |
-| Phone numbers | nothing to do. The app takes numbers from everywhere, with 8 to 15 digits |
+| Phone numbers | the app takes numbers from everywhere, with 8 to 15 digits. Only WhatsApp needs the country code: `_international` in `lib/core/services/launch.dart` puts 91 in front of ten digits without one |

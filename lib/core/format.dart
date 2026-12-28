@@ -120,14 +120,15 @@ String joinWords(List<String> words) => words.length < 2
     ? words.join()
     : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
 
-/// "98765 43210", or "+91 98765 43210" when the country code was given.
+/// "98765 43210", or "+91 98765 43210" when the country code was given. Other countries group their
+/// numbers in other ways, so theirs stay as they are, with every digit.
 String phoneLabel(String phone) {
   final digits = phone.replaceAll(RegExp(r'\D'), '');
-  if (digits.length < 10) return phone;
+  final hasCode = phone.trim().startsWith('+');
+  final isIndian = hasCode ? digits.length == 12 && digits.startsWith('91') : digits.length == 10;
+  if (!isIndian) return phone;
   final local = digits.substring(digits.length - 10);
-  final code = digits.substring(0, digits.length - 10);
-  final spaced = '${local.substring(0, 5)} ${local.substring(5)}';
-  return code.isEmpty || !phone.trim().startsWith('+') ? spaced : '+$code $spaced';
+  return '${hasCode ? '+91 ' : ''}${local.substring(0, 5)} ${local.substring(5)}';
 }
 
 /// "Good morning", "Good afternoon" or "Good evening".
