@@ -50,7 +50,12 @@ final class Config {
         'such as https://app.example.com.',
       );
     }
-    final behindProxy = read('PHARMACY_BEHIND_PROXY')?.toLowerCase();
+    final isBehindProxy = switch (read('PHARMACY_BEHIND_PROXY')?.toLowerCase()) {
+      null || '0' || 'false' || 'no' || 'off' => false,
+      '1' || 'true' || 'yes' || 'on' => true,
+      // A typing mistake here must not open a door, see README.md.
+      _ => throw const StartProblem('PHARMACY_BEHIND_PROXY must be 1 or 0.'),
+    };
     return Config(
       data: read('DATA_DIR') ?? 'data',
       host: read('HOST') ?? '0.0.0.0',
@@ -60,7 +65,7 @@ final class Config {
       adminPassword: environment['PHARMACY_ADMIN_PASSWORD'] ?? '',
       shopName: read('PHARMACY_SHOP_NAME') ?? 'My pharmacy',
       webOrigin: webOrigin,
-      isBehindProxy: !const {null, '0', 'false', 'no'}.contains(behindProxy),
+      isBehindProxy: isBehindProxy,
       isDemo: arguments.contains('--demo'),
     );
   }

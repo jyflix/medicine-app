@@ -54,8 +54,11 @@ void main() {
       expect((config.adminPhone, config.adminPassword), ('98765 43210', ' two  spaces '));
       expect((config.shopName, config.webOrigin), ('Green Cross', 'https://app.example.com'));
       expect((config.isBehindProxy, config.isDemo), (true, true));
-      for (final off in ['', '0', 'false', 'No']) {
+      for (final off in ['', '0', 'false', 'No', 'off']) {
         expect(Config.read({'PHARMACY_BEHIND_PROXY': off}, []).isBehindProxy, isFalse);
+      }
+      for (final on in ['1', 'true', 'Yes', 'on']) {
+        expect(Config.read({'PHARMACY_BEHIND_PROXY': on}, []).isBehindProxy, isTrue);
       }
     });
 
@@ -67,6 +70,12 @@ void main() {
         expect(
           () => Config.read({'PHARMACY_WEB_ORIGIN': origin}, []),
           _refuses('PHARMACY_WEB_ORIGIN must be'),
+        );
+      }
+      for (final unclear in ['n', 'none', 'fasle']) {
+        expect(
+          () => Config.read({'PHARMACY_BEHIND_PROXY': unclear}, []),
+          _refuses('PHARMACY_BEHIND_PROXY must be 1 or 0'),
         );
       }
       expect(() => Config.read({}, ['--dmeo']), _refuses('Unknown option --dmeo'));
