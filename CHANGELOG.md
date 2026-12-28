@@ -1,0 +1,52 @@
+# What is new
+
+Every release, with what it means for the people who use it. The versions follow
+[Semantic Versioning](https://semver.org): the first number changes when something old stops working,
+the second when something is new, and the third when something was repaired.
+
+## Not released yet
+
+Nothing so far.
+
+## [1.0.0] - 2026-12-28
+
+The first version: one app for a local pharmacy that delivers medicines, for Android and iPhone, with
+a small server that the pharmacy runs itself.
+
+**Customers**
+
+- Find medicines by brand, by what is in them, by what hurts, and by everyday words in seven Indian
+  languages
+- Order for themselves or the family, now or for a time that suits them, with a photo of the
+  prescription
+- Follow the scooter on the map, hand over a code at the door, and pay in cash, by UPI, by card or from
+  the wallet
+- Reminders for every dose, from the prescription with one tap, and a word when a pack runs out
+- What they need every month is remembered and one tap away
+- Questions to the pharmacist, coupons, points, invoices and reviews
+
+**The pharmacy**
+
+- New orders ring at the counter, again and again for five minutes or until somebody touches the phone
+- Check prescriptions, pack with a list that knows batches and expiry dates, and offer something else
+  for what is missing
+- A till for people who walk in, orders by phone, a drawer that is counted in the evening
+- Stock with batches, buying prices, lists for the wholesaler, and recalls
+
+**Riders**
+
+- Take a job or pass, up to three bags at once, with the way there, the change, the codes and the
+  earnings
+
+**The owner and support**
+
+- Sales, reports, people, prices, coupons, banners, the delivery area, opening hours and holidays
+- Every question together with the order it is about, and money back item by item
+
+**Everybody**
+
+- A demo pharmacy with 45 days of history that runs on the phone itself, without an account or a server
+- Light and dark colours, large letters, screen readers and less motion
+- A server without a database that keeps the whole shop in one folder
+
+[1.0.0]: https://github.com/jyflix/medicine-app/releases/tag/v1.0.0

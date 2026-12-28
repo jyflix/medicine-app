@@ -15,8 +15,8 @@ One server is for one pharmacy. How the app talks to it is written down in
 - **A name for it**, such as `shop.example.com`, that leads to the machine. Customers and riders
   come in over the internet, and there the app insists on a secure connection. Only inside the
   shop's own Wi-Fi may the address be a plain one, such as `192.168.1.10:8080`.
-- **[Dart](https://dart.dev/get-dart) 3.13 or later** to build the program, or
-  [Docker](#with-docker).
+- **Nothing else.** The program is ready to download, and needs no other one. You can also build it
+  yourself, with [Dart](https://dart.dev/get-dart) 3.13 or later or with [Docker](#with-docker).
 
 > **The server must run in the shop's own time zone.** Opening hours, delivery times, expiry
 > dates, prescriptions and refill reminders all go by its clock. Rented machines are usually set
@@ -26,10 +26,18 @@ One server is for one pharmacy. How the app talks to it is written down in
 
 ## Have a look first
 
+With Dart on your computer, from the root of the repository:
+
 ```sh
 cd server
 dart pub get
 dart run bin/server.dart --demo
+```
+
+With the program from [step 1](#1-get-the-program), on Linux:
+
+```sh
+./pharmacy-server --demo
 ```
 
 This is the demo pharmacy. Connect the app to it with the address of your computer in the same
@@ -37,9 +45,24 @@ Wi-Fi, such as `192.168.1.10:8080`. The phone numbers are `55500 00001` for a cu
 `00002` shopkeeper, `00003` rider, `00004` admin and `00005` support, and the password is always
 `demo123`. Everybody can know that, so put nothing real in there and keep the internet out.
 
+Unlike in the demo on a phone, nobody is played for you here: somebody has to accept, pack and ride.
+What you do stays in the folder `data/demo`. Delete it to begin again.
+
 ## Set it up
 
-### 1. Build the program
+### 1. Get the program
+
+```sh
+curl -fLO https://github.com/jyflix/medicine-app/releases/latest/download/upchaar-server-linux-x64.tar.gz
+tar xzf upchaar-server-linux-x64.tar.gz
+cd upchaar-server-*
+```
+
+On an ARM processor, such as that of a Raspberry Pi with a 64-bit system, write `arm64` instead of
+`x64`, twice. The program runs on every Linux that is not very old. Alpine is the exception, take
+[Docker](#with-docker) there.
+
+Or build it from the code, which takes less than a minute:
 
 ```sh
 cd server
@@ -47,8 +70,7 @@ dart pub get
 dart compile exe bin/server.dart -o pharmacy-server
 ```
 
-That makes one file that needs nothing else. You can also build it on another Linux computer with
-the same kind of processor and copy it over.
+Either way you now have one file, `pharmacy-server`.
 
 ### 2. Tell it about your shop
 
@@ -136,8 +158,8 @@ Another proxy will do as well, if it is set up for this:
 ### 5. Open the shop
 
 Connect the app to `shop.example.com` and sign in with the phone number and password of the admin.
-Change the password. The new shop is closed and empty, so set its address, its place on the map
-and its opening hours, add your staff and your medicines, and then open it.
+Change the password. The new shop is closed and has no medicines, and the app leads you through what is
+left to do. [Get the shop ready](../docs/real-pharmacy.md#get-the-shop-ready) says what to think of.
 
 ## Look after it
 
@@ -192,12 +214,9 @@ delete `/var/lib/pharmacy-before`.
 
 ### Update
 
-Get the new version of this repository, then:
+Read [what is new](../CHANGELOG.md), and get the new program as in [step 1](#1-get-the-program). Then:
 
 ```sh
-cd server
-dart pub get
-dart compile exe bin/server.dart -o pharmacy-server
 sudo /etc/cron.daily/pharmacy-backup
 sudo install pharmacy-server /opt/pharmacy/pharmacy-server
 sudo systemctl restart pharmacy
@@ -216,7 +235,7 @@ wrong. Before you touch the folder, stop the server and make a copy of it all:
 | It says | What to do |
 |---|---|
 | Another server is already using … | It is running already. Stop that one first. |
-| Cannot listen for phones: Address already in use. | Another program has the port. Choose another `PORT`, also in the Caddyfile. |
+| Cannot listen for phones: Address already in use. | This server is running already, or another program has the port. Then choose another `PORT`, also in the Caddyfile. |
 | Cannot use …: Permission denied. | `sudo chown -R pharmacy: /var/lib/pharmacy`, or what stands under [With Docker](#with-docker). |
 | There is no shop yet. … | On the first start, set `PHARMACY_ADMIN_PHONE`. Later, `DATA_DIR` leads to the wrong folder. |
 | … has photos, but the shop itself is missing. | Files were deleted or not copied. Restore a backup. |
@@ -242,7 +261,7 @@ Make room, and the server is back within ten seconds.
 | `DATA_DIR` | `data` | The folder that holds everything. |
 | `HOST` | `0.0.0.0` | Where to listen: `127.0.0.1` only for this machine, `0.0.0.0` for all networks. |
 | `PORT` | `8080` | |
-| `PHARMACY_BEHIND_PROXY` | off | `1` if everybody comes in through a proxy. Leave it off without one, because callers could then make up their address and guess passwords as fast as they like. |
+| `PHARMACY_BEHIND_PROXY` | `0` | `1` if everybody comes in through a proxy. Leave it at `0` without one, because callers could then make up their address and guess passwords as fast as they like. |
 | `PHARMACY_WEB_ORIGIN` | none | The one website that may call the server from a browser, such as `https://app.example.com`. The app does not need it. |
 | `PHARMACY_SHOP_NAME` | `My pharmacy` | First start only. Change it in the app later. |
 | `PHARMACY_ADMIN_PHONE` | none | First start only, and needed there. |

@@ -29,8 +29,8 @@ Somebody who waits for approval or was blocked can stay signed in and connected.
 details of the shop, their own profile, and their medicine reminders with the doses taken, but
 nothing else. Customers keep their notices as well, everybody else only those about their account
 and those sent to a whole team. Whoever waits can change their profile, vehicle and password, tidy
-up their notices and delete the account. Whoever is blocked can only sign out, and not sign in
-again. The rest is refused with 403.
+up their notices, delete the account, and send photos. Whoever is blocked can only sign out, and
+not sign in again. Every other request is refused with 403.
 
 `protocol` goes up when an older app could no longer cope. That is also so when a field can have a
 value that is new, such as another way to pay, because an app cannot read a record with a name that
@@ -54,10 +54,10 @@ refused with 400.
 
 Three calls only look something up. `pastOrders` has the orders that were finished between two
 moments, 32 days apart at most, and with `refunds` also older ones that money went back for in that
-time. `whoGotBatch` has everybody who was handed packs of one batch, however long ago. `addressesOf`
-has the places of one customer, for whoever takes their order by phone, and none until the shop has
-sent `confirmNumber` for that account. Such answers can be megabytes, so they are not kept, and with
-the same key the server simply looks again.
+time. `whoGotBatch` has everybody who was handed packs of one batch and has not brought all of them
+back, however long ago that was. `addressesOf` has the places of one customer, for whoever takes
+their order by phone, and none until the shop has sent `confirmNumber` for that account. Such answers
+can be megabytes, so they are not kept, and with the same key the server simply looks again.
 
 Long answers are packed with gzip if the phone accepts that. Photos are not, because it would not
 make them any smaller.
@@ -99,7 +99,8 @@ them in its copy. After its next update it may need them, and they are not sent 
   restored, everything comes again and `seq` may be lower than before. It also comes again if the
   phone missed too much: the server remembers which records changed since it started, but only the
   latest 15,000 or more of them. A phone cannot know beforehand, so it has to look for `reset`.
-- Nobody is told about a change before it is safe on the disk.
+- Nobody is told about a change before it is safe on the disk. The one exception is the position of a
+  rider (`moveRider`), which comes every few seconds. After a power cut the last ones may be missing.
 
 Messages are packed if the phone offers `permessage-deflate`.
 
@@ -145,9 +146,10 @@ an app needs to fetch it only once.
 First comes the photo and then the call that uses its id, for example to add a prescription. Until
 then only the person who sent it can open it. After a day without use it is deleted, or earlier
 when there are [too many](#limits) of them. Once it is used, it is for everybody who may see that
-record: a prescription for its owner and the shopkeepers, a chat message for whoever can open that
-chat, and a product for customers and the shop. For everybody else it is 404, the same as a photo
-that does not exist. An id that someone may not open is also refused in a call.
+record: a prescription for its owner and the shopkeepers, and a chat message for whoever can open
+that chat. For everybody else it is 404, the same as a photo that does not exist. An id that someone
+may not open is also refused in a call. The pictures of products are no secret: everybody who is
+signed in can open them.
 
 While less than 512 MB are free on the disk of the server, it takes no photos. What is left is for
 the shop itself, which would have to stop without any room.
@@ -208,5 +210,6 @@ A reverse proxy in front of the server
 
 ## From a browser
 
-Only pages of the website in `PHARMACY_WEB_ORIGIN` may call the server. Everybody else's get no CORS
-headers.
+Only pages of the website in `PHARMACY_WEB_ORIGIN` may read what the server answers. Pages of others
+get no CORS headers, so the browser keeps the answers from them. The live link does not look at where
+a page comes from. It asks for a token, like everything else.

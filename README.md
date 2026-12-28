@@ -1,210 +1,204 @@
 # Upchaar
 
-An app for a local pharmacy that delivers medicines, for Android and iPhone. Customers, the people
-behind the counter, riders, the owner and support all use the same app, and each of them sees their
-own version of it.
+[![Checks](https://github.com/jyflix/medicine-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jyflix/medicine-app/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jyflix/medicine-app?label=Release&color=087F5B)](https://github.com/jyflix/medicine-app/releases/latest)
+[![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-2554D0)](https://flutter.dev)
+[![Android 7 or later](https://img.shields.io/badge/Android-7_or_later-7A2E74)](docs/phones.md#android)
+[![iOS 15 or later](https://img.shields.io/badge/iOS-15_or_later-0B6E80)](docs/phones.md#iphone)
 
-Everything in it is built around one idea: a capsule that splits and joins. The basket button, the
-door code, the switches and the page that opens when you step into a role all move that way, and a
-small scooter carries the rest.
+**One app for a local pharmacy that delivers medicines, for Android and iPhone.** Customers order, the
+shop packs, riders deliver, the owner keeps an eye on it all, and support helps. All five use the same
+app, and each of them sees their own version of it. A small server that you run yourself connects
+their phones.
 
-![Twelve screens: choosing a role, ordering, following the scooter, reminders, packing, the till, the
-rider's way and what a trip earned, the owner's day and a chat with support](docs/screens.webp)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/one-order-still.webp">
+  <img src="docs/media/one-order.webp" alt="One order on three phones at the same time. The customer places it, the shop accepts and packs it, the rider takes it, collects it with a code and rides to the door, where the customer reads out another code.">
+</picture>
+
+**[Get the Android app](https://github.com/jyflix/medicine-app/releases/latest/download/Upchaar-android.apk)** ·
+**[Watch the film](https://github.com/jyflix/medicine-app/releases/latest/download/Upchaar-film.mp4)** ·
+**[See everything it can do](docs/features.md)** ·
+**[Run your own pharmacy](docs/real-pharmacy.md)**
+
+Upchaar (उपचार) is the everyday Hindi word for treatment. Everything in the app moves around one idea:
+a capsule that splits and joins. The basket, the code at the door, the switches and the page that
+opens when you step into a role all do it, and a small scooter carries the rest.
 
 ## Try it
 
-You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later.
+**On an Android phone:** download the app from the
+[latest release](https://github.com/jyflix/medicine-app/releases/latest), open the file and allow your
+browser to install it.
+
+**From the code,** with [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later and a
+phone, an Android emulator or, on a Mac, an iPhone simulator:
 
 ```sh
+git clone https://github.com/jyflix/medicine-app.git
+cd medicine-app
 flutter pub get
 flutter run
 ```
 
-The app starts as a demo: one pharmacy with 45 days of history, and it runs entirely on the phone.
-Tap one of five people to step into their role. The others are played for you, so an order you place
-as the customer is accepted, packed and delivered while you watch. Turn that off under Settings,
-"Lively demo", if you would rather play every part yourself.
+The app starts with a demo pharmacy that has 45 days behind it and runs entirely on the phone, without
+an account and without a server. Tap one of five people to step into their role. The others are played
+for you, so an order you place as the customer is accepted, packed and delivered while you watch. If
+you would rather play every part yourself, turn off "Lively demo" in the settings.
 
-## What is in it
+## Five people, one app
 
-**Customers** find medicines by brand, by what is in them or by what hurts, also in everyday Hindi
-and other Indian languages. They order for themselves or somebody in the family, now or for a time
-that suits them, and send a photo of the prescription. They watch the scooter come, hand over a code
-at the door and pay there in cash, by UPI or by card, or from their wallet.
+### Customers
 
-- Allergies, ages and doubles are checked before a medicine goes into the basket.
-- What a prescription says becomes reminders with one tap, and the app says when a pack runs out.
-- Questions about a medicine go straight to the pharmacist.
-- If something is missing, the pharmacy offers another one, and the customer says yes or no.
-- What they need every month comes again with one tap.
-- Also: invoices, coupons, points, invitations, reviews, help and chat, and doses in a second
-  language for somebody who is not sure in English.
+They find a medicine by its brand, by what is in it or by what hurts, also in everyday Hindi and six
+other Indian languages. They order for themselves or somebody in the family, send a photo of the
+prescription, follow the scooter and hand over a code at the door. What the prescription says becomes
+reminders with one tap, and questions go straight to the pharmacist.
 
-**The shopkeeper's** phone rings when an order comes in, until somebody looks at it.
+![Four screens of the customer: things to buy again, a medicine with cheaper ones of the same kind, the scooter on the map, and the doses of the day](docs/media/customer.webp)
 
-- They check a prescription medicine by medicine, and pack from a list that takes the batch that
-  expires first.
-- They see which rider is waiting at the counter, unpack a bag that comes back, and settle up with a
-  rider in one go.
-- They take orders by phone for people without the app.
-- The till works with a barcode scanner, knows what regular customers usually buy and warns of their
-  allergies.
-- They keep batches, expiry dates and buying prices, write the list for the wholesaler and unpack
-  the box when it comes.
-- They call back a bad batch and see everybody who got it.
-- In the evening they count the drawer, and the app says whether it fits.
-- Bills can be printed. The register of prescriptions and all figures can be shared as tables.
+### The shop
 
-**Riders** go online when they want to work. They take a job or leave it, follow the route with one
-or more bags, show the UPI code at the door or work out the change, close the job with the
-customer's code and see what they earned and which cash they carry.
+The phone at the counter rings when an order comes in. The shopkeeper checks the prescription medicine
+by medicine and packs from a list that knows batches and expiry dates. The till, orders by phone,
+purchases, recalls and the count of the drawer in the evening are in the same app, on the same
+shelves.
 
-**The owner** sees how the day goes and what is left after buying the goods, approves and blocks
-people, and looks after prices, coupons, banners, the delivery area, opening hours and holidays,
-wallets, reviews and reports. Everything the team changes is written down.
+![Four screens of the shop: everything that waits, a prescription to check, a bag being packed, and a sale at the counter](docs/media/shopkeeper.webp)
 
-**Support** answers questions with the order beside them, gives money back item by item, and passes
-on what the shop, the rider or the pharmacist has to do.
+### Riders
 
-Everybody gets light and dark colours, large letters, a screen reader that reads it all, and less
-motion if their phone asks for that.
+They go online when they want to work and take a job or pass. The app is made for a phone on a
+handlebar: large signs, one thing to do at a time, the right change worked out, and what the day has
+earned.
 
-## Use it for a real pharmacy
+![Four screens of the rider: two offers, the way to the customer, the change to give back, and a finished delivery](docs/media/rider.webp)
 
-The demo lives on one phone. To let many phones share one pharmacy, run the small server in
-[`server/`](server/README.md) and connect the app to it: on the sign-in page, "Connect to your
-pharmacy". It needs one cheap Linux machine and no database. It uses the same rules as the demo,
-because both run the same code.
+### The owner
 
-Then sign in as the admin and work through this list before the first customer orders:
+How the day goes, what is left after buying the goods, who may work here, what things cost, and where
+the scooters are right now.
 
-- **Your shop.** Name, address, place on the map, opening hours, how far you deliver and what it
-  costs.
-- **Your medicines.** The demo's products are examples. Their prices are estimates, and which of
-  them need a prescription is our reading of the Indian rules. A pharmacist has to check names,
-  prices, tax, prescription marks and every medical sentence, whether you keep them or enter your
-  own. The same goes for what the app knows by itself, all in `packages/pharmacy_core/lib/src`: which
-  brand names mean which medicine and which words mean which illness (`names.dart`), and what an
-  allergy warns about (`safety.dart`).
-- **Your languages.** The doses in Hindi, Kannada, Tamil and Telugu (`lib/core/dose_languages.dart`)
-  and the search words (`names.dart`) were compared with what hospitals, health services and
-  newspapers print. Ask somebody who grew up with each language to read them all the same.
-- **Your numbers.** The emergency number on the help page is 112. If yours is another one, change it
-  in `lib/features/account/help_screen.dart`.
-- **Your papers.** Invoices show the tax for each rate and your licence number. They do not have HSN
-  codes. The prescription register is kept even when a customer deletes their account. Ask your
-  accountant and your drug inspector whether that is enough where you are.
-- **Your privacy policy.** Both app stores ask for one. Put it on a web page and enter its address
-  under Manage, Shop settings, Shop. From then on everybody can open it from Settings, from About and
-  before they make an account. Google Play also wants a web page on which people can ask for their
-  account to be deleted. A line about that on the same page, with your email address, is enough.
+![Four screens of the owner: the overview with a live map, the reports, people who wait for a yes, and the delivery area](docs/media/admin.webp)
 
-## Put it on phones
+### Support
 
-### Android
+Every question comes with the order it is about. Money goes back item by item, and what the shop, the
+rider or the pharmacist has to do is passed on with a tap.
+
+![Four screens of support: the people who wait, a conversation, a refund for one item, and an order on its way](docs/media/support.webp)
+
+### And everybody
+
+Light and dark colours, large letters, words for a screen reader, and less motion for people whose
+phone asks for that.
+
+![Four screens in dark colours: customer, shop, rider and owner](docs/media/dark.webp)
+
+[docs/features.md](docs/features.md) has the whole list, role by role.
+
+## Your own pharmacy
+
+The demo lives on one phone. For a real shop, a small server lets all phones share one pharmacy:
+
+- **One program and one folder.** No database, no cloud account, no monthly fee to anybody but whoever
+  rents you the machine.
+- **The same rules as the demo,** because both run the same code.
+- **Your data stays with you.** Nothing counts or tracks your customers.
 
 ```sh
-flutter build apk --release
+cd server
+dart pub get
+dart run bin/server.dart --demo
 ```
 
-This makes `build/app/outputs/flutter-apk/app-release.apk`, which installs on any phone with Android
-7 or later. Without a key of your own it is signed with a test key. That is fine for trying it, but
-app stores refuse it, and a phone that has it must uninstall it before it takes a version with
-another key.
+This starts a demo that several phones can share. On the sign-in page of the app, tap "Connect to your
+pharmacy" and enter the address of your computer. Then:
 
-Make your key once, keep it safe and never put it in the repository:
+1. [Set up the server](server/README.md) on a machine that is always on.
+2. [Get the shop ready](docs/real-pharmacy.md): what to fill in, and what a pharmacist has to check
+   before the first customer orders.
+3. [Put the app on phones](docs/phones.md) with your own signature, and into the stores if you like.
+4. [Make it yours](docs/make-it-yours.md): name, colours, icon, languages and country.
 
-```sh
-keytool -genkey -v -keystore ~/pharmacy.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pharmacy
+## How it is built
+
+```mermaid
+flowchart LR
+    screens["Screens<br><code>lib/features</code>"] --> api["One link to the data<br><code>lib/core/backend</code>"]
+    api -->|demo| engine
+    api <-->|"real pharmacy:<br>HTTPS and a live link"| server["Server<br><code>server</code>"]
+    server --> engine["Rules, prices, who sees what<br><code>packages/pharmacy_core</code>"]
 ```
 
-Then write `android/key.properties`, which git ignores:
-
-```properties
-storeFile=/home/you/pharmacy.jks
-storePassword=the password of the file
-keyAlias=pharmacy
-keyPassword=the password of the key
-```
-
-For Google Play, build with `flutter build appbundle --release`. Play asks why the app shows a
-rider's position while it is in the background: the customer follows the delivery, and only while
-there is one.
-
-### iPhone
-
-This takes a Mac with Xcode and an Apple developer account. Open `ios/Runner.xcworkspace` in Xcode
-once and choose your team under Signing, then:
-
-```sh
-flutter build ipa --release
-```
-
-Apple asks the same question about the rider's position as Google does.
-
-With a paid account, take one more step in Xcode: select Runner, then Signing & Capabilities, "+
-Capability", "Time Sensitive Notifications". Medicine reminders and the bell for new orders then get
-through while a Focus such as Sleep is on. It is not in the project already because Apple does not
-sign it for a free account, and with that you could not try the app on your own iPhone.
-
-### Without a computer for it
-
-GitHub can test and build both apps: on the page of the repository, Actions, "Test and build the
-apps", "Run workflow". It only runs when somebody starts it, because the iPhone part uses ten times
-as many of your free minutes. The Android app is ready to download there. The iPhone app is only
-built to prove that it can be, and is not signed.
-
-## Good to know
-
-- **The iPhone app has not been built yet.** It was written and tested on Linux, where that is not
-  possible. The code is the same for both, and every plugin supports iOS 15 and later.
-- **News only arrives while the app runs.** Phones stop an app soon after somebody leaves it, an
-  iPhone within seconds. So keep it on the screen of the phone at the counter, or that will not ring
-  for new orders. Medicine reminders are planned on the phone and ring anyway. For news to reach a
-  closed app, it needs push messages, which take a free Firebase account and an Apple key that belong
-  to you.
-- **Reminders are planned seven days ahead.** Whoever does not open the app for a week is asked to
-  come back.
-- **Phone numbers are not confirmed when somebody signs up.** Anybody can use the number of a
-  neighbour. So the first time you pick an account at the till or for an order by phone, the app
-  asks whether it is really them. Before you say yes, ask whether they signed up themselves, and
-  call the number: from then on the account shows what you sell to it and where it goes. Until then
-  a sale only gets their name and number. With made-up numbers somebody can also collect the reward
-  for an invitation. Keep the reward small, or connect a service that sends codes by SMS.
-- **Only shopkeepers check prescriptions**, not the owner. Whoever runs the shop alone needs an
-  account of each kind.
-- **Some medicines never leave with a rider.** Schedule H1 and X are only handed over at the counter,
-  as we read the Indian rules for delivery. If yours are different, change `counterOnly` in
-  `packages/pharmacy_core/lib/src/enums.dart`.
-- **The till sells whole packs**, not single tablets.
-- **There is no online payment.** Customers pay at the door in cash, by UPI or by card, or from their
-  wallet. Money in the wallet comes from refunds, rewards and change left at the door.
-- **The drawer only knows the money that went through the app.** Whoever takes some to the bank says
-  so when they count, by changing what was in it before the first sale.
-- **Buying prices are for one pack and without GST.** What is left of a sale is only as right as they
-  are.
-- **The streets on the map come from OpenStreetMap**, whose servers are run by volunteers. That is
-  fine for a small shop. A busy one should use a paid provider: change `MapStyle` in
-  `lib/core/map/map_style.dart`. Without a connection the app draws a simple map of its own.
-- **One server is for one pharmacy.** There are no branches and no marketplace.
-
-## For developers
+Everything people do goes through one function in the core, and what a phone is sent goes through
+another. The demo and the server run the same core, so they cannot disagree about who may do or see
+what. Every change is tested on Linux, built for Android, iPhone and Docker, and played through on an
+Android phone and an iPhone before it counts as good.
 
 | Where | What |
 | --- | --- |
-| `packages/pharmacy_core` | Pure Dart: the records, the rules, who may see what, prices, the demo shop |
-| `lib/core` | Colours, motion, widgets, map, charts, phone services, the links to data |
-| `lib/app` | Start-up, pages and tabs |
-| `lib/features` | The screens, one folder for each area |
-| `server` | The same rules behind HTTP and a live connection |
+| [`packages/pharmacy_core`](packages/pharmacy_core) | Pure Dart: the records, the rules, prices, who may see what, the demo pharmacy |
+| [`lib/core`](lib/core) | Colours, motion, widgets, map, charts, phone services, the links to the data |
+| [`lib/app`](lib/app) | Start-up, pages and tabs |
+| [`lib/features`](lib/features) | The screens, one folder for each area |
+| [`server`](server) | The same rules behind HTTP and a live connection |
 
-Every change goes through one command in the core, `Engine.run`, and every record a person gets goes
-through one function, `viewOf`. So the demo and the server cannot disagree about who may do or see
-what.
+## Documents
 
-```sh
-flutter analyze lib test
-flutter test
-(cd packages/pharmacy_core && dart test)
-(cd server && dart pub get && dart test)
-```
+| | |
+| --- | --- |
+| [Features](docs/features.md) | Everything the app can do, role by role |
+| [Run a real pharmacy](docs/real-pharmacy.md) | From an empty shop to the first order, and what to check |
+| [The server](server/README.md) | Set up, back up, restore, update |
+| [On phones](docs/phones.md) | Build, sign and hand out the Android and iPhone apps |
+| [Make it yours](docs/make-it-yours.md) | Name, icon, colours, languages, country |
+| [Development](docs/development.md) | Set up a computer, run the tests, make pictures and releases |
+| [Architecture](docs/architecture.md) | How a tap becomes a change on another phone |
+| [Protocol](server/PROTOCOL.md) | How the app and the server talk |
+| [What is new](CHANGELOG.md) | Every version |
+
+## Good to know
+
+- **It is made for India:** UPI, GST, the drug schedules and the emergency number 112. Phone numbers
+  and currencies of other countries work, and [Make it yours](docs/make-it-yours.md#another-country)
+  says what to change for the rest.
+- **News only arrives while the app runs.** There are no push messages, because they need accounts with
+  Google and Apple that belong to you. Keep the app open on the phone at the counter. Medicine reminders
+  ring anyway.
+- **The counter needs the connection.** Without it, phones show what they had last, and nobody can sell
+  or order until it is back.
+- **There is no online payment.** People pay at the door in cash, by UPI or by card, or from their
+  wallet.
+- **One server is for one pharmacy.** There are no branches and no marketplace.
+
+[The rest of that list](docs/real-pharmacy.md#good-to-know) is about running a shop with it.
+
+## Not medical advice
+
+The app helps a pharmacy to do its work. It does not replace the pharmacist or a doctor. Names, prices,
+prescription marks and medical sentences of the demo are examples: a pharmacist has to check each of
+them before real people order. The app points out allergies and the same ingredient twice, but it never
+decides whether a medicine is safe for somebody.
+
+## Help out
+
+Ideas, reports and repairs are welcome, and so are pharmacists who read the medical sentences.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to start. If you find a hole in the safety of the app,
+please tell us [in private](SECURITY.md).
+
+## Licence
+
+There is no licence yet, so all rights are reserved for now: you can read and try everything here, but
+please ask before you use it for something of your own.
+
+Two things belong to others and keep their own licences: the fonts in `assets/fonts`
+([SIL Open Font License](assets/licenses)), and the roads of the demo in
+`packages/pharmacy_core/lib/src/seed/demo_people.dart`, which are map data
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) names everything else that is in the app and the server.
+
+Medicine brands such as Crocin and Dolo belong to their owners. The app knows these names so that the
+search understands people, and none of the companies has anything to do with this project. The shop,
+the people and the makers in the demo are invented.
