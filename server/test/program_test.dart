@@ -194,19 +194,22 @@ void main() {
   });
 
   test('says why when it cannot start, and changes nothing', () async {
-    Future<String> refusal({Map<String, String> settings = settings}) async {
+    Future<String> refusal({Map<String, String> settings = settings, bool isOpen = false}) async {
       final before = files();
       final program = await _Program.start(folder, settings: settings);
       expect(await program.ended, 1);
-      expect(files(), before);
+      final after = files();
+      // The server that has the shop open notes the time in its journal meanwhile.
+      if (isOpen) after.updateAll((name, bytes) => bytes.take(before[name]!.length).toList());
+      expect(after, before);
       return program.said;
     }
 
     expect(await refusal(settings: {}), startsWith('There is no shop yet.'));
 
     final running = await open();
-    expect(await refusal(), 'Another server is already using ${folder.path}.\n');
-    final taken = await refusal(settings: {...settings, 'PORT': '${running.port}'});
+    expect(await refusal(isOpen: true), 'Another server is already using ${folder.path}.\n');
+    final taken = await refusal(settings: {...settings, 'PORT': '${running.port}'}, isOpen: true);
     expect(taken, startsWith('Cannot listen for phones: '));
     expect(await running.stop(), 0);
 
