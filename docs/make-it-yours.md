@@ -31,7 +31,7 @@ The files of a [release](development.md#make-a-release) are called after the app
 these files. Leave `--ks-key-alias upchaar` in `release.yml` as it is: that is the name of the key that
 `tool/signing.sh` makes.
 
-The address of this repository also stands in links and in `tool`. `git grep jyflix/medicine-app` finds them all.
+The address of this repository also stands in links and in `tool`. `git grep jyflix/upchaar` finds them all.
 
 Before you publish a name, look whether somebody else already uses it for medicines where you are.
 

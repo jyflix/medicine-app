@@ -5,7 +5,7 @@
 - [What the stores ask](#what-the-stores-ask)
 
 To just look at the app on an Android phone, take the file from the
-[latest release](https://github.com/jyflix/medicine-app/releases/latest). It has the demo pharmacy in it and can
+[latest release](https://github.com/jyflix/upchaar/releases/latest). It has the demo pharmacy in it and can
 connect to any server.
 
 Before you hand out an app of your own, give it your own name and identifier, see
@@ -93,7 +93,7 @@ for the app in [App Store Connect](https://appstoreconnect.apple.com) and upload
 Transporter. From there it goes to testers with TestFlight, and to everybody through the App Store.
 
 Every change to this project is built for a real iPhone and played through on a simulated one. If you put it on a
-real one, [tell us how it went](https://github.com/jyflix/medicine-app/issues/new/choose).
+real one, [tell us how it went](https://github.com/jyflix/upchaar/issues/new/choose).
 
 ## What the stores ask
 

@@ -23,8 +23,8 @@ How the app is built is on a page of its own: [Architecture](architecture.md).
 | The icons and the small tools in `tool/` | Python 3, and Pillow for the icons |
 
 ```sh
-git clone https://github.com/jyflix/medicine-app.git
-cd medicine-app
+git clone https://github.com/jyflix/upchaar.git
+cd upchaar
 flutter pub get
 ```
 
@@ -157,7 +157,7 @@ the settings of the repository, under "Social preview".
    ```
 
 GitHub then runs all checks once more, builds the app and the server, and opens the
-[release](https://github.com/jyflix/medicine-app/releases) with the files, their checksums and the text from
+[release](https://github.com/jyflix/upchaar/releases) with the files, their checksums and the text from
 `CHANGELOG.md`. A number that does not fit the one in `pubspec.yaml` stops it before anything is built.
 
 The Android app gets [your own signature](phones.md#your-own-key) if its key is among the secrets of the
@@ -167,7 +167,7 @@ the app gets a test key, and the release says so.
 You can check that a file really was built by GitHub from this code:
 
 ```sh
-gh attestation verify Upchaar-android.apk --repo jyflix/medicine-app
+gh attestation verify Upchaar-android.apk --repo jyflix/upchaar
 ```
 
 ## Newer versions
@@ -182,6 +182,7 @@ that shows which. Copy them from its `android/gradle/wrapper/gradle-wrapper.prop
 
 ## What the names mean
 
-The repository is called `medicine-app`, and the app is called Upchaar. The code has neutral names, so that the
-app can be called something else without touching it: the app is the package `pharmacy`, the rules are
-`pharmacy_core`, and the server is `pharmacy_server`.
+The app and this repository are called Upchaar. The code has neutral names, so that the app can be called
+something else without touching it: the app is the package `pharmacy`, the rules are `pharmacy_core`, and the
+server is `pharmacy_server`. An app and a server recognise each other by the word `medicine-app`, the first name
+of this repository.

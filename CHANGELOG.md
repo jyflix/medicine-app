@@ -50,4 +50,4 @@ a small server that the pharmacy runs itself.
 - Light and dark colours, large letters, screen readers and less motion
 - A server without a database that keeps the whole shop in one folder
 
-[1.0.0]: https://github.com/jyflix/medicine-app/releases/tag/v1.0.0
+[1.0.0]: https://github.com/jyflix/upchaar/releases/tag/v1.0.0

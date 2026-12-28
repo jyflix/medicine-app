@@ -53,7 +53,7 @@ What you do stays in the folder `data/demo`. Delete it to begin again.
 ### 1. Get the program
 
 ```sh
-curl -fLO https://github.com/jyflix/medicine-app/releases/latest/download/upchaar-server-linux-x64.tar.gz
+curl -fLO https://github.com/jyflix/upchaar/releases/latest/download/upchaar-server-linux-x64.tar.gz
 tar xzf upchaar-server-linux-x64.tar.gz
 cd upchaar-server
 ```

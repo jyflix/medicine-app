@@ -67,7 +67,7 @@ def main() -> None:
     version = re.search(r"^version: ([^+\s]+)", pubspec, re.M)[1]
     if versions and versions[0] != version:
         sys.exit(f"pubspec.yaml says version {version}, and the release is {versions[0]}.")
-    docs = f"https://github.com/jyflix/medicine-app/blob/v{version}"
+    docs = f"https://github.com/jyflix/upchaar/blob/v{version}"
     print(section(version))
     print()
     print(FILES.format(docs=docs).rstrip())

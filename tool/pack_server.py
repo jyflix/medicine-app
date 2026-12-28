@@ -37,7 +37,7 @@ Have a look at it with a demo pharmacy that phones in the same Wi-Fi can share:
 
 How to run it for a real pharmacy:
 
-    https://github.com/jyflix/medicine-app/blob/v{version}/server/README.md
+    https://github.com/jyflix/upchaar/blob/v{version}/server/README.md
 
 licences.txt has the licences of everything the program is made of.
 """

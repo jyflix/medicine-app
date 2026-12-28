@@ -12,6 +12,6 @@
 
 ---
 
-- [ ] The checks in [CONTRIBUTING.md](https://github.com/jyflix/medicine-app/blob/main/CONTRIBUTING.md#before-you-send-it) pass
+- [ ] The checks in [CONTRIBUTING.md](https://github.com/jyflix/upchaar/blob/main/CONTRIBUTING.md#before-you-send-it) pass
 - [ ] What it does for people is in `CHANGELOG.md` under "Not released yet"
 - [ ] Medical, legal and tax facts come with their source

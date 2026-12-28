@@ -5,7 +5,7 @@ difficult in your pharmacy, read the medical sentences with the eyes of a pharma
 in a language that you grew up with, or say where these pages lost you.
 
 - **Something does not work, or you have an idea:** open an
-  [issue](https://github.com/jyflix/medicine-app/issues/new/choose).
+  [issue](https://github.com/jyflix/upchaar/issues/new/choose).
 - **Something is not safe:** please not in an issue, see [SECURITY.md](SECURITY.md).
 - **A small repair:** just send a pull request.
 - **Something bigger:** open an issue first, so that nobody works for nothing.
@@ -16,8 +16,8 @@ You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50. The check
 another version may format a few lines differently.
 
 ```sh
-git clone https://github.com/jyflix/medicine-app.git
-cd medicine-app
+git clone https://github.com/jyflix/upchaar.git
+cd upchaar
 flutter pub get
 flutter run
 ```

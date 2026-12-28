@@ -1,7 +1,7 @@
 # Upchaar
 
-[![Checks](https://github.com/jyflix/medicine-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jyflix/medicine-app/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/jyflix/medicine-app?label=Release&color=087F5B)](https://github.com/jyflix/medicine-app/releases/latest)
+[![Checks](https://github.com/jyflix/upchaar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jyflix/upchaar/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jyflix/upchaar?label=Release&color=087F5B)](https://github.com/jyflix/upchaar/releases/latest)
 [![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-2554D0)](https://flutter.dev)
 [![Android 7 or later](https://img.shields.io/badge/Android-7_or_later-7A2E74)](docs/phones.md#android)
 [![iOS 15 or later](https://img.shields.io/badge/iOS-15_or_later-0B6E80)](docs/phones.md#iphone)
@@ -16,8 +16,8 @@ their phones.
   <img src="docs/media/one-order.webp" alt="One order on three phones at the same time. The customer places it, the shop accepts and packs it, the rider takes it, collects it with a code and rides to the door, where the customer reads out another code.">
 </picture>
 
-**[Get the Android app](https://github.com/jyflix/medicine-app/releases/latest/download/Upchaar-android.apk)** ·
-**[Watch the film](https://github.com/jyflix/medicine-app/releases/latest/download/Upchaar-film.mp4)** ·
+**[Get the Android app](https://github.com/jyflix/upchaar/releases/latest/download/Upchaar-android.apk)** ·
+**[Watch the film](https://github.com/jyflix/upchaar/releases/latest/download/Upchaar-film.mp4)** ·
 **[See everything it can do](docs/features.md)** ·
 **[Run your own pharmacy](docs/real-pharmacy.md)**
 
@@ -28,7 +28,7 @@ into a role all do it, and a small scooter carries the rest.
 ## Try it
 
 **On an Android phone:** download the app from the
-[latest release](https://github.com/jyflix/medicine-app/releases/latest), open the file and allow your
+[latest release](https://github.com/jyflix/upchaar/releases/latest), open the file and allow your
 browser to install it.
 
 **On an iPhone** there is nothing to download, because Apple only lets people install apps from the App
@@ -38,8 +38,8 @@ Store or from their own computer. With a Mac you can [put it on yours](docs/phon
 phone, an Android emulator or, on a Mac, an iPhone simulator:
 
 ```sh
-git clone https://github.com/jyflix/medicine-app.git
-cd medicine-app
+git clone https://github.com/jyflix/upchaar.git
+cd upchaar
 flutter pub get
 flutter run
 ```
@@ -204,7 +204,7 @@ please tell us [in private](SECURITY.md).
 
 All rights reserved. The code is public so that you can read it, and you are welcome to try the app and
 the demo. For anything else you need permission, for example to use the code in something of your own or
-to run a real pharmacy with it. Please [ask](https://github.com/jyflix/medicine-app/issues/new/choose)
+to run a real pharmacy with it. Please [ask](https://github.com/jyflix/upchaar/issues/new/choose)
 first. [LICENSE](LICENSE) has the details.
 
 Two things belong to others and keep their own licences: the fonts in `assets/fonts`

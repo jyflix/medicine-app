@@ -7,7 +7,7 @@ ones too.
 
 **Do not open an issue for it**, because everybody can read those. Instead:
 
-1. Open [Report a vulnerability](https://github.com/jyflix/medicine-app/security/advisories/new). Only
+1. Open [Report a vulnerability](https://github.com/jyflix/upchaar/security/advisories/new). Only
    you and the people who look after this project can read what you write there.
 2. Say what somebody could do with it, and how to try it, step by step. The demo is enough for most
    things: `dart run bin/server.dart --demo` in the folder `server`.
@@ -21,7 +21,7 @@ what was wrong, and thank you by name if you like.
 
 ## Which versions are looked after
 
-Only the newest [release](https://github.com/jyflix/medicine-app/releases) and `main`. There are no
+Only the newest [release](https://github.com/jyflix/upchaar/releases) and `main`. There are no
 repairs for older versions, because every version reads the data of all earlier ones.
 
 ## What is protected, and how

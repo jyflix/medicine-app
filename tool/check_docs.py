@@ -24,7 +24,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
-HOME = "https://github.com/jyflix/medicine-app"
+HOME = "https://github.com/jyflix/upchaar"
 
 FENCE = re.compile(r"^ {0,3}(```+|~~~+).*?^ {0,3}\1[`~]*\s*$", re.M | re.S)
 CODE = re.compile(r"(`+)(.+?)\1", re.S)

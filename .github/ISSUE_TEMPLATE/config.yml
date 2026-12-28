@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Something that is not safe
-    url: https://github.com/jyflix/medicine-app/security/policy
+    url: https://github.com/jyflix/upchaar/security/policy
     about: Please do not write about it in an issue. This page says how to report it in private.
   - name: How to run your own pharmacy with it
-    url: https://github.com/jyflix/medicine-app/blob/main/docs/real-pharmacy.md
+    url: https://github.com/jyflix/upchaar/blob/main/docs/real-pharmacy.md
     about: What you need, and what to check before the first customer orders.
