@@ -207,9 +207,10 @@ void main() {
   });
 
   testWidgets('together', (tester) async {
+    // The picture is made 10/11 of this size, so that the edges lie on whole pixels there as well.
     tester.view
       ..devicePixelRatio = 1
-      ..physicalSize = const Size(1220, 856);
+      ..physicalSize = const Size(3 * 396 + 2 * 11, 847);
     addTearDown(tester.view.reset);
     final films = (await tester.runAsync(
       () => Future.wait([
@@ -246,7 +247,7 @@ void main() {
             return Material(
               type: MaterialType.transparency,
               child: Row(
-                spacing: 16,
+                spacing: 11,
                 children: [
                   for (final part in _Part.values)
                     Expanded(

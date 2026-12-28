@@ -208,10 +208,13 @@ Future<void> animate(
   int fps = 20,
   int quality = 78,
 }) async {
+  // Shrinking leaves pixels along the edges that nobody can see through or see at all. A moving WebP
+  // paints every frame on top of the last one, so that they would add up to a dark line.
+  const clean = "format=bgra,lutrgb=a='if(lt(val,16),0,if(gt(val,239),255,val))'";
   Future<void> save(List<String> from, String look, List<String> how, String to) async {
     final done = await Process.run('ffmpeg', [
       ...['-nostdin', '-loglevel', 'error', '-y', ...from, '-i', 'build/media/$name.mkv'],
-      ...['-vf', '${look}scale=$width:-2:flags=lanczos', ...how, 'docs/media/$to.webp'],
+      ...['-vf', '${look}scale=$width:-2:flags=lanczos,$clean', ...how, 'docs/media/$to.webp'],
     ]);
     if (done.exitCode != 0) fail('${done.stderr}');
   }

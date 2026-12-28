@@ -124,7 +124,7 @@ pharmacy" and enter the address of your computer. Then:
 ## How it is built
 
 ```mermaid
-flowchart LR
+flowchart TB
     screens["Screens<br><code>lib/features</code>"] --> api["One link to the data<br><code>lib/core/backend</code>"]
     api -->|demo| engine
     api <-->|"real pharmacy:<br>HTTPS and a live link"| server["Server<br><code>server</code>"]
@@ -146,7 +146,7 @@ Android phone and an iPhone before it counts as good.
 
 ## Documents
 
-| | |
+| Document | What it is about |
 | --- | --- |
 | [Features](docs/features.md) | Everything the app can do, role by role |
 | [Run a real pharmacy](docs/real-pharmacy.md) | From an empty shop to the first order, and what to check |
