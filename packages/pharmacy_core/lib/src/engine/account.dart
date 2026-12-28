@@ -1,3 +1,6 @@
+// Accounts: signing in and up, what people say about themselves, and leaving. The second half of
+// the file takes somebody who leaves out of everybody else's records.
+
 part of 'engine.dart';
 
 /// Digits only, without a leading country code or zero, so "+91 98765 43210",
@@ -7,13 +10,16 @@ String phoneKey(String phone) {
   return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
 }
 
-/// The same for every way to write or paste one phone number or email address. Whoever counts
-/// how often a password was guessed has to count by this, or each hidden mark is a new start.
+/// The phone number or email address in [login] as a key that stays the same however somebody
+/// writes or pastes it. Whoever counts wrong guesses at a password has to count by this, or one
+/// invisible character more would start the count again.
 String loginKey(String login) {
   final typed = tidy(login, max: 254, code: true)?.toLowerCase() ?? '';
   return typed.contains('@') ? typed : phoneKey(typed);
 }
 
+/// Commands about accounts, nearly all of them for one's own. [signIn] and [signUp] stand apart:
+/// [Engine.run] has to know who is asking, and before them nobody does.
 extension Accounts on Engine {
   Map<String, _Command> get _accountCommands => {
     'updateProfile': _Command(_everyone, _updateProfile, whilePending: true),
@@ -43,6 +49,11 @@ extension Accounts on Engine {
     return user;
   }
 
+  /// Creates an account. Customers can order at once. Shopkeepers and riders wait until an admin
+  /// approves them. Admins and support do not sign up: an admin adds them with `createStaff`.
+  ///
+  /// An invite code counts for customers only. It brings no reward when their number has ordered
+  /// here before.
   AppUser signUp(SignUp form) {
     if (!const {Role.customer, Role.shopkeeper, Role.rider}.contains(form.role)) {
       throw const AppFault.denied('Ask an admin to create this kind of account.');
@@ -122,8 +133,8 @@ extension Accounts on Engine {
     return _put(Col.users, user);
   }
 
-  /// Remembers that the number of [customer] is not new here, now that they give it up. Until
-  /// then nobody else can sign up with it.
+  /// Remembers the number of [customer] as one that has ordered here, if it has, when they give
+  /// it up. As long as they have it, nobody else can sign up with it.
   void _markNumber(AppUser customer) {
     final mine = db.all(Col.orders).where((o) => o.customer.id == customer.id);
     if (!couponHistory(mine, null).firstOrder) db.counters[_markOf(customer.phone)] = 1;
@@ -131,8 +142,9 @@ extension Accounts on Engine {
 
   bool _hasOrdered(String phone) => db.counters.containsKey(_markOf(phone));
 
-  /// The mark does not tell whose number it is without the secret of this shop, which is made
-  /// when it is first needed. The counters hold both: they are saved and never sent to a phone.
+  /// The name of the counter that marks [phone] as a number that has ordered here. It does not
+  /// tell whose number that is without the secret of this shop, which is made when it is first
+  /// needed. The counters hold both: they are saved and never sent to a phone.
   String _markOf(String phone) {
     final secret = [
       for (var i = 0; i < 4; i++)
@@ -276,8 +288,9 @@ extension Accounts on Engine {
     return null;
   }
 
-  /// Somebody of the shop has made sure that an account and its number are of the customer they
-  /// are talking to. The number comes along, so that nobody confirms one that has just changed.
+  /// Somebody in the shop has made sure that an account and its number belong to the customer
+  /// they are talking to. The request repeats the number, so that nobody confirms one that has
+  /// changed in the meantime.
   Object? _confirmNumber(AppUser me, Json args) {
     final who = _accountFor(args) ?? (throw const AppFault.notFound());
     if (who.phone != args.str('phone')) {
@@ -289,8 +302,8 @@ extension Accounts on Engine {
     return null;
   }
 
-  /// [next] with what [me] said until now added to its past. That is kept, so it cannot go on for
-  /// ever.
+  /// [next] with the details of [me] added to its past. The past is kept, so there is a limit to
+  /// the changes of one day.
   AppUser _withPast(AppUser next, AppUser me) {
     final today = me.past.where((p) => now.difference(p.until) < const Duration(days: 1));
     if (today.length >= 10) {
@@ -300,7 +313,7 @@ extension Accounts on Engine {
     return next.copyWith(past: [...me.past, before]);
   }
 
-  /// What the trail calls it when a rider who was approved has another licence number.
+  /// What the audit trail calls it when an approved rider changes their licence number.
   static const _newLicence = 'Changed their licence number';
 
   Object? _changePassword(AppUser me, Json args) {
@@ -547,7 +560,7 @@ final class _Eraser {
     _homes.where((l) => l.contains(_letter) && (l.contains(' ') || l.contains(RegExp(r'\d')))),
   );
 
-  /// What the person who invited them was told.
+  /// Finds their first name in what the person who invited them was told.
   late final RegExp _invited = () {
     final first = '(?:${_names.map(givenNameOf).map(RegExp.escape).join('|')})';
     return RegExp('^$first(?= joined\$)|(?<= for inviting )$first\$', unicode: true);
@@ -625,6 +638,7 @@ final class _Eraser {
     drop(Col.threads, (t) => t.customerId);
   }
 
+  /// Notes the names, numbers and lines in [a] that other records may repeat.
   void _remember(Address a) {
     _others.add(a.recipient);
     _otherPhones.add(a.phone);
@@ -725,7 +739,7 @@ final class _Eraser {
     rating: () => o.rating?.copyWith(comment: ''),
   );
 
-  /// Other people's, which may say whom to ring about them.
+  /// The prescriptions of other people, which may say whom to ring about them.
   void _prescriptions() {
     for (final p in _db.all(Col.prescriptions).toList()) {
       final typed = (p.note, p.reviewNote, p.doctorName, p.doctorAddress);
@@ -854,8 +868,9 @@ final class _Eraser {
     }
   }
 
-  /// These say which colleague it was. Customers have nothing to do with them, so one who has the
-  /// same name changes nothing here.
+  /// The [name] of a colleague on a purchase or a count of the drawer, or their alias if they are
+  /// the one who leaves. Customers have nothing to do with those, so one who has the same name
+  /// changes nothing here.
   String _nameOnly(String name) => !_isCustomer && _names.contains(name) ? _alias : name;
 
   void _purchases() {

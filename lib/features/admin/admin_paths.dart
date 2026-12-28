@@ -4,7 +4,10 @@ import 'manage/settings_draft.dart' show SettingsGroup;
 
 /// Pages of the admin that only this app leads to. Those a notice can open are in `Paths`.
 abstract final class AdminPaths {
+  /// The inbox with the questions of customers, riders and shopkeepers.
   static const tickets = '/a/tickets';
+
+  /// What all customers have in their wallets.
   static const wallets = '/a/wallets';
 
   /// The message that says that the shop is closed on [day].

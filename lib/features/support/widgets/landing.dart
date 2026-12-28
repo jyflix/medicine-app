@@ -8,6 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/kit.dart';
 import '../chats.dart' show DayLine, Say;
 
+// How a new message gets to its place. `Arrivals` notices it and gives it an `Arrival`, which
+// knows the spot it starts from. `Landing` opens up room for it in the list, and `BubbleShape`
+// paints the bubble on its way there.
+
 /// How a message gets into the conversation: out of the field it was typed in, or out of the
 /// capsule in which the other side's grains were bouncing.
 final class Arrival {
@@ -83,8 +87,9 @@ class Landing extends StatefulWidget {
   /// Null for messages that have been there before.
   final Arrival? arrival;
 
-  /// Gets the bubble's way from 0 to 1, which swings a little past the end. What belongs to
-  /// a bubble but does not travel with it shows [after] that, also from 0 to 1.
+  /// Gets the bubble's `way` from 0 to 1, which swings a little past the end. What belongs to a
+  /// bubble but does not travel with it, such as the name above it, fades in with `after`. That
+  /// goes from 0 to 1 as well, but it starts late.
   final Widget Function(BuildContext context, Animation<double> way, Animation<double> after)
   builder;
 

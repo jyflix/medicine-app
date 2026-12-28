@@ -8,10 +8,13 @@ import '../../../core/state/reads.dart';
 /// What is open between the shop and a rider: the cash from the doors, and the pay for the trips.
 typedef OpenMoney = ({Money cash, Money pay});
 
+/// What can be read out of [OpenMoney].
 extension OpenMoneyReads on OpenMoney {
+  /// Whether nobody has to hand in or to pay out anything.
   bool get isEven => !cash.isPositive && !pay.isPositive;
 }
 
+/// The [OpenMoney] of a rider, by their id. It follows the ledger.
 final openMoneyProvider = Provider.autoDispose.family<OpenMoney, String>(
   (ref, riderId) => (
     cash: Money(ref.watch(balanceOfProvider((riderId, LedgerKind.cash)))),
@@ -19,7 +22,8 @@ final openMoneyProvider = Provider.autoDispose.family<OpenMoney, String>(
   ),
 );
 
-/// What somebody chose who was about to block a rider with [OpenMoney].
+/// What somebody chose who was about to block a rider with [OpenMoney]: to settle up first, or
+/// to block all the same.
 enum BeforeBlocking { settle, block }
 
 /// Asks before [rider] is blocked. Once they cannot use the app any more, nobody gets the money

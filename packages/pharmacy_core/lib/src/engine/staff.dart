@@ -1,5 +1,10 @@
+// Running the business: settings, coupons, banners, the team, reviews, messages to everybody,
+// wallet credit and tickets.
+
 part of 'engine.dart';
 
+/// Commands for admins. Support can also credit a wallet and update tickets, and shopkeepers can
+/// update the tickets that are for the pharmacist.
 extension StaffWork on Engine {
   static const _admin = {Role.admin};
   static const _helpers = {Role.admin, Role.support};
@@ -226,6 +231,7 @@ extension StaffWork on Engine {
     };
   }
 
+  /// Refuses a link to something that may not be advertised, such as a prescription medicine.
   void _requireAdvertisable(String target) {
     final problem = whyNotAdvertised(target, db.all(Col.products));
     if (problem != null) Engine._refuse('bad-input', problem);
@@ -403,6 +409,8 @@ extension StaffWork on Engine {
     return null;
   }
 
+  /// Changes who works on a ticket, how urgent it is and whether it is solved. Another topic can
+  /// pass it on from support to the pharmacist, or back.
   Object? _updateTicket(AppUser me, Json args) {
     final t = db.get(Col.threads, args.str('id'));
     if (t.kind != ThreadKind.support || me.role == Role.shopkeeper && !t.isForPharmacist) {

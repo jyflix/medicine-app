@@ -11,12 +11,16 @@ final class Passwords {
   /// Low by default because demo accounts live on the device. A server uses many more.
   final int rounds;
 
+  /// The shortest password that somebody can choose, in characters.
   static const minLength = 6;
+
+  /// The longest password that somebody can choose, in characters.
   static const maxLength = 128;
 
   /// Far above any sensible cost. A damaged record could otherwise ask for years of work.
   static const _mostRounds = 10000000;
 
+  /// What everybody tries first, in small letters.
   static const _triedFirst = {
     '1234567890',
     '123123',
@@ -45,6 +49,8 @@ final class Passwords {
     'welcome@123',
   };
 
+  /// What to store for [password]. The salt comes from [random], or from a secure source without
+  /// one.
   String hash(String password, [Random? random]) {
     final source = random ?? Random.secure();
     final salt = Uint8List.fromList(List.generate(16, (_) => source.nextInt(256)));
@@ -85,7 +91,7 @@ final class Passwords {
     return steps.every((s) => s.abs() < 2) || _triedFirst.contains(typed);
   }
 
-  /// One 32-byte block is all SHA-256 needs here.
+  /// The PBKDF2 key of [password]. One block of 32 bytes is enough, which is what SHA-256 gives.
   static Uint8List _derive(String password, Uint8List salt, int rounds) {
     final mac = Hmac(sha256, utf8.encode(password));
     var u = mac.convert([...salt, 0, 0, 0, 1]).bytes;

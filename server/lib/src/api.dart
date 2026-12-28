@@ -44,6 +44,8 @@ final class Api {
   static const _shortBody = 8 << 10;
   static const _longBody = 256 << 10;
 
+  /// Answers [request]. Whatever goes wrong becomes an answer with a status and a code, so this
+  /// never throws.
   Future<Response> handle(Request request) async {
     Response response;
     try {
@@ -84,6 +86,7 @@ final class Api {
   Future<Response> _hello() async {
     final shop = _shop.db.shop;
     return _json({
+      // By this the app recognises a server that it can talk to.
       'app': 'medicine-app',
       'protocol': protocolVersion,
       'name': shop.name,
@@ -187,6 +190,7 @@ final class Api {
 
   // ── Reading ───────────────────────────────────────────────────────────────
 
+  /// The body of [request] as JSON. It can have [most] bytes, and an empty one counts as `{}`.
   Future<Json> _read(Request request, int most) async {
     final bytes = BytesBuilder(copy: false);
     await _body(request, most, 'That is too much at once.').forEach(bytes.add);

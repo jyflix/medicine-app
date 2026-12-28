@@ -5,6 +5,9 @@ import '../../../core/format.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/coupon_words.dart';
 
+// What the coupon pages read out of the records: which coupons run, how often they are used and
+// how many banners lead to them.
+
 /// Coupons by where they are in their life. What ends or starts soonest comes first, and of
 /// those that are over, the latest.
 Map<CouponStage, List<Coupon>> couponsByStage(Iterable<Coupon> all, DateTime now) {

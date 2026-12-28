@@ -29,6 +29,7 @@ enum RideShare {
   /// Location is turned off for the whole phone.
   noLocation;
 
+  /// Whether the rider has to do something before customers can see them.
   bool get needsHelp => this == ask || this == blocked || this == noLocation;
 }
 
@@ -40,6 +41,8 @@ enum RideShare {
 /// Watch it from any screen a rider may have open during a delivery.
 final rideTrackerProvider = NotifierProvider.autoDispose<RideTracker, RideShare>(RideTracker.new);
 
+/// Follows one order at a time: the one on the scooter that was collected first. Its state says
+/// whether the customer sees the rider, and what the rider can do about it if not.
 final class RideTracker extends Notifier<RideShare> {
   /// The shortest time between two reports of the position.
   static const every = Duration(seconds: 4);
@@ -58,10 +61,19 @@ final class RideTracker extends Notifier<RideShare> {
   StreamSubscription<Position>? _positions;
   Timer? _demo;
 
+  /// The latest position that the pharmacy has not been told.
   Position? _latest;
+
+  /// Which way the scooter points, in degrees clockwise from north.
   double _heading = 0;
+
+  /// Whether a report is on its way.
   bool _telling = false;
+
+  /// The pause of [every] after a report, and the wait before another look after trouble.
   Timer? _breath, _again;
+
+  /// Whether the phone is being asked if it may tell where it is.
   bool _checking = false;
 
   @override
@@ -148,6 +160,7 @@ final class RideTracker extends Notifier<RideShare> {
     _look();
   }
 
+  /// Starts to follow the phone, or finds out what stands in the way.
   Future<void> _share(Order order) async {
     _checking = true;
     final problem = await _problem();
@@ -161,6 +174,7 @@ final class RideTracker extends Notifier<RideShare> {
     state = problem ?? RideShare.on;
   }
 
+  /// What keeps the phone from telling where it is. Null when nothing does.
   static Future<RideShare?> _problem() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return RideShare.noLocation;

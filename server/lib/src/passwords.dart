@@ -34,11 +34,13 @@ final class Hasher {
     return _inTurn(() => Isolate.run(() => strong.matches(password, stored ?? strong.decoy)));
   }
 
+  /// A hash of [password] that is safe to keep.
   Future<String> hash(String password) {
     final strong = this.strong;
     return _inTurn(() => Isolate.run(() => strong.hash(password)));
   }
 
+  /// Runs [work] as soon as a processor is free for it, first come, first served.
   Future<T> _inTurn<T>(Future<T> Function() work) async {
     if (_free > 0) {
       _free--;

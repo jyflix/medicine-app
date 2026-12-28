@@ -8,6 +8,8 @@ import 'figure_row.dart';
 import 'offer_card.dart';
 import 'trip_summary.dart';
 
+// Finished trips in a list, and the words for a day or a week of them.
+
 /// "Today", "Yesterday" or "Mon 15 Jun".
 String workdayLabel(DateTime day, DateTime now) {
   final name = dayLabel(day, now), date = dateLabel(day, now);

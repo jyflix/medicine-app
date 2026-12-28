@@ -1,3 +1,6 @@
+// The demo shop: a history of a month and a half, and what is going on in it right now. All of it
+// is made up from a seed, by the prices and rules that every other shop has.
+
 import 'dart:math';
 
 import '../api.dart';
@@ -27,6 +30,7 @@ import 'demo_people.dart';
 final class DemoWorld {
   const DemoWorld({required this.db, required this.vault, required this.accounts});
 
+  /// All records of the shop, ready for an [Engine].
   final Db db;
 
   /// Password hashes by user id, for `Engine.vault`.
@@ -37,8 +41,8 @@ final class DemoWorld {
   final List<AppUser> accounts;
 }
 
-/// Fills a shop as if it had been running until [now], a moment ago. The same [now] and
-/// [seed] always give the same shop.
+/// Fills a shop as if it had been running until [now]. The same [now] and [seed] always give the
+/// same shop.
 DemoWorld buildDemoWorld(DateTime now, {int seed = 7}) => _Builder(Db(), now, Random(seed)).build();
 
 /// Carries a shop that was saved earlier on to [now]. While nobody had the demo open the
@@ -100,9 +104,13 @@ final class _Plan {
   final bool noChange;
 }
 
+/// Makes up the history of the demo shop. What is long over goes straight into the records, the way
+/// the engine would have written it. The last hours, the tickets and orders that were left open go
+/// through a real [Engine] with its clock set back.
 final class _Builder {
   _Builder(this.db, this.now, this.random);
 
+  /// How many days the history goes back.
   static const _days = 45;
 
   /// How busy each hour of the day is, midnight first.
@@ -158,6 +166,8 @@ final class _Builder {
   /// The road to each address and its length, by address id.
   final _roads = <String, (List<GeoPoint>, double)>{};
   final _batches = <String, BatchUse>{};
+
+  /// How many deliveries came back. Two are enough for the whole history.
   var _returned = 0;
 
   /// Numbers for the ids of records made here. Saved with the shop, so that carrying on
@@ -225,6 +235,7 @@ final class _Builder {
     );
   }
 
+  /// What [carryOnDemo] does.
   void carryOn() {
     const pause = Duration(hours: 6);
     final past = db.all(Col.orders).toList();
@@ -410,11 +421,11 @@ final class _Builder {
     );
   }
 
-  /// Approved prescriptions for everyone who takes something regularly.
   static const _hegde = 'Dr. S. Hegde', _menon = 'Dr. Rekha Menon';
 
   late final String _pharmacist = db.get(Col.users, demoShopkeeperId).name;
 
+  /// Approved prescriptions for everyone who takes something regularly.
   void _regularPrescriptions() {
     const morning = '1 - 0 - 0', night = '0 - 0 - 1', twice = '1 - 0 - 1';
     // The packs last a month, and the doctor wants them taken for three. A course of antibiotics
@@ -503,6 +514,8 @@ final class _Builder {
     );
   }
 
+  /// Adds a prescription that [user] sent for [patient] and the pharmacist approved, good for 90
+  /// days. [photo] shows the paper it is on.
   void _approved(
     AppUser user,
     String patient,
@@ -645,6 +658,7 @@ final class _Builder {
 
   bool _isConfirmed(String userId) => db.get(Col.users, userId).isConfirmed;
 
+  /// A minute of the day at random, more often in the busy hours.
   int _busyMinute() {
     var pick = random.nextInt(_hours.fold(0, (t, h) => t + h));
     var hour = 0;
@@ -664,6 +678,8 @@ final class _Builder {
     PayMethod.card,
   ];
 
+  /// One order of a neighbour: what is in it, how they pay for it, and how it goes. With [refill]
+  /// it is what their doctor wrote down.
   _Plan _neighbourPlan(Address home, DateTime at, {required bool refill}) {
     final rx = db.find(Col.prescriptions, _rxOf[home.userId]);
     final basket = refill
@@ -879,6 +895,7 @@ final class _Builder {
     );
   }
 
+  /// Writes down a past sale over the counter.
   void _counterSale(_Plan p) {
     final items = _items(p);
     final (id, number) = _next();
@@ -928,6 +945,7 @@ final class _Builder {
     }
   }
 
+  /// Writes down a past delivery with all that comes of it: money, points and stars.
   void _delivery(_Plan p) {
     final to = p.to!;
     final me = to.userId;
@@ -1122,6 +1140,7 @@ final class _Builder {
       // Windows last two hours, start on even hours and are at least an hour away.
       final soonest = (p.at.hour * 60 + p.at.minute + 180) ~/ 120 * 2;
       var hour = max(8, soonest + 2 * random.nextInt(3));
+      // Hour 32 is eight in the morning of the next day.
       if (hour > 20) hour = 32;
       DateTime at(int hour) => DateTime(p.at.year, p.at.month, p.at.day, hour);
       if (at(hour + 2).isBefore(now)) {
@@ -1135,6 +1154,7 @@ final class _Builder {
     );
   }
 
+  /// The steps that an order went through, at believable times.
   List<OrderEvent> _events(
     _Plan p,
     DeliverySlot slot,
@@ -1339,7 +1359,7 @@ final class _Builder {
   DateTime _between(DateTime start, DateTime wanted) =>
       wanted.isBefore(now) ? wanted : start.add(now.difference(start) ~/ 2);
 
-  /// Returns when it was written.
+  /// Adds a review that [buyer] wrote some time after the delivery. Returns when that was.
   DateTime _review(
     String productId,
     MapEntry<String, DateTime> buyer,
@@ -1659,7 +1679,7 @@ final class _Builder {
   }
 
   /// What is going on this minute. These go through the real engine on a clock set in the
-  /// past, so every record is just what it would have written.
+  /// past, so every record is exactly what it would have written.
   void _live() {
     var clock = now;
     final engine = Engine(db: db, clock: () => clock, random: random, planner: demoPlanner);
@@ -1859,7 +1879,8 @@ final class _Builder {
     );
   }
 
-  /// Somebody brought back a pack they did not need, three days after they bought it.
+  /// Somebody brought back a pack they did not need, a few days after they bought it. [run] runs a
+  /// command as if it were so many minutes ago.
   void _broughtBack(
     Object? Function(num minutesAgo, String userId, String method, [Json args]) run,
   ) {
@@ -1885,7 +1906,8 @@ final class _Builder {
     });
   }
 
-  /// Questions people asked support, some still open.
+  /// Questions that people asked support and the pharmacist, some of them still open. [run] runs a
+  /// command as if it were so many minutes ago.
   void _tickets(Object? Function(num minutesAgo, String userId, String method, [Json args]) run) {
     const day = 1440;
     // Counted back from now, but never at an hour when nobody would be answering.
@@ -2031,6 +2053,7 @@ final class _Builder {
     );
   }
 
+  /// Marks old news as read, and adds what people would have heard about the history.
   void _notices() {
     // People have seen anything old, the shopkeeper has opened every order he accepted, and
     // the main rider has looked at the offers that went to somebody else.

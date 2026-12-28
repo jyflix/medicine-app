@@ -37,9 +37,13 @@ class PinMap extends StatefulWidget {
   State<PinMap> createState() => PinMapState();
 }
 
+/// Moves the map and the pin. It is public, so that a page can call [flyTo] through a
+/// [GlobalKey].
 class PinMapState extends State<PinMap> with TickerProviderStateMixin {
   final _map = MapController();
   late final _mover = MapMover(vsync: this, map: _map);
+
+  /// Whether real streets show instead of the drawn town, and whether the pin is in the air.
   final _street = ValueNotifier(false), _up = ValueNotifier(true);
 
   /// The drawn town is laid out around this place.

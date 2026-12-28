@@ -7,6 +7,9 @@ import '../../staff/figures.dart';
 import '../../staff/words.dart';
 import 'sale_drop.dart';
 
+// What was sold, the way the overview shows it: the total of today, its hours, and the days of a
+// week or a month, with the words that compare them to the time before.
+
 /// How the overview speaks about the time it looks at and the one before.
 extension FiguresWords on Figures {
   /// "last Thursday", "the week before".
@@ -32,6 +35,8 @@ extension FiguresWords on Figures {
     return '${by.isNegative ? -by : by} ${by.isNegative ? 'less' : 'more'} than $that';
   }
 
+  /// How much more was sold than before, as a share. Null when there is too little to compare
+  /// with, see [changeOf].
   double? get salesChange => changeOf(total.sales.minor, basis?.sales.minor);
 
   /// One label for each of [slices].

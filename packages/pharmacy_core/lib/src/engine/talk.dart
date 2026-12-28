@@ -1,5 +1,9 @@
+// Conversations: the chat of an order, and questions to support or to the pharmacist.
+
 part of 'engine.dart';
 
+/// Commands for talking to each other. Who may read a conversation is decided by [viewOf], like
+/// everything else.
 extension Talk on Engine {
   Map<String, _Command> get _talkCommands => {
     'orderChat': _Command(_everyone, _orderChat),
@@ -8,6 +12,7 @@ extension Talk on Engine {
     'readThread': _Command(_everyone, _readThread),
   };
 
+  /// The conversation a request is about, if [me] may see it.
   ChatThread _thread(AppUser me, Json args) {
     final t = db.get(Col.threads, args.str('id'));
     if (viewOf((id: me.id, role: me.role), Col.threads, t) == null) {
@@ -80,6 +85,7 @@ extension Talk on Engine {
     );
   }
 
+  /// The chat of an order. It begins when somebody opens it for the first time.
   Object? _orderChat(AppUser me, Json args) {
     final o = _order(args);
     final isStaff = me.role != Role.customer && me.role != Role.rider;
@@ -175,8 +181,9 @@ extension Talk on Engine {
     return team.isEmpty ? _activeUsers(Role.admin) : team;
   }
 
-  /// Support staff open conversations in their ticket desk; everyone else in the chat. There is
-  /// one entry per conversation, or a long talk would bury all their other news.
+  /// Tells [to] that something happened in [t]. There is one notice for each conversation, or a
+  /// long talk would bury all their other news. Support staff open it in their ticket desk, and
+  /// everyone else in the chat.
   void _notifyChat(AppUser to, ChatThread t, String title, String body) => _notify(
     to.id,
     NoticeKind.chat,
@@ -235,6 +242,7 @@ extension Talk on Engine {
     return all.sublist(from);
   }
 
+  /// [m] as one short line, for a notice.
   static String _preview(ChatMessage m) {
     final text = m.text.replaceAll(RegExp(r'\s+'), ' ');
     if (text.isEmpty) return 'Sent a photo';

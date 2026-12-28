@@ -88,11 +88,13 @@ final class WalletBook {
   }
 }
 
-/// The key is the first day of the month.
+/// The [WalletBook] of a month. The key is its first day.
 final walletBookProvider = Provider.autoDispose.family<WalletBook, DateTime>(
   (ref, month) => WalletBook.of(ref.rows(Col.ledger), month),
 );
 
+/// The first month that can be shown, see [WalletBook.firstMonth]. Null while nothing has been
+/// booked at all.
 final firstWalletMonthProvider = Provider.autoDispose<DateTime?>(
   (ref) => WalletBook.firstMonth(ref.rows(Col.ledger)),
 );

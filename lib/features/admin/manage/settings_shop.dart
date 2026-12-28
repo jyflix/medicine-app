@@ -25,6 +25,7 @@ class ShopFields extends StatefulWidget {
 }
 
 class _ShopFieldsState extends State<ShopFields> {
+  /// Whether somebody asked for the test code. It also shows when the UPI ID has changed.
   bool _test = false;
 
   static String _digits(String phone) => phone.replaceAll(RegExp('[^0-9+]'), '');

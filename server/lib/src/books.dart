@@ -18,8 +18,11 @@ final class Photo {
 
   /// Such as `image/jpeg`.
   final String type;
+
+  /// When it arrived. A photo that nothing uses is deleted a day later.
   final DateTime at;
 
+  /// Without the id, which is the key of its row.
   Json toJson() => {'userId': userId, 'type': type, 'at': at.millisecondsSinceEpoch};
 }
 
@@ -71,7 +74,7 @@ final class Books {
   /// Password hashes by user id.
   final Map<String, String> vault;
 
-  /// By a hash of the token.
+  /// Who is signed in, by a hash of the token.
   final Map<String, SignedIn> sessions = {};
 
   /// What calls with a key were answered, by who asked and the key.

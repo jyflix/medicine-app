@@ -7,8 +7,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/reads.dart';
 import '../../core/widgets/toast.dart' show Toast;
 
-/// What a rider sees of the pharmacy's orders: the jobs on offer, the ones they took, the
-/// trips they finished and the money that came of them.
+// What a rider sees of the pharmacy's orders: the jobs on offer, the ones they took, the
+// trips they finished and the money that came of them.
 
 // ── Jobs under way ──────────────────────────────────────────────────────────
 
@@ -37,10 +37,12 @@ final bagsBackProvider = Provider<List<Order>>((ref) {
   ];
 });
 
-/// What goes along on one trip: the [bags] on the scooter in the order of their doors, and the
-/// ones the rider stands [waiting] for at the counter, those that are packed first.
+/// What goes along on one trip: the `bags` on the scooter in the order of their doors, and the
+/// ones the rider stands `waiting` for at the counter, those that are packed first.
 typedef Load = ({List<Order> bags, List<Order> waiting});
 
+/// Picks the [Load] out of the open [jobs] of one rider. A job is in neither list before the rider
+/// has come to the counter for it, and neither is one for a later slot.
 Load loadOf(List<Order> jobs, DateTime now) {
   final waiting = [
     for (final o in jobs)
@@ -53,9 +55,14 @@ Load loadOf(List<Order> jobs, DateTime now) {
   );
 }
 
+/// What an open job means for the rider who has it: how far it has come, what it pays and what
+/// still lies ahead.
 extension JobRules on Order {
+  /// Whether the rider has collected the bag. Meant for open jobs only: an order that was cancelled
+  /// in the shop would count as collected too.
   bool get isCollected => status.index >= OrderStatus.pickedUp.index;
 
+  /// What jobs at the counter are sorted by: the start of the slot, or when it was ordered.
   DateTime get _startsAt => isScheduled ? slot!.start : createdAt;
 
   /// Taken, but for a slot that is still a while off. It keeps nobody at work, just as the
@@ -99,6 +106,7 @@ final offersProvider = Provider<List<Order>>((ref) {
     ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 });
 
+/// Whether the rider is at work. Only then does the pharmacy offer them jobs.
 final onlineProvider = Provider<bool>(
   (ref) => ref.watch(meProvider.select((me) => me?.rider?.online ?? false)),
 );
@@ -107,6 +115,8 @@ final onlineProvider = Provider<bool>(
 /// offers come riding in after it.
 final onRoadProvider = NotifierProvider<OnRoad, bool>(OnRoad.new);
 
+/// Follows [onlineProvider], 1.2 seconds behind when the rider goes online. Going offline counts at
+/// once, and whoever is online already when the app opens does not wait either.
 final class OnRoad extends Notifier<bool> {
   @override
   bool build() {
@@ -122,6 +132,8 @@ final class OnRoad extends Notifier<bool> {
 /// about to be gone for good.
 enum OfferPlace { shown, aside, passed }
 
+/// The place of one offer. `until` is when it leaves the screen by itself, which only counts while
+/// it is [OfferPlace.shown].
 typedef OfferSpot = ({OfferPlace place, DateTime until});
 
 /// The offers by the id of their order.
@@ -130,6 +142,8 @@ typedef OfferSpot = ({OfferPlace place, DateTime until});
 /// this rider for good, and they may just have been waiting at a traffic light.
 final offerBoardProvider = NotifierProvider<OfferBoard, Map<String, OfferSpot>>(OfferBoard.new);
 
+/// Moves the offers from one [OfferPlace] to another. An offer that somebody else takes, or that
+/// the shop withdraws, drops out by itself.
 final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
   /// How long an offer stays on the screen.
   static const stay = Duration(seconds: 60);
@@ -137,6 +151,7 @@ final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
   /// How long passing on a job can be taken back.
   static Duration get regret => Toast.timeFor(const Duration(seconds: 5));
 
+  /// On the screen, with the whole time to decide.
   OfferSpot get _fresh => (place: OfferPlace.shown, until: ref.read(clockProvider)().add(stay));
 
   @override
@@ -151,6 +166,7 @@ final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
     state = {...state, id: place == OfferPlace.shown ? _fresh : (place: place, until: spot.until)};
   }
 
+  /// Puts an offer aside whose time is up. One that the rider has passed on stays where it is.
   void ranOut(String id) {
     if (state[id]?.place == OfferPlace.shown) _move(id, OfferPlace.aside);
   }
@@ -178,6 +194,7 @@ final class OfferBoard extends Notifier<Map<String, OfferSpot>> {
     });
   }
 
+  /// Takes [pass] back. Does nothing once the pharmacy has been told.
   void keep(String id) {
     if (state[id]?.place == OfferPlace.passed) _move(id, OfferPlace.shown);
   }
@@ -197,6 +214,8 @@ final shownOffersProvider = Provider<List<ShownOffer>>((ref) {
   ]..sort(byArrival);
 });
 
+/// Sorts offers by when they came up. Each of them stays for the same time, so the one that runs
+/// out first came first.
 int byArrival(ShownOffer a, ShownOffer b) {
   final first = a.until.compareTo(b.until);
   return first != 0 ? first : a.order.createdAt.compareTo(b.order.createdAt);
@@ -219,9 +238,12 @@ final tripsProvider = Provider<List<Order>>((ref) {
   ]..sort((a, b) => b.endedAt.compareTo(a.endedAt));
 });
 
+/// What a finished job was worth to the rider. One that ended with the bag back at the shop is a
+/// trip as well, because the road was the same.
 extension TripRules on Order {
   bool get isTrip => status == OrderStatus.delivered || status == OrderStatus.returned;
 
+  /// When the customer got the bag, or when the delivery was given up.
   DateTime get endedAt => timeOf(status) ?? updatedAt;
 
   /// The tip was for bringing it, so there is none when it went back.
@@ -230,7 +252,7 @@ extension TripRules on Order {
   Money get tipEarned => status == OrderStatus.returned ? Money.zero : bill.tip;
 }
 
-/// One day at work.
+/// One day at work. `earned` is the whole pay, with the `tips` in it.
 typedef RiderDay = ({DateTime day, Money earned, Money tips, List<Order> trips});
 
 /// What the rider made on each day they worked, by the start of the day.
@@ -250,7 +272,7 @@ final daysProvider = Provider<Map<DateTime, RiderDay>>((ref) {
   };
 });
 
-/// What was made on [day], which is the start of a day. Days off are zero.
+/// What was made on one day, by the start of that day. Days off are zero.
 final dayProvider = Provider.family<RiderDay, DateTime>(
   (ref, day) =>
       ref.watch(daysProvider)[day] ??

@@ -1,5 +1,10 @@
+// Behind the counter: the shutter, the catalogue and the shelves, prescriptions, and the money
+// that goes between the shop and its riders.
+
 part of 'engine.dart';
 
+/// Commands for the people who run the shop. Two are for customers: adding a prescription and
+/// deleting one. Only a shopkeeper can check them, because that is the pharmacist here.
 extension ShopWork on Engine {
   /// More than anything in a local pharmacy costs: one crore rupees.
   static const _mostMoney = Money(1000000000);
@@ -163,19 +168,19 @@ extension ShopWork on Engine {
   void _logOnSale(AppUser me, Product p) =>
       _log(me, p.active ? 'Put a product on sale' : 'Took a product off sale', p.name);
 
+  /// Whether somebody sent the photo [ref] with a prescription or in a chat.
   bool _isPrivatePhoto(String ref) =>
       db.all(Col.prescriptions).any((p) => p.photos.contains(ref)) ||
       db.all(Col.threads).any((t) => t.messages.any((m) => m.photo == ref));
 
-  /// Null when there is no photo. Records hold a short reference to a stored photo, never
-  /// the picture itself.
+  /// The reference to a photo in [typed], or null when there is none. Records hold such a short
+  /// reference to a stored photo, never the picture itself.
   static String? _photoRef(String? typed) {
     final ref = tidy(typed ?? '', max: 100, code: true);
     if (ref == null) Engine._refuse('bad-input', 'Upload the photo again.');
     return ref.isEmpty ? null : ref;
   }
 
-  /// A batch number the way it is kept. Null when it is too long to be one.
   /// [shelf] with a delivery added, joined to the same batch if some is left.
   List<StockBatch> _shelve(List<StockBatch> shelf, StockBatch arrived) {
     if (batchFault(shelf, arrived, now) case final fault?) throw fault;
@@ -420,7 +425,7 @@ extension ShopWork on Engine {
     return null;
   }
 
-  /// Reads which medicines are on a prescription, and which are not.
+  /// Reads which medicines are on a prescription and which are not, by product id.
   Map<String, bool> _foundIn(Json found) {
     if (found.length > maxProducts) {
       Engine._refuse('too-many', 'You can answer for up to $maxProducts medicines at once.');
@@ -428,7 +433,8 @@ extension ShopWork on Engine {
     return {for (final id in found.keys) db.get(Col.products, id).id: found.flag(id)};
   }
 
-  /// The pharmacist copies these from the paper, and nothing else fits into a reminder.
+  /// Reads how each medicine is taken, by product id. The pharmacist copies this from the paper,
+  /// and only what fits into a reminder gets through.
   Map<String, Directions> _directionsIn(Json typed) {
     if (typed.length > maxProducts) {
       Engine._refuse('too-many', 'You can answer for up to $maxProducts medicines at once.');
@@ -449,6 +455,8 @@ extension ShopWork on Engine {
     return d.copyWith(note: Engine._text(typed, 'note', or: '', max: 200));
   }
 
+  /// The answer of the pharmacist about a prescription. The same paper can be looked at again, for
+  /// what somebody orders with it later. A no to that is not a no to the whole paper.
   Object? _reviewPrescription(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('id'));
     final approve = args.flag('approve');
@@ -514,6 +522,7 @@ extension ShopWork on Engine {
     return null;
   }
 
+  /// [rx] with a no from the pharmacist. Nothing stays of an earlier yes.
   Prescription _turnedDown(Prescription rx) {
     if (rx.reviewNote.isEmpty) {
       Engine._refuse('bad-input', 'Tell the customer what is wrong, so they can fix it.');
@@ -542,8 +551,8 @@ extension ShopWork on Engine {
     );
   }
 
-  /// What is left out stays as it was, so that a second look for one medicine changes nothing
-  /// about the others.
+  /// [rx] with a yes from the pharmacist. What [args] leave out stays as it was, so that a second
+  /// look for one medicine changes nothing about the others.
   Prescription _approved(Prescription rx, Json args, Map<String, bool> found, Order? waiting) {
     final isGood = rx.status == RxStatus.approved && !rx.expiredOn(now);
     final days = args.integer('validDays', or: 90);
@@ -605,10 +614,12 @@ extension ShopWork on Engine {
     return any;
   }
 
+  /// The name of the notice that [o] needs another prescription.
   static String _anotherRx(Order o) => 'rx_${o.id}';
 
-  /// What a pharmacist approved before the shop wrote down what is on each prescription: they had
-  /// read what they put in the basket, and what the shop handed out on it. Once is enough.
+  /// Fills in which medicines are on approved prescriptions that do not say so, because they are
+  /// from a time when the shop did not write it down. Those are the ones that the pharmacist put
+  /// in the basket, and the ones that the shop handed out. Once is enough.
   void _readOldPapers() {
     const done = 'papers-read';
     if (db.counters.containsKey(done) || db.all(Col.prescriptions).isEmpty) return;

@@ -9,6 +9,9 @@ import '../../staff/settle_up.dart';
 import 'new_password.dart';
 import 'open_money.dart';
 
+// The part of a person's page that is about getting into the app: their password, and blocking or
+// unblocking them.
+
 /// What to say once [person] is back.
 String unblockedWords(AppUser person) => '${person.firstName} can use the app again';
 

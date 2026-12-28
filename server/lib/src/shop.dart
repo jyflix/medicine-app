@@ -26,6 +26,9 @@ final class News {
 
   /// The number of the latest change.
   final int seq;
+
+  /// The records it changed. None when it was only about passwords, sessions or photos, or when
+  /// somebody only looked something up.
   final List<Touch> touches;
 
   /// Ids of sessions that are over.
@@ -65,9 +68,16 @@ final class Shop {
     );
   }
 
+  /// Everything the shop knows. It is changed inside of [change], which saves what is different
+  /// afterwards. What may get lost, such as when a session was used last, can change outside of it
+  /// and is saved with the next change.
   final Books books;
+
+  /// The rules of the shop. Commands run inside of [change], or of [look] when they only read.
   final Engine engine;
   final Sessions sessions;
+
+  /// The clock. Tests bring their own.
   final DateTime Function() now;
 
   /// Called for every change, in order.
@@ -98,11 +108,13 @@ final class Shop {
   /// disk for good, so the only way on is to stop and start again from what is on the disk.
   Future<Object> get broken => _broken.future;
 
+  /// Whose [session] it is. There always is somebody, because sessions end with their account.
   AppUser userOf(SignedIn session) => db.get(Col.users, session.userId);
 
   /// Writes the first snapshot. Until this completes, nothing can be changed.
   Future<void> start() => _journal.rotate(_copy(), _seq);
 
+  /// Waits until everything is saved, and lets go of the folder.
   Future<void> close() async {
     await _rotation;
     await _journal.close();
@@ -133,6 +145,8 @@ final class Shop {
     return reply;
   }
 
+  /// Finds out what is different from what was saved last, hands it to the journal, and passes the
+  /// news on. [also] may write something down when there is a change, under its number.
   void _publish({required SignedIn? by, required bool soft, required void Function(int seq) also}) {
     final Tables puts = {};
     final removes = <String, List<String>>{};

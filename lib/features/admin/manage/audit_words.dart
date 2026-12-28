@@ -3,6 +3,11 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import 'audience.dart' show receivers, roleCalled;
 
+// Turns the activity log into sentences. An entry has an action, always in the same words, and
+// a line of details. For every action a pattern takes the details apart, and a sentence is
+// made of the pieces. The engine in `pharmacy_core` writes both, so whoever changes the details
+// there has to change the pattern here.
+
 /// What an entry of the log is about.
 enum AuditKind {
   orders('Orders', Icons.receipt_long_rounded),
@@ -22,17 +27,19 @@ enum AuditKind {
 /// a product or a person, the code of a coupon.
 enum AuditSubject { order, product, coupon, person }
 
-/// An entry in plain words. [did] goes after the name of whoever did it.
+/// An entry in plain words. `did` goes after the name of whoever did it.
 typedef AuditLine = ({
   AuditKind kind,
   String did,
 
   /// A reason or a detail, on a line of its own. May be empty.
   String note,
+
+  /// What the entry names, if that has a page of its own.
   (AuditSubject, String)? about,
 });
 
-/// How to say one kind of entry. The pattern takes the details apart, and [say] gets the
+/// How to say one kind of entry. The pattern takes the details apart, and `say` gets the
 /// pieces. Details that look different fall back to what the log says itself.
 typedef _Saying = ({AuditKind kind, RegExp details, AuditLine Function(List<String> p) say});
 
@@ -51,7 +58,7 @@ _Saying _saying(
 /// A name first, whatever comes after the last comma second: "Kiran Gowda, rider".
 const _named = r'(.+), ([^,]+)';
 
-/// Riders are called so in every entry, whatever they were called when it was written.
+/// The word for a role in a sentence. Riders are always called so, whatever the entry says.
 String _role(String logged) => roleCalled(logged) == Role.rider ? 'rider' : logged;
 
 final Map<String, _Saying> _sayings = {

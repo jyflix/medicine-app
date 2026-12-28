@@ -12,7 +12,7 @@ import '../tickets.dart';
 import 'landing.dart';
 import 'typing.dart';
 
-/// Everything in a conversation that is not a message.
+// Everything in a conversation that is not a message.
 
 /// The day from here on.
 class DayMark extends ConsumerWidget {
@@ -99,7 +99,7 @@ class RefundMark extends ConsumerWidget {
         ),
       ),
     );
-    // One that has just gone back comes in. The others are simply there.
+    // Money that has just gone back comes in. Older refunds are there from the start.
     final age = ref.read(clockProvider)().difference(refund.at);
     return age < const Duration(seconds: 2) ? Arrive(child: line) : line;
   }

@@ -9,7 +9,10 @@ final class SlowDown implements Exception {
   SlowDown.afterGuesses(this.wait)
     : message = 'Too many tries. Please wait ${_inWords(wait)} and try again.';
 
+  /// How long it takes until another try can work.
   final Duration wait;
+
+  /// What to say to the person who uses the app.
   final String message;
 
   /// Whole seconds, rounded up so that waiting this long is always enough.
@@ -44,6 +47,7 @@ abstract base class _Memory<T> {
     _all[key] = value;
   }
 
+  /// Forgets every key that does not matter any more.
   void tidy() {
     final now = _now();
     _all.removeWhere((_, value) => !_matters(value, now));
@@ -73,6 +77,7 @@ final class Allowance extends _Memory<DateTime> {
   }
 }
 
+/// How often a key was tried, when the last time was, and when the next may be.
 typedef _Tries = ({int count, DateTime last, DateTime next});
 
 /// Makes guessing at passwords slow. After [free] wrong tries each further one doubles the
@@ -112,7 +117,7 @@ final class Guesses extends _Memory<_Tries> {
     return wait < _longest ? wait : _longest;
   }
 
-  /// Forgets every try for [key]: the right password was given, or there is a new one.
+  /// Forgets every try for [key], because the right password was given.
   void clear(String key) => _all.remove(key);
 
   /// Forgets only the last try for [key]. Others may still be guessing from the same address.
@@ -196,6 +201,7 @@ final class Limits {
   /// Live connections opened, by network address.
   final Allowance connects;
 
+  /// Forgets everybody whom no limit concerns any more. It is enough to do this once an hour.
   void tidy() {
     final all = <_Memory<Object>>[
       accounts,

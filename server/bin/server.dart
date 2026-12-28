@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:pharmacy_server/pharmacy_server.dart';
 
+/// Runs the server until somebody stops it, or until the disk does not take a change. README.md
+/// says how to set it up.
 Future<void> main(List<String> arguments) => runZonedGuarded(
   () => _run(arguments),
   (error, stack) =>
@@ -55,6 +57,8 @@ Future<void> _run(List<String> arguments) async {
   await _leave('The server stopped, because the disk did not take a change: $why.');
 }
 
+/// Says why the server cannot go on, and ends it with an error, so that whatever looks after it
+/// starts it again.
 Future<void> _leave(String reason) async {
   stderr.writeln(reason);
   await stderr.flush();

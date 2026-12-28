@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
 
+// Rows and headlines that a rider can read with very large letters on a small phone.
+
+/// How much fits side by side, which depends on the size of the letters and of the screen.
 extension Room on BuildContext {
   /// Whether an icon, words and a figure fit side by side. Names of places do not break.
   bool get roomForThree =>

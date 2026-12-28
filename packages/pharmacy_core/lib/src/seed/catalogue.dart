@@ -1,3 +1,6 @@
+// What the demo pharmacy sells: its categories and products, the coupons, and the banners on the
+// home page. Whoever adds a product finds the rules for it in the comment on [demoProducts].
+
 import '../enums.dart';
 import '../models/catalog.dart';
 import '../money.dart';
@@ -45,6 +48,8 @@ List<Product> demoProducts(DateTime now) => [
   ..._devices(_Shelf('devices', now)),
 ];
 
+/// The coupons of the pharmacy. Like the products, they go by the day of [now]: one ends in three
+/// days, and one has been over for a while.
 List<Coupon> demoCoupons(DateTime now) {
   DateTime starts(int daysAgo) => DateTime(now.year, now.month, now.day - daysAgo);
   // Offers run through the last evening, so the date on the card is a day they still work.

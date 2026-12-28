@@ -1,3 +1,6 @@
+// The people in the demo: who has an account, where they live and which road leads there, the
+// doctors, and what the others buy, write and ask.
+
 import '../engine/engine.dart';
 import '../enums.dart';
 import '../geo.dart';
@@ -30,10 +33,19 @@ const demoIds = <Role, String>{
 /// five, so nobody real is behind these, and the app does not offer to call them.
 bool isDemoPhone(String phone) => phoneKey(phone).startsWith('55500');
 
+/// Ananya Rao, the customer whom most of the demo is about.
 const demoCustomerId = 'usr_ananya';
+
+/// Ravi Shenoy, the pharmacist behind the counter.
 const demoShopkeeperId = 'usr_ravi';
+
+/// Santhosh Naik, one of the three riders.
 const demoRiderId = 'usr_santhosh';
+
+/// Nandini Bhat, who runs the pharmacy.
 const demoAdminId = 'usr_nandini';
+
+/// Farah Sheikh, who answers the tickets.
 const demoSupportId = 'usr_farah';
 
 /// Riders without a demo button, in the order the autopilot gives them work. The last one
@@ -55,7 +67,7 @@ const demoBigNotes = {'usr_meenakshi', 'usr_sunita'};
 /// Where the shop buys. No such firm exists.
 const demoWholesaler = 'Peepul Tree Distributors';
 
-/// On 100 Feet Road, Indiranagar.
+/// Where the shop is: on 100 Feet Road in Indiranagar, Bengaluru.
 const demoShopAt = GeoPoint(12.9719, 77.6412);
 
 /// Where the doctors in the demo work. Names and houses are invented.
@@ -179,7 +191,8 @@ const demoComments = <int, List<String>>{
   2: ['The bag was wet from the rain.', 'Two calls to find a gate that is on the map.'],
 };
 
-/// Questions customers bring to support, and what each of them says once it is answered.
+/// Questions that customers bring to support or to the pharmacist, and what each of them says once
+/// it is answered.
 const demoQuestions = <({String topic, String subject, String text, String then})>[
   (
     topic: 'Payment',
@@ -255,6 +268,7 @@ const demoQuestions = <({String topic, String subject, String text, String then}
   ),
 ];
 
+/// An address in the demo, together with the road to it.
 typedef _Door = ({
   String id,
   String userId,
@@ -484,8 +498,9 @@ const _doors = <_Door>[
 /// Road points from the shop to each door, by address id.
 final Map<String, List<GeoPoint>> _roads = {for (final d in _doors) d.id: _decode(d.road)};
 
-/// Each number is the change from the one before in steps of 0.00001 degrees, five bits to
-/// a character. This is the polyline format most routing services speak.
+/// Reads a road that is written as an encoded polyline, the format that most routing services
+/// speak. Each number is the change from the one before, in steps of 0.00001 degrees and with five
+/// bits to a character.
 List<GeoPoint> _decode(String road) {
   final points = <GeoPoint>[];
   var at = 0, lat = 0, lng = 0;
@@ -519,6 +534,7 @@ List<GeoPoint> demoPlanner(GeoPoint from, GeoPoint to) {
   return streetPath(from, to);
 }
 
+/// Every address in the demo as a record. Ananya has three, and each of the neighbours has one.
 List<Address> demoAddresses() => [
   for (final d in _doors)
     Address(
@@ -666,8 +682,11 @@ List<AppUser> demoPeople(DateTime now) {
 
 /// Days since the newest customers joined. Everyone else was there from the start.
 const _joinedLately = {'usr_rohan': 30, _newest: 18};
+
+/// The customer who joined last.
 const _newest = 'usr_aditya';
 
+/// Whom some of the neighbours buy for besides themselves.
 const _family = {
   'usr_sunita': Patient(
     id: 'pat_ishaan',

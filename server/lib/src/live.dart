@@ -17,7 +17,7 @@ abstract final class LiveClose {
   /// The server is stopping.
   static const goingAway = 1001;
 
-  /// The phone sent something else than its token, or has too many connections.
+  /// The phone sent more than its token, or its owner has too many connections.
   static const policy = 1008;
 
   /// The token is not valid, or the session has ended.
@@ -96,6 +96,8 @@ final class Live {
     _phones.add(phone);
   }
 
+  /// Reads the first message of a phone: its token, and which change it heard of last if it was
+  /// connected before.
   void _welcome(_Phone phone, Object? message) {
     final SignedIn? session;
     final int? known;
@@ -498,6 +500,7 @@ final class _Upgrade implements HttpRequest {
   Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// The answer to an [_Upgrade], which puts the [_Line] in place when the socket is handed over.
 final class _UpgradeResponse implements HttpResponse {
   _UpgradeResponse(this._response);
 

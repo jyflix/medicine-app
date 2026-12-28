@@ -16,7 +16,7 @@ final class Photos {
     _folder.createSync(recursive: true);
   }
 
-  /// In bytes.
+  /// The size of the largest photo that is taken, in bytes.
   static const largest = 6 << 20;
 
   /// How many photos that nothing uses are kept, for one person and for all of them together.

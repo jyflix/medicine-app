@@ -5,6 +5,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../staff/coupon_words.dart';
 
+// The parts of the form for a coupon. Each one shows the coupon as it stands and tells the page
+// about every change.
+
 /// Changes one or more rules of the coupon.
 typedef EditCoupon = void Function(Coupon Function(Coupon now) change);
 

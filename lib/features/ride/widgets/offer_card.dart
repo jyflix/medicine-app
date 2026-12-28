@@ -9,6 +9,9 @@ import 'figure_row.dart';
 import 'route_sketch.dart';
 import 'work_card.dart';
 
+// The card of a job on offer, and the few words that describe a job, which the other pages of a
+// rider use as well.
+
 /// A job to say yes or no to: what it pays, where it goes and what waits at the door. The
 /// ring around "Pass" empties as the offer runs out.
 class OfferCard extends StatelessWidget {

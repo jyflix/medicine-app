@@ -16,7 +16,7 @@ class FoldingHeader extends StatelessWidget {
   /// The height once the page has scrolled.
   final double least;
 
-  /// Draws the preview at a height between the two. [fold] goes from 0, open, to 1.
+  /// Draws the preview at a height between the two. `fold` goes from 0, open, to 1.
   final Widget Function(BuildContext context, double height, double fold) builder;
 
   static const double _above = 8, _below = 14, _around = _above + _below;

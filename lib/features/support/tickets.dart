@@ -4,8 +4,8 @@ import '../staff/desk.dart';
 
 export '../staff/desk.dart';
 
-/// What only the pages of support do with the tickets of the desk: find them, and tell how
-/// the day went.
+// What only the pages of support do with the tickets of the desk: find them, and tell how
+// the day went.
 
 /// Tickets that match what was typed: a name, an order number, or words from it.
 List<ChatThread> findTickets(Iterable<ChatThread> tickets, String typed) {
@@ -34,6 +34,8 @@ typedef SupportDay = ({
   Duration? firstReply,
 });
 
+/// What [me] has done with the [tickets] today, which is the day of [now]. A solved ticket
+/// counts for whoever has it.
 SupportDay supportDayOf(Iterable<ChatThread> tickets, {required String me, required DateTime now}) {
   final today = dayOf(now), waits = <Duration>[];
   var answered = 0, solved = 0;

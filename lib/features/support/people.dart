@@ -4,7 +4,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/reads.dart';
 import 'tickets.dart';
 
-/// Who support helps, and what is going on with them.
+// Who support helps, and what is going on with them.
 
 /// Everybody who can ask for help: customers, riders and the people behind the counter, by
 /// name. Support and admins do not write tickets.

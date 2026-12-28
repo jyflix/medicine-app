@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-/// The groups of the shop's settings, in the order of the page.
+/// The groups of the shop's settings, in the order of the page: who the shop is, when it is
+/// open, where it delivers and for how much, what riders get for a trip, what customers
+/// collect, and how amounts are written.
 enum SettingsGroup { shop, hours, delivery, riders, points, currency }
 
 /// Changes one or more settings of the draft.
@@ -22,6 +24,8 @@ final class SettingsDraft {
   /// The settings as they are saved.
   ShopSettings get saved => _base;
 
+  /// Every setting on the page by its name in the record, with its group and the words for it.
+  /// A setting that is not in here never counts as changed.
   static const _fields = <String, (SettingsGroup, String)>{
     'name': (SettingsGroup.shop, 'name'),
     'tagline': (SettingsGroup.shop, 'tagline'),

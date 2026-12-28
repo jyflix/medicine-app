@@ -16,6 +16,9 @@ import '../../staff/tiles.dart';
 import '../../staff/words.dart';
 import 'open_money.dart';
 
+// What a person does here, in figures and lists: the orders and the wallet of a customer, the
+// trips and the money of a rider.
+
 /// Counts reach back as far as the phone does.
 String? _reach(AppUser person, DateTime now) =>
     person.createdAt.isBefore(DateTime(now.year, now.month, now.day - Engine.daysOnPhones))

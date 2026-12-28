@@ -16,9 +16,10 @@ final class SignedIn {
   final String id;
   final String userId;
 
-  /// Brought up to date about once a day.
+  /// When it was used last. Brought up to date about once a day.
   final DateTime seenAt;
 
+  /// Without the id, which is the key of its row.
   Json toJson() => {'userId': userId, 'seenAt': seenAt.millisecondsSinceEpoch};
 }
 
@@ -26,7 +27,10 @@ final class SignedIn {
 final class Sessions {
   Sessions(this._all, this._now);
 
+  /// How long a session lasts without being used.
   static const lifetime = Duration(days: 60);
+
+  /// On how many devices one person can be signed in.
   static const perPerson = 10;
 
   final Map<String, SignedIn> _all;
@@ -52,7 +56,8 @@ final class Sessions {
   /// The session that [token] belongs to, or null when it is not valid (any more).
   SignedIn? find(String token) => seen(_idOf(token));
 
-  /// Notes that a session is still in use, which keeps it going for another [lifetime].
+  /// Notes that the session [id] is still in use, which keeps it going for another [lifetime].
+  /// Null when it is over.
   SignedIn? seen(String id) {
     final session = _all[id];
     if (session == null) return null;
@@ -63,11 +68,13 @@ final class Sessions {
     return _all[id] = SignedIn(id: id, userId: session.userId, seenAt: now);
   }
 
+  /// Whether [session] still goes on.
   bool has(SignedIn session) => _all.containsKey(session.id);
 
   void end(SignedIn session) => _all.remove(session.id);
 
   void endWhere(bool Function(SignedIn) test) => _all.removeWhere((_, s) => test(s));
 
+  /// Ends every session that was not used for a whole [lifetime].
   void endExpired() => endWhere((s) => _now().difference(s.seenAt) > lifetime);
 }

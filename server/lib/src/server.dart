@@ -113,7 +113,7 @@ final class PharmacyServer {
   final void Function(String) _say;
 
   /// How long a request and its answer may take. Without an end to it, a few hundred callers
-  /// who send or read a letter at a time would use up all connections.
+  /// who send or read one byte at a time would use up all connections.
   final Duration _patience;
   late final Api _api;
   late final List<Timer> _clocks;
@@ -121,6 +121,7 @@ final class PharmacyServer {
   /// Requests that are being answered.
   final _running = <Future<void>>{};
 
+  /// The port it listens on, also when [Config.port] left the choice to the system.
   int get port => _http.port;
 
   /// Completes with the reason when the server cannot go on, because the disk does not take
@@ -205,6 +206,7 @@ final class PharmacyServer {
 
   /// Forgets what is over: old sessions, and photos that nothing uses.
   Future<void> keepHouse() => _unasked(() async {
+    // Whoever is connected uses their session, also when they never tap anything.
     _live.sessions.forEach(_shop.sessions.seen);
     await _shop.change(_shop.sessions.endExpired);
     _limits.tidy();

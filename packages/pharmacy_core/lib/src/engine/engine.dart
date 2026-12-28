@@ -46,8 +46,11 @@ typedef Touched = Map<Col<Entity>, Set<String>>;
 /// Works out the road path between two places.
 typedef RoutePlanner = List<GeoPoint> Function(GeoPoint from, GeoPoint to);
 
+/// The work of a command. `me` is the person who asks, already checked, and `args` are as the app
+/// sent them. Returns something that fits into JSON, or null when there is nothing to say.
 typedef _Run = Object? Function(AppUser me, Json args);
 
+/// A command, and who may use it.
 final class _Command {
   const _Command(this.roles, this.run, {this.whilePending = false});
   final Set<Role> roles;
@@ -63,8 +66,14 @@ const _staff = {Role.shopkeeper, Role.admin};
 /// The shop's rulebook. Every change to the data goes through [run], which checks who
 /// is asking, applies the rules, and either finishes completely or changes nothing.
 ///
-/// The app runs one on the device in demo mode; the server runs one for everybody.
+/// The commands are in the part files of this library, one file for each side of the business.
+/// Every file begins with a list of its commands and the roles that may use them.
+///
+/// The app runs an engine on the device in demo mode. The server runs one for everybody.
 final class Engine {
+  /// An engine for the shop in [db]. Without a [clock] it goes by the time of the device, without
+  /// [random] by secure random numbers, and without a [planner] by [streetPath]. Tests and the
+  /// demo bring their own.
   Engine({
     required this.db,
     Map<String, String>? vault,
@@ -89,6 +98,9 @@ final class Engine {
   /// How many notices each person keeps.
   static const noticesKept = 100;
 
+  /// All records of the shop. Read them here, but leave it to the commands to change them: what is
+  /// put into [db] directly is not checked, not undone after a fault and not announced to
+  /// [changes].
   final Db db;
 
   /// Password hashes by user id. Kept apart from [db] so it can never be synced.
@@ -156,13 +168,16 @@ final class Engine {
 
   // ── Transactions ──────────────────────────────────────────────────────────
 
+  /// What the running command changed, as it was before. A null row was not there. Null as a whole
+  /// while no command runs.
   Map<Col<Entity>, Map<String, Entity?>>? _before;
 
   /// What the running command removed. The places stay empty until it is through, because one
   /// that is refused puts everything back, and order matters to whatever takes the first match.
   final _removed = <(Col<Entity>, String)>{};
 
-  /// Runs [work] so that a fault part-way leaves the data exactly as it was.
+  /// Runs [work] so that a fault part-way leaves the data exactly as it was. Inside another
+  /// [transact] it becomes a part of that one.
   T transact<T>(T Function() work) {
     if (_before != null) return work();
     final before = _before = {};
@@ -207,8 +222,9 @@ final class Engine {
     return result;
   }
 
-  /// Without the queue, a command run by a listener would be saved and then fail, because
-  /// a stream cannot fire while it is firing.
+  /// Tells the listeners of [changes], about one change after the other. Without the queue, a
+  /// command run by a listener would be saved and then fail, because a stream cannot fire while it
+  /// is firing.
   void _announce(Touched touched) {
     _news.add(touched);
     if (_announcing) return;
@@ -222,12 +238,15 @@ final class Engine {
     }
   }
 
+  /// Stores [row], and remembers what was there before in case the command fails. Only inside
+  /// [transact].
   T _put<T extends Entity>(Col<T> col, T row) {
     (_before![col] ??= {}).putIfAbsent(row.id, () => db.find<Entity>(col, row.id));
     db.put(col, row);
     return row;
   }
 
+  /// Takes a record out in a way that can be undone. Only inside [transact].
   void _remove(Col<Entity> col, String id) {
     final row = db.find<Entity>(col, id);
     if (row == null) return;
@@ -244,14 +263,17 @@ final class Engine {
     return '${prefix}_$tail';
   }
 
+  /// Four digits that people read out to each other when a bag changes hands.
   String _newCode() => '${1000 + _random.nextInt(9000)}';
 
+  /// The next number of a running [counter], which begins at [first].
   int _next(String counter, int first) =>
       db.counters.update(counter, (n) => n + 1, ifAbsent: () => first);
 
   static Never _refuse(String code, String message) => throw AppFault(code, message);
 
-  /// Free text, [tidy] and not too long.
+  /// Free text, [tidy] and not too long. [or] stands in for text that was not sent at all, and
+  /// [need] is what to say when it may not be empty.
   static String _text(
     Json args,
     String key, {
@@ -299,6 +321,8 @@ final class Engine {
     );
   }
 
+  /// Sends a notice to everybody who works here as [role], but not to the one with the id
+  /// [except]. [once] and [instead] are names as in [_notify].
   void _notifyRole(
     Role role,
     NoticeKind kind,
@@ -331,6 +355,8 @@ final class Engine {
   /// Takes back what everybody was sent under one [name].
   void _takeBack(String name) => _dropNotices((n) => n.id == _onceId(name, n.userId));
 
+  /// Adds a line to one of somebody's running balances. A negative [amount] takes away, and
+  /// nothing is written for 0.
   void _enter(
     String userId,
     LedgerKind kind,
@@ -375,8 +401,9 @@ final class Engine {
     );
   }
 
-  /// Housekeeping that depends on the time: refills that fall due, orders that are stuck and
-  /// old news. Call it at start-up and every minute. It costs nothing when nothing is due.
+  /// Housekeeping that depends on the time: refills that fall due, questions that nobody answered,
+  /// orders that are stuck, and old news. Call it at start-up and every minute. It changes nothing
+  /// when nothing is due.
   void tick() => transact(() {
     _readOldPapers();
     _dropPraise();
@@ -393,7 +420,7 @@ final class Engine {
   });
 
   /// Everybody keeps their latest notices, and those that are [still] true. Nobody scrolls back
-  /// through a year of them, and they are all sent again whenever a phone connects.
+  /// through a year of them, and a phone that starts from nothing gets them all.
   void _dropOldNews({required Set<String> still}) {
     final everyone = <String, List<Notice>>{};
     for (final n in db.all(Col.notices)) {
@@ -409,9 +436,15 @@ final class Engine {
     }
   }
 
+  /// The id of a notice with a name. It ends with the id of the reader, which is how the access
+  /// rules can tell whose it was after it is gone.
   static String _onceId(String once, String userId) => 'ntc_${once}_$userId';
 
+  /// Everything [who] may see, for a phone that starts from nothing. Staff and riders get finished
+  /// work from [phonesFrom] on only.
   Delta snapshot(Actor who) => snapshotFor(who, db, from: phonesFrom);
+
+  /// What [who] has to hear after a command that changed [touched].
   Delta delta(Actor who, Touched touched) => deltaFor(who, db, touched, from: phonesFrom);
 }
 
@@ -427,6 +460,7 @@ List<GeoPoint> streetPath(GeoPoint from, GeoPoint to) {
   final dLat = to.lat - from.lat, dLng = to.lng - from.lng;
   if (from.kmTo(to) < 0.05) return [from, to];
   final shape = Random((from.lat * 1e5).round() ^ (to.lng * 1e5).round());
+  // A staircase of uneven steps. Each step begins in the direction in which the last one ended.
   final blocks = 3 + shape.nextInt(3);
   final path = [from];
   var lat = 0.0, lng = 0.0;

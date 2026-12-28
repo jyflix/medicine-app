@@ -8,6 +8,9 @@ import '../../core/state/reads.dart';
 import '../../core/state/store.dart';
 import 'chats.dart';
 
+// What this phone has written and the pharmacy does not have yet: messages on their way, and
+// drafts that nobody has sent.
+
 /// A message somebody sent from this phone. It shows at once, while it is on its way, and
 /// stays to be sent again when it did not get through.
 @immutable
@@ -54,6 +57,8 @@ final class Outgoing {
 /// The messages this phone has sent to a conversation since the app was opened.
 final outboxProvider = NotifierProvider.family<Outbox, List<Outgoing>, String>(Outbox.new);
 
+/// Sends messages to one conversation, one after another. It remembers them until the app is
+/// closed or somebody else signs in.
 final class Outbox extends Notifier<List<Outgoing>> {
   Outbox(this.threadId);
 
@@ -119,7 +124,7 @@ final class Outbox extends Notifier<List<Outgoing>> {
 }
 
 /// What to show of a conversation: its messages, then those that are still on their way.
-/// A message from this phone keeps its key when it arrives, so its bubble simply stays.
+/// A message from this phone keeps its key when it arrives, so its bubble stays where it is.
 ({List<Say> says, Map<String, Outgoing> pending}) saysOf(
   ChatThread thread,
   List<Outgoing> outbox, {

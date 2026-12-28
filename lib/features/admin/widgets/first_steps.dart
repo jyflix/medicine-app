@@ -10,7 +10,8 @@ import '../manage/hours_strip.dart';
 import 'remembered.dart';
 
 /// What there is to do before a new pharmacy can take its first order, in the order that makes
-/// the most sense. Nobody has to keep to it.
+/// the most sense. Nobody has to keep to it. The `details` are the name, the address and the
+/// licence that stand on every bill, and `open` is pulling up the shutter.
 enum FirstStep { place, details, hours, medicines, pharmacist, rider, open }
 
 /// Steps that need nothing more than a yes, and got it on this phone.
@@ -27,6 +28,8 @@ final firstDaysProvider = Provider<bool>((ref) {
   return !onTheMap || ref.watch(ordersProvider.select((orders) => orders.isEmpty));
 });
 
+/// How far this pharmacy has come. It follows the live records, so a step that somebody takes
+/// on another phone is done here too.
 final firstStepsProvider = Provider.autoDispose<FirstSteps>((ref) {
   final products = ref.watch(productsProvider);
   List<AppUser> who(Role role, Provider<List<AppUser>> from) => [
@@ -67,7 +70,8 @@ final class FirstSteps {
   final Map<Role, List<AppUser>> asking;
   final Set<String> _settled;
 
-  /// The hours every new pharmacy begins with. Other ones were chosen by somebody.
+  /// The hours every new pharmacy begins with, in minutes after midnight. Other ones were
+  /// chosen by somebody.
   static const _given = (480, 1320);
 
   bool has(FirstStep step) =>

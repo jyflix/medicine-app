@@ -17,6 +17,7 @@ const _passwordsIn = <String, ({String? check, String? set})>{
 /// Calls that prove with a code from the order that the goods really change hands.
 const _withCode = {'pickUp', 'deliver'};
 
+/// What a call with a key was answered, or is about to be.
 typedef _Answer = ({String method, DateTime at, Future<Reply<Object?>> reply});
 
 /// Runs what phones ask for.
@@ -35,6 +36,7 @@ final class Calls {
 
   // ── Signing in ────────────────────────────────────────────────────────────
 
+  /// Checks the password, and signs its owner in on one more device.
   Future<Session> signIn(String login, String password) async {
     final reply = await _withPasswords(
       () => _start(_shop.engine.signIn(login, password)),
@@ -44,6 +46,7 @@ final class Calls {
     return reply.result;
   }
 
+  /// Creates an account and signs it in.
   Future<Session> signUp(SignUp form) async {
     final reply = await _withPasswords(
       () => _start(_shop.engine.signUp(form)),

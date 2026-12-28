@@ -22,7 +22,7 @@ import 'tool_glances.dart';
 /// of the same.
 typedef _Tool = ({IconData icon, String title, String fact, String path, Widget? glance});
 
-/// What the tools of a [ToolGrid] are about.
+/// What the tools of a [ToolGrid] are about: the customers, or the shop itself.
 enum Tools { customers, shop }
 
 /// The tools of an admin, as many beside each other as can be read. What they say, and the

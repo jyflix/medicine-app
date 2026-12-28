@@ -13,6 +13,7 @@ typedef ReviewFacts = ({
   List<int> spread,
 });
 
+/// Adds up [all] reviews. The average is 0 when none of them is on show.
 ReviewFacts reviewFactsOf(Iterable<Review> all) {
   final spread = List.filled(5, 0);
   var shown = 0, hidden = 0, stars = 0;
@@ -28,13 +29,16 @@ ReviewFacts reviewFactsOf(Iterable<Review> all) {
   return (shown: shown, hidden: hidden, average: shown == 0 ? 0 : stars / shown, spread: spread);
 }
 
+/// The [ReviewFacts] of every review there is, always up to date.
 final reviewFactsProvider = Provider.autoDispose<ReviewFacts>(
   (ref) => reviewFactsOf(ref.rows(Col.reviews)),
 );
 
-/// Which reviews the list shows: those with [stars], or all of them, or only hidden ones.
+/// Which reviews the list shows: those with that many `stars`, or all of them, or only the
+/// hidden ones.
 typedef ReviewFilter = ({int? stars, bool hidden});
 
+/// Every review, the hidden ones included.
 const allReviews = (stars: null, hidden: false);
 
 /// The reviews behind a filter, newest first. All of them includes the hidden ones, in

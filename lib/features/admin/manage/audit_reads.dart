@@ -28,11 +28,14 @@ List<Activity> _told(Ref ref, Iterable<AuditEntry> entries) {
 /// Which part of the log is on show. Null means everybody, or everything.
 typedef ActivityFilter = ({String? by, AuditKind? kind, String typed});
 
+/// Everybody and everything: what the page shows before anybody chooses.
 const wholeLog = (by: null, kind: null, typed: '');
 
 /// A day of the log, newest entries first.
 typedef ActivityDay = ({DateTime day, List<Activity> entries});
 
+/// The part of the log that fits a filter, the latest day first. An entry fits when it has all
+/// the typed words in it, in any order.
 final activityDaysProvider = Provider.autoDispose.family<List<ActivityDay>, ActivityFilter>((
   ref,
   filter,

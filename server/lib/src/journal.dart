@@ -22,12 +22,17 @@ final class Patch {
 
   /// Counts the changes, without gaps.
   final int seq;
+
+  /// The rows that were added or replaced.
   final Tables puts;
+
+  /// The ids of the rows that are gone, by table.
   final Map<String, List<String>> removes;
 
   /// Not worth waiting for the disk, because the next one replaces it anyway.
   final bool soft;
 
+  /// Without [soft], which is said once for a whole line of the journal.
   Json toJson() => {'seq': seq, 'puts': puts, 'removes': removes};
 }
 
@@ -35,8 +40,8 @@ final class Patch {
 ///
 /// Each change becomes a line at the end of a journal. When the journal is long, everything is
 /// written to a snapshot and a new journal begins: `snapshot-7.jsonl` holds all that happened
-/// before `journal-7.jsonl`. The snapshot before the newest and the journals since are kept, so
-/// a snapshot that goes bad can be done without.
+/// before `journal-7.jsonl`. The snapshot before the newest and the journals since are kept. So if
+/// the newest one is ever damaged, a person can take it out of the folder and nothing is lost.
 ///
 /// Every line starts with a checksum. A power cut can only spoil the end of a journal, which
 /// nobody was told about yet. Damage anywhere else means that the disk or a person did
@@ -44,7 +49,10 @@ final class Patch {
 final class Journal {
   Journal(this.folder, {required this.warn, this.longest = 16 << 20});
 
+  /// Holds the journals, the snapshots and a lock. It is created when it is missing.
   final Directory folder;
+
+  /// Is told about damage that does no harm.
   final void Function(String) warn;
 
   /// The size in bytes at which a new journal should begin.

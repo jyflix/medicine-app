@@ -10,6 +10,9 @@ import '../../common/order_parts.dart';
 import '../rides.dart';
 import 'glance.dart';
 
+// What the steps of a delivery share: the map, the margins, the place to go to and the ways to
+// reach whoever is there.
+
 /// The map of a job, edge to edge.
 class JobMap extends StatelessWidget {
   const JobMap({
@@ -23,7 +26,11 @@ class JobMap extends StatelessWidget {
 
   final Order order;
   final GeoPoint shop;
+
+  /// Floats on the map in the upper right corner.
   final Widget pill;
+
+  /// Whether the map follows the scooter. Otherwise it shows the whole way.
   final bool riding;
 
   /// Something to know about what the map shows.

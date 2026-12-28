@@ -38,11 +38,13 @@ class JobScreen extends ConsumerStatefulWidget {
 
 class _JobScreenState extends ConsumerState<JobScreen> {
   /// What only the person holding the phone can know: that they are there although the map
-  /// disagrees, how the customer pays, what they give, and that they paid.
+  /// disagrees, that the customer has paid, and that they would rather not share their position.
   bool _thereAlready = false, _paid = false, _skipsSharing = false;
+
+  /// How the customer pays. Null for as long as it is the way they chose with the order.
   PayMethod? _method;
 
-  /// Null until they said something else than the customer told the shop.
+  /// What the customer holds out. Null until it is something else than they told the shop.
   CashIn? _cash;
 
   /// The job and its trip as they were when a step was finished. They stay on the screen until
@@ -77,7 +79,7 @@ class _JobScreenState extends ConsumerState<JobScreen> {
   Offset _door = Offset.zero;
 
   /// Does the [work] of a step and then rides on to the next one, which is on the page of
-  /// another job if [then] says so.
+  /// another job if [then] says so. The [last] step of a delivery ends with a celebration.
   Future<void> _finish(
     Order order,
     Future<void> Function() work, {

@@ -4,6 +4,9 @@ import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint;
 
 import '../../../core/kit.dart';
 
+// Two ways to find the place of the shop without looking for it on the map: asking the phone, and
+// reading coordinates or the link of a map app.
+
 /// Asks the phone where it is. When it cannot tell, says why and what to do about it.
 Future<GeoPoint?> whereAmI(BuildContext context) async {
   void say(String words, {String? action, VoidCallback? onAction}) {
@@ -66,6 +69,7 @@ final _pair = RegExp(
 );
 
 /// The marked place in a long link. The numbers before it are only the middle of the screen.
+/// The empty groups stand where [_pair] has the letters, so that both are read alike.
 final _marked = RegExp(r'!3d(-?\d{1,2}\.\d+)()!4d(-?\d{1,3}\.\d+)()');
 
 /// Reads a place out of coordinates, or out of a link that has them in it.

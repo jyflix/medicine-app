@@ -10,6 +10,9 @@ import '../../staff/quiet.dart';
 import '../../staff/words.dart';
 import 'remembered.dart';
 
+/// Why something needs a person, the most pressing reason first: an order is past its promised
+/// time, an order waits too long for a yes or for a rider, a question has no answer, somebody
+/// wants to join, or a rating is low.
 enum NeedKind { late, waiting, ticket, approval, rating }
 
 /// Something that somebody has to look at.
@@ -47,8 +50,8 @@ const _aheadOfSlot = Duration(minutes: 30);
 const _ratingDays = 7;
 
 /// Everything that waits for a person, the most pressing first and the longest wait on top.
-/// [seen] are the orders whose low rating has been looked at, [aside] the people whose
-/// approval can wait.
+/// Low ratings come at the end, the latest first. [seen] are the orders whose low rating has
+/// been looked at, [aside] the people whose approval can wait.
 List<Need> needsAt(
   DateTime now, {
   required Iterable<Order> orders,

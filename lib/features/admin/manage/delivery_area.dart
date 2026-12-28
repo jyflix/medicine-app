@@ -11,6 +11,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 
+// The area the shop delivers to, on a map and in words. The doors of the last 30 days show what
+// a larger or a smaller area would change.
+
 /// The doors that orders went to in the last 30 days, one for each order.
 final recentDoorsProvider = Provider.autoDispose.family<List<GeoPoint>, DateTime>((ref, today) {
   final since = DateTime(today.year, today.month, today.day - 30);

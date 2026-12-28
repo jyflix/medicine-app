@@ -9,7 +9,7 @@ import '../staff/older_orders.dart';
 import '../staff/order_steps.dart' show answerWithin, findOrders, riderWithin;
 import 'tickets.dart';
 
-/// Which orders somebody will probably write about next, and why.
+// Which orders somebody will probably write about next, and why.
 
 /// Something about an order that needs a look.
 typedef Trouble = ({String words, IconData icon, Tone tone});
@@ -52,7 +52,7 @@ typedef OrderDesk = ({
   List<Order> done,
 });
 
-/// The key is the time, to the minute.
+/// Every order in its place on the [OrderDesk]. The key is the time, to the minute.
 final orderDeskProvider = Provider.autoDispose.family<OrderDesk, DateTime>((ref, now) {
   final asked = ref.watch(askedAboutProvider);
   final trouble = <({Order order, List<Trouble> troubles})>[];

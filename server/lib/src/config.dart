@@ -67,14 +67,20 @@ final class Config {
 
   /// The folder that holds everything the shop knows.
   final String data;
+
+  /// The address to listen on. `0.0.0.0` stands for every network that the computer is in.
   final String host;
 
   /// 0 takes any port that is free.
   final int port;
 
-  /// The first admin, for a server that has no data yet.
+  /// The phone number of the first admin, for a server that has no data yet.
   final String adminPhone;
+
+  /// Their password. When it is empty, one is made up and shown once.
   final String adminPassword;
+
+  /// What the shop is called at the first start. After that an admin can change it in the app.
   final String shopName;
 
   /// The one website that may call this server from a browser.

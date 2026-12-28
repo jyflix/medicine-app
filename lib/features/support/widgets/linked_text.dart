@@ -71,7 +71,7 @@ class _LinkedTextState extends State<LinkedText> {
     TextSpan(
       children: [
         for (final (:part, :tap) in _parts)
-          // The number of an order that somebody cannot open is just a number.
+          // Whoever cannot open an order sees its number as plain text.
           if (tap == null || part.kind == PartKind.order && _order(part) == null)
             TextSpan(text: part.text)
           else

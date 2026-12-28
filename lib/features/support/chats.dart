@@ -7,8 +7,8 @@ import '../staff/order_steps.dart' show firstNameOf;
 
 export '../staff/order_steps.dart' show firstNameOf;
 
-/// What a conversation is made of from top to bottom, who is on the other side of it and
-/// which words are usually needed. Nothing in here draws anything.
+// What a conversation is made of from top to bottom, who is on the other side of it and
+// which words are usually needed. Nothing in here draws anything.
 
 // ── Lines ───────────────────────────────────────────────────────────────────
 
@@ -69,9 +69,13 @@ typedef Say = ({String key, ChatMessage message});
 /// those that came in below.
 typedef ChatLines = ({List<ChatLine> older, List<ChatLine> newer});
 
+/// Turns the messages into the lines of a conversation, with one more for every day, for the
+/// first new message and for every refund.
+///
 /// [newFrom] is the message that was the first new one, if there was any. The first [fixed]
 /// messages were there from the start: what is added below never changes how they look, so
-/// nobody's reading place moves. The [refunds] stand where they happened.
+/// nobody's reading place moves. The [refunds] stand where they happened. The title of the page
+/// names [aboutWhom], so their messages carry no name while only the two of them write.
 ChatLines chatLines(
   List<Say> says, {
   required String me,
@@ -144,7 +148,8 @@ typedef ChatFace = ({
   Contact? call,
 });
 
-/// [customer] is the account of whoever the conversation is with, where staff can see it.
+/// Who [me] is talking to in [t]. [customer] is the account of whoever the conversation is
+/// with, where staff can see it.
 ChatFace faceOf(
   ChatThread t, {
   required AppUser me,
@@ -231,7 +236,8 @@ bool wasSeen(ChatThread t, String me, DateTime at) =>
       : (writing: false, until: null);
 }
 
-/// The part whoever answers next plays, as far as the demo is concerned.
+/// The role of whoever is going to answer next. In the demo their capsule with the hopping
+/// grains, and the bubble that comes out of it, have the colours of that role.
 Role writerOf(ChatThread t, {required AppUser me, Order? order}) {
   if (t.kind == ThreadKind.support) {
     // A question about a medicine waits for the shop, also when support has written last.
@@ -356,11 +362,14 @@ String wordsFor(Product product, {required bool asked}) => [
 
 // ── Links in a message ──────────────────────────────────────────────────────
 
+/// What a piece of a message is: plain words, or something that opens with a tap, such as a
+/// web address, an email address, a phone number or the number of an order.
 enum PartKind { words, link, email, phone, order }
 
 /// A piece of a message. Everything but plain words can be tapped.
 typedef MessagePart = ({PartKind kind, String text});
 
+/// Finds what can be tapped in a message. Every kind has a group with its own name.
 final _parts = RegExp(
   [
     r'(?<link>(?:https?://|www\.)[^\s<>]*[^\s<>.,;:!?)\]}’”"])',

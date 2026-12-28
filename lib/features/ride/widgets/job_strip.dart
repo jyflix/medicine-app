@@ -193,8 +193,8 @@ class _Stop extends StatelessWidget {
   }
 }
 
-/// One half in each colour, like every capsule in the app. On a panel in the first of them
-/// that half is white instead.
+/// The capsule that stands at the step to do. Its halves have the two colours of the role, like
+/// every capsule in the app. On a panel in the first of these colours that half is white instead.
 class _Thumb extends StatelessWidget {
   const _Thumb({required this.width, required this.icon, required this.onColor});
 

@@ -179,6 +179,8 @@ extension Recalls on Engine {
       (at < 0 ? null : p.batches[at].recalled) ??
       Engine._refuse('wrong-step', 'Batch $no is not recalled.');
 
+  /// Stores [row] as the batch at place [at] of [p], or as one more when that is -1. An empty one
+  /// that is not recalled goes.
   void _putBatch(Product p, int at, StockBatch row) {
     final batches = [...p.batches];
     if (at < 0) {
@@ -195,7 +197,7 @@ extension Recalls on Engine {
     ...db.all(Col.orders).where((o) => o.packsOf(p.id, no).isNotEmpty),
   ];
 
-  /// Marks the packs of a batch in [o] as recalled, or no longer.
+  /// Marks the packs of a batch in [o] as recalled, or takes that mark off.
   Order _mark(Order o, Product p, String no, {required bool recalled}) => _put(
     Col.orders,
     o.copyWith(
@@ -239,11 +241,13 @@ extension Recalls on Engine {
     );
   }
 
+  /// The name of what the shop and the rider hear about recalled packs in [o].
   static String _onHold(Order o) => 'recall_${o.id}';
 
   /// Takes back what [_holdBack] said, once it is no longer true.
   void _dropRecallNews(Order o) => _dropNotices((n) => n.id.startsWith('ntc_${_onHold(o)}_'));
 
+  /// The name of what the staff and the buyers hear about the recall of batch [no].
   static String _newsOf(Product p, String no) => 'recall_${p.id}_$no';
 
   /// Tells the rest of the staff, who may have packs of the batch in their hands.

@@ -1,5 +1,9 @@
+// Medicines at home: reminders, the doses people tick off, and plans to buy the same again.
+
 part of 'engine.dart';
 
+/// Commands with which customers look after their own medicines and those of their family.
+/// [Engine.tick] says when a refill is due.
 extension CareWork on Engine {
   Map<String, _Command> get _careCommands => {
     'saveReminder': _Command(const {Role.customer}, _saveReminder),
@@ -65,6 +69,7 @@ extension CareWork on Engine {
     }
   }
 
+  /// Refuses a [patientId] that is not in the family of [me]. An empty one stands for [me].
   static void _requireMine(AppUser me, String patientId) {
     if (patientId.isNotEmpty && me.patients.every((p) => p.id != patientId)) {
       Engine._refuse('bad-input', 'Choose who this reminder is for.');
@@ -77,7 +82,8 @@ extension CareWork on Engine {
     }
   }
 
-  /// Turns what the doctor wrote into reminders, all at once.
+  /// Turns what the doctor wrote into reminders, all at once. The answer holds their ids, so that
+  /// `removeReminders` can take them back.
   Object? _startReminders(AppUser me, Json args) {
     final rx = db.get(Col.prescriptions, args.str('prescriptionId'));
     if (rx.userId != me.id) throw const AppFault.notFound();
@@ -199,7 +205,8 @@ extension CareWork on Engine {
     return amount == 2 ? '2 ${unit}s' : '${amount == 0.5 ? '½' : 1} $unit';
   }
 
-  /// How many tablets of [p] came with the latest order on [rx].
+  /// How many tablets of [p] came with the latest order on [rx]. Null when there is no such order,
+  /// or when the pack is not counted in pieces.
   int? _unitsBought(Product p, Prescription rx) {
     final latest = db
         .all(Col.orders)
@@ -255,7 +262,7 @@ extension CareWork on Engine {
     // A dose that was logged can always be corrected.
     if (old == null) {
       // Which doses are due depends on the clock where the person is, and only their phone
-      // knows that. So this refuses just what no clock in the world could show.
+      // knows that. So this refuses only what no clock in the world could show.
       const day = Duration(hours: 25); // The longest one, when the clocks go back.
       if (dueAt.second != 0 ||
           dueAt.millisecond != 0 ||
@@ -310,6 +317,7 @@ extension CareWork on Engine {
     return null;
   }
 
+  /// Tells the owner of [r] that only [left] are left at home, once a day at most.
   void _suggestRefill(Reminder r, int left) {
     final title = '${r.medicine} is running out';
     // Undoing and taking the same dose again should not say it twice.

@@ -8,6 +8,9 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 
+// Passwords that somebody hands over: making one up, showing it in large letters, and setting it
+// for a person who has lost theirs.
+
 /// Short everyday words that sound like nothing else and are spelled the way they sound,
 /// because they are read out over a counter or a bad line.
 final _words =

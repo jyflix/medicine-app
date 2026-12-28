@@ -1,8 +1,13 @@
+// The life of an order: from the basket to the door, or over the counter, and back again when
+// something goes wrong.
+
 part of 'engine.dart';
 
 /// The road to a door, and when somebody gets there.
 typedef _Way = ({List<GeoPoint> path, double km, DateTime eta});
 
+/// Commands for everybody who has a hand in an order: the customer, the shop and the rider. The
+/// steps an order can take are in [nextStatuses].
 extension Orders on Engine {
   Map<String, _Command> get _orderCommands => {
     'placeOrder': _Command(const {Role.customer}, _placeOrder),
@@ -44,11 +49,13 @@ extension Orders on Engine {
   /// Open orders one customer may have, and orders they may cancel in a day.
   static const maxOrders = 10;
 
-  /// Catches a slipped finger, such as 5000 for 50.
+  /// The largest tip. It catches a slipped finger, such as 5000 for 50.
   static const maxTip = Money(100000);
 
   // ── Placing ───────────────────────────────────────────────────────────────
 
+  /// Takes an order from the app. Prices, stock and the coupon are checked here again, whatever
+  /// the phone showed, and the packs leave the shelf at once.
   Object? _placeOrder(AppUser me, Json args) {
     final draft = OrderDraft.fromJson(args);
     final shop = db.shop;
@@ -218,8 +225,9 @@ extension Orders on Engine {
     if (cashProblem(given, due) case final problem?) Engine._refuse('bad-input', problem);
   }
 
-  /// An order takes its units off the shelf and stays in the books for good. One customer could
-  /// empty the shop with orders nobody pays for, or go on ordering and cancelling for ever.
+  /// Refuses another order to somebody who has too many open ones, or has cancelled too many in a
+  /// day. Each order takes packs off the shelf and stays in the books for good, so one customer
+  /// could empty the shop with orders that nobody pays for.
   void _checkPace(AppUser me, List<Order> mine) {
     if (mine.where((o) => o.status.isOpen).length >= maxOrders) {
       Engine._refuse(
@@ -316,7 +324,8 @@ extension Orders on Engine {
   }
 
   /// The prescription [id] of [me], checked to be good for [medicines]: their names by product id.
-  /// [order] is the number of the order it is for, once that has one.
+  /// [order] is the number of the order it is for, once that has one. Null when none of them needs
+  /// a prescription.
   String? _prescriptionFor(AppUser me, Map<String, String> medicines, String? id, {String? order}) {
     if (medicines.isEmpty) return null;
     final rx = db.find(Col.prescriptions, id);
@@ -384,11 +393,14 @@ extension Orders on Engine {
     return used;
   }
 
+  /// A line for [item] with packs off the shelf that are good until [day].
   OrderLine _takeFromShelf(PricedItem item, {required DateTime day, bool packed = false}) {
     final (:product, :qty) = item;
     return newLine(product, qty).copyWith(packed: packed, batches: _pick(product.id, qty, day));
   }
 
+  /// Puts the packs of [line] back into their batches. A batch that has no row on the shelf any
+  /// more gets one again.
   void _returnToShelf(OrderLine line) {
     final p = db.find(Col.products, line.productId);
     if (p == null) return;
@@ -413,6 +425,7 @@ extension Orders on Engine {
 
   Order _order(Json args) => db.get(Col.orders, args.str('id'));
 
+  /// Takes [o] on to [next], if that can follow, and writes down that [by] did it.
   Order _move(Order o, OrderStatus next, AppUser by, {String note = ''}) {
     if (!o.canMoveTo(next)) Engine._refuse('wrong-step', _whyNot(o, next));
     return _edit(
@@ -428,6 +441,9 @@ extension Orders on Engine {
     );
   }
 
+  /// Stores [o] with the time of this change, and keeps the notice about a rider at the counter in
+  /// step with it. What is no step of the order, such as where the rider is, goes through [_put]
+  /// and leaves that time alone.
   Order _edit(Order o) {
     final before = db.find(Col.orders, o.id);
     final next = _put(Col.orders, o.copyWith(updatedAt: now));
@@ -478,8 +494,8 @@ extension Orders on Engine {
 
   Product? _product(String id) => db.find(Col.products, id);
 
-  /// What only goes over the counter is taken off before the bag is closed. A bag that was closed
-  /// before anybody knew goes on, because somebody is waiting for it.
+  /// What may only go over the counter has to come off [o] before the bag is closed. A bag that is
+  /// closed already goes on, because somebody is waiting for it.
   void _requireForDoor(Order o) {
     final own = counterOnlyIn(o, _product);
     if (own == null) return;
@@ -588,9 +604,14 @@ extension Orders on Engine {
     }
   }
 
-  /// What riders are told about a job under one name, so that it can be taken back.
+  /// The name of the notice that offers [o] to riders. Notices with a name can be replaced and
+  /// taken back.
   static String _offer(Order o) => '${o.id}_offer';
+
+  /// The name of the question whether something else will do for an item.
   static String _question(Order o) => '${o.id}_question';
+
+  /// The name of what the rider hears about the bag: that it is ready, or open again.
   static String _bag(Order o) => '${o.id}_bag';
 
   Object? _setLinePacked(AppUser me, Json args) {
@@ -630,6 +651,7 @@ extension Orders on Engine {
     return null;
   }
 
+  /// Whether [line] is something that may only go over the counter.
   bool _staysInShop(OrderLine line) => (_product(line.productId) ?? line).schedule.counterOnly;
 
   /// Takes [line] off [o] because the customer cannot have it, and tells them.
@@ -797,7 +819,7 @@ extension Orders on Engine {
     route: Paths.shopOrder(o.id),
   );
 
-  /// Nobody waits for an answer for ever, least of all the rest of the bag.
+  /// Closes the offers that nobody answered in time. The rest of the bag cannot wait for ever.
   void _closeOffers() {
     bool isLate(Order o) => o.offer != null && !now.isBefore(o.offer!.until);
     for (final o in db.all(Col.orders).where(isLate).toList()) {
@@ -923,6 +945,7 @@ extension Orders on Engine {
       ),
     );
     if (!next.isOpenJob) _takeBack(_offer(o));
+    // What [_remindShop] says when no rider takes a packed bag.
     _takeBack('${o.id}_packed');
     if (o.rider case final rider?) {
       _notify(
@@ -956,6 +979,7 @@ extension Orders on Engine {
     return null;
   }
 
+  /// The shop has the money for an order already, so the rider collects nothing at the door.
   Object? _markPaid(AppUser me, Json args) {
     final o = _order(args);
     if (o.status.isFailed) Engine._refuse('wrong-step', _whyNot(o, OrderStatus.delivered));
@@ -995,6 +1019,8 @@ extension Orders on Engine {
 
   // ── Cancelling and returns ────────────────────────────────────────────────
 
+  /// Ends an order that has not left the shop. Customers can do that until their bag is packed. A
+  /// sale over the counter is undone instead.
   Object? _cancelOrder(AppUser me, Json args) {
     final o = _order(args);
     final byCustomer = me.role == Role.customer;
@@ -1055,9 +1081,9 @@ extension Orders on Engine {
     );
   }
 
-  /// Puts stock, wallet, points and coupon back the way they were before the order that [by] has
-  /// ended. Returns what the customer got back, tip included. It goes to their wallet however
-  /// they paid, if they have one.
+  /// Puts wallet, points and coupon back the way they were before the order that [by] has ended.
+  /// The packs go back on the shelf on their own, once they are in the shop. Returns what the
+  /// customer got back, tip included. It goes to their wallet however they paid, if they have one.
   Money _undo(Order o, AppUser by) {
     if (o.hasRecalled) _dropRecallNews(o);
     _refreshChat(o);
@@ -1079,12 +1105,14 @@ extension Orders on Engine {
     return paid;
   }
 
-  /// No medicine was sold in the end, so the register has no use for who it was for.
+  /// [o] without the details for the register of prescription medicines. Nothing was sold in the
+  /// end, so nobody has to know who it was for.
   static Order _offTheRegister(Order o) =>
       o.copyWith(patientName: '', doctorName: '', doctorAddress: '', checkedBy: '');
 
-  /// Gives back [points] that were used on [o]. Some of them may have come with an order that was
-  /// refunded in full while they were spent. Those go now.
+  /// Gives back the [points] that were used on [o]. Then it takes away what the customer still has
+  /// of points from orders that were refunded in full, [o] included. Some of those may have been
+  /// spent when the money went back.
   void _returnPoints(Order o, int points, String title) {
     final who = o.customer.id;
     _enter(who, LedgerKind.points, points, title, orderId: o.id);
@@ -1181,8 +1209,8 @@ extension Orders on Engine {
     ].where((s) => s.isNotEmpty).join(' · '),
   );
 
-  /// Their position is not on the order until they collect it. When they say yes to a job
-  /// they may still be at home.
+  /// Gives [o] to [rider]. Their position is not on the order until they collect it: when they say
+  /// yes to a job they may still be at home.
   void _giveJob(Order o, AppUser rider) {
     _dropRiderNews(o);
     final others = _openJobsOf(rider.id).map((x) => x.riderHereAt);
@@ -1224,6 +1252,7 @@ extension Orders on Engine {
     );
   }
 
+  /// The title of what [_remindShop] says when a rider does not come for a packed bag.
   static String _notCollected(Order o) => 'Nobody has collected ${o.number} yet';
 
   Object? _takeJob(AppUser me, Json args) {
@@ -1337,6 +1366,7 @@ extension Orders on Engine {
     return null;
   }
 
+  /// The name of the notice that this rider stands at the counter.
   static String _here(String riderId) => 'here_$riderId';
 
   /// What the shop reads about a rider who waits for [jobs], and where that leads: to a bag they
@@ -1377,6 +1407,8 @@ extension Orders on Engine {
     }
   }
 
+  /// The rider has the bag. They need the code that the shop reads out, so that nobody rides off
+  /// with the wrong one.
   Object? _pickUp(AppUser me, Json args) {
     final o = _myJob(me, args);
     if (o.status == OrderStatus.accepted) {
@@ -1403,12 +1435,13 @@ extension Orders on Engine {
     return null;
   }
 
-  /// Until the customer has come to the door, found the code and paid.
+  /// How long a stop takes: until the customer has come to the door, found the code and paid.
   static const _atDoor = Duration(minutes: 4);
 
   /// Works out when a rider gets to each door, one after the other, and how many come before it.
   /// They are at [from], or in the shop.
   void _timeStops(String riderId, [GeoPoint? from]) {
+    // `there` is when they reach a door, and `ridesOn` is when they leave it again.
     var at = from ?? db.shop.at, there = now, ridesOn = now, doors = 0;
     String? whose;
     for (final o in stopsOf(_openJobsOf(riderId))) {
@@ -1475,6 +1508,8 @@ extension Orders on Engine {
     return null;
   }
 
+  /// The end of a delivery. The rider needs the code of the customer for it. Money, points and the
+  /// register of prescription medicines are written down here.
   Object? _deliver(AppUser me, Json args) {
     final byRider = me.role == Role.rider;
     var o = byRider ? _myJob(me, args) : _order(args);
@@ -1626,6 +1661,8 @@ extension Orders on Engine {
     }
   }
 
+  /// A delivery that did not work out. The customer gets their money back, the rider is paid for
+  /// the trip, and the bag has to come back to the shop.
   Object? _failDelivery(AppUser me, Json args) {
     final byRider = me.role == Role.rider;
     final o = byRider ? _myJob(me, args) : _order(args);
@@ -1668,7 +1705,7 @@ extension Orders on Engine {
     return null;
   }
 
-  /// What everybody is told about a bag on its way back, until it is unpacked.
+  /// The name of what everybody is told about a bag on its way back, until it is unpacked.
   static String _back(Order o) => '${o.id}_back';
 
   /// The shop has the bag of a failed delivery again and looks at every item in it.
@@ -1703,6 +1740,7 @@ extension Orders on Engine {
     return null;
   }
 
+  /// The name of the reminder about a bag that is not back after hours.
   static String _lost(Order o) => '${o.id}_lost';
 
   // ── After delivery ────────────────────────────────────────────────────────
@@ -1788,9 +1826,10 @@ extension Orders on Engine {
     Engine._refuse('not-rated', 'Prescription medicines are not rated here.');
   }
 
-  /// Hides what people said about medicines that only a doctor chooses, and takes down banners to
-  /// them. A product can come onto a list later, and older books have some of both. Give [me] when
-  /// somebody has just caused it.
+  /// Hides what people said about medicines that only a doctor chooses, and takes down banners
+  /// that lead to them. The books can hold both from a time when a product did not need a
+  /// prescription. Give [me] when their change to a product is the reason, so that it is written
+  /// down who took a banner down.
   void _dropPraise([AppUser? me]) {
     for (final r in db.all(Col.reviews).where((r) => !r.hidden).toList()) {
       if (_product(r.productId)?.mayPromote ?? true) continue;
@@ -1805,6 +1844,7 @@ extension Orders on Engine {
     }
   }
 
+  /// Works out the stars of a product again, from the reviews that are shown.
   void _refreshRating(String productId) {
     final p = db.find(Col.products, productId);
     if (p == null) return;
@@ -1830,6 +1870,7 @@ extension Orders on Engine {
 
   // ── Counter ───────────────────────────────────────────────────────────────
 
+  /// A sale over the counter. It is paid and handed over at once, so it starts as delivered.
   Object? _counterSale(AppUser me, Json args) {
     final items = _pricedItems(args.list('items', CartItem.fromJson), day: now, counter: true);
     final method = args.pick('method', PayMethod.values);
@@ -1894,6 +1935,7 @@ extension Orders on Engine {
     return _asSeenBy(me, sale);
   }
 
+  /// The name of the notice with the receipt, which goes when the sale is undone.
   static String _receipt(Order sale) => '${sale.id}_receipt';
 
   /// Whether something in [items] is on prescription. Then whoever sells them has to say that

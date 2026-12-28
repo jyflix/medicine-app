@@ -5,6 +5,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
 
+// The small pictures on the tools of the admin. They show what is going on: the coupons that
+// run, the banners customers see, and the sign on the door of the shop.
+
 /// The coupons that run, as a small fan of tickets. Only the one in front can be read.
 class TicketGlance extends StatelessWidget {
   const TicketGlance(this.running, {super.key});

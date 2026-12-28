@@ -13,7 +13,7 @@ import 'offer_card.dart';
 import 'route_sketch.dart';
 import 'trip_summary.dart';
 
-/// What the page of a job says before it is the rider's and after it is over.
+// What the page of a job says before it is the rider's and after it is over.
 
 /// Back to wherever the job was opened from.
 void leaveJob(BuildContext context) =>

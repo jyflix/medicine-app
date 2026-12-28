@@ -9,6 +9,9 @@ import '../../common/open_hours.dart';
 
 export '../../common/open_hours.dart' show isAllDay;
 
+// The opening hours of the shop, in words and as a strip across the day.
+
+/// The minutes of a day. Opening hours are counted in minutes after midnight.
 const _day = 24 * 60;
 
 /// "8 am to 10 pm", "Day and night".

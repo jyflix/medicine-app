@@ -20,6 +20,7 @@ class DeliveryFields extends ConsumerWidget {
   final EditSettings edit;
   final DateTime today;
 
+  /// The steps of the slider in kilometres. They grow with the distance.
   static const _usual = <double>[
     1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 40, 50, //
   ];

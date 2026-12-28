@@ -42,6 +42,7 @@ enum OrderView {
 /// The view that is open. The overview picks one before it goes to the list.
 final orderViewProvider = NotifierProvider<OrderViewChoice, OrderView>(OrderViewChoice.new);
 
+/// Remembers the chosen [OrderView] until the app is closed.
 final class OrderViewChoice extends Notifier<OrderView> {
   @override
   OrderView build() => OrderView.all;
@@ -52,6 +53,7 @@ final class OrderViewChoice extends Notifier<OrderView> {
 /// How many open orders there are, and how many of them are past their promised time.
 typedef OpenCounts = ({int open, int late});
 
+/// The [OpenCounts] at a time, which is given to the minute.
 final openCountsProvider = Provider.autoDispose.family<OpenCounts, DateTime>((ref, now) {
   final open = ref.watch(openOrdersProvider);
   return (open: open.length, late: open.where((o) => o.lateBy(now)).length);
