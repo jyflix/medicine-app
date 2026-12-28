@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:pharmacy_core/pharmacy_core.dart';
+import 'package:pharmacy_server/pharmacy_server.dart';
 import 'package:pharmacy_server/src/limits.dart';
 import 'package:test/test.dart';
 
@@ -186,6 +187,38 @@ void main() {
         expect((await guess(i)).outcome, '409 bad-login');
       }
       expect((await guess(31)).outcome, '429 slow-down');
+    });
+
+    test('uses up no try of an account when the address has to wait', () async {
+      for (var i = 0; i < 31; i++) {
+        await guess('95555555${i + 10}', 1);
+      }
+      expect(await guess('9000000001', 10), everyElement('429 slow-down'));
+      expect(await guess('9000000001', 6, from: '198.51.100.2'), everyElement('409 bad-login'));
+    });
+
+    test('forgets no wrong try because too many others sign in at that moment', () async {
+      final hasher = Hasher(strong: cheap, atOnce: 1);
+      final server = await TestServer.start(hasher: hasher);
+      Future<String> guess() async =>
+          (await server.signInAs('9000000001', password: 'wrong')).outcome;
+      for (var i = 0; i < 6; i++) {
+        expect(await guess(), '409 bad-login');
+      }
+      server.pass(const Duration(seconds: 2));
+
+      // One that takes a while, and behind it as many as may wait.
+      final others = [
+        hasher.matches(secret, const Passwords(rounds: 200000).decoy),
+        for (var i = 0; i < 40; i++) hasher.matches(secret, null),
+      ];
+      final turnedAway = await server.signInAs('9000000001');
+      expect(turnedAway.outcome, '429 slow-down');
+      expect(turnedAway.json.str('message'), startsWith('That was a lot at once.'));
+      await Future.wait(others);
+
+      expect(await guess(), '409 bad-login');
+      expect(await guess(), '429 slow-down', reason: 'that was the seventh wrong one');
     });
 
     test('is not held up by many people signing in at one place', () async {

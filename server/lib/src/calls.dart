@@ -170,7 +170,7 @@ final class Calls {
   /// stores a hash of the password [next], or both.
   ///
   /// The engine does either on the spot. With a hash that is safe to keep, everybody else would
-  /// have to wait for a quarter of a second. So the slow part is done beforehand on another
+  /// have to wait for a second. So the slow part is done beforehand on another
   /// thread, and the engine gets a stand-in that it can check in no time: a quick hash of what
   /// was typed if that was right, or one that nothing matches. A hash that the engine makes is
   /// a quick one too, and the strong one takes its place before anything is saved.

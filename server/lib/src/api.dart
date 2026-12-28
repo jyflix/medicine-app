@@ -103,19 +103,26 @@ final class Api {
     // However it is written, it is the same account.
     final account = loginKey(login);
 
-    _limits.accounts.start(account);
     _limits.addresses.start(address);
-    var isWrong = false;
     try {
-      return _json((await _calls.signIn(login, password)).toJson());
-    } on AppFault catch (e) {
-      isWrong = e.code == 'bad-login';
+      _limits.accounts.start(account);
+    } on SlowDown {
+      _limits.addresses.takeBack(address);
       rethrow;
-    } finally {
-      if (!isWrong) {
-        _limits.accounts.clear(account);
+    }
+    try {
+      final session = await _calls.signIn(login, password);
+      _limits.accounts.clear(account);
+      _limits.addresses.takeBack(address);
+      return _json(session.toJson());
+    } on Object catch (error) {
+      // Only a wrong password counts. When something else went wrong, such as too many others who
+      // sign in at this moment, nobody has learned anything about it.
+      if (error is! AppFault || error.code != 'bad-login') {
+        _limits.accounts.takeBack(account);
         _limits.addresses.takeBack(address);
       }
+      rethrow;
     }
   }
 

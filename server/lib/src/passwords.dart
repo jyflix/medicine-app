@@ -11,10 +11,12 @@ import 'limits.dart';
 /// What the engine itself hashes with, on the thread that serves everybody.
 const quickPasswords = Passwords(rounds: 1);
 
-/// Checks and makes password hashes on other threads. One takes about a quarter of a second,
-/// which is what makes guessing slow, and nobody else should have to wait for that.
+/// Checks and makes password hashes on other threads. One takes about a second, which is what
+/// makes guessing slow, and nobody else should have to wait for that.
 final class Hasher {
-  Hasher({this.strong = const Passwords(rounds: 50000), int? atOnce})
+  /// 600,000 rounds are what OWASP recommends for this kind of hash:
+  /// https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+  Hasher({this.strong = const Passwords(rounds: 600000), int? atOnce})
     // One processor stays free for everything else.
     : _free = atOnce ?? max(1, Platform.numberOfProcessors - 1);
 

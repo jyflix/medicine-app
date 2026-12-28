@@ -143,7 +143,7 @@ void main() {
     });
 
     test('is strong unless told otherwise', () {
-      expect(Hasher().strong.rounds, greaterThanOrEqualTo(50000));
+      expect(Hasher().strong.rounds, greaterThanOrEqualTo(600000));
     });
   });
 }

@@ -180,6 +180,7 @@ final class TestServer extends AnyServer {
     required this.longestJournal,
     required this.webOrigin,
     required this.isBehindProxy,
+    required this.hasher,
   });
 
   /// Starts one that is stopped and deleted at the end of the test. Its shop is the small one,
@@ -192,6 +193,7 @@ final class TestServer extends AnyServer {
     int longestJournal = 16 << 20,
     String? webOrigin,
     bool isBehindProxy = false,
+    Hasher? hasher,
   }) async {
     final folder = Directory.systemTemp.createTempSync('pharmacy_test_');
     files.forEach((name, text) => File('${folder.path}/$name').writeAsStringSync(text));
@@ -203,6 +205,7 @@ final class TestServer extends AnyServer {
       longestJournal: longestJournal,
       webOrigin: webOrigin,
       isBehindProxy: isBehindProxy,
+      hasher: hasher,
     );
     await it.open();
     addTearDown(() async {
@@ -219,6 +222,9 @@ final class TestServer extends AnyServer {
   final int longestJournal;
   final String? webOrigin;
   final bool isBehindProxy;
+
+  /// Checks the passwords. Null for one that is quick.
+  final Hasher? hasher;
 
   /// Monday, 15 June 2026, 11 in the morning.
   @override
@@ -249,7 +255,7 @@ final class TestServer extends AnyServer {
       ),
       say: said.add,
       now: () => time,
-      hasher: Hasher(strong: cheap),
+      hasher: hasher ?? Hasher(strong: cheap),
       firstBooks: books,
       beat: beat,
       patience: patience,
