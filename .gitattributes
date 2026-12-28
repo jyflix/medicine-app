@@ -1,0 +1,18 @@
+# The same line ends on every computer.
+* text=auto eol=lf
+
+*.gz binary
+*.icns binary
+*.jar binary
+*.jpg binary
+*.mp3 binary
+*.mp4 binary
+*.png binary
+*.ttf binary
+*.wav binary
+*.webp binary
+
+# Written by tools. GitHub folds them away in a pull request.
+pubspec.lock linguist-generated
+*.g.dart linguist-generated
+ios/Runner.xcodeproj/project.pbxproj linguist-generated

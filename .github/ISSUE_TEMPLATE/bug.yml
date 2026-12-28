@@ -1,0 +1,60 @@
+name: Something does not work
+description: The app or the server does something wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Please leave out everything about real people: no names, phone
+        numbers, addresses or prescriptions, not in the pictures either.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead. A picture or a short film says a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: Step by step, from opening the app.
+      placeholder: |
+        1. Open the app as the customer
+        2. Tap …
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Who were you in the app
+      options:
+        - Customer
+        - Shopkeeper
+        - Rider
+        - Admin
+        - Support
+        - It is the server
+        - It makes no difference
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - In the demo on the phone
+        - Connected to a server
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and system
+      placeholder: Pixel 7 with Android 15, or iPhone 15 with iOS 26
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom of the page "About" in the app, or the commit that you built.
+      placeholder: 1.0.0

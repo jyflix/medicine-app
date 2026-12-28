@@ -1,0 +1,29 @@
+name: An idea
+description: Something that would help a pharmacy, its customers or its riders.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is difficult today
+      description: Tell it from the side of the person who has the problem. What do they do now?
+      placeholder: When a customer calls and asks whether … is there, the person at the counter has to …
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+    validations:
+      required: true
+  - type: checkboxes
+    id: who
+    attributes:
+      label: Who it is for
+      options:
+        - label: Customers
+        - label: The people at the counter
+        - label: Riders
+        - label: The owner
+        - label: Support
+        - label: Developers
