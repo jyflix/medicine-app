@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import '../../core/state/reads.dart';
 import '../common/living_list.dart';
 import 'ride_tracker.dart';
 import 'rides.dart';
+import 'widgets/day_figures.dart';
 import 'widgets/job_card.dart';
 import 'widgets/offer_card.dart';
 import 'widgets/rider_street.dart';
@@ -23,7 +26,7 @@ class RiderHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(rideTrackerProvider);
     return AppPage(
-      title: 'Drive',
+      title: 'Home',
       actions: [
         RoundButton(
           icon: Icons.notifications_none_rounded,
@@ -45,46 +48,60 @@ class RiderHomeScreen extends ConsumerWidget {
 
 // ── The switch ──────────────────────────────────────────────────────────────
 
-/// The street, and in front of it the switch that starts and ends the working day.
+/// The switch that starts and ends the working day, in front of the street.
 ///
-/// It is tall while the day is calm. With something to do it makes room for the work.
+/// The street is tall while the day is calm, and low on a delivery. An offer brings a map of its
+/// own trip, so there the street folds away.
 class _Shift extends ConsumerWidget {
   const _Shift();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final size = MediaQuery.sizeOf(context);
+    final size = MediaQuery.sizeOf(context), side = pageInset(size.width);
     final online = ref.watch(onlineProvider);
     final now = ref.watch(clockProvider)();
     final busy = ref.watch(jobsProvider).any((o) => !o.isForLater(now));
-    final work =
-        busy || ref.watch(shownOffersProvider).isNotEmpty || ref.watch(bagsBackProvider).isNotEmpty;
+    final work = busy || ref.watch(bagsBackProvider).isNotEmpty;
     final tall = (size.height * 0.29).clamp(170.0, 300.0);
     final low = (size.height * 0.106).clamp(88.0, 140.0);
     return TweenAnimationBuilder(
-      tween: Tween(end: work ? 0.0 : 1.0),
+      tween: Tween(
+        end: ref.watch(shownOffersProvider).isNotEmpty
+            ? 0.0
+            : work
+            ? low
+            : tall,
+      ),
       duration: Motion.reduced(context) ? Duration.zero : Motion.slow,
       curve: Motion.travel,
-      builder: (context, calm, _) {
-        final height = low + (tall - low) * calm;
+      builder: (context, height, _) {
+        final calm = ((height - low) / (tall - low)).clamp(0.0, 1.0);
         return Stack(
           children: [
-            RiderStreet(
-              height: height,
-              online: online,
-              busy: busy,
-              label: !online
-                  ? 'Your scooter is parked'
-                  : busy
-                  ? 'You are on a delivery'
-                  : 'You are riding through town',
-            ),
+            if (height > 0)
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: math.min(1, height / low),
+                  child: RiderStreet(
+                    // Any lower and the scooter would be a toy, so the rest of it is cut off.
+                    height: math.max(height, low),
+                    online: online,
+                    busy: busy,
+                    label: !online
+                        ? 'Your scooter is parked'
+                        : busy
+                        ? 'You are on a delivery'
+                        : 'You are riding through town',
+                  ),
+                ),
+              ),
             Padding(
+              // On the kerb in front, never on the road.
               padding: EdgeInsets.fromLTRB(
-                pageInset(size.width),
-                // On the kerb in front, never on the road.
-                height - 10 - 12 * calm,
-                pageInset(size.width),
+                side,
+                math.max(Gap.xs, height - 10 - 12 * calm),
+                side,
                 0,
               ),
               child: _Switch(online: online, busy: busy, calm: calm),
@@ -120,27 +137,26 @@ class _Switch extends ConsumerWidget {
     final pal = context.pal;
     final offers = ref.watch(shownOffersProvider).length;
     final more = !online
-        ? 'Go online to get jobs.'
+        ? 'Go online to get orders'
         : offers > 0
-        ? '${count(offers, 'offer')} for you'
+        ? count(offers, 'new order')
         : busy
         ? 'On a delivery'
-        : 'Offers appear here.';
+        : 'Waiting for orders';
     final words = Swap(
       alignment: Alignment.centerLeft,
       child: Column(
         key: ValueKey(online),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(online ? 'You are online' : 'You are offline', style: context.text.headlineSmall),
-          const SizedBox(height: 1),
-          Text(more, style: context.text.bodyLarge!.copyWith(color: pal.muted)),
+          Text(online ? 'You are online' : 'You are offline', style: context.text.titleLarge),
+          Text(more, style: context.text.bodySmall!.copyWith(color: pal.muted)),
         ],
       ),
     );
     final toggle = CapsuleSwitch(
       value: online,
-      height: 46 + 12 * calm,
+      height: 44 + 12 * calm,
       label: 'Online',
       onChanged: (on) => _turn(context, ref, on),
     );
@@ -152,12 +168,12 @@ class _Switch extends ConsumerWidget {
         boxShadow: pal.lift,
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(24, 11 + 3 * calm, 12 + 3 * calm, 11 + 3 * calm),
+        padding: EdgeInsets.fromLTRB(24, 10 + 5 * calm, 11 + 4 * calm, 10 + 5 * calm),
         child: roomy
             ? Row(
                 children: [
                   Expanded(child: words),
-                  const SizedBox(width: Gap.s),
+                  const SizedBox(width: Gap.m),
                   toggle,
                 ],
               )
@@ -229,18 +245,6 @@ class _WorkState extends ConsumerState<_Work> {
     return ref.read(jobsProvider).where((o) => !o.isForLater(now)).firstOrNull;
   }
 
-  void _pass(Order order) {
-    final board = ref.read(offerBoardProvider.notifier)..pass(order.id);
-    Toast.show(
-      context,
-      'You passed on this job.',
-      icon: Icons.waving_hand_rounded,
-      action: 'Undo',
-      onAction: () => board.keep(order.id),
-      stay: OfferBoard.regret,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen(shownOffersProvider, (before, now) {
@@ -250,8 +254,10 @@ class _WorkState extends ConsumerState<_Work> {
     final clock = ref.watch(clockProvider), now = clock(), taking = _taking;
     final jobs = [...ref.watch(jobsProvider).where((o) => o.id != taking?.order.id)];
     final current = jobs.where((o) => !o.isForLater(now)).firstOrNull;
+    final back = ref.watch(bagsBackProvider);
     // Whatever else is on the page, the first offer can be taken without scrolling.
-    final compact = current != null || MediaQuery.sizeOf(context).height < 700;
+    final brief = jobs.isNotEmpty || back.isNotEmpty;
+    final withMap = MediaQuery.sizeOf(context).height >= 700;
     final offers = [
       ...ref.watch(shownOffersProvider).where((o) => o.order.id != taking?.order.id),
       ?taking,
@@ -259,7 +265,7 @@ class _WorkState extends ConsumerState<_Work> {
     return LivingList<_Item>(
       items: [
         if (current != null) (order: current, place: WorkPlace.now, until: null),
-        for (final o in ref.watch(bagsBackProvider)) (order: o, place: WorkPlace.back, until: null),
+        for (final o in back) (order: o, place: WorkPlace.back, until: null),
         for (final o in jobs)
           if (o != current) (order: o, place: WorkPlace.next, until: null),
         ...offers.map(_offered),
@@ -270,7 +276,11 @@ class _WorkState extends ConsumerState<_Work> {
       builder: (context, item) => WorkCard(
         place: item.place,
         card: ({required bare}) => switch (item) {
-          (:final order, place: WorkPlace.now, until: _) => JobCard(order, bare: bare),
+          (:final order, place: WorkPlace.now, until: _) => JobCard(
+            order,
+            withSteps: offers.isEmpty,
+            bare: bare,
+          ),
           (:final order, place: WorkPlace.next, until: _) => JobRow(order, now: now, bare: bare),
           (:final order, place: WorkPlace.back, until: _) => BackRow(order, bare: bare),
           (:final order, place: WorkPlace.offer, :final until) => OfferCard(
@@ -278,10 +288,11 @@ class _WorkState extends ConsumerState<_Work> {
             until: until!,
             now: now,
             clock: clock,
-            compact: compact,
+            withMap: withMap,
+            brief: brief,
             bare: bare,
             onTake: () => _take(order, until),
-            onPass: () => _pass(order),
+            onPass: () => declineOffer(context, ref, order.id),
             onRanOut: () => ref.read(offerBoardProvider.notifier).ranOut(order.id),
           ),
         },
@@ -307,9 +318,14 @@ class _PutAside extends ConsumerWidget {
                 padding: EdgeInsets.zero,
                 child: PanelRow(
                   icon: Icons.history_rounded,
-                  title: waiting == 1 ? '1 offer ran out' : '$waiting offers ran out',
-                  subtitle: 'Nobody has taken ${waiting == 1 ? 'it' : 'them'} yet. Look again',
-                  onTap: () => ref.read(offerBoardProvider.notifier).bringBack(),
+                  title: count(waiting, 'missed order'),
+                  trailing: CapsuleButton(
+                    label: 'Show',
+                    tone: ButtonTone.soft,
+                    small: true,
+                    expand: false,
+                    onPressed: () => ref.read(offerBoardProvider.notifier).bringBack(),
+                  ),
                 ),
               ),
             ),
@@ -324,35 +340,23 @@ class _Today extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal;
     final today = ref.watch(dayProvider(dayOf(ref.watch(clockProvider)())));
     final cash = Money(ref.watch(balanceProvider(LedgerKind.cash)));
+    final trips = today.trips.length;
     return Panel(
       onTap: () => context.go(Paths.riderEarnings),
       label:
-          'Earned today ${today.earned}, ${count(today.trips.length, 'trip')}, '
-          '$cash cash in hand. Open earnings.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Earned today', style: context.text.titleMedium!.copyWith(color: pal.muted)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: RollingMoney(
-              value: today.earned,
-              style: numberStyle(44, color: pal.ink),
-            ),
-          ),
-          const SizedBox(height: Gap.m),
-          Wrap(
-            spacing: Gap.xl,
-            runSpacing: Gap.xs,
-            children: [
-              JobFact(Icons.two_wheeler_rounded, count(today.trips.length, 'trip')),
-              JobFact(Icons.payments_rounded, '$cash cash in hand'),
-            ],
-          ),
+          "Today's earnings ${today.earned}, ${count(trips, 'trip')}, $cash to deposit. "
+          'Open earnings.',
+      child: DayFigures(
+        opens: true,
+        total: RollingMoney(
+          value: today.earned,
+          style: numberStyle(40, color: context.pal.ink),
+        ),
+        figures: [
+          (value: '$trips', name: trips == 1 ? 'Trip' : 'Trips'),
+          (value: '$cash', name: 'Cash to deposit'),
         ],
       ),
     );

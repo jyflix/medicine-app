@@ -19,9 +19,9 @@ class VehicleCard extends StatelessWidget {
       onTap: onTap,
       label: [
         info.vehicle.label,
-        if (!pedals) plate.isEmpty ? 'no number plate yet' : 'number plate $plate',
-        if (!pedals) licence.isEmpty ? 'no licence number yet' : 'licence $licence',
-        'Change it',
+        if (!pedals) plate.isEmpty ? 'Add number plate' : 'number plate $plate',
+        if (!pedals && licence.isEmpty) 'Add licence number',
+        'Edit',
       ].join(', '),
       padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
       child: Row(
@@ -31,13 +31,14 @@ class VehicleCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(info.vehicle.label, style: context.text.titleLarge),
-                const SizedBox(height: Gap.s),
-                if (pedals)
-                  Text('No plate and no licence needed', style: quiet)
-                else ...[
-                  plate.isEmpty ? Text('Add your number plate', style: quiet) : NumberPlate(plate),
-                  const SizedBox(height: Gap.s),
-                  Text(licence.isEmpty ? 'Add your licence' : 'Licence $licence', style: quiet),
+                if (!pedals) ...[
+                  const SizedBox(height: Gap.m),
+                  plate.isEmpty ? Text('Add number plate', style: quiet) : NumberPlate(plate),
+                  // The number itself is with the other documents.
+                  if (licence.isEmpty) ...[
+                    const SizedBox(height: Gap.s),
+                    Text('Add licence number', style: quiet),
+                  ],
                 ],
               ],
             ),

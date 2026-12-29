@@ -62,7 +62,7 @@ Future<void> walkThroughTheDemo(
   await tester.tapOn(find.text('Account'));
   for (final (i, (role, own, tab)) in const [
     ('Shopkeeper', 'Today', 'More'),
-    ('Rider', 'Drive', 'Account'),
+    ('Rider', 'Home', 'Account'),
     ('Admin', 'Overview', 'Manage'),
     ('Support', 'Tickets', 'Account'),
   ].indexed) {

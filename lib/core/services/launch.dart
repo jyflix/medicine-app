@@ -88,6 +88,12 @@ abstract final class Launch {
     );
   }
 
+  /// Shows the street at [door] in Google Maps, for a rider who wants to know the building before
+  /// they stand in front of it. Where nobody has taken pictures yet it shows the map there.
+  static Future<bool> streetView(BuildContext context, GeoPoint door) => _go(context, [
+    'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${door.lat},${door.lng}',
+  ], sorry: 'Street View did not open.');
+
   /// Opens a web page on top of the app.
   static Future<bool> web(BuildContext context, String url) {
     final link = url.contains('://') ? url.trim() : 'https://${url.trim()}';

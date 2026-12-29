@@ -75,7 +75,7 @@ class AppPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: pal.bg,
       extendBody: true,
-      bottomNavigationBar: FocusTraversalGroup(child: _Foot(bottom)),
+      bottomNavigationBar: FocusTraversalGroup(child: PageFoot(bottom)),
       body: FocusTraversalGroup(
         policy: _PageOrder(),
         child: LayoutBuilder(
@@ -578,17 +578,17 @@ class RoundButton extends StatelessWidget {
 
 /// Keeps a place for the main action. What the page opens with is there at once; later one rises
 /// from the edge, and one that is no longer wanted sinks below it before the next one comes.
-class _Foot extends StatefulWidget {
-  const _Foot(this.action);
+class PageFoot extends StatefulWidget {
+  const PageFoot(this.action, {super.key});
 
   /// Null while there is nothing to do.
   final Widget? action;
 
   @override
-  State<_Foot> createState() => _FootState();
+  State<PageFoot> createState() => _PageFootState();
 }
 
-class _FootState extends State<_Foot> with SingleTickerProviderStateMixin {
+class _PageFootState extends State<PageFoot> with SingleTickerProviderStateMixin {
   Widget? _action;
   late final AnimationController _run;
   late final CurvedAnimation _up;
@@ -619,7 +619,7 @@ class _FootState extends State<_Foot> with SingleTickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(_Foot old) {
+  void didUpdateWidget(PageFoot old) {
     super.didUpdateWidget(old);
     if (Motion.reduced(context)) {
       _action = widget.action;

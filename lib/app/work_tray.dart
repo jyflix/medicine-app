@@ -132,7 +132,7 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
         (
           id: offer.order.id,
           title: 'New delivery',
-          more: '${count(offers.length - 1, 'more offer')} for you',
+          more: count(offers.length - 1, 'more offer'),
           onMore: () => context.go(Paths.riderHome),
           onAway: () => setState(() => _seen.add(offer.order.id)),
           child: OfferCard(
@@ -140,7 +140,7 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
             until: offer.until,
             now: clock(),
             clock: clock,
-            compact: true,
+            withMap: false,
             onTake: () => _take(offer),
             onPass: () => _pass(offer.order.id),
             onRanOut: () => ref.read(offerBoardProvider.notifier).ranOut(offer.order.id),
@@ -175,7 +175,7 @@ class _WorkTrayState extends ConsumerState<WorkTray> {
     final board = ref.read(offerBoardProvider.notifier)..pass(id);
     Toast.show(
       context,
-      'You passed on this job.',
+      'Order declined',
       icon: Icons.waving_hand_rounded,
       action: 'Undo',
       onAction: () => board.keep(id),

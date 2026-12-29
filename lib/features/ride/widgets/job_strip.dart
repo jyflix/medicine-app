@@ -9,11 +9,11 @@ import '../rides.dart';
 
 /// What a delivery asks of the rider. There is always exactly one of these to do.
 enum JobStep {
-  shop(Icons.storefront_rounded, 'Go to the pharmacy'),
-  code(Icons.shopping_bag_rounded, 'Collect the bag'),
-  ride(Icons.two_wheeler_rounded, 'Ride to the customer'),
-  pay(Icons.payments_rounded, 'Collect the payment'),
-  door(Icons.door_front_door_rounded, 'Hand it over');
+  shop(Icons.storefront_rounded, 'Go to pharmacy'),
+  code(Icons.shopping_bag_rounded, 'Pick up order'),
+  ride(Icons.two_wheeler_rounded, 'Deliver to customer'),
+  pay(Icons.payments_rounded, 'Collect payment'),
+  door(Icons.door_front_door_rounded, 'Enter delivery code');
 
   const JobStep(this.icon, this.words);
 

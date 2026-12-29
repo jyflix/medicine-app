@@ -39,19 +39,16 @@ class _Help extends ConsumerWidget {
         Panel(
           color: pal.badSoft,
           onTap: () => Launch.call(context, _emergency).ignore(),
-          label: 'After an accident, call $_emergency first',
+          label: 'Emergency, call $_emergency',
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'After an accident, call $_emergency',
-                      style: context.text.titleLarge!.copyWith(color: pal.bad),
-                    ),
+                    Text('Emergency', style: context.text.headlineSmall!.copyWith(color: pal.bad)),
                     const SizedBox(height: 2),
-                    Text('You come first. The delivery can wait.', style: context.text.bodyLarge),
+                    Text('Call $_emergency', style: context.text.bodyLarge),
                   ],
                 ),
               ),
@@ -66,21 +63,19 @@ class _Help extends ConsumerWidget {
             if (shop != null && shop.phone.isNotEmpty)
               PanelRow(
                 icon: Icons.call_rounded,
-                title: 'Call the pharmacy',
-                subtitle: phoneLabel(shop.phone),
+                title: 'Call pharmacy',
                 onTap: () => Launch.call(context, shop.phone).ignore(),
               ),
             PanelRow(
-              icon: Icons.edit_rounded,
-              title: 'Write to the pharmacy',
-              subtitle: 'About your pay, an order or your account',
+              icon: Icons.chat_bubble_rounded,
+              title: 'Send message',
               onTap: () => Navigator.pop(context, _write),
             ),
           ],
         ),
         if (tickets.isNotEmpty) ...[
           const SizedBox(height: Gap.s),
-          const SectionTitle('What you asked before'),
+          const SectionTitle('Past messages'),
           const SizedBox(height: Gap.s),
           PanelGroup(
             children: [
@@ -107,7 +102,7 @@ class _Help extends ConsumerWidget {
   static Future<void> _write(BuildContext page) async {
     final thread = await showAppSheet<ChatThread>(
       page,
-      title: 'Write to the pharmacy',
+      title: 'Send message',
       builder: (_) => const _Letter(),
     );
     if (thread != null && page.mounted) await page.push<void>(Paths.chat(thread.id));
@@ -181,19 +176,17 @@ class _LetterState extends ConsumerState<_Letter> {
             if (job != null)
               SwitchRow(
                 title: 'About ${job.number}',
-                subtitle: 'Your delivery under way',
                 value: _aboutJob,
                 onChanged: (on) => setState(() => _aboutJob = on),
               ),
             AppField(
-              label: 'What happened?',
+              label: 'Message',
               controller: _words,
               autofocus: true,
               maxLines: 6,
               maxLength: 1000,
               capitalization: TextCapitalization.sentences,
-              validator: (words) =>
-                  words!.trim().isEmpty ? 'Write a few words about what happened.' : null,
+              validator: (words) => words!.trim().isEmpty ? 'Write a message first.' : null,
             ),
             const SizedBox(height: Gap.l),
             CapsuleButton(

@@ -5,11 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../rides.dart';
-import 'offer_card.dart';
+import 'day_figures.dart';
 
 /// The moment after the door code was right. The door opens, the bag hops over, and what the
 /// rider earned flies out of the house into the total of the day.
@@ -73,7 +72,8 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
     final pal = context.pal, order = widget.order;
     final size = MediaQuery.sizeOf(context);
     // Large letters need the room, and the total matters more than the picture.
-    final height = (size.height * (context.roomy ? 0.4 : 0.24)).clamp(150.0, 420.0);
+    final share = context.roomy ? 0.4 - (context.letters - 1) * 0.16 : 0.24;
+    final height = (size.height * share).clamp(150.0, 420.0);
     final today = ref.watch(dayProvider(dayOf(ref.watch(clockProvider)())));
     // Nothing counts this trip before its money has landed.
     final earned = _landed ? today.earned : Money.max(today.earned - order.earned, Money.zero);
@@ -97,43 +97,26 @@ class _JobDoneState extends ConsumerState<JobDone> with SingleTickerProviderStat
             Padding(
               padding: EdgeInsets.fromLTRB(pageInset(size.width), Gap.l, pageInset(size.width), 0),
               child: Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Earned today',
-                      style: context.text.titleMedium!.copyWith(color: pal.muted),
+                child: DayFigures(
+                  total: Springy(
+                    key: _total,
+                    target: _landed ? 1 : 0,
+                    spring: Motion.bouncy,
+                    builder: (context, t, child) => Transform.scale(
+                      // Swells as the money drops in, and settles again.
+                      scale: 1 + 0.12 * math.sin(math.pi * t.clamp(0, 1)),
+                      alignment: Alignment.centerLeft,
+                      child: child,
                     ),
-                    const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Springy(
-                        key: _total,
-                        target: _landed ? 1 : 0,
-                        spring: Motion.bouncy,
-                        builder: (context, t, child) => Transform.scale(
-                          // Swells as the money drops in, and settles again.
-                          scale: 1 + 0.12 * math.sin(math.pi * t.clamp(0, 1)),
-                          alignment: Alignment.centerLeft,
-                          child: child,
-                        ),
-                        child: RollingMoney(
-                          value: earned,
-                          style: numberStyle(56, color: pal.ink),
-                        ),
-                      ),
+                    child: RollingMoney(
+                      value: earned,
+                      style: numberStyle(56, color: pal.ink),
                     ),
-                    const SizedBox(height: Gap.m),
-                    Wrap(
-                      spacing: Gap.xl,
-                      runSpacing: Gap.xs,
-                      children: [
-                        JobFact(Icons.two_wheeler_rounded, count(trips, 'trip')),
-                        if (order.tipEarned.isPositive)
-                          JobFact(Icons.favorite_rounded, '${order.tipEarned} tip'),
-                        JobFact(Icons.payments_rounded, '$cash cash in hand'),
-                      ],
-                    ),
+                  ),
+                  figures: [
+                    (value: '$trips', name: trips == 1 ? 'Trip' : 'Trips'),
+                    if (order.tipEarned.isPositive) (value: '${order.tipEarned}', name: 'Tip'),
+                    (value: '$cash', name: 'Cash to deposit'),
                   ],
                 ),
               ),

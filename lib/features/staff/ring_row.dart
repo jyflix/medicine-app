@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/brand.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
@@ -61,7 +60,7 @@ class _RingRowState extends ConsumerState<RingRow> with SingleTickerProviderStat
     if (await ref.read(bellProvider).ring() || !mounted) return;
     Toast.show(
       context,
-      'Your phone is silent now. Turn up the volume of its notifications.',
+      'Your phone is silent. Turn up its volume.',
       tone: Tone.warn,
       icon: Icons.volume_off_rounded,
     );
@@ -76,15 +75,12 @@ class _RingRowState extends ConsumerState<RingRow> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final on = ref.watch(settingsProvider.select((s) => s.ringForWork));
-    final rides = ref.watch(roleProvider) == Role.rider;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchRow(
-          title: rides ? 'Ring for new jobs' : 'Ring for new orders',
-          subtitle: rides
-              ? 'Keep $appName open. The screen stays on while you are online.'
-              : 'Keep $appName open on the counter. The screen stays on until the shop closes.',
+          title: 'New order alerts',
+          subtitle: 'With the app open',
           leading: context.roomy
               ? AnimatedBuilder(
                   animation: _swing,
@@ -104,7 +100,7 @@ class _RingRowState extends ConsumerState<RingRow> with SingleTickerProviderStat
                   child: Semantics(
                     container: true,
                     child: CapsuleButton(
-                      label: 'Try it',
+                      label: 'Test sound',
                       icon: Icons.volume_up_rounded,
                       tone: ButtonTone.soft,
                       small: true,

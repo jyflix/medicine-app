@@ -239,8 +239,8 @@ class MapCredit extends StatelessWidget {
   }
 }
 
-/// The lower edge of a map: the small print on the left and one button on the right. With
-/// large text the button moves above the print instead of squeezing it.
+/// The lower edge of a map: the small print on the left and one button on the right. The print
+/// gets a little smaller where the two would touch.
 class MapFooter extends StatelessWidget {
   const MapFooter({super.key, required this.street, this.padding = EdgeInsets.zero, this.button});
 
@@ -252,31 +252,29 @@ class MapFooter extends StatelessWidget {
   final Widget? button;
 
   @override
-  Widget build(BuildContext context) {
-    final stack = MediaQuery.textScalerOf(context).scale(10) > 12.5;
-    return Padding(
-      padding: padding + const EdgeInsets.all(10),
-      child: Stack(
+  Widget build(BuildContext context) => Padding(
+    padding: padding + const EdgeInsets.all(10),
+    child: Align(
+      alignment: Alignment.bottomCenter,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: Gap.m,
         children: [
-          Align(
-            alignment: Alignment.bottomLeft,
-            child: ValueListenableBuilder(
-              valueListenable: street,
-              builder: (context, street, _) => MapCredit(street: street),
-            ),
-          ),
-          if (button case final button?)
-            Align(
-              alignment: Alignment.bottomRight,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: stack ? 34 : 0),
-                child: button,
+          Expanded(
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              heightFactor: 1,
+              child: ValueListenableBuilder(
+                valueListenable: street,
+                builder: (context, street, _) => MapCredit(street: street),
               ),
             ),
+          ),
+          ?button,
         ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// A map pin shaped like a capsule standing on its narrow end, in two colours.

@@ -670,6 +670,49 @@ void main() {
       expect(taps, 1);
     });
 
+    testWidgets('a small one shows the whole trip, clear of what stands on it', (tester) async {
+      usePhone(tester);
+      const time = Key('time');
+      for (final home in const [
+        GeoPoint(12.9600, 77.6400),
+        GeoPoint(12.9790, 77.6180),
+        GeoPoint(12.9840, 77.6440),
+        GeoPoint(12.9660, 77.6650),
+      ]) {
+        for (final height in const [120.0, 155.0, 200.0]) {
+          await tester.pumpWidget(
+            _app(
+              Align(
+                child: SizedBox(
+                  width: 320,
+                  child: LiveMap(
+                    key: ValueKey((home, height)),
+                    height: height,
+                    shop: _shop,
+                    home: home,
+                    path: streetPath(_shop, home),
+                    small: true,
+                    interactive: false,
+                    corner: SizedBox.fromSize(key: time, size: LiveMap.cornerSize),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await _wait(tester, 1800);
+          final map = tester.getRect(find.byType(LiveMap)), pins = find.byType(MapPin);
+          final where = '$home, $height high';
+          expect(pins, findsNWidgets(2), reason: where);
+          for (var i = 0; i < 2; i++) {
+            final pin = tester.getRect(pins.at(i)).deflate(4);
+            expect(map.expandToInclude(pin), map, reason: where);
+            expect(pin.overlaps(tester.getRect(find.byKey(time))), isFalse, reason: where);
+            expect(pin.overlaps(tester.getRect(find.text('Sketch map'))), isFalse, reason: where);
+          }
+        }
+      }
+    });
+
     testWidgets('in a page that scrolls, a drag up or down belongs to the page', (tester) async {
       usePhone(tester);
       final page = ScrollController();

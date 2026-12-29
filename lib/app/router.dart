@@ -310,7 +310,7 @@ final List<RouteBase> _routes = [
       screen: const RiderHomeScreen(),
       icon: Icons.two_wheeler_outlined,
       active: Icons.two_wheeler_rounded,
-      label: 'Drive',
+      label: 'Home',
       badge: null,
     ),
     (

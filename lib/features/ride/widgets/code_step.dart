@@ -29,7 +29,7 @@ class CodeStep extends ConsumerStatefulWidget {
   /// What a screen reader calls the code.
   final String label;
 
-  /// What to do until a message comes, in one sentence.
+  /// Who has the code, in a few words. A message with the code takes the place of it.
   final String hint;
 
   /// Whose messages count.
@@ -81,8 +81,8 @@ class _CodeStepState extends ConsumerState<CodeStep> {
           child: sent == null
               ? Padding(
                   key: const ValueKey('hint'),
-                  padding: const EdgeInsets.only(bottom: Gap.xl),
-                  child: Text(widget.hint, style: context.text.titleLarge),
+                  padding: const EdgeInsets.only(bottom: Gap.m),
+                  child: Text(widget.hint, style: context.text.bodyLarge),
                 )
               : Padding(
                   key: ValueKey(sent.messageId),
@@ -94,7 +94,7 @@ class _CodeStepState extends ConsumerState<CodeStep> {
                 ),
         ),
         CodeInput(key: _strip, label: widget.label, autofocus: _typing, onCompleted: widget.onCode),
-        const SizedBox(height: Gap.xl),
+        const SizedBox(height: Gap.page),
         Reach(order: widget.order, who: widget.who, phone: widget.phone),
       ],
     );

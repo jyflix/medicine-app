@@ -1,20 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import 'job_facts.dart';
 
 /// The tag on a bag, as large as it takes to find the right one among several with gloves on.
 class BagTag extends StatelessWidget {
-  const BagTag(this.order, {super.key});
+  const BagTag(this.order, {super.key, required this.words});
 
   final Order order;
+
+  /// What to do with this bag, or what the number on it is.
+  final String words;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, beside = context.roomy;
-    final quiet = context.text.titleMedium!.copyWith(color: pal.onAccent);
-    final items = Text(packs(order.units), style: quiet);
+    final quiet = context.text.titleSmall!.copyWith(color: pal.onAccent);
+    final items = Text(order.load, style: quiet);
     return MergeSemantics(
       child: DecoratedBox(
         decoration: ShapeDecoration(color: pal.accent, shape: const _TagShape()),
@@ -26,7 +29,7 @@ class BagTag extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (beside) Text('Hand over this bag', style: quiet),
+                    if (beside) Text(words, style: quiet),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(order.number, style: numberStyle(30, color: pal.onAccent)),

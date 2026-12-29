@@ -69,12 +69,12 @@ class _WeeksState extends ConsumerState<_Weeks> {
                   if (most > 0) ...[
                     _Turn(
                       Icons.chevron_left_rounded,
-                      'The week before',
+                      'Previous week',
                       ago == most ? null : () => setState(() => _ago = ago + 1),
                     ),
                     _Turn(
                       Icons.chevron_right_rounded,
-                      'The week after',
+                      'Next week',
                       ago == 0 ? null : () => setState(() => _ago = ago - 1),
                     ),
                   ],
@@ -88,17 +88,17 @@ class _WeeksState extends ConsumerState<_Weeks> {
                 ),
               ),
               Text(
-                trips.isEmpty ? 'No trips' : workLabel(trips),
+                trips.isEmpty ? 'No trips' : count(trips.length, 'trip'),
                 style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
               ),
               const SizedBox(height: Gap.l),
               BarChart(
-                label: 'What you earned, day by day',
+                label: 'Daily earnings',
                 height: 190,
                 format: ChartFormat.money,
                 highlight: week.indexWhere((d) => d.day == today),
                 series: week.any((d) => d.tips.isPositive) ? ('Trips', 'Tips') : null,
-                empty: ago == 0 ? 'The trips of this week show up here' : 'You did not ride',
+                empty: ago == 0 ? 'No trips this week' : 'No trips',
                 points: [
                   for (final d in week)
                     ChartPoint(
@@ -124,7 +124,7 @@ class _WeeksState extends ConsumerState<_Weeks> {
                         if (d.trips.isNotEmpty)
                           FigureRow(
                             title: workdayLabel(d.day, now),
-                            subtitle: workLabel(d.trips),
+                            subtitle: count(d.trips.length, 'trip'),
                             value: '${d.earned}',
                             onTap: () => _open(context, d.day, now),
                           ),
@@ -193,7 +193,7 @@ class _DaySheet extends ConsumerWidget {
                 ),
               ),
               Text(
-                workLabel(work.trips),
+                count(work.trips.length, 'trip'),
                 style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
               ),
             ],
@@ -227,20 +227,17 @@ class _SettlementsState extends ConsumerState<_Settlements> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionTitle(
-          'Paid out and handed in',
+          'Payments',
           action: all.length <= _few
               ? null
               : _everything
-              ? 'Show fewer'
-              : 'Show all ${all.length}',
+              ? 'Show less'
+              : 'See all',
           onAction: () => setState(() => _everything = !_everything),
         ),
         const SizedBox(height: Gap.s),
         if (all.isEmpty)
-          Text(
-            'When the pharmacy pays you, or you hand in cash, it is written down here.',
-            style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
-          )
+          Text('No payments yet', style: context.text.bodyLarge!.copyWith(color: context.pal.muted))
         else
           Stretch(
             child: PanelGroup(
@@ -260,8 +257,8 @@ class _SettlementsState extends ConsumerState<_Settlements> {
       icon: pay ? Icons.south_west_rounded : Icons.north_east_rounded,
       color: pay ? pal.goodSoft : pal.sunken,
       ink: pay ? pal.good : pal.muted,
-      title: pay ? 'Paid to you' : e.title,
-      subtitle: '${pay ? '' : 'Cash, '}${dayTimeLabel(e.at, now)}',
+      title: pay ? 'Payout received' : 'Cash deposited',
+      subtitle: dayTimeLabel(e.at, now),
       value: '${e.amount < 0 ? Money(-e.amount) : Money(e.amount)}',
     );
   }

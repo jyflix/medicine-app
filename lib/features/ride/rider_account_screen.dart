@@ -38,7 +38,7 @@ class RiderAccountScreen extends ConsumerWidget {
               if (info.vehicle != VehicleType.bicycle)
                 PanelRow(
                   icon: Icons.folder_shared_rounded,
-                  title: 'Papers to carry',
+                  title: 'Documents',
                   onTap: () => _papers(context, info),
                 ),
               _NewsRow(
@@ -47,7 +47,7 @@ class RiderAccountScreen extends ConsumerWidget {
                 unread: news,
                 onTap: () => context.push<void>(Paths.notices).ignore(),
               ),
-              // A ride can be offered while the phone lies on the counter.
+              // An order can come in while the phone is in a pocket.
               if (RingRow.isUseful(ref)) const RingRow(),
               PanelRow(
                 icon: Icons.tune_rounded,
@@ -71,18 +71,14 @@ class RiderAccountScreen extends ConsumerWidget {
 
   static void _papers(BuildContext context, RiderInfo info) => showAppSheet<void>(
     context,
-    title: 'Papers to carry',
+    title: 'Documents',
     padding: EdgeInsets.zero,
     builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
-          child: Text(
-            'Have these with you on every ride. When one is renewed, show the new one to the '
-            'pharmacy.',
-            style: context.text.bodyLarge,
-          ),
+          child: Text('Carry these on every ride', style: context.text.bodyLarge),
         ),
         PanelRow(
           icon: Icons.badge_rounded,
@@ -91,11 +87,11 @@ class RiderAccountScreen extends ConsumerWidget {
         ),
         PanelRow(
           icon: Icons.description_rounded,
-          title: 'Registration certificate',
-          subtitle: info.plate.isEmpty ? null : 'For ${info.plate}',
+          title: 'Registration (RC)',
+          subtitle: info.plate.isEmpty ? null : info.plate,
         ),
         const PanelRow(icon: Icons.verified_user_rounded, title: 'Insurance'),
-        const PanelRow(icon: Icons.eco_rounded, title: 'Pollution certificate'),
+        const PanelRow(icon: Icons.eco_rounded, title: 'PUC certificate'),
       ],
     ),
   ).ignore();
@@ -166,9 +162,7 @@ class _Rating extends StatelessWidget {
       children: [
         if (!none) StarRating(value: info.rating, size: 24),
         Text(
-          none
-              ? 'Customers can rate you after each delivery.'
-              : 'From ${count(info.ratingCount, 'customer')}',
+          none ? 'No ratings yet' : count(info.ratingCount, 'rating'),
           style: context.text.bodyLarge!.copyWith(color: pal.muted),
         ),
       ],
@@ -243,10 +237,8 @@ class _SignOut extends ConsumerWidget {
         else
           PanelRow(
             icon: Icons.lock_rounded,
-            title: 'You can sign out later',
-            subtitle:
-                'You carry ${joinWords([for (final o in carried) o.number])}. '
-                'Deliver ${carried.length == 1 ? 'it' : 'them'} first.',
+            title: 'Sign out',
+            subtitle: 'Deliver ${joinWords([for (final o in carried) o.number])} first',
             onTap: () => context.push<void>(Paths.riderJob(carried.first.id)).ignore(),
           ),
       ],
@@ -257,13 +249,12 @@ class _SignOut extends ConsumerWidget {
     if (jobs.isNotEmpty) {
       final sure = await askFirst(
         context,
-        title: 'Sign out now?',
+        title: 'Sign out?',
         body:
             '${joinWords([for (final o in jobs) o.number])} '
-            '${jobs.length == 1 ? 'is' : 'are'} still waiting for you at the pharmacy, and this '
-            'phone will not tell you when something changes.',
+            '${jobs.length == 1 ? 'is' : 'are'} still yours to deliver, and this phone will show '
+            'no more updates.',
         confirm: 'Sign out',
-        cancel: 'Stay',
       );
       if (!sure || !context.mounted) return;
     }

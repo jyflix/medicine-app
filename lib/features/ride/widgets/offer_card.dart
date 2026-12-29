@@ -1,19 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../common/order_parts.dart';
+import '../../../core/state/reads.dart';
 import '../rides.dart';
-import 'figure_row.dart';
-import 'route_sketch.dart';
+import 'job_facts.dart';
+import 'time_left.dart';
+import 'trip_map.dart';
+import 'trip_stops.dart';
 import 'work_card.dart';
 
-// The card of a job on offer, and the few words that describe a job, which the other pages of a
-// rider use as well.
-
-/// A job to say yes or no to: what it pays, where it goes and what waits at the door. The
-/// ring around "Pass" empties as the offer runs out.
+/// A job to say yes or no to: the way on a map, what it pays, where it goes and what waits at the
+/// door. The seconds that are left count down on the map, well away from "Decline".
 class OfferCard extends StatelessWidget {
   const OfferCard({
     super.key,
@@ -24,7 +24,8 @@ class OfferCard extends StatelessWidget {
     required this.onTake,
     required this.onPass,
     required this.onRanOut,
-    this.compact = false,
+    this.withMap = true,
+    this.brief = false,
     this.bare = false,
   });
 
@@ -38,121 +39,62 @@ class OfferCard extends StatelessWidget {
   final VoidCallback onPass;
   final VoidCallback onRanOut;
 
-  /// In as few lines as possible, for somebody who has a delivery to look after.
-  final bool compact;
+  /// Off where the screen is too short for it.
+  final bool withMap;
+
+  /// For somebody who already has a bag or a job to look after: only where it goes. They know the
+  /// way to the pharmacy.
+  final bool brief;
 
   /// Without a surface of its own, for as long as it turns into something else.
   final bool bare;
 
   @override
-  Widget build(BuildContext context) => Springy(
-    from: 0,
-    target: 1,
-    spring: Motion.bouncy,
-    builder: (context, t, child) => Transform.translate(
-      offset: Offset(0, (1 - t) * 70),
-      child: Transform.scale(scale: 0.9 + 0.1 * t, child: child),
-    ),
-    child: Panel(
-      color: bare ? Colors.transparent : null,
-      padding: const EdgeInsets.fromLTRB(WorkCard.margin, 16, WorkCard.margin, WorkCard.margin),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) => Row(
-                    children: [
-                      // The place gets whatever the pay leaves, and never less than a third.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: box.maxWidth * (compact && context.roomBesidePay ? 2 / 3 : 1),
-                        ),
-                        child: _Pays(order),
-                      ),
-                      if (context.roomBesidePay)
-                        Flexible(
-                          child: Swap(
-                            alignment: Alignment.centerLeft,
-                            child: compact
-                                ? _Where(order, key: const ValueKey('where'))
-                                : const SizedBox(),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              _pass(context),
-            ],
-          ),
-          Unfold(
-            child: compact
-                ? null
-                : Padding(
-                    key: const ValueKey('sketch'),
-                    padding: const EdgeInsets.only(top: Gap.m),
-                    child: RouteSketch(km: order.distanceKm, area: order.areaName),
-                  ),
-          ),
-          SizedBox(height: compact ? Gap.s : Gap.m),
-          JobFacts(order, now: now, brief: compact),
-          SizedBox(height: compact ? Gap.m : Gap.l),
-          SwipeToConfirm(label: 'Take it', done: 'It is yours', onConfirmed: onTake),
-        ],
-      ),
-    ),
-  );
-
-  Widget _pass(BuildContext context) => Pressable(
-    onTap: onPass,
-    label: 'Pass on this job',
-    shape: const CircleBorder(),
-    depth: 0.9,
-    child: CountdownRing(
-      endsAt: until,
-      total: OfferBoard.stay,
-      clock: clock,
-      size: 62,
-      onDone: onRanOut,
-      child: Text(
-        'Pass',
-        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
-        style: context.text.labelMedium!.copyWith(color: context.pal.muted),
-      ),
-    ),
-  );
-}
-
-extension on BuildContext {
-  /// Whether the name of a place fits between the pay and "Pass". With larger letters it goes
-  /// below, where it has a line of its own.
-  bool get roomBesidePay => roomForThree && MediaQuery.textScalerOf(this).scale(10) < 12;
-}
-
-/// What a job pays, as large as it gets.
-class _Pays extends StatelessWidget {
-  const _Pays(this.order);
-
-  final Order order;
-
-  @override
   Widget build(BuildContext context) {
-    final pal = context.pal, pay = order.pay, tip = order.bill.tip;
-    return Semantics(
-      label: 'Pays $pay${tip.isPositive ? ', with tip' : ''}',
-      excludeSemantics: true,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
+    final map = withMap && !brief;
+    // Large letters take some of it, so that the swipe is still on the screen.
+    final gap = Gap.l - (context.letters - 1).clamp(0, 0.42) * 12;
+    final time = TimeLeft(until: until, clock: clock, onDone: onRanOut, onMap: map);
+    return Springy(
+      from: 0,
+      target: 1,
+      spring: Motion.bouncy,
+      builder: (context, t, child) => Transform.translate(
+        offset: Offset(0, (1 - t) * 70),
+        child: Transform.scale(scale: 0.9 + 0.1 * t, child: child),
+      ),
+      child: Panel(
+        color: bare ? Colors.transparent : null,
+        padding: EdgeInsets.zero,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('$pay', style: numberStyle(40, color: pal.ink)),
-            if (tip.isPositive)
-              Text('with $tip tip', style: context.text.titleSmall!.copyWith(color: pal.good)),
+            Unfold(
+              child: !map
+                  ? null
+                  : ClipRRect(
+                      key: const ValueKey('map'),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(Corner.l)),
+                      child: TripMap(order, height: TripMap.heightIn(context), corner: time),
+                    ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                WorkCard.margin,
+                map ? gap : WorkCard.margin,
+                WorkCard.margin,
+                WorkCard.margin,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  OfferPay(order, onPass: onPass),
+                  SizedBox(height: gap),
+                  OfferStops(order, now: now, brief: brief, end: map ? null : time),
+                  SizedBox(height: gap + 2),
+                  SwipeToConfirm(label: 'Swipe to accept', done: 'Accepted', onConfirmed: onTake),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -160,121 +102,109 @@ class _Pays extends StatelessWidget {
   }
 }
 
-/// How far and where to, beside the pay. A [RouteSketch] says the same with a picture.
-class _Where extends StatelessWidget {
-  const _Where(this.order, {super.key});
-
-  final Order order;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(distanceLabel(order.distanceKm), style: numberStyle(18, color: context.pal.ink)),
-        const SizedBox(height: 1),
-        WholeWords(
-          child: Text(
-            order.areaName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.titleSmall!.copyWith(color: context.pal.muted, height: 1.15),
-          ),
-        ),
-      ],
-    ),
+/// Takes an offer off the screen. The pharmacy is told a few seconds later, so until then it can
+/// be taken back.
+void declineOffer(BuildContext context, WidgetRef ref, String id) {
+  final board = ref.read(offerBoardProvider.notifier)..pass(id);
+  Toast.show(
+    context,
+    'Order declined',
+    icon: Icons.waving_hand_rounded,
+    action: 'Undo',
+    onAction: () => board.keep(id),
+    stay: OfferBoard.regret,
   );
 }
 
-/// What is in the bag, what waits at the door and, if it is not now, when.
-class JobFacts extends StatelessWidget {
-  const JobFacts(this.order, {super.key, required this.now, this.brief = false});
+/// What a job pays, as large as it gets, how far it is from the pharmacy to the door, and the way
+/// to say no.
+class OfferPay extends StatelessWidget {
+  const OfferPay(this.order, {super.key, this.size = 40, this.onPass});
 
   final Order order;
-  final DateTime now;
 
-  /// Without what can wait until the job is taken.
-  final bool brief;
+  /// Of the letters of the amount.
+  final double size;
+
+  /// Null leaves "Decline" out.
+  final VoidCallback? onPass;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: Gap.l,
-    runSpacing: Gap.xs,
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      if (order.isScheduled)
-        JobFact(Icons.schedule_rounded, slotLabel(order.slot, now), strong: true),
-      if (brief && !context.roomBesidePay)
-        JobFact(Icons.near_me_rounded, '${distanceLabel(order.distanceKm)}, ${order.areaName}'),
-      if (!brief) JobFact(Icons.shopping_bag_rounded, packs(order.units)),
-      JobFact(
-        order.dueAtDoor.isZero ? Icons.check_circle_rounded : order.payMethod.icon,
-        order.moneyAtDoor,
-      ),
+      Expanded(child: _words(context)),
+      if (onPass != null) ...[
+        const SizedBox(width: Gap.m),
+        CapsuleButton(
+          label: 'Decline',
+          icon: Icons.close_rounded,
+          tone: ButtonTone.soft,
+          small: true,
+          expand: false,
+          onPressed: onPass,
+        ),
+      ],
     ],
   );
-}
 
-/// An icon and a few words, large enough to read at arm's length.
-class JobFact extends StatelessWidget {
-  const JobFact(this.icon, this.words, {super.key, this.strong = false, this.ink});
-
-  final IconData icon;
-  final String words;
-
-  /// For the one that changes everything, such as a later slot.
-  final bool strong;
-  final Color? ink;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final color = ink ?? (strong ? pal.primaryText : pal.ink);
-    final letters = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: letters.scale(20), color: ink ?? pal.primaryText),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(words, style: context.text.titleMedium!.copyWith(color: color)),
-        ),
-      ],
+  Widget _words(BuildContext context) {
+    final pal = context.pal, pay = order.pay, tip = order.bill.tip;
+    final minutes = (rideTime(order.distanceKm).inSeconds / 60).ceil();
+    final far = '${distanceLabel(order.distanceKm)}, $minutes min';
+    return Semantics(
+      label: 'Pays $pay${tip.isPositive ? ', with $tip tip' : ''}. $far',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('$pay', style: numberStyle(size, color: pal.ink)),
+          ),
+          Text(far, style: context.text.titleMedium),
+          if (tip.isPositive) ...[
+            const SizedBox(height: Gap.s),
+            Tag('$tip tip', icon: Icons.favorite_rounded, tone: Tone.good),
+          ],
+        ],
+      ),
     );
   }
 }
 
-/// For a bag with something in it that belongs in the fridge.
-class KeepCool extends StatelessWidget {
-  const KeepCool({super.key});
+/// Where the bag is, where it goes and what waits at the door, for somebody who has not said yes
+/// yet. Nothing in it says who ordered or what.
+class OfferStops extends ConsumerWidget {
+  const OfferStops(this.order, {super.key, required this.now, this.brief = false, this.end});
+
+  final Order order;
+  final DateTime now;
+
+  /// See [OfferCard.brief].
+  final bool brief;
+
+  /// See [TripStops.end].
+  final Widget? end;
 
   @override
-  Widget build(BuildContext context) =>
-      const JobFact(Icons.ac_unit_rounded, 'Keep it cool', strong: true);
-}
-
-/// How a rider talks about a job.
-extension JobWords on Order {
-  bool get isCold => lines.any((l) => l.cold);
-
-  /// The neighbourhood. The city is the same for every order, so it says nothing.
-  String get areaName => switch (address) {
-    null => 'the customer',
-    final a when a.line2.trim().isNotEmpty => a.line2.trim(),
-    final a => a.areaOnly.isEmpty ? 'the customer' : a.areaOnly,
-  };
-
-  String get moneyAtDoor => dueAtDoor.isZero
-      ? 'Paid already'
-      : payMethod == PayMethod.cash
-      ? 'Collect $dueAtDoor in cash'
-      : 'Collect $dueAtDoor by ${payMethod == PayMethod.card ? 'card' : 'UPI'}';
-
-  String get customerFirstName => customer.name.trim().split(RegExp(r'\s+')).first;
-
-  /// Whoever opens the door, who may not be the one who ordered.
-  String get doorPhone => switch (address?.phone) {
-    final phone? when phone.isNotEmpty => phone,
-    _ => customer.phone,
-  };
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (order.isScheduled)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Gap.l),
+          child: JobFact(
+            Icons.schedule_rounded,
+            slotLabel(order.slot, now),
+            ink: context.pal.primaryText,
+          ),
+        ),
+      TripStops(
+        from: brief ? null : (place: ref.watch(shopProvider).name, more: order.load),
+        to: (place: order.areaName, more: end == null ? order.moneyAtDoor : order.shortMoneyAtDoor),
+        end: end,
+      ),
+    ],
+  );
 }

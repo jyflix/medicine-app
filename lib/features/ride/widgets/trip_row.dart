@@ -4,29 +4,15 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../rides.dart';
-import 'figure_row.dart';
-import 'offer_card.dart';
+import 'job_facts.dart';
 import 'trip_summary.dart';
 
-// Finished trips in a list, and the words for a day or a week of them.
+// Finished trips in a list, and the words for a day of them.
 
 /// "Today", "Yesterday" or "Mon 15 Jun".
 String workdayLabel(DateTime day, DateTime now) {
   final name = dayLabel(day, now), date = dateLabel(day, now);
   return name == date ? '${weekdayShort(day.weekday)} $date' : name;
-}
-
-/// A distance that does not lose its unit to the next line.
-String _far(double km) => distanceLabel(km).replaceAll(' ', '\u00A0');
-
-/// "3 trips, 12 km, ₹20 tips": a day or a week in one line.
-String workLabel(Iterable<Order> trips, {bool tips = true}) {
-  final extra = Money.sum(trips.map((o) => o.tipEarned));
-  return [
-    count(trips.length, 'trip'),
-    _far(trips.fold(0, (km, o) => km + o.distanceKm)),
-    if (tips && extra.isPositive) '$extra tips',
-  ].join(', ');
 }
 
 /// One finished trip in a list, where it went rather than who it was for.
@@ -41,19 +27,18 @@ class TripRow extends StatelessWidget {
     final pal = context.pal, back = order.status == OrderStatus.returned;
     final stars = order.rating?.riderStars, room = context.roomy;
     final row = PanelRow(
-      leading: context.roomForThree
-          ? IconWell(
+      leading: !room
+          ? null
+          : IconWell(
               back ? Icons.undo_rounded : Icons.home_rounded,
               color: back ? pal.warnSoft : null,
               ink: back ? pal.warn : null,
-            )
-          : null,
+            ),
       title: order.areaName,
       subtitle: [
         if (!room) '${order.earned}',
         clockLabel(order.endedAt),
-        _far(order.distanceKm),
-        if (back) 'brought back',
+        back ? 'returned' : distanceLabel(order.distanceKm),
         if (!room && stars != null) count(stars, 'star'),
       ].join(', '),
       onTap: onTap,
@@ -94,8 +79,8 @@ class Stars extends StatelessWidget {
 }
 
 /// Everything there is to know about a finished trip.
-Future<void> showTrip(BuildContext context, Order order) => showAppSheet<void>(
+Future<void> showTrip(BuildContext context, Order order, DateTime now) => showAppSheet<void>(
   context,
-  title: 'Trip ${order.number}',
+  title: dayLabel(order.endedAt, now),
   builder: (context) => TripSummary(order),
 );

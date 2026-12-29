@@ -1,81 +1,83 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
 import '../rides.dart';
-import 'offer_card.dart';
-import 'route_sketch.dart';
+import 'day_figures.dart';
+import 'job_facts.dart';
+import 'trip_map.dart';
+import 'trip_stops.dart';
 
-/// A finished trip: what it paid and how it went. Who lives there is nobody's business any
-/// more, so it stops at the neighbourhood.
-class TripSummary extends StatelessWidget {
+/// A finished trip: the way, what it paid and how it went. Who lives there is nobody's business
+/// any more, so it stops at the neighbourhood.
+class TripSummary extends ConsumerWidget {
   const TripSummary(this.order, {super.key});
 
   final Order order;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal, back = order.status == OrderStatus.returned;
     final collected = order.timeOf(OrderStatus.pickedUp), ended = order.endedAt;
-    final stars = order.rating?.riderStars;
+    final tip = order.tipEarned, stars = order.rating?.riderStars;
+    final paidInCash = !back && order.payMethod == PayMethod.cash && order.bill.payable.isPositive;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text('${order.earned}', style: numberStyle(52, color: pal.ink)),
-        ),
-        Text(
-          back
-              ? 'For the trip, although it came back'
-              : order.tipEarned.isPositive
-              ? '${order.riderPay} for the trip, ${order.tipEarned} tip'
-              : 'For the trip',
-          style: context.text.bodyLarge!.copyWith(color: pal.muted),
-        ),
+        ClipRRect(borderRadius: Corner.large, child: TripMap(order, height: 180)),
         const SizedBox(height: Gap.l),
-        RouteSketch(km: order.distanceKm, area: order.areaName),
-        const SizedBox(height: Gap.l),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Gap.s,
+        Row(
           children: [
-            JobFact(Icons.shopping_bag_rounded, packs(order.units)),
-            if (collected != null)
-              JobFact(Icons.storefront_rounded, 'Collected at ${clockLabel(collected)}'),
-            JobFact(
-              back ? Icons.undo_rounded : Icons.check_circle_rounded,
-              [
-                '${back ? 'Brought back' : 'Delivered'} at ${clockLabel(ended)}',
-                if (collected != null) '${spanLabel(ended.difference(collected))} later',
-              ].join(', '),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('${order.earned}', style: numberStyle(44, color: pal.ink)),
+              ),
             ),
-            if (order.cancelReason.isNotEmpty)
-              JobFact(Icons.format_quote_rounded, order.cancelReason),
-            if (!back && order.payMethod == PayMethod.cash && order.bill.payable.isPositive)
-              JobFact(Icons.payments_rounded, '${order.bill.payable} in cash'),
+            if (stars != null) ...[
+              const SizedBox(width: Gap.m),
+              StarRating(value: stars.toDouble(), size: 24),
+            ],
           ],
         ),
-        if (!back) ...[
+        if (back)
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Tag('Returned', icon: Icons.undo_rounded, tone: Tone.warn),
+          )
+        else if (tip.isPositive)
+          Text(
+            '${order.riderPay} + $tip tip',
+            style: context.text.bodyLarge!.copyWith(color: pal.muted),
+          ),
+        const SizedBox(height: Gap.xl),
+        TripStops(
+          from: (
+            place: ref.watch(shopProvider).name,
+            more: collected == null ? 'Picked up' : 'Picked up, ${clockLabel(collected)}',
+          ),
+          to: (
+            place: order.areaName,
+            more: '${back ? 'Not delivered' : 'Delivered'}, ${clockLabel(ended)}',
+          ),
+        ),
+        if (order.cancelReason.isNotEmpty) ...[
           const SizedBox(height: Gap.l),
-          if (stars == null)
-            Text(
-              'The customer has not rated this trip.',
-              style: context.text.bodyMedium!.copyWith(color: pal.muted),
-            )
-          else
-            Wrap(
-              spacing: Gap.m,
-              runSpacing: Gap.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                StarRating(value: stars.toDouble(), size: 28),
-                Text('From the customer', style: context.text.bodyMedium),
-              ],
-            ),
+          JobFact(Icons.info_rounded, order.cancelReason),
         ],
+        const SizedBox(height: Gap.xl),
+        FigureCells([
+          (value: distanceLabel(order.distanceKm), name: 'Distance'),
+          if (collected != null) (value: spanLabel(ended.difference(collected)), name: 'Time'),
+          paidInCash
+              ? (value: '${order.bill.payable}', name: 'Cash')
+              : (value: '${order.units}', name: order.units == 1 ? 'Item' : 'Items'),
+        ]),
+        const SizedBox(height: Gap.s),
       ],
     );
   }

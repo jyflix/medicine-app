@@ -20,7 +20,6 @@ class TripsScreen extends ConsumerWidget {
     if (days.isEmpty) return const _NoTrips();
     return AppPage(
       title: 'Trips',
-      subtitle: workLabel(ref.watch(tripsProvider), tips: false),
       slivers: [
         PageSliver(
           child: SliverList.builder(
@@ -70,7 +69,7 @@ class _Day extends StatelessWidget {
         PanelGroup(
           children: [
             for (final trip in work.trips)
-              TripRow(trip, onTap: () => showTrip(context, trip).ignore()),
+              TripRow(trip, onTap: () => showTrip(context, trip, now).ignore()),
           ],
         ),
       ],
@@ -86,7 +85,7 @@ class _Older extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(Gap.m),
     child: Text(
-      'These are your trips of the last ${Engine.daysOnPhones} days.',
+      'Last ${Engine.daysOnPhones} days',
       textAlign: TextAlign.center,
       style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
     ),
@@ -103,8 +102,8 @@ class _NoTrips extends ConsumerWidget {
       EmptyState(
         art: const Spot(SpotKind.map),
         title: 'No trips yet',
-        body: 'Every order you deliver is kept here, with what it paid and how it was rated.',
-        action: ref.watch(onlineProvider) ? 'See the offers' : 'Go online',
+        body: 'Your deliveries show up here.',
+        action: ref.watch(onlineProvider) ? 'See orders' : 'Go online',
         onAction: () => context.go(Paths.riderHome),
       ),
     ],

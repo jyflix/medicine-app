@@ -8,9 +8,10 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../rides.dart';
 import 'job_done.dart';
+import 'job_facts.dart';
 import 'job_parts.dart';
 import 'offer_card.dart';
-import 'route_sketch.dart';
+import 'trip_map.dart';
 import 'trip_summary.dart';
 
 // What the page of a job says before it is the rider's and after it is over.
@@ -33,7 +34,6 @@ class JobFinished extends ConsumerWidget {
     final here = next?.customer.id == order.customer.id && next?.address?.id == order.address?.id;
     return AppPage(
       title: 'Delivered',
-      subtitle: order.number,
       onBack: () => leaveJob(context),
       hero: JobDone(order),
       slivers: const [],
@@ -41,10 +41,10 @@ class JobFinished extends ConsumerWidget {
           ? CapsuleButton(label: 'Done', onPressed: () => leaveJob(context))
           : CapsuleButton(
               label: !next.isCollected
-                  ? 'Next: collect ${next.number}'
+                  ? 'Pick up ${next.number}'
                   : here
-                  ? 'Next: the other bag'
-                  : 'Next: ride to ${next.customerFirstName}',
+                  ? 'Next bag'
+                  : 'Deliver to ${next.customerFirstName}',
               icon: Icons.arrow_forward_rounded,
               onPressed: () => context.pushReplacement(Paths.riderJob(next.id)),
             ),
@@ -67,10 +67,9 @@ class JobCalledBack extends ConsumerWidget {
         if (l.hasRecalled) l.name,
     ]);
     return AppPage(
-      title: 'Do not hand it over',
-      subtitle: '${order.number}, ${packs(order.units)}',
+      title: 'Do not deliver',
       bottom: CapsuleButton(
-        label: 'Bring it back',
+        label: 'Return to pharmacy',
         icon: Icons.undo_rounded,
         onPressed: onBringBack,
       ),
@@ -80,13 +79,14 @@ class JobCalledBack extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.report_rounded, size: 40, color: pal.bad),
+              Icon(Icons.report_rounded, size: 44, color: pal.bad),
               const SizedBox(height: Gap.m),
-              Text('The shop needs this bag back', style: context.text.headlineMedium),
+              Text('Medicine recalled', style: context.text.headlineMedium),
               const SizedBox(height: Gap.xs),
+              Text(what, style: context.text.titleMedium),
+              const SizedBox(height: Gap.m),
               Text(
-                'The $what in it was recalled. Bring back the whole bag. You are still paid '
-                '${order.riderPay} for the trip.',
+                'Return the whole bag.\nYou still earn ${order.riderPay}.',
                 style: context.text.bodyLarge,
               ),
             ],
@@ -120,8 +120,7 @@ class _JobReturnedState extends ConsumerState<JobReturned> {
     final height = (MediaQuery.sizeOf(context).height * 0.28).clamp(170.0, 300.0);
     final back = !order.comingBack;
     return AppPage(
-      title: back ? 'Thank you, all here' : 'Bring it back',
-      subtitle: '${order.number}, ${packs(order.units)}',
+      title: back ? 'Returned' : 'Return to pharmacy',
       hero: RideScene(
         height: height,
         speed: back ? 0 : 1,
@@ -130,27 +129,16 @@ class _JobReturnedState extends ConsumerState<JobReturned> {
       bottom: back
           ? CapsuleButton(label: 'Done', onPressed: () => leaveJob(context))
           : CapsuleButton(
-              label: context.roomy ? 'Directions to the pharmacy' : 'Directions',
-              icon: Icons.near_me_rounded,
-              onPressed: () => Launch.directions(
-                context,
-                shop.at,
-                name: shop.name,
-                address: shop.addressLine,
-                twoWheeler: true,
-              ).ignore(),
+              label: 'Navigate',
+              icon: Icons.navigation_rounded,
+              onPressed: () => directionsToShop(context, shop),
             ),
       children: [
         Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                shop.name,
-                style: context.roomy ? context.text.headlineMedium : context.text.titleLarge,
-              ),
-              const SizedBox(height: 2),
-              Text(shop.addressLine, style: context.text.bodyLarge),
+              Place(name: shop.name, lines: shop.addressLines),
               const SizedBox(height: Gap.l),
               Swap(
                 alignment: Alignment.centerLeft,
@@ -158,19 +146,22 @@ class _JobReturnedState extends ConsumerState<JobReturned> {
                 child: back
                     ? JobFact(
                         Icons.check_circle_rounded,
-                        'They have the bag and have unpacked it',
+                        'Received by pharmacy',
                         key: const ValueKey('back'),
                         ink: context.pal.good,
                       )
-                    : const JobFact(
+                    : JobFact(
                         Icons.inventory_2_rounded,
-                        'Give the closed bag to the shopkeeper',
-                        key: ValueKey('bring'),
+                        'Do not open ${order.number}',
+                        key: const ValueKey('bring'),
                       ),
               ),
-              const SizedBox(height: Gap.s),
-              if (order.isCold && !back) ...[const KeepCool(), const SizedBox(height: Gap.s)],
-              JobFact(Icons.payments_rounded, 'You are paid ${order.earned} for the trip'),
+              if (order.isCold && !back) ...const [
+                SizedBox(height: Gap.m),
+                JobFact(Icons.ac_unit_rounded, 'Keep cool'),
+              ],
+              const SizedBox(height: Gap.m),
+              JobFact(Icons.payments_rounded, 'You earn ${order.earned}'),
             ],
           ),
         ),
@@ -179,7 +170,7 @@ class _JobReturnedState extends ConsumerState<JobReturned> {
               ? null
               : CapsuleButton(
                   key: const ValueKey('call'),
-                  label: 'Call the pharmacy',
+                  label: 'Call pharmacy',
                   icon: Icons.call_rounded,
                   tone: ButtonTone.soft,
                   onPressed: () => Launch.call(context, shop.phone).ignore(),
@@ -205,16 +196,16 @@ class JobPast extends ConsumerWidget {
         children: [
           EmptyState(
             art: const Spot(SpotKind.basket),
-            title: 'This order was cancelled',
-            body: 'You do not have to collect anything.',
-            action: 'Back to Drive',
+            title: 'Order cancelled',
+            body: 'Nothing to pick up',
+            action: 'Back to Home',
             onAction: () => context.go(Paths.riderHome),
           ),
         ],
       );
     }
     return AppPage(
-      title: 'Trip ${order.number}',
+      title: 'Trip',
       subtitle: dayTimeLabel(order.endedAt, now),
       children: [Panel(child: TripSummary(order))],
     );
@@ -231,9 +222,9 @@ class JobGone extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.map),
-        title: 'This job is no longer yours',
-        body: 'The pharmacy gave it to somebody else or closed it. There is nothing left to do.',
-        action: 'Back to Drive',
+        title: 'Order not available',
+        body: 'Another rider may have it',
+        action: 'Back to Home',
         onAction: () => context.go(Paths.riderHome),
       ),
     ],
@@ -249,37 +240,46 @@ class JobOffer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal, now = ref.watch(clockProvider)();
-    final online = ref.watch(onlineProvider);
+    final now = ref.watch(clockProvider)(), online = ref.watch(onlineProvider);
     return AppPage(
-      title: 'Job on offer',
-      subtitle: '${distanceLabel(order.distanceKm)} to ${order.areaName}',
+      title: 'New order',
       bottom: online
-          ? SwipeToConfirm(label: 'Take it', done: 'It is yours', onConfirmed: onTake)
+          ? SwipeToConfirm(label: 'Swipe to accept', done: 'Accepted', onConfirmed: onTake)
           : CapsuleButton(
-              label: 'Go online to take it',
+              label: 'Go online to accept',
               icon: Icons.power_settings_new_rounded,
               onPressed: () => ref.read(apiProvider).setOnline(true),
             ),
       children: [
         Panel(
+          padding: EdgeInsets.zero,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('You earn', style: context.text.titleMedium!.copyWith(color: pal.muted)),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('${order.pay}', style: numberStyle(56, color: pal.ink)),
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(Corner.l)),
+                child: TripMap(order, height: 220),
               ),
-              if (order.bill.tip.isPositive)
-                Text(
-                  'with ${order.bill.tip} tip',
-                  style: context.text.titleMedium!.copyWith(color: pal.good),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    OfferPay(
+                      order,
+                      size: 48,
+                      onPass: !online
+                          ? null
+                          : () {
+                              declineOffer(context, ref, order.id);
+                              leaveJob(context);
+                            },
+                    ),
+                    const SizedBox(height: Gap.xl),
+                    OfferStops(order, now: now),
+                  ],
                 ),
-              const SizedBox(height: Gap.l),
-              RouteSketch(km: order.distanceKm, area: order.areaName),
-              const SizedBox(height: Gap.l),
-              JobFacts(order, now: now),
+              ),
             ],
           ),
         ),

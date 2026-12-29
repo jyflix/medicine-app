@@ -7,7 +7,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../common/order_parts.dart';
 import '../rides.dart';
-import 'offer_card.dart';
+import 'job_facts.dart';
 
 /// The cash a customer holds out, null while nobody knows, and whether what is over goes into
 /// their wallet because the rider cannot give it back.
@@ -20,8 +20,8 @@ List<PayMethod> waysToPay(ShopSettings? shop) => [
   PayMethod.card,
 ];
 
-/// Collecting what is still due: cash with the change worked out, a code to scan, or the
-/// amount to type into the card machine.
+/// Collecting what is still due, which the title of the page says: cash with the change worked
+/// out, a code to scan, or the card machine.
 class PayStep extends StatelessWidget {
   const PayStep({
     super.key,
@@ -60,9 +60,8 @@ class PayStep extends StatelessWidget {
               child: switch (method) {
                 PayMethod.upi when shop != null => _Upi(
                   upiUri(upiId: shop.upiId, name: shop.name, amount: due, note: order.number),
-                  due: due,
                 ),
-                PayMethod.card => _Card(due),
+                PayMethod.card => const _Card(),
                 _ => _Cash(order, cash: cash, onCash: onCash),
               },
             ),
@@ -71,26 +70,6 @@ class PayStep extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The amount, as large as it gets.
-class _Amount extends StatelessWidget {
-  const _Amount(this.words, this.due);
-
-  final String words;
-  final Money due;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(words, style: context.text.titleMedium!.copyWith(color: context.pal.muted)),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text('$due', style: numberStyle(56, color: context.pal.ink)),
-      ),
-    ],
-  );
 }
 
 class _Cash extends StatefulWidget {
@@ -129,9 +108,7 @@ class _CashState extends State<_Cash> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Amount('Collect in cash', _due),
-          const SizedBox(height: Gap.l),
-          Text('What do they give you?', style: context.text.titleMedium),
+          Text('Cash received', style: context.text.titleMedium),
           const SizedBox(height: Gap.m),
           _Fan(
             children: [
@@ -155,7 +132,7 @@ class _CashState extends State<_Cash> {
                     key: const ValueKey('other'),
                     padding: const EdgeInsets.only(top: Gap.m),
                     child: MoneyField(
-                      label: 'They give you',
+                      label: 'Cash received',
                       value: given,
                       autofocus: true,
                       onChanged: (sum) => _take(sum, other: true),
@@ -183,7 +160,8 @@ class _CashState extends State<_Cash> {
   }
 }
 
-/// Notes side by side, all as wide as each other. Large letters give them two rows.
+/// Notes side by side, all as wide as each other. Many of them, or very large letters, make two
+/// rows.
 class _Fan extends StatelessWidget {
   const _Fan({required this.children});
 
@@ -192,7 +170,7 @@ class _Fan extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final least = 52 * context.letters + 8;
+      final least = context.roomy ? 56.0 : 52 * context.letters + 8;
       final fit = ((box.maxWidth + Gap.s) / (least + Gap.s)).floor().clamp(1, children.length);
       // Two rows of two rather than three and a lonely one.
       final row = fit < children.length ? math.min(fit, (children.length / 2).ceil()) : fit;
@@ -263,10 +241,10 @@ class _BackState extends State<_Back> {
     final pal = context.pal, short = change.isNegative, due = order.dueAtDoor;
     final name = order.customerFirstName;
     final words = short
-        ? 'Still missing'
+        ? 'Short by'
         : toWallet
-        ? "Goes into $name's wallet"
-        : 'Give back';
+        ? "Added to $name's wallet"
+        : 'Give change';
     // Only an account has a wallet, and nobody leaves a fortune in it by mistake.
     final mayKeep = !short && order.hasAccount && cashProblem(due + change, due) == null;
     return Column(
@@ -301,12 +279,7 @@ class _BackState extends State<_Back> {
                   key: const ValueKey('wallet'),
                   padding: const EdgeInsets.only(top: Gap.m),
                   child: CapsuleButton(
-                    // Large letters only have room for what it does.
-                    label: toWallet
-                        ? 'I can give it back'
-                        : context.roomy
-                        ? 'No change? Into their wallet'
-                        : 'Into their wallet',
+                    label: toWallet ? 'Give change' : 'Add to wallet',
                     icon: toWallet ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
                     tone: ButtonTone.soft,
                     celebrate: false,
@@ -383,10 +356,9 @@ class _Note extends StatelessWidget {
 }
 
 class _Upi extends StatelessWidget {
-  const _Upi(this.uri, {required this.due});
+  const _Upi(this.uri);
 
   final Uri uri;
-  final Money due;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -395,17 +367,8 @@ class _Upi extends StatelessWidget {
       child: Column(
         children: [
           UpiQr(uri, size: box.maxWidth.clamp(200, 248)),
-          const SizedBox(height: Gap.m),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('$due', style: numberStyle(44, color: context.pal.ink)),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Any UPI app can scan it. Wait for the success message on their phone.',
-            textAlign: TextAlign.center,
-            style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
-          ),
+          const SizedBox(height: Gap.l),
+          const _Words('Scan with any UPI app', 'Ask to see the payment'),
         ],
       ),
     ),
@@ -413,23 +376,38 @@ class _Upi extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card(this.due);
-
-  final Money due;
+  const _Card();
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) => const SizedBox(
     width: double.infinity,
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Amount('Type into the card machine', due),
-        const SizedBox(height: Gap.s),
-        Text(
-          'Wait until the machine says the payment went through, and offer the slip.',
-          style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
-        ),
+        SizedBox(height: Gap.s),
+        IconWell(Icons.credit_card_rounded, size: 88),
+        SizedBox(height: Gap.l),
+        _Words('Use the card machine', 'Wait until it says approved'),
       ],
     ),
+  );
+}
+
+/// What to do, and what to look out for before the rider believes that the money is there.
+class _Words extends StatelessWidget {
+  const _Words(this.what, this.then);
+
+  final String what, then;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(what, textAlign: TextAlign.center, style: context.text.titleLarge),
+      const SizedBox(height: Gap.xs),
+      Text(
+        then,
+        textAlign: TextAlign.center,
+        style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
+      ),
+    ],
   );
 }

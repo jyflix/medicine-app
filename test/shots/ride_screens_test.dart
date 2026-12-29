@@ -135,8 +135,8 @@ void main() {
   testWidgets('taking an offer, and letting one go', (tester) async {
     final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
     await app.settle(1500);
-    await tester.tap(find.text('Pass').first);
-    await filmstrip(tester, 'ride_offer_pass', const [0, 80, 160, 260, 400, 700]);
+    await tester.tap(find.text('Decline').first);
+    await filmstrip(tester, 'ride_offer_decline', const [0, 80, 160, 260, 400, 700]);
     await app.settle(6000);
     await tester.drag(find.byType(SwipeToConfirm).first, const Offset(400, 0));
     await filmstrip(tester, 'ride_offer_take', const [
@@ -163,7 +163,7 @@ void main() {
     final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
     final order = app.start(until: OrderStatus.packed);
     await app.push(Paths.riderJob(order.id));
-    await tester.tap(find.text('I am at the counter'));
+    await tester.tap(find.text('Reached pharmacy'));
     await filmstrip(tester, 'ride_step_on', const [0, 60, 120, 200, 300, 450]);
     await app.settle();
     await tester.enterText(find.byType(TextField), '0000');
@@ -184,7 +184,7 @@ void main() {
     final first = app.start(until: OrderStatus.packed);
     final second = app.pack(app.startNext().id);
     await app.push(Paths.riderJob(first.id));
-    await tester.tap(find.text('I am at the counter'));
+    await tester.tap(find.text('Reached pharmacy'));
     await app.settle(1500);
     await shot(tester, 'ride_two_first');
     await tester.enterText(find.byType(TextField), first.pickupCode!);
@@ -203,7 +203,7 @@ void main() {
       0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 420, 600, //
     ], columns: 6);
     await shot(tester, 'ride_two_pay');
-    await tester.tap(find.text('I have the cash'));
+    await tester.tap(find.text('Cash collected'));
     await app.settle();
     await shot(tester, 'ride_two_door');
   });
@@ -228,7 +228,7 @@ void main() {
       final first = app.start(until: OrderStatus.packed);
       final second = app.startNext();
       await app.push(Paths.riderJob(second.id));
-      await tester.tap(find.text('I am at the counter'));
+      await tester.tap(find.text('Reached pharmacy'));
       await app.settle(1500);
       await shot(tester, 'ride_two_ready_$name');
       app
@@ -259,7 +259,7 @@ void main() {
     final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
     final order = app.start(until: OrderStatus.arrived);
     await app.push(Paths.riderJob(order.id));
-    await tester.tap(find.text('I have the cash'));
+    await tester.tap(find.text('Cash collected'));
     await app.settle();
     await tester.enterText(find.byType(TextField), order.deliveryCode!);
     await filmstrip(tester, 'ride_done', const [
@@ -290,7 +290,7 @@ void main() {
 
       await app.push(Paths.riderJob(order.id));
       await shot(tester, 'ride_change_shop_$name');
-      await tester.tap(find.text('I am at the counter'));
+      await tester.tap(find.text('Reached pharmacy'));
       await app.settle();
       await shot(tester, 'ride_change_counter_$name');
       app
@@ -300,9 +300,9 @@ void main() {
       await shot(tester, 'ride_change_door_$name');
       await press('₹500');
       await shot(tester, 'ride_change_back_$name');
-      await press(text > 1.5 ? 'Into their wallet' : 'No change? Into their wallet');
+      await press('Add to wallet');
       await shot(tester, 'ride_change_wallet_$name');
-      await tester.tap(find.text('I have the cash'));
+      await tester.tap(find.text('Cash collected'));
       await app.settle();
       await shot(tester, 'ride_change_code_$name');
     }
@@ -328,10 +328,10 @@ void main() {
       }
 
       await app.push(Paths.riderJob(order.id));
-      await press('Cannot deliver');
+      await press("Can't deliver");
       await shot(tester, 'ride_job_cannot_$name');
-      await press('Nobody opens the door');
-      await press('Bring it back');
+      await press('Nobody at home');
+      await press('Return to pharmacy');
       await app.settle(5000);
       await shot(tester, 'ride_job_returned_$name');
       await app.go(Paths.riderHome);
@@ -411,7 +411,7 @@ Future<void> _deliver(TestApp app, String look) async {
     order.id,
     'It is ready at the counter. The pickup code is ${now().pickupCode}.',
   );
-  await tester.tap(find.text('I am at the counter'));
+  await tester.tap(find.text('Reached pharmacy'));
   await app.settle();
   await shot(tester, 'ride_job_2code_$look');
   await tester.tap(find.text('Use ${now().pickupCode}'));
@@ -439,7 +439,7 @@ Future<void> _deliver(TestApp app, String look) async {
   await press(find.text('Card').first);
   await shot(tester, 'ride_job_5card_$look');
   await press(find.text('Cash').first);
-  await tester.tap(find.text('I have the cash'));
+  await tester.tap(find.text('Cash collected'));
   await app.settle();
   app.write(order.customer.id, order.id, 'Coming to the door. My code is ${now().deliveryCode}.');
   await app.settle();
@@ -496,12 +496,12 @@ Future<void> _pages(TestApp app, String look) async {
   await tester.drag(page.last, const Offset(0, -900));
   await app.settle();
   await shot(tester, 'ride_account_more_$look');
-  await open(row('Papers to carry'));
+  await open(row('Documents'));
   await shot(tester, 'ride_account_papers_$look');
   await close();
   await open(row('Help'));
   await shot(tester, 'ride_account_help_$look');
-  await tester.tap(find.text('Write to the pharmacy'));
+  await tester.tap(find.text('Send message'));
   await app.settle(1500);
   await shot(tester, 'ride_account_write_$look');
 }

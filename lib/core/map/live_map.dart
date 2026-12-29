@@ -79,6 +79,9 @@ class LiveMap extends ConsumerStatefulWidget {
     this.padding = EdgeInsets.zero,
     this.follow = true,
     this.interactive = true,
+    this.small = false,
+    this.homeWithin = 0,
+    this.corner,
   });
 
   final GeoPoint shop;
@@ -117,6 +120,20 @@ class LiveMap extends ConsumerStatefulWidget {
   ///
   /// In a page that scrolls, a finger that goes up or down on the map moves the page either way.
   final bool interactive;
+
+  /// For the picture of a trip inside a card. Pins and roads are smaller, and smaller still where
+  /// the map is low, so that they leave room for the way between them.
+  final bool small;
+
+  /// How far off [home] may be, in metres. A soft disc shows where the door can be, for people
+  /// who may only know it roughly.
+  final double homeWithin;
+
+  /// Takes the lower right corner of a map that is not [interactive]. It must not be larger than
+  /// [cornerSize], or the pins may stand behind it.
+  final Widget? corner;
+
+  static const cornerSize = Size(96, 34);
 
   @override
   ConsumerState<LiveMap> createState() => _LiveMapState();
@@ -351,13 +368,25 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
 
   // Camera -------------------------------------------------------------------------------
 
+  /// How large pins and roads are, next to those of a map that fills a page.
+  double get _art => widget.small ? (_size.height / 200).clamp(0.62, 0.74) : 1;
+
   /// How far the artwork reaches out around its spot, in pixels.
-  static const _pinArt = Rect.fromLTRB(-22, -58, 22, 8);
+  Rect get _pinArt => Rect.fromLTRB(-22 * _art, -58 * _art, 22 * _art, 8 * _art);
   static const _riderArt = Rect.fromLTRB(-30, -30, 30, 30);
   static const _roadArt = Rect.fromLTRB(-10, -10, 10, 10);
 
-  /// Space to leave around it all. The small print is at the bottom.
-  static const _margin = EdgeInsets.fromLTRB(16, 18, 16, 38);
+  /// Space to leave around it all. The small print is at the bottom. A [LiveMap.corner] is higher
+  /// than that, so everything has to be either above it or on its left.
+  List<EdgeInsets> get _margins => widget.corner == null
+      ? const [EdgeInsets.fromLTRB(16, 18, 16, 38)]
+      : [
+          EdgeInsets.fromLTRB(16, 10, 16, 12 + LiveMap.cornerSize.height),
+          EdgeInsets.fromLTRB(16, 10, 14 + LiveMap.cornerSize.width, 33),
+        ];
+
+  /// How far up the camera goes. A small picture has to go higher to show a long trip.
+  double get _highest => widget.small ? 10 : MapStyle.minZoom;
 
   /// Everything that should be on screen right now: the ground it covers in metres, and how
   /// far the artwork reaches beyond that in pixels.
@@ -372,6 +401,8 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
         final left = track.stretch(track.nearest(rider.target).along, track.length);
         yield (ground: left.getBounds(), art: _roadArt);
       }
+      // Until they are well away from the shop, its pin would only be half in view.
+      if (rider.aim < track.length * 0.28) yield (ground: spot(Offset.zero), art: _pinArt);
       return;
     }
     yield (ground: spot(Offset.zero), art: _pinArt);
@@ -409,18 +440,22 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
     return Rect.fromCenter(
       center: open.center,
       width: math.max(open.width, 200),
-      height: math.max(open.height, 160),
+      height: math.max(open.height, widget.small ? 116 : 160),
     );
   }
 
   /// The closest view that has everything in it.
-  ({LatLng center, double zoom}) _frame(Size size) {
-    final open = _margin.deflateRect(_openIn(size));
+  ({LatLng center, double zoom}) _frame(Size size) =>
+      [for (final margin in _margins) _frameIn(margin.deflateRect(_openIn(size)), size)]
+          .reduce((a, b) => b.zoom > a.zoom ? b : a);
+
+  /// The closest view that has everything in the [open] part of the map.
+  ({LatLng center, double zoom}) _frameIn(Rect open, Size size) {
     var zoom = 16.4, all = _extent(_plane.scaleAt(zoom));
-    while (zoom > MapStyle.minZoom && (all.width > open.width || all.height > open.height)) {
+    while (zoom > _highest && (all.width > open.width || all.height > open.height)) {
       all = _extent(_plane.scaleAt(zoom -= 0.05));
     }
-    zoom = Town.settle(math.max(zoom, MapStyle.minZoom));
+    zoom = Town.settle(math.max(zoom, _highest));
     final scale = _plane.scaleAt(zoom);
     final middle = _extent(scale).center - (open.center - size.center(Offset.zero));
     final center = _plane.from(middle / scale);
@@ -480,8 +515,9 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
         _atDoor
             ? 'Map. The rider is at the door.'
             : 'Map. The rider is about ${km(track.length - rider.aim)} from the door.',
+      // Whoever has a small one inside a card says how far it is beside it.
       (_, _?) when track != null =>
-        'Map of the way from the shop to the door, ${km(track.length)}.',
+        'Map of the way from the shop to the door${widget.small ? '' : ', ${km(track.length)}'}.',
       _ when widget.others.isNotEmpty => 'Map',
       _ => 'Map of the shop.',
     };
@@ -523,7 +559,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                     options: MapOptions(
                       initialCenter: start.center,
                       initialZoom: start.zoom,
-                      minZoom: MapStyle.minZoom,
+                      minZoom: _highest,
                       maxZoom: MapStyle.maxZoom,
                       backgroundColor: tones.land,
                       backgroundGridOptions: null,
@@ -557,6 +593,14 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                               ),
                         ],
                         doors: [for (final door in widget.doors) _plane.at(door)],
+                        art: _art,
+                        rough: switch (widget.home) {
+                          final home? when widget.homeWithin > 0 => (
+                            at: _plane.at(home),
+                            reach: widget.homeWithin,
+                          ),
+                          _ => null,
+                        },
                       ),
                       MapSpots(
                         plane: _plane,
@@ -578,6 +622,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                             head: pal.primary,
                             ink: pal.onPrimary,
                             tip: pal.accent,
+                            size: _art,
                             clock: _intro,
                             from: 0.02,
                           ),
@@ -588,6 +633,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
                               head: pal.accent,
                               ink: pal.onAccent,
                               tip: pal.primary,
+                              size: _art,
                               clock: _intro,
                               from: _track == null ? 0.1 : 0.6,
                               cheer: _arrived,
@@ -623,7 +669,7 @@ class _LiveMapState extends ConsumerState<LiveMap> with TickerProviderStateMixin
               street: _street,
               padding: widget.padding,
               button: !widget.interactive
-                  ? null
+                  ? widget.corner
                   : ValueListenableBuilder(
                       valueListenable: _loose,
                       builder: (context, loose, _) => MapPill(
@@ -1202,6 +1248,9 @@ class _TilePainter extends CustomPainter {
 /// What one of the others is doing: the road they are on and how far along they are.
 typedef _Errand = ({MapTrack road, _Glide glide, Color color});
 
+/// A place that is only known roughly, and how far off it may be. Both in metres.
+typedef _Rough = ({Offset at, double reach});
+
 /// The route, the capsules running along it, and the soft ping around the rider.
 class _Trail extends StatelessWidget {
   const _Trail({
@@ -1211,6 +1260,8 @@ class _Trail extends StatelessWidget {
     required this.rider,
     required this.others,
     required this.doors,
+    required this.art,
+    required this.rough,
   });
 
   final MapPlane plane;
@@ -1219,6 +1270,10 @@ class _Trail extends StatelessWidget {
   final _Glide? rider;
   final List<_Errand> others;
   final List<Offset> doors;
+
+  /// How wide the road is, next to that of a map that fills a page.
+  final double art;
+  final _Rough? rough;
 
   @override
   Widget build(BuildContext context) {
@@ -1237,6 +1292,8 @@ class _Trail extends StatelessWidget {
             rider: rider,
             others: others,
             doors: doors,
+            art: art,
+            rough: rough,
             seconds: seconds,
             pal: pal,
           ),
@@ -1255,6 +1312,8 @@ class _TrailPainter extends CustomPainter {
     required this.rider,
     required this.others,
     required this.doors,
+    required this.art,
+    required this.rough,
     required this.seconds,
     required this.pal,
   }) : super(repaint: Listenable.merge([drawn, ?rider, for (final o in others) o.glide]));
@@ -1266,6 +1325,8 @@ class _TrailPainter extends CustomPainter {
   final _Glide? rider;
   final List<_Errand> others;
   final List<Offset> doors;
+  final double art;
+  final _Rough? rough;
   final double seconds;
   final Pal pal;
 
@@ -1287,6 +1348,10 @@ class _TrailPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round
         ..strokeWidth = width / scale,
     );
+    if (rough case (:final at, :final reach)) {
+      final wide = reach * Motion.out.transform((drawn.value * 4 - 2.4).clamp(0, 1));
+      canvas.drawCircle(at, wide, Paint()..color = pal.accent.withValues(alpha: 0.38));
+    }
     final ring = Motion.out.transform((drawn.value * 4 - 1).clamp(0, 1)) / scale;
     for (final door in doors) {
       canvas
@@ -1314,9 +1379,9 @@ class _TrailPainter extends CustomPainter {
       final done = math.min(rider?.along ?? 0.0, end);
       if (end > 0) {
         final ahead = track.stretch(done, end);
-        line(end == track.length ? track.path : track.stretch(0, end), road, 13);
-        line(ahead, Color.lerp(road, pal.primary, pal.isDark ? 0.3 : 0.24)!, 7);
-        if (rider != null && done > 0) line(track.stretch(0, done), pal.primary, 7);
+        line(end == track.length ? track.path : track.stretch(0, end), road, 13 * art);
+        line(ahead, Color.lerp(road, pal.primary, pal.isDark ? 0.3 : 0.24)!, 7 * art);
+        if (rider != null && done > 0) line(track.stretch(0, done), pal.primary, 7 * art);
       }
       canvas.restore();
       _capsules(canvas, size, track, done, end);
@@ -1326,7 +1391,7 @@ class _TrailPainter extends CustomPainter {
 
   /// Little capsules running towards the door over the part still to come.
   void _capsules(Canvas canvas, Size size, MapTrack track, double from, double to) {
-    const long = 8.0, step = 21.0, pace = 24.0;
+    final long = 8.0 * art, step = 21.0 * art, pace = 24.0 * art;
     final gap = step / scale, body = long / scale;
     final screen = (Offset.zero & size).inflate(20);
     final points = <double>[];
@@ -1343,7 +1408,7 @@ class _TrailPainter extends CustomPainter {
       Paint()
         ..color = pal.primary
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = 5,
+        ..strokeWidth = 5 * art,
     );
   }
 
@@ -1366,6 +1431,8 @@ class _TrailPainter extends CustomPainter {
       scale != old.scale ||
       track != old.track ||
       rider != old.rider ||
+      art != old.art ||
+      rough != old.rough ||
       pal != old.pal ||
       !listEquals(doors, old.doors) ||
       !listEquals(others, old.others);
@@ -1489,6 +1556,7 @@ class _Pin extends StatefulWidget {
     required this.head,
     required this.ink,
     required this.tip,
+    required this.size,
     required this.clock,
     required this.from,
     this.cheer,
@@ -1496,6 +1564,9 @@ class _Pin extends StatefulWidget {
 
   final IconData icon;
   final Color head, ink, tip;
+
+  /// Next to a pin on a map that fills a page.
+  final double size;
   final Animation<double> clock;
   final double from;
   final ValueNotifier<bool>? cheer;
@@ -1534,14 +1605,19 @@ class _PinState extends State<_Pin> with SingleTickerProviderStateMixin {
       builder: (context, t, _) {
         final hop = _hop.value;
         final jump = (math.sin(hop * math.pi * 3)).abs() * 20 * (1 - hop) * (1 - hop);
-        return MapPin(
-          icon: widget.icon,
-          head: widget.head,
-          ink: widget.ink,
-          tip: widget.tip,
-          lift: math.max(0, 1 - t) * 70 + jump,
-          squash: math.max(0, t - 1) * 1.5,
-          opacity: (t * 3).clamp(0, 1),
+        return Transform.scale(
+          scale: widget.size,
+          // It stays on its spot, whatever the size.
+          origin: MapPin.tipOf(MapPinPainter.size) - MapPinPainter.size.center(Offset.zero),
+          child: MapPin(
+            icon: widget.icon,
+            head: widget.head,
+            ink: widget.ink,
+            tip: widget.tip,
+            lift: math.max(0, 1 - t) * 70 + jump,
+            squash: math.max(0, t - 1) * 1.5,
+            opacity: (t * 3).clamp(0, 1),
+          ),
         );
       },
     ),

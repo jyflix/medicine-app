@@ -6,13 +6,6 @@ import '../../../core/kit.dart';
 
 // Rows and headlines that a rider can read with very large letters on a small phone.
 
-/// How much fits side by side, which depends on the size of the letters and of the screen.
-extension Room on BuildContext {
-  /// Whether an icon, words and a figure fit side by side. Names of places do not break.
-  bool get roomForThree =>
-      MediaQuery.textScalerOf(this).scale(10) < 14 && MediaQuery.sizeOf(this).width >= 360;
-}
-
 /// Large words that may be long, such as the name of a place. With the largest letters they
 /// would break apart, so they grow no further than a small phone can hold.
 class Headline extends StatelessWidget {
@@ -35,8 +28,8 @@ class Headline extends StatelessWidget {
   );
 }
 
-/// A row with a figure on the right, such as an amount or a time. With large letters it goes
-/// below the title.
+/// A row with a figure on the right, such as an amount. With very large letters it goes below the
+/// title.
 class FigureRow extends StatelessWidget {
   const FigureRow({
     super.key,
@@ -59,7 +52,7 @@ class FigureRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final room = context.roomy, icon = this.icon;
     return PanelRow(
-      leading: context.roomForThree && icon != null ? IconWell(icon, color: color, ink: ink) : null,
+      leading: room && icon != null ? IconWell(icon, color: color, ink: ink) : null,
       title: title,
       subtitle: room ? subtitle : [value, ?subtitle].join(', '),
       value: room ? value : null,
