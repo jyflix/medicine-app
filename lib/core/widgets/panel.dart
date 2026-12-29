@@ -117,15 +117,26 @@ class SectionTitle extends StatelessWidget {
     ),
   );
 
-  Widget _link(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 14, 0, 14),
-    child: Text(action!, style: context.text.labelLarge!.copyWith(color: context.pal.primaryText)),
+  Widget _link(BuildContext context) => ConstrainedBox(
+    // As easy to hit as anything else, also with small letters.
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          action!,
+          style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+        ),
+      ),
+    ),
   );
 
   Widget _button(BuildContext context) {
     final pal = context.pal;
     return Padding(
-      // Looks 36 high and is as easy to hit as anything else.
+      // Looks 36 high and is as easy to hit as the link.
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: DecoratedBox(
         decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.primary),
