@@ -64,7 +64,7 @@ class _SaveBarState extends State<SaveBar> {
     least: 220,
     buttons: [
       (
-        2,
+        1,
         CapsuleButton(
           label: 'Undo',
           icon: Icons.undo_rounded,
@@ -73,7 +73,7 @@ class _SaveBarState extends State<SaveBar> {
           onPressed: widget.onUndo,
         ),
       ),
-      (3, CapsuleButton(label: 'Save', celebrate: false, onPressed: widget.onSave)),
+      (1, CapsuleButton(label: 'Save', celebrate: false, onPressed: widget.onSave)),
     ],
   );
 }

@@ -862,6 +862,7 @@ void main() {
       expect(uri().queryParameters['pa'], shop(app).upiId);
       expect(uri().queryParameters['am'], '1.00');
       await app.type('UPI ID', 'shop');
+      await app.rest();
       expect(find.byType(UpiQr), findsNothing);
       await tester.tap(button('Save'));
       await app.rest();
@@ -1081,7 +1082,7 @@ void main() {
       await app.type('Earn per ₹100', '200');
       await tester.tap(button('Save'));
       await app.rest();
-      expect(find.text('Points are worth more than the order'), findsOne);
+      expect(find.text('Too many points'), findsOne);
       await app.type('Earn per ₹100', '5');
       expect(find.text('25 points'), findsOne);
       expect(find.text('₹25'), findsOne);
@@ -2236,7 +2237,7 @@ void main() {
     testWidgets('the delivery area is a slider with a name', (tester) async {
       final handle = tester.ensureSemantics();
       final app = await _admin(tester, AdminPaths.settings(SettingsGroup.area), size: tall);
-      final area = find.semantics.byLabel('Delivery area');
+      final area = find.semantics.byLabel('Distance');
       expect(area, isSemantics(isSlider: true, value: '8 km', hasDecreaseAction: true));
       tester.semantics.increase(area);
       await app.rest();
@@ -2333,6 +2334,9 @@ void main() {
       ]) {
         await app.push(path);
         await app.rest(400);
+        // A map draws its streets a slice in every frame, and all that is left after a long one.
+        await tester.pump(const Duration(milliseconds: 150));
+        await tester.pump();
         expect(tester.hasRunningAnimations, isFalse, reason: path);
         await app.back();
       }
@@ -2462,7 +2466,7 @@ void main() {
       expect(app.page('Add location'), isTrue);
       expect(app.page('To collect'), isFalse, reason: 'nobody can owe anything yet');
       for (final (tool, words) in [
-        ('Shop settings, not on the map yet', 'Nobody can order until it is on the map.'),
+        ('Shop settings, not on the map yet', 'Set shop location'),
         ('Wallets', 'Wallets are empty'),
         ('Tickets', 'All caught up'),
         ('Reviews', 'No reviews yet'),

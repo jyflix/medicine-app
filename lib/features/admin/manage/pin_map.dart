@@ -286,7 +286,7 @@ class NotOnMap extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                'Customers cannot order without it',
+                'Needed to take orders',
                 textAlign: TextAlign.center,
                 style: context.text.bodySmall!.copyWith(color: context.pal.ink),
               ),

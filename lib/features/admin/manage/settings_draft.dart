@@ -150,7 +150,7 @@ abstract final class SettingsRules {
   /// More points for a purchase than it cost would be free money.
   static String? points(ShopSettings s) =>
       s.pointsPer100 > 10000 ~/ (s.pointValue.minor < 1 ? 1 : s.pointValue.minor)
-      ? 'Points are worth more than the order'
+      ? 'Too many points'
       : null;
 
   static String? currency(String? text) => _isBlank(text) ? 'Enter a currency sign' : null;

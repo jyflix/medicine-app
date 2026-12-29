@@ -43,7 +43,7 @@ class _AllSettingsState extends ConsumerState<_AllSettings> with MinutePage {
 
   @override
   Widget build(BuildContext context) {
-    final shop = ref.watch(shopProvider);
+    final shop = ref.watch(shopProvider), doors = ref.watch(recentDoorsProvider(dayOf(now)));
     Widget rows(List<SettingsGroup> groups) => PanelGroup(
       children: [
         for (final group in groups)
@@ -108,9 +108,10 @@ class _AllSettingsState extends ConsumerState<_AllSettings> with MinutePage {
                     child: ClipRRect(
                       borderRadius: Corner.medium,
                       child: SizedBox(
-                        height: 150,
+                        // So high that the streets are still large enough to be drawn.
+                        height: 180,
                         child: IgnorePointer(
-                          child: DeliveryArea(shop: shop.at, radiusKm: shop.radiusKm),
+                          child: DeliveryArea(shop: shop.at, radiusKm: shop.radiusKm, doors: doors),
                         ),
                       ),
                     ),

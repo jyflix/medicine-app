@@ -172,7 +172,7 @@ class _ShopPlaceState extends State<_ShopPlace> {
               Padding(
                 padding: const EdgeInsets.only(bottom: Gap.m),
                 child: Text(
-                  _spot == null ? 'Are you in the shop now?' : 'Move the map to the shop door',
+                  _spot == null ? 'Works best inside the shop' : 'Move the map to the shop door',
                   style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                 ),
               ),

@@ -79,7 +79,7 @@ class AreaFields extends ConsumerWidget {
               ),
               const SizedBox(height: Gap.s),
               CapsuleSlider(
-                label: 'Delivery area',
+                label: 'Distance',
                 step: steps.indexOf(now.radiusKm),
                 steps: steps.length,
                 wordsAt: (step) => kmWords(steps[step]),
@@ -404,7 +404,6 @@ class PointsFields extends StatelessWidget {
               builder: (text) => AppField(
                 label: 'Earn per ${Money.of(100)}',
                 controller: text,
-                icon: Icons.stars_rounded,
                 style: numberStyle(17, weight: FontWeight.w600),
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.next,
@@ -429,7 +428,7 @@ class PointsFields extends StatelessWidget {
           child: Column(
             spacing: Gap.m,
             children: [
-              _Line(name: '$order order earns', value: count(points, 'point')),
+              _Line(name: '$order order', value: count(points, 'point')),
               _Line(name: 'Worth', value: '${now.pointValue * points}'),
             ],
           ),
