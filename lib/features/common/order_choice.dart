@@ -5,11 +5,12 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import 'order_parts.dart';
 
 /// Asks which of the customer's orders something is about, newest first.
 Future<Order?> pickOrder(BuildContext context) => showAppSheet<Order>(
   context,
-  title: 'Which order?',
+  title: 'Select order',
   tall: true,
   padding: EdgeInsets.zero,
   builder: (_) => const _OrderList(),
@@ -42,9 +43,9 @@ class OrderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PanelRow(
-    leading: order.lines.isEmpty ? null : MedicineArt.line(order.lines.first, size: 46),
+    leading: order.lines.isEmpty ? null : PackStack(order.lines, size: 48, most: 1),
     title: order.summary,
-    subtitle: '${order.number}, ${dayLabel(order.createdAt, now)}, ${order.bill.total}',
+    subtitle: '${dayLabel(order.createdAt, now)}, ${order.bill.total}',
     onTap: onTap,
     trailing: trailing,
   );

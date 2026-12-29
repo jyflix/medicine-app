@@ -51,23 +51,19 @@ String? couponProblem(
   required bool firstOrder,
   ShopSettings? shop,
 }) {
-  if (!coupon.active || now.isBefore(coupon.startsAt)) return 'This code is not active.';
-  if (!now.isBefore(coupon.endsAt)) return 'This code has expired.';
-  if (coupon.firstOrderOnly && !firstOrder) return 'This code is for your first order only.';
-  if (coupon.perUser > 0 && timesUsed >= coupon.perUser) return 'You have already used this code.';
-  if (subtotal < coupon.minOrder) {
-    return 'Add ${coupon.minOrder - subtotal} more to use this code.';
-  }
+  if (!coupon.active || now.isBefore(coupon.startsAt)) return 'Code not active';
+  if (!now.isBefore(coupon.endsAt)) return 'Code expired';
+  if (coupon.firstOrderOnly && !firstOrder) return 'For your first order only';
+  if (coupon.perUser > 0 && timesUsed >= coupon.perUser) return 'Code already used';
+  if (subtotal < coupon.minOrder) return 'Add ${coupon.minOrder - subtotal} more to use it';
   if (shop == null || !shop.deliveryFee.isZero && subtotal < shop.freeDeliveryAbove) return null;
-  if (coupon.kind == CouponKind.freeDelivery) {
-    return 'Delivery is already free. Keep this code for another order.';
-  }
+  if (coupon.kind == CouponKind.freeDelivery) return 'Delivery is already free';
   // Whoever falls below the limit pays for delivery again. That must not eat up the discount.
   // Where bills are whole amounts, a few paise more than the fee change nothing.
   final left = subtotal - couponDiscount(coupon, subtotal), fee = shop.deliveryFee;
   Money asked(Money sum) => shop.wholeBills ? sum.round() : sum;
   return fee.isPositive && left < shop.freeDeliveryAbove && asked(left + fee) >= asked(subtotal)
-      ? 'It would cost you free delivery. Keep this code for another order.'
+      ? 'You would lose free delivery'
       : null;
 }
 
@@ -250,10 +246,10 @@ String? offerProblem(
   Money? price,
   required ShopSettings shop,
 }) {
-  if (!order.hasAccount) return '${order.customer.name} has no account to ask. Please call them.';
+  if (!order.hasAccount) return '${order.customer.name} has no account to ask. Call them.';
   if (line.needsRx) {
-    return '${line.name} is on prescription, so another one is for the doctor to choose. Please '
-        'call ${order.customer.name}.';
+    return '${line.name} is on prescription, so another one is for the doctor to choose. Call '
+        '${order.customer.name}.';
   }
   if (instead.needsRx) return '${instead.name} needs a prescription. Choose one that does not.';
   if (order.lineOf(instead.id) != null) {

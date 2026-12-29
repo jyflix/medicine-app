@@ -8,13 +8,15 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
+import '../../common/address_words.dart';
+import '../../common/layout.dart' show EvenText, rowWords, tied, wholeFigures;
 import '../../common/open_hours.dart';
 import '../../common/order_parts.dart';
 import '../../common/pickers.dart';
 
 /// One of the notes for the rider that a tap fills in. The guard then needs the code, so the page
 /// after the order offers to send it.
-const guardNote = 'Leave it with the guard';
+const guardNote = 'Leave with the guard';
 
 /// The delivery at a glance: the road from the shop to the door, and below it where, when
 /// and how it is paid.
@@ -44,7 +46,7 @@ class DeliveryPlan extends StatelessWidget {
           children: [
             if (address != null)
               SizedBox(
-                height: 136,
+                height: 150,
                 child: Swap(
                   child: LiveMap(
                     key: ValueKey(address.id),
@@ -56,13 +58,12 @@ class DeliveryPlan extends StatelessWidget {
               ),
             if (address == null)
               PanelRow(
-                icon: Icons.add_location_alt_outlined,
-                title: 'Where should it go?',
-                subtitle: 'Add your address to order',
+                icon: Icons.add_location_alt_rounded,
+                title: 'Add address',
                 onTap: () => context.push<void>(Paths.newAddress).ignore(),
               )
             else
-              AddressRow(address: address, onTap: () => pickAddress(context).ignore()),
+              AddressRow(address: address, brief: true, onTap: () => pickAddress(context).ignore()),
             Unfold(
               child: tooFar
                   ? Container(
@@ -70,9 +71,8 @@ class DeliveryPlan extends StatelessWidget {
                       margin: const EdgeInsets.fromLTRB(18, 0, 18, 10),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(color: pal.warnSoft, borderRadius: Corner.small),
-                      child: Text(
-                        'This is ${distanceLabel(shop.at.kmTo(address!.at))} away. '
-                        'We deliver up to ${distanceLabel(shop.radiusKm)} from the shop.',
+                      child: EvenText(
+                        wholeFigures('Too far. We deliver up to ${shop.reach}.'),
                         style: context.text.labelMedium!.copyWith(color: pal.warn),
                       ),
                     )
@@ -92,7 +92,8 @@ class FoldRow extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.value,
     required this.open,
     required this.onTap,
     required this.child,
@@ -100,7 +101,8 @@ class FoldRow extends StatelessWidget {
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final String? value;
   final bool open;
   final VoidCallback onTap;
   final Widget child;
@@ -109,7 +111,15 @@ class FoldRow extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PanelRow(icon: icon, title: title, subtitle: subtitle, open: open, onTap: onTap),
+      PanelRow(
+        icon: icon,
+        // "8 am to 10 am" stays in one piece.
+        title: tied(context, title, context.text.titleMedium!, rowWords(context)),
+        subtitle: subtitle,
+        value: value,
+        open: open,
+        onTap: onTap,
+      ),
       Unfold(child: open ? child : null),
     ],
   );
@@ -145,8 +155,8 @@ class PayChoice extends StatelessWidget {
         ),
         if (view.wallet.isPositive && !covers && cart.payMethod != PayMethod.wallet)
           SwitchRow(
-            title: 'Use your wallet first',
-            subtitle: 'You have ${view.wallet}',
+            title: 'Use wallet balance',
+            subtitle: '${view.wallet} available',
             value: cart.useWallet,
             onChanged: (on) => onChanged((c) => c.copyWith(useWallet: on)),
           ),
@@ -158,12 +168,12 @@ class PayChoice extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('What will you pay with?', style: context.text.titleSmall),
-                      const SizedBox(height: 8),
+                      Text('Paying with', style: context.text.titleSmall),
+                      const SizedBox(height: 10),
                       ChoiceChips<Money?>(
                         wraps: true,
                         options: [
-                          const Choice(null, 'The exact amount'),
+                          const Choice(null, 'Exact amount'),
                           for (final note in notes) Choice(note, '$note'),
                         ],
                         value: noteOf(cart, view),
@@ -207,10 +217,11 @@ class ShortBill extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Total', style: context.text.titleMedium),
-              Text(
-                saved.isPositive ? 'You save $saved' : packs(view.units),
-                style: context.text.bodySmall,
-              ),
+              if (saved.isPositive)
+                Text(
+                  'You save $saved',
+                  style: context.text.labelMedium!.copyWith(color: context.pal.good),
+                ),
             ],
           ),
           Row(
@@ -289,47 +300,39 @@ class HeadsUp extends StatelessWidget {
   }
 }
 
-/// What a time means: when it is at the door, or what a window of one's own is good for.
-String whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTime now) {
+/// What a time means: when it is at the door, or what a window of one's own is good for. Null when
+/// there is nothing to say about it.
+String? whenWords(DeliverySlot? slot, Address? address, ShopSettings shop, DateTime now) {
   if (slot != null) {
-    if (!shop.openOn(now)) return 'The shop is closed now. This is the time you chose.';
-    return shop.expressFee.isPositive ? 'Without the ${shop.expressFee} express fee' : 'Two hours';
+    if (!shop.openOn(now)) return 'The shop is closed now';
+    return shop.expressFee.isPositive ? 'No express fee' : null;
   }
-  if (address == null) return 'Usually within the hour';
-  final minutes = aboutMinutesTo(shop, address);
-  return 'About $minutes min, around ${clockLabel(now.add(Duration(minutes: minutes)))}';
+  if (address == null) return null;
+  final at = now.add(Duration(minutes: aboutMinutesTo(shop, address)));
+  return 'Arriving by ${clockLabel(at)}';
 }
-
-/// What the rider gets on top, and that it really is for them.
-String tipWords(Money tip, {required bool isOpen}) => tip.isPositive
-    ? '$tip, all of it goes to them'
-    : isOpen
-    ? 'All of it goes to them'
-    : 'None';
 
 /// How the order is paid, in a few words.
 String payTitle(Cart cart, CartView view) => view.bill.payable.isZero
-    ? 'Paid from your wallet'
+    ? PayMethod.wallet.label
     : switch (cart.payMethod) {
-        PayMethod.cash => 'Cash at the door',
-        PayMethod.upi => 'UPI at the door',
-        PayMethod.card => 'Card at the door',
-        PayMethod.wallet => 'Wallet',
+        PayMethod.cash => 'Cash on delivery',
+        PayMethod.upi => 'UPI on delivery',
+        PayMethod.card => 'Card on delivery',
+        PayMethod.wallet => PayMethod.wallet.label,
       };
 
-/// What that means at the door.
-String payWords(Cart cart, CartView view) {
+/// What is left to know about that. Null when the title says it all.
+String? payWords(Cart cart, CartView view) {
   final Bill(:payable, :walletUsed) = view.bill;
-  if (payable.isZero) return 'Leaves you ${view.wallet - walletUsed}';
+  if (payable.isZero) return '${view.wallet - walletUsed} left after this order';
+  if (cart.payMethod == PayMethod.wallet) return '$payable short';
   final note = noteOf(cart, view);
   final door = switch (cart.payMethod) {
-    PayMethod.cash when note != null => 'You pay with $note and get ${note - payable} back',
-    PayMethod.cash => 'Keep $payable ready',
-    PayMethod.upi => 'The rider shows a QR code for $payable',
-    PayMethod.card => 'The rider brings the card machine',
-    PayMethod.wallet => 'Your wallet is $payable short',
+    PayMethod.cash when note != null => '${note - payable} change for $note',
+    PayMethod.upi => "Scan the rider's QR code",
+    _ => null,
   };
-  return walletUsed.isPositive && cart.payMethod != PayMethod.wallet
-      ? '$door, after $walletUsed from your wallet'
-      : door;
+  final parts = [if (walletUsed.isPositive) '$walletUsed from wallet, $payable to pay', ?door];
+  return parts.isEmpty ? null : parts.join('\n');
 }

@@ -41,7 +41,7 @@ abstract final class InvoiceActions {
         subject: '${shop.name}, order ${order.number}',
         bounds: from,
       ),
-      sorry: 'The invoice could not be shared. Please try again.',
+      sorry: 'Could not share the invoice. Try again.',
     );
   }
 
@@ -54,7 +54,7 @@ abstract final class InvoiceActions {
       // The page is drawn for A4 and must not be laid out again for other paper.
       dynamicLayout: false,
     );
-  }, sorry: 'The print screen did not open. Please try again.');
+  }, sorry: 'Could not open the print screen. Try again.');
 
   static Future<void> _try(Future<bool> Function() work, {required String sorry}) async {
     try {
@@ -692,8 +692,8 @@ final class _Invoice {
 
   pw.Widget _foot(pw.Context page) {
     final ways = [
-      if (shop.phone.isNotEmpty) 'call ${phoneLabel(shop.phone)}',
-      if (shop.email.isNotEmpty) 'write to ${shop.email}',
+      if (shop.phone.isNotEmpty) 'Call ${phoneLabel(shop.phone)}',
+      if (shop.email.isNotEmpty) '${shop.phone.isEmpty ? 'Write' : 'write'} to ${shop.email}',
     ];
     final style = _quiet.copyWith(fontSize: 8);
     return pw.Container(
@@ -707,7 +707,7 @@ final class _Invoice {
           pw.Expanded(
             child: pw.Text(
               [
-                if (ways.isNotEmpty) 'Questions? Please ${ways.join(' or ')}.',
+                if (ways.isNotEmpty) 'Questions? ${ways.join(' or ')}.',
                 if (!order.needsRx) 'Made by computer, valid without a signature.',
               ].join(' '),
               style: style,

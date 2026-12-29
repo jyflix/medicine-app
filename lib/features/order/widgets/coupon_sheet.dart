@@ -6,6 +6,7 @@ import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
 import '../../common/coupon_offers.dart';
+import '../../common/layout.dart' show evenWidth;
 
 /// Shows every coupon with what it would do for this basket, and takes a typed code.
 Future<void> showCoupons(BuildContext context) =>
@@ -44,7 +45,7 @@ class _CouponsState extends ConsumerState<_Coupons> {
     if (code.isEmpty) return;
     final offer = ref.read(couponOffersProvider).where((o) => o.coupon.code == code).firstOrNull;
     if (offer != null && offer.problem == null) return _use(offer.coupon);
-    setState(() => _error = offer?.problem ?? 'We do not know the code $code.');
+    setState(() => _error = offer?.problem ?? 'Invalid coupon code');
   }
 
   @override
@@ -58,7 +59,7 @@ class _CouponsState extends ConsumerState<_Coupons> {
       children: [
         AppField(
           controller: _code,
-          hint: context.roomy ? 'Type a code' : 'Code',
+          hint: 'Coupon code',
           icon: Icons.local_offer_outlined,
           capitalization: TextCapitalization.characters,
           textInputAction: TextInputAction.done,
@@ -81,7 +82,7 @@ class _CouponsState extends ConsumerState<_Coupons> {
         const SizedBox(height: Gap.l),
         for (final offer in offers)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: Gap.m),
             child: _Ticket(
               offer,
               isBest: offer.coupon.id == best,
@@ -93,7 +94,7 @@ class _CouponsState extends ConsumerState<_Coupons> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: Gap.xl),
             child: Text(
-              'No offers are running right now. If someone gave you a code, type it above.',
+              'No coupons right now',
               textAlign: TextAlign.center,
               style: context.text.bodySmall,
             ),
@@ -113,7 +114,10 @@ class _Ticket extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _paper(context, box.maxWidth));
+
+  Widget _paper(BuildContext context, double width) {
     final pal = context.pal;
     final coupon = offer.coupon;
     final open = offer.problem == null;
@@ -127,7 +131,14 @@ class _Ticket extends StatelessWidget {
         : open
         ? (pal.soft, pal.onSoft)
         : (pal.sunken, pal.muted);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final state =
+        offer.problem ?? (offer.saves.isPositive ? 'Save ${offer.saves}' : 'Ready to use');
+    final room = width - (context.roomy ? _stub + Gap.l + 14 : 36);
+    // Measured up here, because the stub has to know how tall the print is.
+    Widget even(String words, TextStyle style) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: evenWidth(context, words, style, room)),
+      child: Text(words, style: style),
+    );
     final worth = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -147,31 +158,67 @@ class _Ticket extends StatelessWidget {
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
+            spacing: Gap.s,
             runSpacing: 4,
             children: [
               Text(coupon.code, style: context.text.titleMedium),
-              if (isUsed)
-                const Tag('In use', tone: Tone.good, icon: Icons.check_rounded)
-              else if (isBest)
-                const Tag('Best for you'),
+              if (isBest) const Tag('Best offer'),
             ],
           ),
         ),
         const SizedBox(height: 2),
-        Text(coupon.details, style: context.text.bodySmall),
-        const SizedBox(height: 6),
-        Text(
-          offer.problem ??
-              (offer.saves.isPositive ? 'Saves you ${offer.saves} now' : 'Ready to use'),
-          style: context.text.labelMedium!.copyWith(color: open ? pal.good : pal.muted),
+        even(coupon.details, context.text.bodySmall!),
+        const SizedBox(height: 10),
+        Row(
+          spacing: Gap.s,
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: even(
+                  state,
+                  context.text.labelMedium!.copyWith(color: open ? pal.good : pal.muted),
+                ),
+              ),
+            ),
+            if (isUsed)
+              const Tag('Applied', tone: Tone.good, icon: Icons.check_rounded)
+            else if (open)
+              CapsuleButton(
+                label: 'Apply',
+                tone: isBest ? ButtonTone.primary : ButtonTone.soft,
+                small: true,
+                expand: false,
+                onPressed: onTap,
+              ),
+          ],
         ),
       ],
     );
     final body = CustomPaint(
-      painter: _TicketPainter(body: pal.bg, stub: stub, seam: scale > 1.5 ? null : 92),
-      child: scale > 1.5
-          ? Padding(
+      painter: _TicketPainter(body: pal.bg, stub: stub, seam: context.roomy ? _stub : null),
+      child: context.roomy
+          ? IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: _stub,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.s),
+                      child: Center(child: worth),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(Gap.l, 14, 14, 14),
+                      child: print,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,42 +228,19 @@ class _Ticket extends StatelessWidget {
                   print,
                 ],
               ),
-            )
-          : IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 92,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Center(child: worth),
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-                      child: print,
-                    ),
-                  ),
-                ],
-              ),
             ),
     );
     return Pressable(
       onTap: onTap,
       depth: 0.98,
-      label:
-          '${coupon.code}. ${coupon.details} '
-          '${offer.problem ?? (isUsed
-                  ? 'In use.'
-                  : offer.saves.isPositive
-                  ? 'Saves you ${offer.saves}.'
-                  : 'Ready to use.')}',
+      label: '${coupon.code}. ${coupon.details} ${isUsed ? 'Applied' : state}',
       shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
       child: body,
     );
   }
+
+  /// How wide the part is that says what it is worth.
+  static const _stub = 88.0;
 }
 
 class _TicketPainter extends CustomPainter {

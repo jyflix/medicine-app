@@ -48,7 +48,7 @@ void main() {
       w.setShop((s) => s.copyWith(at: const GeoPoint(0, 0), open: false));
       expect(w.db.shop.onTheMap, isFalse);
       final fault = await refused('not-ready', w.draft({'para': 1}, address: ''));
-      expect(fault.message, 'We are still setting up. Please order in a few days.');
+      expect(fault.message, 'We do not take orders yet. Try again in a few days.');
       await refused('not-ready', w.draft({'para': 1}, slot: slot));
       // Somebody at the counter is served all the same.
       final items = [const CartItem(productId: 'para', qty: 1)];
@@ -90,13 +90,13 @@ void main() {
 
     test('without a prescription that can be used', () async {
       final fault = await refused('needs-rx', w.draft({'para': 1, 'amox': 1}));
-      expect(fault.message, 'amox needs a prescription. Add one to continue.');
+      expect(fault.message, 'amox needs a prescription. Upload one to continue.');
       await refused('needs-rx', w.draft({'amox': 1}, rx: 'gone'));
       await refused('needs-rx', w.draft({'amox': 1}, rx: await w.prescription(by: 'other')));
       final no = await w.prescription(approve: false);
       expect(
         (await refused('needs-rx', w.draft({'amox': 1}, rx: no))).message,
-        contains('not accepted'),
+        contains('rejected'),
       );
 
       final rx = await w.prescription();
@@ -120,8 +120,8 @@ void main() {
         ..addCoupon('OLD', CouponKind.flat, value: 1000, endsAt: w.time);
       Future<String> why(String code, [int qty = 1]) async =>
           (await refused('coupon', w.draft({'para': qty}, coupon: code))).message;
-      expect(await why('nope'), 'We could not find the code "NOPE".');
-      expect(await why('BIG'), 'Add ₹460 more to use this code.');
+      expect(await why('nope'), 'Invalid coupon code.');
+      expect(await why('BIG'), 'Add ₹460 more to use it.');
       expect(await why('OFF'), contains('not active'));
       expect(await why('OLD'), contains('expired'));
       await cust.placeOrder(w.draft({'para': 1}, coupon: ' once '));
@@ -134,7 +134,7 @@ void main() {
     test('below the smallest order, counting goods and not fees', () async {
       w.setShop((s) => s.copyWith(minOrder: Money.of(80)));
       final fault = await refused('min-order', w.draft({'para': 1}, tip: Money.of(500)));
-      expect(fault.message, 'The smallest order we deliver is ₹80.');
+      expect(fault.message, 'The minimum order is ₹80.');
       await cust.placeOrder(w.draft({'para': 2}));
     });
 

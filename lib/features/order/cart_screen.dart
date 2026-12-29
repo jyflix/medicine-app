@@ -54,7 +54,6 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     _startedEmpty = _startedEmpty || empty;
     return AppPage(
       title: 'Basket',
-      subtitle: empty ? null : packs(view.units),
       onBack: () => context.canPop() ? context.pop() : context.go(Paths.customerHome),
       gap: 0,
       bottom: empty ? null : _NextStep(onChooseRx: _showRx),
@@ -63,9 +62,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           empty
               ? EmptyState(
                   art: const Spot(SpotKind.basket),
-                  title: 'Your basket is empty',
-                  body: 'What you add waits for you here.',
-                  action: 'Browse the shop',
+                  title: 'Your basket is\u00a0empty',
+                  action: 'Start shopping',
                   onAction: () => context.go(Paths.customerHome),
                 )
               : null,
@@ -98,16 +96,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
               : Arrive(
                   index: 3,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Gap.m,
                     children: [
+                      const SectionTitle('Bill'),
                       BillPanel(bill: view.bill, live: true, brief: true),
-                      if (view.quote.pointsEarned > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            'You earn ${count(view.quote.pointsEarned, 'point')} when this arrives.',
-                            style: context.text.bodySmall,
-                          ),
-                        ),
+                      if (view.quote.pointsEarned > 0) _Earned(view.quote.pointsEarned),
                     ],
                   ),
                 ),
@@ -131,13 +125,13 @@ class _NextStep extends ConsumerWidget {
     final (String key, String label, VoidCallback act) = trouble.isNotEmpty
         ? (
             'fix',
-            trouble.length == 1 ? 'Update the basket' : 'Update ${count(trouble.length, 'item')}',
+            trouble.length == 1 ? 'Update basket' : 'Update ${count(trouble.length, 'item')}',
             () => ref.read(cartProvider.notifier).fixAll(trouble),
           )
         : missing.isPositive
         ? ('more', 'Add $missing more to order', () => context.push<void>(Paths.search).ignore())
         : view.needsRx && ref.watch(basketRxProvider) == null
-        ? ('rx', 'Choose a prescription', onChooseRx)
+        ? ('rx', 'Select prescription', onChooseRx)
         : ('go', 'Checkout', () => context.push<void>(Paths.checkout).ignore());
     return CapsuleButton(
       step: key,
@@ -146,6 +140,23 @@ class _NextStep extends ConsumerWidget {
       onPressed: act,
     );
   }
+}
+
+/// The points this order brings, once it has arrived.
+class _Earned extends StatelessWidget {
+  const _Earned(this.points);
+
+  final int points;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    spacing: 6,
+    children: [
+      Icon(Icons.stars_rounded, size: 18, color: context.pal.primaryText),
+      Flexible(child: Text('You earn ${count(points, 'point')}', style: context.text.bodySmall)),
+    ],
+  );
 }
 
 /// What this person orders most, ready to go in with one tap. Each leaves the list as it
@@ -183,18 +194,18 @@ class _BuyAgain extends ConsumerWidget {
   Widget _row(BuildContext context, CartNotifier cart, Product product) {
     final add = QuantityStepper(
       small: true,
+      round: true,
       name: product.name,
       value: 0,
       max: cart.mostOf(product),
       onChanged: (q) => cart.setQty(product, q),
       onFull: () => Toast.show(context, cart.whyNoMore(product)),
     );
-    final about = '${product.pack}\n${product.price}';
     if (context.roomy) {
       return PanelRow(
-        leading: MedicineTile(product: product, size: 56),
+        leading: MedicineTile(product: product, size: 52),
         title: product.name,
-        subtitle: about,
+        subtitle: '${product.price}',
         onTap: () => context.push<void>(Paths.product(product.id)).ignore(),
         trailing: add,
       );
@@ -206,7 +217,7 @@ class _BuyAgain extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(product.name, style: context.text.titleMedium),
-          Text(about, style: context.text.bodySmall),
+          Text('${product.price}', style: context.text.bodySmall),
         ],
       ),
     );

@@ -255,7 +255,7 @@ void main() {
         expect(shelf('amox'), before + 1);
         final news = w.notices('cust').last;
         expect(news.title, 'amox is only handed over in the shop');
-        expect(news.body, endsWith('Bring the paper prescription and we give it to you here.'));
+        expect(news.body, endsWith('Bring the paper prescription to the shop to buy it.'));
         expect(counterOnlyIn(w.order(open.id), w.product), isNull);
         await w.advance(open.id, OrderStatus.delivered);
       });

@@ -6,17 +6,18 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/basket_button.dart';
 import '../common/layout.dart';
 import '../common/order_parts.dart';
 import '../common/order_words.dart';
-import 'widgets/order_again.dart';
+import 'widgets/reorder.dart';
 
 /// Which past orders to look at.
 enum _Show {
   all('All'),
   delivered('Delivered'),
-  failed('Cancelled or returned'),
-  rx('With a prescription');
+  failed('Cancelled'),
+  rx('Prescription');
 
   const _Show(this.label);
 
@@ -82,15 +83,14 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     if (open.isEmpty && past.isEmpty) return const _NoOrders();
     return AppPage(
       title: 'Orders',
+      actions: const [BasketButton()],
       slivers: [
         PageSliver(
           child: SliverToBoxAdapter(
             child: Column(
               children: [
                 for (final (i, id) in _places.indexed)
-                  Part(key: ValueKey(id), gap: Gap.m, switch (open
-                      .where((o) => o.id == id)
-                      .firstOrNull) {
+                  Part(key: ValueKey(id), switch (open.where((o) => o.id == id).firstOrNull) {
                     null => null,
                     final order => Arrive(index: i, child: _OpenOrder(order)),
                   }),
@@ -100,7 +100,6 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         ),
         if (choices.length > 1)
           PageSliver(
-            top: open.isEmpty ? 0 : Gap.m,
             child: SliverToBoxAdapter(
               child: ChoiceChips<_Show>(
                 options: [for (final c in choices) Choice(c, c.label)],
@@ -110,23 +109,18 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
             ),
           ),
         PageSliver(
-          child: SliverWidthBuilder(
-            builder: (context, wide) {
-              final beside = _PastOrder.fitsBeside(context, past, wide);
-              return SliverList.builder(
-                itemCount: rows.length,
-                itemBuilder: (context, i) => switch (rows[i]) {
-                  final Order order => Padding(
-                    key: ValueKey(order.id),
-                    padding: const EdgeInsets.only(bottom: Gap.m),
-                    child: _PastOrder(order, now: now, beside: beside),
-                  ),
-                  final month => Padding(
-                    padding: const EdgeInsets.only(top: Gap.s, bottom: Gap.m),
-                    child: SectionTitle('$month'),
-                  ),
-                },
-              );
+          child: SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (context, i) => switch (rows[i]) {
+              final Order order => Padding(
+                key: ValueKey(order.id),
+                padding: const EdgeInsets.only(bottom: Gap.l),
+                child: _PastOrder(order, now: now),
+              ),
+              final month => Padding(
+                padding: const EdgeInsets.only(top: Gap.s, bottom: Gap.m),
+                child: SectionTitle('$month'),
+              ),
             },
           ),
         ),
@@ -146,8 +140,12 @@ class _OpenOrder extends ConsumerWidget {
     final me = ref.watch(sessionProvider)?.userId ?? '';
     final rx = ref.watch(rxNeedProvider(order.id));
     final shop = ref.watch(shopProvider);
+    final story = storyOf(order, now: ref.watch(clockProvider)(), me: me, rx: rx);
+    void open() => context.push<void>(Paths.customerOrder(order.id)).ignore();
     return Panel(
-      onTap: () => context.push<void>(Paths.customerOrder(order.id)).ignore(),
+      onTap: open,
+      nested: true,
+      label: '${story.headline}. ${order.summary}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -159,94 +157,22 @@ class _OpenOrder extends ConsumerWidget {
           ),
           const SizedBox(height: Gap.l),
           OrderTrack(status: order.status, ride: rideShare(order, shop.at), heroTag: order.id),
-          const SizedBox(height: Gap.m),
-          Text(
-            '${order.summary}\n${order.number}, ${order.bill.total}',
-            style: context.text.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PastOrder extends StatelessWidget {
-  const _PastOrder(this.order, {required this.now, required this.beside});
-
-  final Order order;
-  final DateTime now;
-
-  /// Whether a picture, the name, the amount and "Order again" stand side by side.
-  final bool beside;
-
-  static const _again = 'Order again';
-
-  /// Whether there is room for that in a card this [wide], for each of [orders]. Asked once for
-  /// the whole list, so that its cards look alike.
-  static bool fitsBeside(BuildContext context, List<Order> orders, double wide) {
-    if (!context.roomy) return false;
-    final text = context.text, scaler = MediaQuery.textScalerOf(context);
-    String longest(Iterable<String> words) =>
-        words.fold('', (most, word) => word.length > most.length ? word : most);
-    double widthOf(String words, TextStyle style) => lineWidth(words, style, scaler);
-    // The picture and the gap after it.
-    final room = wide - 2 * 14 - 70;
-    final name = longest(orders.expand((o) => o.summary.split(' ')));
-    final amount = longest(orders.map((o) => '${o.bill.total}'));
-    final status = longest(orders.map((o) => o.status.labelFor(o, brief: true)));
-    return widthOf(name, text.titleMedium!) + 10 + widthOf(amount, numberStyle(16)) < room &&
-        // The sign and the margins of the tag, and a gap.
-        widthOf(status, text.labelSmall!) + 35 + 12 + widthOf(_again, text.labelLarge!) < room;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    void open() => context.push<void>(Paths.customerOrder(order.id)).ignore();
-    if (beside) {
-      return Stack(
-        children: [
-          OrderTile(order: order, now: now, onTap: open),
-          // On the line of the status.
-          Positioned(right: 2, bottom: 1, child: _Again(order, inset: 14)),
-        ],
-      );
-    }
-    // Between a picture and an amount long words would be torn.
-    final amount = '${order.bill.total}', day = midSentence(dayLabel(order.createdAt, now));
-    return Panel(
-      onTap: open,
-      label: '${order.summary}, ${order.status.labelFor(order)}, $amount, $day',
-      nested: true,
-      padding: const EdgeInsets.fromLTRB(18, 16, 4, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    order.summary,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleMedium,
-                  ),
-                  Text('$amount, $day', style: context.text.bodySmall),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // One below the other where they do not fit side by side. Not a Wrap: with that, Flutter
-          // loses count of what it tells screen readers while this tab is scrolled down behind
-          // another page.
-          OverflowBar(
-            spacing: 12,
+          const SizedBox(height: Gap.l),
+          Row(
+            spacing: Gap.m,
             children: [
-              ExcludeSemantics(child: StatusTag(order)),
-              _Again(order),
+              Expanded(child: _Packs(order.lines, size: 44)),
+              CapsuleButton(
+                label: switch (story.key) {
+                  'offer' => 'See options',
+                  'rx-no' => 'Upload',
+                  'door' => 'Show code',
+                  _ => 'Track order',
+                },
+                small: true,
+                expand: false,
+                onPressed: open,
+              ),
             ],
           ),
         ],
@@ -255,24 +181,109 @@ class _PastOrder extends StatelessWidget {
   }
 }
 
-/// Puts all of an old order into the basket.
-class _Again extends ConsumerWidget {
-  const _Again(this.order, {this.inset = 0});
+/// An order from before: what it looked like, when it was and what it cost, and a button that
+/// brings all of it again.
+class _PastOrder extends ConsumerStatefulWidget {
+  const _PastOrder(this.order, {required this.now});
 
   final Order order;
-
-  /// Extra room to the left and right of the words that also takes a tap.
-  final double inset;
+  final DateTime now;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Pressable(
-    shape: const StadiumBorder(),
-    onTap: () => orderAgain(context, ref, order),
-    child: Padding(
-      padding: EdgeInsets.symmetric(horizontal: inset, vertical: 15),
-      child: Text(
-        _PastOrder._again,
-        style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
+  ConsumerState<_PastOrder> createState() => _PastOrderState();
+}
+
+class _PastOrderState extends ConsumerState<_PastOrder> {
+  /// The packs fly to the basket from here.
+  final _packs = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final order = widget.order, text = context.text;
+    final names = [for (final line in order.lines) line.name].join(', ');
+    final day = dayLabel(order.createdAt, widget.now), amount = '${order.bill.total}';
+    final facts = Text.rich(
+      TextSpan(
+        text: '$day, ',
+        children: [
+          TextSpan(
+            text: amount,
+            style: numberStyle(15, weight: FontWeight.w600, color: context.pal.ink),
+          ),
+        ],
+      ),
+      style: text.bodySmall,
+    );
+    return Panel(
+      onTap: () => context.push<void>(Paths.customerOrder(order.id)).ignore(),
+      nested: true,
+      label: '$names. ${order.status.labelFor(order)}, ${midSentence(day)}, $amount',
+      padding: const EdgeInsets.fromLTRB(18, 18, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Gap.m,
+              children: [
+                Expanded(child: _Packs(order.lines, stack: _packs)),
+                StatusTag(order),
+              ],
+            ),
+          ),
+          const SizedBox(height: Gap.m),
+          ExcludeSemantics(
+            child: Text(
+              names,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.titleMedium,
+            ),
+          ),
+          const SizedBox(height: Gap.s),
+          Row(
+            spacing: Gap.m,
+            children: [
+              Expanded(child: ExcludeSemantics(child: facts)),
+              CapsuleButton(
+                label: 'Reorder',
+                icon: Icons.replay_rounded,
+                tone: ButtonTone.soft,
+                small: true,
+                expand: false,
+                // Work that is done at once, for the check that tells so.
+                onPressed: () => reorder(_packs.currentContext ?? context, ref, order)
+                    ? Future<void>.value()
+                    : null,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The packs of an order at the start of a row, as many as there is room for beside the rest.
+class _Packs extends StatelessWidget {
+  const _Packs(this.lines, {this.stack, this.size = 56});
+
+  final List<OrderLine> lines;
+
+  /// Finds the pictures themselves, without the room after them.
+  final Key? stack;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: PackStack(
+        lines,
+        key: stack,
+        size: size,
+        most: PackStack.placesIn(box.maxWidth, size: size),
       ),
     ),
   );
@@ -288,8 +299,7 @@ class _NoOrders extends StatelessWidget {
       EmptyState(
         art: const Spot(SpotKind.orders),
         title: 'No orders yet',
-        body: 'Once you order, you can follow it here all the way to your door.',
-        action: 'Browse the shop',
+        action: 'Start shopping',
         onAction: () => context.go(Paths.customerHome),
       ),
     ],

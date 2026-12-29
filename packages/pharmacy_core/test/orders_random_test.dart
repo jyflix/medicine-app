@@ -320,7 +320,7 @@ final class _Books {
         final o = about();
         expect(o.status.isOpen && o.hasRecalled, isTrue, reason: '${n.title}, $when');
       }
-      if (n.title.startsWith('Something else for ')) {
+      if (n.title.endsWith(' is not available')) {
         expect(about().offer, isNotNull, reason: '${n.title}, $when');
       }
       // Whoever stands at the counter is told about for as long as they wait.

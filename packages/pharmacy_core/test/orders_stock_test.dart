@@ -59,7 +59,7 @@ void main() {
       );
       expect(
         fault.message,
-        'Our para expires before that delivery. Pick an earlier slot or leave it out.',
+        'para expires before that delivery. Choose an earlier time or remove it.',
       );
       // Today it is still perfectly good.
       expect(taken(await cust.placeOrder(w.draft({'para': 1}))), ['1 SOON']);
@@ -76,9 +76,7 @@ void main() {
         );
         answers.add(fault.message);
       }
-      expect(answers, {
-        'Our para expires before that delivery. Pick an earlier slot or leave it out.',
-      });
+      expect(answers, {'para expires before that delivery. Choose an earlier time or remove it.'});
     });
 
     test('over the counter follows the same order', () async {

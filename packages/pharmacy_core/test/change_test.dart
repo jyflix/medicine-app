@@ -136,7 +136,7 @@ void main() {
       final entry = w.entries('cust', LedgerKind.wallet).single;
       expect((entry.title, entry.orderId), ('Change from ${o.number}', o.id));
       final told = w.notices('cust').last;
-      expect(told.title, '${o.number} was delivered');
+      expect(told.title, 'Order ${o.number} delivered');
       expect(told.body, startsWith('Your change of ₹390 is in your wallet.'));
       final done = w.order(o.id);
       expect((done.payStatus, done.bill.payable), (PayStatus.paid, Money.of(110)));
@@ -155,7 +155,7 @@ void main() {
       final exact = await atDoor();
       await rider.deliver(exact.id, exact.deliveryCode!, given: Money.of(110));
       expect((cash(), w.wallet('cust')), (22000, Money.zero));
-      expect(w.notices('cust').last.body, 'How did we do? Tap to rate it.');
+      expect(w.notices('cust').last.body, 'Rate your order.');
     });
 
     test('may get more than was announced, also from somebody who meant to pay by UPI', () async {

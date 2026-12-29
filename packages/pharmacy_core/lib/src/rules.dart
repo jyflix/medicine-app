@@ -599,14 +599,11 @@ extension PrescriptionRules on Prescription {
     required DateTime now,
     String? order,
   }) {
-    if (status == RxStatus.rejected) {
-      return 'That prescription was not accepted. Please add another.';
-    }
+    if (status == RxStatus.rejected) return 'Prescription rejected. Upload another one.';
     if (usedOn != null && usedOn != order) {
-      return 'That prescription was good for one order, and you used it for $usedOn. '
-          'Please add a new one.';
+      return 'Prescription already used for $usedOn. Upload a new one.';
     }
-    if (expiredOn(now)) return 'That prescription has expired. Please add a new one.';
+    if (expiredOn(now)) return 'Prescription expired. Upload a new one.';
     final missing = [
       for (final MapEntry(key: id, value: name) in medicines.entries)
         if (misses(id, find)) name,
@@ -614,11 +611,11 @@ extension PrescriptionRules on Prescription {
     if (missing.isEmpty) return null;
     final (are, them) = missing.length == 1 ? ('is', 'it') : ('are', 'them');
     final advice = missing.length == medicines.length
-        ? 'Please add another one.'
+        ? 'Upload another one.'
         : order == null
-        ? 'Order $them separately, with another one.'
-        : 'Add one with everything on it, or ask us to take $them off the order.';
-    return '${shortList(missing)} $are not on that prescription. $advice';
+        ? 'Order $them separately.'
+        : 'Upload one with everything on it, or ask us to remove $them.';
+    return '${shortList(missing)} $are not on this prescription. $advice';
   }
 }
 

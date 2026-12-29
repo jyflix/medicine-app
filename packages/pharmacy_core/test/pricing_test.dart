@@ -216,7 +216,7 @@ void main() {
     test('never make an order dearer by taking free delivery away', () {
       // Delivery is ₹30, and free from ₹500.
       final small = price(510, coupon: coupon(CouponKind.flat, value: 2500));
-      expect(small.couponProblem, contains('cost you free delivery'));
+      expect(small.couponProblem, 'You would lose free delivery');
       expect(small.bill.total, price(510).bill.total);
       expect(small.bill.couponCode, isNull, reason: 'The code must not count as used');
       final same = price(510, coupon: coupon(CouponKind.flat, value: 3000));
@@ -235,7 +235,7 @@ void main() {
       // ₹30.30 off is more than the ₹30 for delivery, but both bills come to the same whole rupees.
       final six = coupon(CouponKind.percent, value: 6);
       shop = shop.copyWith(wholeBills: true);
-      expect(price(505, coupon: six).couponProblem, contains('cost you free delivery'));
+      expect(price(505, coupon: six).couponProblem, 'You would lose free delivery');
       shop = shop.copyWith(wholeBills: false);
       expect(price(505, coupon: six).couponProblem, isNull);
     });
@@ -244,7 +244,7 @@ void main() {
       final c = coupon(CouponKind.flat, value: 1000, minOrder: Money.of(200));
       expect(price(200, coupon: c).couponProblem, isNull);
       final short = price(199.99, coupon: c);
-      expect(short.couponProblem, 'Add ₹0.01 more to use this code.');
+      expect(short.couponProblem, 'Add ₹0.01 more to use it');
       expect(short.bill.couponOff, Money.zero);
       expect(short.bill.couponCode, isNull);
     });

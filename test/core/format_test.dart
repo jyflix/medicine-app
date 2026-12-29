@@ -40,7 +40,6 @@ void main() {
   test('in the middle of a sentence', () {
     expect(midSentence('Just now'), 'just now');
     expect(midSentence('Yesterday, 8 pm'), 'yesterday, 8 pm');
-    expect(midSentence('As soon as possible'), 'as soon as possible');
     expect(midSentence('Monday, 4 pm'), 'Monday, 4 pm');
     expect(midSentence('14 Jun'), '14 Jun');
     expect(midSentence('5 min ago'), '5 min ago');
@@ -54,7 +53,7 @@ void main() {
     expect(distanceLabel(0.84), '850 m');
     expect(distanceLabel(0.99), '950 m');
     expect(distanceLabel(2.44), '2.4 km');
-    expect(slotLabel(null, now), 'As soon as possible');
+    expect(slotLabel(null, now), 'ASAP');
     expect(
       slotLabel(
         DeliverySlot(

@@ -19,16 +19,16 @@ Future<bool> rateOrder(BuildContext context, Order order, {required int stars}) 
   final overlay = Navigator.of(context, rootNavigator: true).overlay!;
   final given = await showAppSheet<int>(
     context,
-    title: 'How was it?',
+    title: 'Rate your order',
     builder: (_) => _RateForm(order: order, stars: stars),
   );
   if (given == null || !overlay.mounted) return given != null;
   if (given <= _unhappy) {
-    await askForHelp(overlay.context, order: order, title: 'What went wrong?');
+    await askForHelp(overlay.context, order: order, title: 'Report a problem');
   } else {
     Toast.show(
       overlay.context,
-      'Thank you for telling us',
+      'Thanks for your rating',
       icon: Icons.favorite_rounded,
       on: overlay,
     );
@@ -92,53 +92,42 @@ class _RateFormState extends ConsumerState<_RateForm> {
 
   @override
   Widget build(BuildContext context) {
-    final Order(:rider, :bill) = widget.order;
-    final name = rider == null ? null : givenNameOf(rider.name);
+    final rider = widget.order.rider;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Stars(
-          who: 'The pharmacy',
-          what: 'What you got and how it was packed',
+          who: 'Pharmacy',
           value: _lit < 1 ? 0 : _shop,
           onChanged: (stars) => setState(() => _shop = stars),
         ),
-        if (name != null) ...[
+        if (rider != null) ...[
           const SizedBox(height: Gap.xl),
           _Stars(
-            who: name,
-            what: bill.tip.isPositive
-                ? 'Your tip of ${bill.tip} is theirs, whatever you say here'
-                : 'How the bag was brought to you',
+            who: givenNameOf(rider.name),
             value: _lit < 2 ? 0 : _rider,
             onChanged: (stars) => setState(() => _rider = stars),
           ),
         ],
         const SizedBox(height: Gap.xl),
         AppField(
-          label: 'Anything else?',
+          hint: 'Add a comment',
           controller: _words,
           maxLines: 4,
           maxLength: 500,
           capitalization: TextCapitalization.sentences,
         ),
         const SizedBox(height: Gap.l),
-        CapsuleButton(label: 'Send', onPressed: _send),
+        CapsuleButton(label: 'Submit', onPressed: _send),
       ],
     );
   }
 }
 
 class _Stars extends StatelessWidget {
-  const _Stars({
-    required this.who,
-    required this.what,
-    required this.value,
-    required this.onChanged,
-  });
+  const _Stars({required this.who, required this.value, required this.onChanged});
 
   final String who;
-  final String what;
   final int value;
   final ValueChanged<int> onChanged;
 
@@ -146,8 +135,7 @@ class _Stars extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       Text(who, style: context.text.titleMedium, textAlign: TextAlign.center),
-      Text(what, style: context.text.bodySmall, textAlign: TextAlign.center),
-      const SizedBox(height: 4),
+      const SizedBox(height: Gap.xs),
       StarPicker(value: value, label: 'Rating for $who', onChanged: onChanged),
     ],
   );

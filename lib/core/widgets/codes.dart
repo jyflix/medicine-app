@@ -280,6 +280,7 @@ class CodeBlister extends StatefulWidget {
   const CodeBlister({
     super.key,
     required this.code,
+    this.title,
     required this.caption,
     this.startOpen = false,
     this.used = false,
@@ -288,11 +289,15 @@ class CodeBlister extends StatefulWidget {
 
   final String code;
 
+  /// What kind of code it is. With it the words stand around the capsules: the title and the
+  /// button above them, and the caption below.
+  final String? title;
+
   /// What to do with the code. Printed on the foil.
   final String caption;
 
-  /// Passes the code on to somebody else. The button for it comes up beside the caption once the
-  /// code is open, and gets its own context. The digits hop for as long as this takes.
+  /// Passes the code on to somebody else. The button for it comes up where the one that shows the
+  /// code was, and gets its own context. The digits hop for as long as this takes.
   final Future<void> Function(BuildContext context)? onSend;
 
   /// Already open when it appears. Turning it true later pops the capsules.
@@ -419,12 +424,8 @@ class _CodeBlisterState extends State<CodeBlister> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
+    final pal = context.pal, title = widget.title;
     final sealed = _open.isEmpty;
-    final caption = Text(
-      widget.caption,
-      style: context.text.bodyMedium!.copyWith(color: pal.ink, fontWeight: FontWeight.w600),
-    );
     final show = Stack(
       alignment: Alignment.center,
       children: [
@@ -450,15 +451,21 @@ class _CodeBlisterState extends State<CodeBlister> {
                   wave: _sending ? i : null,
                 ),
             ],
-            caption: context.roomy
-                ? Row(
-                    children: [
-                      Expanded(child: caption),
-                      const SizedBox(width: Gap.m),
-                      show,
-                    ],
+            header: title == null
+                ? null
+                : _beside(Text(title, style: context.text.titleMedium), show),
+            caption: title == null
+                ? _beside(
+                    Text(
+                      widget.caption,
+                      style: context.text.bodyMedium!.copyWith(
+                        color: pal.ink,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    show,
                   )
-                : Column(spacing: Gap.m, children: [caption, show]),
+                : Text(widget.caption, textAlign: TextAlign.center, style: context.text.bodySmall),
           ),
           Positioned.fill(
             child: IgnorePointer(
@@ -499,10 +506,21 @@ class _CodeBlisterState extends State<CodeBlister> {
       ),
     );
   }
+
+  /// [words] with the button at the end of their line, or below them where letters are very large.
+  Widget _beside(Text words, Widget button) => context.roomy
+      ? Row(
+          spacing: Gap.m,
+          children: [
+            Expanded(child: words),
+            button,
+          ],
+        )
+      : Column(spacing: Gap.m, children: [words, button]);
 }
 
-/// Says that the foil can be opened. Keeps its room when it has gone, so the caption
-/// beside it stays as it is.
+/// Says that the foil can be opened. Keeps its room when it has gone, so the words beside it stay
+/// as they are.
 class _ShowPill extends StatelessWidget {
   const _ShowPill({required this.shown});
 
@@ -553,6 +571,7 @@ class _SendButton extends StatelessWidget {
           child: Builder(
             builder: (context) => Pressable(
               shape: const StadiumBorder(),
+              label: 'Share code',
               onTap: () => onTap(context),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
@@ -568,11 +587,9 @@ class _SendButton extends StatelessWidget {
                         spacing: 6,
                         children: [
                           Icon(Icons.ios_share_rounded, size: 18, color: pal.primaryText),
-                          Flexible(
-                            child: Text(
-                              'Send the code',
-                              style: context.text.labelMedium!.copyWith(color: pal.primaryText),
-                            ),
+                          Text(
+                            'Share',
+                            style: context.text.labelMedium!.copyWith(color: pal.primaryText),
                           ),
                         ],
                       ),
@@ -590,10 +607,12 @@ class _SendButton extends StatelessWidget {
 
 /// The card the capsules sit in, with a tear line between neighbours.
 class _Foil extends StatelessWidget {
-  const _Foil({required this.pockets, this.caption, this.spoken});
+  const _Foil({required this.pockets, this.header, this.caption, this.spoken});
 
   final List<Widget> pockets;
-  final Widget? caption;
+
+  /// Printed above the pockets, and below them.
+  final Widget? header, caption;
 
   /// Read aloud as soon as it changes. The pockets say nothing by themselves.
   final String? spoken;
@@ -611,6 +630,8 @@ class _Foil extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (header != null)
+              Padding(padding: const EdgeInsets.fromLTRB(12, 0, 8, 14), child: header),
             Semantics(
               container: true,
               liveRegion: true,

@@ -147,10 +147,10 @@ extension RxForBasket on Prescription {
 
   /// How things stand with it for an order of [productIds], in two words.
   String stateFor(Iterable<String> productIds, FindProduct find) => usedOn != null
-      ? 'Used on $usedOn'
+      ? 'Used'
       : status != RxStatus.approved || listsAll(productIds, find)
       ? status.label
-      : 'Will be checked';
+      : 'Needs review';
 }
 
 /// What a pharmacist would point out, for everyone this account orders for.

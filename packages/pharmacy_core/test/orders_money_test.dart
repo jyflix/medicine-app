@@ -39,7 +39,7 @@ void main() {
       expect(now.payStatus, PayStatus.due);
       expect(now.refunded, Money.zero);
       expect(w.wallet('cust'), Money.zero, reason: 'They have not paid anything yet');
-      expect(w.notices('cust').last.body, 'We took it off ${o.number}. Your new total is ₹110.');
+      expect(w.notices('cust').last.body, 'Removed from ${o.number}. New total ₹110.');
       addsUp(o.id);
       await w.advance(o.id, OrderStatus.delivered);
       expect(balanceOf(w.db, 'ride1', LedgerKind.cash), 11000);
@@ -69,7 +69,7 @@ void main() {
       expect(w.entries('cust', LedgerKind.wallet).last.orderId, o.id);
       expect(
         w.notices('cust').last.body,
-        'We took it off ${o.number} and put ₹60 in your wallet. Your new total is ₹110.',
+        'Removed from ${o.number}. ₹60 refunded to your wallet. New total ₹110.',
       );
       addsUp(o.id);
       // Cancelling afterwards returns the rest, not the whole first bill again.
@@ -302,7 +302,7 @@ void main() {
       expect(w.points('cust'), 100);
       final done = w.order(o.id);
       expect((done.refunded, done.payStatus), (Money.of(210), PayStatus.refunded));
-      expect(w.notices('cust').last.body, '₹210 is back in your wallet. We ran out.');
+      expect(w.notices('cust').last.body, '₹210 refunded to your wallet. We ran out.');
       await w.refuses('wrong-step', () => shop.cancelOrder(o.id, 'Again'));
       await w.refuses('wrong-step', () => cust.cancelOrder(o.id, 'Again'));
       expect(w.wallet('cust'), Money.of(500));
@@ -350,7 +350,7 @@ void main() {
       final paid = w.order(o.id);
       expect((paid.payMethod, paid.payStatus), (PayMethod.upi, PayStatus.paid));
       expect(paid.cashToCollect, Money.zero);
-      expect(w.notices('cust').last.body, '₹110 by UPI. There is nothing left to pay at the door.');
+      expect(w.notices('cust').last.body, '₹110 by UPI. Nothing to pay at the door.');
       expect(w.notices('ride1').last.title, '${o.number} is already paid');
       final log = w.db.all(Col.audit).last;
       expect((log.action, log.details), ('Marked an order as paid', '₹110 by UPI for ${o.number}'));
@@ -459,10 +459,10 @@ void main() {
       expect(w.points('cust'), 100);
       expect(w.coupon('F10').used, 0);
       expect((o.payStatus, o.refunded), (PayStatus.refunded, o.bill.total));
-      expect(w.notices('cust').last.title, 'We could not deliver ${o.number}');
+      expect(w.notices('cust').last.title, 'Order ${o.number} not delivered');
       expect(
         w.notices('cust').last.body,
-        '${o.bill.total} is back in your wallet. Nobody was home.',
+        '${o.bill.total} refunded to your wallet. Nobody was home.',
       );
       expect(w.product('para').sold, 0);
       expect(w.entries('cust', LedgerKind.points), hasLength(3));
@@ -511,7 +511,7 @@ void main() {
     test('is not how to stop one that never left the shop', () async {
       final o = await w.orderAt(OrderStatus.packed);
       final rider = await w.refuses('wrong-step', () => ride1.failDelivery(o.id, 'No'));
-      expect(rider.message, contains('You can still pass on it'));
+      expect(rider.message, contains('You can still decline it'));
       final staff = await w.refuses('wrong-step', () => shop.failDelivery(o.id, 'No'));
       expect(staff.message, contains('cancel it instead'));
     });

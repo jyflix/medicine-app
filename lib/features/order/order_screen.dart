@@ -63,13 +63,12 @@ class _NotHere extends ConsumerWidget {
     onBack: onBack,
     children: [
       if (ref.watch(linkProvider) == Link.connecting)
-        const LoadingState(label: 'Looking for your order')
+        const LoadingState(label: 'Loading order')
       else
         EmptyState(
           art: const Spot(SpotKind.orders),
-          title: 'This order is no longer here',
-          body: 'It may belong to another account, or it was removed.',
-          action: 'See your orders',
+          title: 'Order not found',
+          action: 'View orders',
           onAction: () => context.go(Paths.customerOrders),
         ),
     ],

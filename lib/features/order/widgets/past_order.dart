@@ -5,11 +5,12 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/basket_button.dart';
 import '../../common/layout.dart';
 import '../../common/on_paper.dart';
 import '../../common/order_words.dart';
-import 'order_again.dart';
 import 'order_sections.dart';
+import 'reorder.dart';
 
 /// An order from before, or something bought at the counter: what was in it, what it cost, and
 /// what can still be done with it.
@@ -33,13 +34,10 @@ class PastOrder extends ConsumerWidget {
       subtitle: '${order.status.labelFor(order)} ${midSentence(when)}',
       onBack: onBack,
       gap: 0,
-      bottom: CapsuleButton(
-        label: 'Order again',
-        icon: Icons.replay_rounded,
-        onPressed: () => orderAgain(context, ref, order),
-      ),
+      actions: const [BasketButton()],
+      bottom: ReorderButton(order),
       children: [
-        Part(arrived && !order.isCounter && order.rating == null ? HowWasIt(order) : null),
+        Part(arrived && !order.isCounter && order.rating == null ? OrderStars(order) : null),
         Part(
           orderEnding(
             context,
@@ -48,23 +46,22 @@ class PastOrder extends ConsumerWidget {
             story: storyOf(order, now: now, me: me),
           ),
         ),
-        InTheBag(order),
-        const SizedBox(height: Gap.l),
+        OrderItems(order),
         // The medicines are here. Taking them is what comes next.
         Part(starts == null ? null : PanelGroup(children: [StartRow(starts.$1, starts.$2)])),
         OrderBill(order),
-        const SizedBox(height: Gap.l),
         Part(orderFacts(context, ref, order)),
         OrderActions(order),
         const SizedBox(height: Gap.l),
         // Nothing came to a door, so there is no way it took.
         if (!order.isCounter)
-          Part(
-            Panel(
+          OrderPart(
+            'Order updates',
+            child: Panel(
               child: OrderTimeline(order: order, me: me, now: now),
             ),
           ),
-        Part(order.rating == null ? null : HowWasIt(order)),
+        Part(order.rating == null ? null : OrderStars(order)),
       ],
     );
   }

@@ -6,6 +6,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/cart.dart';
 import '../../../core/state/reads.dart';
+import '../../common/layout.dart' show EvenText;
 import '../../common/swipe_away.dart';
 import 'basket_facts.dart';
 
@@ -53,7 +54,7 @@ class _BasketLinesState extends ConsumerState<BasketLines> {
     return ClipRRect(
       borderRadius: Corner.large,
       child: Panel(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           children: [
             for (final id in _places)
@@ -63,7 +64,7 @@ class _BasketLinesState extends ConsumerState<BasketLines> {
                   null => null,
                   final line => Column(
                     children: [
-                      if (id != first) const Divider(indent: 18, endIndent: 18),
+                      if (id != first) const Divider(indent: Gap.l, endIndent: Gap.l),
                       SwipeAway(
                         label: 'Remove ${line.product.name}',
                         onAway: () => _takeOut(line.product),
@@ -107,42 +108,49 @@ class _Line extends ConsumerWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(product.name, style: context.text.titleMedium),
-        const SizedBox(height: 1),
-        Text(
-          qty > 1 ? '${product.pack}, ${product.price} each' : product.pack,
-          style: context.text.bodySmall,
-        ),
-        Unfold(
-          child: trouble == null ? null : _TroubleNote(product, trouble, key: ValueKey(trouble)),
-        ),
-        const SizedBox(height: 6),
+        EvenText(product.name, style: context.text.titleMedium!),
+        const SizedBox(height: 2),
+        EvenText(product.pack, style: context.text.bodySmall!),
+        const SizedBox(height: Gap.s),
         if (roomy)
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 6,
-              children: [price, stepper],
-            ),
+          Row(
+            spacing: Gap.m,
+            children: [
+              // A long one gets a little smaller, so that both always share a line.
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: price,
+                ),
+              ),
+              stepper,
+            ],
           )
         else
           price,
       ],
     );
-    if (!roomy) return LargeItem(product: product, stepper: stepper, words: words);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Picture(product, size: 68),
-          const SizedBox(width: 14),
-          Expanded(child: words),
-        ],
-      ),
+    return Column(
+      children: [
+        if (roomy)
+          Padding(
+            padding: const EdgeInsets.all(Gap.l),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 14,
+              children: [
+                _Picture(product, size: 72),
+                Expanded(child: words),
+              ],
+            ),
+          )
+        else
+          LargeItem(product: product, stepper: stepper, words: words),
+        Unfold(
+          child: trouble == null ? null : _TroubleNote(product, trouble, key: ValueKey(trouble)),
+        ),
+      ],
     );
   }
 }
@@ -158,7 +166,7 @@ class LargeItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    padding: const EdgeInsets.all(Gap.l),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -208,41 +216,31 @@ class _TroubleNote extends ConsumerWidget {
       now,
     );
     final fix = switch (trouble) {
-      (kind: TroubleKind.expires, left: _) => 'Deliver sooner',
+      (kind: TroubleKind.expires, left: _) => 'Get it sooner',
       (kind: _, left: 0) => 'Remove',
-      (kind: _, :final left) => 'Make it $left',
+      (kind: _, :final left) => 'Change to $left',
     };
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: pal.warnSoft, borderRadius: Corner.small),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(words, style: context.text.labelMedium!.copyWith(color: pal.warn)),
-                ),
-              ),
-              Pressable(
-                onTap: () => ref.read(cartProvider.notifier).fix(product.id, trouble),
-                shape: const StadiumBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                  child: Text(
-                    fix,
-                    style: context.text.labelMedium!.copyWith(
-                      color: pal.ink,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
+      padding: const EdgeInsets.fromLTRB(Gap.l, 6, 6, 6),
+      decoration: BoxDecoration(color: pal.warnSoft, borderRadius: Corner.medium),
+      // A long reason stands above the button.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Gap.s,
+        runSpacing: 6,
+        children: [
+          Text(words, style: context.text.labelLarge!.copyWith(color: pal.warn)),
+          CapsuleButton(
+            label: fix,
+            tone: ButtonTone.light,
+            small: true,
+            expand: false,
+            onPressed: () => ref.read(cartProvider.notifier).fix(product.id, trouble),
           ),
-        ),
+        ],
       ),
     );
   }

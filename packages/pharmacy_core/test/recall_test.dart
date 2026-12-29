@@ -337,7 +337,7 @@ void main() {
       expect(w.notices('ride1').where((n) => n.title.startsWith('Bring ')), isEmpty);
       expect(
         [for (final n in w.notices('cust').reversed.take(2)) n.title],
-        ['Stop taking para from batch B1', '${o.number} was delivered'],
+        ['Stop taking para from batch B1', 'Order ${o.number} delivered'],
       );
       expect((await shop.whoGotBatch('para', 'B1')).single.orderId, o.id);
       final last = w.db.all(Col.audit).last;

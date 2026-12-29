@@ -172,7 +172,7 @@ void main() {
     await swipe(film, tester, find.byType(SwipeToConfirm).last, _Cue.placed.at);
     await film.until(_Cue.placed.at + 60);
     expect(storyIn(app), isNotNull, reason: 'Ordered later than on the other phones');
-    await tap(film, find.text('Follow your order'), 5300);
+    await tap(film, find.text('Track order'), 5300);
     await film.until(end);
     await film.stop();
   });

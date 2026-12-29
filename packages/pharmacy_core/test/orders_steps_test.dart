@@ -342,7 +342,7 @@ void main() {
     await shop.setShopNote(o.id, ' $note ');
     expect(w.order(o.id).shopNote, note);
     final told = w.notices('cust').last;
-    expect((told.title, told.body), ('A note about ${o.number}', note));
+    expect((told.title, told.body), ('Pharmacy note for ${o.number}', note));
     expect(told.route, Paths.customerOrder(o.id));
     await shop.setShopNote(o.id, note);
     await shop.setShopNote(o.id, '');
@@ -357,11 +357,11 @@ void main() {
         if (n.route == Paths.customerOrder(o.id)) n.title,
     ];
     expect(told, [
-      'We are packing ${o.number}',
+      'Order ${o.number} accepted',
       'Person will bring ${o.number}',
-      '${o.number} is on the way',
+      'Order ${o.number} is on the way',
       'Person is at your door',
-      '${o.number} was delivered',
+      'Order ${o.number} delivered',
     ]);
   });
 
@@ -661,7 +661,7 @@ void main() {
       await ride2.passJob(o.id);
       final told = w.notices('shop1').last;
       expect(told.title, '${o.number} needs a rider');
-      expect(told.body, contains('choose someone yourself'));
+      expect(told.body, contains('Choose a rider yourself'));
       expect(told.route, Paths.shopOrder(o.id));
       await ride2.passJob(o.id);
       expect(w.notices('shop1').last.id, told.id, reason: 'Once is enough');
@@ -714,10 +714,10 @@ void main() {
     test('cannot go offline with a job, and hear what to do about it', () async {
       final o = await at(OrderStatus.packed);
       final waiting = await w.refuses('busy', () => ride1.setOnline(false));
-      expect(waiting.message, contains('pass on it'));
+      expect(waiting.message, contains('decline it'));
       await w.advance(o.id, OrderStatus.pickedUp);
       final riding = await w.refuses('busy', () => ride1.setOnline(false));
-      expect(riding.message, isNot(contains('pass on it')));
+      expect(riding.message, isNot(contains('decline it')));
       await w.advance(o.id, OrderStatus.delivered);
       await ride1.setOnline(false);
       expect(w.user('ride1').rider!.online, isFalse);

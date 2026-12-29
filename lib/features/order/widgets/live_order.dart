@@ -10,9 +10,9 @@ import '../../../core/state/reads.dart';
 import '../../common/help_sheet.dart';
 import '../../common/layout.dart';
 import '../../common/order_words.dart';
-import 'order_again.dart';
 import 'order_sections.dart';
 import 'other_pack.dart';
+import 'reorder.dart';
 import 'through_the_pin.dart';
 
 /// An order on its way: the map with the rider on it, and over it a sheet that says where
@@ -161,7 +161,7 @@ class _LiveOrderState extends ConsumerState<LiveOrder> with TickerProviderStateM
     if (status == OrderStatus.arrived || status == OrderStatus.delivered) {
       return top * 0.5 + math.min(math.min(size.width * 0.67, 320), size.height * 0.5) + 8;
     }
-    return math.max(size.height * (context.roomy ? 0.46 : 0.36), 220);
+    return math.max(size.height * (context.roomy ? 0.5 : 0.36), 220);
   }
 
   /// The road ends just above the edge of the sheet, so the scooter stands on it.
@@ -296,9 +296,13 @@ class _Sheet extends ConsumerWidget {
     // rest makes room in one go.
     final isOpen = status.isOpen || (isHandedOver && !hasLanded);
     final code = isOpen && status.index >= OrderStatus.pickedUp.index ? order.deliveryCode : null;
-    final timeline = Panel(
-      child: OrderTimeline(order: order, me: me, now: now),
+    final updates = OrderPart(
+      'Order updates',
+      child: Panel(
+        child: OrderTimeline(order: order, me: me, now: now),
+      ),
     );
+    final rider = order.rider == null ? 'the rider' : givenNameOf(order.rider!.name);
     return LayoutBuilder(
       builder: (context, box) => DecoratedBox(
         decoration: BoxDecoration(
@@ -349,37 +353,28 @@ class _Sheet extends ConsumerWidget {
                     ? null
                     : CodeBlister(
                         code: code,
-                        caption: context.roomy ? 'Give this code to the rider' : 'For the rider',
+                        title: 'Delivery code',
+                        caption: 'Share it with $rider at\u00a0the\u00a0door',
                         startOpen: isThere,
                         used: isHandedOver,
                         onSend: isHandedOver ? null : (button) => Share.door(button, order, shop),
                       ),
               ),
-              Part(isHandedOver && hasLanded ? HowWasIt(order, arrives: true) : null),
+              Part(isHandedOver && hasLanded ? OrderStars(order, arrives: true) : null),
               Part(
                 isOpen
                     ? AtTheDoor(order)
                     : orderEnding(context, order, now: ref.watch(clockProvider)()),
               ),
-              Part(isOpen ? timeline : null),
-              InTheBag(order),
-              const SizedBox(height: Gap.l),
-              Part(orderFacts(context, ref, order)),
+              Part(gap: 0, isOpen ? updates : null),
+              OrderItems(order),
               OrderBill(order),
-              const SizedBox(height: Gap.l),
+              Part(orderFacts(context, ref, order)),
               OrderActions(order),
               const SizedBox(height: Gap.l),
               // How it went matters less once it is there.
-              Part(isOpen ? null : timeline),
-              Part(
-                isOpen
-                    ? null
-                    : CapsuleButton(
-                        label: 'Order again',
-                        tone: ButtonTone.soft,
-                        onPressed: () => orderAgain(context, ref, order),
-                      ),
-              ),
+              Part(gap: 0, isOpen ? null : updates),
+              Part(isOpen ? null : ReorderButton(order, tone: ButtonTone.soft)),
               SizedBox(height: MediaQuery.paddingOf(context).bottom + Gap.l),
             ],
           ),

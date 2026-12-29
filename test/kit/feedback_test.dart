@@ -763,19 +763,24 @@ void main() {
         toTheDoor.take(4).toList(),
         notes: {OrderStatus.packed: 'One strip from a fresh batch.'},
       );
+      // Who it was says nothing to the customer.
       expect(await tell(tester, order, me: 'asha'), [
-        'Order placed, 5 pm, You',
-        'Accepted, 5:10 pm, The pharmacy',
-        'Packed, 5:20 pm, The pharmacy, One strip from a fresh batch.',
-        'On the way, now, 5:30 pm, Imran Sheikh',
+        'Order placed, 5 pm',
+        'Accepted, 5:10 pm',
+        'Packed, 5:20 pm, One strip from a fresh batch.',
+        'On the way, now, 5:30 pm',
         'At your door, still to come',
-        'Delivered, still to come, about 5:55 pm',
+        'Delivered, still to come, by 5:55 pm',
       ]);
       // The rider reads the same story from the other side.
-      final other = await tell(tester, order, me: 'imran');
-      expect(other[0], 'Order placed, 5 pm, Asha Menon');
-      expect(other[3], 'On the way, now, 5:30 pm, You');
-      expect(other[4], 'At the door, still to come');
+      expect(await tell(tester, order, me: 'imran'), [
+        'Order placed, 5 pm, Asha Menon',
+        'Accepted, 5:10 pm, The pharmacy',
+        'Packed, 5:20 pm, The pharmacy, One strip from a fresh batch.',
+        'On the way, now, 5:30 pm, You',
+        'At the door, still to come',
+        'Delivered, still to come, by 5:55 pm',
+      ]);
     });
 
     testWidgets('can say who in the shop it was', (tester) async {
@@ -826,8 +831,8 @@ void main() {
         me: 'asha',
       );
       expect(words, hasLength(3));
-      expect(words.last, startsWith('Cancelled, 5:20 pm, You, Ordered by mistake'));
-      expect(words.last, endsWith('412.50 is back in the wallet'));
+      expect(words.last, startsWith('Cancelled, 5:20 pm, Ordered by mistake'));
+      expect(words.last, endsWith('412.50 refunded to wallet'));
     });
 
     testWidgets('has one line for a sale at the counter, and another if it is undone', (
@@ -835,7 +840,7 @@ void main() {
     ) async {
       final sold = orderOf([OrderStatus.delivered], channel: OrderChannel.counter);
       expect(await tell(tester, sold, me: 'ravi'), [startsWith('Sold at the counter, 5 pm')]);
-      expect(await tell(tester, sold, me: 'asha'), [startsWith('Bought at the counter, 5 pm')]);
+      expect(await tell(tester, sold, me: 'asha'), [startsWith('Bought in store, 5 pm')]);
       final undone = orderOf(
         [OrderStatus.delivered, OrderStatus.cancelled],
         channel: OrderChannel.counter,
@@ -843,7 +848,7 @@ void main() {
       );
       expect(await tell(tester, undone, me: 'ravi'), [
         startsWith('Sold at the counter'),
-        allOf(startsWith('Sale undone'), endsWith('412.50 went back by UPI')),
+        allOf(startsWith('Sale undone'), endsWith('412.50 refunded by UPI')),
       ]);
     });
 
@@ -857,11 +862,11 @@ void main() {
               )
               .moneyBack;
       expect(words([]), isEmpty);
-      expect(words([RefundWay.wallet]), '₹40 is back in the wallet');
-      expect(words([RefundWay.cash]), '₹40 went back in cash');
-      expect(words([RefundWay.upi, RefundWay.upi]), '₹80 went back by UPI');
+      expect(words([RefundWay.wallet]), '₹40 refunded to wallet');
+      expect(words([RefundWay.cash]), '₹40 refunded in cash');
+      expect(words([RefundWay.upi, RefundWay.upi]), '₹80 refunded by UPI');
       // More than one way is for the list of all refunds to tell.
-      expect(words([RefundWay.cash, RefundWay.wallet]), '₹80 went back');
+      expect(words([RefundWay.cash, RefundWay.wallet]), '₹80 refunded');
     });
 
     for (final still in [false, true]) {
@@ -890,7 +895,7 @@ void main() {
         }
         order.value = orderOf([OrderStatus.placed, OrderStatus.cancelled], id: 'o2');
         await pass(tester, 1200);
-        expect(heard(), ['Order placed, 5 pm, You', 'Cancelled, 5:10 pm, You']);
+        expect(heard(), ['Order placed, 5 pm', 'Cancelled, 5:10 pm']);
         semantics.dispose();
       });
     }

@@ -28,9 +28,7 @@ class SavingsBlock extends ConsumerWidget {
           SwitchRow(
             icon: Icons.stars_rounded,
             title: 'Use ${count(points, 'point')}',
-            subtitle: points < view.points
-                ? '$worth off. You have ${view.points} points.'
-                : '$worth off this order',
+            subtitle: 'Save $worth',
             value: usePoints,
             onChanged: (on) =>
                 ref.read(cartProvider.notifier).change((c) => c.copyWith(usePoints: on)),
@@ -112,13 +110,11 @@ class _CouponRow extends ConsumerWidget {
       row = PanelRow(
         key: ValueKey('$code $good'),
         icon: good ? Icons.check_rounded : Icons.local_offer_rounded,
-        title: good ? '$code applied' : '$code is waiting',
+        title: good ? '$code applied' : '$code not applied',
         subtitle: !known
-            ? 'This code is not running any more.'
+            ? 'Code expired'
             : problem ??
-                  (saves != null && saves.isPositive
-                      ? 'You save $saves'
-                      : 'It saves nothing this time'),
+                  (saves != null && saves.isPositive ? 'You save $saves' : 'No saving this time'),
         onTap: open,
         trailing: RoundButton(
           icon: Icons.close_rounded,
@@ -149,8 +145,7 @@ class _CouponRow extends ConsumerWidget {
       row = PanelRow(
         key: const ValueKey('none'),
         icon: Icons.local_offer_rounded,
-        title: 'Coupons',
-        subtitle: 'See what is on offer',
+        title: 'Apply coupon',
         onTap: open,
       );
     }

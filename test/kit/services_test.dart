@@ -927,7 +927,7 @@ void main() {
     test('are as written, unless they should be private', () {
       final chat = notice(NoticeKind.chat, 'Meera');
       expect(noticeWords(chat), (title: 'Meera', body: 'Sertraline 50'));
-      expect(noticeWords(chat, private: true), (title: 'You have a new message', body: ''));
+      expect(noticeWords(chat, private: true), (title: 'New message', body: ''));
       for (final kind in NoticeKind.values) {
         expect(noticeWords(notice(kind, 'Title'), private: true).body, isEmpty);
       }
@@ -938,10 +938,10 @@ void main() {
           noticeWords(notice(NoticeKind.order, title), private: true).title;
       expect(said('Order P-1042 is packed'), 'Order P-1042 is packed');
       expect(said('Vikram is at your door'), 'Vikram is at your door');
-      expect(said('Sertraline is back in stock'), 'News about your order');
+      expect(said('Sertraline is back in stock'), 'Order update');
       // A name can look like the number of an order, and so can a batch.
-      expect(said('Something else for Vitamin B-12?'), 'News about your order');
-      expect(said('Amoxicillin P-500 is out of stock'), 'News about your order');
+      expect(said('Vitamin B-12 is not available'), 'Order update');
+      expect(said('Amoxicillin P-500 is out of stock'), 'Order update');
     });
 
     test('say that a recall matters, but not which medicine', () {
@@ -951,7 +951,7 @@ void main() {
           'Sertraline 50 from batch $batch is not recalled',
         ]) {
           final words = noticeWords(notice(NoticeKind.order, title), private: true);
-          expect(words, (title: 'Important news about a medicine you bought', body: ''));
+          expect(words, (title: 'Safety alert about a medicine you bought', body: ''));
         }
       }
     });
@@ -1124,7 +1124,7 @@ void main() {
       expect(detail(note, 'channelId'), 'messages');
 
       await alerts.show(news, private: true);
-      expect(phone.shown.values.single['title'], 'You have a new message');
+      expect(phone.shown.values.single['title'], 'New message');
       expect(phone.shown.values.single['body'], isNull);
 
       await alerts.show(news.copyWith(id: 'ntc_2', kind: NoticeKind.offer));
@@ -1340,13 +1340,13 @@ void main() {
     testWidgets('gives the reason first, and then lets the phone ask', (tester) async {
       final alerts = FakeAlerts();
       final said = await ask(tester, alerts);
-      expect(find.text('Shall we remind you?'), findsOneWidget);
+      expect(find.text('Medicine reminders'), findsOneWidget);
       expect(alerts.asked, 0);
       await tester.tap(find.text('Turn on reminders'));
       await settle(tester);
       expect(alerts.asked, 1);
       expect(said, [AlertAccess.granted]);
-      expect(find.text('Shall we remind you?'), findsNothing);
+      expect(find.text('Medicine reminders'), findsNothing);
     });
 
     testWidgets('goes on to exact alarms where the phone holds reminders back', (tester) async {
@@ -1354,8 +1354,8 @@ void main() {
       final said = await ask(tester, alerts);
       await tester.tap(find.text('Turn on reminders'));
       await settle(tester);
-      expect(find.text('Right on the minute?'), findsOneWidget);
-      expect(find.text('Shall we remind you?'), findsNothing);
+      expect(find.text('Reminders on time'), findsOneWidget);
+      expect(find.text('Medicine reminders'), findsNothing);
       expect(said, isEmpty);
       await tester.tap(find.text('Allow alarms'));
       await settle(tester);
@@ -1370,19 +1370,19 @@ void main() {
       await tester.tap(find.text('Turn on reminders'));
       await settle(tester);
       expect(tester.takeException(), isNull);
-      expect(find.text('Right on the minute?'), findsOneWidget);
-      expect(find.text('Shall we remind you?'), findsNothing);
+      expect(find.text('Reminders on time'), findsOneWidget);
+      expect(find.text('Medicine reminders'), findsNothing);
       await tester.tap(find.text('Allow alarms'));
       await settle(tester);
       expect(said, [AlertAccess.granted]);
     });
 
-    testWidgets('takes a little late for a yes as well', (tester) async {
+    testWidgets('takes reminders that may be late for a yes as well', (tester) async {
       final alerts = FakeAlerts(onTime: false);
       final said = await ask(tester, alerts);
       await tester.tap(find.text('Turn on reminders'));
       await settle(tester);
-      await tester.tap(find.text('A little late is fine'));
+      await tester.tap(find.text('Not now'));
       await settle(tester);
       expect(alerts.askedExact, 0);
       expect(said, [AlertAccess.granted]);
@@ -1390,7 +1390,8 @@ void main() {
 
     testWidgets('does not speak of alarms when it is about orders', (tester) async {
       final said = await ask(tester, FakeAlerts(onTime: false), AlertTopic.orders);
-      await tester.tap(find.text('Keep me posted'));
+      expect(find.text('Order updates'), findsOneWidget);
+      await tester.tap(find.text('Turn on notifications'));
       await settle(tester);
       expect(said, [AlertAccess.granted]);
     });
@@ -1401,7 +1402,7 @@ void main() {
       await tester.tap(find.text('Turn on reminders'));
       await settle(tester);
       expect(said, [AlertAccess.denied]);
-      expect(find.text('Reminders will only show inside the app.'), findsOneWidget);
+      expect(find.text('Reminders only show inside the app'), findsOneWidget);
       await tester.tap(find.text('Settings'));
       expect(alerts.settings, 1);
       await settle(tester, 6000);
@@ -1422,7 +1423,7 @@ void main() {
       final said = await ask(tester, alerts);
       await tester.tap(find.text('Turn on reminders'));
       await settle(tester);
-      expect(find.text('Notifications are switched off'), findsOneWidget);
+      expect(find.text('Notifications are off'), findsOneWidget);
       await tester.tap(find.text('Open settings'));
       await settle(tester);
       expect(alerts.settings, 1);
@@ -1438,7 +1439,7 @@ void main() {
       come(AppLifecycleState.resumed);
       await settle(tester);
       expect(said, [AlertAccess.granted]);
-      expect(find.text('Notifications are switched off'), findsNothing);
+      expect(find.text('Notifications are off'), findsNothing);
     });
   });
 
@@ -2589,11 +2590,11 @@ void main() {
             throwsA(isA<AppFault>().having((f) => f.message, 'message', contains(words)));
         await expectLater(
           InvoiceActions.share(context, sampleOrder(), sampleShop),
-          says('could not be shared'),
+          says('Could not share the invoice'),
         );
         await expectLater(
           InvoiceActions.print(context, sampleOrder(), sampleShop),
-          says('print screen did not open'),
+          says('Could not open the print screen'),
         );
       });
     });

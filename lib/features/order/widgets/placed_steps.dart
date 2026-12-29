@@ -41,7 +41,6 @@ class PlacedSteps extends StatelessWidget {
   List<_Step> get _steps {
     final status = order.status;
     final name = order.rider == null ? null : givenNameOf(order.rider!.name);
-    final by = order.checkedBy.isEmpty ? '' : 'By ${order.checkedBy}';
     bool from(OrderStatus other) => status.index >= other.index;
     String at(OrderStatus done, String words) =>
         [words, if (order.timeOf(done) case final t?) 'at ${clockLabel(t)}'].join(' ');
@@ -50,38 +49,32 @@ class PlacedSteps extends StatelessWidget {
         (
           icon: Icons.fact_check_outlined,
           title: rx == RxNeed.another
-              ? 'We need another prescription'
+              ? 'New prescription needed'
               : _waits
-              ? 'The pharmacist checks your prescription'
-              : 'Prescription checked',
-          body: rx == RxNeed.another ? 'Your order says why.' : (_waits ? '' : by),
+              ? 'Prescription under review'
+              : 'Prescription reviewed',
         ),
       (
         icon: Icons.shopping_bag_outlined,
         title: from(OrderStatus.packed)
             ? at(OrderStatus.packed, 'Packed')
-            : status == OrderStatus.accepted
-            ? 'We are packing your bag'
-            : 'We pack your bag',
-        body: status == OrderStatus.accepted && order.packedCount > 0
-            ? '${order.packedCount} of ${count(order.lines.length, 'item')} in it'
-            : '',
+            : status == OrderStatus.accepted && order.packedCount > 0
+            ? '${order.packedCount} of ${count(order.lines.length, 'item')} packed'
+            : 'Packing your order',
       ),
       (
         icon: Icons.two_wheeler_rounded,
         title: from(OrderStatus.arrived)
-            ? at(OrderStatus.arrived, 'Here')
-            : status == OrderStatus.pickedUp
-            ? '${name ?? 'The rider'} has your bag'
-            : '${name ?? 'A rider'} brings it to you',
-        body: '',
+            ? at(OrderStatus.arrived, 'Arrived')
+            : name == null
+            ? 'On the way'
+            : '$name is on\u00a0the\u00a0way',
       ),
       (
         icon: Icons.pin_outlined,
         title: status == OrderStatus.delivered
             ? at(OrderStatus.delivered, 'Delivered')
-            : 'Give ${name ?? 'the rider'} your code at the door',
-        body: '',
+            : 'Share code at\u00a0the\u00a0door',
       ),
     ];
   }
@@ -96,7 +89,6 @@ class PlacedSteps extends StatelessWidget {
         for (final (i, step) in _steps.indexed)
           TubeStep(
             title: step.title,
-            body: step.body,
             fill: line - i,
             last: i == _steps.length - 1,
             // It begins when the line gets there.
@@ -114,4 +106,4 @@ class PlacedSteps extends StatelessWidget {
   );
 }
 
-typedef _Step = ({IconData icon, String title, String body});
+typedef _Step = ({IconData icon, String title});

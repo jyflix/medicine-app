@@ -366,7 +366,7 @@ void main() {
       final rider = await hire('Ravi Kumar');
       final o = await w.orderAt(OrderStatus.accepted, rider: rider);
       await w.as(rider).passJob(o.id);
-      expect(w.notices('shop1').last.body, startsWith('Ravi passed on it.'));
+      expect(w.notices('shop1').last.body, startsWith('Ravi declined it.'));
       await w.as('shop1').assignRider(o.id, rider);
       await w.advance(o.id, OrderStatus.packed);
       w

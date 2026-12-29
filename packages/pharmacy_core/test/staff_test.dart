@@ -501,7 +501,7 @@ void main() {
         final told = noticesOf('cust').single;
         expect(
           (told.title, told.route),
-          ('We could not deliver ${o.number}', Paths.customerOrder(o.id)),
+          ('Order ${o.number} not delivered', Paths.customerOrder(o.id)),
         );
         expect(noticesOf('shop1').single.title, '${o.number} is coming back');
       });

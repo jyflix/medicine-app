@@ -26,43 +26,34 @@ class FreeDelivery extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            children: [
-              Swap(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  done ? 'Delivery is free' : 'Free delivery',
-                  key: ValueKey(done),
-                  style: context.text.labelLarge,
-                ),
-              ),
-              Swap(
-                alignment: Alignment.centerRight,
-                child: done
-                    ? Icon(
-                        Icons.check_circle_rounded,
-                        key: const ValueKey('done'),
-                        size: 20,
-                        color: pal.good,
-                      )
-                    : Row(
-                        key: const ValueKey('left'),
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RollingMoney(
-                            value: left,
-                            style: numberStyle(15, color: pal.ink),
-                          ),
-                          Text(' to go', style: context.text.bodySmall),
-                        ],
-                      ),
-              ),
-            ],
+          Swap(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              key: ValueKey(done),
+              width: double.infinity,
+              child: done
+                  ? Row(
+                      spacing: Gap.s,
+                      children: [
+                        Icon(Icons.check_circle_rounded, size: 20, color: pal.good),
+                        Expanded(child: Text('Free delivery', style: context.text.labelLarge)),
+                      ],
+                    )
+                  : Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 5,
+                      children: [
+                        Text('Add', style: context.text.labelLarge),
+                        RollingMoney(
+                          value: left,
+                          style: numberStyle(16, color: pal.primaryText),
+                        ),
+                        Text('for free delivery', style: context.text.labelLarge),
+                      ],
+                    ),
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Springy(
             target: share,
             spring: Motion.bouncy,

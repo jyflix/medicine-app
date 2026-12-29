@@ -7,7 +7,7 @@ import '../support/pharmacy_server.dart';
 
 /// Whether somebody who comes to work is asked if their phone may tell them about it.
 void main() {
-  const question = 'Hear about new work';
+  const question = 'New work alerts';
 
   /// Signed in as [role] at a real pharmacy, on a phone that was never asked.
   Future<TestApp> atWork(WidgetTester tester, Role role, {void Function(Db db)? prepare}) async {

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/brand.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -39,9 +38,8 @@ class OrderPlacedScreen extends ConsumerWidget {
               children: [
                 EmptyState(
                   art: const Spot(SpotKind.orders),
-                  title: 'This order is not here',
-                  body: 'It may belong to another account.',
-                  action: 'See your orders',
+                  title: 'Order not found',
+                  action: 'View orders',
                   onAction: () => context.go(Paths.customerOrders),
                 ),
               ],
@@ -87,7 +85,10 @@ class _Placed extends StatelessWidget {
                   child: Opacity(
                     key: party?.scene,
                     opacity: party?.covered.value ?? true ? 1 : 0,
-                    child: _Ride(moving: landed),
+                    child: _Ride(
+                      rider: landed && !order.status.isFailed,
+                      onTheWay: order.status.index < OrderStatus.arrived.index,
+                    ),
                   ),
                 ),
                 if (landed)
@@ -121,9 +122,9 @@ class _WhereTo extends StatelessWidget {
   Widget build(BuildContext context) {
     final Order(:id, :status) = order;
     final label = switch (status) {
-      OrderStatus.arrived => 'Show your code',
-      _ when status.isFailed => 'See what happened',
-      _ => 'Follow your order',
+      OrderStatus.arrived => 'Show code',
+      _ when status.isFailed => 'View order',
+      _ => 'Track order',
     };
     final follow = CapsuleButton(
       label: label,
@@ -134,7 +135,7 @@ class _WhereTo extends StatelessWidget {
         ..push<void>(Paths.customerOrder(id)).ignore(),
     );
     final shop = CapsuleButton(
-      label: 'Keep shopping',
+      label: 'Continue shopping',
       tone: ButtonTone.soft,
       onPressed: () => context.go(Paths.customerHome),
     );
@@ -147,7 +148,7 @@ class _WhereTo extends StatelessWidget {
               Expanded(child: shop),
             ],
           )
-        : Column(mainAxisSize: MainAxisSize.min, spacing: Gap.s, children: [follow, shop]);
+        : Column(mainAxisSize: MainAxisSize.min, spacing: Gap.m, children: [follow, shop]);
   }
 }
 
@@ -176,15 +177,20 @@ class _ClockGround extends StatelessWidget {
   }
 }
 
-/// The scooter that the order just landed on. The rider hops on and they are off.
+/// The scooter that the order just landed on. The rider hops on, and off they go until they are at
+/// the door.
 class _Ride extends StatefulWidget {
-  const _Ride({required this.moving});
+  const _Ride({required this.rider, required this.onTheWay});
 
-  final bool moving;
+  /// Whether the rider is on it. Not before the order has landed, and not when it is cancelled.
+  final bool rider;
 
-  /// On a small screen and with very large words those need the room more.
+  /// Whether there is still some way to go.
+  final bool onTheWay;
+
+  /// The better half of the page belongs to it. The larger the words, the more room they need.
   static double heightOf(BuildContext context) =>
-      math.min(250, MediaQuery.sizeOf(context).height * (context.roomy ? 0.3 : 0.2)) +
+      math.min(360, MediaQuery.sizeOf(context).height * 0.38 / math.max(1, context.letters)) +
       MediaQuery.paddingOf(context).top;
 
   @override
@@ -192,14 +198,18 @@ class _Ride extends StatefulWidget {
 }
 
 class _RideState extends State<_Ride> {
-  late bool _off = widget.moving;
+  /// Whether the rider has had time to sit down.
+  late bool _seated = widget.rider;
   Timer? _sitting;
 
   @override
   void didUpdateWidget(_Ride old) {
     super.didUpdateWidget(old);
-    if (widget.moving && !old.moving) {
-      _sitting = Timer(const Duration(milliseconds: 560), () => setState(() => _off = true));
+    if (widget.rider && !old.rider) {
+      _sitting = Timer(const Duration(milliseconds: 560), () => setState(() => _seated = true));
+    } else if (!widget.rider) {
+      _sitting?.cancel();
+      _seated = false;
     }
   }
 
@@ -210,8 +220,11 @@ class _RideState extends State<_Ride> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RideScene(height: _Ride.heightOf(context), speed: _off ? 1 : 0, rider: widget.moving);
+  Widget build(BuildContext context) => RideScene(
+    height: _Ride.heightOf(context),
+    speed: _seated && widget.onTheWay ? 1 : 0,
+    rider: widget.rider,
+  );
 }
 
 /// What there is to know about the order at this moment: when it comes, how far it is, and what the
@@ -233,34 +246,33 @@ class _News extends ConsumerWidget {
     return TellsNews(
       (news) => news.route == Paths.customerOrder(order.id),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Arrive(
             child: Semantics(
               header: true,
               child: Swap(
-                alignment: Alignment.centerLeft,
                 child: FittedBox(
-                  key: ValueKey(order.status.isFailed),
+                  key: ValueKey(order.status.isOpen),
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    order.status.isFailed ? 'Order ${order.number}' : 'Order placed!',
+                    order.status.isOpen ? 'Order placed!' : 'Order ${order.number}',
                     style: context.text.displaySmall,
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: Gap.s),
+          const SizedBox(height: Gap.xs),
           Arrive(
             index: 1,
             child: Swap(
-              alignment: Alignment.topLeft,
               child: _isOver
                   ? StoryHeadline(
                       storyOf(order, now: now, me: me),
                       key: const ValueKey('story'),
                       style: context.text.headlineSmall!,
+                      centred: true,
                     )
                   : _When(order, now: now, key: const ValueKey('when')),
             ),
@@ -296,8 +308,7 @@ class _News extends ConsumerWidget {
                         Builder(
                           builder: (context) => PanelRow(
                             icon: Icons.ios_share_rounded,
-                            title: 'Send the guard the code',
-                            subtitle: 'The rider asks for it at the door',
+                            title: 'Send code to\u00a0guard',
                             onTap: () => Share.door(context, order, shop).ignore(),
                           ),
                         ),
@@ -312,7 +323,7 @@ class _News extends ConsumerWidget {
   }
 }
 
-/// When it comes.
+/// When it comes: "Arriving by 11:26 am", with the time in the colour of the role.
 class _When extends StatelessWidget {
   const _When(this.order, {super.key, required this.now});
 
@@ -324,21 +335,23 @@ class _When extends StatelessWidget {
     final slot = order.slot;
     final (lead, time) = order.isScheduled && slot != null
         ? (
-            'We bring it ${midSentence(dayLabel(slot.start, now))}',
+            'Arriving ${midSentence(dayLabel(slot.start, now))}, ',
             '${clockLabel(slot.start)} to ${clockLabel(slot.end)}',
           )
-        : ('It should be with you around', clockLabel(order.eta ?? now));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(lead, style: context.text.bodyLarge),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(time, style: numberStyle(34, color: context.pal.primaryText)),
-        ),
-        const SizedBox(height: 6),
-        Text('Order ${order.number}, ${order.bill.total}', style: context.text.bodySmall),
-      ],
+        : ('Arriving by ', clockLabel(order.eta ?? now));
+    return Text.rich(
+      TextSpan(
+        text: lead,
+        children: [
+          TextSpan(
+            // In one piece, also where the line breaks.
+            text: time.replaceAll(' ', '\u00a0'),
+            style: TextStyle(color: context.pal.primaryText),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      style: context.text.headlineSmall,
     );
   }
 }
@@ -373,8 +386,8 @@ class _TellMeState extends ConsumerState<_TellMe> {
             children: [
               PanelRow(
                 icon: Icons.notifications_active_outlined,
-                title: 'Tell me when it is close',
-                subtitle: 'Works for a short while after you leave $appName',
+                title: 'Get order updates',
+                subtitle: 'Turn on notifications',
                 onTap: () async {
                   await askForAlerts(context, AlertTopic.orders);
                   await _look();

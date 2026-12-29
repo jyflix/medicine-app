@@ -285,7 +285,7 @@ class _SwipeToConfirmState extends State<SwipeToConfirm> with TickerProviderStat
           ),
         ),
         Positioned(
-          left: _thumb.width + 14 + at * 26,
+          left: _thumb.width + 22 + at * 26,
           right: 22,
           top: 0,
           bottom: 0,

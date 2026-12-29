@@ -198,8 +198,8 @@ void main() {
       expect(second().eta, first().eta!.add(atDoor).add(between(near, far)));
       expect((first().stopsBefore, second().stopsBefore), (0, 1));
       expect((first().stopsLabel, second().stopsLabel), (null, 'One stop before you'));
-      expect(w.notices('zoya').last.body, 'Person has your order. One stop before you.');
-      expect(w.notices('cust').last.body, 'Person has your order.');
+      expect(w.notices('zoya').last.body, 'Person picked up your order. One stop before you.');
+      expect(w.notices('cust').last.body, 'Person picked up your order.');
 
       // Half way to the first door.
       wait(4);

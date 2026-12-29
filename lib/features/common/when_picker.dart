@@ -50,7 +50,7 @@ class WhenPicker extends StatelessWidget {
                 Choice(
                   null,
                   // What it costs stands where it is chosen, not only on the bill.
-                  extra.isPositive ? 'As soon as possible, +\u2060$extra' : 'As soon as possible',
+                  extra.isPositive ? 'ASAP, +\u2060$extra' : 'ASAP',
                   icon: Icons.bolt_rounded,
                 ),
               for (final (:day, :until) in _inARow(days))

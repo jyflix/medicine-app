@@ -276,14 +276,14 @@ PlannedAlert _remind(
   final title = switch (notice.kind) {
     // A recall. Nobody may take it for one more step of an order.
     NoticeKind.order when notice.title.contains(' from batch ') =>
-      'Important news about a medicine you bought',
+      'Safety alert about a medicine you bought',
     // The order's number, or a rider at the door, says nothing about what is in the bag. The
     // numbers begin at P-1001, while a medicine may well be called B-12.
     NoticeKind.order when !notice.title.contains(RegExp(r'\bP-\d{4}|at your door')) =>
-      'News about your order',
-    NoticeKind.reminder => 'News about your medicines',
-    NoticeKind.chat => 'You have a new message',
-    NoticeKind.stock => 'News about the stock',
+      'Order update',
+    NoticeKind.reminder => 'Medicine update',
+    NoticeKind.chat => 'New message',
+    NoticeKind.stock => 'Stock update',
     _ => notice.title,
   };
   return (title: title, body: '');
@@ -301,7 +301,7 @@ enum _Channel {
   ),
   refills(
     'Refills',
-    'When a medicine is running out, and when it is time to order it again',
+    'When a medicine is running low',
     Importance.high,
     AndroidNotificationCategory.reminder,
     InterruptionLevel.active,
@@ -310,7 +310,7 @@ enum _Channel {
   /// Apart from the orders below, so that the phone of a customer never rings.
   work(
     'New orders and jobs',
-    'Rings for the people at work when an order, a prescription or a delivery waits for them',
+    'Rings for staff when an order, a prescription or a delivery is waiting',
     Importance.max,
     AndroidNotificationCategory.status,
     InterruptionLevel.timeSensitive,
@@ -319,7 +319,7 @@ enum _Channel {
   ),
   orders(
     'Orders and deliveries',
-    'Each step of an order, and prescriptions',
+    'Order and prescription updates',
     Importance.high,
     AndroidNotificationCategory.status,
     InterruptionLevel.active,
@@ -333,14 +333,14 @@ enum _Channel {
   ),
   stock(
     'Stock',
-    'Products that are running low on the shelf',
+    'Products that are running low',
     Importance.defaultImportance,
     AndroidNotificationCategory.status,
     InterruptionLevel.active,
   ),
   account(
     'Wallet and account',
-    'Refunds, payments, and news for the team',
+    'Refunds, payments and team updates',
     Importance.defaultImportance,
     AndroidNotificationCategory.status,
     InterruptionLevel.active,
@@ -695,26 +695,26 @@ enum AlertTopic {
   /// After the first medicine reminder is saved.
   reminders(
     SpotKind.reminders,
-    'Shall we remind you?',
-    'Your phone tells you when it is time for a medicine, even with the app closed.',
+    'Medicine reminders',
+    'Get reminded on time, even when the app is closed.',
     'Turn on reminders',
   ),
 
   /// After someone's first order.
   orders(
     SpotKind.orders,
-    'Follow your order',
-    'Your phone tells you when it is packed, on its way and at your door. That only works for a '
-        'short while after you leave $appName, so look in again now and then.',
-    'Keep me posted',
+    'Order updates',
+    'Know when it is packed, on the way and at your door. Works for a short while after you '
+        'leave $appName.',
+    'Turn on notifications',
   ),
 
   /// For the people at work: the shop, riders and support.
   work(
     SpotKind.messages,
-    'Hear about new work',
-    'Your phone tells you about new orders, deliveries and messages. That only works for a short '
-        'while after you leave $appName, so keep it on the screen while you work.',
+    'New work alerts',
+    'Hear about new orders, deliveries and messages. Keep $appName open while you work: alerts '
+        'stop soon after you leave it.',
     'Turn on notifications',
   );
 
@@ -748,7 +748,7 @@ Future<AlertAccess> askForAlerts(BuildContext context, AlertTopic topic) async {
   if (said == AlertAccess.denied && topic == AlertTopic.reminders && context.mounted) {
     Toast.show(
       context,
-      'Reminders will only show inside the app.',
+      'Reminders only show inside the app',
       icon: Icons.notifications_off_rounded,
       action: 'Settings',
       onAction: alerts.openSettings,
@@ -847,17 +847,17 @@ class _QuestionState extends State<_Question> {
       _Step.reason => (topic.art, topic.title, topic.body, topic.yes, _ask, 'Not now'),
       _Step.onTheMinute => (
         SpotKind.waiting,
-        'Right on the minute?',
-        'To save battery, your phone may hold a reminder back for a while. '
-            'Allow alarms for $appName and it comes on time.',
+        'Reminders on time',
+        'Your phone may delay reminders to save battery. Allow alarms for $appName and they '
+            'come on time.',
         'Allow alarms',
         _allowExact,
-        'A little late is fine',
+        'Not now',
       ),
       _Step.settings => (
         topic.art,
-        'Notifications are switched off',
-        'Your phone no longer asks about them. Switch them on for $appName in its settings.',
+        'Notifications are off',
+        'Turn them on for $appName in your phone settings.',
         'Open settings',
         widget.alerts.openSettings,
         'Not now',

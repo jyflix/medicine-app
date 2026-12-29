@@ -134,7 +134,10 @@ void main() {
         final again = await join('+91 55501-00002');
         final fault = await w.refuses('coupon', () => strip(again.id, coupon: 'HELLO'));
         // Their phone still shows the code as good, so this is all they have to go by.
-        expect(fault.message, allOf(startsWith('HELLO is for first'), contains('Take the code')));
+        expect(
+          fault.message,
+          allOf(startsWith('HELLO is for first'), contains('Remove the coupon')),
+        );
         await strip(again.id);
       });
     });
@@ -332,7 +335,7 @@ void main() {
       await w.as('shop1').cancelOrder(orders.last.id, 'We ran out');
       await cancel(await order());
       final fault = await w.refuses('too-many', order);
-      expect(fault.message, contains('Please call us'));
+      expect(fault.message, contains('Call us'));
       w.time = w.time.add(const Duration(days: 1));
       await order();
     });

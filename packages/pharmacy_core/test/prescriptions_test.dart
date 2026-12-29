@@ -110,10 +110,7 @@ void main() {
       w.time = DateTime(2026, 6, 16, 21, 59);
       final o = await order(rx, ['amox']);
       w.time = DateTime(2026, 6, 17, 8);
-      expect(
-        await refusal(() => order(rx, ['amox'])),
-        'That prescription has expired. Please add a new one.',
-      );
+      expect(await refusal(() => order(rx, ['amox'])), 'Prescription expired. Upload a new one.');
       await shop.acceptOrder(o.id);
     });
 
@@ -141,18 +138,18 @@ void main() {
           ['cefix'],
         ],
       );
-      const words = 'cefix is not on that prescription. Please add another one.';
+      const words = 'cefix is not on this prescription. Upload another one.';
       expect(news(), ('${o.number} needs another prescription', words));
       expect(w.notices('cust').last.route, Paths.customerOrder(o.id));
       expect(
         await refusal(() => shop.acceptOrder(o.id)),
-        'The customer has to add another prescription first.',
+        'The customer has to upload another prescription first.',
       );
       expect(await refusal(() => cust.swapPrescription(o.id, rx)), words);
       expect(await refusal(() => order(rx, ['cefix'])), words);
       expect(
         await refusal(() => order(rx, ['cefix', 'amox'])),
-        'cefix is not on that prescription. Order it separately, with another one.',
+        'cefix is not on this prescription. Order it separately.',
       );
       await shop.acceptOrder((await order(rx, ['amox'])).id);
 
@@ -168,8 +165,8 @@ void main() {
       await shop.reviewPrescription(rx, approve: true, found: found);
       expect(
         news().$2,
-        'cefix and metfo are not on that prescription. '
-        'Add one with everything on it, or ask us to take them off the order.',
+        'cefix and metfo are not on this prescription. '
+        'Upload one with everything on it, or ask us to remove them.',
       );
       await shop.dropLine(o.id, 'cefix');
       expect(news().$1, 'cefix is not on your prescription');
@@ -236,9 +233,7 @@ void main() {
       final first = await order(rx, ['amox']), second = await order(rx, ['amox']);
       await shop.reviewPrescription(rx, approve: true, onceOnly: true);
       expect((w.rx(rx).usedOn, w.rx(rx).usableOn(w.time)), (first.number, false));
-      final words =
-          'That prescription was good for one order, and you used it for ${first.number}. '
-          'Please add a new one.';
+      final words = 'Prescription already used for ${first.number}. Upload a new one.';
       expect(news(), ('${second.number} needs another prescription', words));
       await w.refuses('needs-rx', () => shop.acceptOrder(second.id));
       expect(await refusal(() => order(rx, ['amox'])), words);

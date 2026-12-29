@@ -12,8 +12,9 @@ import 'capsule.dart';
 import 'motion.dart';
 import 'panel.dart';
 
-/// The whole story of an order from top to bottom: what happened when, who did it and what
-/// is still to come. For the page about one order. Use [OrderTrack] where there is less room.
+/// The whole story of an order from top to bottom: what happened when, what is still to come and,
+/// for the people who work here, who did it. For the page about one order. Use [OrderTrack] where
+/// there is less room.
 ///
 /// The line is a tube that fills up as the order moves on. When a step completes while
 /// someone is watching, it runs down to the next one.
@@ -26,7 +27,8 @@ class OrderTimeline extends StatefulWidget {
 
   final Order order;
 
-  /// Id of whoever is looking. Their own steps say "You".
+  /// Id of whoever is looking. Their own steps say "You". The customer reads only what happened
+  /// and when.
   final String? me;
 
   /// The present moment, so other days can be named. Defaults to the phone's clock.
@@ -146,7 +148,7 @@ List<_Step> _story(
   required String? Function(String id)? nameOf,
 }) {
   final status = order.status;
-  final staff = me != null && me != order.customer.id;
+  final own = me == order.customer.id, staff = me != null && !own;
   final happened = {for (final e in order.events) e.status: e};
   final path = OrderStatus.values.where(
     (s) =>
@@ -179,9 +181,9 @@ List<_Step> _story(
           ? ''
           : order.isScheduled
           ? '${clock(order.slot!.start)} to ${clock(order.slot!.end)}'
-          : 'about ${clock(at)}',
+          : 'by ${clock(at)}',
       day: sameDay ? '' : dayLabel(at, now),
-      who: event == null ? '' : _by(order, event, me, nameOf),
+      who: event == null || own ? '' : _by(order, event, me, nameOf),
       note: event == null
           ? ''
           : event.note.isEmpty && s.isFailed
@@ -380,8 +382,8 @@ class _Words extends StatelessWidget {
     final pal = context.pal;
     final small = context.text.bodySmall!;
     final (:title, :time, :day, :who, :note, :refund, :stage, status: _) = step;
-    // Large words get a line each. Otherwise the times stand in a column of their own.
-    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    // Very large words get a line each. Otherwise the times stand in a column of their own.
+    final large = context.letters > 1.42;
 
     final what = AnimatedDefaultTextStyle(
       duration: Motion.base,
@@ -427,7 +429,7 @@ class _Words extends StatelessWidget {
             width: double.infinity,
             child: Text(who, style: small),
           )
-        : sides(Text(who, style: small), Text(day, style: small));
+        : sides(who.isEmpty ? const SizedBox() : Text(who, style: small), Text(day, style: small));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

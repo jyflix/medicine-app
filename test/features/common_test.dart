@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/common/layout.dart';
 import 'package:pharmacy/features/common/order_parts.dart';
 import 'package:pharmacy/features/common/sales.dart';
 import 'package:pharmacy/features/staff/figures.dart' show Tally;
@@ -82,7 +83,13 @@ void main() {
           ],
         ),
         CapsuleButton(label: 'Checkout', trailing: '${_order.bill.total}', onPressed: () {}),
+        PackStack([..._order.lines, ..._order.lines]),
         const CodeBlister(code: '4821', caption: 'Give this code to the rider'),
+        const CodeBlister(
+          code: '4821',
+          title: 'Delivery code',
+          caption: 'Share it with Kiran at the door',
+        ),
       ]);
       // Not until all is still: the light on a code never is.
       for (var i = 0; i < 20; i++) {
@@ -96,6 +103,33 @@ void main() {
         expect(isBroken(tester, words), isFalse, reason: '"$words" at $text');
       }
       await shot(tester, 'common_order_parts_${text.round()}');
+    }
+  });
+
+  testWidgets('no word is left alone on the last line of a note', (tester) async {
+    const words = 'The date is cut off in the photo.';
+    for (final (text, centred) in [(1.0, false), (1.1, true), (1.2, false), (1.3, true)]) {
+      await show(tester, size: const Size(320, 640), text: text, [
+        Builder(
+          builder: (context) => EvenText(words, centred: centred, style: context.text.bodyLarge!),
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      final whole = tester.getRect(find.byType(EvenText)), shown = tester.getRect(find.text(words));
+      expect(
+        centred ? shown.center.dx : shown.left,
+        centred ? closeTo(whole.center.dx, 0.5) : whole.left,
+        reason: 'at $text',
+      );
+      final note = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(words), matching: find.byType(RichText)),
+      );
+      final lines = note
+          .getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: words.length))
+          .map((box) => box.right - box.left)
+          .toList();
+      expect(lines.length, lessThanOrEqualTo(2), reason: 'at $text');
+      expect(lines.last, greaterThan(lines.first / 2), reason: 'at $text');
     }
   });
 
@@ -157,7 +191,7 @@ void main() {
       BillPanel(bill: sold.bill, atCounter: true),
     ]);
     expect(find.text('Sold at the counter'), findsOne);
-    expect(find.text('At the counter'), findsOne);
+    expect(find.text('In store'), findsOne);
     expect(find.textContaining('Deliver'), findsNothing);
   });
 

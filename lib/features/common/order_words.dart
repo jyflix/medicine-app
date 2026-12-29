@@ -9,8 +9,8 @@ import '../../core/kit.dart';
 import 'layout.dart';
 import 'order_parts.dart' show PayMethodWords;
 
-/// Where an order is, the way a person would say it: "Kiran is 4 min away". The number is
-/// apart, so it can roll while the words around it stay.
+/// Where an order is, in a few words: "Arriving in 4 min". The number is apart, so it can roll
+/// while the words around it stay.
 typedef Story = ({
   /// Changes when the story does, not when only its number does.
   String key,
@@ -24,7 +24,7 @@ typedef Story = ({
 
 /// A [Story] in one piece.
 extension StoryWords on Story {
-  /// The words with the number in its place: "Kiran is 4 min away".
+  /// The words with the number in its place: "Arriving in 4 min".
   String get headline => '$before${number ?? ''}$after';
 }
 
@@ -43,16 +43,16 @@ Story storyOf(
   switch (order.status) {
     case OrderStatus.placed:
       return switch (rx) {
-        RxNeed.another => tell('rx-no', 'We need another prescription'),
-        RxNeed.check => tell('rx-wait', 'The pharmacist is checking your prescription', arrival),
-        RxNeed.nothing => tell('placed', 'The pharmacy has your order', arrival),
+        RxNeed.another => tell('rx-no', 'New prescription needed'),
+        RxNeed.check => tell('rx-wait', 'Prescription under review', arrival),
+        RxNeed.nothing => tell('placed', 'Order placed', arrival),
       };
     case OrderStatus.accepted:
       if (order.offer case final offer?) {
         final missing = order.lineOf(offer.productId)?.name ?? 'Something';
-        return tell('offer', 'Will something else do?', '$missing is out of stock.');
+        return tell('offer', 'Item not available', '$missing is out of stock');
       }
-      if (order.packedCount == 0) return tell('accepted', 'Your order is being packed', arrival);
+      if (order.packedCount == 0) return tell('accepted', 'Packing your order', arrival);
       return (
         key: 'packing',
         before: '',
@@ -63,21 +63,20 @@ Story storyOf(
     case OrderStatus.packed:
       final early =
           order.isScheduled && order.slot!.start.difference(now) > const Duration(hours: 1);
-      if (early) return tell('ready', 'Your bag is packed and ready', arrival);
-      return order.rider == null
-          ? tell('packed', 'Your bag is packed, waiting for a rider', arrival)
-          : tell('collecting', '$rider is coming for your bag', arrival);
+      return early || order.rider == null
+          ? tell('packed', 'Order packed', arrival)
+          : tell('collecting', '$rider is picking up your order', arrival);
     case OrderStatus.pickedUp:
-      final left = minutesLeft(order, now);
-      if (left == null || left > 90) return tell('riding', '$rider has your bag', arrival);
-      if (left <= 1) return tell('near', '$rider is nearly there', _toHaveReady(order));
+      final left = minutesLeft(order, now), onTheWay = '$rider picked up your order';
+      if (left == null || left > 90) return tell('riding', onTheWay, arrival);
+      if (left <= 1) return tell('near', 'Arriving now', _toHaveReady(order));
       return (
         key: 'away',
-        before: '$rider is ',
+        before: 'Arriving in ',
         number: left,
-        after: ' min away',
+        after: ' min',
         // The other door is why it takes that long.
-        detail: [arrival, ?order.stopsLabel].join('. '),
+        detail: order.stopsLabel ?? onTheWay,
       );
     case OrderStatus.arrived:
       return tell('door', '$rider is at your door', _toHandOver(order));
@@ -88,11 +87,11 @@ Story storyOf(
       final by = order.events.lastOrNull?.byUserId ?? '';
       return tell(
         'cancelled',
-        by == me ? 'You cancelled this order' : 'The pharmacy cancelled this order',
+        by == me ? 'Cancelled by you' : 'Cancelled by the pharmacy',
         order.cancelReason,
       );
     case OrderStatus.returned:
-      return tell('returned', 'We could not deliver this order', order.cancelReason);
+      return tell('returned', 'Delivery failed', order.cancelReason);
   }
 }
 
@@ -106,22 +105,18 @@ Money? _noteFor(Order order) => order.changeToBring.isPositive ? order.payWith :
 
 String _toHaveReady(Order order) {
   final due = dueAtTheDoor(order);
-  return !due.isPositive
-      ? 'Have your code ready'
-      : order.payMethod == PayMethod.cash
-      ? 'Have your code and ${_noteFor(order) ?? due} ready'
-      : 'Have your code ready. You pay $due by ${order.payMethod.phrase}.';
+  return due.isPositive && order.payMethod == PayMethod.cash
+      ? 'Keep your code and ${_noteFor(order) ?? due} ready'
+      : 'Keep your code ready';
 }
 
 String _toHandOver(Order order) {
-  final due = dueAtTheDoor(order), note = _noteFor(order);
+  final due = dueAtTheDoor(order);
   return !due.isPositive
-      ? 'Give your code to get the bag'
-      : note != null
-      ? 'Give your code and $note to get the bag and ${order.changeToBring} back'
+      ? 'Share your code to get your order'
       : order.payMethod == PayMethod.cash
-      ? 'Give your code and $due to get the bag'
-      : 'Give your code and pay $due by ${order.payMethod.phrase} to get the bag';
+      ? 'Share your code and pay ${_noteFor(order) ?? due}'
+      : 'Share your code and pay $due by ${order.payMethod.phrase}';
 }
 
 /// Whole minutes until the order should be there, at least 1. Null when nobody knows, or
@@ -138,14 +133,14 @@ String arrivalWords(Order order, DateTime now) {
   final slot = order.slot, eta = order.eta;
   if (order.isScheduled && slot != null && now.isBefore(slot.end)) {
     final day = midSentence(dayLabel(slot.start, now));
-    return 'With you $day, ${clockLabel(slot.start)} to ${clockLabel(slot.end)}';
+    return 'Arriving $day, ${clockLabel(slot.start)} to ${clockLabel(slot.end)}';
   }
   if (eta == null) return '';
-  if (now.difference(eta).inMinutes >= 3) return 'Taking a little longer than planned';
+  if (now.difference(eta).inMinutes >= 3) return 'Running a little late';
   final at = order.arrivesAt(now)!;
   return DateUtils.isSameDay(at, now)
-      ? 'With you around ${clockLabel(at)}'
-      : 'With you ${midSentence(dayLabel(at, now))}, around ${clockLabel(at)}';
+      ? 'Arriving by ${clockLabel(at)}'
+      : 'Arriving ${midSentence(dayLabel(at, now))} by ${clockLabel(at)}';
 }
 
 /// How much of the road to the door the rider has done, 0 to 1.
@@ -162,55 +157,56 @@ double rideShare(Order order, GeoPoint shop) {
 
 /// Where the money is of an order that did not reach them. Empty for any other.
 String moneyWords(Order order) {
-  final Order(:refunded, :bill, :payStatus, :status) = order;
+  final Order(:refunded, :payStatus, :status) = order;
   if (!status.isFailed) return '';
-  final points = bill.pointsUsed > 0
-      ? ' You have your ${count(bill.pointsUsed, 'point')} back too.'
-      : '';
-  if (refunded.isPositive) return '$refunded is back in your wallet.$points';
-  return payStatus == PayStatus.paid ? '' : 'Nothing was charged.$points';
+  if (refunded.isPositive) return '$refunded refunded';
+  return payStatus == PayStatus.paid ? '' : 'You were not charged';
 }
 
-/// What went back of an order they have, the way its owner would say it: "₹40 back in cash".
-String backWords(Refund back) {
-  final Refund(:amount, :points, :how) = back;
-  if (amount.isZero) return '${count(points, 'point')} back';
-  final where = switch (how) {
-    RefundWay.wallet => 'in your wallet',
-    RefundWay.card => 'on your card',
-    RefundWay.cash || RefundWay.upi => how.phrase,
+/// What went back of an order they have: "₹40 refunded".
+String backWords(Refund back) =>
+    back.amount.isPositive ? '${back.amount} refunded' : '${count(back.points, 'point')} returned';
+
+/// Where it went and when, and why if somebody wrote that down.
+String backDetail(Refund back, DateTime now) {
+  final day = midSentence(dayLabel(back.at, now));
+  final where = switch (back.how) {
+    _ when back.amount.isZero => 'To your account',
+    RefundWay.wallet => 'To your wallet',
+    RefundWay.card => 'To your card',
+    RefundWay.cash => 'In cash',
+    RefundWay.upi => 'By UPI',
   };
-  return ['$amount back $where', if (points > 0) 'and ${count(points, 'point')}'].join(', ');
-}
-
-/// When that was, what it was for, and why.
-String backDetail(Order order, Refund back, DateTime now) {
-  final what = [for (final item in back.items) ?order.lineOf(item.productId)?.name];
-  return [
-    [dayLabel(back.at, now), if (what.isNotEmpty) 'for ${joinWords(what)}'].join(', '),
-    if (back.reason.isNotEmpty) back.reason,
-  ].join('. ');
+  final points = back.amount.isPositive && back.points > 0
+      ? ' with ${count(back.points, 'point')}'
+      : '';
+  return ['$where$points, $day', if (back.reason.isNotEmpty) back.reason].join('\n');
 }
 
 /// A headline that moves on with the order: its number rolls, and when the story changes the
 /// old words make way for the new ones.
 class StoryHeadline extends StatelessWidget {
-  const StoryHeadline(this.story, {super.key, required this.style});
+  const StoryHeadline(this.story, {super.key, required this.style, this.centred = false});
 
   final Story story;
   final TextStyle style;
 
+  /// For a page on which everything stands in the middle.
+  final bool centred;
+
   @override
   Widget build(BuildContext context) {
     final (:key, :before, :number, :after, :detail) = story;
+    final side = centred ? Alignment.topCenter : Alignment.topLeft;
+    final align = centred ? TextAlign.center : TextAlign.start;
     final words = Swap(
       waits: true,
-      alignment: Alignment.topLeft,
+      alignment: side,
       child: SizedBox(
         key: ValueKey(key),
         width: double.infinity,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: centred ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           children: [
             LayoutBuilder(
               builder: (context, box) {
@@ -239,6 +235,7 @@ class StoryHeadline extends StatelessWidget {
                         TextSpan(text: after),
                       ],
                     ),
+                    textAlign: align,
                     style: style,
                   ),
                 );
@@ -246,7 +243,11 @@ class StoryHeadline extends StatelessWidget {
             ),
             if (detail.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(detail, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+              EvenText(
+                detail,
+                centred: centred,
+                style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+              ),
             ],
           ],
         ),
@@ -258,7 +259,7 @@ class StoryHeadline extends StatelessWidget {
       liveRegion: true,
       excludeSemantics: true,
       label: '${story.headline}. $detail',
-      child: Stretch(alignment: Alignment.topLeft, child: words),
+      child: Stretch(alignment: side, child: words),
     );
   }
 }

@@ -775,6 +775,36 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('can say what kind of code it is, and be passed on from there', (tester) async {
+      var sent = 0;
+      await tester.pumpWidget(
+        host(
+          CodeBlister(
+            code: '4821',
+            title: 'Delivery code',
+            caption: 'Share it with Kiran at the door',
+            onSend: (_) async => sent++,
+          ),
+        ),
+      );
+      final title = tester.getRect(find.text('Delivery code'));
+      final caption = tester.getRect(find.text('Share it with Kiran at the door'));
+      final show = tester.getRect(find.text('Show'));
+      expect(show.center.dy, closeTo(title.center.dy, 2));
+      expect(show.left, greaterThan(title.right));
+      expect(find.text('Share').hitTestable(), findsNothing, reason: 'nobody sends a sealed code');
+      await tester.tap(find.text('Show'));
+      await play(tester, 1200);
+      final digit = tester.getRect(find.text('4'));
+      expect(digit.top, greaterThan(title.bottom));
+      expect(digit.bottom, lessThan(caption.top));
+      final share = find.text('Share');
+      expect(tester.getCenter(share).dy, closeTo(title.center.dy, 2));
+      await tester.tap(share);
+      await play(tester, 600);
+      expect(sent, 1);
+    });
+
     testWidgets('opens nearest the finger first', (tester) async {
       await tester.pumpWidget(host(blister));
       final box = tester.getRect(find.byType(CodeBlister));

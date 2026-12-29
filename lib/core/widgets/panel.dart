@@ -219,8 +219,8 @@ extension OrderStatusLook on OrderStatus {
       staff
           ? 'Sold at the counter'
           : brief
-          ? 'At the counter'
-          : 'Bought at the counter',
+          ? 'In store'
+          : 'Bought in store',
     OrderStatus.cancelled when order.isCounter => 'Sale undone',
     _ => label,
   };
@@ -256,13 +256,13 @@ extension MoneyBack on Order {
     return ways.length == 1 ? ways.single : null;
   }
 
-  /// "₹40 went back in cash". Empty when nothing did.
+  /// "₹40 refunded in cash". Empty when nothing went back.
   String get moneyBack => !refunded.isPositive
       ? ''
       : switch (wentBackBy) {
-          RefundWay.wallet => '$refunded is back in the wallet',
-          final how? => '$refunded went back ${how.phrase}',
-          null => '$refunded went back',
+          RefundWay.wallet => '$refunded refunded to wallet',
+          final how? => '$refunded refunded ${how.phrase}',
+          null => '$refunded refunded',
         };
 }
 

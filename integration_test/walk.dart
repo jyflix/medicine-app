@@ -47,12 +47,14 @@ Future<void> walkThroughTheDemo(
     Offset(track.width - 80, 0),
     const Duration(milliseconds: 600),
   );
-  await tester.see(find.text('Follow your order'));
+  await tester.see(find.text('Track order'));
   await picture('06-placed');
 
   // The shop accepts and packs it while the customer watches.
-  await tester.tapOn(find.text('Follow your order'));
-  await tester.see(find.textContaining(RegExp('packed|coming for your bag|has your bag|min away')));
+  await tester.tapOn(find.text('Track order'));
+  await tester.see(
+    find.textContaining(RegExp('Order packed|is picking up|picked up your|Arriving in')),
+  );
   await picture('07-order');
 
   // The same shop through the eyes of the others.

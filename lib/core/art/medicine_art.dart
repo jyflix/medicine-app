@@ -2073,8 +2073,11 @@ class MedicineTile extends StatelessWidget {
 
   /// The soft colour behind a pack: its own hue, always pale in light and deep in dark, so
   /// the pack stands out whatever its colours are.
-  static Color wellOf(Product product, Brightness brightness) {
-    final a = Color(product.colorA), b = Color(product.colorB);
+  static Color wellOf(Product product, Brightness brightness) =>
+      wellFor(Color(product.colorA), Color(product.colorB), brightness);
+
+  /// The same for a pack of which only the two colours are known, such as one in an order.
+  static Color wellFor(Color a, Color b, Brightness brightness) {
     double grey(Color c) => HSLColor.fromColor(c).saturation < 0.12 ? 1 : 0;
     // A grey has no hue to borrow. If both are grey the well takes the app's own faint green.
     final hue = grey(a) == 0 ? HSLColor.fromColor(a).hue : HSLColor.fromColor(b).hue;

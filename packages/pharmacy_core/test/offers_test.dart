@@ -56,9 +56,8 @@ void main() {
     expect(
       (n.title, n.body, n.route),
       (
-        'Something else for soap?',
-        'We do not have it. We can send 2 × foam for ₹50 instead. Tell us within 10 minutes, or '
-            'we leave it out.',
+        'soap is not available',
+        'Take 2 × foam for ₹50 instead? Reply within 10 minutes, or we remove it.',
         Paths.customerOrder(o.id),
       ),
     );
@@ -124,10 +123,7 @@ void main() {
     expect(bag(o), [('para', 1)]);
     expect((w.order(o.id).offer, w.order(o.id).bill.total), (null, Money.of(70)));
     final n = w.notices('cust').single;
-    expect(
-      (n.title, n.body),
-      ('soap is out of stock', 'We took it off ${o.number}. Your new total is ₹70.'),
-    );
+    expect((n.title, n.body), ('soap is out of stock', 'Removed from ${o.number}. New total ₹70.'));
     final told = w.notices('shop1').single;
     expect(
       (told.title, told.body),
@@ -222,7 +218,7 @@ void main() {
     final fault = await w.refuses('bad-offer', () => offer(strict, 'foam', of: 'amox'));
     expect(
       fault.message,
-      'amox is on prescription, so another one is for the doctor to choose. Please call Cust.',
+      'amox is on prescription, so another one is for the doctor to choose. Call Cust.',
     );
 
     final rang = await shop.phoneOrder(
@@ -232,7 +228,7 @@ void main() {
       address: w.db.get(Col.addresses, 'home').copyWith(recipient: 'Mrs. Pinto'),
     );
     final nobody = await w.refuses('bad-offer', () => offer(rang, 'foam'));
-    expect(nobody.message, 'Mrs. Pinto has no account to ask. Please call them.');
+    expect(nobody.message, 'Mrs. Pinto has no account to ask. Call them.');
 
     await w.advance(o.id, OrderStatus.packed);
     await w.refuses('wrong-step', () => offer(o, 'foam'));

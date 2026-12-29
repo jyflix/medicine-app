@@ -15,7 +15,7 @@ bool mayReport(AppUser? me, String writer) =>
 /// the owner of the pharmacy.
 Future<void> showReport(BuildContext context, String id, {String? threadId}) => showAppSheet<void>(
   context,
-  title: threadId == null ? 'Report this review' : 'Report this message',
+  title: threadId == null ? 'Report review' : 'Report message',
   builder: (_) => _Report(id, threadId: threadId),
 );
 
@@ -51,7 +51,7 @@ class _ReportState extends ConsumerState<_Report> {
         );
     if (!mounted) return;
     popIfOnTop(context);
-    Toast.show(context, 'Thank you. The pharmacy looks at it.');
+    Toast.show(context, 'Report sent', icon: Icons.check_rounded);
   }
 
   @override
@@ -65,10 +65,7 @@ class _ReportState extends ConsumerState<_Report> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'What is wrong with it? Only the owner of the pharmacy sees your report.',
-              style: context.text.bodyMedium,
-            ),
+            Text('Only the pharmacy owner sees this', style: context.text.bodySmall),
             const SizedBox(height: Gap.l),
             ChoiceChips(
               value: reason,
@@ -83,14 +80,13 @@ class _ReportState extends ConsumerState<_Report> {
                       key: const ValueKey('words'),
                       padding: const EdgeInsets.only(top: Gap.l),
                       child: AppField(
-                        label: 'In a few words',
+                        label: 'Details',
                         controller: _words,
                         autofocus: true,
                         maxLines: 4,
                         maxLength: 500,
                         capitalization: TextCapitalization.sentences,
-                        validator: (words) =>
-                            words!.trim().isEmpty ? 'Say in a few words what is wrong.' : null,
+                        validator: (words) => words!.trim().isEmpty ? 'Add a few words' : null,
                       ),
                     ),
             ),

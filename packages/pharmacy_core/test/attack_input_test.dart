@@ -616,7 +616,7 @@ void main() {
             id: 'n$i',
             userId: 'u${i % 4000}',
             kind: NoticeKind.order,
-            title: 'P-$i was delivered',
+            title: 'Order P-$i delivered',
             route: Paths.customerOrder('o$i'),
             at: w.time,
           ),

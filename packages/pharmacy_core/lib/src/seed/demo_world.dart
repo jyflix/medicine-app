@@ -2089,9 +2089,9 @@ final class _Builder {
     _notice(
       demoCustomerId,
       NoticeKind.order,
-      '${last.number} was delivered',
+      'Order ${last.number} delivered',
       last.timeOf(OrderStatus.delivered)!,
-      body: 'How did we do? Tap to rate it.',
+      body: 'Rate your order.',
       route: Paths.customerOrder(last.id),
     );
     final sugar = db.get(Col.reminders, 'rem_sugar');

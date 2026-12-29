@@ -130,9 +130,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (mounted) return _celebrate(placed);
       _tellElsewhere(
         app,
-        'Order ${placed.number} is placed',
+        'Order ${placed.number} placed',
         icon: Icons.check_rounded,
-        action: 'Follow it',
+        action: 'Track',
         path: Paths.customerOrder(placed.id),
       );
     } on Object catch (fault) {
@@ -140,9 +140,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         Haptics.error();
         return _tellElsewhere(
           app,
-          'Your order needs another look',
+          'Order not placed',
           icon: Icons.priority_high_rounded,
-          action: 'Check it',
+          action: 'View',
           path: Paths.checkout,
         );
       }
@@ -203,6 +203,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   void _change(Cart Function(Cart) edit) => ref.read(cartProvider.notifier).change(edit);
 
+  /// "Vitamin C 500: out of stock".
+  static String _named(Product product, String trouble) =>
+      '${product.name}: ${trouble[0].toLowerCase()}${trouble.substring(1)}';
+
   @override
   Widget build(BuildContext context) {
     ref
@@ -226,6 +230,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         if (_pricesSeen[l.product.id] case final was? when was != l.product.price) (l.product, was),
     ];
 
+    final rxState = rx?.stateFor(ref.watch(needingRxProvider).keys, ref.watch(findProductProvider));
+
     return AppPage(
       title: 'Checkout',
       onBack: () => context.canPop() ? context.pop() : context.go(Paths.cart),
@@ -247,7 +253,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   icon: Icons.sell_outlined,
                   title: 'Prices changed',
                   text: [
-                    for (final (p, was) in repriced) '${p.name} is now ${p.price}, it was $was.',
+                    for (final (p, was) in repriced) '${p.name} is now ${p.price} (was\u00a0$was)',
                   ].join('\n'),
                 ),
         ),
@@ -256,11 +262,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ? null
               : HeadsUp(
                   icon: Icons.inventory_2_outlined,
-                  title: 'Your basket needs a look',
+                  title: 'Basket changed',
                   text: [
                     for (final l in view.lines)
                       if (trouble[l.product.id] case final t?)
-                        '${l.product.name}: ${troubleWords(l.product, t, view.lines, cart.slot, now)}',
+                        _named(l.product, troubleWords(l.product, t, view.lines, cart.slot, now)),
                   ].join('\n'),
                 ),
         ),
@@ -277,8 +283,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   children: [
                     FoldRow(
                       icon: Icons.schedule_rounded,
-                      title: cart.slot == null ? 'As soon as possible' : slotLabel(cart.slot, now),
-                      subtitle: whenWords(cart.slot, address, shop, now),
+                      title: slotLabel(cart.slot, now),
+                      subtitle: whenWords(cart.slot, tooFar ? null : address, shop, now),
                       open: _open == _Section.when,
                       onTap: () => _toggle(_Section.when),
                       child: WhenPicker(
@@ -308,23 +314,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     if (view.needsRx && rx != null)
                       PanelRow(
                         icon: Icons.description_outlined,
-                        title: 'Prescription for ${rx.patientName}',
-                        subtitle: rx.stateFor(
-                          ref.watch(needingRxProvider).keys,
-                          ref.watch(findProductProvider),
-                        ),
+                        title: 'Prescription',
+                        subtitle: rx.patientName.isEmpty
+                            ? rxState
+                            : '${rx.patientName}, ${rxState?.toLowerCase()}',
+                        open: _open == _Section.rx,
                         onTap: () => _toggle(_Section.rx),
                       ),
                     PanelRow(
                       icon: Icons.edit_note_rounded,
-                      title: cart.note.isEmpty ? 'Add a note' : 'Your note',
-                      subtitle: cart.note.isEmpty ? 'Which bell to ring, for example' : cart.note,
+                      title: cart.note.isEmpty ? 'Add note' : 'Your note',
+                      subtitle: cart.note.isEmpty ? null : cart.note,
                       onTap: () => _editNote(cart.note),
                     ),
                     FoldRow(
                       icon: Icons.volunteer_activism_outlined,
                       title: 'Tip your rider',
-                      subtitle: tipWords(cart.tip, isOpen: _open == _Section.tip),
+                      subtitle: _open == _Section.tip ? '100% for your rider' : null,
+                      value: cart.tip.isPositive ? '${cart.tip}' : null,
                       open: _open == _Section.tip,
                       onTap: () => _toggle(_Section.tip),
                       child: Padding(
@@ -359,13 +366,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Future<void> _editNote(String note) async {
     final words = await askText(
       context,
-      title: 'A note for this order',
-      hint: 'For the shop or the rider',
-      confirm: 'Save the note',
+      title: note.isEmpty ? 'Add note' : 'Your note',
+      hint: 'For the pharmacy or rider',
+      confirm: 'Save',
       initial: note,
       required: false,
       maxLength: 300,
-      suggestions: const ['Please do not ring the bell', guardNote, 'Call me when you are here'],
+      suggestions: const ['Do not ring the bell', guardNote, 'Call me on arrival'],
     );
     if (words != null && mounted) _change((c) => c.copyWith(note: words));
   }
@@ -384,35 +391,35 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final (String, VoidCallback)? fix = frozen
         ? null
         : trouble.isNotEmpty
-        ? ('Update the basket', () => ref.read(cartProvider.notifier).fixAll(trouble))
+        ? ('Update basket', () => ref.read(cartProvider.notifier).fixAll(trouble))
         : missing.isPositive
         ? ('Add $missing more to order', () => context.push<void>(Paths.search).ignore())
         : view.address == null
-        ? ('Add your address', () => context.push<void>(Paths.newAddress).ignore())
+        ? ('Add address', () => context.push<void>(Paths.newAddress).ignore())
         : tooFar
-        ? ('Choose another address', () => pickAddress(context).ignore())
+        ? ('Change address', () => pickAddress(context).ignore())
         : view.needsRx && rx == null
-        ? ('Add a prescription', () => _addRx().ignore())
+        ? ('Upload prescription', () => _addRx().ignore())
         : _refused != null && _refused == view.bill.couponCode
-        ? ('Take $_refused off', () => _change((c) => c.copyWith(couponCode: () => null)))
+        ? ('Remove coupon', () => _change((c) => c.copyWith(couponCode: () => null)))
         : cart.payMethod == PayMethod.wallet && view.bill.payable.isPositive
         ? (
-            'Pay the other ${view.bill.payable} in cash',
+            'Pay ${view.bill.payable} in cash',
             () => _change((c) => c.copyWith(payMethod: PayMethod.cash, useWallet: true)),
           )
         : null;
     final total = view.bill.total;
     return LayoutBuilder(
       builder: (context, box) {
-        // Very large words and very large sums do not fit on the track beside the capsule.
-        // The amount then moves above it.
-        final whole = 'Swipe to order, $total', room = box.maxWidth - 134;
+        // Very large words and very large sums do not fit on the track beside the capsule, not
+        // even in letters a fifth smaller. The amount then moves above it.
+        final whole = 'Swipe to order, $total', room = box.maxWidth - 142;
         final onTrack = lineWidth(
           whole,
           context.text.labelLarge!,
           MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
         );
-        final fits = onTrack <= room;
+        final fits = onTrack * 0.8 <= room;
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -422,9 +429,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       padding: EdgeInsets.only(bottom: 10),
                       child: HeadsUp(
                         icon: Icons.cloud_off_rounded,
-                        title: 'We did not hear back from the shop',
-                        text:
-                            'Swipe again. If your order got through, it will not be placed twice.',
+                        title: 'No reply from the shop',
+                        text: 'Swipe again. It will not be ordered twice.',
                       ),
                     )
                   : null,
@@ -462,9 +468,8 @@ class _Nothing extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.basket),
-        title: 'Nothing to order yet',
-        body: 'Put something in your basket first.',
-        action: 'Browse the shop',
+        title: 'Your basket is\u00a0empty',
+        action: 'Start shopping',
         onAction: () => context.go(Paths.customerHome),
       ),
     ],

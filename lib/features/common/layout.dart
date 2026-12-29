@@ -1,5 +1,6 @@
-// Ways to measure words and to keep them in one piece, and two small parts that many pages share:
-// `Part`, which opens and closes, and `Ticking`, which follows the clock.
+// Ways to measure words and to keep them in one piece, and three small parts that many pages share:
+// `EvenText`, which leaves no word alone, `Part`, which opens and closes, and `Ticking`, which
+// follows the clock.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -52,6 +53,12 @@ String tied(BuildContext context, String words, TextStyle style, double width) {
   ].join('\n');
 }
 
+/// How wide the words of a row are on this page, between its picture and its arrow.
+double rowWords(BuildContext context) {
+  final page = MediaQuery.sizeOf(context).width;
+  return page - 2 * pageInset(page) - 120;
+}
+
 /// How wide the longest of [words] is. With less room than this it is torn.
 double widestWord(String words, TextStyle style, TextScaler scaler) =>
     words.split(' ').map((word) => lineWidth(word, style, scaler)).reduce(math.max);
@@ -88,6 +95,35 @@ double evenWidth(BuildContext context, String words, TextStyle style, double wid
   }
   painter.dispose();
   return high;
+}
+
+/// [words] in lines of about the same length, so that no word stands alone in the last one. None is
+/// torn in two either.
+class EvenText extends StatelessWidget {
+  const EvenText(this.words, {super.key, required this.style, this.centred = false});
+
+  final String words;
+  final TextStyle style;
+
+  /// For a page on which everything stands in the middle.
+  final bool centred;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    // Aligned, because a column may stretch it to its own width.
+    builder: (context, box) {
+      final style = unbroken(context, words, this.style, box.maxWidth);
+      return Align(
+        alignment: centred ? Alignment.center : AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: evenWidth(context, words, style, box.maxWidth)),
+          child: Text(words, textAlign: centred ? TextAlign.center : null, style: style),
+        ),
+      );
+    },
+  );
 }
 
 /// A block of a page that opens when there is something to show and closes when there is

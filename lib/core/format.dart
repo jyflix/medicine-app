@@ -78,7 +78,7 @@ String agoLabel(DateTime t, DateTime now) {
 
 /// What one of the functions above says, for the middle of a sentence: "just now" and
 /// "yesterday, 4 pm". Names keep their capital: "Monday, 4 pm", "14 Jun".
-String midSentence(String time) => time.startsWith(RegExp('Just|Today|Tomorrow|Yesterday|As soon'))
+String midSentence(String time) => time.startsWith(RegExp('Just|Today|Tomorrow|Yesterday'))
     ? time[0].toLowerCase() + time.substring(1)
     : time;
 
@@ -93,9 +93,9 @@ String spanLabel(Duration span) {
   return count(span.inDays, 'day');
 }
 
-/// "Today, 4 pm to 6 pm", or how soon for express.
+/// "Today, 4 pm to 6 pm", or "ASAP" for express.
 String slotLabel(DeliverySlot? slot, DateTime now) => slot == null || slot.kind == SlotKind.express
-    ? 'As soon as possible'
+    ? 'ASAP'
     : '${dayLabel(slot.start, now)}, ${clockLabel(slot.start)} to ${clockLabel(slot.end)}';
 
 /// "850 m", "2.4 km".

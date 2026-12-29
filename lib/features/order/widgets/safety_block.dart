@@ -35,16 +35,13 @@ class SafetyBlock extends ConsumerWidget {
           Wrap(
             spacing: Gap.s,
             runSpacing: Gap.s,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               AskButton.notes(notes),
-              CapsuleButton(
-                label: 'Call',
-                icon: Icons.call_outlined,
-                tone: ButtonTone.light,
-                small: true,
-                expand: false,
-                celebrate: false,
-                onPressed: () => Launch.call(context, ref.read(shopProvider).phone),
+              RoundButton(
+                icon: Icons.call_rounded,
+                label: 'Call pharmacy',
+                onTap: () => Launch.call(context, ref.read(shopProvider).phone),
               ),
             ],
           ),
