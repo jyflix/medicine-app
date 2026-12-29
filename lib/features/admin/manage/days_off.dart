@@ -157,7 +157,7 @@ class WeekShutters extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       // Wide enough for a thumb and for the name of the day. Otherwise the week takes two lines.
-      final least = math.max(48.0, MediaQuery.textScalerOf(context).scale(36));
+      final least = math.max(48.0, 36 * context.letters);
       final inRow = box.maxWidth / 7 >= least ? 7 : 4;
       return Wrap(
         runSpacing: Gap.xs,

@@ -102,7 +102,7 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
           data: media.copyWith(
             // An iPhone asks for less motion under a name of its own.
             disableAnimations: media.disableAnimations || media.reduceMotion || settings.lessMotion,
-            textScaler: _larger(media.textScaler, settings.textScale),
+            textScaler: Letters.of(media.textScaler, settings.textScale),
           ),
           // For words that are not on a page: they fly above it, or are stamped on it.
           child: DefaultTextStyle(
@@ -124,9 +124,4 @@ class _PharmacyAppState extends ConsumerState<PharmacyApp> {
       },
     );
   }
-
-  /// The phone's own text size, times the choice made in the app, within the limits that the pages
-  /// are made for. Without a choice the phone's size stays exactly as it is.
-  static TextScaler _larger(TextScaler system, double factor) =>
-      factor == 1 ? system : TextScaler.linear((system.scale(16) / 16 * factor).clamp(0.8, 2.4));
 }

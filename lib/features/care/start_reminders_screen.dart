@@ -299,7 +299,7 @@ class _StartState extends ConsumerState<_Start> with SingleTickerProviderStateMi
                 alike: longest,
                 title: item.product.name,
                 subtitle: item.words,
-                room: MediaQuery.textScalerOf(context).scale(DoseDigits.wide),
+                room: DoseDigits.wide * context.letters,
                 control: DoseDigits(
                   item.amounts,
                   places: _digitsOf(item),

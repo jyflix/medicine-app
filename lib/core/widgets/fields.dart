@@ -321,7 +321,7 @@ class _AppFieldState extends FormFieldState<String> {
             top: 0,
             width: 48,
             // As tall as a field of one line, so it stays beside the first one.
-            height: top + above + scaler.scale(base.fontSize! * base.height!) + bottom,
+            height: top + above + scaler.scale(base.fontSize!) * base.height! + bottom,
             child: IgnorePointer(
               child: _Lead(active: active, color: tone, child: lead),
             ),
@@ -349,7 +349,7 @@ class _AppFieldState extends FormFieldState<String> {
         children: [
           if (hasError) ...[
             SizedBox(
-              height: MediaQuery.textScalerOf(context).scale(style.fontSize! * style.height!),
+              height: MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!,
               child: Icon(Icons.error_rounded, size: 17, color: pal.bad, applyTextScaling: true),
             ),
             const SizedBox(width: 6),

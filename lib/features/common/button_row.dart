@@ -16,7 +16,7 @@ class ButtonRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final inRow = MediaQuery.textScalerOf(context).scale(least) < box.maxWidth;
+      final inRow = least * context.letters < box.maxWidth;
       return Flex(
         direction: inRow ? Axis.horizontal : Axis.vertical,
         mainAxisSize: MainAxisSize.min,

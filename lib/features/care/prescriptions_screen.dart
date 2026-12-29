@@ -48,7 +48,7 @@ class PrescriptionsScreen extends ConsumerWidget {
                   read: minuteOf,
                   builder: (context, now) => SliverWidthBuilder(
                     builder: (context, wide) {
-                      final least = MediaQuery.textScalerOf(context).scale(136);
+                      final least = 136 * context.letters;
                       final across = math.max(1, math.min((wide / 230).ceil(), wide ~/ least));
                       return SliverList.builder(
                         itemCount: (papers.length / across).ceil(),

@@ -20,8 +20,7 @@ class ProductCard extends StatefulWidget {
   static const double _gap = 10;
 
   /// With little room the price gets a line of its own above the stepper.
-  static bool _isNarrow(BuildContext context, double width) =>
-      width - 108 < MediaQuery.textScalerOf(context).scale(56);
+  static bool _isNarrow(BuildContext context, double width) => width - 108 < 56 * context.letters;
 
   /// The height every card of this [width] needs, whatever is on it.
   static double heightFor(BuildContext context, double width) {

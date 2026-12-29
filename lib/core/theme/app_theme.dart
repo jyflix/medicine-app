@@ -7,6 +7,7 @@ import 'page_move.dart';
 import 'palette.dart';
 import 'tokens.dart';
 
+export 'letters.dart';
 export 'palette.dart';
 export 'tokens.dart';
 
@@ -21,10 +22,13 @@ extension ThemeReads on BuildContext {
   Pal get pal => Theme.of(this).extension<Pal>()!;
   TextTheme get text => Theme.of(this).textTheme;
 
-  /// Whether letters are small enough for things to stand side by side. Very large ones, from
-  /// "Largest" in the settings on, need the whole width, so small pictures are left out and what
-  /// stood beside goes below.
-  bool get roomy => MediaQuery.textScalerOf(this).scale(16) < 24;
+  /// How much larger words are than in the design. For widths that have to grow with them.
+  double get letters => MediaQuery.textScalerOf(this).scale(16) / 16;
+
+  /// Whether letters are small enough for things to stand side by side. That is so with every size
+  /// in the settings of the app. A phone that is itself set to very large letters needs the whole
+  /// width for them, so small pictures are left out and what stood beside goes below.
+  bool get roomy => letters < 1.5;
 }
 
 /// Big numbers: prices, counts, codes, minutes.

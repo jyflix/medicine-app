@@ -86,41 +86,61 @@ class PanelGroup extends StatelessWidget {
   );
 }
 
-/// The heading above a group of content, with an optional link on the right, or below it when
-/// text is very large.
+/// The heading above a group of content, with something to do on the right.
+///
+/// "See all" is a link to more of the same. An [action] that makes something new, such as "New
+/// plan", gets an [icon] and is a small button.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key, this.action, this.onAction});
+  const SectionTitle(this.title, {super.key, this.action, this.icon, this.onAction});
 
   final String title;
   final String? action;
+  final IconData? icon;
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
-    final words = Semantics(header: true, child: Text(title, style: context.text.titleLarge));
-    final link = action == null
-        ? null
-        : Pressable(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.s),
+    child: Row(
+      spacing: Gap.m,
+      children: [
+        Expanded(
+          child: Semantics(header: true, child: Text(title, style: context.text.titleLarge)),
+        ),
+        if (action != null)
+          Pressable(
             shape: const StadiumBorder(),
             onTap: onAction,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: context.roomy ? 6 : 0, vertical: 15),
-              child: Text(
-                action!,
-                style: context.text.labelLarge!.copyWith(color: context.pal.primaryText),
-              ),
-            ),
-          );
+            child: icon == null ? _link(context) : _button(context),
+          ),
+      ],
+    ),
+  );
+
+  Widget _link(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 14, 0, 14),
+    child: Text(action!, style: context.text.labelLarge!.copyWith(color: context.pal.primaryText)),
+  );
+
+  Widget _button(BuildContext context) {
+    final pal = context.pal;
     return Padding(
-      padding: const EdgeInsets.only(top: Gap.s),
-      child: context.roomy
-          ? Row(
-              children: [
-                Expanded(child: words),
-                ?link,
-              ],
-            )
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, ?link]),
+      // Looks 36 high and is as easy to hit as anything else.
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.primary),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(icon, size: 20, color: pal.onPrimary),
+              Text(action!, style: context.text.titleSmall!.copyWith(color: pal.onPrimary)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

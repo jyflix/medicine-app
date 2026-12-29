@@ -192,7 +192,7 @@ class _Fan extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final least = MediaQuery.textScalerOf(context).scale(52) + 8;
+      final least = 52 * context.letters + 8;
       final fit = ((box.maxWidth + Gap.s) / (least + Gap.s)).floor().clamp(1, children.length);
       // Two rows of two rather than three and a lonely one.
       final row = fit < children.length ? math.min(fit, (children.length / 2).ceil()) : fit;

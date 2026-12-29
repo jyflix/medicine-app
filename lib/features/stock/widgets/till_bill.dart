@@ -162,11 +162,7 @@ class _BillTotalState extends ConsumerState<BillTotal> {
 
   /// Beside "12 items" and the total, whose figures are about 20 wide.
   static bool _hasRoomForWords(BuildContext context, double width, Money total) =>
-      MediaQuery.textScalerOf(context).scale(66 + 64 + 20.0 * '$total'.length) +
-          2 * Gap.l +
-          Gap.s +
-          Gap.m <=
-      width;
+      (66 + 64 + 20.0 * '$total'.length) * context.letters + 2 * Gap.l + Gap.s + Gap.m <= width;
 }
 
 /// The bill as it grows: a slip of paper with a line for everything on it, and underneath who

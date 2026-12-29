@@ -145,7 +145,7 @@ class _LowRow extends ConsumerWidget {
       title: r.medicine,
       subtitle: [stockWords(r), whom, news].where((words) => words.isNotEmpty).join('\n'),
       onTap: () => context.push<void>(Paths.reminder(r.id)).ignore(),
-      room: supply == null ? 104 : MediaQuery.textScalerOf(context).scale(116),
+      room: supply == null ? 104 : 116 * context.letters,
       control: switch (supply) {
         (:final order, units: 0) => SmallButton(
           'Track',
@@ -270,7 +270,7 @@ class _PlanRow extends ConsumerWidget {
       title: plan.title,
       subtitle: plan.active ? '$items, ${plan.nextWords(today)}' : '$items, paused',
       onTap: () => context.push<void>(Paths.refill(plan.id)).ignore(),
-      room: MediaQuery.textScalerOf(context).scale(84),
+      room: 84 * context.letters,
       control: due
           ? Builder(
               builder: (context) => SmallButton(
@@ -367,7 +367,7 @@ class PrescriptionSummary extends ConsumerWidget {
               title: rx.patientName,
               subtitle: rx.about(now),
               control: RxTag(rx, now),
-              room: MediaQuery.textScalerOf(context).scale(120),
+              room: 120 * context.letters,
               onTap: () => context.push<void>(Paths.customerPrescription(rx.id)).ignore(),
             ),
           ),

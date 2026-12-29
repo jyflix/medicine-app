@@ -15,7 +15,8 @@ import 'numbers.dart';
 /// apart into minus and plus with the number between them, and back at 0 the halves click
 /// shut again. Holding either half keeps counting, a little faster each time.
 ///
-/// It takes the same room open and closed, so nothing around it ever moves.
+/// It takes the same room open and closed, so nothing around it ever moves. Only a [round] one,
+/// which is a plus in a circle while there is nothing to count, makes room for itself.
 ///
 /// ```dart
 /// QuantityStepper(
@@ -34,6 +35,7 @@ class QuantityStepper extends StatefulWidget {
     this.max = 99,
     this.addLabel = 'Add',
     this.small = false,
+    this.round = false,
     this.prominent = false,
     this.enabled = true,
     this.name,
@@ -53,6 +55,9 @@ class QuantityStepper extends StatefulWidget {
   /// For product tiles. Smaller to look at but as easy to hit.
   final bool small;
 
+  /// For rows, where words need the room: at 0 it is only the plus, without the word.
+  final bool round;
+
   /// For the one thing to do on a page: "Add" stands on the strong colour.
   final bool prominent;
   final bool enabled;
@@ -60,7 +65,7 @@ class QuantityStepper extends StatefulWidget {
   /// What is being counted, for screen readers: "Add Paracetamol 650".
   final String? name;
 
-  /// The room it takes, the same in every state.
+  /// The room it takes, the same in every state unless it is [round].
   static Size sizeOf({bool small = false}) => small ? const Size(104, 48) : const Size(132, 48);
 
   @override
@@ -177,7 +182,7 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     _word?.dispose();
     _word = TextPainter(
       text: TextSpan(
-        text: widget.addLabel,
+        text: widget.round ? '' : widget.addLabel,
         style: (small ? context.text.titleSmall! : context.text.labelLarge!).copyWith(
           color: on ? ink : pal.muted,
         ),
@@ -200,13 +205,15 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
     );
 
     return RepaintBoundary(
-      child: SizedBox.fromSize(
+      child: _Room(
         size: box,
+        closed: widget.round ? height : box.width,
+        open: _open,
         child: Stack(
           children: [
             Center(
               child: SizedBox(
-                width: box.width,
+                width: double.infinity,
                 height: height,
                 child: Springy(
                   target: _held.toDouble(),
@@ -234,8 +241,8 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
                     child: child,
                   ),
                   child: Center(
-                    child: SizedBox(
-                      width: box.width - _HalvesPainter.endOf(height) * 2 - 4,
+                    child: OverflowBox(
+                      maxWidth: box.width - _HalvesPainter.endOf(height) * 2 - 4,
                       child: Center(
                         child: Semantics(
                           liveRegion: true,
@@ -254,14 +261,22 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
                 ),
               ),
             ),
-            if (_isOpen)
-              Positioned.fill(
-                right: box.width / 2,
-                child: zone(-1, widget.value == 1 ? 'Remove' : 'One less'),
-              ),
             Positioned.fill(
-              left: _isOpen ? box.width / 2 : 0,
-              child: _isOpen ? zone(1, 'One more', enabled: !_isFull) : zone(1, widget.addLabel),
+              child: Row(
+                children: [
+                  if (_isOpen)
+                    Expanded(
+                      key: const ValueKey('less'),
+                      child: zone(-1, widget.value == 1 ? 'Remove' : 'One less'),
+                    ),
+                  Expanded(
+                    key: const ValueKey('more'),
+                    child: _isOpen
+                        ? zone(1, 'One more', enabled: !_isFull)
+                        : zone(1, widget.addLabel),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -270,6 +285,29 @@ class _QuantityStepperState extends State<QuantityStepper> with TickerProviderSt
   }
 
   static double _sway(double t) => math.sin(t * math.pi * 4) * 4 * (1 - t);
+}
+
+/// As wide as the stepper is, on its way from [closed] to the whole of [size].
+class _Room extends StatelessWidget {
+  const _Room({required this.size, required this.closed, required this.open, required this.child});
+
+  final Size size;
+  final double closed;
+  final Animation<double> open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => closed == size.width
+      ? SizedBox.fromSize(size: size, child: child)
+      : AnimatedBuilder(
+          animation: open,
+          builder: (context, child) => SizedBox(
+            width: math.max(closed, lerpDouble(closed, size.width, open.value)!),
+            height: size.height,
+            child: child,
+          ),
+          child: child,
+        );
 }
 
 /// The part you touch. Bigger than what you see on small steppers.
@@ -446,7 +484,7 @@ class _HalvesPainter extends CustomPainter {
     }
 
     final arm = h * 0.125;
-    const space = 7.0;
+    final space = word.width == 0 ? 0.0 : 7.0;
     final group = word.width + space + arm * 2;
     final start = (w - group) / 2;
 

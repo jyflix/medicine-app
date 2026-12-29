@@ -146,7 +146,7 @@ class _Notes extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final least = MediaQuery.textScalerOf(context).scale(52) + 8;
+      final least = 52 * context.letters + 8;
       final row = box.maxWidth >= least * 4 + Gap.s * 3 ? 4 : 2;
       final width = (box.maxWidth - (row - 1) * Gap.s) / row;
       return Wrap(

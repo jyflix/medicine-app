@@ -169,7 +169,7 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
 
   Widget _bar(BuildContext context, List<double> edges, TextStyle style) {
     final pal = context.pal;
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize! * style.height!);
+    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
 
     Widget row(Widget Function(int i, Choice<T> option) build) => Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,

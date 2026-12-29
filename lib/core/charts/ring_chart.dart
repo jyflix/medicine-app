@@ -203,7 +203,6 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final scaler = MediaQuery.textScalerOf(context);
     final nothing = _to.every((s) => s == 0);
     final ring = SizedBox.square(
       dimension: widget.size,
@@ -237,7 +236,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
                     _ when nothing => FittedBox(
                       fit: BoxFit.scaleDown,
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: scaler.scale(84)),
+                        constraints: BoxConstraints(maxWidth: 84 * context.letters),
                         child: Text(
                           _empty,
                           textAlign: TextAlign.center,
@@ -320,7 +319,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
     return LayoutBuilder(
       builder: (context, box) {
         final beside = box.maxWidth - widget.size - Gap.l;
-        return beside >= scaler.scale(214)
+        return beside >= 214 * context.letters
             ? Row(
                 children: [
                   touch,
@@ -346,7 +345,7 @@ class _RingChartState extends State<RingChart> with TickerProviderStateMixin, Sc
     return _slices.any((slice) {
       final figure = measureText(widget.format(slice._size), _Row.figure, scaler).width;
       final longest = widestOf(slice.label.split(' '), name, scaler);
-      return _Row.edge + longest + Gap.s + figure + scaler.scale(_Row.share) > width;
+      return _Row.edge + longest + Gap.s + figure + _Row.share * context.letters > width;
     });
   }
 }
@@ -424,7 +423,7 @@ class _Row extends StatelessWidget {
       children: [
         Text(value, style: figure.copyWith(color: pal.ink)),
         ConstrainedBox(
-          constraints: BoxConstraints(minWidth: scaler.scale(share)),
+          constraints: BoxConstraints(minWidth: share * context.letters),
           child: Text(
             part,
             textAlign: TextAlign.end,

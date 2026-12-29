@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/kit.dart';
 
-/// Whether the text is set so large that what stands beside it has to move above or below.
-bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(16) > 21;
+/// Whether the text is set so large that what stands beside it has to move above or below. No size
+/// in the settings of the app is, only that of a phone that is itself set to very large letters.
+bool isLargeText(BuildContext context) => context.letters > 1.42;
 
 /// Tiles beside each other and equally tall, or one below the other when the text is large.
 class TileRow extends StatelessWidget {

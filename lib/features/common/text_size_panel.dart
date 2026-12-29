@@ -14,13 +14,7 @@ class TextSizePanel extends ConsumerStatefulWidget {
 }
 
 class _TextSizePanelState extends ConsumerState<TextSizePanel> {
-  static const _sizes = [
-    (0.85, 'Small'),
-    (1.0, 'Normal'),
-    (1.15, 'Large'),
-    (1.3, 'Larger'),
-    (1.5, 'Largest'),
-  ];
+  static const _sizes = Letters.choices;
 
   /// The step under the finger, while there is one.
   int? _held;
@@ -44,9 +38,8 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
     final pal = context.pal;
     final chosen = ref.watch(settingsProvider.select((s) => s.textScale));
     final step = _held ?? _stepOf(chosen);
-    final phone = MediaQuery.textScalerOf(context).scale(16) / 16 / chosen;
-    // The same limits as the app itself has.
-    double scaleAt(int step) => (phone * _sizes[step].$1).clamp(0.8, 2.4);
+    final phone = MediaQueryData.fromView(View.of(context)).textScaler;
+    double factorAt(int step) => Letters.of(phone, _sizes[step].$1).factor;
     Text letter(double size) => Text(
       'A',
       textScaler: TextScaler.noScaling,
@@ -76,13 +69,13 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
               // Keeps room for the largest, so nothing below moves.
               Visibility.maintain(
                 visible: false,
-                child: ExcludeSemantics(child: _Sample(scaleAt(_sizes.length - 1))),
+                child: ExcludeSemantics(child: _Sample(factorAt(_sizes.length - 1))),
               ),
               TweenAnimationBuilder(
-                tween: Tween<double>(end: scaleAt(step)),
+                tween: Tween<double>(end: factorAt(step)),
                 duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
                 curve: Motion.out,
-                builder: (context, scale, _) => _Sample(scale),
+                builder: (context, factor, _) => _Sample(factor),
               ),
             ],
           ),
@@ -127,14 +120,13 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
 }
 
 class _Sample extends StatelessWidget {
-  const _Sample(this.scale);
+  const _Sample(this.factor);
 
-  final double scale;
+  final double factor;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    minScaleFactor: scale,
-    maxScaleFactor: scale,
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: Letters(factor)),
     child: Builder(
       builder: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
