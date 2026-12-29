@@ -1665,7 +1665,7 @@ void main() {
       ) async {
         final semantics = tester.ensureSemantics();
         // On a phone of this length no words lie halfway behind the tabs, where nobody reads them.
-        const size = Size(390, 932);
+        const size = Size(390, 884);
         final app = await _ride(tester, prepare: _realPhones, dark: dark, size: size);
         Future<void> check(String where) async {
           for (final guideline in [

@@ -47,11 +47,16 @@ their layout at every text size. It is also ready for Google Play and the App St
 
 - Today shows the work as pictures with a number each, and an order shows its packs as pictures
 - The counter has the banknotes to tap, and the change in large numbers
+- Each medicine of a prescription is marked as found or not found, with the allergies beside it
+- Sending an order home takes five short steps, and a new product one form
+- The cash drawer shows what should be in it, and how earlier days went
+- One sheet settles up with a rider: the cash to collect, the pay due, or both
 
 **The owner and support**
 
 - Figures for any day: tap the date on the overview or in the reports, and choose it in the calendar
 - "Send notification" asks first who gets it: everyone, or only customers, shopkeepers, riders or support
+- Every group of the shop settings has a page of its own, with large fields
 - The three dots in a chat only show while somebody is typing, and never stay behind
 - A version for the stores, which opens at your own pharmacy and only talks over encrypted connections
 - The release has an app bundle for Google Play, and one command builds the app for the App Store on a
