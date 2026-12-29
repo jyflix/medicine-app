@@ -27,15 +27,15 @@ import 'phone.dart';
 /// The scenes in their order, with what stands next to the phone.
 enum _Scene {
   start(Role.customer, appName, 'Medicines from your\nlocal pharmacy'),
-  order(Role.customer, 'Order in a few taps', 'Medicines for the whole family.'),
+  order(Role.customer, 'Order in\na few taps', 'Medicines for the whole family.'),
   follow(Role.customer, 'Track your order', 'Live on the map, with a code at the door.'),
-  care(Role.customer, 'Never miss a dose', 'Reminders for the whole family.'),
-  paper(Role.customer, 'Reminders in one tap', 'Straight from your prescription.'),
+  care(Role.customer, 'Never miss\na dose', 'Reminders for the whole family.'),
+  paper(Role.customer, 'Reminders\nin one tap', 'Straight from your prescription.'),
   shop(Role.shopkeeper, 'Review and pack', 'New orders ring at the counter.'),
-  till(Role.shopkeeper, 'Sell at the counter', 'Same stock, same bills.'),
-  rider(Role.rider, 'Pick up and deliver', 'Navigation, change and earnings.'),
-  admin(Role.admin, 'Run the whole pharmacy', 'Sales, staff, stock and offers.'),
-  support(Role.support, 'Answer customers fast', 'Every question comes with its order.');
+  till(Role.shopkeeper, 'Sell at\nthe counter', 'Same stock, same bills.'),
+  rider(Role.rider, 'Pick up\nand deliver', 'Navigation, change and earnings.'),
+  admin(Role.admin, 'Run the\nwhole pharmacy', 'Sales, staff, stock and offers.'),
+  support(Role.support, 'Answer\ncustomers fast', 'Every question comes with its order.');
 
   const _Scene(this.role, this.title, this.words);
 
