@@ -174,7 +174,7 @@ void main() {
     },
     (app, film, tester) async {
       await film.roll(700);
-      await film.tap(find.textContaining('picked up your order').first, then: 900);
+      await film.tap(said(RegExp('picked up your order')).first, then: 900);
       for (var t = 0.36; t < 0.965; t += 0.0275) {
         ride(app, t);
         await film.roll(200);
