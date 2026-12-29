@@ -97,13 +97,14 @@ jobs:
             exit 1
           fi
           key=$RUNNER_TEMP/upchaar.jks
+          # The key must not stay on the machine, also not when one of the lines below fails.
+          trap 'rm -f "$key"' EXIT
           base64 --decode <<< "$KEYSTORE" > "$key"
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
           "$tools/apksigner" sign --ks "$key" --ks-key-alias upchaar --ks-pass env:PASSWORD --v4-signing-enabled false "$app"
           # apksigner does not take bundles. They are signed like any archive of Java, with the methods that
           # Gradle uses, because what jarsigner takes by itself changes with the version of Java.
           jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$key" -storepass:env PASSWORD "$bundle" upchaar
-          rm "$key"
           "$tools/apksigner" verify --print-certs "$app"
           keytool -printcert -jarfile "$bundle"
       - name: Write the checksums

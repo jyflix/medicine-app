@@ -51,7 +51,9 @@ keyAlias=the name of the key in it
 keyPassword=the password of the key
 ```
 
-For the releases that GitHub builds, the key has to be called `upchaar` and have the same password as its file.
+For the releases that GitHub builds, the key has to be called `upchaar` and have the same password as its file. It also
+has to be an RSA key with at least 2048 bits, because Google Play
+[takes no other](https://support.google.com/googleplay/android-developer/answer/9842756).
 
 ### Google Play
 
