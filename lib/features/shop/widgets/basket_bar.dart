@@ -17,7 +17,8 @@ import 'pack_flight.dart';
 /// meet and delivery is free.
 ///
 /// It springs up with the first item and leaves with the last. Packs that are added fly into
-/// it, see [PackFlight]: only when one lands does it swallow and roll on to the new total.
+/// it, see [PackFlight]: only when one lands does it swallow and roll on to the new total. The
+/// first one finds its price there already.
 class BasketBar extends ConsumerStatefulWidget {
   const BasketBar({super.key, this.drop = 160, this.flat = false});
 
@@ -67,6 +68,9 @@ class _BasketBarState extends ConsumerState<BasketBar>
   /// The basket as it is, and as it was before the packs that are still in the air.
   Glance _now = emptyGlance;
   Glance _shown = emptyGlance;
+
+  /// What was missing for free delivery before that.
+  Money _missing = Money.zero;
   int _inAir = 0;
   bool _onShow = true;
 
@@ -81,6 +85,7 @@ class _BasketBarState extends ConsumerState<BasketBar>
     PackFlight.join(this);
     ref.listenManual(glanceProvider, (_, next) => _receive(next));
     _now = _shown = ref.read(glanceProvider);
+    _missing = _now.toFree;
     _up.value = _now.units > 0 ? 1 : 0;
     _level.value = _now.level;
   }
@@ -134,13 +139,23 @@ class _BasketBarState extends ConsumerState<BasketBar>
     final less = next.units < _now.units;
     setState(() {
       if (!wasUp) {
-        _shown = _now;
+        // Nobody needs to read that nothing costs nothing. So it comes with the right words, and
+        // only the picture of the pack and the level wait for the landing.
+        _shown = (
+          units: next.units,
+          goods: next.goods,
+          toFree: next.toFree,
+          level: _now.level,
+          front: null,
+          back: null,
+        );
+        _missing = _now.toFree;
         _level.value = _now.level;
       }
       _now = next;
     });
     if (wasUp != isUp) _spring(_up, isUp ? 1 : 0, isUp ? Motion.bouncy : Motion.snappy);
-    // It leaves as it was. Nobody needs to read on its way out that nothing costs nothing.
+    // It also leaves as it was.
     if (!isUp) return;
     // The pack takes off after the basket has changed, so look again once it had the chance.
     if (less) {
@@ -155,7 +170,8 @@ class _BasketBarState extends ConsumerState<BasketBar>
 
   void _show(Glance next) {
     if (next == _shown) return;
-    final freed = !next.toFree.isPositive && _shown.toFree.isPositive && next.units > 0;
+    final freed = !next.toFree.isPositive && _missing.isPositive && next.units > 0;
+    _missing = next.toFree;
     setState(() => _shown = next);
     _spring(_level, next.level, Motion.bouncy);
     if (Motion.reduced(context)) return;
