@@ -19,9 +19,8 @@ The first two take the longest, so begin with them.
   [organization account](https://support.google.com/googleplay/android-developer/answer/13634885), and Apple wants
   them from [the company itself](https://developer.apple.com/app-store/review/guidelines/#5.1.1) and not from one
   person. A shop that belongs to one person without a company only gets a
-  [personal account](https://developer.apple.com/help/account/membership/program-enrollment/) from Apple. Then ask in a
-  free [appointment](https://developer.apple.com/help/app-review/before-submitting-for-review/app-review-appointment)
-  before you pay for anything.
+  [personal account](https://developer.apple.com/help/account/membership/program-enrollment/) from Apple. Then
+  [ask Apple](https://developer.apple.com/contact/) before you pay for anything.
 - **A D-U-N-S number.** Every business can get one, it is free, and
   [Google](https://support.google.com/googleplay/android-developer/answer/13628312) and
   [Apple](https://developer.apple.com/help/account/membership/D-U-N-S/) both ask for it. It can take a month. Write
@@ -57,16 +56,9 @@ open them under People, tap "Reset password", sign in as them and delete it.
 ## Five settings
 
 The app from a store opens at your pharmacy, because
-[demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). These settings say which
-one it is. They are no secrets, and each may stay empty:
-
-| Setting | What it is | When it is empty |
-| --- | --- | --- |
-| `PHARMACY_SERVER` | The address of your server, beginning with `https://` | People type in the address of their pharmacy, or look at the demo |
-| `PHARMACY_NAME` | What the pharmacy is called, for people who have not signed in yet | It goes by its address |
-| `PRIVACY_POLICY` | Your page about privacy. The one under Manage, Shop settings comes first | The app has a page of its own |
-| `TERMS_OF_USE` | Your terms | The app has some of its own |
-| `SUPPORT_PAGE` | Your page with help | The app does not mention one |
+[demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). Five settings say which
+one it is and where your web pages are. [Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of
+them. They are no secrets, and each may stay empty.
 
 GitHub builds the app for Google Play, so tell GitHub, with its [command line](https://cli.github.com):
 

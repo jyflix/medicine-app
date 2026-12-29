@@ -118,7 +118,7 @@ class SettingsScreen extends ConsumerWidget {
                     ? 'If it runs its own server'
                     : own == null
                     ? 'Change the pharmacy, or go back to the demo'
-                    : 'Change the pharmacy, or go to the demo',
+                    : 'Change the pharmacy',
                 icon: Icons.storefront_rounded,
                 onTap: () => openConnectSheet(context, ref),
               ),

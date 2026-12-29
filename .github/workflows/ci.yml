@@ -239,6 +239,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/flutter
       - run: flutter build ios --release --no-codesign
+      # The App Store asks for this file, and nothing else would notice that it is not in the app.
+      - run: plutil -lint build/ios/iphoneos/Runner.app/PrivacyInfo.xcprivacy
 
   # Places an order in the real app on a simulated iPhone.
   iphone:

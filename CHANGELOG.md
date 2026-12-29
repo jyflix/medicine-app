@@ -20,12 +20,16 @@ in a review or a message can be reported, and a pharmacy can have an app that op
 - Reviews and messages can be reported, and rude reviews are not accepted
 - Reviews go together with a deleted account
 - The app says more clearly when and why it uses the location
+- The page of a medicine leads to more about what is in it, at MedlinePlus of the US National Library of
+  Medicine
+- The pharmacist of the demo only reads the samples, and says so. Before, a photo of any paper passed
 
 **The owner**
 
 - A version for the stores, which opens at your own pharmacy and only talks over encrypted connections
 - The release has an app bundle for Google Play, and one command builds the app for the App Store on a
   Mac. The page "Into the stores", `docs/stores.md`, leads through the rest
+- A server with the demo pharmacy can have a password of its own, for people who check the app
 
 ## [1.0.0] - 2026-12-28
 
