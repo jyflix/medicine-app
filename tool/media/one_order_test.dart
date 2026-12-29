@@ -187,7 +187,7 @@ void main() {
     final lines = storyIn(app)!.lines;
     await tap(film, find.textContaining(lines.first.name).last, _Cue.firstIn.at);
     await tap(film, find.textContaining(lines.last.name).last, _Cue.secondIn.at);
-    await tap(film, button('Packed').first, _Cue.packed.at);
+    await tap(film, button('Mark as packed').first, _Cue.packed.at);
     await settle(app);
     await film.until(end);
     await film.stop();
@@ -197,10 +197,10 @@ void main() {
     final (app, film) = await open(tester, Role.rider, Paths.riderHome, 'order-rider');
     await film.start();
     await swipe(film, tester, find.byType(SwipeToConfirm).first, _Cue.taken.at);
-    await tap(film, find.text('I am at the counter'), _Cue.atCounter.at);
+    await tap(film, find.text('Reached pharmacy'), _Cue.atCounter.at);
     await typeCode(film, tester, pickupCode, _Cue.collected.at);
     await swipe(film, tester, find.byType(SwipeToConfirm).last, _Cue.arrived.at);
-    await tap(film, find.text('I have the cash'), 16300);
+    await tap(film, button('Cash received'), 16300);
     await typeCode(film, tester, deliveryCode, _Cue.delivered.at);
     await film.until(end);
     await film.stop();
@@ -273,30 +273,30 @@ void main() {
 /// Who holds each of the three phones, and what they do and when.
 enum _Part {
   customer(Role.customer, 'Customer', [
-    (0, 'Orders with a swipe'),
+    (0, 'Swipes to order'),
     (3700, 'Order placed'),
-    (5300, 'Watches it being packed'),
-    (9900, 'Follows the scooter'),
-    (14500, 'Gives the code at the door'),
-    (17500, 'Has the medicines'),
+    (5300, 'Order being packed'),
+    (9900, 'Tracks the order'),
+    (14500, 'Shares the code'),
+    (17500, 'Order delivered'),
   ]),
   shop(Role.shopkeeper, 'Shop', [
     (0, 'Open for orders'),
-    (1700, 'A new order rings'),
-    (4300, 'Accepts and packs it'),
-    (7100, 'Ready to collect'),
-    (8300, 'Reads out the code'),
-    (9900, 'Sees where it is'),
+    (1700, 'New order'),
+    (4300, 'Accepts and packs'),
+    (7100, 'Ready for pickup'),
+    (8300, 'Shares the pickup code'),
+    (9900, 'On the way'),
     (17500, 'Delivered'),
   ]),
   rider(Role.rider, 'Rider', [
     (0, 'Online'),
-    (4300, 'Gets the offer'),
-    (6900, 'Takes the job'),
-    (8300, 'Collects it with a code'),
-    (9900, 'Rides there'),
-    (14500, 'Is at the door'),
-    (15800, 'Takes the cash'),
+    (4300, 'New order'),
+    (6900, 'Accepts it'),
+    (8300, 'Enters the pickup code'),
+    (9900, 'Delivers it'),
+    (14500, 'At the door'),
+    (15800, 'Collects the cash'),
     (16700, 'Enters the code'),
     (17500, 'Earned ₹41'),
   ]);

@@ -26,44 +26,16 @@ import 'phone.dart';
 
 /// The scenes in their order, with what stands next to the phone.
 enum _Scene {
-  start(Role.customer, appName, 'Medicines from the\npharmacy around the corner'),
-  order(
-    Role.customer,
-    'Order in a few taps',
-    'What the family needs every month is already on the first page.',
-  ),
-  follow(
-    Role.customer,
-    'Follow it to the door',
-    'A code makes sure that the bag gets to the right person.',
-  ),
-  care(Role.customer, 'Remember every dose', 'For everybody in the family.'),
-  paper(
-    Role.customer,
-    'From paper to reminders',
-    'The pharmacist has read the prescription. One tap sets up all of it.',
-  ),
-  shop(
-    Role.shopkeeper,
-    'Check, pack, hand over',
-    'A new order rings at the counter. The bag shows what is still missing.',
-  ),
-  till(
-    Role.shopkeeper,
-    'Sell at the counter',
-    'The same shelves and the same bills for people who walk in.',
-  ),
-  rider(
-    Role.rider,
-    'Pick up and deliver',
-    'The way there, the right change, and what the trip brings.',
-  ),
-  admin(Role.admin, 'Run the whole pharmacy', 'Sales, people, stock and offers, wherever you are.'),
-  support(
-    Role.support,
-    'Help people quickly',
-    'Every question comes with the order that it is about.',
-  );
+  start(Role.customer, appName, 'Medicines from your\nlocal pharmacy'),
+  order(Role.customer, 'Order in a few taps', 'Medicines for the whole family.'),
+  follow(Role.customer, 'Track your order', 'Live on the map, with a code at the door.'),
+  care(Role.customer, 'Never miss a dose', 'Reminders for the whole family.'),
+  paper(Role.customer, 'Reminders in one tap', 'Straight from your prescription.'),
+  shop(Role.shopkeeper, 'Review and pack', 'New orders ring at the counter.'),
+  till(Role.shopkeeper, 'Sell at the counter', 'Same stock, same bills.'),
+  rider(Role.rider, 'Pick up and deliver', 'Navigation, change and earnings.'),
+  admin(Role.admin, 'Run the whole pharmacy', 'Sales, staff, stock and offers.'),
+  support(Role.support, 'Answer customers fast', 'Every question comes with its order.');
 
   const _Scene(this.role, this.title, this.words);
 
@@ -202,7 +174,7 @@ void main() {
     },
     (app, film, tester) async {
       await film.roll(700);
-      await film.tap(find.textContaining('On the way').first, then: 900);
+      await film.tap(find.textContaining('picked up your order').first, then: 900);
       for (var t = 0.36; t < 0.965; t += 0.0275) {
         ride(app, t);
         await film.roll(200);
@@ -258,7 +230,7 @@ void main() {
       await film.tap(find.textContaining(line.name).last, then: 900);
     }
     await film.roll(400);
-    await film.tap(button('Packed').first, then: 2200);
+    await film.tap(button('Mark as packed').first, then: 2200);
   });
 
   scene(_Scene.till, path: Paths.shopCounter, (app, film, tester) async {
@@ -268,8 +240,8 @@ void main() {
     await film.tap(said(RegExp('^Add ORS')).first, then: 800);
     await film.tap(button('Take payment').first, then: 1200);
     await film.tap(find.text('₹200').first, then: 1200);
-    await film.tap(button('Finish sale').first, then: 3300);
-    await film.tap(button('Next customer').first, then: 1400);
+    await film.tap(button('Mark as paid').first, then: 3300);
+    await film.tap(button('New sale').first, then: 1400);
   });
 
   scene(_Scene.rider, path: Paths.riderHome, (app, film, tester) async {
@@ -295,15 +267,15 @@ void main() {
       app.as(from, 'sendMessage', {'id': chat['id'], 'text': text});
     }
 
-    await film.tap(find.text('I am at the counter'), then: 1000);
+    await film.tap(find.text('Reached pharmacy'), then: 1000);
     write(shop, 'It is ready at the counter. The pickup code is ${mine.pickupCode}.');
     await film.roll(1100);
     await film.tap(find.text('Use ${mine.pickupCode}'), then: 3800);
-    if (find.text('I am already there').evaluate().isNotEmpty) {
-      await film.tap(find.text('I am already there'), then: 900);
+    if (find.text('Not now').evaluate().isNotEmpty) {
+      await film.tap(find.text('Not now'), then: 900);
     }
     await swipe(film, tester.getRect(find.byType(SwipeToConfirm).last), then: 1500);
-    await film.tap(find.text('I have the cash'), then: 1200);
+    await film.tap(button('Cash received'), then: 1200);
     final now = app.all.get(Col.orders, mine.id);
     write(now.customer.id, 'Coming to the door. My code is ${now.deliveryCode}.');
     await film.roll(1100);

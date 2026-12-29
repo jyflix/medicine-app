@@ -63,7 +63,7 @@ each kind, each with a phone number of its own.
 - Your **drug licence number**, which stands on every invoice.
 - The **phone number** that customers see when they need help.
 
-**Your medicines** are typed in one by one, in Stock, "Add a product". There is no way yet to load them from
+**Your medicines** are typed in one by one, in Stock, "Add product". There is no way yet to load them from
 a file. Somebody who can program can send them to the server with the call `saveProduct`.
 [The protocol](../server/PROTOCOL.md) shows how to make a call, and the fields are those of `Product` in
 `packages/pharmacy_core/lib/src/models/catalog.dart`. Prices are in paise. Always send `schedule` and
@@ -135,15 +135,15 @@ There is no tracking, no advertising and nothing that counts visitors.
 
 ## Your customers and riders
 
-- **Customers** can order as soon as they have signed up, with "Create account" on the sign-in page. "Tell
-  your customers" writes a message for them.
-- **Riders and shopkeepers** sign up by themselves and wait for your yes, or you add them under People, "Add
-  a team member".
+- **Customers** can order as soon as they have signed up, with "Create account" on the sign-in page.
+  "Invite customers" writes a message for them.
+- **Riders and shopkeepers** sign up by themselves and wait until you approve them, or you add them under
+  People, "Add staff".
 - **Phone numbers are not confirmed.** Anybody can sign up with the number of a neighbour. So the first
   time you pick an account at the till or for an order by phone, the app asks whether it is really them.
   Before you say yes, ask whether they signed up themselves, and call the number: from then on the account
   shows what you sell to it and where it goes. Until then a sale only gets their name and number.
-- **Look at what people report.** On your overview, "Needs you" shows every review and message that somebody
+- **Look at what people report.** On your overview, "To do" shows every review and message that somebody
   has reported. Hide the review or block whoever wrote it, and answer soon, because the app stores expect
   that. The app itself only turns away reviews with plainly rude words. That list is short, in English and
   Hindi, and stands in `packages/pharmacy_core/lib/src/manners.dart`.
@@ -166,7 +166,7 @@ There is no tracking, no advertising and nothing that counts visitors.
   is back. Think of a paper pad for that hour.
 - **The way on the map is an estimate.** The app draws a line along made-up blocks between the shop and the
   door, on average a quarter longer than the straight line. The minutes, and the kilometres that a rider is
-  paid for, come from it. For the real way there is the button "Directions". Only the demo has real roads.
+  paid for, come from it. For the real way there is the button "Navigate". Only the demo has real roads.
 - **The streets on the map come from OpenStreetMap,** whose servers are run by volunteers and make no promise
   to shops. That is fine for a small one. A busy one should pay for a map service, see
   [Make it yours](make-it-yours.md#the-map).

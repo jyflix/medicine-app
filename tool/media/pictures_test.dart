@@ -16,46 +16,46 @@ const _pictures = <String, (Role, List<(String screen, String words)>)>{
   'customer': (
     Role.customer,
     [
-      ('shop_home_light_1', 'Buy it again'),
+      ('shop_home_light_1', 'Order in a few taps'),
       ('shop_product_light_1', 'Find it for less'),
-      ('order_live_light', 'Follow the scooter'),
-      ('care_today_light', 'Remember every dose'),
+      ('order_live_light', 'Track your order'),
+      ('care_today_light', 'Never miss a dose'),
     ],
   ),
   'shopkeeper': (
     Role.shopkeeper,
     [
-      ('counter_today_light', 'See what waits'),
-      ('counter_review_light', 'Check a prescription'),
-      ('counter_order_packing_light', 'Pack the bag'),
+      ('counter_today_light', 'See what to do'),
+      ('counter_review_light', 'Review prescriptions'),
+      ('counter_order_packing_light', 'Pack orders'),
       ('stock_till_done_light', 'Sell at the counter'),
     ],
   ),
   'rider': (
     Role.rider,
     [
-      ('ride_home_offers_light', 'Take a job or pass'),
-      ('ride_job_3ride_light', 'Ride there'),
+      ('ride_home_offers_light', 'Accept or decline'),
+      ('ride_job_3ride_light', 'Find the way'),
       ('ride_job_5change_light', 'Give the right change'),
-      ('ride_job_7done_light', 'See what you earned'),
+      ('ride_job_7done_light', 'See your earnings'),
     ],
   ),
   'admin': (
     Role.admin,
     [
-      ('admin_home_light', 'See how the day goes'),
-      ('office_reports_light', 'Read the numbers'),
-      ('admin_people_light', 'Choose who works here'),
-      ('manage_place_set_light', 'Set how far you deliver'),
+      ('admin_home_light', 'See today at a glance'),
+      ('office_reports_light', 'Reports for any day'),
+      ('admin_people_light', 'Approve staff'),
+      ('manage_place_set_light', 'Set the delivery area'),
     ],
   ),
   'support': (
     Role.support,
     [
-      ('support_inbox_light', 'See who waits longest'),
-      ('support_chat_answered_light', 'Answer in the app'),
-      ('support_refund_item_light', 'Give money back'),
-      ('support_order_road_light', 'Find the order'),
+      ('support_inbox_light', 'See who is waiting'),
+      ('support_chat_answered_light', 'Reply in the app'),
+      ('support_refund_item_light', 'Refund an item'),
+      ('support_order_road_light', 'Find any order'),
     ],
   ),
   'dark': (

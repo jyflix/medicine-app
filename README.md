@@ -7,9 +7,8 @@
 [![iOS 15 or later](https://img.shields.io/badge/iOS-15_or_later-0B6E80)](docs/phones.md#iphone)
 
 **One app for a local pharmacy that delivers medicines, for Android and iPhone.** Customers order, the
-shop packs, riders deliver, the owner keeps an eye on it all, and support helps. All five use the same
-app, and each of them sees their own version of it. A small server that you run yourself connects
-their phones.
+shop packs, riders deliver, the owner manages everything, and support helps. All five use the same app,
+each with their own pages. A small server that you run yourself connects their phones.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/one-order-still.webp">
@@ -21,9 +20,8 @@ their phones.
 **[See everything it can do](docs/features.md)** ·
 **[Run your own pharmacy](docs/real-pharmacy.md)**
 
-Upchaar (उपचार) is Hindi for treatment. Everything in the app moves around one idea: a capsule that
-splits and joins. The basket, the code at the door, the switches and the page that opens when you step
-into a role all do it, and a small scooter carries the rest.
+Upchaar (उपचार) is Hindi for treatment. The design has one idea: a capsule that splits and joins. You
+find it in the basket, the switches, the delivery code and the way a page opens.
 
 ## Try it
 
@@ -44,57 +42,56 @@ flutter pub get
 flutter run
 ```
 
-The app starts with a demo pharmacy that has 45 days behind it and runs entirely on the phone, without
-an account and without a server. Tap one of five people to step into their role. The others are played
-for you, so an order you place as the customer is accepted, packed and delivered while you watch.
-"Reset demo" on the account page brings the first day back.
+The app opens with a demo pharmacy that has 45 days of orders and runs entirely on the phone, without a
+server. Choose a role under "Login as", type any mobile number, and you are in. The other people are
+played for you, so an order you place as the customer is accepted, packed and delivered while you
+watch. On the account page, "Switch role" takes you to another role, and "Reset demo" starts again
+from the first day.
 
 ## Five people, one app
 
 ### Customers
 
-They find a medicine by its brand, by what is in it or by what hurts, also in everyday Hindi and six
-other Indian languages. They order for themselves or somebody in the family, send a photo of the
-prescription, follow the scooter and hand over a code at the door. Once the pharmacist has typed in when
-to take what, one tap turns it into reminders. Questions go straight to the pharmacist.
+Search by brand, ingredient or symptom, also in everyday Hindi and six other Indian languages. Order for
+yourself or the family, upload a prescription, track the order on the map and share a code at the door.
+Once the pharmacist has typed in the doses, one tap turns a prescription into reminders. Questions go
+straight to the pharmacist.
 
-![Four screens of the customer: things to buy again, a medicine with cheaper ones of the same kind, the scooter on the map, and the doses of the day](docs/media/customer.webp)
+![Four screens of the customer: the home page, a medicine with cheaper alternatives, live tracking on the map, and today's doses](docs/media/customer.webp)
 
 ### The shop
 
-The phone at the counter rings when an order comes in. The shopkeeper checks the prescription medicine
-by medicine and packs from a list that knows batches and expiry dates. The till, orders by phone,
-purchases, recalls and the count of the drawer in the evening are in the same app, on the same
-shelves.
+The phone at the counter rings when an order comes in. Review the prescription medicine by medicine, and
+pack from a list that knows batches and expiry dates. The till, orders by phone, purchases, recalls and
+the cash drawer are in the same app and use the same stock.
 
-![Four screens of the shop: everything that waits, a prescription to check, a bag being packed, and a sale at the counter](docs/media/shopkeeper.webp)
+![Four screens of the shop: today's work, a prescription to review, an order being packed, and a sale at the counter](docs/media/shopkeeper.webp)
 
 ### Riders
 
-They go online when they want to work and take a job or pass. The app is made for a phone on a
-handlebar: large signs, one thing to do at a time, the right change worked out, and what the day has
-earned.
+Go online, look at the trip on the map, and accept or decline. The app is made for a phone on a
+handlebar: large words, one step at a time, navigation and street view, the change worked out, and the
+earnings of the day.
 
-![Four screens of the rider: two offers, the way to the customer, the change to give back, and a finished delivery](docs/media/rider.webp)
+![Four screens of the rider: two offers with their trips on a map, the way to the customer, the change to give back, and a finished delivery](docs/media/rider.webp)
 
 ### The owner
 
-How the day goes, what is left after buying the goods, who may work here, what things cost, and where
-the scooters are right now.
+Sales, profit and orders for today or any other day, live riders on a map, approvals, staff, prices,
+coupons and notifications.
 
-![Four screens of the owner: the overview with a live map, the reports, people who wait for a yes, and the delivery area](docs/media/admin.webp)
+![Four screens of the owner: the overview with a live map, the reports, approvals, and the delivery area](docs/media/admin.webp)
 
 ### Support
 
-A question about an order comes with that order. Money goes back item by item, and a question about a
-medicine goes to the pharmacist with a tap.
+Every question comes with its order. Refund single items, and pass a question about a medicine to the
+pharmacist with one tap.
 
-![Four screens of support: the people who wait, a conversation, a refund for one item, and an order on its way](docs/media/support.webp)
+![Four screens of support: the open chats, a conversation, a refund for one item, and an order on its way](docs/media/support.webp)
 
-### And everybody
+### Everybody
 
-Light and dark colours, large letters, words for a screen reader, and less motion for people whose
-phone asks for that.
+Light and dark, five text sizes, support for screen readers, and reduced motion.
 
 ![Four screens in dark colours: customer, shop, rider and owner](docs/media/dark.webp)
 
@@ -117,11 +114,16 @@ dart pub get
 dart run bin/server.dart --demo
 ```
 
-This starts a demo that several phones can share. On the page with the five people, tap "Connect to your
-pharmacy" and enter the address of your computer in the same Wi-Fi, with the port, such as
-`192.168.1.10:8080`. Nobody is played for you here. Sign in with `55500 00001` as the customer,
-`55500 00002` as the shopkeeper, `55500 00003` as the rider, `55500 00004` as the admin or `55500 00005`
-as support. The password is always `demo123`.
+This starts a demo that several phones can share. Then tell the app the address of your computer in the
+same Wi-Fi, from the folder of the app:
+
+```sh
+flutter run --dart-define=PHARMACY_SERVER=http://192.168.1.10:8080
+```
+
+Nobody is played for you here. Sign in with `55500 00001` as the customer, `55500 00002` as the
+shopkeeper, `55500 00003` as the rider, `55500 00004` as the admin or `55500 00005` as support. The
+password is always `demo123`.
 
 For a real pharmacy you need [permission](#licence) first. Then:
 
