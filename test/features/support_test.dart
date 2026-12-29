@@ -75,6 +75,9 @@ Finder row(String title) =>
 
 Finder tab(String label) => named(RegExp('^$label(, [0-9]+)?\$'));
 
+/// Something to do among the details of a ticket. It may say a sum as well: "Refund, ₹112".
+Finder action(String label) => named(RegExp('^$label(, .+)?\$'));
+
 extension on TestApp {
   ChatThread ticket(String subject) => all.all(Col.threads).firstWhere((t) => t.subject == subject);
 
@@ -542,7 +545,7 @@ void main() {
       final app = await _support(tester);
       final order = app.all.all(Col.orders).firstWhere((o) => o.status == OrderStatus.accepted);
       await app.push(Paths.supportOrder(order.id));
-      await app.press(find.textContaining('Write to'));
+      await app.press(named(RegExp('^Message ')));
       expect(app.shows('No messages yet'), isTrue);
       await tester.enterText(find.byType(TextField), 'Hello, your order is packed soon.');
       await tester.pump();
@@ -620,7 +623,7 @@ void main() {
       expect(find.text('I am outside'), findsOne);
       expect(find.text('Two minutes away'), findsOne);
       expect(app.shows('No messages yet'), isTrue);
-      expect(app.shows('gets a notification.'), isTrue);
+      expect(app.shows('${firstNameOf(job.customer.name)} gets a notification'), isTrue);
     });
 
     testWidgets('keeps a draft for each conversation', (tester) async {
@@ -1037,13 +1040,17 @@ void main() {
     ];
 
     testWidgets('puts the most pressing ticket on top', (tester) async {
-      await _support(tester);
+      final app = await _support(tester);
       expect(names(tester), ['Harish Murthy', 'Sunita Reddy', 'Faizan Ahmed']);
-      expect(named('To answer, 3'), findsOne);
-      expect(named('Answered, 1'), findsOne);
-      expect(named('Solved, 2'), findsOne);
+      expect(named('Open, 3'), findsOne);
       expect(find.text('48 min'), findsOne);
-      expect(named(RegExp('^Harish Murthy, Wrong item in my bag, waiting 48 min')), findsOne);
+      expect(named(RegExp('^Harish Murthy, Wrong item in my bag, waiting for 48 min')), findsOne);
+
+      // Only of those that wait it matters how many are left.
+      await app.press(named('Answered'));
+      expect(names(tester), ['Vikram Joshi']);
+      await app.press(named('Solved'));
+      expect(names(tester), ['Ananya Rao', 'Ananya Rao']);
     });
 
     testWidgets('a new question appears by itself, and an answer moves it on', (tester) async {
@@ -1054,8 +1061,8 @@ void main() {
         'text': 'I see the amount two times.',
       });
       await app.settle();
-      expect(named('To answer, 4'), findsOne);
-      expect(app.shows('4 people waiting'), isTrue);
+      expect(named('Open, 4'), findsOne);
+      expect(named('Tickets, 4 waiting'), findsOne, reason: 'the bar below says it on every tab');
       app.write(_farah, app.wrongItem, 'I am sorry about that.');
       await app.settle();
       expect(names(tester), isNot(contains('Harish Murthy')));
@@ -1068,7 +1075,7 @@ void main() {
       final app = await _support(tester), card = find.byType(TicketCard);
       await tester.drag(card.first, const Offset(200, 0));
       await app.settle();
-      expect(app.shows('You help Harish now'), isTrue);
+      expect(app.shows('Assigned to you'), isTrue);
       expect(find.descendant(of: card.first, matching: find.text('Yours')), findsOne);
       expect(app.wrongItem.agentId, isNull, reason: 'it can still be undone');
       await app.undo();
@@ -1086,11 +1093,11 @@ void main() {
       final app = await _support(tester), card = find.byType(TicketCard);
       bool told() => app.all
           .all(Col.notices)
-          .any((n) => n.userId == _harish && n.title.contains('We marked "Wrong item in my bag"'));
+          .any((n) => n.userId == _harish && n.title == 'Solved: Wrong item in my bag');
       await tester.drag(card.first, const Offset(-200, 0));
       await app.settle();
       expect(names(tester), ['Sunita Reddy', 'Faizan Ahmed']);
-      expect(app.shows('Solved for Harish'), isTrue);
+      expect(app.shows('Marked as solved'), isTrue);
       expect(told(), isFalse);
       await app.undo();
       expect(names(tester).first, 'Harish Murthy');
@@ -1111,15 +1118,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       await tester.tap(tab('Answered'));
       await app.settle();
-      expect(app.shows('Solved for Harish'), isTrue);
-      expect(named('Solved, 3'), findsOne);
+      expect(app.shows('Marked as solved'), isTrue);
+      expect(named('Open, 2'), findsOne);
+      await app.press(tab('Solved'));
+      expect(names(tester), ['Harish Murthy', 'Ananya Rao', 'Ananya Rao']);
       await app.undo();
 
-      await app.press(tab('To answer'));
+      await app.press(tab('Open'));
       await tester.drag(find.byType(TicketCard).first, const Offset(-200, 0));
       await tester.pump(const Duration(milliseconds: 60));
       await app.go(Paths.supportOrders);
-      expect(app.shows('Solved for Harish'), isTrue);
+      expect(app.shows('Marked as solved'), isTrue);
       await app.letGo();
       expect(app.wrongItem.status, TicketStatus.resolved);
     });
@@ -1141,20 +1150,20 @@ void main() {
       final app = await _support(tester);
       final node = tester.getSemantics(find.byType(TicketCard).first);
       final data = node.getSemanticsData();
-      expect(data.label, startsWith('Harish Murthy, Wrong item in my bag, waiting 48 min'));
+      expect(data.label, startsWith('Harish Murthy, Wrong item in my bag, waiting for 48 min'));
       expect(data.hasAction(SemanticsAction.tap), isTrue, reason: 'all in one place');
       final labels = [
         for (final id in data.customSemanticsActionIds ?? const <int>[])
           CustomSemanticsAction.getAction(id)!.label,
       ];
-      expect(labels, unorderedEquals(['Take it', 'Solved']));
+      expect(labels, unorderedEquals(['Assign to me', 'Solve']));
       tester.binding.performSemanticsAction(
         SemanticsActionEvent(
           type: SemanticsAction.customAction,
           viewId: tester.view.viewId,
           nodeId: node.id,
           arguments: CustomSemanticsAction.getIdentifier(
-            const CustomSemanticsAction(label: 'Solved'),
+            const CustomSemanticsAction(label: 'Solve'),
           ),
         ),
       );
@@ -1177,7 +1186,7 @@ void main() {
       await app.press(named('Mark as solved'));
       app.write(_harish, app.wrongItem, 'I found it.');
       await app.settle();
-      expect(app.shows('Harish wrote again, so it stays open'), isTrue);
+      expect(app.shows('Harish replied, ticket still open'), isTrue);
       expect(app.shows('Marked as solved'), isFalse);
       await app.letGo();
       expect(app.wrongItem.status, TicketStatus.open);
@@ -1225,7 +1234,7 @@ void main() {
       await look('strip counter');
       expect(names(tester), ['Ananya Rao'], reason: 'also the solved ones');
       await look('xyzzy');
-      expect(app.shows('No ticket matches that'), isTrue);
+      expect(app.shows('No results'), isTrue);
       await look('');
       expect(names(tester), hasLength(3));
     });
@@ -1239,12 +1248,12 @@ void main() {
           }
         },
       );
-      expect(app.shows('Nobody is waiting'), isTrue);
-      expect(app.shows('Everybody has an answer'), isTrue);
+      expect(named('Open'), findsOne, reason: 'without a number, because nobody is waiting');
+      expect(app.shows('All caught up'), isTrue);
       await app.press(tab('Answered'));
-      expect(app.shows('Nobody has to write back'), isTrue);
+      expect(app.shows('No answered tickets'), isTrue);
       await app.press(tab('Solved'));
-      expect(app.shows('Nothing solved yet'), isTrue);
+      expect(app.shows('No solved tickets'), isTrue);
     });
   });
 
@@ -1260,20 +1269,23 @@ void main() {
     testWidgets('has everything about the person behind a pull', (tester) async {
       final app = await open(tester, 'Wrong item in my bag');
       expect(app.shows('P-1435, delivered'), isTrue);
-      expect(app.shows('High priority'), isTrue);
-      expect(row('Refund P-1435'), findsNothing);
+      expect(app.shows('Urgent'), isTrue);
+      expect(action('Refund'), findsNothing);
 
       final handle = tester.getCenter(named(RegExp('^Details: ')));
       await tester.timedDragFrom(handle, const Offset(0, 420), const Duration(milliseconds: 400));
       await app.settle();
-      expect(row('Refund P-1435'), findsOne);
-      expect(row('Credit the wallet'), findsOne);
+      expect(action('Refund'), findsOne);
+      expect(action('Add credit'), findsOne);
       expect(row('Harish Murthy'), findsOne);
       expect(find.byType(OrderStrip), findsOne);
-      expect(app.shows('Earlier orders'), isTrue);
+      final before = app.all
+          .all(Col.orders)
+          .lastWhere((o) => o.customer.id == _harish && !o.isCounter && o.number != 'P-1435');
+      expect(row(before.number), findsOne, reason: 'what they ordered before');
 
       await app.press(named('Close the details'));
-      expect(row('Refund P-1435'), findsNothing);
+      expect(action('Refund'), findsNothing);
     });
 
     testWidgets('is the same page wherever support opens it', (tester) async {
@@ -1281,17 +1293,17 @@ void main() {
       await app.push(Paths.chat(app.wrongItem.id));
       expect(named('Mark as solved'), findsOne);
       await unfold(app);
-      expect(row('Refund P-1435'), findsOne);
+      expect(action('Refund'), findsOne);
     });
 
     testWidgets('makes room again when somebody starts to write', (tester) async {
       final app = await open(tester, 'Wrong item in my bag');
       await unfold(app);
-      expect(row('Refund P-1435'), findsOne);
+      expect(action('Refund'), findsOne);
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);
       addTearDown(tester.view.resetViewInsets);
       await app.settle();
-      expect(row('Refund P-1435'), findsNothing);
+      expect(action('Refund'), findsNothing);
       expect(app.shows('I ordered zinc tablets'), isTrue);
       expect(tester.getRect(named('Send')).bottom, lessThan(844 - 320));
     });
@@ -1301,13 +1313,13 @@ void main() {
       Order order() => app.all.get(Col.orders, app.wrongItem.orderId!);
       final total = order().bill.total, zinc = app.worthOf(order(), 'Zinc 20');
       await unfold(app);
-      expect(app.shows('Up to $total'), isTrue);
-      await app.press(row('Refund P-1435'));
+      expect(named('Refund, $total'), findsOne, reason: 'as much as can go back');
+      await app.press(action('Refund'));
 
       await tester.enterText(find.byType(MoneyField), '99999');
       await app.press(find.text('Wrong item'));
       await app.press(find.textContaining(RegExp('^Refund ₹')));
-      expect(app.shows('No more than $total can go back.'), isTrue);
+      expect(app.shows('Up to $total can be refunded'), isTrue);
       expect(order().refunded, Money.zero);
 
       await app.press(
@@ -1318,7 +1330,8 @@ void main() {
       expect(Money(balanceOf(app.all, _harish, LedgerKind.wallet)), zinc);
       await app.letGo();
       await unfold(app);
-      expect(app.shows('$zinc refunded, up to ${total - zinc} more'), isTrue);
+      expect(find.text('$zinc refunded'), findsOne);
+      expect(named('Refund, ${total - zinc}'), findsOne, reason: 'as much as is left');
     });
 
     testWidgets('is dealt with in seven taps', (tester) async {
@@ -1341,7 +1354,7 @@ void main() {
       expect(app.all.get(Col.orders, app.wrongItem.orderId!).refunded, back);
 
       // The panel has made room, and the words are there.
-      expect(row('Refund P-1435'), findsNothing);
+      expect(action('Refund'), findsNothing);
       final words = 'I am sorry, Harish. $back for Zinc 20 is back in your wallet.';
       expect(app.field.text, words);
       await tap(find.text('Send and solve'));
@@ -1362,9 +1375,9 @@ void main() {
       await unfold(app);
       await app.press(find.text('Zinc 20'));
       // Support is not where the drawer is.
-      expect(app.shows("It is in Harish's wallet straight away."), isTrue);
+      expect(app.shows('Reaches the wallet at once'), isTrue);
       await app.press(find.text('Cash'));
-      expect(app.shows('The shop hands it over, and gets a message now.'), isTrue);
+      expect(app.shows('The shop pays it in cash'), isTrue);
       await app.press(find.text('Wrong item'));
       await app.press(find.textContaining(RegExp('^Refund ₹')));
       expect(balanceOf(app.all, _harish, LedgerKind.wallet), 0);
@@ -1376,7 +1389,7 @@ void main() {
       final order = app.all.get(Col.orders, app.wrongItem.orderId!);
       final done = savedReplies(app.wrongItem, order: order);
       expect(
-        done.singleWhere((r) => r.title == 'Refund is done').text,
+        done.singleWhere((r) => r.title == 'Refund sent').text,
         'The refund of $back for order P-1435 went back in cash.',
       );
 
@@ -1387,7 +1400,7 @@ void main() {
         find.descendant(of: find.byType(OrderStrip), matching: find.text('Zinc 20')),
         findsNothing,
       );
-      await app.press(row('Refund P-1435'));
+      await app.press(action('Refund'));
       expect(find.text('Zinc 20'), findsNothing);
     });
 
@@ -1423,10 +1436,10 @@ void main() {
       final who = app.credit.customerId;
       final before = balanceOf(app.all, who, LedgerKind.wallet);
       await unfold(app);
-      await app.press(row('Credit the wallet'));
+      await app.press(action('Add credit'));
       await app.press(find.text('₹50'));
       await app.press(find.textContaining(RegExp('^Add ₹')));
-      expect(app.shows('Please give a reason.'), isTrue);
+      expect(app.shows('Enter a reason'), isTrue);
       await app.press(find.text('Sorry for the delay'));
       await app.press(find.textContaining(RegExp('^Add ₹')));
       expect(balanceOf(app.all, who, LedgerKind.wallet), before + 5000);
@@ -1435,8 +1448,8 @@ void main() {
     testWidgets('can be taken and given another priority', (tester) async {
       final app = await open(tester, 'Wrong item in my bag');
       await unfold(app);
-      await app.press(row('Take it'));
-      expect(row('Take it'), findsNothing);
+      await app.press(action('Assign to me'));
+      expect(action('Assign to me'), findsNothing);
       await tester.ensureVisible(tab('Normal'));
       await app.press(tab('Normal'));
       expect(app.wrongItem.priority, TicketPriority.normal);
@@ -1521,10 +1534,11 @@ void main() {
       final app = await open(tester, 'Wrong item in my bag');
       final before = app.wrongItem.messages.length;
       await app.press(named('Saved replies'));
-      await tester.enterText(find.byType(TextField).last, 'refund done');
+      expect(find.text('Missing item'), findsOne);
+      await tester.enterText(find.byType(TextField).last, 'refund now');
       await app.settle();
-      expect(find.text('Say hello'), findsNothing);
-      await app.press(find.text('Refund is done'));
+      expect(find.text('Missing item'), findsNothing);
+      await app.press(find.text('Refund sent'));
       expect(
         app.field.text,
         'The refund for order P-1435 is in your wallet now. You can use it for your next order.',
@@ -1536,7 +1550,7 @@ void main() {
       await app.press(named('Saved replies'));
       await tester.enterText(find.byType(TextField).last, 'xyzzy');
       await app.settle();
-      expect(app.shows('No reply matches "xyzzy"'), isTrue);
+      expect(app.shows('No results'), isTrue);
     });
 
     testWidgets('says when a colleague has it', (tester) async {
@@ -1551,7 +1565,8 @@ void main() {
       await app.push(Paths.supportTicket(app.wrongItem.id));
       expect(app.shows('With Meera'), isTrue);
       await unfold(app);
-      expect(app.shows('From Meera'), isTrue);
+      expect(action('Assign to me'), findsOne);
+      expect(app.shows('With Meera'), isTrue, reason: 'whoever takes it still sees from whom');
     });
 
     testWidgets('stays calm when the account is deleted', (tester) async {
@@ -1580,10 +1595,10 @@ void main() {
       expect(tester.getSize(more(said.text)), const Size(48, 48));
       await app.press(more(said.text));
       await app.press(row('Report'));
-      expect(app.shows('Only the owner of the pharmacy sees your report.'), isTrue);
+      expect(app.shows('Only the pharmacy owner sees this'), isTrue);
       await app.press(find.text('Rude or hurtful'));
       await app.press(find.text('Send report'));
-      expect(app.shows('Thank you. The pharmacy looks at it.'), isTrue);
+      expect(app.shows('Report sent'), isTrue);
       expect(report(app).reportedId, said.id);
       expect(report(app).reportedIn, app.orderChat.id);
       expect(report(app).last!.text, 'Rude or hurtful');
@@ -1593,7 +1608,7 @@ void main() {
       await app.settle(5000);
       await app.press(more(said.text));
       expect(row('Report'), findsNothing);
-      expect(app.shows('We have it'), isTrue);
+      expect(find.descendant(of: row('Reported'), matching: find.text('Received')), findsOne);
       await app.press(row('Reported'));
       expect(app.path, Paths.chat(report(app).id));
       final next = whatComesNext(report(app), app.container.read(shopProvider), now)!;
@@ -1605,7 +1620,7 @@ void main() {
       app.router.pop();
       await app.settle();
       await app.press(more(said.text));
-      expect(app.shows('Nandini answered'), isTrue);
+      expect(app.shows('Nandini replied'), isTrue);
     });
 
     testWidgets('is offered to everybody but the owner, and never for their own words', (
@@ -1656,7 +1671,7 @@ void main() {
       server.offline = false;
       await app.settle(5000);
       await app.press(find.text('Send report'));
-      expect(app.shows('Thank you. The pharmacy looks at it.'), isTrue);
+      expect(app.shows('Report sent'), isTrue);
       expect(report(app).last!.text, 'Advertising');
     });
   });
@@ -1767,22 +1782,24 @@ void main() {
       final id = app.credit.id, before = app.credit.topic;
       await app.push(Paths.supportTicket(id));
       await app.press(named(RegExp('^Details: ')));
-      await app.press(row('Hand to the pharmacist'));
-      expect(app.shows('With the pharmacist'), isTrue);
-      expect(row('Hand to the pharmacist'), findsNothing);
-      expect(row('Take it'), findsNothing, reason: 'the shop answers now');
+      await app.press(action('Send to pharmacist'));
+      expect(app.shows('With pharmacist'), isTrue);
+      expect(action('Send to pharmacist'), findsNothing);
+      expect(action('Assign to me'), findsNothing, reason: 'the shop answers now');
       await app.undo();
-      expect(row('Hand to the pharmacist'), findsOne);
+      expect(action('Send to pharmacist'), findsOne);
       await app.letGo();
       expect(app.credit.topic, before);
 
-      await app.press(row('Hand to the pharmacist'));
+      await app.press(action('Send to pharmacist'));
       await app.letGo();
       expect(app.credit.isForPharmacist, isTrue);
       expect((app.credit.status, app.credit.agentId), (TicketStatus.open, null));
       // Words of support do not change that, and there is nothing to solve for them.
       expect(find.text('Saved replies'), findsNothing);
-      await app.press(find.textContaining('I have asked our pharmacist, Sunita'));
+      final reply = find.textContaining('I have asked our pharmacist, Sunita');
+      await app.reveal(reply);
+      await app.press(reply);
       expect(find.text('Send and solve'), findsNothing);
       await app.press(named('Send'));
       expect((app.credit.status, app.credit.agentId), (TicketStatus.open, null));
@@ -1795,11 +1812,11 @@ void main() {
       final app = await _support(tester);
       ask(app, productId: paracetamol);
       await app.settle();
-      expect(named('To answer, 3'), findsOne);
-      await app.reveal(find.text('With the pharmacist'));
+      expect(named('Open, 3'), findsOne);
+      await app.reveal(find.text('With pharmacist'));
       await app.reveal(find.text('dolo'));
       await app.press(find.text('dolo'));
-      expect(app.shows('With the pharmacist'), isTrue);
+      expect(app.shows('With pharmacist'), isTrue);
       expect(find.byType(ProductStrip), findsNothing, reason: 'there are no products here');
     });
 
@@ -1807,17 +1824,17 @@ void main() {
       final app = await _support(tester);
       await app.push(Paths.supportTicket(app.wrongItem.id));
       await app.press(named(RegExp('^Details: ')));
-      await app.press(row('Take it'));
+      await app.press(action('Assign to me'));
       // Nobody has heard of it yet, so nobody hears of this.
-      await app.press(row('Give it back'));
+      await app.press(action('Unassign'));
       await app.letGo();
       expect(app.wrongItem.agentId, isNull);
 
-      await app.press(row('Take it'));
+      await app.press(action('Assign to me'));
       await app.letGo();
       expect(app.wrongItem.agentId, app.me.id);
-      await app.press(row('Give it back'));
-      expect(row('Take it'), findsOne);
+      await app.press(action('Unassign'));
+      expect(action('Assign to me'), findsOne);
       await app.letGo();
       expect(app.wrongItem.agentId, isNull);
       expect(app.wrongItem.status, TicketStatus.open);
