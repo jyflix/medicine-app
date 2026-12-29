@@ -1425,6 +1425,16 @@ void main() {
       expect(app.order(job.id).status, OrderStatus.arrived);
     }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
+    testWidgets('at the door nobody is asked any more', (tester) async {
+      final (app, server, job) = await onTheRoad(tester, told: false);
+      expect(app.shows('Let Meenakshi see you coming'), isTrue);
+      server.as(_me, 'moveRider', {'at': job.address!.at.toJson(), 'heading': 0});
+      await app.settle();
+      expect(app.shows('I have arrived'), isTrue);
+      expect(app.shows('Let Meenakshi see you coming'), isFalse);
+      expect(app.share, RideShare.ask, reason: 'the next ride can ask again');
+    });
+
     testWidgets('a phone that no longer asks leads to its settings', (tester) async {
       phone
         ..allowed = LocationPermission.denied

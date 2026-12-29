@@ -22,7 +22,8 @@ class RideStep extends ConsumerWidget {
   final Order order;
   final RideShare share;
 
-  /// The button for directions had to make room, so the map offers them.
+  /// The button at the bottom is for the arrival now. So the map offers directions, and nothing
+  /// is asked any more about the location.
   final bool arriving;
 
   @override
@@ -37,7 +38,9 @@ class RideStep extends ConsumerWidget {
         // Before the map, as the answer is the one thing to do until there is one.
         JobInset(
           child: Unfold(
-            child: share.needsHelp ? _ShareAsk(share, name: order.customerFirstName) : null,
+            child: share.needsHelp && !arriving
+                ? _ShareAsk(share, name: order.customerFirstName)
+                : null,
           ),
         ),
         Stack(
