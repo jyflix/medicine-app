@@ -56,10 +56,12 @@ For the releases that GitHub builds, the key has to be called `upchaar` and have
 ### Google Play
 
 ```sh
-flutter build appbundle --release
+flutter build appbundle --release --dart-define=STORE=true
 ```
 
-This makes `build/app/outputs/bundle/release/app-release.aab`, which is what Google Play wants.
+This makes `build/app/outputs/bundle/release/app-release.aab`, which is what Google Play wants. Without a key of your
+own the file has no signature at all, and Google Play does not take it. A [release](development.md#make-a-release) has
+the finished file. [Into the stores](stores.md#google-play) says where it goes.
 
 ## iPhone
 
@@ -82,35 +84,21 @@ Medicine reminders and the bell for new orders then get through while a Focus su
 the project already because Apple does not sign it for a free account, and with that you could not try the app
 on your own iPhone.
 
-Then build the app:
+Then build the app, with the [ID of your team](stores.md#the-app-store):
 
 ```sh
-flutter build ipa --release
+bash tool/iphone.sh A1B2C3D4E5
 ```
 
-This makes an `.ipa` file in `build/ios/ipa`. It cannot be sent to a phone like the file for Android. Make an entry
-for the app in [App Store Connect](https://appstoreconnect.apple.com) and upload the file with Apple's app
-Transporter. From there it goes to testers with TestFlight, and to everybody through the App Store.
+This makes an `.ipa` file in `build/ios/ipa`. It cannot be sent to a phone like the file for Android. It goes to App
+Store Connect, from there to testers with TestFlight, and to everybody through the App Store.
+[Into the stores](stores.md#the-app-store) goes through all of it.
 
 Every change to this project is built for a real iPhone and played through on a simulated one. If you put it on a
 real one, [tell us how it went](https://github.com/jyflix/upchaar/issues/new/choose).
 
 ## What the stores ask
 
-- **An account in the name of the business.** Google asks for an
-  [organization account](https://support.google.com/googleplay/android-developer/answer/13634885) for health apps,
-  and that needs a D-U-N-S number. The number is free. Apple wants
-  [apps for healthcare](https://developer.apple.com/app-store/review/guidelines/#legal) from the company itself and
-  not from one person.
-- **A privacy policy,** see [Papers and privacy](real-pharmacy.md#papers-and-privacy).
-- **Why the app uses a rider's location in the background.** The customer follows the delivery on the map, and only
-  while there is one. The app says so before the phone asks: on Android above "Continue" and "Not now", because
-  Google wants a real choice, and on an iPhone above "Continue" alone, because Apple wants a single button. Riders
-  who say no can deliver all the same. Google also wants a short film that shows it.
-- **Which data the app collects.** The table in [Papers and privacy](real-pharmacy.md#papers-and-privacy) has the
-  answer. For Apple, `ios/Runner/PrivacyInfo.xcprivacy` names every kind of data and what it is for. This file goes
-  into the iPhone app, and what you tick under App Privacy in App Store Connect has to agree with it.
-- **Whether the app encrypts anything.** It only uses HTTPS and what the phone itself offers, and that needs no
-  papers. Apple finds this answer in `ios/Runner/Info.plist`, under `ITSAppUsesNonExemptEncryption`.
-- **Whether you may sell medicines.** Both stores have rules of their own for pharmacies and ask for your licence.
-  Read them before you start, because they differ from country to country and change often.
+Both look closely at an app that sells medicines. They want an account in the name of the business, its papers, web
+pages about privacy, a server for their testers, and answers about data and about the location of a rider.
+[Into the stores](stores.md) has all of that, with the answers.

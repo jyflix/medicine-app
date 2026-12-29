@@ -28,8 +28,8 @@ The name stands in ten places. A test keeps them equal, so it tells you if you f
 The files of a [release](development.md#make-a-release) are called after the app as well. Their names are in
 `.github/workflows/release.yml`, `.github/workflows/ci.yml` (`PACKED`), `tool/release_notes.py`,
 `tool/pack_server.py` and, for the film, `tool/media/film_test.dart`. The links at the top of `README.md` lead to
-these files. Leave `--ks-key-alias upchaar` in `release.yml` as it is: that is the name of the key that
-`tool/signing.sh` makes.
+these files. Leave the word `upchaar` in `release.yml` behind `--ks-key-alias` and at the end of the line with
+`jarsigner`: that is the name of the key that `tool/signing.sh` makes.
 
 The address of this repository also stands in links and in `tool`. `git grep jyflix/upchaar` finds them all.
 
@@ -98,8 +98,8 @@ flutter build apk --release \
 
 With an empty `MAP_TILES` the app never loads any streets and draws a simple map itself.
 
-Give the same settings to `flutter build appbundle` and `flutter build ipa`, and to `flutter build apk` in
-`.github/workflows/ci.yml`, which builds the app for the releases.
+Give the same settings to `flutter build apk` and `flutter build appbundle` in `.github/workflows/ci.yml`, which
+builds the app for the releases, and to `flutter build ipa` in `tool/iphone.sh`.
 
 ## Languages
 

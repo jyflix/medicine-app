@@ -28,8 +28,8 @@ small, with a few customers you know, and keep your old way of taking orders nex
   server is enough. [The server's own page](../server/README.md) goes through it step by step.
 - **The app with your own signature** on the phones of your team and your customers, see
   [On phones](phones.md). If you want it in the app stores, Google and Apple each ask for an account that
-  costs money. For an app like this it has to be in the name of your business, not of a person, and both
-  ask for a D-U-N-S number, which is free.
+  costs money, for a D-U-N-S number, which is free, and for more. It takes some weeks, so read
+  [Into the stores](stores.md) early.
 - **One phone or tablet for the counter** that stays plugged in, with the app open. It is the one that
   rings.
 
@@ -131,7 +131,8 @@ There is no tracking, no advertising and nothing that counts visitors.
 ## Your customers and riders
 
 - **Customers** can order as soon as they have signed up. Each of them types the address of your server
-  once, on the sign-in page. "Tell your customers" writes a message with everything they need to know.
+  once, on the sign-in page, unless your app [has it already](stores.md#five-settings). "Tell your customers"
+  writes a message with everything they need to know.
 - **Riders and shopkeepers** sign up by themselves and wait for your yes, or you add them under People, "Add
   a team member".
 - **Phone numbers are not confirmed.** Anybody can sign up with the number of a neighbour. So the first

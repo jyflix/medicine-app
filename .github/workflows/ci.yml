@@ -153,6 +153,29 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
           if-no-files-found: error
+      # The same app for Google Play, which opens at one's own pharmacy. docs/stores.md says how to fill
+      # these variables of the repository. Each of them may be empty. Phones do not open such a file, so it
+      # is only built here, and the internal test of Google Play is the place to try it.
+      - name: Build the bundle for Google Play
+        env:
+          PHARMACY_SERVER: ${{ vars.PHARMACY_SERVER }}
+          PHARMACY_NAME: ${{ vars.PHARMACY_NAME }}
+          PRIVACY_POLICY: ${{ vars.PRIVACY_POLICY }}
+          TERMS_OF_USE: ${{ vars.TERMS_OF_USE }}
+          SUPPORT_PAGE: ${{ vars.SUPPORT_PAGE }}
+        run: |
+          flutter build appbundle --release --dart-define=STORE=true \
+            --dart-define=PHARMACY_SERVER="$PHARMACY_SERVER" \
+            --dart-define=PHARMACY_NAME="$PHARMACY_NAME" \
+            --dart-define=PRIVACY_POLICY="$PRIVACY_POLICY" \
+            --dart-define=TERMS_OF_USE="$TERMS_OF_USE" \
+            --dart-define=SUPPORT_PAGE="$SUPPORT_PAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-bundle
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 14
+          if-no-files-found: error
 
   # Places an order in the real app on a real Android system. Without an address for the street map,
   # because its servers are run by volunteers and not there for tests.

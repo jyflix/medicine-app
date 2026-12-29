@@ -160,9 +160,10 @@ GitHub then runs all checks once more, builds the app and the server, and opens 
 [release](https://github.com/jyflix/upchaar/releases) with the files, their checksums and the text from
 `CHANGELOG.md`. A number that does not fit the one in `pubspec.yaml` stops it before anything is built.
 
-The Android app gets [your own signature](phones.md#your-own-key) if its key is among the secrets of the
-repository, `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD`. `bash tool/signing.sh` puts it there. Without it
-the app gets a test key, and the release says so.
+The Android app and the file for [Google Play](stores.md#google-play) get
+[your own signature](phones.md#your-own-key) if its key is among the secrets of the repository, `ANDROID_KEYSTORE` and
+`ANDROID_KEYSTORE_PASSWORD`. `bash tool/signing.sh` puts it there. Without it the app gets a test key, and the release
+says so. The file for Google Play is left out then, because Google refuses that key.
 
 You can check that a file really was built by GitHub from this code:
 

@@ -128,7 +128,8 @@ For a real pharmacy you need [permission](#licence) first. Then:
 1. [Set up the server](server/README.md) on a machine that is always on.
 2. [Get the shop ready](docs/real-pharmacy.md): what to fill in, and what a pharmacist has to check
    before the first customer orders.
-3. [Put the app on phones](docs/phones.md) with your own signature, and into the stores if you like.
+3. [Put the app on phones](docs/phones.md) with your own signature, and [into the stores](docs/stores.md)
+   if you like.
 4. [Make it yours](docs/make-it-yours.md): name, colours, icon, languages and country.
 
 ## How it is built
@@ -162,6 +163,7 @@ simulated Android phone and a simulated iPhone before it counts as good.
 | [Run a real pharmacy](docs/real-pharmacy.md) | From an empty shop to the first order, and what to check |
 | [The server](server/README.md) | Set up, back up, restore, update |
 | [On phones](docs/phones.md) | Build, sign and hand out the Android and iPhone apps |
+| [Into the stores](docs/stores.md) | Google Play and the App Store: what they ask for, and what to answer |
 | [Make it yours](docs/make-it-yours.md) | Name, icon, colours, languages, country |
 | [Development](docs/development.md) | Set up a computer, run the tests, make pictures and releases |
 | [Architecture](docs/architecture.md) | How a tap becomes a change on another phone |
