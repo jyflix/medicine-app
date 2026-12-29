@@ -136,7 +136,7 @@ List<Promo> demoPromos() => [
   const Promo(
     id: 'prm_vitamins',
     title: 'Vitamins for every day',
-    body: 'Vitamin C, calcium, zinc and more',
+    body: 'Vitamin C, calcium and more',
     cta: 'Shop now',
     target: 'category:vitamins',
     art: 'vitamins',
