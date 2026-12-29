@@ -310,11 +310,6 @@ class OverPanel extends ConsumerWidget {
             const SizedBox(height: Gap.m),
             Text(order.cancelReason),
           ],
-          // For an order it stands below, with the steps it took.
-          if (order.isCounter && order.refunded.isPositive) ...[
-            const SizedBox(height: Gap.xs),
-            Text(order.moneyBack, style: context.text.bodySmall),
-          ],
           if (order.rating case final rating?) ...[
             const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
             Row(

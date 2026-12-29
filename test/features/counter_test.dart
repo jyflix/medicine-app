@@ -431,7 +431,7 @@ void main() {
       await app.settle();
       expect(app.path, Paths.shopOrder(open.id));
       // Once, and not again beside the address.
-      expect(_words('Here since '), findsOne);
+      expect(_words('Waiting since '), findsOne);
     });
 
     testWidgets('counts the sales, beside last week only when that says something', (tester) async {
@@ -521,7 +521,7 @@ void main() {
       final order = app.from(_rohan), notices = app.all.all(Col.notices).length;
       await tester.tap(_button('Accept'));
       await app.settle();
-      expect(find.text('${order.number} accepted'), findsOne);
+      expect(find.text('Order accepted'), findsOne);
       expect(app.cards, isNot(contains(order.number)));
       await tester.tap(find.text('Undo'));
       await app.settle();
@@ -544,7 +544,7 @@ void main() {
       await app.settle();
       expect(app.order(first).status, OrderStatus.accepted);
       expect(app.order(second).status, OrderStatus.placed);
-      expect(find.text('${app.order(second).number} accepted'), findsOne);
+      expect(find.text('Order accepted'), findsOne);
 
       for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden]) {
         tester.binding.handleAppLifecycleStateChanged(state);
@@ -982,7 +982,7 @@ void main() {
 
     testWidgets('each row says how many, and from which batch once it is packed', (tester) async {
       final app = await counter(tester);
-      final id = app.ordered({'paracetamol-650': 3, 'ors-orange': 1});
+      final id = app.ordered({'ors-orange': 3, 'paracetamol-650': 1});
       await app.push(Paths.shopOrder(id));
       final [many, one] = app.order(id).lines;
       for (final (line, words) in [(many, '3x'), (one, '1x')]) {
@@ -1638,13 +1638,13 @@ void main() {
       expect(used.isPositive, isTrue);
       await app.push(Paths.shopOrder(id));
       await app.say('Cancel order');
-      expect(find.text('What has been paid goes back to the wallet straight away.'), findsOne);
+      expect(find.text('Instant refund to their wallet'), findsOne);
       await app.say('Address too far');
       await tester.tap(_button('Cancel order'));
       await app.settle(2000);
       expect(app.order(id).status, OrderStatus.cancelled);
       expect(app.order(id).refunded, used);
-      expect(find.text('$used is back in the wallet'), findsOne);
+      await app.reach(find.text('$used refunded to wallet'));
       expect(_button('Accept order'), findsNothing);
     });
 
@@ -2002,7 +2002,7 @@ void main() {
         ride(app, way);
         await app.settle(300);
         final left = away(app).eta!.difference(app.now) + const Duration(seconds: 30);
-        expect(find.text('$name will be there in ${spanLabel(left)}'), findsOne);
+        expect(find.text('$name is ${spanLabel(left)} away'), findsOne);
       }
       ride(app, 1);
       // They park, and nothing more comes from their phone.
@@ -2049,7 +2049,7 @@ void main() {
       expect(app.order(id).status, OrderStatus.cancelled);
       expect(app.all.get(Col.products, 'ors-orange').stockOn(app.now), before);
       expect(find.text('Sale undone'), findsOne);
-      expect(find.text('$total went back in cash'), findsOne);
+      expect(find.text('$total refunded in cash'), findsOne);
       expect(find.text('Undo sale'), findsNothing);
     });
 
