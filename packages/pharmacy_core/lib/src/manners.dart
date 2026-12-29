@@ -9,7 +9,8 @@ import 'text.dart';
 /// have to be able to write about their body, about tablets with "retard" in the name and about the
 /// bite of a dog. Only whole words count, so nothing happens to Dr. Shital or to "arandi", which is
 /// castor oil.
-bool hasRudeWord(String text) => _rude.hasMatch(comparable(text));
+bool hasRudeWord(String text) =>
+    _rude.hasMatch(comparable(text.replaceAll(_families, ' ')).replaceAll(_innocent, ' '));
 
 /// In English, and in Hindi the way people type it with Latin letters. Somebody who speaks the
 /// languages around the shop should read it before words are added: "gandu" with a short "a" is a
@@ -19,6 +20,20 @@ const _words =
     'nigger|nigga|faggot|'
     'madarchod|maderchod|behenchod|behnchod|bhenchod|benchod|bhosdi|bhosdike|bhosadike|chutiya|'
     'chutiye|gaandu|harami|haramzada|haramzade|haramzadi';
+
+/// What is spelled like one of them and means something else: hives and a fever with chills
+/// ("shit pitta" and "shit jwar" in Hindi), winter ("shiter" in Bengali), holidays ("chhuttiya" in
+/// Hindi), plants like the bastard myrobalan in triphala, and people of a faith.
+final _innocent = RegExp(
+  r'\bshit(?:[ -]?(?:pitt|j[vw]ar)| ?er\b)|\bch(?:hut+|utt)iya|'
+  r'\bbastard (?:myrobalan|teak|saffron)|\bshiites\b',
+);
+
+/// Two family names, one from Bengal and one from Assam. They show by the title before them and by
+/// their capitals, so "Dr. Ashok Shit" is a person, and "the Dr is shit" is not.
+final _families = RegExp(
+  r'\b(?:Dr|Doctor|Mr|Mrs|Ms|Shri|Smt)\.? ?(?:[A-Z][\w.]* )*(?:Shit|Chutiya)\b',
+);
 
 /// What people put in the place of a letter to get a word past a list like this one.
 const _signs = {'a': '@4*', 'e': '3*', 'i': '1!*', 'o': '0*', 's': r'$5', 't': '7', 'u': '*'};

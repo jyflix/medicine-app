@@ -17,21 +17,24 @@ const _harmless = {
       'Asperger, bed wetting, Bitot spots, cockroach allergy, cold sore, constipation, cystitis, '
       'diarrhoea, discharge, dog bite, erectile dysfunction, fistula, flatulence, Fuchs dystrophy, '
       'gonorrhoea, haemorrhoids, herpes, HIV, impotence, itch, leprosy, mental retardation, '
-      'miscarriage, piles, premature ejaculation, scabies, schizophrenia, shingles, shivering, '
-      'spastic colon, stutter, syphilis, thrush, Tourette, warts',
+      'miscarriage, piles, premature ejaculation, scabies, schizophrenia, shingles, shit jwar, '
+      'shit pitta, Shit-pitta, shivering, spastic colon, stutter, syphilis, thrush, Tourette, '
+      'warts',
   'medicines and what is in them':
-      'Aspergillus niger, assay, bitter gourd, blackcurrant, cassia, cocktail, condom, '
+      'Aspergillus niger, assay, bastard myrobalan, bastard saffron, bastard teak, bitter gourd, '
+      'blackcurrant, cassia, cocktail, condom, '
       'Diclofenac SR 100 retard, finasteride, Fucidin, fucoidan, fusidic acid, glutamine, '
       'lubricant gel, niger seed oil, Nigella sativa, potassium, sachet, shiitake, Shilajit, '
-      'sildenafil, skin prick test, suppository, Viagra, waxing strips',
+      'shit pitta bhanjan ras, sildenafil, skin prick test, suppository, Viagra, waxing strips',
   'Hindi with Latin letters':
-      'arandi ka tel, bawasir, chutki, chutney, dast, gaanth, gandh, gandhak, gandmala, gund, '
-      'harad, haram, It is haram!, jhaad, kutta kata, latrine, peshab, rendi oil, sharir, stan, '
-      'tatti nahi hui',
+      'arandi ka tel, bawasir, chutki, chutney, chuttiya, dast, gaanth, gandh, gandhak, gandmala, '
+      'garmi ki chhutiya, garmi ki chhuttiya, gund, harad, haram, It is haram!, jhaad, kutta kata, '
+      'latrine, peshab, rendi oil, sharir, stan, tatti nahi hui',
+  'Bengali with Latin letters': 'shiter cream, shit er din, shitkale thot fate',
   'Kannada and Telugu with Latin letters': 'gandu maguvige olleyadu, dayachesi randi',
   'places and names':
       'Bhosari, Cockburn, Dr. Bhosale, Dr. Chutia, Dr. Dick, Dr. Fuke, Dr. Gandhi, Dr. Randhir, '
-      'Dr. Shital Shitole, Dr. Wankhede, Kunti, Lund, Nigar, Nigeria, Scunthorpe, Sussex',
+      'Dr. Shital Shitole, Dr. Wankhede, Kunti, Lund, Nigar, Nigeria, Scunthorpe, Shiites, Sussex',
   'signs': '****, 5* for this, Shi. T., as/shole',
 };
 
@@ -87,6 +90,15 @@ void main() {
           expect(hasRudeWord(text.toUpperCase()), isFalse, reason: '$text, $what');
         }
       });
+    });
+
+    test('is not found in the name of a person, which is written like one', () {
+      for (final text in ['Dr. Shit', 'Dr. Ashok K. Shit prescribed it', 'Shri Chutiya']) {
+        expect(hasRudeWord(text), isFalse, reason: text);
+      }
+      for (final text in ['The Dr is shit', 'Dr. Rao sells shit', 'Shit, Mr. Rao', 'Total Shit']) {
+        expect(hasRudeWord(text), isTrue, reason: text);
+      }
     });
 
     test('is in nothing that the shop sells, or that people type to find it', () {
