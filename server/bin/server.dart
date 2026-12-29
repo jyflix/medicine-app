@@ -18,9 +18,12 @@ Future<void> _run(List<String> arguments) async {
     final config = Config.read(Platform.environment, arguments);
     if (config.isDemo) {
       stdout.writeln(
-        '\n'
-        '  THIS IS THE DEMO PHARMACY. EVERYBODY KNOWS ITS PASSWORDS.\n'
-        '  Do not put anything real into it, and do not let the internet reach it.\n',
+        config.demoPassword.isEmpty
+            ? '\n'
+                  '  THIS IS THE DEMO PHARMACY. EVERYBODY KNOWS ITS PASSWORDS.\n'
+                  '  Do not put anything real into it, and do not let the internet reach it.\n'
+            : '\n'
+                  '  THIS IS THE DEMO PHARMACY. Do not put anything real into it.\n',
       );
     }
     server = await PharmacyServer.start(config, say: stdout.writeln);

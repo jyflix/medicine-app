@@ -233,6 +233,21 @@ void main() {
     final program = await _Program.start(folder, arguments: ['--demo']);
     await program.ready();
     expect(program.said, contains('THIS IS THE DEMO PHARMACY'));
+    expect(program.said, contains('EVERYBODY KNOWS ITS PASSWORDS'));
     await program.signIn(demoLogins[Role.customer]!, demoPassword);
+  });
+
+  test('lets reviewers into the demo with a password of their own', () async {
+    const own = 'only for reviewers';
+    final program = await _Program.start(
+      folder,
+      arguments: ['--demo'],
+      settings: {'PHARMACY_DEMO_PASSWORD': own},
+    );
+    await program.ready();
+    expect(program.said, contains('THIS IS THE DEMO PHARMACY'));
+    expect(program.said, isNot(contains('PASSWORDS')));
+    expect(program.said, isNot(contains(own)));
+    await program.signIn(demoLogins[Role.rider]!, own);
   });
 }
