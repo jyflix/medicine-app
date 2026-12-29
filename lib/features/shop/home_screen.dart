@@ -179,7 +179,10 @@ class _PrescriptionCard extends StatelessWidget {
     void open() => context.push<void>(Paths.newPrescription).ignore();
     // Very large letters need the whole card.
     final pictured = context.roomy;
-    final title = Text('Upload prescription', style: context.text.titleLarge);
+    // Read aloud as the name of the whole card, and once is enough.
+    final title = ExcludeSemantics(
+      child: Text('Upload prescription', style: context.text.titleLarge),
+    );
     return _Inset(
       top: _Inset.section,
       child: Panel(
