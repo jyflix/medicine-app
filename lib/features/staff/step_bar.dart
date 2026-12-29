@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/kit.dart';
+import '../common/layout.dart';
 
 /// One step of a [StepBar]: what is there, and what takes people to it.
 typedef StepTo = ({String name, VoidCallback go});
@@ -60,27 +61,35 @@ class StepBar extends StatelessWidget {
     ),
   );
 
-  Widget _name(BuildContext context) => Swap(
-    // Letters get larger, the arrows on both sides do not get narrower.
-    child: FittedBox(
-      key: ValueKey(at),
-      fit: BoxFit.scaleDown,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+  Widget _name(BuildContext context) {
+    final style = context.text.titleMedium!;
+    final words = lineWidth(name, style, MediaQuery.textScalerOf(context));
+    return LayoutBuilder(
+      builder: (context, box) => Swap(
+        // Letters get larger, the arrows on both sides do not get narrower.
+        child: FittedBox(
+          key: ValueKey(at),
+          fit: BoxFit.scaleDown,
+          child: Column(
             mainAxisSize: MainAxisSize.min,
-            spacing: Gap.s,
             children: [
-              Icon(Icons.calendar_month_rounded, size: 20, color: context.pal.primaryText),
-              Text(name, style: context.text.titleMedium),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: Gap.s,
+                children: [
+                  // The name goes without its picture rather than get smaller.
+                  if (words + Gap.s + 20 <= box.maxWidth)
+                    Icon(Icons.calendar_month_rounded, size: 20, color: context.pal.primaryText),
+                  Text(name, style: style),
+                ],
+              ),
+              if (note case final note?) Text(note, style: context.text.bodySmall),
             ],
           ),
-          if (note case final note?) Text(note, style: context.text.bodySmall),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   static Widget _arrow(IconData icon, StepTo? to) => to == null
       ? const SizedBox.square(dimension: 48)

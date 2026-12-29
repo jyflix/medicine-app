@@ -53,6 +53,12 @@ class SalesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final Report(:sales, :before, :comparesFrom) = report;
     final then = report.then(now);
+    // The bars above say which day or month it is.
+    final days = report.month == null && !report.isDay
+        ? Text(report.when(now), style: context.text.bodySmall)
+        : null;
+    // Large letters leave no room for them beside the button.
+    final below = isLargeText(context);
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,9 +70,7 @@ class SalesCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Sales', style: context.text.titleMedium),
-                    // The bars above say which day or month it is.
-                    if (report.month == null && !report.isDay)
-                      Text(report.when(now), style: context.text.bodySmall),
+                    if (!below) ?days,
                   ],
                 ),
               ),
@@ -81,6 +85,7 @@ class SalesCard extends StatelessWidget {
               ),
             ],
           ),
+          if (below) ?days,
           const SizedBox(height: Gap.xs),
           FittedBox(
             fit: BoxFit.scaleDown,

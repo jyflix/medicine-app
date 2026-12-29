@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'day_calendar.dart';
+import 'large_text.dart';
 import 'past_orders.dart';
 import 'sales_figures.dart';
 import 'step_bar.dart';
@@ -44,38 +45,60 @@ class DayBar extends ConsumerWidget {
       return (name: shortDay(to, now), go: () => onChanged(to));
     }
 
-    return Row(
-      children: [
-        Expanded(
-          child: StepBar(
-            at: day,
-            name: shortDay(day, now),
-            hint: 'Opens the calendar',
-            onChoose: () => _choose(context).ignore(),
-            back: day.isAfter(first) ? step(-1) : null,
-            on: day.isBefore(today) ? step(1) : null,
-          ),
-        ),
-        if (onAll != null) ...[
-          const SizedBox(width: Gap.s),
-          RoundButton(icon: Icons.close_rounded, label: 'All days', onTap: onAll),
-        ] else
-          Stretch(
-            alignment: Alignment.centerRight,
-            child: day == today
-                ? const SizedBox(height: 48)
-                : Padding(
-                    padding: const EdgeInsets.only(left: Gap.s),
-                    child: CapsuleButton(
-                      label: 'Today',
-                      tone: ButtonTone.soft,
-                      small: true,
-                      expand: false,
-                      onPressed: () => onChanged(today),
-                    ),
-                  ),
-          ),
-      ],
+    final bar = StepBar(
+      at: day,
+      name: shortDay(day, now),
+      hint: 'Opens the calendar',
+      onChoose: () => _choose(context).ignore(),
+      back: day.isAfter(first) ? step(-1) : null,
+      on: day.isBefore(today) ? step(1) : null,
     );
+    if (onAll != null) {
+      return Row(
+        spacing: Gap.s,
+        children: [
+          Expanded(child: bar),
+          RoundButton(icon: Icons.close_rounded, label: 'All days', onTap: onAll),
+        ],
+      );
+    }
+    Widget back({required bool below}) => CapsuleButton(
+      label: 'Today',
+      tone: ButtonTone.soft,
+      small: true,
+      expand: below,
+      onPressed: () => onChanged(today),
+    );
+    // Very large letters leave no room for the button beside the day.
+    return isLargeText(context)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              bar,
+              Unfold(
+                child: day == today
+                    ? null
+                    : Padding(
+                        key: const ValueKey('back'),
+                        padding: const EdgeInsets.only(top: Gap.s),
+                        child: back(below: true),
+                      ),
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              Expanded(child: bar),
+              Stretch(
+                alignment: Alignment.centerRight,
+                child: day == today
+                    ? const SizedBox(height: 48)
+                    : Padding(
+                        padding: const EdgeInsets.only(left: Gap.s),
+                        child: back(below: false),
+                      ),
+              ),
+            ],
+          );
   }
 }

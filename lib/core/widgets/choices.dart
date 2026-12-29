@@ -134,12 +134,19 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
         borderRadius: BorderRadius.circular(100),
         child: LayoutBuilder(
           builder: (context, box) {
-            final words = [for (final o in widget.options) _Words.widthOf(context, o, style)];
-            final wanted = words.reduce((a, b) => a + b), many = words.length;
+            final many = widget.options.length;
+            List<double> measure({required bool icons}) => [
+              for (final o in widget.options) _Words.widthOf(context, o, style, icon: icons),
+            ];
+            double sum(List<double> widths) => widths.reduce((a, b) => a + b);
+            // Where there is little room the words come closer together. Then the pictures in front
+            // of them go, and then all words get a little smaller. The large letters of the settings
+            // can give up what they have gained. Only after that the bar scrolls.
+            final full = measure(icons: true);
+            final icons =
+                !box.hasBoundedWidth || sum(full) + 12 * many <= box.maxWidth - _inset * 2;
+            final words = icons ? full : measure(icons: false), wanted = sum(words);
             final room = box.hasBoundedWidth ? box.maxWidth - _inset * 2 : wanted + 24 * many;
-            // Where there is little room the words come closer together, and then all of them get
-            // a little smaller. The large letters of the settings can give up what they have
-            // gained. Only after that the bar scrolls.
             final air = ((room - wanted) / many).clamp(12.0, 24.0);
             final least = math.min(0.86, 0.96 / math.min(context.letters, 1.42));
             final shrink = ((room - air * many) / wanted).clamp(least, 1.0);
@@ -161,8 +168,12 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
                 tween: _EdgesTween(end: _edges),
                 duration: Motion.reduced(context) ? Duration.zero : Motion.base,
                 curve: Motion.out,
-                builder: (context, edges, _) =>
-                    _bar(context, edges, style.copyWith(fontSize: style.fontSize! * shrink)),
+                builder: (context, edges, _) => _bar(
+                  context,
+                  edges,
+                  style.copyWith(fontSize: style.fontSize! * shrink),
+                  icons: icons,
+                ),
               ),
             );
           },
@@ -171,7 +182,7 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
     );
   }
 
-  Widget _bar(BuildContext context, List<double> edges, TextStyle style) {
+  Widget _bar(BuildContext context, List<double> edges, TextStyle style, {required bool icons}) {
     final pal = context.pal;
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
 
@@ -190,7 +201,7 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
         child: Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: _Words(option, ink: ink, style: style),
+            child: _Words(option, ink: ink, style: style, icon: icons),
           ),
         ),
       ),
@@ -373,18 +384,26 @@ class _HalfClip extends CustomClipper<Rect> with _OnTabs {
 
 /// What an option says, all in one colour.
 class _Words extends StatelessWidget {
-  const _Words(this.option, {required this.ink, required this.style});
+  const _Words(this.option, {required this.ink, required this.style, this.icon = true});
 
   final Choice<Object?> option;
   final Color ink;
   final TextStyle style;
+
+  /// Whether the icon of the option is there, if it has one.
+  final bool icon;
 
   static const _gap = 6.0;
 
   static TextScaler _scaler(BuildContext context) => MediaQuery.textScalerOf(context);
 
   /// The width this will take up, for sharing out room before it is built.
-  static double widthOf(BuildContext context, Choice<Object?> option, TextStyle style) {
+  static double widthOf(
+    BuildContext context,
+    Choice<Object?> option,
+    TextStyle style, {
+    bool icon = true,
+  }) {
     final scaler = _scaler(context);
     final bold = MediaQuery.boldTextOf(context) ? FontWeight.bold : null;
     double measure(String text, TextStyle style) => TextPainter.computeWidth(
@@ -396,7 +415,7 @@ class _Words extends StatelessWidget {
       textScaler: scaler,
     );
     return [
-      if (option.icon != null) scaler.scale(style.fontSize! * 1.25) + _gap,
+      if (icon && option.icon != null) scaler.scale(style.fontSize! * 1.25) + _gap,
       measure(option.label, style),
       if (option.badge case final badge? when badge > 0)
         _gap + _Count.widthFor(measure(_Count.write(badge), _Count.style), scaler),
@@ -407,7 +426,7 @@ class _Words extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (option.icon != null) ...[
+      if (icon && option.icon != null) ...[
         Icon(option.icon, size: style.fontSize! * 1.25, color: ink, applyTextScaling: true),
         const SizedBox(width: _gap),
       ],
