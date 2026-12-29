@@ -105,6 +105,13 @@ void main() {
       2,
     ),
     'queue': ((app) => app.push(Paths.shopPrescriptions), 2),
+    'queue_reviewed': (
+      (app) async {
+        await app.push(Paths.shopPrescriptions);
+        await tapOn(app, find.text('Reviewed'));
+      },
+      2,
+    ),
     'review': (
       (app) => app.push(Paths.shopPrescription(rxOf(app, (r) => r.status == RxStatus.pending))),
       3,
@@ -152,7 +159,7 @@ void main() {
           },
         });
         await app.push(Paths.shopPrescription(paper));
-        for (final words in ['Change the decision', 'Add directions']) {
+        for (final words in ['Change decision', 'Add directions']) {
           final what = find.text(words);
           for (var i = 0; i < 20 && what.evaluate().isEmpty; i++) {
             await app.tester.drag(find.byType(CustomScrollView).last, const Offset(0, -240));
@@ -171,7 +178,7 @@ void main() {
         final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
         order(app, {'azithromycin-500': 1, 'pantoprazole-40': 1}, paper);
         await app.push(Paths.shopPrescription(paper));
-        await tapOn(app, find.text('Pantoprazole 40'));
+        await tapOn(app, find.text('Not found').last);
       },
       2,
     ),
@@ -180,8 +187,8 @@ void main() {
         final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
         order(app, {'azithromycin-500': 1, 'pantoprazole-40': 1}, paper);
         await app.push(Paths.shopPrescription(paper));
-        await tapOn(app, find.text('Pantoprazole 40'));
-        await app.tester.tap(find.text('Refuse'));
+        await tapOn(app, find.text('Not found').last);
+        await app.tester.tap(find.text('Reject'));
         await app.settle();
       },
       1,
@@ -237,7 +244,7 @@ void main() {
         final paper = rxOf(app, (r) => r.patientName == 'Lakshmi Rao');
         order(app, {'metformin-500': 1, 'pantoprazole-40': 1}, paper);
         await app.push(Paths.shopPrescription(paper));
-        await app.tester.tap(find.text('Not on\u00A0it'));
+        await app.tester.tap(find.text('Not found'));
         await app.settle(560);
       },
       1,
@@ -348,7 +355,7 @@ void main() {
     'refuse': (
       (app) async {
         await app.push(Paths.shopPrescription(rxOf(app, (r) => r.status == RxStatus.pending)));
-        await app.tester.tap(find.text('Refuse'));
+        await app.tester.tap(find.text('Reject'));
         await app.settle();
       },
       1,
@@ -589,9 +596,9 @@ void main() {
 
   testWidgets('film approving and accepting', (tester) async {
     final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopOrders);
-    await tester.tap(button('Check prescription'));
+    await tester.tap(button('Review prescription'));
     await app.settle();
-    await tester.tap(button('Approve and accept'));
+    await tester.tap(button('Approve order'));
     await filmstrip(tester, 'counter_film_both', const [
       0, 160, 400, 780, 880, 980, 1100, 1250, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 2200, //
       2500, 3000,

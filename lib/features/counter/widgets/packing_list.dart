@@ -208,7 +208,7 @@ class _PackingRowState extends State<_PackingRow> {
               ),
             ),
           ),
-          Positioned(right: -4, bottom: -2, child: _HowMany(line.qty)),
+          Positioned(right: -4, bottom: -2, child: HowMany(line.qty)),
         ],
       ),
     );
@@ -389,8 +389,8 @@ const _cold = 'Keep cold', _counterOnly = 'Counter sale only';
 
 /// How many packs of an item, on the corner of its picture. More than one stands out, because
 /// that is what is easily overlooked.
-class _HowMany extends StatelessWidget {
-  const _HowMany(this.many);
+class HowMany extends StatelessWidget {
+  const HowMany(this.many, {super.key});
 
   final int many;
 
@@ -402,9 +402,7 @@ class _HowMany extends StatelessWidget {
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: isMore ? pal.primary : pal.surface,
-          shape: StadiumBorder(
-            side: BorderSide(color: isMore ? pal.surface : pal.line, width: 2),
-          ),
+          shape: StadiumBorder(side: BorderSide(color: isMore ? pal.surface : pal.line, width: 2)),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(9, 4, 9, 4),

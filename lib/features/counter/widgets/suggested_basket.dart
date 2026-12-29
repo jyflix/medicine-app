@@ -6,9 +6,9 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/pickers.dart';
 import '../../staff/cautions.dart';
-import '../../staff/large_text.dart';
 import 'directions_sheet.dart';
 import 'folding_group.dart';
+import 'rx_medicines.dart';
 
 /// The medicines on a prescription, put together by the pharmacist so that the customer can
 /// order them in one tap. Points out what is worth a second look.
@@ -40,8 +40,8 @@ class SuggestedBasket extends ConsumerWidget {
     final picked = await pickProducts(
       context,
       start: items,
-      title: 'What is on the paper?',
-      confirm: 'Put in the basket',
+      title: 'Add items',
+      confirm: 'Add to basket',
     );
     if (picked != null) onChanged(picked);
   }
@@ -67,43 +67,74 @@ class SuggestedBasket extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        SectionTitle(
+          'Suggested basket',
+          action: basket.isEmpty ? null : 'Add',
+          icon: Icons.add_rounded,
+          onAction: () => _pick(context).ignore(),
+        ),
         Unfold(
           child: cautions.isEmpty
               ? null
               : Padding(
                   key: const ValueKey('cautions'),
-                  padding: const EdgeInsets.only(bottom: Gap.m),
+                  padding: const EdgeInsets.only(top: Gap.m),
                   child: CautionList(cautions: cautions),
                 ),
         ),
-        FoldingGroup(
-          rows: [
-            for (final (:product, :qty) in basket)
-              _Suggested(
-                product,
-                qty,
-                key: ValueKey(product.id),
-                left: product.stockOn(now),
-                others: [
-                  for (final i in basket)
-                    if (i.product.id != product.id) i,
+        const SizedBox(height: Gap.m),
+        basket.isEmpty
+            ? _Empty(onAdd: () => _pick(context).ignore())
+            : FoldingGroup(
+                rows: [
+                  for (final (:product, :qty) in basket)
+                    _Suggested(
+                      product,
+                      qty,
+                      key: ValueKey(product.id),
+                      left: product.stockOn(now),
+                      others: [
+                        for (final i in basket)
+                          if (i.product.id != product.id) i,
+                      ],
+                      onChanged: (to) => _set(product.id, to),
+                      how: howTo(product.id),
+                      onTold: (how) => onTold(product.id, how),
+                    ),
                 ],
-                onChanged: (to) => _set(product.id, to),
-                how: howTo(product.id),
-                onTold: (how) => onTold(product.id, how),
               ),
-            PanelRow(
-              key: const ValueKey('add'),
-              icon: Icons.add_rounded,
-              title: basket.isEmpty ? 'Add the medicines' : 'Add another one',
-              subtitle: basket.isEmpty ? 'The customer can then order them in one tap' : null,
-              onTap: () => _pick(context).ignore(),
-            ),
-          ],
-        ),
       ],
     );
   }
+}
+
+/// Nothing is suggested yet. The customer can order what is in there with one tap.
+class _Empty extends StatelessWidget {
+  const _Empty({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+    child: Row(
+      children: [
+        const Spot(SpotKind.basket, size: 64),
+        const SizedBox(width: 14),
+        Expanded(child: Text('Ready to order in one tap', style: context.text.bodyMedium)),
+        const SizedBox(width: Gap.m),
+        CapsuleButton(
+          label: 'Add',
+          icon: Icons.add_rounded,
+          small: true,
+          expand: false,
+          tone: ButtonTone.soft,
+          celebrate: false,
+          onPressed: onAdd,
+        ),
+      ],
+    ),
+  );
 }
 
 class _Suggested extends StatelessWidget {
@@ -126,34 +157,41 @@ class _Suggested extends StatelessWidget {
   final ValueChanged<Directions> onTold;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      PanelRow(
-        leading: MedicineArt.product(product, size: 48),
-        title: product.name,
-        subtitle: [
-          product.pack,
-          if (left <= 0)
-            'Out of stock'
-          else if (left < qty)
-            'Only $left left'
-          else
-            '${product.price * qty}',
-        ].join('\n'),
-        trailing: QuantityStepper(
-          small: true,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(Gap.l),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.m,
+      children: [
+        MedicineFace(
+          art: MedicineArt.product(product, size: 50, onWell: true),
           name: product.name,
-          value: qty,
-          max: product.roomBeside(others),
-          onChanged: onChanged,
-          onFull: () => Toast.show(context, product.limitBeside(others)),
+          pack: product.pack,
+          marks: [
+            if (left <= 0)
+              const Tag('Out of stock', tone: Tone.bad)
+            else if (left < qty)
+              Tag('Only $left left', tone: Tone.warn),
+          ],
         ),
-      ),
-      Padding(
-        // Below the name, not below the picture.
-        padding: EdgeInsets.fromLTRB(isLargeText(context) ? 18 : 80, 0, 18, 6),
-        child: DirectionsLine(product.name, how, onChanged: onTold),
-      ),
-    ],
+        Row(
+          children: [
+            Expanded(
+              child: Text('${product.price * qty}', style: numberStyle(18, color: context.pal.ink)),
+            ),
+            const SizedBox(width: Gap.m),
+            QuantityStepper(
+              small: true,
+              name: product.name,
+              value: qty,
+              max: product.roomBeside(others),
+              onChanged: onChanged,
+              onFull: () => Toast.show(context, product.limitBeside(others)),
+            ),
+          ],
+        ),
+        DirectionsLine(product.name, how, onChanged: onTold),
+      ],
+    ),
   );
 }

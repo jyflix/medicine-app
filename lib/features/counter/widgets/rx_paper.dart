@@ -47,7 +47,7 @@ class _RxPhotosState extends State<RxPhotos> {
             curve: Motion.out,
             height: math.min(box.maxWidth * 1.25, MediaQuery.sizeOf(context).height * widget.share),
             child: photos.isEmpty
-                ? const EmptyState(title: 'No photo', body: 'It was sent without one.')
+                ? const EmptyState(title: 'No photo')
                 : PageView.builder(
                     controller: _pages,
                     itemCount: photos.length,

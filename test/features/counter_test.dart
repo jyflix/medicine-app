@@ -1735,7 +1735,7 @@ void main() {
       await app.settle();
       await app.say('New prescription');
       expect(app.path, Paths.shopPrescription(app.order(id).prescriptionId!));
-      await tester.tap(_button('Approve and accept'));
+      await tester.tap(_button('Approve order'));
       await app.settle(2600);
       // Back at the order, which can be packed now.
       expect(app.path, Paths.shopOrder(id));
@@ -2150,7 +2150,7 @@ void main() {
     /// The chips and fields of a sheet are on top of the page.
     Future<void> refuse(TestApp app, String reason, {bool typed = false}) async {
       final tester = app.tester;
-      await tester.tap(_button('Refuse'));
+      await tester.tap(_button('Reject').first);
       await app.settle();
       if (typed) {
         await tester.enterText(find.byType(EditableText).last, reason);
@@ -2158,7 +2158,7 @@ void main() {
         await tester.tap(find.text(reason));
       }
       await app.settle(400);
-      await tester.tap(_button('Do not accept'));
+      await tester.tap(_button('Reject').last);
       await app.settle(2600);
     }
 
@@ -2171,9 +2171,10 @@ void main() {
         tester.getTopLeft(find.text('Karthik Rao')).dy,
         lessThan(tester.getTopLeft(find.text('Pooja Patil')).dy),
       );
-      expect(find.text('For ${app.from(_pooja).number}'), findsOne);
+      expect(find.byType(PackStack), findsOne, reason: 'only one of them holds an order up');
+      expect(find.text('Thomas Mathew'), findsNothing, reason: 'behind the other tab');
 
-      await tester.tap(_button('Start checking'));
+      await tester.tap(_button('Review').first);
       await app.settle();
       expect(app.path, Paths.shopPrescription(karthik.id));
       final doctor = find.byType(EditableText);
@@ -2181,19 +2182,19 @@ void main() {
       await tester.enterText(doctor, 'Dr. Anita Paul, Domlur');
 
       // What is on the paper goes into the customer's basket.
-      await app.say('Add the medicines');
+      await app.press(_button('Add'));
       await tester.enterText(find.byType(EditableText).last, 'azithromycin');
       await app.settle();
       await tester.tap(find.byType(QuantityStepper).first);
       await app.settle();
-      await tester.tap(_button('Put in the basket'));
+      await tester.tap(_button('Add to basket'));
       await app.settle();
       expect(find.text('Azithromycin 500'), findsOne);
 
-      await app.say('30 days');
-      await app.say('Add a note for Ananya');
+      await app.say('1 month');
+      await app.say('Add note');
       await tester.enterText(find.byType(EditableText).last, 'One tablet a day.');
-      await tester.tap(_button('Keep note'));
+      await tester.tap(_button('Save'));
       await app.settle();
       await tester.tap(_button('Approve'));
       await app.settle(2600);
@@ -2201,13 +2202,13 @@ void main() {
       // The next one slid in by itself, and starts afresh.
       expect(find.text('Pooja Patil'), findsWidgets);
       expect(find.text('Karthik Rao'), findsNothing);
-      await refuse(app, 'The date is missing.');
+      await refuse(app, 'Date missing');
       final turned = app.all.get(Col.prescriptions, pooja.id);
-      expect((turned.status, turned.reviewNote), (RxStatus.rejected, 'The date is missing.'));
+      expect((turned.status, turned.reviewNote), (RxStatus.rejected, 'Date missing'));
       expect(turned.suggested, isEmpty);
       expect(app.path, Paths.shopPrescriptions);
-      expect(find.text('Every prescription is checked'), findsOne);
-      expect(find.text('Nothing to check'), findsOne);
+      expect(find.text('All reviewed'), findsOne);
+      expect(find.text('No new prescriptions'), findsOne);
 
       final checked = app.all.get(Col.prescriptions, karthik.id);
       expect(checked.status, RxStatus.approved);
@@ -2227,15 +2228,15 @@ void main() {
       await app.say('Pooja Patil');
       expect(app.path, Paths.shopPrescription(id));
       expect(_button('Approve'), findsNothing);
-      await tester.tap(_button('Approve and accept'));
+      await tester.tap(_button('Approve order'));
       await app.settle(400);
       // The page stands still under the stamp.
-      expect(_button('Approve and accept'), findsOne);
-      expect(find.text('Ordered on it'), findsOne);
+      expect(_button('Approve order'), findsOne);
+      expect(find.text('Medicines'), findsOne);
       await app.settle(2000);
       expect(app.path, Paths.shopPrescriptions);
-      expect(find.text('${order.number} accepted'), findsOne);
-      expect(find.text('Nothing to check'), findsOne);
+      expect(find.text('Order accepted'), findsOne);
+      expect(find.text('No new prescriptions'), findsOne);
       expect(app.rxFor('Pooja Patil').status, RxStatus.pending);
       await app.letItStand();
       final paper = app.rxFor('Pooja Patil');
@@ -2254,12 +2255,11 @@ void main() {
 
       final found = ordered('pantoprazole-40');
       await app.push(Paths.shopOrder(found));
-      expect(find.text('New on this prescription'), findsOne);
-      await tester.tap(_button('Check prescription'));
+      await tester.tap(_button('Review prescription'));
       await app.settle();
       expect(app.path, Paths.shopPrescription(paper.id));
-      expect(find.text('New on this paper'), findsOne);
-      await tester.tap(_button('Approve and accept'));
+      expect(find.widgetWithText(Tag, 'New'), findsOne);
+      await tester.tap(_button('Approve order'));
       await app.settle(2600);
       await app.letItStand();
       expect(app.order(found).status, OrderStatus.accepted);
@@ -2275,15 +2275,10 @@ void main() {
       await app.push(Paths.shopPrescriptions);
       await app.say('Lakshmi Rao');
       expect(find.byType(EditableText), findsNothing, reason: 'all the rest was read before');
-      await tester.tap(_button('Not on\u00A0it'));
+      await tester.tap(_button('Not found'));
       await app.settle(300);
-      expect(find.text('Not on the paper'), findsOne);
-      expect(find.widgetWithText(RxStamp, 'Not on it'), findsOne);
-      expect(
-        find.widgetWithText(RxStamp, 'Not accepted'),
-        findsNothing,
-        reason: 'the rest is good',
-      );
+      expect(find.widgetWithText(RxStamp, 'Not found'), findsOne);
+      expect(find.widgetWithText(RxStamp, 'Rejected'), findsNothing, reason: 'the rest is good');
       await app.settle(1200);
       expect(app.path, Paths.shopPrescriptions);
       expect(find.text('Lakshmi Rao'), findsNothing);
@@ -2294,15 +2289,15 @@ void main() {
       expect(app.rxFor('Lakshmi Rao').lacks, isEmpty);
 
       await app.say('Lakshmi Rao');
-      await tester.tap(_button('Not on\u00A0it'));
+      await tester.tap(_button('Not found'));
       await app.settle(1700);
       await app.letItStand();
       expect(app.rxFor('Lakshmi Rao').status, RxStatus.approved);
       expect(app.rxFor('Lakshmi Rao').lacks, ['azithromycin-500']);
-      expect(app.noticeTo(_ananya).title, contains('needs another prescription'));
+      expect(app.noticeTo(_ananya).title, contains('prescription'));
       await app.push(Paths.shopOrder(missing));
-      expect(find.text('It needs another prescription'), findsOne);
-      expect(_words('Azithromycin 500 is not on this one.'), findsOne);
+      expect(find.text('New prescription needed'), findsOne);
+      expect(_words('Azithromycin 500 is not on the last one.'), findsOne);
       expect(tester.widget<StepButton>(find.byType(StepButton)).onPressed, isNull);
     });
 
@@ -2318,26 +2313,33 @@ void main() {
       }, prescriptionId: paper.id);
       await app.push(Paths.shopPrescription(paper.id));
       expect(_words('ORS'), findsNothing, reason: 'nobody has to look for that');
-      final azithromycin = find.bySemanticsLabel(RegExp('^Azithromycin 500, .*On the paper'));
-      final pantoprazole = find.bySemanticsLabel(RegExp('^Pantoprazole 40, .*On the paper'));
-      expect(azithromycin, findsOne);
-      expect(pantoprazole, findsOne);
+      Finder answer(String medicine, String words) =>
+          find.byWidgetPredicate((w) => w is Pressable && w.label == '$medicine, $words');
+      bool isFound(String medicine) {
+        final yes = tester.widget<Pressable>(answer(medicine, 'found')).selected!;
+        final no = tester.widget<Pressable>(answer(medicine, 'not found')).selected!;
+        expect(yes, isNot(no));
+        return yes;
+      }
+
+      Future<void> mark(String medicine, String words) => app.press(answer(medicine, words));
+      expect(isFound('Azithromycin 500'), isTrue);
+      expect(isFound('Pantoprazole 40'), isTrue);
 
       // With nothing on it there is nothing to approve, and the reason is there already.
-      await tester.tap(azithromycin);
-      await tester.tap(pantoprazole);
+      await mark('Azithromycin 500', 'not found');
+      await mark('Pantoprazole 40', 'not found');
+      expect(isFound('Azithromycin 500'), isFalse);
+      expect(tester.widget<CapsuleButton>(_button('Approve')).onPressed, isNull);
+      await tester.tap(_button('Reject').first);
       await app.settle();
-      expect(tester.widget<CapsuleButton>(_button('Approve the rest')).onPressed, isNull);
-      await tester.tap(_button('Refuse'));
-      await app.settle();
-      expect(find.text('Azithromycin 500 and Pantoprazole 40 are not on it.'), findsOne);
+      expect(find.text('Azithromycin 500 and Pantoprazole 40 not found'), findsOne);
       await tester.binding.handlePopRoute();
       await app.settle();
 
-      await tester.tap(find.bySemanticsLabel(RegExp('^Azithromycin 500, .*Not on the paper')));
-      await app.settle();
-      await app.reach(find.text('It is used up with ${app.order(id).number}.'));
-      await tester.tap(_button('Approve the rest'));
+      await mark('Azithromycin 500', 'found');
+      await app.reach(find.text('This order'));
+      await tester.tap(_button('Approve 1 of 2'));
       await app.settle(2600);
       await app.letItStand();
       final after = app.rxFor('Karthik Rao'), order = app.order(id);
@@ -2349,11 +2351,11 @@ void main() {
 
       // Without the other one the order can go.
       await app.push(Paths.shopOrder(id));
-      expect(find.text('It needs another prescription'), findsOne);
-      await app.press(_button('Take Pantoprazole 40 off'));
-      await app.press(_button('Take it off the order'));
+      expect(find.text('New prescription needed'), findsOne);
+      await app.press(_button('Remove item'));
+      await app.press(_button('Remove item').last);
       expect(app.order(id).lines, hasLength(2));
-      expect(find.text('It needs another prescription'), findsNothing);
+      expect(find.text('New prescription needed'), findsNothing);
       await tester.tap(_button('Accept order'));
       await app.settle();
       await app.letItStand();
@@ -2362,10 +2364,10 @@ void main() {
 
     testWidgets('undoing a yes brings the paper back as it was filled in', (tester) async {
       final app = await counter(tester, path: Paths.shopPrescriptions);
-      await tester.tap(_button('Start checking'));
+      await tester.tap(_button('Review').first);
       await app.settle();
       await tester.enterText(find.byType(EditableText), 'Dr. Anita Paul, Domlur');
-      await app.say('30 days');
+      await app.say('1 month');
       await tester.tap(_button('Approve'));
       await app.settle(1700);
       expect(find.text('Pooja Patil'), findsWidgets);
@@ -2379,7 +2381,7 @@ void main() {
       await app.letItStand();
       expect(app.rxFor('Karthik Rao').status, RxStatus.pending);
 
-      // The same paper goes through now, with the 30 days that were chosen.
+      // The same paper goes through now, with the month that were chosen.
       await tester.tap(_button('Approve'));
       await app.settle(1700);
       await app.letItStand();
@@ -2390,12 +2392,12 @@ void main() {
 
     testWidgets('a thumb that is still going does not decide about the next one', (tester) async {
       final app = await counter(tester, path: Paths.shopPrescriptions);
-      await tester.tap(_button('Start checking'));
+      await tester.tap(_button('Review').first);
       await app.settle();
       await tester.tap(_button('Approve'));
       await app.settle(RxStamp.stay.inMilliseconds + Motion.slow.inMilliseconds + 200);
-      expect(_button('Approve and accept'), findsOne);
-      final thumb = tester.getCenter(_button('Approve and accept'));
+      expect(_button('Approve order'), findsOne);
+      final thumb = tester.getCenter(_button('Approve order'));
       await tester.tapAt(thumb);
       await app.settle(200);
       expect(find.byType(RxStamp), findsNothing);
@@ -2411,9 +2413,9 @@ void main() {
       final app = await counter(tester);
       final rx = app.rxFor('Karthik Rao');
       await app.push(Paths.shopPrescription(rx.id));
-      await tester.tap(_button('Refuse'));
+      await tester.tap(_button('Reject').first);
       await app.settle();
-      expect(tester.widget<CapsuleButton>(_button('Do not accept')).onPressed, isNull);
+      expect(tester.widget<CapsuleButton>(_button('Reject').last).onPressed, isNull);
       await tester.tapAt(const Offset(195, 60));
       await app.settle();
       expect(app.rxFor('Karthik Rao').status, RxStatus.pending);
@@ -2425,13 +2427,11 @@ void main() {
     testWidgets('the order that waits for one is shown to compare it with', (tester) async {
       final app = await counter(tester);
       await app.push(Paths.shopPrescription(app.rxFor('Pooja Patil').id));
-      await app.reach(find.text('Ordered on it'));
+      await app.reach(find.text('Medicines'));
       expect(find.text('Azithromycin 500'), findsOne);
-      expect(find.text('Add the medicines'), findsNothing);
-      for (final small in ['Open order ', 'Add directions for ']) {
-        final target = find.byWidgetPredicate(
-          (w) => w is Pressable && (w.label ?? '').startsWith(small),
-        );
+      expect(find.text('Suggested basket'), findsNothing);
+      for (final small in [app.from(_pooja).number, 'Add directions', 'Found', 'Not found']) {
+        final target = find.ancestor(of: find.text(small), matching: find.byType(Pressable));
         expect(tester.getSize(target.first).height, greaterThanOrEqualTo(48), reason: small);
       }
       await app.say(app.from(_pooja).number);
@@ -2452,7 +2452,7 @@ void main() {
       });
       await app.push(Paths.shopPrescription(id));
       expect(_button('Approve'), findsNothing);
-      await app.say('Change the decision');
+      await app.say('Change decision');
       await tester.enterText(find.byType(EditableText), 'Dr. A. Paul');
       await tester.tap(_button('Approve'));
       await app.settle(2600);
@@ -2485,9 +2485,9 @@ void main() {
         ],
       });
       await app.settle();
-      await app.say('Change the decision');
+      await app.say('Change decision');
       await app.reach(find.text('Azithromycin 500'));
-      await app.say('30 days');
+      await app.say('1 month');
       await tester.tap(_button('Approve'));
       await app.settle(2600);
       await app.letItStand();
@@ -2507,9 +2507,9 @@ void main() {
         'validDays': 180,
       });
       await app.push(Paths.shopPrescription(id));
-      await app.say('Change the decision');
-      await refuse(app, 'The date is missing.');
-      await app.say('Change the decision');
+      await app.say('Change decision');
+      await refuse(app, 'Date missing');
+      await app.say('Change decision');
       await tester.tap(_button('Approve'));
       await app.settle(2600);
       await app.letItStand();
@@ -2528,7 +2528,7 @@ void main() {
         },
       );
       await app.push(Paths.shopPrescription(rx.id));
-      expect(find.text('This prescription is no longer here'), findsOne);
+      expect(find.text('Prescription not found'), findsOne);
 
       for (final db in [app.all, app.backend.db]) {
         db.put(Col.prescriptions, rx);
@@ -2547,8 +2547,8 @@ void main() {
         ..as(_shop, 'reviewPrescription', {'id': id, 'approve': true})
         ..as(_shop, 'acceptOrder', {'id': order.id});
       await app.push(Paths.shopPrescription(id));
-      await app.say('Change the decision');
-      await refuse(app, 'The date is missing.');
+      await app.say('Change decision');
+      await refuse(app, 'Date missing');
       expect(_words('Cancel ${order.number} first.'), findsOne);
       expect(app.all.get(Col.prescriptions, id).status, RxStatus.approved);
       // The page is ready for another try.
@@ -2562,19 +2562,20 @@ void main() {
       app.as(_shop, 'reviewPrescription', {'id': karthik, 'approve': true});
       await app.settle();
       expect(find.text('Approved'), findsOne);
-      await tester.tap(_button('Check the next one'));
+      await tester.tap(_button('Review next'));
       await app.settle();
       expect(find.text('Pooja Patil'), findsWidgets);
       app.as(_pooja, 'cancelOrder', {'id': app.from(_pooja).id, 'reason': 'Test'});
       app.as(_pooja, 'deletePrescription', {'id': app.rxFor('Pooja Patil').id});
       await app.settle();
-      expect(find.text('This prescription is no longer here'), findsOne);
-      await app.say('See all prescriptions');
+      expect(find.text('Prescription not found'), findsOne);
+      await app.say('All prescriptions');
       expect(app.path, Paths.shopPrescriptions);
     });
 
     testWidgets('that were checked can be searched', (tester) async {
       final app = await counter(tester, path: Paths.shopPrescriptions);
+      await app.say('Reviewed');
       final field = find.byType(EditableText);
       await app.reach(field);
       await tester.enterText(field, 'vihaan');
@@ -2583,10 +2584,10 @@ void main() {
       expect(find.text('Lakshmi Rao'), findsNothing);
       await tester.enterText(field, 'nobody at all');
       await app.settle();
-      expect(find.text('No prescription matches that'), findsOne);
+      expect(find.text('No results'), findsOne);
       await tester.enterText(field, '');
       await app.settle();
-      await app.say('Not accepted');
+      await app.say('Rejected');
       expect(find.text('Vihaan Rao'), findsOne);
       expect(find.text('Lakshmi Rao'), findsNothing);
     });
@@ -2598,12 +2599,12 @@ void main() {
         Paths.shopPrescription(app.rxFor('Karthik Rao').id),
       ]) {
         await app.push(path);
-        expect(find.text('Only shopkeepers see these'), findsOne);
+        expect(find.text('Only for shopkeepers'), findsOne);
         expect(find.text('Karthik Rao'), findsNothing);
       }
-      await app.say('Open the register');
+      await app.say('Open register');
       expect(find.text('Prescription register'), findsWidgets);
-      expect(_button('Share as a table'), findsOne);
+      expect(_button('Share register'), findsOne);
     });
   });
 
@@ -2622,7 +2623,6 @@ void main() {
 
     testWidgets('goes month by month', (tester) async {
       final app = await register(tester);
-      expect(find.text('Pharmacies have to keep this list. Share a copy each month.'), findsOne);
       final june = soldIn(app, 2026, 6), may = soldIn(app, 2026, 5);
       expect(find.text('Jun 2026'), findsOne);
       expect(find.text('${june.length} entries'), findsOne);
@@ -2636,8 +2636,8 @@ void main() {
       await app.settle();
       await tester.tap(_round('Mar 2026'));
       await app.settle();
-      expect(find.text('Nothing in Mar 2026'), findsOne);
-      expect(tester.widget<CapsuleButton>(_button('Share as a table')).onPressed, isNull);
+      expect(find.text('Nothing sold in Mar 2026'), findsOne);
+      expect(tester.widget<CapsuleButton>(_button('Share register')).onPressed, isNull);
       // Straight back to a month.
       await app.say('Mar 2026');
       await app.say('May');
@@ -2666,7 +2666,7 @@ void main() {
       await app.settle();
       expect(find.text('${before + 1} entries'), findsOne);
       // Nobody wrote down who signed it, and that shows.
-      expect(find.text('No doctor written down'), findsOne);
+      expect(find.text('No doctor name'), findsOne);
     });
 
     testWidgets('has Schedule H1 as a list of its own', (tester) async {
@@ -2686,12 +2686,12 @@ void main() {
       final all = soldIn(app, 2026, 6);
       final strict = [...all.where((s) => s.line.schedule == Schedule.h1)];
       expect(strict.length, allOf(greaterThan(0), lessThan(all.length)));
-      expect(_words('Dr. Anil Rao, 14 Lake Road, Indiranagar'), findsNWidgets(2));
+      expect(find.text('Dr. Anil Rao'), findsNWidgets(2));
       await app.say('Schedule H1');
       expect(find.text(count(strict.length, 'entry', 'entries')), findsOne);
       expect(find.text('Amlodipine 5'), findsNothing);
       final shared = _catchShares();
-      await tester.tap(_button('Share as a table'));
+      await tester.tap(_button('Share register'));
       await app.settle();
       expect(shared.single.fileNameOverrides, ['Schedule H1 register Jun 2026.csv']);
       final text = utf8.decode(await shared.single.files!.single.readAsBytes());
@@ -2703,7 +2703,7 @@ void main() {
     testWidgets('is shared as a table', (tester) async {
       final app = await register(tester);
       final shared = _catchShares();
-      await tester.tap(_button('Share as a table'));
+      await tester.tap(_button('Share register'));
       await app.settle();
       expect(shared.single.fileNameOverrides, ['Prescription register Jun 2026.csv']);
       final text = utf8.decode(await shared.single.files!.single.readAsBytes());
@@ -2719,7 +2719,7 @@ void main() {
       await app.go(Paths.shopMore);
       await app.say('Prescription register');
       expect(find.text('No connection'), findsOne);
-      expect(tester.widget<CapsuleButton>(_button('Share as a table')).onPressed, isNull);
+      expect(tester.widget<CapsuleButton>(_button('Share register')).onPressed, isNull);
       await tester.tap(_button('Try again'));
       await app.settle();
       expect(find.text('No connection'), findsNothing);

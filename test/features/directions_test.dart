@@ -43,7 +43,7 @@ void main() {
   Future<void> amount(TestApp app, String time, String much) => press(
     app,
     find.descendant(
-      of: find.ancestor(of: find.text(time), matching: find.byType(Row)).first,
+      of: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == time),
       matching: find.text(much),
     ),
   );
@@ -59,27 +59,27 @@ void main() {
       // Two medicines are on this paper.
       expect(find.text('Add directions'), findsExactly(2));
       await press(app, find.text('Add directions'));
-      expect(tester.widget<CapsuleButton>(_button('Save the directions')).onPressed, isNull);
+      expect(tester.widget<CapsuleButton>(_button('Save')).onPressed, isNull);
       await amount(app, 'Morning', '1');
       await amount(app, 'Night', '½');
       await press(app, find.text('After food'));
       // Nobody can overlook the end of a course.
-      expect(tester.widget<CapsuleButton>(_button('For how many days?')).onPressed, isNull);
+      expect(tester.widget<CapsuleButton>(_button('Select days')).onPressed, isNull);
       expect(_words('every day'), findsNothing);
       await press(app, find.text('5 days'));
       const words = '1 in the morning and ½ at night, after food, for 5 days';
       expect(find.text(words), findsOne);
-      await press(app, _button('Save the directions'));
+      await press(app, _button('Save'));
       expect(find.text(words), findsOne);
       expect(find.text('Add directions'), findsOne);
 
-      await tester.tap(_button('Approve and accept'));
+      await tester.tap(_button('Approve order'));
       await app.settle(2600);
       expect(told(app, id), isNull);
       await tester.tap(find.text('Undo'));
       await app.settle();
       expect(find.text(words), findsOne);
-      await tester.tap(_button('Approve and accept'));
+      await tester.tap(_button('Approve order'));
       await app.settle(2600);
       await letItStand(app);
       expect(told(app, id)?.short, '1-0-½, after food, 5 days');
@@ -100,11 +100,11 @@ void main() {
         ],
       });
       await app.settle();
-      await press(app, find.text('Change the decision'));
+      await press(app, find.text('Change decision'));
       await press(app, find.text('Add directions'));
       await tester.enterText(find.byType(EditableText).last, 'one when needed');
       await app.settle();
-      await press(app, _button('Save the directions'));
+      await press(app, _button('Save'));
       expect(find.text('One when needed'), findsOne);
       await tester.tap(_button('Approve'));
       await app.settle(2600);
@@ -113,11 +113,11 @@ void main() {
       await reach(app, _words('One when needed'));
       expect(_words('One when needed'), findsOne);
 
-      await press(app, find.text('Change the decision'));
+      await press(app, find.text('Change decision'));
       await press(app, find.text('One when needed'));
       await tester.enterText(find.byType(EditableText).last, '');
       await app.settle();
-      await press(app, _button('Take the directions off'));
+      await press(app, _button('Remove directions'));
       expect(find.text('Add directions'), findsOne);
       await tester.tap(_button('Approve'));
       await app.settle(2600);
@@ -127,7 +127,7 @@ void main() {
 
     testWidgets('are never asked for', (tester) async {
       final (app, id) = await open(tester, 'Pooja Patil');
-      await tester.tap(_button('Approve and accept'));
+      await tester.tap(_button('Approve order'));
       await app.settle(2600);
       await letItStand(app);
       final rx = app.all.get(Col.prescriptions, id);

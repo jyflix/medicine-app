@@ -27,11 +27,15 @@ String paymentWords(Order order) => switch (order.payStatus) {
   PayStatus.due => '${order.payMethod.label} on delivery',
 };
 
-/// What the customer wrote at the checkout.
+/// What a customer wrote at the checkout, or with a prescription.
 class CustomerNote extends StatelessWidget {
-  const CustomerNote(this.order, {super.key});
+  CustomerNote(Order order, {super.key}) : from = customerOf(order), words = order.customerNote;
 
-  final Order order;
+  const CustomerNote.of(this.from, this.words, {super.key});
+
+  /// Their first name.
+  final String from;
+  final String words;
 
   @override
   Widget build(BuildContext context) {
@@ -51,10 +55,10 @@ class CustomerNote extends StatelessWidget {
                 spacing: 2,
                 children: [
                   Text(
-                    'Note from ${customerOf(order)}',
+                    'Note from $from',
                     style: context.text.labelMedium!.copyWith(color: pal.onSoft),
                   ),
-                  Text(order.customerNote),
+                  Text(words),
                 ],
               ),
             ),
@@ -91,7 +95,10 @@ class DeliveryGroup extends ConsumerWidget {
         if (order.status == OrderStatus.accepted && order.riderHereAt == null)
           RiderLine(order)
         else if (order.rider case final rider? when order.status.isDone)
-          ContactRow(contact: rider.copyWith(detail: ''), what: 'Rider'),
+          ContactRow(
+            contact: rider.copyWith(detail: ''),
+            what: 'Rider',
+          ),
       ],
     );
   }

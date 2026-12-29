@@ -146,7 +146,7 @@ void main() {
     }
 
     testWidgets('goes before a word is torn', (tester) async {
-      // Beside "Refuse" on a small phone, with the letters that Android calls the largest.
+      // Beside "Reject" on a small phone, with the letters that Android calls the largest.
       expect(await pictured(tester, 'Approve', 155, text: 1.3), isFalse);
       final button = tester.getCenter(find.byType(CapsuleButton));
       expect(tester.getCenter(find.text('Approve')).dx, moreOrLessEquals(button.dx, epsilon: 1));

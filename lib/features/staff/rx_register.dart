@@ -8,6 +8,7 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import 'month_bar.dart';
 import 'order_facts.dart';
+import 'rx_look.dart';
 import 'sales_figures.dart';
 
 /// The prescription medicines that left the shop in the month that starts at the given day,
@@ -97,7 +98,7 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
     return AppPage(
       title: 'Prescription register',
       bottom: CapsuleButton(
-        label: 'Share as a table',
+        label: 'Share register',
         icon: Icons.ios_share_rounded,
         celebrate: false,
         onPressed: sales == null || sales.isEmpty
@@ -115,17 +116,13 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Pharmacies have to keep this list. Share a copy each month.',
-                  style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                ),
-                const SizedBox(height: Gap.l),
                 MonthBar(
                   month: month,
                   latest: latest,
                   note: switch (sales?.length) {
                     null => null,
-                    0 => 'Nothing yet',
+                    // The page says it below.
+                    0 => '',
                     final n => count(n, 'entry', 'entries'),
                   },
                   onChanged: (to) => setState(() => _month = to == latest ? null : to),
@@ -160,10 +157,8 @@ class _RxRegisterScreenState extends ConsumerState<RxRegisterScreen> {
           _ when sales.isEmpty => SliverToBoxAdapter(
             child: EmptyState(
               art: const Spot(SpotKind.prescription),
-              title: 'Nothing in ${monthLabel(month)}',
-              body: _only == null
-                  ? 'Prescription medicines appear here when they are handed over.'
-                  : 'No medicine on ${_only!.label} was handed over.',
+              title: 'No entries',
+              body: 'Nothing sold in ${monthLabel(month)}',
             ),
           ),
           _ => _Days(sales, now: now, key: ValueKey((month, _only))),
@@ -194,7 +189,7 @@ class _Days extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, Gap.m, 4, Gap.s),
+                padding: const EdgeInsets.fromLTRB(0, Gap.l, 0, Gap.m),
                 child: Semantics(
                   header: true,
                   child: Text(dayLabel(days[i].first.at, now), style: context.text.titleMedium),
@@ -210,8 +205,8 @@ class _Days extends StatelessWidget {
   }
 }
 
-/// One medicine that left the shop: what and how much first, then for whom, on whose word,
-/// and where to find the rest.
+/// One medicine that left the shop: what and how much first, then for whom and on whose word. The
+/// order behind it has all the rest.
 class _SaleLine extends ConsumerWidget {
   const _SaleLine(this.sale);
 
@@ -232,86 +227,51 @@ class _SaleLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (:at, :order, :line, :patient, :doctor, :checkedBy) = sale;
-    final pal = context.pal;
-    final batches = joinWords([for (final b in line.batches) b.batchNo]);
-    final rest = [
-      clockLabel(at),
-      order.number,
-      if (batches.isNotEmpty) 'batch $batches',
-      if (checkedBy.isNotEmpty) 'checked by $checkedBy',
-    ].join(', ');
-    final who = patient.isEmpty ? 'No patient written down' : patient;
-    final from = doctor.isEmpty
-        ? 'No doctor written down'
-        : [doctor, if (order.doctorAddress.isNotEmpty) order.doctorAddress].join(', ');
-    final what = [
-      if (line.maker.isNotEmpty) line.maker,
-      line.pack,
-      if (line.schedule.namesDoctor) line.schedule.label,
-    ].join(', ');
+    final (at: _, order: _, :line, :patient, :doctor, checkedBy: _) = sale;
+    final who = patient.isEmpty ? 'No patient name' : patient;
+    final from = doctor.isEmpty ? 'No doctor name' : doctor;
     return Pressable(
       onTap: () => _open(context, ref),
       depth: 0.985,
-      label: ['${line.qty} x ${line.name}', what, who, from, rest].join(', '),
+      label: [
+        '${line.qty} x ${line.name}',
+        if (line.schedule.namesDoctor) line.schedule.label,
+        who,
+        from,
+      ].join(', '),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 13, 18, 13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.all(Gap.l),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      WholeWords(child: Text(line.name, style: context.text.titleLarge)),
-                      Text(what, style: context.text.bodySmall),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: Gap.m),
-                Text('${line.qty} x', style: numberStyle(20, color: pal.ink)),
-              ],
+            DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, color: context.pal.sunken),
+              child: SizedBox.square(
+                dimension: 52,
+                child: Center(child: MedicineArt.line(line, size: 42, onWell: true)),
+              ),
             ),
-            const SizedBox(height: Gap.s),
-            _Fact(Icons.person_outline_rounded, who, missing: patient.isEmpty),
-            _Fact(Icons.medical_information_outlined, from, missing: doctor.isEmpty),
-            const SizedBox(height: 4),
-            Text(rest, style: context.text.bodySmall),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WholeWords(child: Text(line.name, style: context.text.titleMedium)),
+                  if (line.schedule.namesDoctor) ...[
+                    const SizedBox(height: 6),
+                    Tag(line.schedule.label),
+                  ],
+                  const SizedBox(height: Gap.s),
+                  RxFact(Icons.person_outline_rounded, who, missing: patient.isEmpty),
+                  const SizedBox(height: 6),
+                  RxFact(Icons.medical_information_outlined, from, missing: doctor.isEmpty),
+                ],
+              ),
+            ),
+            const SizedBox(width: Gap.m),
+            Text('${line.qty}x', style: numberStyle(18, color: context.pal.ink)),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Fact extends StatelessWidget {
-  const _Fact(this.icon, this.words, {required this.missing});
-
-  final IconData icon;
-  final String words;
-
-  /// Nobody wrote it down. That should be noticed, but it is no alarm.
-  final bool missing;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(icon, size: 19, color: missing ? pal.warn : pal.muted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              words,
-              style: context.text.bodyMedium!.copyWith(color: missing ? pal.warn : pal.ink),
-            ),
-          ),
-        ],
       ),
     );
   }

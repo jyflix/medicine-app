@@ -4,13 +4,10 @@ import '../../../core/kit.dart';
 
 /// A round box that fills up when it is ticked, and the check draws itself.
 class TickRing extends StatelessWidget {
-  const TickRing(this.on, {super.key, this.size = 36, this.crossed = false});
+  const TickRing(this.on, {super.key, this.size = 36});
 
   final bool on;
   final double size;
-
-  /// Whether a missing tick is an answer as well: then a cross draws itself in its place.
-  final bool crossed;
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +19,9 @@ class TickRing extends StatelessWidget {
         size: Size.square(size),
         painter: _RingPainter(
           t: t,
-          ring: crossed ? pal.bad : pal.muted.withValues(alpha: 0.7),
+          ring: pal.muted.withValues(alpha: 0.7),
           fill: pal.primary,
           ink: pal.onPrimary,
-          cross: crossed ? pal.bad : null,
         ),
       ),
     );
@@ -33,17 +29,10 @@ class TickRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  const _RingPainter({
-    required this.t,
-    required this.ring,
-    required this.fill,
-    required this.ink,
-    required this.cross,
-  });
+  const _RingPainter({required this.t, required this.ring, required this.fill, required this.ink});
 
   final double t;
   final Color ring, fill, ink;
-  final Color? cross;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -56,16 +45,6 @@ class _RingPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5,
     );
-    if (cross case final cross? when t < 1) {
-      final arm = r * 0.34 * (1 - t.clamp(0, 1));
-      final line = Paint()
-        ..color = cross
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round;
-      canvas
-        ..drawLine(middle + Offset(-arm, -arm), middle + Offset(arm, arm), line)
-        ..drawLine(middle + Offset(arm, -arm), middle + Offset(-arm, arm), line);
-    }
     if (t <= 0) return;
     canvas
       ..drawCircle(middle, r * t, Paint()..color = fill)

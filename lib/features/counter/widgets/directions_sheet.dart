@@ -49,34 +49,37 @@ class _FormState extends State<_Form> {
 
   @override
   Widget build(BuildContext context) {
-    final d = _now, quiet = context.text.labelMedium!.copyWith(color: context.pal.muted);
-    final had = !widget.start.isEmpty, needsLength = d.hasTimes && _length == null;
+    final d = _now, had = !widget.start.isEmpty, needsLength = d.hasTimes && _length == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Copy how the doctor wants it taken.', style: context.text.bodySmall),
-        const SizedBox(height: Gap.l),
-        _Amount('Morning', d.morning, (a) => _write(d.copyWith(morning: a))),
         const SizedBox(height: Gap.s),
-        _Amount('Noon', d.noon, (a) => _write(d.copyWith(noon: a))),
-        const SizedBox(height: Gap.s),
-        _Amount('Night', d.night, (a) => _write(d.copyWith(night: a))),
-        const SizedBox(height: Gap.l),
+        _Amount(
+          'Morning',
+          Icons.wb_twilight_rounded,
+          d.morning,
+          (a) => _write(d.copyWith(morning: a)),
+        ),
+        const SizedBox(height: Gap.m),
+        _Amount('Noon', Icons.wb_sunny_rounded, d.noon, (a) => _write(d.copyWith(noon: a))),
+        const SizedBox(height: Gap.m),
+        _Amount('Night', Icons.bedtime_rounded, d.night, (a) => _write(d.copyWith(night: a))),
+        const _Name('Food'),
         ChoiceChips<MealTiming>(
           wraps: true,
           options: [
             for (final m in const [
               MealTiming.any,
               MealTiming.before,
-              MealTiming.withFood,
               MealTiming.after,
+              MealTiming.withFood,
             ])
               Choice(m, m.label),
           ],
           value: d.meal,
           onChanged: (meal) => _write(d.copyWith(meal: meal)),
         ),
-        const SizedBox(height: Gap.l),
+        const _Name('Days'),
         ChoiceChips<int>(
           wraps: true,
           options: [
@@ -93,7 +96,7 @@ class _FormState extends State<_Form> {
         const SizedBox(height: Gap.l),
         AppField(
           controller: _note,
-          label: 'Anything else',
+          label: 'Note',
           hint: '2 puffs when needed',
           icon: Icons.edit_note_rounded,
           capitalization: TextCapitalization.none,
@@ -107,27 +110,15 @@ class _FormState extends State<_Form> {
               : Padding(
                   key: const ValueKey('words'),
                   padding: const EdgeInsets.only(top: Gap.l),
-                  child: MergeSemantics(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 2,
-                      children: [
-                        Text('The customer reads', style: quiet),
-                        Stretch(
-                          alignment: Alignment.topLeft,
-                          child: Text(capital(d.words), style: context.text.titleMedium),
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: _Preview(capital(d.words)),
                 ),
         ),
         const SizedBox(height: Gap.xl),
         CapsuleButton(
           label: switch (d.isEmpty) {
-            _ when needsLength => 'For how many days?',
-            true when had => 'Take the directions off',
-            _ => 'Save the directions',
+            _ when needsLength => 'Select days',
+            true when had => 'Remove directions',
+            _ => 'Save',
           },
           celebrate: false,
           onPressed: needsLength || (d.isEmpty && !had)
@@ -139,18 +130,73 @@ class _FormState extends State<_Form> {
   }
 }
 
+/// The name of a group of chips in the sheet.
+class _Name extends StatelessWidget {
+  const _Name(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.xl, bottom: Gap.xs),
+    child: Semantics(header: true, child: Text(words, style: context.text.titleSmall)),
+  );
+}
+
+/// The line that the customer will read.
+class _Preview extends StatelessWidget {
+  const _Preview(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: pal.soft, borderRadius: Corner.medium),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          spacing: Gap.m,
+          children: [
+            Icon(Icons.schedule_rounded, size: 22, color: pal.onSoft),
+            Expanded(
+              child: Stretch(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(words, style: context.text.titleSmall!.copyWith(color: pal.onSoft)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// How much of it at one time of the day, as it stands on a paper: 0, a half, 1 or 2.
 class _Amount extends StatelessWidget {
-  const _Amount(this.time, this.amount, this.onChanged);
+  const _Amount(this.time, this.icon, this.amount, this.onChanged);
 
   final String time;
+  final IconData icon;
   final double amount;
   final ValueChanged<double> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final large = isLargeText(context);
-    final words = ExcludeSemantics(child: Text(time, style: context.text.titleMedium));
+    final pal = context.pal, taken = amount > 0;
+    final words = ExcludeSemantics(
+      child: Row(
+        spacing: 10,
+        children: [
+          Icon(icon, size: 22, color: taken ? pal.primaryText : pal.muted),
+          Text(time, style: context.text.titleSmall),
+        ],
+      ),
+    );
     final tabs = Semantics(
       container: true,
       explicitChildNodes: true,
@@ -161,7 +207,7 @@ class _Amount extends StatelessWidget {
         onChanged: onChanged,
       ),
     );
-    return large
+    return isLargeText(context)
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Gap.xs,
@@ -169,14 +215,14 @@ class _Amount extends StatelessWidget {
           )
         : Row(
             children: [
-              SizedBox(width: 92, child: words),
+              SizedBox(width: 40 + 72 * context.letters, child: words),
               Expanded(child: tabs),
             ],
           );
   }
 }
 
-/// How a medicine is taken, below its name, or a quiet offer to write that down. A tap leads to
+/// How a medicine is taken, below its name, or a quiet button to write that down. A tap leads to
 /// both.
 class DirectionsLine extends StatelessWidget {
   const DirectionsLine(this.name, this.directions, {super.key, required this.onChanged});
@@ -186,39 +232,54 @@ class DirectionsLine extends StatelessWidget {
   final Directions? directions;
   final ValueChanged<Directions> onChanged;
 
+  Future<void> _ask(BuildContext context) async {
+    final next = await askDirections(context, name, directions);
+    if (next != null) onChanged(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = directions, pal = context.pal;
     final words = d == null || d.isEmpty ? null : capital(d.words);
     return Pressable(
-      shape: RoundedRectangleBorder(borderRadius: Corner.small),
-      label: words == null ? 'Add directions for $name' : '$words. Change',
-      onTap: () async {
-        final next = await askDirections(context, name, d);
-        if (next != null) onChanged(next);
-      },
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Row(
-          spacing: 6,
-          children: [
-            Icon(
-              words == null ? Icons.add_rounded : Icons.schedule_rounded,
-              size: 18,
-              color: pal.primaryText,
-            ),
-            Expanded(
-              child: Stretch(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  words ?? 'Add directions',
-                  style: words == null
-                      ? context.text.labelLarge!.copyWith(color: pal.primaryText)
-                      : context.text.bodySmall!.copyWith(color: pal.ink),
-                ),
-              ),
-            ),
-          ],
+      shape: RoundedRectangleBorder(borderRadius: words == null ? Corner.large : Corner.medium),
+      depth: 0.97,
+      label: words == null ? 'Add directions for $name' : '$words. Edit',
+      onTap: () => _ask(context).ignore(),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: words == null ? pal.soft : pal.sunken,
+          borderRadius: words == null ? Corner.large : Corner.medium,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: words == null
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 6,
+                    children: [
+                      Icon(Icons.add_rounded, size: 20, color: pal.onSoft),
+                      Flexible(
+                        child: Text(
+                          'Add directions',
+                          style: context.text.titleSmall!.copyWith(color: pal.onSoft),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    spacing: 10,
+                    children: [
+                      Icon(Icons.schedule_rounded, size: 20, color: pal.primaryText),
+                      Expanded(
+                        child: Text(words, style: context.text.bodySmall!.copyWith(color: pal.ink)),
+                      ),
+                      Icon(Icons.edit_outlined, size: 18, color: pal.muted),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

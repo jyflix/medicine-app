@@ -10,33 +10,40 @@ extension RxWords on Prescription {
   bool isOver(DateTime now) => status == RxStatus.approved && !usableOn(now);
 
   /// "Dr. S. Mehta", however it was typed.
-  String get doctor => doctorName.trim().isEmpty ? 'No doctor named' : doctorName.trim();
+  String get doctor => doctorName.trim().isEmpty ? 'No doctor name' : doctorName.trim();
 
-  /// "Sent by Ananya Rao", when somebody else sent it than the patient.
+  /// "From Ananya", when somebody else sent it than the patient.
   String? get sender {
     final from = customerName.trim();
     return from.isEmpty || from.toLowerCase() == patientName.trim().toLowerCase()
         ? null
-        : 'Sent by $from';
+        : 'From ${givenNameOf(from)}';
   }
 
   String stateLabel(DateTime now) => switch (status) {
-    RxStatus.pending => 'To check',
-    RxStatus.approved when usedOn != null => 'Used on $usedOn',
+    RxStatus.pending => 'Under review',
+    RxStatus.approved when usedOn != null => 'Used for $usedOn',
     RxStatus.approved => isOver(now) ? 'Expired' : 'Approved',
-    RxStatus.rejected => 'Not accepted',
+    RxStatus.rejected => 'Rejected',
   };
 
-  /// Who decided, and until when it can be used.
-  String story(DateTime now) => switch (status) {
-    RxStatus.pending => 'Sent ${midSentence(agoLabel(createdAt, now))}',
-    RxStatus.approved => [
-      if (reviewedBy case final by? when by.isNotEmpty) 'Checked by ${by.split(' ').first}',
-      if (onceOnly) 'good for one order',
-      if (validUntil case final until? when usedOn == null)
-        '${expiredOn(now) ? 'was valid' : 'valid'} until ${dateLabel(until, now)}',
-    ].join(', '),
-    RxStatus.rejected => reviewNote.isEmpty ? 'Not accepted' : reviewNote,
+  /// The colour and the icon that say the same as [stateLabel].
+  (Tone, IconData) look(DateTime now) => switch (status) {
+    RxStatus.pending => (Tone.warn, Icons.hourglass_top_rounded),
+    RxStatus.approved when usedOn != null => (Tone.plain, Icons.done_all_rounded),
+    RxStatus.approved when isOver(now) => (Tone.plain, Icons.event_busy_rounded),
+    RxStatus.approved => (Tone.good, Icons.verified_rounded),
+    RxStatus.rejected => (Tone.bad, Icons.close_rounded),
+  };
+
+  /// How long an approved one is good for: "Valid till 1 Aug", or the order it was used for. Null
+  /// for any other.
+  String? validity(DateTime now) => switch ((usedOn, validUntil)) {
+    _ when status != RxStatus.approved => null,
+    (final number?, _) => 'Used for $number',
+    (_, final until?) when expiredOn(now) => 'Expired on ${dateLabel(until, now)}',
+    (_, final until?) when !onceOnly => 'Valid till ${dateLabel(until, now)}',
+    _ => 'Valid for one order',
   };
 }
 
@@ -49,14 +56,36 @@ class RxTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (tone, icon) = switch (rx.status) {
-      RxStatus.pending => (Tone.warn, Icons.hourglass_top_rounded),
-      RxStatus.approved when rx.usedOn != null => (Tone.plain, Icons.done_all_rounded),
-      RxStatus.approved when rx.isOver(now) => (Tone.plain, Icons.event_busy_rounded),
-      RxStatus.approved => (Tone.good, Icons.verified_rounded),
-      RxStatus.rejected => (Tone.bad, Icons.block_rounded),
-    };
+    final (tone, icon) = rx.look(now);
     return Tag(rx.stateLabel(now), tone: tone, icon: icon);
+  }
+}
+
+/// One fact about a prescription or a sale, with a small icon in front of it.
+class RxFact extends StatelessWidget {
+  const RxFact(this.icon, this.words, {super.key, this.missing = false});
+
+  final IconData icon;
+  final String words;
+
+  /// Nobody wrote it down. That should be noticed, but it is no alarm.
+  final bool missing;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: missing ? pal.warn : pal.muted),
+        const SizedBox(width: Gap.m),
+        Expanded(
+          child: Text(
+            words,
+            style: context.text.bodyMedium!.copyWith(color: missing ? pal.warn : pal.ink),
+          ),
+        ),
+      ],
+    );
   }
 }
 

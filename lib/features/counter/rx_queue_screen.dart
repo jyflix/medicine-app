@@ -1,19 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../staff/large_text.dart';
 import '../staff/minute_builder.dart';
 import '../staff/moving_list.dart';
 import '../staff/prescriptions.dart';
 import '../staff/rx_look.dart';
 import '../staff/rx_register.dart';
+import 'widgets/pack_stack.dart';
+import 'widgets/wait_ring.dart';
 
 /// Every prescription the shop was sent: those that wait for a pharmacist, the longest wait
-/// on top, and below them everything that was decided.
+/// on top, and behind a second tab everything that was decided.
 class RxQueueScreen extends ConsumerStatefulWidget {
   const RxQueueScreen({super.key});
 
@@ -23,6 +25,9 @@ class RxQueueScreen extends ConsumerStatefulWidget {
 
 class _RxQueueScreenState extends ConsumerState<RxQueueScreen> {
   final _search = TextEditingController();
+
+  /// Whether the second tab is on show.
+  bool _reviewed = false;
   RxStatus? _only;
 
   @override
@@ -37,103 +42,113 @@ class _RxQueueScreenState extends ConsumerState<RxQueueScreen> {
   Widget build(BuildContext context) {
     if (ref.watch(roleProvider) == Role.admin) return const RxForShopkeepers();
     final waiting = ref.watch(rxWaitingProvider);
-    final typed = _search.text.trim();
-    final decided = [
-      for (final rx in findPrescriptions(ref.watch(rxDecidedProvider), typed))
-        if (_only == null || rx.status == _only) rx,
-    ];
-    final now = ref.watch(clockProvider)();
     return AppPage(
       title: 'Prescriptions',
-      bottom: waiting.isEmpty
-          ? null
-          : CapsuleButton(
-              label: waiting.length == 1 ? 'Check it now' : 'Start checking',
-              trailing: isLargeText(context) ? null : '${waiting.length} waiting',
-              onPressed: () => _open(waiting.first),
-            ),
+      actions: [
+        RoundButton(
+          icon: Icons.menu_book_rounded,
+          label: 'Prescription register',
+          onTap: () => context.push<void>(Paths.rxRegister).ignore(),
+        ),
+      ],
       slivers: [
-        if (waiting.isEmpty)
-          const PageSliver(
-            child: SliverToBoxAdapter(
-              child: Panel(
-                child: EmptyState(
-                  art: Spot(SpotKind.allDone, size: 128),
-                  title: 'Nothing to check',
-                  body: 'New prescriptions appear here by themselves.',
+        PageSliver(
+          bottom: Gap.l,
+          child: SliverToBoxAdapter(
+            child: CapsuleTabs(
+              options: [
+                Choice(false, 'New', badge: waiting.length),
+                const Choice(true, 'Reviewed'),
+              ],
+              value: _reviewed,
+              onChanged: (reviewed) => setState(() => _reviewed = reviewed),
+            ),
+          ),
+        ),
+        if (_reviewed)
+          ..._decided()
+        else ...[
+          if (waiting.isEmpty)
+            const PageSliver(
+              child: SliverToBoxAdapter(
+                child: Panel(
+                  child: EmptyState(
+                    art: Spot(SpotKind.allDone, size: 128),
+                    title: 'No new prescriptions',
+                  ),
                 ),
               ),
             ),
-          ),
-        PageSliver(
-          child: MovingList(
-            items: waiting,
-            idOf: (rx) => rx.id,
-            builder: (context, rx) => _WaitingRx(rx, onTap: () => _open(rx)),
-          ),
-        ),
-        PageSliver(
-          top: waiting.isEmpty ? Gap.m : 0,
-          child: const SliverToBoxAdapter(child: PanelGroup(children: [RegisterRow()])),
-        ),
-        PageSliver(
-          top: Gap.xl,
-          child: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SectionTitle('Checked'),
-                const SizedBox(height: Gap.m),
-                SearchPill(
-                  controller: _search,
-                  hint: 'Patient, customer or doctor',
-                  heroTag: null,
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: Gap.m),
-                ChoiceChips(
-                  options: const [
-                    Choice<RxStatus?>(null, 'All'),
-                    Choice(RxStatus.approved, 'Approved'),
-                    Choice(RxStatus.rejected, 'Not accepted'),
-                  ],
-                  value: _only,
-                  onChanged: (status) => setState(() => _only = status),
-                ),
-              ],
+          PageSliver(
+            child: MovingList(
+              items: waiting,
+              idOf: (rx) => rx.id,
+              builder: (context, rx) => _WaitingRx(rx, onTap: () => _open(rx)),
             ),
           ),
-        ),
-        if (decided.isEmpty)
-          SliverToBoxAdapter(
-            child: EmptyState(
-              art: Spot(typed.isEmpty ? SpotKind.prescription : SpotKind.search),
-              title: typed.isEmpty ? 'None yet' : 'No prescription matches that',
-              body: typed.isEmpty
-                  ? 'What you decided stays here, so you can look it up.'
-                  : 'Try part of a name or a phone number.',
-            ),
-          ),
-        PageSliver(
-          top: Gap.m,
-          child: SliverList.separated(
-            itemCount: decided.length,
-            separatorBuilder: (_, _) => const SizedBox(height: Gap.s),
-            itemBuilder: (_, i) => _DecidedRx(
-              decided[i],
-              now: now,
-              key: ValueKey(decided[i].id),
-              onTap: () => _open(decided[i]),
-            ),
-          ),
-        ),
+        ],
       ],
     );
   }
+
+  List<Widget> _decided() {
+    final now = ref.watch(clockProvider)(), typed = _search.text.trim();
+    final found = [
+      for (final rx in findPrescriptions(ref.watch(rxDecidedProvider), typed))
+        if (_only == null || rx.status == _only) rx,
+    ];
+    return [
+      PageSliver(
+        bottom: Gap.m,
+        child: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Gap.m,
+            children: [
+              SearchPill(
+                controller: _search,
+                hint: 'Patient or doctor',
+                heroTag: null,
+                onChanged: (_) => setState(() {}),
+              ),
+              ChoiceChips(
+                options: const [
+                  Choice<RxStatus?>(null, 'All'),
+                  Choice(RxStatus.approved, 'Approved'),
+                  Choice(RxStatus.rejected, 'Rejected'),
+                ],
+                value: _only,
+                onChanged: (status) => setState(() => _only = status),
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (found.isEmpty)
+        SliverToBoxAdapter(
+          child: EmptyState(
+            art: Spot(typed.isEmpty ? SpotKind.prescription : SpotKind.search),
+            title: typed.isEmpty ? 'No prescriptions yet' : 'No results',
+          ),
+        ),
+      PageSliver(
+        child: SliverList.separated(
+          itemCount: found.length,
+          separatorBuilder: (_, _) => const SizedBox(height: Gap.m),
+          itemBuilder: (_, i) => _DecidedRx(
+            found[i],
+            now: now,
+            key: ValueKey(found[i].id),
+            onTap: () => _open(found[i]),
+          ),
+        ),
+      ),
+    ];
+  }
 }
 
-/// A prescription somebody waits for. How long is what counts here, and whether an order
-/// is held up by it.
+/// A prescription somebody waits for: the paper itself, whose it is, how long they have been
+/// waiting, and the packs of the order that is held up by it.
 class _WaitingRx extends ConsumerWidget {
   const _WaitingRx(this.rx, {required this.onTap});
 
@@ -144,46 +159,52 @@ class _WaitingRx extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final order = ref.watch(orderHeldUpByProvider(rx.id));
     final since = ref.watch(rxWaitsSinceProvider(rx.id)) ?? rx.createdAt;
-    final large = isLargeText(context);
+    final lines = [...?order?.lines.where((l) => l.needsRx)];
     return MinuteBuilder(
       since: since,
       builder: (context, now) => Panel(
-        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-        onTap: onTap,
-        label: [
-          'Check the prescription for ${rx.patientName}',
-          ?rx.sender,
-          'waiting for ${spanLabel(now.difference(since))}',
-          if (order != null) '${order.number} waits for it',
-        ].join(', '),
-        child: Row(
+        padding: EdgeInsets.zero,
+        child: Column(
           children: [
-            if (!large) ...[RxThumb(rx, width: 66), const SizedBox(width: 14)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(rx.patientName, style: context.text.titleLarge),
-                  if (rx.sender case final from?) Text(from, style: context.text.bodySmall),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      Tag(
-                        'Waiting ${spanLabel(now.difference(since))}',
-                        tone: Tone.warn,
-                        icon: large ? null : Icons.hourglass_top_rounded,
+            // The button below is a neighbour, so that a tap on it does not press the whole card.
+            Pressable(
+              onTap: onTap,
+              depth: 0.985,
+              label: [
+                rx.patientName,
+                ?rx.sender,
+                'waiting for ${spanLabel(now.difference(since))}',
+                if (order != null) 'order ${order.number}',
+              ].join(', '),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                child: Row(
+                  children: [
+                    RxThumb(rx, width: 78),
+                    const SizedBox(width: Gap.l),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          WholeWords(child: Text(rx.patientName, style: context.text.titleLarge)),
+                          if (rx.sender case final from?) Text(from, style: context.text.bodySmall),
+                          if (lines.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            PackStack(lines, size: 44),
+                          ],
+                        ],
                       ),
-                      if (order != null)
-                        Tag('For ${order.number}', icon: large ? null : Icons.receipt_long_rounded),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(width: Gap.m),
+                    WaitRing(since: since, size: 52),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 8),
-            Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: CapsuleButton(label: 'Review', onPressed: onTap),
+            ),
           ],
         ),
       ),
@@ -191,6 +212,8 @@ class _WaitingRx extends ConsumerWidget {
   }
 }
 
+/// One that was decided. How is a mark at the end of the row, because a list of them is read by
+/// colour.
 class _DecidedRx extends StatelessWidget {
   const _DecidedRx(this.rx, {super.key, required this.now, required this.onTap});
 
@@ -199,34 +222,37 @@ class _DecidedRx extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Panel(
-    radius: Corner.m,
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-    onTap: onTap,
-    label: '${rx.patientName}, ${rx.stateLabel(now)}, ${rx.story(now)}',
-    child: Row(
-      children: [
-        RxThumb(rx),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(rx.patientName, style: context.text.titleMedium),
-                  RxTag(rx, now),
-                ],
-              ),
-              const SizedBox(height: 3),
-              Text(rx.story(now), style: context.text.bodySmall),
-            ],
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final (tone, icon) = rx.look(now);
+    final (back, ink) = switch (tone) {
+      Tone.good => (pal.goodSoft, pal.good),
+      Tone.bad => (pal.badSoft, pal.bad),
+      Tone.warn => (pal.warnSoft, pal.warn),
+      Tone.plain => (pal.sunken, pal.muted),
+    };
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+      onTap: onTap,
+      label: [rx.patientName, rx.doctor, rx.stateLabel(now), ?rx.validity(now)].join(', '),
+      child: Row(
+        children: [
+          RxThumb(rx, width: 48),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                WholeWords(child: Text(rx.patientName, style: context.text.titleMedium)),
+                Text(rx.doctor, style: context.text.bodySmall),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(width: Gap.m),
+          IconWell(icon, color: back, ink: ink, size: 38),
+        ],
+      ),
+    );
+  }
 }
