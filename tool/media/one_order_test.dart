@@ -162,7 +162,7 @@ void main() {
     }
   }
 
-  const end = 20500;
+  const end = 22500; // By then the rider has the money of the trip.
 
   testWidgets('the customer', (tester) async {
     final (app, film) = await open(tester, Role.customer, Paths.customerHome, 'order-customer');
