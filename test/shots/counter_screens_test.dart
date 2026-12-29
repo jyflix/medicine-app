@@ -441,6 +441,9 @@ void main() {
     await filmstrip(tester, 'counter_film_drop', const [
       0, 90, 180, 270, 360, 450, 560, 680, 820, 1000, 1200, 1500, //
     ]);
+    // The last one is still behind the bar at the bottom, whose button brings it up.
+    await tester.tap(button('1 item left'));
+    await app.settle();
     await tester.tap(button('Lubricating eye drops'));
     await filmstrip(tester, 'counter_film_shut', const [
       0, 150, 300, 450, 600, 750, 900, 1050, 1200, 1400, 1700, 2200, //
@@ -463,7 +466,7 @@ void main() {
     await filmstrip(tester, 'counter_film_recalled', const [
       0, 80, 160, 260, 400, 600, 800, 1100, //
     ]);
-    await tester.tap(button('Swap batch'));
+    await tester.tap(button('Swap'));
     await filmstrip(tester, 'counter_film_swapped', const [
       0, 80, 160, 260, 400, 600, 800, 1100, //
     ]);
