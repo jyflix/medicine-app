@@ -1,10 +1,19 @@
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-/// The groups of the shop's settings, in the order of the page: who the shop is, when it is
-/// open, where it delivers and for how much, what riders get for a trip, what customers
-/// collect, and how amounts are written.
-enum SettingsGroup { shop, hours, delivery, riders, points, currency }
+/// The groups of the shop's settings. Each has a page of its own.
+enum SettingsGroup {
+  shop,
+  hours,
+  holidays,
+  invoice,
+  area,
+  fees,
+  riders,
+  payments,
+  points,
+  currency,
+}
 
 /// Changes one or more settings of the draft.
 typedef EditSettings = void Function(ShopSettings Function(ShopSettings now) change);
@@ -24,45 +33,38 @@ final class SettingsDraft {
   /// The settings as they are saved.
   ShopSettings get saved => _base;
 
-  /// Every setting on the page by its name in the record, with its group and the words for it.
-  /// A setting that is not in here never counts as changed.
-  static const _fields = <String, (SettingsGroup, String)>{
-    'name': (SettingsGroup.shop, 'name'),
-    'tagline': (SettingsGroup.shop, 'tagline'),
-    'phone': (SettingsGroup.shop, 'phone number'),
-    'whatsapp': (SettingsGroup.shop, 'WhatsApp number'),
-    'email': (SettingsGroup.shop, 'email'),
-    'addressLine': (SettingsGroup.shop, 'address'),
-    'licenceNo': (SettingsGroup.shop, 'licence number'),
-    'gstin': (SettingsGroup.shop, 'GSTIN'),
-    'upiId': (SettingsGroup.shop, 'UPI ID'),
-    'privacyUrl': (SettingsGroup.shop, 'privacy policy'),
-    'opensAt': (SettingsGroup.hours, 'opening hours'),
-    'closesAt': (SettingsGroup.hours, 'opening hours'),
-    'closedWeekdays': (SettingsGroup.hours, 'days off'),
-    'closedDates': (SettingsGroup.hours, 'holidays'),
-    'at': (SettingsGroup.delivery, 'place on the map'),
-    'radiusKm': (SettingsGroup.delivery, 'delivery area'),
-    'deliveryFee': (SettingsGroup.delivery, 'delivery fee'),
-    'freeDeliveryAbove': (SettingsGroup.delivery, 'free delivery'),
-    'expressFee': (SettingsGroup.delivery, 'express fee'),
-    'handlingFee': (SettingsGroup.delivery, 'handling fee'),
-    'minOrder': (SettingsGroup.delivery, 'smallest order'),
-    'riderBase': (SettingsGroup.riders, 'rider pay'),
-    'riderPerKm': (SettingsGroup.riders, 'rider pay'),
-    'pointsPer100': (SettingsGroup.points, 'points'),
-    'pointValue': (SettingsGroup.points, 'points'),
-    'referralReward': (SettingsGroup.points, 'invite reward'),
-    'currency': (SettingsGroup.currency, 'currency'),
-    'wholeBills': (SettingsGroup.currency, 'rounding'),
+  /// Every setting that has a field somewhere, by its name in the record. One that is not in here
+  /// never counts as changed.
+  static const _fields = {
+    'name',
+    'tagline',
+    'phone',
+    'whatsapp',
+    'email',
+    'addressLine',
+    'licenceNo',
+    'gstin',
+    'upiId',
+    'privacyUrl',
+    'opensAt',
+    'closesAt',
+    'closedWeekdays',
+    'closedDates',
+    'at',
+    'radiusKm',
+    'deliveryFee',
+    'freeDeliveryAbove',
+    'expressFee',
+    'handlingFee',
+    'minOrder',
+    'riderBase',
+    'riderPerKm',
+    'pointsPer100',
+    'pointValue',
+    'referralReward',
+    'currency',
+    'wholeBills',
   };
-
-  Iterable<(SettingsGroup, String)> get _changed sync* {
-    final before = _base.toJson(), after = _now.toJson();
-    for (final MapEntry(:key, :value) in _fields.entries) {
-      if (!_same(before[key], after[key])) yield value;
-    }
-  }
 
   /// The place on the map is made of two numbers, and there can be several days off.
   static bool _same(Object? a, Object? b) => switch ((a, b)) {
@@ -71,13 +73,16 @@ final class SettingsDraft {
     _ => a == b,
   };
 
-  bool get isEmpty => _changed.isEmpty;
+  /// The names of the settings that are different now.
+  Set<String> get changed {
+    final before = _base.toJson(), after = _now.toJson();
+    return {
+      for (final key in _fields)
+        if (!_same(before[key], after[key])) key,
+    };
+  }
 
-  /// The groups with something new in them.
-  Set<SettingsGroup> get groups => {for (final (group, _) in _changed) group};
-
-  /// What changed, in words: "opening hours", "delivery fee".
-  List<String> get words => {for (final (_, name) in _changed) name}.toList();
+  bool get isEmpty => changed.isEmpty;
 
   void edit(ShopSettings Function(ShopSettings now) change) => _now = change(_now);
 
@@ -104,7 +109,7 @@ final class SettingsDraft {
     required ShopSettings to,
   }) {
     final before = from.toJson(), after = to.toJson(), next = live.toJson();
-    for (final key in _fields.keys) {
+    for (final key in _fields) {
       if (!_same(after[key], before[key])) next[key] = after[key];
     }
     return ShopSettings.fromJson(next);
@@ -117,39 +122,38 @@ final _upi = RegExp(r'^[\w.-]{2,}@[A-Za-z][\w.-]+$');
 /// Says what is wrong with a setting, in the words that stand next to its field, or null when
 /// nothing is. The shop checks the same again when it saves.
 abstract final class SettingsRules {
-  static String? name(String? text) => _isBlank(text) ? 'Give the shop a name.' : null;
+  static String? name(String? text) => _isBlank(text) ? 'Enter the shop name' : null;
 
-  static String? address(String? text) => _isBlank(text) ? "Add the shop's address." : null;
+  static String? address(String? text) => _isBlank(text) ? 'Enter the shop address' : null;
 
-  static String? phone(String? text) =>
-      _digits(text) ? null : 'Add a phone number customers can call.';
+  static String? phone(String? text) => _digits(text) ? null : 'Enter a valid phone number';
 
   static String? whatsapp(String? text) =>
-      _isBlank(text) || _digits(text) ? null : 'Check the number, or leave it empty.';
+      _isBlank(text) || _digits(text) ? null : 'Enter a valid number, or leave it empty';
 
   static String? email(String? text) => _isBlank(text) || _email.hasMatch(text!.trim())
       ? null
-      : 'Check the email address, or leave it empty.';
+      : 'Enter a valid email, or leave it empty';
 
   static String? upi(String? text) =>
-      _isBlank(text) || _upi.hasMatch(text!.trim()) ? null : 'It looks like name@bank.';
+      _isBlank(text) || _upi.hasMatch(text!.trim()) ? null : 'Enter it like name@bank';
 
   static String? privacy(String? text) =>
-      _isBlank(text) || webAddress(text!) != null ? null : 'It looks like yourshop.com/privacy.';
+      _isBlank(text) || webAddress(text!) != null ? null : 'Enter it like yourshop.com/privacy';
 
   static String? hours(ShopSettings s) => s.opensAt == s.closesAt
-      ? 'It opens and closes at the same time. Choose another time, or open all day.'
+      ? 'Opening and closing time are the same'
       : s.closedWeekdays.length == 7
-      ? 'The shop has to open on one day of the week. To close it for longer, pull the shutter down.'
+      ? 'Open on at least one day'
       : null;
 
   /// More points for a purchase than it cost would be free money.
   static String? points(ShopSettings s) =>
       s.pointsPer100 > 10000 ~/ (s.pointValue.minor < 1 ? 1 : s.pointValue.minor)
-      ? 'These points would be worth more than what customers spend.'
+      ? 'Points are worth more than the order'
       : null;
 
-  static String? currency(String? text) => _isBlank(text) ? 'Choose a currency sign.' : null;
+  static String? currency(String? text) => _isBlank(text) ? 'Enter a currency sign' : null;
 
   static bool _isBlank(String? text) => text == null || text.trim().isEmpty;
 
@@ -157,22 +161,4 @@ abstract final class SettingsRules {
     >= 8 && <= 15 => true,
     _ => false,
   };
-
-  /// The first group that cannot be saved as it is.
-  static SettingsGroup? firstWrong(ShopSettings s) {
-    final shop = [
-      name(s.name),
-      phone(s.phone),
-      whatsapp(s.whatsapp),
-      email(s.email),
-      address(s.addressLine),
-      upi(s.upiId),
-      privacy(s.privacyUrl),
-    ];
-    if (shop.any((problem) => problem != null)) return SettingsGroup.shop;
-    if (hours(s) != null) return SettingsGroup.hours;
-    if (points(s) != null) return SettingsGroup.points;
-    if (currency(s.currency) != null) return SettingsGroup.currency;
-    return null;
-  }
 }

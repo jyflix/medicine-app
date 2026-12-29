@@ -105,11 +105,11 @@ void main() {
 
     // Where it is, taken from another map, and how that is written.
     await app.say('Set location');
-    await app.say('Not there? Take it from another map');
+    await app.say('Enter coordinates');
     await app.type('Coordinates', '12.9352, 77.6245');
-    await app.say('The shop is here');
+    await app.say('Confirm location');
     await app.say('Save');
-    expect(app.shows("Add the shop's address."), isTrue, reason: 'it cannot be left out');
+    expect(app.shows('Enter the shop address'), isTrue, reason: 'it cannot be left out');
     await app.type('Address', '12 Church Street, Bengaluru');
     await app.say('Save');
     expect(app.shop.at.kmTo(_door), lessThan(0.01));
@@ -121,7 +121,7 @@ void main() {
     await app.say('Add details');
     expect(app.path, startsWith(Paths.adminSettings));
     await app.type('Drug licence', 'KA-B1-10234');
-    await app.say('Save changes');
+    await app.say('Save');
     await app.back();
     expect(app.shows('Licence KA-B1-10234'), isTrue);
     expect(app.open, 'Check opening hours');

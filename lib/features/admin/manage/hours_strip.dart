@@ -14,20 +14,9 @@ export '../../common/open_hours.dart' show isAllDay;
 /// The minutes of a day. Opening hours are counted in minutes after midnight.
 const _day = 24 * 60;
 
-/// "8 am to 10 pm", "Day and night".
-String hoursWords(ShopSettings shop) => isAllDay(shop)
-    ? 'Day and night'
-    : '${minuteLabel(shop.opensAt)} to ${minuteLabel(shop.closesAt)}';
-
-/// How long that is, and what is special about it: "14 hours a day".
-String hoursNote(ShopSettings shop) {
-  final open = (shop.closesAt - shop.opensAt) % _day;
-  final hours = open ~/ 60, half = open % 60;
-  final long = half == 0 ? count(hours, 'hour') : spanLabel(Duration(minutes: open));
-  return shop.closesAt < shop.opensAt
-      ? 'Open $long, until ${minuteLabel(shop.closesAt)} the next day.'
-      : 'Open $long a day.';
-}
+/// "8 am to 10 pm", "24 hours".
+String hoursWords(ShopSettings shop) =>
+    isAllDay(shop) ? '24 hours' : '${minuteLabel(shop.opensAt)} to ${minuteLabel(shop.closesAt)}';
 
 /// The day as a line from midnight to midnight, and the opening hours as a capsule on it.
 class HoursStrip extends StatelessWidget {

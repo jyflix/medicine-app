@@ -2,9 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/admin/admin_paths.dart';
 import 'package:pharmacy/features/admin/manage/capsule_slider.dart';
 import 'package:pharmacy/features/admin/manage/days_off.dart';
-import 'package:pharmacy/features/staff/settings_parts.dart';
+import 'package:pharmacy/features/admin/manage/settings_draft.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
@@ -136,24 +137,30 @@ void main() {
     await shot(tester, 'manage_coupon_whole');
   });
 
-  testWidgets('settings, group by group', (tester) async {
-    final app = await _open(tester, Paths.adminSettings, size: const Size(390, 1500));
-    for (final (i, title) in [
-      'Shop',
-      'Hours',
-      'Delivery',
-      'Rider pay',
-      'Points and invites',
-      'Currency and rounding',
-    ].indexed) {
-      final card = find.widgetWithText(SettingsCard, title);
-      await app.tap(find.descendant(of: card, matching: find.text(title)));
-      if (title == 'Hours') await app.tap(find.text('Open day and night'));
-      await app.settle();
-      await shot(tester, 'manage_settings_$i');
-      await app.tap(find.descendant(of: card, matching: find.text(title)));
-    }
-  });
+  for (final (look, dark, text) in const [
+    ('light', false, 1.0),
+    ('dark', true, 1.0),
+    ('largest', false, 1.3),
+  ]) {
+    testWidgets('settings, group by group, $look', (tester) async {
+      final app = await _open(
+        tester,
+        Paths.adminSettings,
+        size: const Size(390, 1500),
+        dark: dark,
+        text: text,
+      );
+      for (final group in SettingsGroup.values) {
+        await app.push(AdminPaths.settings(group));
+        if (group == SettingsGroup.hours) await app.tap(find.text('Open 24 hours'));
+        await app.settle();
+        await shot(tester, 'manage_settings_${group.name}_$look');
+        if (group == SettingsGroup.hours) await app.tap(find.text('Undo'));
+        app.router.pop();
+        await app.settle();
+      }
+    });
+  }
 
   for (final (look, dark, text, size) in const [
     ('light', false, 1.0, phone),
@@ -163,8 +170,13 @@ void main() {
     ('tablet', false, 1.0, _tablet),
   ]) {
     testWidgets('days off, $look', (tester) async {
-      final app = await _open(tester, Paths.adminSettings, dark: dark, text: text, size: size);
-      await app.tap(find.text('Hours'));
+      final app = await _open(
+        tester,
+        AdminPaths.settings(SettingsGroup.hours),
+        dark: dark,
+        text: text,
+        size: size,
+      );
       await app.tap(find.bySemanticsLabel('Open on Saturdays'));
       final sunday = find.bySemanticsLabel('Open on Sundays');
       if (look == 'light' || look == 'dark') {
@@ -180,13 +192,17 @@ void main() {
       } else {
         await app.tap(sunday);
       }
-      await app.tap(find.text('Add a holiday'));
+      await Scrollable.ensureVisible(tester.element(find.byType(WeekShutters)), alignment: 0.4);
+      await app.settle();
+      await shot(tester, 'manage_days_off_$look');
+
+      await app.push(AdminPaths.settings(SettingsGroup.holidays));
+      await shot(tester, 'manage_holidays_none_$look');
+      await app.tap(find.text('Add holiday'));
       await app.tap(find.text('26'));
       await app.tap(find.text('OK'));
       await app.settle();
-      await Scrollable.ensureVisible(tester.element(find.byType(WeekShutters)), alignment: 0.1);
-      await app.settle();
-      await shot(tester, 'manage_days_off_$look');
+      await shot(tester, 'manage_holidays_$look');
     });
   }
 
@@ -245,9 +261,8 @@ void main() {
       await write(app, 'Name', 'Monsoon offer', 'coupon');
       tester.view.resetViewInsets();
       await app.go(Paths.adminMore);
-      await app.push(Paths.adminSettings);
-      await app.tap(find.text('Points and invites'));
-      await write(app, 'For an invite, each', '75', 'settings');
+      await app.push(AdminPaths.settings(SettingsGroup.points));
+      await write(app, 'Reward for each friend', '75', 'settings');
     });
   }
 
@@ -305,20 +320,20 @@ void main() {
       testWidgets(name, (tester) async {
         final app = await _open(
           tester,
-          Paths.adminSettings,
+          AdminPaths.settings(SettingsGroup.area),
           dark: dark,
           text: text,
           size: size,
           prepare: withoutPlace,
         );
         await shot(tester, 'manage_place_none_$name');
-        await app.tap(find.text('Put it on the map'));
+        await app.tap(find.text('Set location'));
         await app.settle(600);
         await shot(tester, 'manage_place_ask_$name');
         await tester.tap(find.widgetWithText(CapsuleButton, 'Use my location'));
         await app.settle(2200);
         await shot(tester, 'manage_place_found_$name');
-        await tester.tap(find.text('Not there? Take it from another map'));
+        await tester.tap(find.text('Enter coordinates'));
         await app.settle(300);
         final keyboard = size == _small ? 260.0 : 336.0;
         tester.view.viewInsets = FakeViewPadding(bottom: keyboard * tester.view.devicePixelRatio);
@@ -334,15 +349,19 @@ void main() {
         await shot(tester, 'manage_place_wrong_$name');
         tester.view.resetViewInsets();
         await app.settle(300);
-        await tester.tap(find.text('The shop is here'));
+        await tester.tap(find.text('Confirm location'));
         await app.settle(1600);
         await shot(tester, 'manage_place_set_$name');
       });
     }
 
     testWidgets('how the pin finds it', (tester) async {
-      final app = await _open(tester, Paths.adminSettings, prepare: withoutPlace);
-      await app.start(find.text('Put it on the map'));
+      final app = await _open(
+        tester,
+        AdminPaths.settings(SettingsGroup.area),
+        prepare: withoutPlace,
+      );
+      await app.start(find.text('Set location'));
       await filmstrip(tester, 'manage_place_film_open', const [
         80, 160, 260, 400, 1200, 2000, //
       ], columns: 6);
@@ -350,7 +369,7 @@ void main() {
       await filmstrip(tester, 'manage_place_film_find', const [
         60, 160, 300, 500, 700, 860, 920, 980, 1040, 1300, //
       ], columns: 5);
-      await app.start(find.text('The shop is here'));
+      await app.start(find.text('Confirm location'));
       await filmstrip(tester, 'manage_place_film_set', const [
         100, 250, 400, 600, 900, 1400, //
       ], columns: 6);
@@ -358,8 +377,12 @@ void main() {
 
     testWidgets('a phone that may not tell', (tester) async {
       GeolocatorPlatform.instance = _AtTheShop(allowed: LocationPermission.deniedForever);
-      final app = await _open(tester, Paths.adminSettings, prepare: withoutPlace);
-      await app.tap(find.text('Put it on the map'));
+      final app = await _open(
+        tester,
+        AdminPaths.settings(SettingsGroup.area),
+        prepare: withoutPlace,
+      );
+      await app.tap(find.text('Set location'));
       await app.settle(600);
       await tester.tap(find.widgetWithText(CapsuleButton, 'Use my location'));
       await app.settle(700);
@@ -419,22 +442,19 @@ void main() {
     });
 
     testWidgets('the button to save comes and goes', (tester) async {
-      final app = await _open(tester, Paths.adminSettings);
-      await app.tap(find.text('Points and invites'));
-      await app.type('Points per ${Money.of(100)}', '3', 0);
+      final app = await _open(tester, AdminPaths.settings(SettingsGroup.points));
+      await app.type('Earn per ${Money.of(100)}', '3', 0);
       await filmstrip(tester, 'manage_settings_film_change', const [
         60, 140, 240, 360, 600, //
       ], columns: 5);
-      await app.start(find.widgetWithText(CapsuleButton, 'Save changes'));
+      await app.start(find.widgetWithText(CapsuleButton, 'Save'));
       await filmstrip(tester, 'manage_settings_film_save', const [
         100, 250, 400, 600, 800, 1000, 1300, 1700, 2200, 3000, //
       ], columns: 5);
     });
 
     testWidgets('the delivery area grows with the slider', (tester) async {
-      final app = await _open(tester, Paths.adminSettings);
-      await app.tap(find.text('Delivery'));
-      await app.scroll(120);
+      final app = await _open(tester, AdminPaths.settings(SettingsGroup.area));
       final slider = tester.getRect(find.byType(CapsuleSlider));
       final hand = await tester.startGesture(
         Offset(slider.left + slider.width * 0.35, slider.center.dy),

@@ -3,19 +3,17 @@ import 'dart:async';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
-import '../../staff/words.dart';
+import '../../common/button_row.dart';
 
-/// Stands at the bottom of a page as long as something is different, says what it is, and saves
-/// all of it at once.
+/// Stands at the bottom of a page as long as something on it is not saved.
 class SaveBar extends StatefulWidget {
-  const SaveBar({super.key, required this.words, required this.onSave, required this.onReset});
+  const SaveBar({super.key, required this.onSave, required this.onUndo});
 
-  /// What changed: "delivery fee".
-  final List<String> words;
   final Future<void> Function() onSave;
-  final VoidCallback onReset;
+
+  /// Puts everything on the page back to what is saved.
+  final VoidCallback onUndo;
 
   @override
   State<SaveBar> createState() => _SaveBarState();
@@ -62,49 +60,20 @@ class _SaveBarState extends State<SaveBar> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final words = widget.words.length > 3
-        ? '${widget.words.length} things changed'
-        : '${asLine(joinWords(widget.words))} changed';
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: pal.surface,
-            shape: StadiumBorder(side: BorderSide(color: pal.line)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Stretch(
-              alignment: Alignment.center,
-              child: Swap(
-                child: Text(
-                  words,
-                  key: ValueKey(words),
-                  textAlign: TextAlign.center,
-                  style: context.text.labelMedium,
-                ),
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => ButtonRow(
+    least: 220,
+    buttons: [
+      (
+        2,
+        CapsuleButton(
+          label: 'Undo',
+          icon: Icons.undo_rounded,
+          tone: ButtonTone.soft,
+          celebrate: false,
+          onPressed: widget.onUndo,
         ),
-        const SizedBox(height: Gap.s),
-        Row(
-          spacing: Gap.s,
-          children: [
-            RoundButton(icon: Icons.undo_rounded, label: 'Undo all changes', onTap: widget.onReset),
-            Expanded(
-              child: CapsuleButton(
-                label: 'Save changes',
-                celebrate: false,
-                onPressed: widget.onSave,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+      ),
+      (3, CapsuleButton(label: 'Save', celebrate: false, onPressed: widget.onSave)),
+    ],
+  );
 }

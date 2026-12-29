@@ -268,7 +268,7 @@ class NotOnMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: Corner.medium,
+    borderRadius: Corner.large,
     child: Stack(
       children: [
         const Positioned.fill(child: _Somewhere()),
@@ -280,19 +280,19 @@ class NotOnMap extends StatelessWidget {
               const RepaintBoundary(child: Center(child: ShopPin(looking: true))),
               const SizedBox(height: Gap.m),
               Text(
-                'Where is the shop?',
+                'Set shop location',
                 textAlign: TextAlign.center,
                 style: context.text.titleMedium,
               ),
               const SizedBox(height: 2),
               Text(
-                'Nobody can order until it is on the map.',
+                'Customers cannot order without it',
                 textAlign: TextAlign.center,
                 style: context.text.bodySmall!.copyWith(color: context.pal.ink),
               ),
               const SizedBox(height: Gap.l),
               CapsuleButton(
-                label: 'Put it on the map',
+                label: 'Set location',
                 icon: Icons.add_location_alt_rounded,
                 onPressed: onTap,
               ),

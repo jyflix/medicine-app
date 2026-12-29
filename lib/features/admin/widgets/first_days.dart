@@ -51,18 +51,7 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
     super.dispose();
   }
 
-  /// Where the shop stands and how that is written, which go together on every bill.
-  Future<void> _place() async {
-    final to = await pickShopPlace(context, ref.read(shopProvider).copyWith(at: _spot));
-    if (to == null || !mounted) return;
-    _spot = to;
-    var address = ref.read(shopProvider).addressLine;
-    if (address.isEmpty) address = await askShopAddress(context) ?? '';
-    if (address.isEmpty || !mounted) return;
-    // Others may have changed something in the meantime.
-    final next = ref.read(shopProvider).copyWith(at: to, addressLine: address);
-    await attempt(context, () => ref.read(apiProvider).saveSettings(next));
-  }
+  Future<void> _place() => placeShop(context, ref, start: _spot, onChosen: (to) => _spot = to);
 
   void _settings(SettingsGroup group) => _push(AdminPaths.settings(group));
 
@@ -214,12 +203,12 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
         'Shown on every bill.',
         above: BillHead(shop),
         button: done
-            ? main('Edit details', () => _settings(SettingsGroup.shop))
+            ? main('Edit details', () => _settings(SettingsGroup.invoice))
             : ButtonRow(
                 least: 230,
                 buttons: [
                   (2, other('Skip', settle)),
-                  (3, main('Add details', () => _settings(SettingsGroup.shop))),
+                  (3, main('Add details', () => _settings(SettingsGroup.invoice))),
                 ],
               ),
       ),

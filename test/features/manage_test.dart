@@ -17,6 +17,7 @@ import 'package:pharmacy/features/admin/manage/banner_list.dart';
 import 'package:pharmacy/features/admin/manage/banner_paint.dart';
 import 'package:pharmacy/features/admin/manage/capsule_slider.dart';
 import 'package:pharmacy/features/admin/manage/coupon_card.dart';
+import 'package:pharmacy/features/admin/manage/days_off.dart';
 import 'package:pharmacy/features/admin/manage/delivery_area.dart';
 import 'package:pharmacy/features/admin/manage/live_ticket.dart';
 import 'package:pharmacy/features/admin/manage/message_card.dart';
@@ -26,6 +27,7 @@ import 'package:pharmacy/features/admin/manage/pin_map.dart';
 import 'package:pharmacy/features/admin/manage/places.dart';
 import 'package:pharmacy/features/admin/manage/review_facts.dart';
 import 'package:pharmacy/features/admin/manage/settings_draft.dart';
+import 'package:pharmacy/features/admin/manage/settings_page.dart';
 import 'package:pharmacy/features/admin/manage/shop_card.dart';
 import 'package:pharmacy/features/admin/manage/ticket_printer.dart';
 import 'package:pharmacy/features/staff/coupon_words.dart';
@@ -728,31 +730,39 @@ void main() {
   group('shop settings', () {
     ShopSettings shop(TestApp app) => app.all.shop;
 
-    testWidgets('groups say what is set, and nothing can be saved yet', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      expect(app.page('Day and night'), isTrue);
-      expect(app.page('Up to 8 km, ₹25, free from ₹299'), isTrue);
-      expect(app.page('₹25 a trip and ₹7 for each km'), isTrue);
-      expect(app.page('2 points for every ₹100, ₹50 for an invite'), isTrue);
-      expect(button('Save changes'), findsNothing);
+    testWidgets('groups say what is set, and each opens a page', (tester) async {
+      final app = await _admin(tester, Paths.adminSettings, size: tall);
+      String? value(String title) =>
+          tester.widget<PanelRow>(find.widgetWithText(PanelRow, title)).value;
+      expect(find.text('24 hours'), findsOne);
+      expect(find.text('8 km'), findsOne);
+      expect(value('Holidays'), 'None');
+      expect(value('Delivery fees'), '₹25');
+      expect(value('Rider pay'), '₹25');
+      expect(value('UPI payments'), 'On');
+      expect(value('Points & invites'), 'On');
+      expect(value('Currency'), '₹');
+      for (final group in SettingsGroup.values) {
+        await app.pressText(group.title);
+        expect(app.path, AdminPaths.settings(group));
+        expect(button('Save'), findsNothing, reason: 'nothing can be saved yet');
+        await app.back();
+        expect(app.path, Paths.adminSettings);
+      }
     });
 
     testWidgets('several changes are saved together and can be taken back', (tester) async {
       final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Shop'));
-      await app.type('Name', 'Corner Pharmacy');
-      expect(app.page('Name changed'), isTrue);
-      await app.press(find.text('Rider pay'));
-      await app.type('For each trip', '30');
-      expect(app.page('Name and rider pay changed'), isTrue);
-      expect(app.page('₹30 a trip and ₹7 for each km'), isTrue);
+      await app.pressText('Rider pay');
+      await app.type('Per trip', '30');
+      await app.type('Per km', '9');
 
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save'));
       await app.rest();
-      expect(shop(app).name, 'Corner Pharmacy');
       expect(shop(app).riderBase, Money.of(30));
-      expect(app.page('Name and rider pay saved'), isTrue);
-      expect(button('Save changes'), findsNothing);
+      expect(shop(app).riderPerKm, Money.of(9));
+      expect(find.text('Saved'), findsOne);
+      expect(button('Save'), findsNothing);
       expect(app.log.first.action, 'Changed shop settings');
 
       // Meanwhile somebody else changes the fee; taking back mine leaves that alone.
@@ -760,100 +770,130 @@ void main() {
       await app.rest(300);
       await tester.tap(find.text('Undo'));
       await app.rest();
-      expect(shop(app).name, isNot('Corner Pharmacy'));
+      expect(find.text('Changes undone'), findsOne);
       expect(shop(app).riderBase, Money.of(25));
+      expect(shop(app).riderPerKm, Money.of(7));
       expect(shop(app).expressFee, Money.of(40));
+      expect(app.written('Per trip'), '25');
     });
 
     testWidgets('changes made on another phone meanwhile are kept', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Delivery'));
-      await app.type('Delivery', '35');
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.fees));
+      await app.type('Delivery fee', '35');
       app.as(
         app.me.id,
         'saveSettings',
-        shop(app).copyWith(tagline: 'Written elsewhere', riderBase: Money.of(44)).toJson(),
+        shop(app).copyWith(tagline: 'Written elsewhere', expressFee: Money.of(44)).toJson(),
       );
       await app.rest();
-      expect(app.page('₹44 a trip'), isTrue);
-      expect(app.page('Delivery fee changed'), isTrue);
-      await tester.tap(button('Save changes'));
+      expect(app.written('Express fee'), '44');
+      expect(app.written('Delivery fee'), '35');
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).deliveryFee, Money.of(35));
       expect(shop(app).tagline, 'Written elsewhere');
-      expect(shop(app).riderBase, Money.of(44));
+      expect(shop(app).expressFee, Money.of(44));
     });
 
     testWidgets('all changes are forgotten at once', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Shop'));
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.shop));
       final before = app.written('Tagline');
       await app.type('Tagline', 'Something new');
-      await tester.tap(named('Undo all changes'));
+      await tester.tap(button('Undo'));
       await app.rest();
       expect(app.written('Tagline'), before);
-      expect(button('Save changes'), findsNothing);
+      expect(button('Save'), findsNothing);
       await app.back();
       expect(app.path, Paths.adminMore);
     });
 
-    testWidgets('what cannot be right is said next to the field, in a group that opens', (
-      tester,
-    ) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Shop'));
-      await app.type('Email', 'nobody');
-      await app.type('UPI ID', 'shop');
-      await app.type('Privacy policy', 'ask us');
-      await app.type('Name', '');
-      // Closed again, and still found.
-      await app.press(find.text('Shop'));
-      await tester.tap(button('Save changes'));
+    testWidgets('asks before changes are lost', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.riders));
+      await app.type('Per trip', '30');
+      await app.back();
+      await tester.tap(find.text('Keep editing'));
       await app.rest();
-      expect(app.page('Give the shop a name.'), isTrue);
-      expect(app.page('Check the email address, or leave it empty.'), isTrue);
-      expect(app.page('It looks like name@bank.'), isTrue);
-      expect(app.page('It looks like yourshop.com/privacy.'), isTrue);
+      expect(app.written('Per trip'), '30');
+      await app.back();
+      await tester.tap(find.text('Leave'));
+      await app.rest();
+      expect(app.path, Paths.adminMore);
+      expect(shop(app).riderBase, Money.of(25));
+    });
+
+    testWidgets('what cannot be right is said next to the field', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.shop), size: tall);
+      await app.type('Email', 'nobody');
+      await app.type('Phone', '12');
+      await app.type('Privacy policy', 'ask us');
+      await app.type('Address', '');
+      await app.type('Shop name', '');
+      await tester.tap(button('Save'));
+      await app.rest();
+      expect(find.text('Enter the shop name'), findsOne);
+      expect(find.text('Enter the shop address'), findsOne);
+      expect(find.text('Enter a valid phone number'), findsOne);
+      expect(find.text('Enter a valid email, or leave it empty'), findsOne);
+      expect(find.text('Enter it like yourshop.com/privacy'), findsOne);
       expect(shop(app).name, isNotEmpty);
-      await app.type('Name', 'Corner Pharmacy');
+      await app.type('Shop name', 'Corner Pharmacy');
+      expect(tester.widget<ShopFront>(find.byType(ShopFront)).name, 'Corner Pharmacy');
+      await app.type('Address', '4 Temple Road');
+      await app.type('Phone', '98765 43210');
       await app.type('Email', 'hello@corner.example');
-      await app.type('UPI ID', 'corner@okbank');
-      expect(find.byType(UpiQr), findsOneWidget);
       await app.type('Privacy policy', 'corner.example/privacy');
       await app.type('Tagline', ' Around the corner ');
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save'));
       await app.rest();
-      expect(shop(app).upiId, 'corner@okbank');
+      expect(shop(app).name, 'Corner Pharmacy');
       expect(shop(app).email, 'hello@corner.example');
       expect(shop(app).privacyUrl, 'https://corner.example/privacy');
-      expect(app.log.first.details, 'UPI payments now go to corner@okbank');
       // The shop has tidied two of them, and nothing is left to save.
       expect(app.written('Privacy policy'), 'https://corner.example/privacy');
       expect(app.written('Tagline'), 'Around the corner');
-      expect(button('Save changes'), findsNothing);
+      expect(button('Save'), findsNothing);
       await app.back();
       expect(app.path, Paths.adminMore);
     });
 
-    testWidgets('the UPI ID can be tried with a test code', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Shop'));
-      await app.reach(find.text('Try it with a test code'));
+    testWidgets('the UPI ID comes with a code to test it', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.payments));
+      Uri uri() => tester.widget<UpiQr>(find.byType(UpiQr)).uri;
+      expect(uri().queryParameters['pa'], shop(app).upiId);
+      expect(uri().queryParameters['am'], '1.00');
+      await app.type('UPI ID', 'shop');
       expect(find.byType(UpiQr), findsNothing);
-      await app.press(button('Try it with a test code'));
-      final uri = tester.widget<UpiQr>(find.byType(UpiQr)).uri;
-      expect(uri.queryParameters['pa'], shop(app).upiId);
-      expect(uri.queryParameters['am'], '1.00');
+      await tester.tap(button('Save'));
+      await app.rest();
+      expect(find.text('Enter it like name@bank'), findsOne);
+      await app.type('UPI ID', 'corner@okbank');
+      expect(uri().queryParameters['pa'], 'corner@okbank');
+      await tester.tap(button('Save'));
+      await app.rest();
+      expect(shop(app).upiId, 'corner@okbank');
+      expect(app.log.first.details, 'UPI payments now go to corner@okbank');
     });
 
-    testWidgets('hours are picked, all day is one switch, and closing works at once', (
-      tester,
-    ) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Hours'));
-      await app.press(find.text('Open day and night'));
-      expect(app.page('8 am to 10 pm'), isTrue);
-      await app.press(find.text('Opens'));
+    testWidgets('the invoice shows what is printed on it', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.invoice));
+      await app.type('Drug licence', 'KA-B1-10234');
+      await app.type('GSTIN', '29abcde1234f1z5');
+      expect(find.text('Licence KA-B1-10234'), findsOne);
+      expect(find.text('GSTIN 29ABCDE1234F1Z5'), findsOne);
+      await tester.tap(button('Save'));
+      await app.rest();
+      expect(shop(app).licenceNo, 'KA-B1-10234');
+      expect(shop(app).gstin, '29ABCDE1234F1Z5');
+      await app.pressText('Name & address');
+      expect(app.path, AdminPaths.settings(SettingsGroup.shop));
+    });
+
+    testWidgets('hours are picked, and 24 hours is one switch', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.hours));
+      expect(find.text('Opens'), findsNothing);
+      await app.pressText('Open 24 hours');
+      expect(find.text('10 pm'), findsOne);
+      await app.pressText('Opens');
       await tester.tap(find.byIcon(Icons.keyboard_outlined));
       await app.rest();
       final fields = find.descendant(
@@ -864,169 +904,228 @@ void main() {
       await tester.enterText(fields.at(1), '30');
       await tester.tap(find.text('OK'));
       await app.rest();
-      expect(app.page('9:30 am to 10 pm'), isTrue);
-      expect(app.page('Opening hours changed'), isTrue);
-      await tester.tap(button('Save changes'));
+      expect(find.text('9:30 am'), findsOne);
+      await tester.tap(button('Save'));
       await app.rest();
       expect((shop(app).opensAt, shop(app).closesAt), (9 * 60 + 30, 22 * 60));
-
-      await app.press(find.text('Taking orders for right now'));
-      expect(shop(app).open, isFalse);
-      expect(button('Save changes'), findsNothing);
-      expect(app.page('Closed for now'), isTrue);
-      expect(app.log.first.action, 'Closed the shop');
     });
 
-    testWidgets('days off are little shutters, and holidays are dates', (tester) async {
-      late Order order;
-      final app = await _admin(
+    testWidgets('a shop that closes after midnight says so', (tester) async {
+      await _admin(
         tester,
-        Paths.adminSettings,
-        size: tall,
-        // Somebody was promised the Friday of next week.
-        prepare: (db) {
-          final slots = slotsFrom(db.shop, DateTime(2026, 6, 25, 9));
-          order = db
-              .all(Col.orders)
-              .firstWhere((o) => o.status == OrderStatus.accepted)
-              .copyWith(slot: () => slots.firstWhere((s) => s.start.day == 26));
-          db.put(Col.orders, order);
-        },
+        AdminPaths.settings(SettingsGroup.hours),
+        prepare: (db) => db.put(Col.settings, db.shop.copyWith(opensAt: 10 * 60, closesAt: 2 * 60)),
       );
-      await app.press(find.text('Hours'));
-      expect(app.page('Closed on'), isFalse);
-      await app.press(find.bySemanticsLabel('Open on Sundays'));
-      expect(app.page('Closed on Sundays.'), isTrue);
-      expect(app.page('Days off changed'), isTrue);
-      // Closed again, the group says it in one line.
-      await app.press(find.text('Hours'));
-      expect(app.page('Day and night, closed on Sundays'), isTrue);
-      await app.press(find.text('Hours'));
+      expect(find.text('Closes next day'), findsOne);
+      expect(find.text('2 am'), findsOne);
+    });
 
-      await app.press(find.text('Add a holiday'));
-      await tester.tap(find.text('26'));
-      await tester.tap(find.text('OK'));
-      await app.rest();
-      expect(find.text('Friday, 26 Jun'), findsOne);
-      expect(app.page('Closed on Sundays and on 26 Jun.'), isTrue);
-      expect(find.text('${order.number} is promised for Friday'), findsOne);
-      // Nobody hears of a day before it is certain.
-      expect(find.text('Tell customers'), findsNothing);
+    testWidgets('orders are stopped at once', (tester) async {
+      final app = await _admin(tester, Paths.adminSettings);
+      await app.pressText('Accept orders');
+      expect(shop(app).open, isFalse);
+      expect(button('Save'), findsNothing);
+      expect(app.log.first.action, 'Closed the shop');
+      await app.pressText('Accept orders');
+      expect(shop(app).open, isTrue);
+    });
 
-      await tester.tap(button('Save changes'));
-      await app.rest();
-      expect(shop(app).closedWeekdays, [DateTime.sunday]);
-      expect(shop(app).closedDates, [DateTime(2026, 6, 26)]);
-      expect(shop(app).opensOnDay(DateTime(2026, 6, 21)), isFalse);
+    group('on closed days', () {
+      late Order order;
 
-      await app.press(find.text('Tell customers'));
-      expect(app.path, startsWith(Paths.adminBroadcast));
-      expect(app.written('Title'), 'Closed on Fri, 26 Jun');
-      expect(app.written('Message'), contains('a day early'));
-      // Nobody wrote anything, so nothing is asked on the way back.
-      await app.back();
-      expect(app.path, startsWith(Paths.adminSettings));
-      await app.press(named('Open on Friday, 26 Jun'));
-      await app.press(find.bySemanticsLabel('Open on Sundays'));
-      expect(app.page('Closed on'), isFalse);
-      await tester.tap(button('Save changes'));
-      await app.rest();
-      expect([...shop(app).closedWeekdays, ...shop(app).closedDates], isEmpty);
+      /// Somebody was promised the Friday of next week.
+      void promise(Db db) {
+        final slots = slotsFrom(db.shop, DateTime(2026, 6, 25, 9));
+        order = db
+            .all(Col.orders)
+            .firstWhere((o) => o.status == OrderStatus.accepted)
+            .copyWith(slot: () => slots.firstWhere((s) => s.start.day == 26));
+        db.put(Col.orders, order);
+      }
+
+      testWidgets('of the week, each a little shutter', (tester) async {
+        final app = await _admin(
+          tester,
+          AdminPaths.settings(SettingsGroup.hours),
+          size: tall,
+          prepare: promise,
+        );
+        await app.press(find.bySemanticsLabel('Open on Sundays'));
+        expect(find.text('Orders on closed days'), findsNothing);
+        await app.press(find.bySemanticsLabel('Open on Fridays'));
+        expect(find.text('Orders on closed days'), findsOne);
+        await app.press(find.bySemanticsLabel('Open on Fridays'));
+        await tester.tap(button('Save'));
+        await app.rest();
+        expect(shop(app).closedWeekdays, [DateTime.sunday]);
+        expect(shop(app).opensOnDay(DateTime(2026, 6, 21)), isFalse);
+        await app.press(find.bySemanticsLabel('Open on Sundays'));
+        await tester.tap(button('Save'));
+        await app.rest();
+        expect(shop(app).closedWeekdays, isEmpty);
+      });
+
+      testWidgets('holidays are leaves of a calendar', (tester) async {
+        final app = await _admin(
+          tester,
+          AdminPaths.settings(SettingsGroup.holidays),
+          size: tall,
+          prepare: promise,
+        );
+        expect(find.text('No holidays added'), findsOne);
+        await app.press(button('Add holiday'));
+        await tester.tap(find.text('26'));
+        await tester.tap(find.text('OK'));
+        await app.rest();
+        expect(find.text('No holidays added'), findsNothing);
+        expect(tester.widget<DayLeaf>(find.byType(DayLeaf)).day, DateTime(2026, 6, 26));
+        expect(find.text('Friday'), findsOne);
+        // Whoever waits for something on that day has to hear of it.
+        expect(find.text('26 Jun, ${order.number}'), findsOne);
+        // Nobody hears of a day before it is certain.
+        expect(find.text('Notify customers'), findsNothing);
+
+        await tester.tap(button('Save'));
+        await app.rest();
+        expect(shop(app).closedDates, [DateTime(2026, 6, 26)]);
+
+        await app.pressText('Notify customers');
+        expect(app.path, startsWith(Paths.adminBroadcast));
+        expect(app.written('Title'), 'Closed on Fri, 26 Jun');
+        expect(app.written('Message'), contains('a day early'));
+        // Nobody wrote anything, so nothing is asked on the way back.
+        await app.back();
+        expect(app.path, startsWith(Paths.adminSettings));
+        await app.press(named('Remove Friday, 26 Jun'));
+        await tester.tap(button('Save'));
+        await app.rest();
+        expect(shop(app).closedDates, isEmpty);
+      });
     });
 
     for (final width in const [360.0, 390.0, 412.0]) {
-      testWidgets('every day of the week has room for a thumb on $width', (tester) async {
-        final app = await _admin(tester, Paths.adminSettings, size: Size(width, 1800));
-        await app.press(find.text('Hours'));
-        for (var d = 1; d <= 7; d++) {
-          final day = tester.getSize(find.bySemanticsLabel('Open on ${weekdayLabel(d)}s'));
-          expect(day.shortestSide, greaterThanOrEqualTo(48));
+      testWidgets('a week is one line, with room for a finger on each day, on $width', (
+        tester,
+      ) async {
+        await _admin(
+          tester,
+          AdminPaths.settings(SettingsGroup.hours),
+          size: Size(width, 1200),
+          text: 1.3,
+        );
+        final days = [
+          for (var d = 1; d <= 7; d++)
+            tester.getRect(find.bySemanticsLabel('Open on ${weekdayLabel(d)}s')),
+        ];
+        for (final day in days) {
+          expect(day.shortestSide, greaterThanOrEqualTo(44));
+          expect(day.top, days.first.top);
         }
       });
     }
 
     testWidgets('a week needs one day on which the shop is open', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings, size: tall);
-      await app.press(find.text('Hours'));
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.hours), size: tall);
       for (var d = 1; d <= 7; d++) {
         await app.press(find.bySemanticsLabel('Open on ${weekdayLabel(d)}s'));
       }
-      expect(app.page('The shop has to open on one day of the week.'), isTrue);
-      await tester.tap(button('Save changes'));
+      expect(find.text('Open on at least one day'), findsOne);
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).closedWeekdays, isEmpty);
       await app.press(find.bySemanticsLabel('Open on Mondays'));
-      expect(app.page('The shop has to open on one day of the week.'), isFalse);
-      await tester.tap(button('Save changes'));
+      expect(find.text('Open on at least one day'), findsNothing);
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).closedWeekdays, [2, 3, 4, 5, 6, 7]);
     });
 
-    testWidgets('the delivery area and its cost follow the slider', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Delivery'));
-      await app.reach(find.byType(CapsuleSlider));
+    testWidgets('the delivery area follows the slider', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.area));
+      expect(app.page('outside'), isFalse);
       tester.widget<CapsuleSlider>(find.byType(CapsuleSlider)).onChanged(3);
       await app.rest();
-      expect(app.page('2.5 km'), isTrue);
+      expect(find.text('2.5 km'), findsOne);
       expect(tester.widget<DeliveryArea>(find.byType(DeliveryArea)).radiusKm, 2.5);
-      await app.type('Smallest order', '150');
-      expect(app.page('Orders start at ₹150.'), isTrue);
-      await tester.tap(button('Save changes'));
+      // Somebody who ordered of late could not do so any more.
+      final doors = app.container.read(recentDoorsProvider(_at(18)));
+      final left = doors.where((door) => shop(app).at.kmTo(door) > 2.5).length;
+      expect(left, greaterThan(1));
+      expect(find.text('$left recent orders outside'), findsOne);
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).radiusKm, 2.5);
-      expect(shop(app).minOrder, Money.of(150));
+    });
+
+    testWidgets('what customers pay shows in examples', (tester) async {
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.fees), size: tall);
+      expect(shop(app).handlingFee, Money.of(5));
+      expect(find.text('₹200 order'), findsOne);
+      expect(find.text('₹30 fees'), findsOne);
+      await app.type('Packing fee', '0');
+      expect(find.text('₹25 fees'), findsOne);
+      expect(find.text('No fees'), findsOne, reason: 'a large order is delivered free');
+      await app.type('Minimum order', '250');
+      expect(find.text('₹250 order'), findsOne);
+      await app.type('Delivery fee', '0');
+      expect(find.text('No fees'), findsNWidgets(2));
+      await tester.tap(button('Save'));
+      await app.rest();
+      expect(shop(app).minOrder, Money.of(250));
+      expect(shop(app).handlingFee, Money.zero);
+      expect(shop(app).deliveryFee, Money.zero);
     });
 
     testWidgets('points that would be free money are refused', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Points and invites'));
-      await app.type('Points per ₹100', '200');
-      await tester.tap(button('Save changes'));
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.points));
+      await app.type('Earn per ₹100', '200');
+      await tester.tap(button('Save'));
       await app.rest();
-      expect(app.page('worth more than what customers spend'), isTrue);
-      await app.type('Points per ₹100', '5');
-      expect(app.page('earns 25 points'), isTrue);
-      await tester.tap(button('Save changes'));
+      expect(find.text('Points are worth more than the order'), findsOne);
+      await app.type('Earn per ₹100', '5');
+      expect(find.text('25 points'), findsOne);
+      expect(find.text('₹25'), findsOne);
+      await app.type('Reward for each friend', '60');
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).pointsPer100, 5);
+      expect(shop(app).referralReward, Money.of(60));
     });
 
     testWidgets('another currency shows everywhere', (tester) async {
       addTearDown(() => Money.symbol = '₹');
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Currency and rounding'));
-      expect(app.page('Goods for ₹1,249.60 make a bill of ₹1,250.'), isTrue);
-      expect(app.page('Only the sign changes'), isFalse);
-      await app.press(find.text('€'));
-      expect(app.page('Prices look like €1,249.60'), isTrue, reason: 'cents are paid there');
-      expect(app.page('₹100 becomes €100'), isTrue);
-      await tester.tap(button('Save changes'));
+      final app = await _admin(tester, Paths.adminSettings, size: tall);
+      await app.pressText('Currency');
+      expect(find.text('₹1,250'), findsOne);
+      expect(find.text('Amounts are not converted'), findsNothing);
+      await app.pressText('€');
+      expect(find.text('€1,249.60'), findsOne, reason: 'cents are paid there');
+      expect(find.text('Amounts are not converted'), findsOne);
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).currency, '€');
-      expect(app.page('Up to 8 km, €25, free from €299'), isTrue);
+      await app.back();
+      expect(find.text('€25'), findsNWidgets(2), reason: 'the fee and the pay of riders');
     });
 
     testWidgets('bills are rounded unless the shop does not want that', (tester) async {
-      final app = await _admin(tester, Paths.adminSettings);
-      await app.press(find.text('Currency and rounding'));
-      expect(app.page('Round every bill to the nearest rupee'), isTrue);
-      await app.press(find.text('Whole bills'));
-      expect(app.page('Prices look like ₹1,249.60'), isTrue);
-      await tester.tap(button('Save changes'));
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.currency));
+      expect(find.text('₹1,250'), findsOne);
+      await app.pressText('Round off bills');
+      expect(find.text('₹1,249.60'), findsOne);
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).wholeBills, isFalse);
-      expect(app.page('Rounding saved'), isTrue);
     });
 
     test('a draft only carries what was touched', () {
       final live = buildDemoWorld(_at(18, 11, 20)).db.shop;
       final draft = SettingsDraft(live)..edit((s) => s.copyWith(name: 'New'));
-      expect(draft.words, ['name']);
+      expect(draft.changed, {'name'});
       draft.follow(live.copyWith(name: 'Other', deliveryFee: Money.of(9)));
       expect(draft.now.name, 'New');
       expect(draft.now.deliveryFee, Money.of(9));
-      expect(draft.groups, {SettingsGroup.shop});
+      expect(draft.changed, {'name'});
       // The same change made elsewhere leaves nothing to save.
       draft.follow(live.copyWith(name: 'New'));
       expect(draft.isEmpty, isTrue);
@@ -1046,7 +1145,7 @@ void main() {
     });
 
     ShopSettings shop(TestApp app) => app.all.shop;
-    const here = 'The shop is here';
+    const here = 'Confirm location';
 
     /// The place under the tip of the pin.
     GeoPoint under(WidgetTester tester) {
@@ -1058,9 +1157,8 @@ void main() {
     bool landed(WidgetTester tester) => !tester.widget<ShopPin>(find.byType(ShopPin).last).up;
 
     Future<TestApp> moving(WidgetTester tester, {void Function(Db db)? prepare}) async {
-      final app = await _admin(tester, Paths.adminSettings, prepare: prepare);
-      if (prepare == null) await app.pressText('Delivery');
-      await app.press(prepare == null ? named('Move the shop') : button('Put it on the map'));
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.area), prepare: prepare);
+      await app.press(prepare == null ? named('Move shop') : button('Set location'));
       await app.rest(500);
       return app;
     }
@@ -1069,12 +1167,11 @@ void main() {
       final app = await _admin(tester, Paths.adminMore, prepare: _firstDay);
       expect(app.page('Add location'), isTrue);
       await app.pressText('Shop settings');
-      // Its group is open already, and says nothing about an area around nowhere.
-      expect(app.page('Nobody can order until it is on the map.'), isTrue);
-      expect(app.page('last 30 days'), isFalse);
-      expect(button('Save changes'), findsNothing);
+      expect(find.text('Set shop location'), findsOne);
+      expect(find.byType(DeliveryArea), findsNothing, reason: 'there is no area around nowhere');
+      expect(find.text('Accept orders'), findsNothing);
 
-      await app.press(button('Put it on the map'));
+      await app.press(button('Set location'));
       expect(button(here), findsNothing);
       await tester.tap(button('Use my location'));
       await app.rest(2500);
@@ -1082,27 +1179,44 @@ void main() {
       expect(landed(tester), isTrue);
       await tester.tap(button(here));
       await app.rest(1500);
+
+      // A shop needs an address too, which is asked for right away.
+      await tester.tap(button('Save'));
+      await app.rest();
+      expect(find.text('Enter the shop address'), findsOne);
+      expect(shop(app).onTheMap, isFalse);
+      await app.type('Address', '4 Temple Road');
+      await tester.tap(button('Save'));
+      await app.rest(1500);
+      expect(shop(app).at.kmTo(_OwnersPhone.shop), lessThan(0.001));
+      expect(shop(app).addressLine, '4 Temple Road');
+      expect(find.byType(NotOnMap), findsNothing);
+      expect(find.text('Accept orders'), findsOne);
+      await app.back();
+      expect(app.page('Add location'), isFalse);
+    });
+
+    testWidgets('nothing about a new shop is saved without its address', (tester) async {
+      final app = await moving(tester, prepare: _firstDay);
+      await tester.tap(button('Use my location'));
+      await app.rest(2500);
+      await tester.tap(button(here));
+      await app.rest(1500);
       expect(find.byType(NotOnMap), findsNothing);
       expect(
         tester.widget<DeliveryArea>(find.byType(DeliveryArea)).shop,
         isNot(const GeoPoint(0, 0)),
       );
-      expect(app.page('Place on the map changed'), isTrue);
-
-      // A shop needs an address too. The page goes there by itself.
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save'));
       await app.rest();
-      expect(app.page("Add the shop's address."), isTrue);
+      expect(find.text('Shop address'), findsOne);
       expect(shop(app).onTheMap, isFalse);
       await app.type('Address', '4 Temple Road');
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save').last);
       await app.rest();
-      expect(shop(app).at.kmTo(_OwnersPhone.shop), lessThan(0.001));
+      expect(shop(app).onTheMap, isTrue);
       expect(shop(app).addressLine, '4 Temple Road');
-      expect(app.page('Address and place on the map saved'), isTrue);
-      expect(app.page('Up to 8 km'), isTrue);
-      await app.back();
-      expect(app.page('Not on the map yet'), isFalse);
+      expect(button('Save'), findsNothing);
     });
 
     testWidgets('it moves with the map, is saved and taken back', (tester) async {
@@ -1128,10 +1242,10 @@ void main() {
       await tester.tap(button(here));
       await app.rest(1500);
       expect(shop(app).at, before);
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).at.kmTo(moved), lessThan(0.001));
-      expect(app.page('Place on the map saved'), isTrue);
+      expect(find.text('Saved'), findsOne);
       await tester.tap(find.text('Undo'));
       await app.rest();
       expect(shop(app).at.kmTo(before), lessThan(0.001));
@@ -1144,7 +1258,7 @@ void main() {
       await tester.tap(named('Close').last);
       await app.rest();
       expect(find.byType(PinMap), findsNothing);
-      expect(button('Save changes'), findsNothing);
+      expect(button('Save'), findsNothing);
       expect(tester.widget<DeliveryArea>(find.byType(DeliveryArea)).shop, shop(app).at);
     });
 
@@ -1153,7 +1267,7 @@ void main() {
       await tester.tap(named('Close').last);
       await app.rest(600);
       expect(find.byType(NotOnMap), findsOneWidget);
-      expect(_ticked(tester, find.text('Put it on the map')), isFalse);
+      expect(_ticked(tester, find.text('Set location')), isFalse);
     });
 
     testWidgets('a hurried owner gets the place, not one on the way to it', (tester) async {
@@ -1163,7 +1277,7 @@ void main() {
       expect(under(tester).kmTo(_OwnersPhone.shop), greaterThan(0.2), reason: 'still flying');
       await tester.tap(button(here));
       await app.rest(1500);
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).at.kmTo(_OwnersPhone.shop), lessThan(0.001));
     });
@@ -1181,7 +1295,7 @@ void main() {
       expect(caught.kmTo(_OwnersPhone.shop), greaterThan(0.05));
       await tester.tap(button(here));
       await app.rest(1500);
-      await tester.tap(button('Save changes'));
+      await tester.tap(button('Save'));
       await app.rest();
       expect(shop(app).at.kmTo(caught), lessThan(0.001));
     });
@@ -1215,7 +1329,7 @@ void main() {
 
       Future<TestApp> copying(WidgetTester tester) async {
         final app = await moving(tester, prepare: _firstDay);
-        await app.press(find.text('Not there? Take it from another map'));
+        await app.press(find.text('Enter coordinates'));
         expect(tester.testTextInput.isVisible, isTrue);
         return app;
       }
@@ -1228,7 +1342,7 @@ void main() {
         expect(under(tester).kmTo(const GeoPoint(12.9784, 77.6408)), lessThan(0.001));
         await tester.tap(button(here));
         await app.rest(1500);
-        expect(app.page('Place on the map changed'), isTrue);
+        expect(button('Save'), findsOne);
       });
 
       testWidgets('the map follows what is typed by hand', (tester) async {
@@ -1251,11 +1365,11 @@ void main() {
         final app = await copying(tester);
         await tester.enterText(field(), 'https://maps.example/x7Yq-and-more');
         await app.rest();
-        expect(app.page('This link does not say where.'), isTrue);
+        expect(app.page('No location in this link.'), isTrue);
         expect(tester.testTextInput.isVisible, isTrue);
         await tester.enterText(field(), '12.9784, 77.6408');
         await app.rest(1500);
-        expect(app.page('This link does not say where.'), isFalse);
+        expect(app.page('No location in this link.'), isFalse);
         expect(tester.testTextInput.isVisible, isFalse, reason: 'nothing more is coming');
         // Putting a digit right by hand is no reason to take the keyboard away.
         await tester.enterText(field(), '12.9785, 77.6408');
@@ -1276,9 +1390,10 @@ void main() {
         expect(landed(tester), isTrue);
         await tester.tap(button(here));
         await app.rest(1500);
-        await app.pressText('Shop');
+        await tester.tap(button('Save'));
+        await app.rest();
         await app.type('Address', '4 Temple Road');
-        await tester.tap(button('Save changes'));
+        await tester.tap(button('Save').last);
         await app.rest();
         expect(shop(app).at, const GeoPoint(12.9784, 77.6408));
       });
@@ -1287,15 +1402,15 @@ void main() {
         final app = await copying(tester);
         await tester.enterText(field(), 'https://maps.example/x7Yq');
         await app.rest();
-        expect(app.page('This link does not say where.'), isTrue);
+        expect(app.page('No location in this link.'), isTrue);
         expect(button(here), findsNothing);
         await tester.enterText(field(), 'the corner');
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await app.rest();
-        expect(app.page('Two numbers say where it is'), isTrue);
+        expect(app.page('Enter them like'), isTrue);
         await tester.enterText(field(), '12.9784 77.6408');
         await app.rest(1500);
-        expect(app.page('Two numbers say where it is'), isFalse);
+        expect(app.page('Enter them like'), isFalse);
         expect(button(here), findsOneWidget);
       });
     });
@@ -1377,11 +1492,10 @@ void main() {
     test('is one more thing that a draft can carry', () {
       final live = buildDemoWorld(_at(18, 11, 20)).db.shop;
       final draft = SettingsDraft(live)..edit((s) => s.copyWith(at: _OwnersPhone.shop));
-      expect(draft.words, ['place on the map']);
-      expect(draft.groups, {SettingsGroup.delivery});
+      expect(draft.changed, {'at'});
       draft.follow(live.copyWith(name: 'Other'));
       expect(draft.now.at, _OwnersPhone.shop);
-      expect(draft.words, ['place on the map']);
+      expect(draft.changed, {'at'});
       draft.edit((s) => s.copyWith(at: GeoPoint(live.at.lat, live.at.lng)));
       expect(draft.isEmpty, isTrue);
     });
@@ -2052,30 +2166,33 @@ void main() {
       });
 
       testWidgets('what is typed into the settings stays in sight $what', (tester) async {
-        final app = await _admin(tester, Paths.adminSettings, size: size);
-        await app.pressText('Points and invites');
+        final app = await _admin(tester, AdminPaths.settings(SettingsGroup.points), size: size);
         // The button to save comes up with the first letter.
-        await typeInSight(app, 'For an invite, each', '75');
-        expect(button('Save changes').hitTestable(), findsOneWidget);
+        await typeInSight(app, 'Reward for each friend', '75');
+        expect(button('Save').hitTestable(), findsOneWidget);
       });
 
       for (final text in [1.0, 2.0]) {
         testWidgets('the place of the shop can be typed $what, words $text', (tester) async {
-          final app = await _admin(tester, Paths.adminSettings, size: size, text: text);
-          await app.pressText('Delivery');
-          await app.press(named('Move the shop'));
-          await tester.tap(find.text('Not there? Take it from another map'));
+          final app = await _admin(
+            tester,
+            AdminPaths.settings(SettingsGroup.area),
+            size: size,
+            text: text,
+          );
+          await app.press(named('Move shop'));
+          await tester.tap(find.text('Enter coordinates'));
           await app.rest(500);
           // Not a place yet, so the keyboard stays, and there is something to say about it.
           await typeInSight(app, 'Coordinates', '12.97 and so on');
           expect(tester.testTextInput.isVisible, isTrue);
-          expect(button('The shop is here').hitTestable(), findsOneWidget);
+          expect(button('Confirm location').hitTestable(), findsOneWidget);
           await tester.enterText(find.byType(EditableText).last, '12.9784, 77.6408');
           tester.view.resetViewInsets();
           await app.rest(1500);
-          await tester.tap(button('The shop is here'));
+          await tester.tap(button('Confirm location'));
           await app.rest(1500);
-          expect(app.page('Place on the map changed'), isTrue);
+          expect(button('Save'), findsOne);
         });
       }
     }
@@ -2090,6 +2207,8 @@ void main() {
       ('banners', Paths.adminPromos),
       ('a banner', Paths.adminPromos),
       ('shop settings', Paths.adminSettings),
+      for (final group in SettingsGroup.values)
+        ('the settings, ${group.name}', AdminPaths.settings(group)),
       ('a notification', Paths.adminBroadcast),
       ('reviews', Paths.adminReviews),
       ('the activity log', Paths.adminAudit),
@@ -2098,50 +2217,31 @@ void main() {
         final handle = tester.ensureSemantics();
         final app = await _admin(tester, path, size: tall);
         if (page == 'a banner') await app.pressText('Vitamins for every day');
-        if (page == 'shop settings') {
-          for (final group in [
-            'Shop',
-            'Hours',
-            'Delivery',
-            'Rider pay',
-            'Points and invites',
-            'Currency and rounding',
-          ]) {
-            await app.pressText(group);
-          }
-          expect(app.page('make a bill of'), isTrue, reason: 'all of them are open');
-        }
         expect(_nameless, findsNothing);
         handle.dispose();
       });
     }
 
-    testWidgets('a group of the settings is one button that says whether it is open', (
-      tester,
-    ) async {
+    testWidgets('a group with a picture is one button that says what is set', (tester) async {
       final handle = tester.ensureSemantics();
       final app = await _admin(tester, Paths.adminSettings, size: tall);
-      final group = find.semantics.byLabel(RegExp('^Rider pay\n'));
-      Matcher says({required bool open}) =>
-          isSemantics(isButton: true, hasTapAction: true, hasExpandedState: true, isExpanded: open);
-      expect(group, says(open: false));
+      final group = find.semantics.byLabel('Delivery area, 8 km');
+      expect(group, isSemantics(isButton: true, hasTapAction: true));
       tester.semantics.tap(group);
       await app.rest();
-      expect(group, says(open: true));
-      expect(app.page('For each trip'), isTrue);
+      expect(app.path, AdminPaths.settings(SettingsGroup.area));
       handle.dispose();
     });
 
     testWidgets('the delivery area is a slider with a name', (tester) async {
       final handle = tester.ensureSemantics();
-      final app = await _admin(tester, Paths.adminSettings, size: tall);
-      await app.pressText('Delivery');
+      final app = await _admin(tester, AdminPaths.settings(SettingsGroup.area), size: tall);
       final area = find.semantics.byLabel('Delivery area');
       expect(area, isSemantics(isSlider: true, value: '8 km', hasDecreaseAction: true));
       tester.semantics.increase(area);
       await app.rest();
       expect(area, isSemantics(isSlider: true, value: '9 km'));
-      expect(app.page('Delivery area changed'), isTrue);
+      expect(button('Save'), findsOne);
       handle.dispose();
     });
 
@@ -2161,36 +2261,15 @@ void main() {
     testWidgets('changes in the settings have their room at once', (tester) async {
       final app = await _admin(
         tester,
-        Paths.adminSettings,
+        AdminPaths.settings(SettingsGroup.hours),
         size: const Size(390, 1800),
         lessMotion: true,
       );
-      await app.pressText('Rider pay');
-      await app.pressText('Points and invites');
-      await app.type('For each km', '9');
-      // The capsule around the words, not only the words.
-      double wide() => tester
-          .getSize(
-            find
-                .ancestor(
-                  of: find.textContaining('changed').last,
-                  matching: find.byType(DecoratedBox),
-                )
-                .first,
-          )
-          .width;
-      expect(app.page('Rider pay changed'), isTrue);
-      final before = wide();
-      await tester.enterText(
-        find.descendant(
-          of: find.widgetWithText(AppField, 'For an invite, each'),
-          matching: find.byType(EditableText),
-        ),
-        '60',
-      );
+      final week = find.byType(WeekShutters), before = tester.getTopLeft(week).dy;
+      await tester.tap(find.text('Open 24 hours'));
       await tester.pump();
-      expect(app.page('Rider pay and invite reward changed'), isTrue);
-      expect(wide(), greaterThan(before + 40));
+      expect(tester.getTopLeft(week).dy, greaterThan(before + 80));
+      expect(button('Save').hitTestable(), findsOne);
       await app.rest(600);
       expect(tester.hasRunningAnimations, isFalse);
     });
@@ -2247,6 +2326,7 @@ void main() {
         Paths.newCoupon,
         Paths.adminPromos,
         Paths.adminSettings,
+        for (final group in SettingsGroup.values) AdminPaths.settings(group),
         Paths.adminBroadcast,
         Paths.adminReviews,
         Paths.adminAudit,
@@ -2295,8 +2375,13 @@ void main() {
       final before = GeolocatorPlatform.instance;
       addTearDown(() => GeolocatorPlatform.instance = before);
       GeolocatorPlatform.instance = _OwnersPhone();
-      final app = await _admin(tester, Paths.adminSettings, prepare: _firstDay, lessMotion: true);
-      await app.press(button('Put it on the map'));
+      final app = await _admin(
+        tester,
+        AdminPaths.settings(SettingsGroup.area),
+        prepare: _firstDay,
+        lessMotion: true,
+      );
+      await app.press(button('Set location'));
       // A town is laid out a little with every frame.
       await app.settle(600);
       expect(tester.hasRunningAnimations, isFalse, reason: 'the pin does not sway');
@@ -2304,9 +2389,9 @@ void main() {
       await app.settle(600);
       expect(tester.hasRunningAnimations, isFalse, reason: 'the pin stands');
       expect(tester.widget<ShopPin>(find.byType(ShopPin).last).up, isFalse);
-      await tester.tap(button('The shop is here'));
+      await tester.tap(button('Confirm location'));
       await app.rest(600);
-      expect(app.page('Place on the map changed'), isTrue);
+      expect(button('Save'), findsOne);
     });
 
     testWidgets('a banner has its new colour, and the settings their button', (tester) async {
@@ -2323,13 +2408,12 @@ void main() {
       await tester.tap(button('Save'));
       await app.rest();
 
-      await app.push(Paths.adminSettings);
-      await app.pressText('Rider pay');
-      await app.type('For each trip', '30');
-      expect(button('Save changes').hitTestable(), findsOneWidget);
-      await tester.tap(button('Save changes'));
+      await app.push(AdminPaths.settings(SettingsGroup.riders));
+      await app.type('Per trip', '30');
+      expect(button('Save').hitTestable(), findsOneWidget);
+      await tester.tap(button('Save'));
       await app.rest(500);
-      expect(button('Save changes'), findsNothing);
+      expect(button('Save'), findsNothing);
       expect(app.all.shop.riderBase, Money.of(30));
     });
   });

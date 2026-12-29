@@ -1,18 +1,40 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
 import 'pin_map.dart';
 import 'places.dart';
 import 'settings_draft.dart' show SettingsRules;
+
+/// Puts a new shop on the map: asks where it stands and how that is written, which go together on
+/// every bill, and saves both. [onChosen] hears of the place before the address is known, and
+/// [start] is where the pin stands at first, if somebody has chosen before.
+Future<void> placeShop(
+  BuildContext context,
+  WidgetRef ref, {
+  GeoPoint? start,
+  ValueChanged<GeoPoint>? onChosen,
+}) async {
+  final to = await pickShopPlace(context, ref.read(shopProvider).copyWith(at: start));
+  if (to == null || !context.mounted) return;
+  onChosen?.call(to);
+  var address = ref.read(shopProvider).addressLine;
+  if (address.isEmpty) address = await askShopAddress(context) ?? '';
+  if (address.isEmpty || !context.mounted) return;
+  // Others may have changed something in the meantime.
+  final next = ref.read(shopProvider).copyWith(at: to, addressLine: address);
+  await attempt(context, () => ref.read(apiProvider).saveSettings(next));
+}
 
 /// Asks where the shop stands. The ground moves under its pin, and the delivery area comes
 /// along. Completes with null when nothing was chosen.
 Future<GeoPoint?> pickShopPlace(BuildContext context, ShopSettings shop) => showAppSheet<GeoPoint>(
   context,
-  title: 'Where is the shop?',
+  title: 'Shop location',
   tall: true,
   builder: (_) => _ShopPlace(start: shop.onTheMap ? shop.at : null, radiusKm: shop.radiusKm),
 );
@@ -20,7 +42,7 @@ Future<GeoPoint?> pickShopPlace(BuildContext context, ShopSettings shop) => show
 /// Asks for the address in words, once the place is known. Completes with null when there is
 /// no answer.
 Future<String?> askShopAddress(BuildContext context) =>
-    showAppSheet<String>(context, title: 'And the address?', builder: (_) => const _ShopAddress());
+    showAppSheet<String>(context, title: 'Shop address', builder: (_) => const _ShopAddress());
 
 class _ShopAddress extends StatefulWidget {
   const _ShopAddress();
@@ -52,7 +74,7 @@ class _ShopAddressState extends State<_ShopAddress> {
         AppField(
           label: 'Address',
           hint: 'House, street, area and town',
-          helper: 'It stands on every bill.',
+          helper: 'Printed on every bill',
           icon: Icons.place_rounded,
           controller: _address,
           autofocus: true,
@@ -98,11 +120,7 @@ class _ShopPlaceState extends State<_ShopPlace> {
   Future<void> _findMe() async {
     if (_finding) return;
     setState(() => _finding = true);
-    final here = await whereAmI(
-      context,
-      spot: 'the shop',
-      instead: 'take the place from another map',
-    );
+    final here = await whereAmI(context, spot: 'the shop', instead: 'enter the coordinates');
     if (!mounted) return;
     setState(() => _finding = false);
     if (here != null) _goTo(here.at);
@@ -134,8 +152,8 @@ class _ShopPlaceState extends State<_ShopPlace> {
   static String? _check(String? text) => placeIn(text!) != null
       ? null
       : text.contains('://')
-      ? 'This link does not say where. Copy the coordinates, like 12.9716, 77.5946.'
-      : 'Two numbers say where it is, like 12.9716, 77.5946.';
+      ? 'No location in this link. Copy the coordinates.'
+      : 'Enter them like 12.9716, 77.5946';
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -154,9 +172,7 @@ class _ShopPlaceState extends State<_ShopPlace> {
               Padding(
                 padding: const EdgeInsets.only(bottom: Gap.m),
                 child: Text(
-                  _spot == null
-                      ? 'Stand in the shop, and let the phone find it.'
-                      : 'Move the map until the pin stands at the door. Riders start from here.',
+                  _spot == null ? 'Are you in the shop now?' : 'Move the map to the shop door',
                   style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                 ),
               ),
@@ -211,22 +227,18 @@ class _ShopPlaceState extends State<_ShopPlace> {
         )
       : CapsuleButton(
           key: const ValueKey('here'),
-          label: 'The shop is here',
+          label: 'Confirm location',
           onPressed: () => Navigator.pop(context, _spot),
         );
 
-  Widget _otherMap(BuildContext context) => Pressable(
-    onTap: () => setState(() => _copying = true),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(0, Gap.m, 0, Gap.m),
-        child: Text(
-          'Not there? Take it from another map',
-          textAlign: TextAlign.center,
-          style: context.text.labelMedium!.copyWith(color: context.pal.primaryText),
-        ),
-      ),
+  Widget _otherMap(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: Gap.m),
+    child: CapsuleButton(
+      label: 'Enter coordinates',
+      icon: Icons.pin_drop_rounded,
+      tone: ButtonTone.soft,
+      celebrate: false,
+      onPressed: () => setState(() => _copying = true),
     ),
   );
 
@@ -237,7 +249,7 @@ class _ShopPlaceState extends State<_ShopPlace> {
       child: AppField(
         label: 'Coordinates',
         hint: '12.9716, 77.5946',
-        helper: 'Copy them from another map app.',
+        helper: 'Copy them from any map app',
         icon: Icons.content_paste_rounded,
         autofocus: true,
         keyboardType: TextInputType.url,

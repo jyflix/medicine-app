@@ -6,89 +6,69 @@ import 'delivery_area.dart' show kmWords;
 import 'hours_strip.dart';
 import 'settings_draft.dart';
 
-/// What the shop's settings mean, read back in plain sentences.
+/// An order as an example: what is in the basket, and what comes on top of it.
+typedef FeeExample = ({String name, Money goods, Money fees});
+
+/// What the shop's settings come to, in a few words and in examples.
 extension SettingsWords on ShopSettings {
-  /// One line for each group, shown while it is closed.
-  String summaryOf(SettingsGroup group) => switch (group) {
-    SettingsGroup.shop => [name, phoneLabel(phone)].where((s) => s.isNotEmpty).join('\n'),
-    SettingsGroup.hours => [
-      open ? hours : 'Closed for now, usually ${_inside(hours)}',
-      if (closedWeekdays.isNotEmpty)
-        'closed on ${joinWords([for (final d in closedWeekdays) '${weekdayLabel(d)}s'])}',
-    ].join(', '),
-    SettingsGroup.delivery when !onTheMap => 'Not on the map yet',
-    SettingsGroup.delivery => [
-      'Up to ${kmWords(radiusKm)}',
-      if (_alwaysFree) 'free for everybody' else '$deliveryFee, free from $freeDeliveryAbove',
-    ].join(', '),
-    SettingsGroup.riders => switch ((riderBase.isPositive, riderPerKm.isPositive)) {
-      (true, true) => '$riderBase a trip and $riderPerKm for each km',
-      (true, false) => '$riderBase a trip',
-      (false, true) => '$riderPerKm for each km',
-      _ => 'Nothing for a trip',
+  /// What stands beside a group in the list of all of them. So short that it stays there with large
+  /// letters on a small phone. Null for a group that has no single value.
+  String? valueOf(SettingsGroup group, DateTime now) => switch (group) {
+    SettingsGroup.holidays => switch (holidaysFrom(now)) {
+      [] => 'None',
+      [final day] => dateLabel(day, now),
+      final days => '${days.length} days',
     },
-    SettingsGroup.points => [
-      if (pointsPer100 > 0) '${count(pointsPer100, 'point')} for every ${Money.of(100)}',
-      if (referralReward.isPositive) '$referralReward for an invite',
-      if (pointsPer100 == 0 && !referralReward.isPositive) 'Switched off',
-    ].join(', '),
-    SettingsGroup.currency => wholeBills ? '$currency, bills are rounded' : currency,
+    SettingsGroup.hours => hoursWords(this),
+    SettingsGroup.area => onTheMap ? kmWords(radiusKm) : null,
+    SettingsGroup.fees => alwaysFree ? 'Free' : '$deliveryFee',
+    SettingsGroup.riders =>
+      riderBase.isPositive || riderPerKm.isZero ? '$riderBase' : '$riderPerKm',
+    SettingsGroup.payments => upiId.isEmpty ? 'Off' : 'On',
+    SettingsGroup.points => pointsPer100 == 0 && referralReward.isZero ? 'Off' : 'On',
+    SettingsGroup.currency => currency,
+    _ => null,
   };
 
-  String get hours => hoursWords(this);
+  /// The holidays that are still to come.
+  List<DateTime> holidaysFrom(DateTime now) => [
+    for (final day in closedDates)
+      if (!day.isBefore(dayOf(now))) day,
+  ];
 
-  static String _inside(String words) => words[0].toLowerCase() + words.substring(1);
-
-  bool get _alwaysFree => deliveryFee.isZero || freeDeliveryAbove.isZero;
+  bool get alwaysFree => deliveryFee.isZero || freeDeliveryAbove.isZero;
 
   /// A usual order that is too small for free delivery, if there is one.
   Money get _usual {
+    if (alwaysFree) return Money.max(Money.of(300), minOrder);
     final half = (freeDeliveryAbove.major * 0.8 / 50).floor() * 50;
     return Money.max(Money.of(half < 50 ? 50 : half), minOrder);
   }
 
-  /// What an order costs besides the goods, worked out like at the checkout.
-  String get deliveryInWords {
+  /// Three orders with what they cost besides the goods, worked out like at the checkout: a usual
+  /// one, the same one in a hurry, and one that is large enough for free delivery.
+  List<FeeExample> get feeExamples {
     final now = DateTime(2020);
-    final basket = _alwaysFree ? Money.of(300) : _usual;
-    Bill bill(SlotKind slot) =>
-        quote(shop: this, items: basketOf(basket, now), now: now, slot: slot).bill;
-    final later = bill(SlotKind.scheduled), atOnce = bill(SlotKind.express);
-    final pays = [
-      if (later.deliveryFee.isPositive) '${later.deliveryFee} for delivery',
-      if (later.handlingFee.isPositive) '${later.handlingFee} for handling',
-    ];
-    final more = atOnce.total - later.total;
+    FeeExample example(Money goods, SlotKind slot, String kind) => (
+      name: '$goods $kind',
+      goods: goods,
+      fees:
+          quote(shop: this, items: basketOf(goods, now), now: now, slot: slot).bill.total -
+          goods.roundedLike(this),
+    );
+    final large = alwaysFree ? _usual * 2 : Money.max(freeDeliveryAbove, _usual);
     return [
-      if (minOrder.isPositive) 'Orders start at $minOrder.',
-      if (pays.isNotEmpty) 'With goods for $basket a customer pays ${joinWords(pays)}.',
-      if (_alwaysFree)
-        'Delivery is free for everybody.'
-      else
-        'From $freeDeliveryAbove the delivery is free.',
-      if (more.isPositive) 'Bringing it at once costs $more more.',
-    ].join(' ');
+      example(_usual, SlotKind.scheduled, 'order'),
+      example(_usual, SlotKind.express, 'express'),
+      if (large != _usual) example(large, SlotKind.scheduled, 'order'),
+    ];
   }
 
   /// What a rider gets for a trip of [km] kilometres.
   Money tripPay(double km) => riderPayFor(this, km);
+}
 
-  /// What customers collect with an order, and what an invite brings.
-  String get pointsInWords {
-    final basket = Money.of(500), points = pointsFor(basket, this);
-    return [
-      if (points == 0)
-        'Nobody collects points.'
-      else if (pointValue.isZero)
-        'An order for $basket earns ${count(points, 'point')}, but they are worth nothing.'
-      else
-        'An order for $basket earns ${count(points, 'point')}. '
-            'They take ${pointValue * points} off a later one.',
-      if (referralReward.isPositive)
-        'When somebody new comes with an invite and their first order is delivered, '
-            'both of them get $referralReward.'
-      else
-        'There is no reward for inviting somebody.',
-    ].join(' ');
-  }
+extension on Money {
+  /// As the total of a bill is written in [shop].
+  Money roundedLike(ShopSettings shop) => shop.wholeBills ? round() : this;
 }

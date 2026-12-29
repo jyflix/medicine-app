@@ -11,8 +11,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 
-// The area the shop delivers to, on a map and in words. The doors of the last 30 days show what
-// a larger or a smaller area would change.
+// The area the shop delivers to, on a map. The doors of the last 30 days show what a larger or a
+// smaller area would change.
 
 /// The doors that orders went to in the last 30 days, one for each order.
 final recentDoorsProvider = Provider.autoDispose.family<List<GeoPoint>, DateTime>((ref, today) {
@@ -23,15 +23,9 @@ final recentDoorsProvider = Provider.autoDispose.family<List<GeoPoint>, DateTime
   ];
 });
 
-/// Says what an area of [radiusKm] around [shop] means for the orders of late.
-String reachWords(GeoPoint shop, double radiusKm, List<GeoPoint> doors) {
-  final out = doors.where((door) => shop.kmTo(door) > radiusKm).length;
-  if (doors.isEmpty) return 'Nobody outside this area can order.';
-  if (out == 0) return 'Every order of the last 30 days came from inside it.';
-  return out == doors.length
-      ? 'All orders of the last 30 days came from farther away.'
-      : '$out of ${doors.length} orders of the last 30 days came from farther away.';
-}
+/// How many of the orders of late an area of [radiusKm] around [shop] would leave out.
+int leftOut(GeoPoint shop, double radiusKm, List<GeoPoint> doors) =>
+    doors.where((door) => shop.kmTo(door) > radiusKm).length;
 
 /// "8 km", "2.5 km".
 String kmWords(double km) =>

@@ -7,9 +7,12 @@ import '../../../core/kit.dart';
 /// The top of a bill with the name of the shop, its address and its numbers. What is not known
 /// yet is a blank, so that everybody sees what is missing.
 class BillHead extends StatelessWidget {
-  const BillHead(this.shop, {super.key});
+  const BillHead(this.shop, {super.key, this.color});
 
   final ShopSettings shop;
+
+  /// Of the paper. Null is the one for a bill inside a card.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,7 @@ class BillHead extends StatelessWidget {
       if (shop.gstin.isNotEmpty) ('GSTIN ${shop.gstin}', '', 0.6),
     ];
     return DecoratedBox(
-      decoration: BoxDecoration(color: pal.sunken, borderRadius: Corner.medium),
+      decoration: BoxDecoration(color: color ?? pal.sunken, borderRadius: Corner.medium),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: MergeSemantics(

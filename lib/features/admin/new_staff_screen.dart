@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +13,6 @@ import '../common/account_rules.dart';
 import '../common/button_row.dart';
 import '../common/leave_guard.dart';
 import '../staff/people_views.dart';
-import '../staff/section.dart';
 import 'widgets/joining.dart';
 import 'widgets/new_password.dart';
 import 'widgets/role_words.dart';
@@ -37,7 +37,6 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
     PeopleView.staff => Role.shopkeeper,
     _ => Role.rider,
   };
-  String _password = suggestPassword();
   _Welcome? _made;
 
   @override
@@ -48,7 +47,12 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
   }
 
   Future<void> _create() async {
-    final made = (name: _name.text.trim(), role: _role, phone: _phone.text, password: _password);
+    final made = (
+      name: _name.text.trim(),
+      role: _role,
+      phone: _phone.text,
+      password: suggestPassword(),
+    );
     try {
       await ref
           .read(apiProvider)
@@ -78,83 +82,37 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
     _made = null;
     _name.clear();
     _phone.clear();
-    _password = suggestPassword();
   });
 
-  void _share(_Welcome made) {
-    final shop = ref.read(shopProvider).name;
-    Share.text(
-      context,
-      [
-        'Welcome to $shop, ${made.name}.',
-        ?ref.read(wayInProvider),
-        'You can sign in as ${made.role.label.toLowerCase()} now.\n'
-            'Mobile number: ${phoneLabel(made.phone)}\n'
-            'Password: ${made.password}',
-        'Please choose a password of your own on your account page.',
-      ].join('\n\n'),
-      subject: 'Your account at $shop',
-    ).ignore();
+  /// What to send to them.
+  String _words(_Welcome made) => [
+    'Welcome to ${ref.read(shopProvider).name}, ${made.name}.',
+    ?ref.read(wayInProvider),
+    'You can sign in as ${made.role.label.toLowerCase()} now.\n'
+        'Mobile number: ${phoneLabel(made.phone)}\n'
+        'Password: ${made.password}',
+    'Change the password in your account after that.',
+  ].join('\n\n');
+
+  void _share(_Welcome made) => Share.text(
+    context,
+    _words(made),
+    subject: 'Your account at ${ref.read(shopProvider).name}',
+  ).ignore();
+
+  Future<void> _copy(_Welcome made) async {
+    await Clipboard.setData(ClipboardData(text: _words(made)));
+    if (mounted) Toast.show(context, 'Copied', icon: Icons.copy_rounded);
   }
 
   @override
   Widget build(BuildContext context) {
-    final made = _made;
-    if (made != null) {
-      return AppPage(
-        title: '${made.name.split(' ').first} can start',
-        subtitle: 'Hand over what they need to sign in.',
-        bottom: ButtonRow(
-          least: 236,
-          buttons: [
-            (
-              1,
-              CapsuleButton(
-                label: 'Done',
-                tone: ButtonTone.soft,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-            (
-              1,
-              CapsuleButton(
-                label: 'Share',
-                icon: Icons.ios_share_rounded,
-                onPressed: () => _share(made),
-              ),
-            ),
-          ],
-        ),
-        children: [
-          _Badge(made),
-          Text(
-            'The password is only shown here. If it gets lost, set a new one on their page.',
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall!.copyWith(color: context.pal.muted),
-          ),
-          PanelGroup(
-            children: [
-              if (_accountOf(made.phone) case final account?)
-                PanelRow(
-                  leading: Avatar(name: account.name, tint: account.tint),
-                  title: 'Open their page',
-                  onTap: () => context.pushReplacement(Paths.adminPerson(account.id)),
-                ),
-              PanelRow(
-                icon: Icons.person_add_alt_1_rounded,
-                title: 'Add somebody else',
-                onTap: _another,
-              ),
-            ],
-          ),
-        ],
-      );
-    }
+    if (_made case final made?) return _done(made);
     return LeaveGuard(
       fields: [_name, _phone],
       dirty: () => _name.text.trim().isNotEmpty || _phone.text.trim().isNotEmpty,
       child: AppPage(
-        title: 'Add a team member',
+        title: 'Add staff',
         bottom: CapsuleButton(
           label: 'Create account',
           onPressed: () => checkForm(_form) ? _create() : null,
@@ -170,7 +128,7 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
                 const SizedBox(height: Gap.xl),
                 AppField(
                   label: 'Full name',
-                  hint: 'As customers should see it',
+                  icon: Icons.person_rounded,
                   controller: _name,
                   maxLength: AccountRules.longestName,
                   capitalization: TextCapitalization.words,
@@ -178,21 +136,12 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
                   validator: (typed) =>
                       _refusals.check(AccountField.name, typed, AccountRules.name),
                 ),
-                const SizedBox(height: Gap.l),
+                const SizedBox(height: Gap.m),
                 PhoneField(
                   controller: _phone,
-                  helper: 'They sign in with this number.',
                   textInputAction: TextInputAction.done,
                   validator: (typed) =>
                       _refusals.check(AccountField.phone, typed, PhoneField.check),
-                ),
-                const SizedBox(height: Gap.xl),
-                Section(
-                  'Starting password',
-                  child: PasswordWords(
-                    _password,
-                    onAnother: () => setState(() => _password = suggestPassword()),
-                  ),
                 ),
               ],
             ),
@@ -202,6 +151,47 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
     );
   }
 
+  Widget _done(_Welcome made) => AppPage(
+    title: 'Account created',
+    bottom: ButtonRow(
+      least: 220,
+      buttons: [
+        (
+          1,
+          CapsuleButton(
+            label: 'Copy',
+            icon: Icons.copy_rounded,
+            tone: ButtonTone.soft,
+            celebrate: false,
+            onPressed: () => _copy(made),
+          ),
+        ),
+        (
+          1,
+          CapsuleButton(
+            label: 'Share',
+            icon: Icons.ios_share_rounded,
+            onPressed: () => _share(made),
+          ),
+        ),
+      ],
+    ),
+    children: [
+      _Badge(made),
+      PanelGroup(
+        children: [
+          if (_accountOf(made.phone) case final account?)
+            PanelRow(
+              leading: Avatar(name: account.name, tint: account.tint),
+              title: 'View profile',
+              onTap: () => context.pushReplacement(Paths.adminPerson(account.id)),
+            ),
+          PanelRow(icon: Icons.person_add_alt_1_rounded, title: 'Add another', onTap: _another),
+        ],
+      ),
+    ],
+  );
+
   /// The pharmacy does not say which account it made, but no two have the same number.
   AppUser? _accountOf(String phone) {
     String digits(String s) => s.replaceAll(RegExp(r'\D'), '');
@@ -210,66 +200,116 @@ class _NewStaffScreenState extends ConsumerState<NewStaffScreen> {
   }
 }
 
-/// What somebody is going to do here, with a line about what that lets them see and do.
+/// The roles as pictures, two beside each other, and a line about what the chosen one does.
 class _Roles extends StatelessWidget {
   const _Roles({required this.value, required this.onChanged});
 
   final Role value;
   final ValueChanged<Role> onChanged;
 
-  static const _all = [Role.rider, Role.shopkeeper, Role.support, Role.admin];
-
   @override
-  Widget build(BuildContext context) => Column(
-    spacing: 10,
-    children: [
-      for (final role in _all) _RoleCard(role, chosen: role == value, onTap: () => onChanged(role)),
-    ],
-  );
+  Widget build(BuildContext context) {
+    Widget tile(Role role) => Expanded(
+      child: _RoleTile(role, chosen: role == value, onTap: () => onChanged(role)),
+    );
+    return Column(
+      children: [
+        for (final (a, b) in const [(Role.rider, Role.shopkeeper), (Role.support, Role.admin)]) ...[
+          Row(spacing: Gap.m, children: [tile(a), tile(b)]),
+          const SizedBox(height: Gap.m),
+        ],
+        Swap(
+          child: Text(
+            workOf(value),
+            key: ValueKey(value),
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _RoleCard extends StatelessWidget {
-  const _RoleCard(this.role, {required this.chosen, required this.onTap});
+/// One role: its emblem, which comes alive when it is chosen, and its name.
+class _RoleTile extends StatefulWidget {
+  const _RoleTile(this.role, {required this.chosen, required this.onTap});
 
   final Role role;
   final bool chosen;
   final VoidCallback onTap;
 
   @override
+  State<_RoleTile> createState() => _RoleTileState();
+}
+
+class _RoleTileState extends State<_RoleTile> with SingleTickerProviderStateMixin {
+  late final _scene = AnimationController(vsync: this, duration: Motion.scene);
+
+  @override
+  void didUpdateWidget(_RoleTile old) {
+    super.didUpdateWidget(old);
+    if (widget.chosen && !old.chosen && !Motion.reduced(context)) _scene.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _scene.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
+    final pal = context.pal, role = widget.role, chosen = widget.chosen;
     return Pressable(
-      onTap: onTap,
-      depth: 0.98,
+      onTap: widget.onTap,
+      depth: 0.96,
       selected: chosen,
       label: '${role.label}. ${workOf(role)}',
+      shape: const RoundedRectangleBorder(borderRadius: Corner.large),
       child: AnimatedContainer(
         duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(8, 14, 8, 14),
         decoration: BoxDecoration(
           color: chosen ? pal.soft : pal.surface,
           borderRadius: Corner.large,
-          border: Border.all(color: chosen ? pal.primary : pal.surface, width: 2),
         ),
-        child: Row(
+        foregroundDecoration: BoxDecoration(
+          borderRadius: Corner.large,
+          border: Border.all(
+            color: chosen ? pal.primary : pal.primary.withValues(alpha: 0),
+            width: 2.5,
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.passthrough,
           children: [
-            RoleIcon(role),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(role.label, style: context.text.titleMedium),
-                  Text(workOf(role), style: context.text.bodySmall),
-                ],
-              ),
+            Column(
+              spacing: Gap.s,
+              children: [
+                AnimatedBuilder(
+                  animation: _scene,
+                  builder: (context, _) => RoleEmblem(role, size: 76, t: _scene.value),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    role.label,
+                    style: context.text.titleMedium!.copyWith(color: chosen ? pal.onSoft : null),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: Gap.m),
-            Springy(
-              target: chosen ? 1 : 0,
-              spring: Motion.bouncy,
-              builder: (context, t, child) => Transform.scale(scale: math.max(0, t), child: child),
-              child: Icon(Icons.check_circle_rounded, color: pal.primaryText, size: 26),
+            Positioned(
+              top: 0,
+              right: 6,
+              child: Springy(
+                target: chosen ? 1 : 0,
+                spring: Motion.bouncy,
+                builder: (context, t, child) =>
+                    Transform.scale(scale: math.max(0, t), child: child),
+                child: Icon(Icons.check_circle_rounded, color: pal.primaryText, size: 26),
+              ),
             ),
           ],
         ),
@@ -344,16 +384,32 @@ class _Badge extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Signs in with', style: context.text.bodySmall),
-                        Text(
-                          phoneLabel(made.phone),
-                          style: numberStyle(22, weight: FontWeight.w600, color: context.pal.ink),
+                        Text('Mobile number', style: context.text.bodySmall),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            phoneLabel(made.phone),
+                            style: numberStyle(28, color: context.pal.ink),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: Gap.m),
+                  const SizedBox(height: Gap.l),
+                  Text('Starting password', style: context.text.bodySmall),
+                  const SizedBox(height: 6),
                   PasswordWords(made.password),
+                  const SizedBox(height: Gap.m),
+                  // The pharmacy keeps no copy that anybody could read.
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Tag(
+                      'Shown only once',
+                      tone: Tone.warn,
+                      icon: Icons.visibility_off_rounded,
+                    ),
+                  ),
                 ],
               ),
             ),

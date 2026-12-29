@@ -1,150 +1,169 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/leave_guard.dart';
 import '../staff/pulse.dart';
-import '../staff/settings_parts.dart';
-import '../staff/words.dart';
-import 'manage/save_bar.dart';
+import '../staff/section.dart';
+import 'admin_paths.dart';
+import 'manage/delivery_area.dart';
+import 'manage/hours_strip.dart';
+import 'manage/pin_map.dart';
 import 'manage/settings_draft.dart';
-import 'manage/settings_money.dart';
-import 'manage/settings_shop.dart';
+import 'manage/settings_page.dart';
 import 'manage/settings_words.dart';
+import 'manage/shop_place.dart';
 
-/// Everything about the shop that can be tuned, in groups that say what is set. The button to
-/// save comes up as soon as something is different, and saves all of it at once.
-class ShopSettingsScreen extends ConsumerStatefulWidget {
+/// Everything about the shop that can be tuned. Each group of settings has a page of its own, and
+/// the hours and the area show what is set in a picture.
+class ShopSettingsScreen extends StatelessWidget {
   const ShopSettingsScreen({super.key, this.open = ''});
 
-  /// The name of the group that somebody came for.
+  /// The name of the group that somebody came for. Any other word opens the list of all groups.
   final String open;
 
   @override
-  ConsumerState<ShopSettingsScreen> createState() => _ShopSettingsScreenState();
+  Widget build(BuildContext context) => switch (SettingsGroup.values.asNameMap()[open]) {
+    final group? => SettingsPage(group),
+    null => const _AllSettings(),
+  };
 }
 
-class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> with MinutePage {
-  final _form = GlobalKey<FormState>();
-  late final _draft = SettingsDraft(ref.read(shopProvider));
+class _AllSettings extends ConsumerStatefulWidget {
+  const _AllSettings();
 
-  /// A new shop begins with the group that it cannot do without.
-  late final _open = {
-    ?SettingsGroup.values.asNameMap()[widget.open] ??
-        (_draft.now.onTheMap ? null : SettingsGroup.delivery),
-  };
+  @override
+  ConsumerState<_AllSettings> createState() => _AllSettingsState();
+}
 
-  void _edit(ShopSettings Function(ShopSettings now) change) => setState(() => _draft.edit(change));
-
-  void _toggle(SettingsGroup group) =>
-      setState(() => _open.contains(group) ? _open.remove(group) : _open.add(group));
-
-  Future<void> _save() async {
-    final wrong = SettingsRules.firstWrong(_draft.now);
-    if (wrong != null && !_open.contains(wrong)) {
-      _toggle(wrong);
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-    }
-    if (!checkForm(_form)) return;
-    final before = _draft.saved, after = _draft.now, words = _draft.words;
-    await ref.read(apiProvider).saveSettings(after);
-    if (!mounted) return;
-    setState(() => _draft.settle(before, after));
-    Toast.show(
-      context,
-      words.length > 3 ? '${words.length} changes saved' : '${asLine(joinWords(words))} saved',
-      tone: Tone.good,
-      action: 'Undo',
-      onAction: () => _putBack(before, after),
-      stay: const Duration(seconds: 5),
-    );
-  }
-
-  /// Takes back what was saved, and nothing that others have changed since.
-  Future<void> _putBack(ShopSettings before, ShopSettings after) async {
-    final live = ref.read(shopProvider);
-    await attempt(
-      context,
-      () => ref.read(apiProvider).saveSettings(SettingsDraft.merged(live, from: after, to: before)),
-      done: 'It is as it was before',
-    );
-  }
+class _AllSettingsState extends ConsumerState<_AllSettings> with MinutePage {
+  void _go(SettingsGroup group) => context.push<void>(AdminPaths.settings(group)).ignore();
 
   @override
   Widget build(BuildContext context) {
-    if (ref.row(Col.settings, 'shop') case final live?) _draft.follow(live);
-    final shop = _draft.now, changed = _draft.groups;
-    return LeaveGuard(
-      fields: const [],
-      dirty: () => !_draft.isEmpty,
-      child: Form(
-        key: _form,
-        child: AppPage(
-          title: 'Shop settings',
-          bottom: changed.isEmpty
-              ? null
-              : SaveBar(words: _draft.words, onSave: _save, onReset: () => setState(_draft.reset)),
-          children: [
-            // One column, so that every field stays alive while it is out of sight.
-            Column(
+    final shop = ref.watch(shopProvider);
+    Widget rows(List<SettingsGroup> groups) => PanelGroup(
+      children: [
+        for (final group in groups)
+          PanelRow(
+            icon: group.icon,
+            title: group.title,
+            value: shop.valueOf(group, now),
+            onTap: () => _go(group),
+          ),
+      ],
+    );
+    return AppPage(
+      title: 'Shop settings',
+      gap: Gap.xl,
+      children: [
+        // Nothing else matters before customers can order at all.
+        if (!shop.onTheMap)
+          Arrive(child: NotOnMap(onTap: () => placeShop(context, ref).ignore()))
+        else
+          Arrive(
+            child: PanelGroup(
               children: [
-                for (final (i, group) in SettingsGroup.values.indexed)
-                  Padding(
-                    key: ValueKey(group),
-                    padding: const EdgeInsets.only(bottom: Gap.m),
-                    child: Arrive(
-                      index: i,
-                      child: SettingsCard(
-                        icon: _icon(group),
-                        title: _title(group),
-                        summary: shop.summaryOf(group),
-                        changed: changed.contains(group),
-                        open: _open.contains(group),
-                        onTap: () => _toggle(group),
-                        side: switch (group) {
-                          SettingsGroup.hours || SettingsGroup.currency => 0,
-                          _ => 18,
-                        },
-                        child: _fields(group),
+                SwitchRow(
+                  icon: Icons.shopping_bag_rounded,
+                  title: 'Accept orders',
+                  value: shop.shutterUpOn(now),
+                  onChanged: (on) => ref.read(apiProvider).setShopOpen(on),
+                ),
+              ],
+            ),
+          ),
+        Arrive(
+          index: 1,
+          child: Section(
+            'Shop',
+            child: Column(
+              spacing: Gap.m,
+              children: [
+                _Pictured(
+                  SettingsGroup.hours,
+                  value: shop.valueOf(SettingsGroup.hours, now),
+                  onTap: _go,
+                  child: HoursStrip(shop: shop, now: now),
+                ),
+                rows(const [SettingsGroup.shop, SettingsGroup.holidays, SettingsGroup.invoice]),
+              ],
+            ),
+          ),
+        ),
+        Arrive(
+          index: 2,
+          child: Section(
+            'Delivery',
+            child: Column(
+              spacing: Gap.m,
+              children: [
+                if (shop.onTheMap)
+                  _Pictured(
+                    SettingsGroup.area,
+                    value: shop.valueOf(SettingsGroup.area, now),
+                    onTap: _go,
+                    child: ClipRRect(
+                      borderRadius: Corner.medium,
+                      child: SizedBox(
+                        height: 150,
+                        child: IgnorePointer(
+                          child: DeliveryArea(shop: shop.at, radiusKm: shop.radiusKm),
+                        ),
                       ),
                     ),
                   ),
+                rows([
+                  if (!shop.onTheMap) SettingsGroup.area,
+                  SettingsGroup.fees,
+                  SettingsGroup.riders,
+                ]),
               ],
             ),
-          ],
+          ),
         ),
-      ),
+        Arrive(
+          index: 3,
+          child: Section(
+            'Payments',
+            child: rows(const [
+              SettingsGroup.payments,
+              SettingsGroup.points,
+              SettingsGroup.currency,
+            ]),
+          ),
+        ),
+      ],
     );
   }
+}
 
-  static IconData _icon(SettingsGroup group) => switch (group) {
-    SettingsGroup.shop => Icons.storefront_rounded,
-    SettingsGroup.hours => Icons.schedule_rounded,
-    SettingsGroup.delivery => Icons.map_rounded,
-    SettingsGroup.riders => Icons.two_wheeler_rounded,
-    SettingsGroup.points => Icons.card_giftcard_rounded,
-    SettingsGroup.currency => Icons.payments_rounded,
-  };
+/// A group of settings with a picture of what is set in it.
+class _Pictured extends StatelessWidget {
+  const _Pictured(this.group, {required this.value, required this.onTap, required this.child});
 
-  static String _title(SettingsGroup group) => switch (group) {
-    SettingsGroup.shop => 'Shop',
-    SettingsGroup.hours => 'Hours',
-    SettingsGroup.delivery => 'Delivery',
-    SettingsGroup.riders => 'Rider pay',
-    SettingsGroup.points => 'Points and invites',
-    SettingsGroup.currency => 'Currency and rounding',
-  };
+  final SettingsGroup group;
+  final String? value;
+  final ValueChanged<SettingsGroup> onTap;
+  final Widget child;
 
-  Widget _fields(SettingsGroup group) => switch (group) {
-    SettingsGroup.shop => ShopFields(_draft, _edit),
-    SettingsGroup.hours => HoursFields(_draft, _edit, at: now),
-    SettingsGroup.delivery => DeliveryFields(_draft, _edit, today: dayOf(now)),
-    SettingsGroup.riders => RiderFields(_draft, _edit),
-    SettingsGroup.points => PointsFields(_draft, _edit),
-    SettingsGroup.currency => CurrencyFields(_draft, _edit),
-  };
+  @override
+  Widget build(BuildContext context) => Panel(
+    onTap: () => onTap(group),
+    label: [group.title, ?value].join(', '),
+    padding: const EdgeInsets.only(top: 6, bottom: 18),
+    child: Column(
+      children: [
+        PanelRow(
+          icon: group.icon,
+          title: group.title,
+          subtitle: value,
+          trailing: Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 22),
+        ),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: child),
+      ],
+    ),
+  );
 }

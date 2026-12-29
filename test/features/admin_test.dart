@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/format.dart';
@@ -2257,16 +2258,41 @@ void main() {
       await app.say('Support');
       await app.type('Full name', 'Leela Nair');
       await app.type('Mobile number', '55501 77777');
-      final password = tester.widget<PasswordWords>(find.byType(PasswordWords)).password;
       await app.say('Create account');
-      expect(find.text('Leela can start'), findsOne);
+      expect(find.text('Account created'), findsOne);
+      expect(find.text('55501 77777'), findsOne);
+      final password = tester.widget<PasswordWords>(find.byType(PasswordWords)).password;
       final made = app.all.all(Col.users).firstWhere((u) => u.name == 'Leela Nair');
       expect((made.role, made.status), (Role.support, UserStatus.active));
       expect(app.backend.engine.signIn('55501 77777', password).id, made.id);
       await app.say('Share');
       expect(shared.single.text, allOf(contains(password), contains('Leela Nair')));
-      await app.say('Open their page');
+      await app.say('View profile');
       expect(app.path, Paths.adminPerson(made.id));
+    });
+
+    testWidgets('can be copied into any chat', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+        call,
+      ) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final app = await open(tester);
+      await app.type('Full name', 'Leela Nair');
+      await app.type('Mobile number', '55501 77777');
+      await app.say('Create account');
+      await app.say('Copy');
+      final password = tester.widget<PasswordWords>(find.byType(PasswordWords)).password;
+      expect(copied, allOf(contains('55501 77777'), contains(password)));
+      expect(find.text('Copied'), findsOne);
     });
 
     testWidgets('a number that is taken is said where it was typed', (tester) async {
@@ -2289,14 +2315,15 @@ void main() {
       final app = await open(tester);
       await app.type('Full name', 'Leela Nair');
       await app.type('Mobile number', '55501 77777');
-      final first = tester.widget<PasswordWords>(find.byType(PasswordWords)).password;
       await app.say('Create account');
-      await app.say('Add somebody else');
+      String password() => tester.widget<PasswordWords>(find.byType(PasswordWords)).password;
+      final first = password();
+      await app.say('Add another');
       expect(find.text('Leela Nair'), findsNothing);
-      expect(
-        tester.widget<PasswordWords>(find.byType(PasswordWords, skipOffstage: false)).password,
-        isNot(first),
-      );
+      await app.type('Full name', 'Joseph Mathew');
+      await app.type('Mobile number', '55501 66666');
+      await app.say('Create account');
+      expect(password(), isNot(first));
     });
 
     testWidgets('nothing typed is lost by accident', (tester) async {

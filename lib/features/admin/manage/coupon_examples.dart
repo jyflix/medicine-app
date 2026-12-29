@@ -79,7 +79,7 @@ class _Example extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 7),
-          _Bar(
+          OrderBar(
             length: all.ratioOf(Money.max(longest, all)),
             off: counts ? e.saves.ratioOf(all) : 0,
             quiet: !counts,
@@ -116,11 +116,12 @@ class _Remark extends StatelessWidget {
   );
 }
 
-/// A capsule for a basket. Both parts move to their new place when the coupon changes.
-class _Bar extends StatelessWidget {
-  const _Bar({required this.length, required this.off, required this.quiet});
+/// A capsule for a basket, with an end in the second colour. Both parts move to their new place when
+/// something changes.
+class OrderBar extends StatelessWidget {
+  const OrderBar({super.key, required this.length, required this.off, this.quiet = false});
 
-  /// Shares: of the widest bar, and of this one.
+  /// Shares: of the widest bar, and of this one for its end.
   final double length, off;
   final bool quiet;
 
