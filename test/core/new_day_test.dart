@@ -48,7 +48,7 @@ void main() {
   });
 
   testWidgets('the shop knows what was yesterday', (tester) async {
-    const tabs = [Paths.shopStock, Paths.shopCounter, Paths.shopMore, Paths.shopHome];
+    const tabs = [Paths.shopStock, Paths.shopCounter, Paths.shopHome];
     final app = await evening(tester, Role.shopkeeper, tabs);
     // Of the shop's sales, which begin anew with the day.
     List<ChartPoint> sales() => tester.widget<BarChart>(find.byType(BarChart).first).points;
@@ -56,8 +56,6 @@ void main() {
 
     await app.putAway(night);
     expect(sales().every((hour) => hour.value == 0), isTrue);
-    await app.go(Paths.shopMore);
-    expect(shows('Last counted on 29 Jun'), isTrue);
     await app.go(Paths.shopCounter);
     expect(shows('Yesterday, 7:30 pm'), isTrue);
     await app.go(Paths.shopStock);

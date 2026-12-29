@@ -69,7 +69,7 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
                 validator: (typed) => _refused.check(
                   AccountField.password,
                   typed,
-                  (typed) => typed!.isEmpty ? 'Enter your password.' : null,
+                  (typed) => typed!.isEmpty ? 'Enter your password' : null,
                 ),
               ),
               const SizedBox(height: Gap.m),

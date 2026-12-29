@@ -778,8 +778,8 @@ void main() {
     final app = await startApp(tester, role: Role.support);
     await app.push(Paths.password);
     await app.pressText('Save');
-    expect(find.text('Enter your password.'), findsOne);
-    expect(find.text('At least 6 characters.'), findsOne);
+    expect(find.text('Enter your password'), findsOne);
+    expect(find.text('Use at least 6 characters'), findsOne);
     await app.type('Current password', 'something else');
     await app.type('New password', 'three blue boats');
     await app.pressText('Save');
@@ -1385,13 +1385,13 @@ void main() {
       app.router.pop();
       await app.settle();
       expect(find.text('The rider rang the wrong bell'), findsOne);
-      expect(find.textContaining('We have it'), findsOne);
+      expect(find.textContaining('Received'), findsOne);
       app.as('usr_farah', 'updateTicket', {'id': ticket.id, 'assignToMe': true});
       await app.settle();
-      expect(find.textContaining('Farah is on it'), findsOne);
+      expect(find.textContaining('With Farah'), findsOne);
       app.as('usr_farah', 'sendMessage', {'id': ticket.id, 'text': 'He is on his way back.'});
       await app.settle();
-      expect(find.textContaining('Farah answered'), findsOne);
+      expect(find.textContaining('Farah replied'), findsOne);
       expect(find.bySemanticsLabel(RegExp('wrong bell.*1 new', dotAll: true)), findsOne);
     });
   });

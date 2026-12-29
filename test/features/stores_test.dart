@@ -66,7 +66,7 @@ void main() {
 
   Future<void> swipe(String words, {Finder? within}) async {
     expect(guide, contains('"$words"'), reason: 'The text for the stores has to say it like this');
-    final all = find.widgetWithText(SwipeToConfirm, words);
+    final all = find.byWidgetPredicate((w) => w is SwipeToConfirm && w.label == words);
     final track = tester.getRect(
       within == null ? all.last : find.descendant(of: within, matching: all),
     );
@@ -195,7 +195,7 @@ void main() {
   testWidgets('a review can be reported, and the owner finds the report', (t) async {
     await open(t);
     await signIn('55500 00001');
-    await press(find.textContaining('Paracetamol 650'), then: 2500);
+    await press(find.bySemanticsLabel(RegExp('^Paracetamol 650')), then: 2500);
     await tap('Report');
     await press(find.text(ReportReason.advertising.label));
     await press(find.text('Send report'));
