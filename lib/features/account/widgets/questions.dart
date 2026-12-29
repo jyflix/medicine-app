@@ -69,8 +69,8 @@ List<({IconData icon, String question, String answer})> commonQuestions(
           'help team sees your orders and what you write in messages, also in a question to the '
           'pharmacist. A rider sees your address and phone number, and only while bringing your '
           'order. Your reminders are yours alone.',
-      'If you delete your account, all of this goes with it. For medicines on prescription, the '
-          'pharmacy has to keep the names of the patient and the doctor.',
+      'If you delete your account, all of this goes with it, and so do your reviews. For medicines '
+          'on prescription, the pharmacy has to keep the names of the patient and the doctor.',
     ].join('\n\n'),
   ),
 ];

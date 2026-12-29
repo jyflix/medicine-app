@@ -256,7 +256,7 @@ extension CouponRules on Coupon {
   };
 }
 
-/// The name left on the reviews and orders of someone who deleted their account.
+/// The name left on the bills of someone who deleted their account.
 const formerCustomer = 'Former customer';
 
 /// What a bill calls somebody who bought over the counter and gave no name.

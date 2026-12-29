@@ -57,9 +57,10 @@ String _customerLoses(WidgetRef ref) {
     if (isBlocked) ...['your points', 'what is in your wallet'],
   ]);
   return [
-    'Your addresses, family, prescriptions, reminders and messages are erased for good. The '
-        'pharmacy has to keep past bills, but without your name and number. For medicines on '
-        'prescription it also has to keep the names of the patient and the doctor.',
+    'Your addresses, family, prescriptions, reminders and messages are erased for good, and so are '
+        'your reviews and stars. The pharmacy has to keep past bills, but without your name and '
+        'number. For medicines on prescription it also has to keep the names of the patient and '
+        'the doctor.',
     if (lost.isNotEmpty) 'You also give up $lost.',
   ].join(' ');
 }

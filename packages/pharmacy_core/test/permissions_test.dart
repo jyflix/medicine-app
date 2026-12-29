@@ -1053,6 +1053,15 @@ void _checkEveryone(World w, String when) {
     if (o == null) expect(people, contains(t.customerId), reason: 'owner of ${t.subject}, $when');
     if (t.agentId case final id?) expect(people, contains(id), reason: 'agent, $when');
   }
+  for (final r in db.all(Col.reviews)) {
+    expect(people, contains(r.userId), reason: 'a review has a writer, $when');
+  }
+  for (final p in db.all(Col.products)) {
+    final shown = db.all(Col.reviews).where((r) => r.productId == p.id && !r.hidden);
+    final stars = shown.fold(0, (n, r) => n + r.stars);
+    expect(p.ratingCount, shown.length, reason: 'who rated ${p.name}, $when');
+    expect(p.rating * p.ratingCount, closeTo(stars, 1e-6), reason: 'stars of ${p.name}, $when');
+  }
   for (final r in db.all(Col.reminders)) {
     final isFor = {'', for (final p in people[r.userId]!.patients) p.id};
     expect(isFor, contains(r.patientId), reason: 'a reminder is for someone, $when');

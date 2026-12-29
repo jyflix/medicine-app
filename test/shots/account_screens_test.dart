@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Curves, Rect, Size;
+import 'package:material_ui/material_ui.dart' show Curves, Rect, Scrollable, Size;
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -170,6 +170,38 @@ void main() {
         await app.settle();
         await shot(tester, 'account_${page}_$name');
       }
+    });
+  }
+
+  for (final (look, dark, text, size) in [
+    ('light', false, 1.0, phone),
+    ('dark', true, 1.0, phone),
+    ('large', false, 2.0, const Size(320, 640)),
+  ]) {
+    testWidgets('leaving for good, $look', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.customer,
+        path: Paths.settings,
+        dark: dark,
+        text: text,
+        size: size,
+        // An account can only go once nothing is on its way any more.
+        prepare: (db) => db
+            .all(Col.orders)
+            .where((o) => o.status.isOpen)
+            .toList()
+            .forEach((o) => db.remove(Col.orders, o.id)),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Delete account'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await app.settle();
+      await tester.tap(find.text('Delete account'));
+      await app.settle();
+      await shot(tester, 'account_leave_$look');
     });
   }
 

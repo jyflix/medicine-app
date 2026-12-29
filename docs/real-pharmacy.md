@@ -100,6 +100,8 @@ anybody.
 - **The prescription register** is written by itself. It keeps the patient and the doctor even when a
   customer deletes their account. Ask your drug inspector whether it has everything that is needed where
   you are.
+- **Whoever deletes their account** takes along what they wrote, their reviews and stars too. Past bills
+  stay, without the name and the number.
 - **Some medicines never leave with a rider.** Schedule H1 and X are only handed over at the counter, as we
   read the Indian rules for delivery (G.S.R. 220(E) of March 2020). If yours are different, change
   `counterOnly` in `packages/pharmacy_core/lib/src/enums.dart`.

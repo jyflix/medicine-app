@@ -817,6 +817,7 @@ void main() {
       expect(find.textContaining(answer), findsNothing);
       await app.pressText('Who sees what I write down here?');
       expect(find.textContaining('the names of the patient and the doctor'), findsOne);
+      expect(find.textContaining('goes with it, and so do your reviews.'), findsOne);
     });
 
     testWidgets('does not promise that a bill never goes up', (tester) async {

@@ -891,12 +891,25 @@ void main() {
               phone: '9000000002',
             ).copyWith(at: const GeoPoint(12.975, 77.642)),
           );
+      final delivered = await w.as('other').placeOrder(w.draft({'para': 1}, address: theirs.id));
+      await w.advance(delivered.id, OrderStatus.delivered);
+      await w.as('other').reviewProduct('para', stars: 2, text: 'Too big to swallow');
+      expect((w.product('para').rating, w.product('para').ratingCount), (3.5, 2));
       await w.as('other').placeOrder(w.draft({'para': 1}, address: theirs.id));
       await w.as('other').openTicket(subject: 'Hours', text: 'When do you open?');
       await w.as('help').creditWallet('other', Money.of(5), 'Goodwill');
-      Json seenByOther() =>
-          w.engine.snapshot((id: 'other', role: Role.customer)).toJson()
-            ..update('puts', (puts) => {...puts! as Json}..remove('reviews'));
+      // All but what she thought of a product: her review, and the stars it had with hers.
+      Json seenByOther() {
+        final phone = Db()..apply(w.engine.snapshot((id: 'other', role: Role.customer)));
+        phone.all(Col.reviews).where((r) => r.userId != 'other').toList().forEach((r) {
+          phone.remove(Col.reviews, r.id);
+        });
+        for (final p in phone.all(Col.products).toList()) {
+          phone.put(Col.products, p.copyWith(rating: 0, ratingCount: 0));
+        }
+        return phone.toJson();
+      }
+
       final before = seenByOther();
 
       await leave(me, 'plum tree');
@@ -957,7 +970,7 @@ void main() {
         [for (final e in kept.events) (e.status, e.at)],
         [for (final e in bill.events) (e.status, e.at)],
       );
-      expect((kept.rating!.shopStars, kept.rating!.riderStars), (5, 4));
+      expect(kept.rating, isNull, reason: 'the stars she gave are hers and no part of the bill');
       expect(kept.rider!.id, 'ride1');
       expect(w.order(failed.id).doctorName, isEmpty, reason: 'nothing was handed over');
       final register = rxRegister(w.db.all(Col.orders), from: w.time, to: w.time);
@@ -972,10 +985,13 @@ void main() {
       for (final row in rxRegisterTable(register).skip(1)) {
         expect((row[3], row[4]), ('', ''), reason: 'no phone number or address');
       }
+
+      // What she wrote for everybody to read is gone, and the stars are worked out again.
       expect(
-        [for (final r in w.db.all(Col.reviews)) (r.userName, r.stars, r.text)],
-        [('Former customer', 5, 'Former customer says it works. Former customer')],
+        [for (final r in w.db.all(Col.reviews)) (r.userId, r.stars, r.text)],
+        [('other', 2, 'Too big to swallow')],
       );
+      expect((w.product('para').rating, w.product('para').ratingCount), (2, 1));
 
       // The books are closed and still show why.
       expect(w.wallet(me), Money.zero);
@@ -1023,6 +1039,19 @@ void main() {
       final seen = Db()..apply(w.engine.snapshot((id: again.id, role: Role.customer)));
       expect(seen.all(Col.orders), isEmpty);
       expect(balanceOf(seen, again.id, LedgerKind.wallet), 0);
+    });
+
+    test('takes the last review of a product with it, and its stars', () async {
+      await w.orderAt(OrderStatus.delivered);
+      await w.as('cust').reviewProduct('para', stars: 5, text: 'Works');
+      final review = w.db.all(Col.reviews).single;
+      final heard = w.engine.changes.first;
+      await leave('cust');
+      expect(w.db.all(Col.reviews), isEmpty);
+      expect((w.product('para').rating, w.product('para').ratingCount), (0, 0));
+      final change = w.engine.delta((id: 'other', role: Role.customer), await heard);
+      expect(change.removes[Col.reviews], [review.id], reason: 'nobody reads it any more');
+      expect(change.puts[Col.products]!.single['ratingCount'], 0);
     });
 
     test("cannot be used to spoil other people's records", () async {

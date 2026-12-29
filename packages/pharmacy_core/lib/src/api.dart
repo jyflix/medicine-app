@@ -119,7 +119,8 @@ extension PharmacyApi on Rpc {
   Future<void> changePassword({required String current, required String next}) =>
       call('changePassword', {'current': current, 'next': next});
 
-  /// Erases personal data. The bills stay, without the name. Refused while an order is still open.
+  /// Erases personal data, with the reviews and stars that they gave. The bills stay, without the
+  /// name. Refused while an order is still open.
   Future<void> deleteAccount(String password) => call('deleteAccount', {'password': password});
 
   /// Pass null to mark everything read.

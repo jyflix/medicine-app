@@ -71,6 +71,8 @@ One order, seen by three of them at the same time:
 - A wallet for refunds and rewards, and points that pay for up to a fifth of a basket.
 - Invite a friend. If the owner has set a reward, both of you get it once their first order has arrived.
 - Help asks what is wrong, lets you tick off the packs that it is about, and answers in a conversation.
+- Delete your account yourself when no order is open. What you wrote goes with it, your reviews and stars
+  too.
 
 ## The shop
 

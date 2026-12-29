@@ -830,6 +830,7 @@ void main() {
       Future<void> delete(String password) async {
         await tap(app, find.text('Delete account'));
         expect(find.text('Delete your account?'), findsOneWidget);
+        expect(find.textContaining('and so are your reviews and stars'), findsOneWidget);
         expect(find.textContaining('in your wallet'), findsOneWidget);
         await tester.enterText(find.byType(EditableText).last, password);
         await tester.pump();

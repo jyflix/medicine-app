@@ -739,9 +739,10 @@ final class _Eraser {
     return changed ? next : null;
   }
 
-  /// Bills must be kept, so a past order stays with everything personal taken out. Pharmacies
-  /// also have to be able to show for years who a prescription medicine was for, so on those
-  /// the names of the patient and the doctor stay, and where the doctor works.
+  /// Bills must be kept, so a past order stays with everything personal taken out, and without the
+  /// stars they gave it. Pharmacies also have to be able to show for years who a prescription
+  /// medicine was for, so on those the names of the patient and the doctor stay, and where the
+  /// doctor works.
   Order _billOnly(Order o) => o.copyWith(
     customer: Contact(id: o.customer.id, name: formerCustomer, phone: ''),
     address: () => null,
@@ -755,7 +756,7 @@ final class _Eraser {
     customerNote: '',
     shopNote: '',
     cancelReason: '',
-    rating: () => o.rating?.copyWith(comment: ''),
+    rating: () => null,
   );
 
   /// The prescriptions of other people, which may say whom to ring about them.
@@ -787,12 +788,16 @@ final class _Eraser {
     }
   }
 
+  /// What they wrote about products goes with them, and the stars are worked out again without it.
   void _reviews() {
     for (final r in _db.all(Col.reviews).toList()) {
-      final isTheirs = r.userId == _me.id;
-      final text = isTheirs ? _hide(r.text) : _hideContact(r.text);
-      if (!isTheirs && text == r.text) continue;
-      _engine._put(Col.reviews, r.copyWith(userName: isTheirs ? _alias : null, text: text));
+      if (r.userId == _me.id) {
+        _engine._remove(Col.reviews, r.id);
+        _engine._refreshRating(r.productId);
+        continue;
+      }
+      final text = _hideContact(r.text);
+      if (text != r.text) _engine._put(Col.reviews, r.copyWith(text: text));
     }
   }
 
