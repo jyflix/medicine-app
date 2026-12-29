@@ -64,7 +64,7 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
         children: [
           EmptyState(
             title: 'Category not\u00a0found',
-            body: 'Its products may have moved.',
+            body: 'Its products may have moved',
             action: 'Search products',
             onAction: () => context.pushReplacement(Paths.search),
           ),
@@ -112,13 +112,13 @@ class _CategoryScreenState extends ConsumerState<CategoryScreen> {
                   ? EmptyState(
                       art: const Spot(SpotKind.stock),
                       title: 'No products yet',
-                      body: 'New products show up here.',
+                      body: 'New products appear here',
                       action: 'Search products',
                       onAction: () => context.push<void>(Paths.search).ignore(),
                     )
                   : EmptyState(
                       title: 'No matches',
-                      body: 'The filters hide ${count(all.length, 'product')}.',
+                      body: 'The filters hide ${count(all.length, 'product')}',
                       action: 'Clear filters',
                       onAction: () => setState(() => _only = const {}),
                     ),

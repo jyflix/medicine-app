@@ -53,7 +53,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
               child: EmptyState(
                 art: ToolPicture(ToolArt.wallets, size: 168),
                 title: 'Wallets are empty',
-                body: 'Refunds and rewards go here.',
+                body: 'Refunds and rewards appear here',
               ),
             ),
           )

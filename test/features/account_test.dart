@@ -787,7 +787,7 @@ void main() {
     await app.type('Current password', demoPassword);
     await app.type('New password', demoPassword);
     await app.pressText('Save');
-    expect(find.text('That is your current password. Choose a new one.'), findsOne);
+    expect(find.text('This is your current password'), findsOne);
     await app.type('New password', 'three blue boats');
     await app.pressText('Save');
     expect(app.path, Paths.supportHome);

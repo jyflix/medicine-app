@@ -58,9 +58,7 @@ class ProgressPanel extends ConsumerWidget {
   String get _promise {
     final far = '${distanceLabel(order.distanceKm)} away', slot = order.slot;
     if (slot == null) return asLine(far);
-    return order.isScheduled
-        ? '${slotLabel(slot, now)}, $far'
-        : 'By ${clockLabel(slot.end)}, $far';
+    return order.isScheduled ? '${slotLabel(slot, now)}, $far' : 'By ${clockLabel(slot.end)}, $far';
   }
 }
 

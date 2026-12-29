@@ -439,8 +439,8 @@ class NothingYet extends StatelessWidget {
             art: context.roomy ? const Spot(SpotKind.messages, size: 130) : const SizedBox.shrink(),
             title: 'No messages yet',
             body: switch (me.role) {
-              Role.customer => 'Your pharmacy and your rider read this chat.',
-              _ => '${firstNameOf(thread.customerName)} gets a notification.',
+              Role.customer => 'Your pharmacy and your rider read this chat',
+              _ => '${firstNameOf(thread.customerName)} gets a notification',
             },
           ),
         ),

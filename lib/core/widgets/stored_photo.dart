@@ -841,7 +841,7 @@ class _Page extends ConsumerWidget {
       AsyncValue(isLoading: true) => const LoadingState(label: 'Loading photo'),
       _ => EmptyState(
         title: 'Photo not available',
-        body: 'It may have been removed, or there is no connection right now.',
+        body: 'It may be deleted, or there is no connection',
         action: 'Try again',
         onAction: () => ref.invalidate(_photoProvider(id)),
       ),

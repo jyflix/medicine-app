@@ -102,7 +102,7 @@ class _NoTrips extends ConsumerWidget {
       EmptyState(
         art: const Spot(SpotKind.map),
         title: 'No trips yet',
-        body: 'Your deliveries show up here.',
+        body: 'Your deliveries appear here',
         action: ref.watch(onlineProvider) ? 'See orders' : 'Go online',
         onAction: () => context.go(Paths.riderHome),
       ),

@@ -23,8 +23,7 @@ class ProductName extends ConsumerWidget {
       TextSpan(
         text: product.name,
         children: [
-          if (twin)
-            TextSpan(text: '  ${shortMaker(product.maker)}', style: context.text.bodySmall),
+          if (twin) TextSpan(text: '  ${shortMaker(product.maker)}', style: context.text.bodySmall),
         ],
       ),
       maxLines: maxLines,

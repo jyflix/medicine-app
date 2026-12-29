@@ -52,7 +52,7 @@ class _AuditScreenState extends ConsumerState<AuditScreen> with MinutePage {
               child: EmptyState(
                 art: ToolPicture(ToolArt.log, size: 132),
                 title: 'No activity yet',
-                body: 'Changes by your team show up here.',
+                body: 'Changes by your team appear here',
               ),
             ),
           )

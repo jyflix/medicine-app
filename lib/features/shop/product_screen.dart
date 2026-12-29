@@ -437,7 +437,7 @@ class _Gone extends StatelessWidget {
       EmptyState(
         art: const Spot(SpotKind.stock),
         title: 'Product not\u00a0available',
-        body: 'Another maker may have it.',
+        body: 'Another maker may have it',
         action: 'Search products',
         onAction: () => context.pushReplacement(Paths.search),
       ),

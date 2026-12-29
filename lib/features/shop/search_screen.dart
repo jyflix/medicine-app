@@ -165,7 +165,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
               child: EmptyState(
                 art: const Spot(SpotKind.search),
                 title: 'No results for “$_query”',
-                body: 'The pharmacist can find it or order it for you.',
+                body: 'The pharmacist can find it or order it for you',
                 action: 'Ask the pharmacist',
                 onAction: _ask,
               ),
@@ -229,7 +229,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> with SingleTickerPr
           child: shown.isEmpty && found.isNotEmpty
               ? EmptyState(
                   title: 'No matches',
-                  body: 'The filters hide ${count(found.length, 'product')}.',
+                  body: 'The filters hide ${count(found.length, 'product')}',
                   action: 'Clear filters',
                   onAction: () => setState(() => _only = const {}),
                 )

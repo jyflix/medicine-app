@@ -77,7 +77,7 @@ class _FavouritesScreenState extends ConsumerState<FavouritesScreen> {
                 child: EmptyState(
                   art: const Spot(SpotKind.favourites),
                   title: 'No saved items',
-                  body: 'Tap the heart on a product to save it.',
+                  body: 'Tap the heart on a product to save it',
                   action: 'Search products',
                   onAction: () => context.push<void>(Paths.search).ignore(),
                 ),

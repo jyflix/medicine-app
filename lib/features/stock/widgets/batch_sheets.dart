@@ -379,9 +379,7 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
     popIfOnTop(context);
     Toast.show(
       context,
-      count == 0
-          ? 'Batch ${widget.batchNo} removed'
-          : 'Batch ${widget.batchNo}: $count in stock',
+      count == 0 ? 'Batch ${widget.batchNo} removed' : 'Batch ${widget.batchNo}: $count in stock',
       tone: Tone.good,
     );
   }

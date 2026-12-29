@@ -170,7 +170,10 @@ class _NewOrders extends StatelessWidget {
             size: 54,
             onDisc: true,
             child: MediaQuery.withNoTextScaling(
-              child: RollingNumber(value: count, style: numberStyle(24, color: pal.ink)),
+              child: RollingNumber(
+                value: count,
+                style: numberStyle(24, color: pal.ink),
+              ),
             ),
           ),
           const SizedBox(width: 14),

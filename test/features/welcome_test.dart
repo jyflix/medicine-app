@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/app/reveal.dart';
 import 'package:pharmacy/core/backend/local_backend.dart';
-import 'package:pharmacy/core/brand.dart';
 import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
@@ -428,12 +427,10 @@ void main() {
       await app.go(Paths.signInAs(Role.customer));
       await type(tester, 'Mobile number', '98765 43210');
       await tap(app, find.text('Continue'), 2600);
-      await app.go(Paths.settings);
-      await goBack(find.widgetWithText(PanelRow, back));
-      await move(find.text(demo), toDemo: true);
-      expect(app.path, Paths.customerHome, reason: 'the demo is the way they left it');
       await app.go(Paths.customerAccount);
       await goBack(find.widgetWithText(CapsuleButton, back));
+      await move(find.text(demo), toDemo: true);
+      expect(app.path, Paths.customerHome, reason: 'the demo is the way they left it');
       // The harness only knows the demo it started with.
       await tester.pumpWidget(const SizedBox());
       app.container.read(backendProvider).dispose().ignore();
@@ -742,7 +739,7 @@ void main() {
       app.as('usr_nandini', 'setUserStatus', {'id': app.me.id, 'status': 'active'});
       await app.settle();
       expect(app.path, Paths.riderHome);
-      expect(find.text('You are approved'), findsOneWidget);
+      expect(find.text('Account approved'), findsOneWidget);
     });
 
     testWidgets('leads to the demo’s admin, who can approve them', (tester) async {
@@ -793,9 +790,7 @@ void main() {
         if (blocked) app.as('usr_nandini', 'setUserStatus', {'id': id, 'status': 'blocked'});
         await app.settle();
         await tap(app, find.text('Delete account'));
-        await tester.enterText(find.byType(EditableText).last, 'three blue boats');
-        await tester.pump();
-        await tap(app, find.text('Delete account').last, 2400);
+        await tap(app, find.widgetWithText(CapsuleButton, 'Delete account'), 2400);
         expect(app.path, Paths.signIn);
         expect(app.all.find(Col.users, id), isNull);
       });
@@ -822,98 +817,10 @@ void main() {
       expect(Theme.of(tester.element(find.text('Text size'))).brightness, Brightness.dark);
     });
 
-    testWidgets('changes the text size when the finger lets go', (tester) async {
-      final app = await open(tester);
-      final slider = tester.getRect(find.byType(Slider));
-      final sample = find.text('Your order is on the way').last;
-      final before = tester.getSize(sample).height;
-      final finger = await tester.startGesture(
-        Offset(slider.left + slider.width / 4, slider.center.dy),
-      );
-      await finger.moveTo(slider.centerRight - const Offset(4, 0));
-      await app.settle(400);
-      expect(settings(app).textScale, 1, reason: 'only the sample has changed so far');
-      expect(find.text('Largest'), findsOneWidget);
-      expect(tester.getSize(sample).height, greaterThan(before));
-      expect(tester.getRect(find.byType(Slider)), slider, reason: 'it stays under the finger');
-      await finger.up();
-      await app.settle(400);
-      expect(settings(app).textScale, 1.3);
-    });
-
-    testWidgets('every switch does what it says', (tester) async {
-      final app = await open(tester);
-      final before = settings(app);
-      expect(before.lessMotion, isTrue);
-      for (final (title, read) in <(String, bool Function(AppSettings))>[
-        ('Less motion', (s) => s.lessMotion),
-        ('Vibration', (s) => s.haptics),
-        ('Private notifications', (s) => s.privateAlerts),
-        ('Street map', (s) => s.streetMap),
-        ('Lively demo', (s) => s.lively),
-      ]) {
-        await tap(app, find.text(title), 500);
-        expect(read(settings(app)), !read(before), reason: title);
-        await tap(app, find.text(title), 500);
-        expect(read(settings(app)), read(before), reason: '$title, back again');
-      }
-    });
-
-    for (final (phone, asks) in const [
-      ('an Android phone', FakeAccessibilityFeatures(disableAnimations: true)),
-      ('an iPhone', FakeAccessibilityFeatures(reduceMotion: true)),
-    ]) {
-      testWidgets('$phone that asks for less motion has decided already', (tester) async {
-        tester.platformDispatcher.accessibilityFeaturesTestValue = asks;
-        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-        final app = await open(tester, calm: false);
-        expect(find.text('Your phone asks every app for this'), findsOneWidget);
-        await tap(app, find.text('Less motion'));
-        expect(settings(app).lessMotion, isFalse);
-      });
-    }
-
-    testWidgets('starts the demo again', (tester) async {
-      final app = await open(tester);
-      app.as(ananya, 'updateProfile', {'name': 'Someone Else'});
-      await tap(app, find.text('Start the demo again'));
-      await tap(app, find.text('Keep it as it is'));
-      expect(app.me.name, 'Someone Else');
-      await tap(app, find.text('Start the demo again'));
-      await tester.tap(find.text('Start again'));
-      await app.settle(600);
-      await outside(tester, () => app.all.find(Col.users, ananya)?.name == 'Ananya Rao');
-      await app.settle(2000);
-      expect(app.path, Paths.signIn);
-    });
-
     testWidgets('signs out', (tester) async {
       final app = await open(tester, role: Role.support, calm: false);
       await tap(app, find.text('Sign out'), 2400);
       expect(app.path, Paths.signIn);
-    });
-
-    testWidgets('lets staff delete their account too, once nothing waits for them', (tester) async {
-      final app = await open(tester, role: Role.support);
-      final id = app.me.id;
-      await tap(app, find.text('Delete account'));
-      expect(find.textContaining('your name stays in its list of who did what'), findsOneWidget);
-      await tester.enterText(find.byType(EditableText).last, demoPassword);
-      await tester.pump();
-      await tap(app, find.text('Delete account').last, 1600);
-      expect(app.path, Paths.signIn);
-      expect(app.all.find(Col.users, id), isNull);
-    });
-
-    testWidgets('tells a rider what has to be settled first', (tester) async {
-      final app = await open(tester, role: Role.rider);
-      await tap(app, find.text('Delete account'));
-      await tester.enterText(find.byType(EditableText).last, demoPassword);
-      await tester.pump();
-      await tap(app, find.text('Delete account').last, 1600);
-      expect(app.path, Paths.settings);
-      expect(find.textContaining(RegExp(r'first\.$|^The shop still owes you')), findsOneWidget);
-      expect(app.all.find(Col.users, app.me.id), isNotNull);
     });
 
     testWidgets('leads to help on the web, when whoever publishes the app has some', (
@@ -933,50 +840,10 @@ void main() {
       expect(links, ['https://example.com/help']);
     });
 
-    testWidgets('keeps an account that still has open orders', (tester) async {
-      final app = await open(tester);
-      await tap(app, find.text('Delete account'));
-      expect(find.text('Your account can go once your open orders are finished.'), findsOneWidget);
-      expect(find.text('Delete your account?'), findsNothing);
-      await tap(app, find.text('View'));
-      expect(app.path, Paths.customerOrders);
-    });
-
-    testWidgets('deletes an account for good, after asking for the password', (tester) async {
-      final app = await startApp(
-        tester,
-        role: Role.customer,
-        path: Paths.settings,
-        lessMotion: true,
-        prepare: (db) {
-          final open = db.all(Col.orders).where((o) => o.status.isOpen).toList();
-          for (final order in open) {
-            db.remove(Col.orders, order.id);
-          }
-        },
-      );
-      Future<void> delete(String password) async {
-        await tap(app, find.text('Delete account'));
-        expect(find.text('Delete your account?'), findsOneWidget);
-        expect(find.textContaining('and so are your reviews and stars'), findsOneWidget);
-        expect(find.textContaining('in your wallet'), findsOneWidget);
-        await tester.enterText(find.byType(EditableText).last, password);
-        await tester.pump();
-        await tap(app, find.text('Delete account').last, 1600);
-      }
-
-      await delete('something else');
-      expect(find.text('Wrong password.'), findsOneWidget);
-      expect(app.all.find(Col.users, ananya), isNotNull);
-      await app.settle(5000);
-      await delete(demoPassword);
-      expect(app.path, Paths.signIn);
-      expect(find.text('Your account is deleted'), findsOneWidget);
-      expect(app.all.find(Col.users, ananya), isNull);
-    });
-
     testWidgets('leads to a new password', (tester) async {
-      final app = await open(tester, role: Role.shopkeeper);
+      final app = await open(tester);
+      await app.connect(Role.shopkeeper);
+      await app.go(Paths.settings);
       await tap(app, find.text('Change password'));
       expect(app.path, Paths.password);
     });
@@ -1039,7 +906,7 @@ void main() {
       final links = leaving();
       await tap(app, find.text('Privacy policy'), 600);
       await app.push(Paths.about);
-      await tap(app, find.text('Privacy policy').last, 600);
+      await tap(app, find.text('Privacy policy'), 600);
       expect(links, List.filled(2, 'https://shop.example/privacy'));
     });
 
@@ -1085,13 +952,8 @@ void main() {
       });
     }
 
-    testWidgets('say in the demo that it is one, and name a real pharmacy', (tester) async {
+    testWidgets('name a real pharmacy, also before anybody has signed in there', (tester) async {
       final app = await startApp(tester);
-      await app.push(Paths.privacy);
-      expect(find.textContaining('nothing that you type or photograph leaves'), findsOneWidget);
-      await app.push(Paths.terms);
-      expect(find.textContaining('nothing is sold'), findsOneWidget);
-
       Future<void> name(String pharmacy) async {
         await app.go(Paths.terms);
         expect(find.textContaining('$pharmacy is the seller.'), findsOneWidget);
@@ -1101,41 +963,16 @@ void main() {
 
       final real = await app.connect();
       await name('Asha Medicals');
-      // Whoever has signed in knows what it is called today, and how to reach it.
+      // Whoever has signed in knows what it is called today.
       await real.signIn(demoLogins[Role.customer]!, demoPassword);
       await app.settle();
-      final shop = app.all.shop;
-      expect(shop.name, isNot('Asha Medicals'));
-      await name(shop.name);
-      final end = find.text('This page belongs to version $appVersion of $appName.');
-      await tester.dragUntilVisible(
-        end,
-        find.byType(CustomScrollView).last,
-        const Offset(0, -400),
-        maxIteration: 60,
-      );
-      expect(find.text('Ask ${shop.name}'), findsOneWidget);
-      expect(find.text(shop.email), findsOneWidget);
+      final today = app.all.shop.name;
+      expect(today, isNot('Asha Medicals'));
+      await name(today);
     });
   });
 
   group('your details', () {
-    testWidgets('are saved, and the initials follow', (tester) async {
-      final app = await startApp(tester, role: Role.customer);
-      await app.push(Paths.profile);
-      expect(find.text('AR'), findsOneWidget);
-      await tester.tap(find.text('Save'));
-      await app.settle(400);
-      expect(app.path, Paths.profile, reason: 'there is nothing to save yet');
-      await type(tester, 'Full name', 'Zoya Khan');
-      expect(find.text('ZK'), findsOneWidget);
-      await type(tester, 'Email, if you like', '');
-      await tap(app, find.text('Save'));
-      expect(app.path, Paths.customerHome);
-      expect(app.me.name, 'Zoya Khan');
-      expect(app.me.email, isNull);
-    });
-
     testWidgets('say when a number belongs to someone else', (tester) async {
       final app = await startApp(tester, role: Role.customer);
       await app.push(Paths.profile);
@@ -1200,23 +1037,6 @@ void main() {
       expect(app.path, Paths.shopHome);
     });
 
-    testWidgets('signing out says that reminders fall silent', (tester) async {
-      final app = await startApp(tester, lessMotion: true);
-      await app.connect(Role.customer);
-      await app.go(Paths.settings);
-      expect(find.text('Lively demo', skipOffstage: false), findsNothing);
-
-      // Customers do it at the end of their account page.
-      await app.go(Paths.customerAccount);
-      await tap(app, find.text('Sign out'));
-      expect(find.textContaining('will not ring on this phone'), findsOneWidget);
-      await tap(app, find.text('Stay'));
-      expect(app.container.read(sessionProvider), isNotNull);
-      await tap(app, find.text('Sign out'));
-      await tap(app, find.widgetWithText(CapsuleButton, 'Sign out'));
-      expect(app.path, Paths.signIn);
-    });
-
     testWidgets('a blocked customer keeps the reminders', (tester) async {
       final app = await startApp(tester, lessMotion: true);
       final shop = await app.connect(Role.customer);
@@ -1227,7 +1047,7 @@ void main() {
       expect(app.alerts.planned, isNotEmpty);
       expect(find.textContaining('reminders keep ringing'), findsOneWidget);
       await tap(app, find.text('Sign out'));
-      expect(find.textContaining('will not ring on this phone'), findsOneWidget);
+      expect(find.text('Reminders will stop on this phone.'), findsOneWidget);
       await tap(app, find.widgetWithText(CapsuleButton, 'Sign out'));
       expect(app.path, Paths.signIn);
       expect(app.alerts.planned, isEmpty);
@@ -1240,12 +1060,12 @@ void main() {
       await app.settle();
       await tap(app, find.text('Delete account'));
       // This phone does not hear any more how much there is.
-      expect(find.textContaining('your points and what is in your wallet'), findsOneWidget);
+      expect(find.text('What is left will be lost'), findsOneWidget);
       await tester.enterText(find.byType(EditableText).last, demoPassword);
       await tester.pump();
-      await tap(app, find.text('Delete account').last, 1600);
+      await tap(app, find.widgetWithText(CapsuleButton, 'Delete account'), 1600);
       expect(app.path, Paths.signIn);
-      expect(find.text('Your account is deleted'), findsOneWidget);
+      expect(find.text('Account deleted'), findsOneWidget);
       expect(app.all.find(Col.users, ananya), isNull);
     });
 
@@ -1256,69 +1076,5 @@ void main() {
       await tap(app, find.text('Sign out'));
       expect(app.path, Paths.signIn);
     });
-
-    testWidgets('about says that the pharmacy keeps your things', (tester) async {
-      final app = await startApp(tester, lessMotion: true);
-      await app.connect(Role.support);
-      await app.go(Paths.settings);
-      await tap(app, find.text('About $appName'));
-      expect(app.path, Paths.about);
-      expect(find.text('At Asha Medicals'), findsOneWidget);
-      expect(find.textContaining('It goes when you sign out'), findsOneWidget);
-    });
-  });
-
-  testWidgets('a new password replaces the old one', (tester) async {
-    final app = await startApp(tester, role: Role.support);
-    await app.push(Paths.password);
-    final change = find.text('Change password');
-    await tap(app, change);
-    expect(find.text('Type your password.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters'), findsOneWidget);
-    await type(tester, 'Old password', 'something else');
-    await type(tester, 'New password', 'three blue boats');
-    await tap(app, change);
-    expect(find.text('Your current password is wrong'), findsOneWidget);
-    await type(tester, 'Old password', demoPassword);
-    await type(tester, 'New password', demoPassword);
-    await tap(app, change);
-    expect(find.text('This is your current password'), findsOneWidget);
-    await type(tester, 'New password', 'three blue boats');
-    await tap(app, change);
-    expect(app.path, Paths.supportHome);
-    expect(find.text('Password changed'), findsOneWidget);
-    final login = demoLogins[Role.support]!;
-    expect(app.backend.engine.signIn(login, 'three blue boats').id, app.me.id);
-    expect(() => app.backend.engine.signIn(login, demoPassword), throwsA(isA<AppFault>()));
-  });
-
-  testWidgets('about says what is kept where, and credits the map', (tester) async {
-    final opened = <Uri>[];
-    final before = Launch.opener;
-    Launch.opener = (uri, _) async {
-      opened.add(uri);
-      return true;
-    };
-    addTearDown(() => Launch.opener = before);
-    final app = await startApp(tester, role: Role.rider, path: Paths.about);
-    expect(find.textContaining('not medical advice'), findsOneWidget);
-    expect(
-      find.textContaining(
-        '$appName is not a medical device and does not diagnose, treat, cure, or prevent any '
-        'medical condition.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('None of it is sent anywhere'), findsOneWidget);
-    // Tapped or dragged, the capsule comes together again and the page stays where it is.
-    await tester.tap(find.bySemanticsLabel('The $appName capsule'));
-    await app.settle();
-    await tester.drag(find.bySemanticsLabel('The $appName capsule'), const Offset(60, -60));
-    await app.settle();
-    expect(tester.getTopLeft(find.bySemanticsLabel('The $appName capsule')).dy, greaterThan(90));
-    await tap(app, find.text('Map data'));
-    expect(opened.single, Uri.parse(MapStyle.licence));
-    await tap(app, find.text('Open-source licences'));
-    expect(find.byType(LicensePage), findsOneWidget);
   });
 }

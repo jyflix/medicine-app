@@ -165,9 +165,7 @@ class _RefundState extends ConsumerState<_Refund> {
     final points = onlyPoints ? order.refundPoints : 0;
     Toast.show(
       context,
-      onlyPoints
-          ? '${count(points, 'point')} returned'
-          : '$amount refunded ${how.phrase}',
+      onlyPoints ? '${count(points, 'point')} returned' : '$amount refunded ${how.phrase}',
       tone: Tone.good,
     );
     Navigator.pop<GivenBack>(context, (
@@ -188,10 +186,7 @@ class _RefundState extends ConsumerState<_Refund> {
     final role = ref.watch(roleProvider) ?? Role.support;
     final ways = order?.refundWays(role) ?? const [];
     if (order == null || ways.isEmpty) {
-      return const EmptyState(
-        art: Spot(SpotKind.wallet, size: 140),
-        title: 'Fully refunded',
-      );
+      return const EmptyState(art: Spot(SpotKind.wallet, size: 140), title: 'Fully refunded');
     }
     final who = order.customer.name.isEmpty ? null : order.customer.name.split(' ').first;
     final left = order.refundLeft, points = order.hasAccount ? order.refundPoints : 0;

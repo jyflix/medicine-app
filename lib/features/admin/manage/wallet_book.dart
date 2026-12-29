@@ -96,5 +96,9 @@ final walletBookProvider = Provider.autoDispose.family<WalletBook, DateTime>(
 /// The first month that can be shown, see [WalletBook.firstMonth]. Null while nothing has been
 /// booked at all.
 final firstWalletMonthProvider = Provider.autoDispose<DateTime?>(
-  (ref) => WalletBook.firstMonth(ref.rows(Col.ledger)),
+  (ref) => WalletBook.firstMonth([
+    // Riders' cash and pay are in the same ledger.
+    for (final e in ref.rows(Col.ledger))
+      if (e.kind == LedgerKind.wallet || e.kind == LedgerKind.points) e,
+  ]),
 );

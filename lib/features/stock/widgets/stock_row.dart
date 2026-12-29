@@ -156,10 +156,7 @@ class ExpiredStrip extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (title != null) Text(title!, style: context.text.titleMedium),
-                  Text(
-                    '$units expired',
-                    style: context.text.titleSmall!.copyWith(color: pal.bad),
-                  ),
+                  Text('$units expired', style: context.text.titleSmall!.copyWith(color: pal.bad)),
                 ],
               ),
             ),

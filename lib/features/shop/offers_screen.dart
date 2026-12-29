@@ -48,7 +48,7 @@ class OffersScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: EmptyState(
                 title: 'No offers right now',
-                body: 'New offers show up here.',
+                body: 'New offers appear here',
                 action: 'Continue shopping',
                 onAction: () => context.go(Paths.customerHome),
               ),

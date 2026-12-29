@@ -323,10 +323,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
     if (_misled case final people?) return _again(people);
     final recall = batch?.recalled;
     if (recall == null) {
-      return ListView(
-        padding: _edge,
-        children: const [Text('Recall undone')],
-      );
+      return ListView(padding: _edge, children: const [Text('Recall undone')]);
     }
     final now = ref.watch(clockProvider)();
     final answer = ref.watch(batchBuyersProvider(_key));
@@ -558,9 +555,7 @@ class _Strangers extends StatelessWidget {
           child: Row(
             spacing: Gap.m,
             children: [
-              Expanded(
-                child: Text('$many without phone number', style: context.text.titleMedium),
-              ),
+              Expanded(child: Text('$many without phone number', style: context.text.titleMedium)),
               FoldArrow(open: open),
             ],
           ),

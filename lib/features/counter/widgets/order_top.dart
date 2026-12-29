@@ -163,10 +163,7 @@ class WaitingPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'New order',
-                  style: context.text.titleLarge!.copyWith(color: pal.onPrimary),
-                ),
+                Text('New order', style: context.text.titleLarge!.copyWith(color: pal.onPrimary)),
                 Text(
                   paymentWords(order),
                   style: context.text.bodySmall!.copyWith(
@@ -322,9 +319,7 @@ class OverPanel extends ConsumerWidget {
             const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
             Row(
               children: [
-                Expanded(
-                  child: Text('Rating', style: context.text.titleSmall),
-                ),
+                Expanded(child: Text('Rating', style: context.text.titleSmall)),
                 StarRating(value: rating.shopStars.toDouble(), size: 20),
               ],
             ),

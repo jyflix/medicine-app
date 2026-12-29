@@ -6,11 +6,8 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 
 /// Puts money of the pharmacy into a customer's wallet, for example to make up for a mistake.
-Future<void> showCredit(BuildContext context, AppUser customer) => showAppSheet<void>(
-  context,
-  title: 'Wallet credit',
-  builder: (context) => _Credit(customer),
-);
+Future<void> showCredit(BuildContext context, AppUser customer) =>
+    showAppSheet<void>(context, title: 'Wallet credit', builder: (context) => _Credit(customer));
 
 class _Credit extends ConsumerStatefulWidget {
   const _Credit(this.customer);
@@ -55,11 +52,7 @@ class _CreditState extends ConsumerState<_Credit> {
       rethrow;
     }
     if (!mounted) return;
-    Toast.show(
-      context,
-      "$amount added to ${widget.customer.firstName}'s wallet",
-      tone: Tone.good,
-    );
+    Toast.show(context, "$amount added to ${widget.customer.firstName}'s wallet", tone: Tone.good);
     popIfOnTop(context);
   }
 

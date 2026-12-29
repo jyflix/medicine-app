@@ -138,7 +138,7 @@ class _Closed extends StatelessWidget {
       EmptyState(
         art: const Spot(SpotKind.messages),
         title: 'Chat closed',
-        body: role == Role.rider ? 'Chats end when the order is delivered.' : null,
+        body: role == Role.rider ? 'Chats end when the order is delivered' : null,
         action: 'Go back',
         onAction: () => context.canPop() ? context.pop() : context.go(Paths.homeOf(role)),
       ),

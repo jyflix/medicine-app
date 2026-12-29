@@ -884,7 +884,7 @@ void main() {
       final app = await startApp(tester, role: Role.rider, path: Paths.riderHome);
       await app.push(Paths.chat(app.orderChat.id));
       expect(app.shows('Chat closed'), isTrue);
-      expect(app.shows('Chats end when the order is delivered.'), isTrue);
+      expect(app.shows('Chats end when the order is delivered'), isTrue);
       await app.press(find.text('Go back'));
       expect(app.path, Paths.riderHome);
     });

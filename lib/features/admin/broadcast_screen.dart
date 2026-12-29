@@ -258,7 +258,7 @@ class _Nobody extends StatelessWidget {
       EmptyState(
         art: const Spot(SpotKind.messages),
         title: 'No one to notify yet',
-        body: 'Customers appear here once they sign up.',
+        body: 'Customers appear here once they sign up',
         action: 'Add staff',
         onAction: () => context.push<void>(Paths.newStaff).ignore(),
       ),

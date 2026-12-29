@@ -150,7 +150,7 @@ class GonePage extends StatelessWidget {
         child: EmptyState(
           art: const Spot(SpotKind.search, size: 170),
           title: '$what is not here any more',
-          body: 'It was deleted, perhaps on another phone.',
+          body: 'It was deleted, perhaps on another phone',
           action: back,
           onAction: onBack,
         ),

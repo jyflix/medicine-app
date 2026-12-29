@@ -154,8 +154,7 @@ class _OnTheShelf extends ConsumerWidget {
                                 'in stock',
                                 style: context.text.bodyMedium!.copyWith(color: pal.muted),
                               ),
-                            if (low)
-                              Tag(left == 0 ? 'Out of stock' : 'Low stock', tone: Tone.bad),
+                            if (low) Tag(left == 0 ? 'Out of stock' : 'Low stock', tone: Tone.bad),
                           ],
                         ),
                       ),
