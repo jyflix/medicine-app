@@ -58,7 +58,7 @@ void main() {
         ('syrup', batch('N1', 4)),
       ], purchaseId: p.id);
       final late = await w.refuses('wrong-step', () => shop.savePurchase({'soap': 1}, id: p.id));
-      expect(late.message, 'S-101 is on the shelves already. Person shop1 unpacked it.');
+      expect(late.message, 'S-101 was already received by Person shop1.');
       await w.refuses('wrong-step', () => shop.deletePurchase(p.id));
     });
 
@@ -218,7 +218,7 @@ void main() {
       await shop.receiveStock([('soap', batch('N1', 5))], purchaseId: p.id);
       for (final by in [shop, boss]) {
         final late = await w.refuses('wrong-step', () => unpack(by));
-        expect(late.message, 'S-101 is on the shelves already. Person shop1 unpacked it.');
+        expect(late.message, 'S-101 was already received by Person shop1.');
       }
       expect(shelf('soap')['N1'], 5);
       await shop.deletePurchase((await shop.savePurchase({'soap': 5})).id);

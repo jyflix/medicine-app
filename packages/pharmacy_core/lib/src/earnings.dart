@@ -12,13 +12,13 @@ import 'rules.dart';
 Money leftOf(Money price, {required Money cost, required int gstPercent}) =>
     price - gstInside([(total: price, percent: gstPercent)]) - cost;
 
-/// "Leaves ₹6.20 a pack, 22%", or "Loses ₹1.20 a pack" when it was bought for more. The share is of
-/// the selling price without GST.
+/// "Profit ₹6.20 per pack, 22%", or "Loss ₹1.20 per pack" when it was bought for more. The share is
+/// of the selling price without GST.
 String leftWords(Money price, {required Money cost, required int gstPercent}) {
   final left = leftOf(price, cost: cost, gstPercent: gstPercent);
-  if (left.isNegative) return 'Loses ${-left} a pack';
-  if (left.isZero) return 'Leaves nothing';
-  return 'Leaves $left a pack, ${(100 * left.minor / (left + cost).minor).round()}%';
+  if (left.isNegative) return 'Loss ${-left} per pack';
+  if (left.isZero) return 'No profit';
+  return 'Profit $left per pack, ${(100 * left.minor / (left + cost).minor).round()}%';
 }
 
 /// What goods brought in and what the shop had paid for them, both without GST. This is about

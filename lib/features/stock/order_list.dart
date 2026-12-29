@@ -5,13 +5,14 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/button_row.dart';
 import '../common/pickers.dart';
 import '../common/swipe_away.dart';
 import '../staff/moving_list.dart';
 import '../staff/shelves.dart';
 import 'buying.dart';
+import 'widgets/chip_button.dart';
 import 'widgets/count_field.dart';
+import 'widgets/product_name.dart';
 
 /// Opens the list of what to buy.
 void openOrderList(BuildContext context) => Navigator.of(
@@ -25,7 +26,7 @@ class OrderListScreen extends ConsumerWidget {
   const OrderListScreen({super.key});
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final product = await pickProduct(context, title: 'Add to the list');
+    final product = await pickProduct(context, title: 'Add product');
     if (product == null || !context.mounted) return;
     final listed = ref.read(buyListProvider).where((l) => l.product.id == product.id).firstOrNull;
     if (listed == null) {
@@ -34,7 +35,40 @@ class OrderListScreen extends ConsumerWidget {
       final packs = packsToBuy(product, sold: sold, now: now);
       ref.read(buyChangesProvider.notifier).setQty(product, packs == 0 ? 10 : packs);
     }
-    await _askHowMany(context, product.id);
+    await _askHowMany(context, product);
+  }
+
+  /// Hands the list to another app, as words for a chat or as a table for a computer.
+  Future<void> _share(BuildContext context, WidgetRef ref, List<BuyLine> lines) async {
+    final asTable = await showAppSheet<bool>(
+      context,
+      title: 'Share order list',
+      padding: EdgeInsets.zero,
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PanelRow(
+            icon: Icons.chat_rounded,
+            title: 'Message',
+            onTap: () => Navigator.pop(context, false),
+          ),
+          PanelRow(
+            icon: Icons.table_chart_rounded,
+            title: 'Spreadsheet',
+            onTap: () => Navigator.pop(context, true),
+          ),
+        ],
+      ),
+    );
+    if (asTable == null || !context.mounted) return;
+    final shop = ref.read(shopProvider), now = ref.read(clockProvider)();
+    await (asTable
+        ? Share.csv(
+            context,
+            name: 'Order from ${shop.name} ${fullDateLabel(now)}',
+            rows: buyListTable(lines),
+          )
+        : Share.text(context, buyListText(lines, shop, now), subject: 'Order from ${shop.name}'));
   }
 
   /// Saves the list as an order that is on its way. Its products leave the list, which starts again
@@ -48,10 +82,9 @@ class OrderListScreen extends ConsumerWidget {
     };
     final supplier = await askText(
       context,
-      title: 'Who sends it?',
-      body: 'These products leave the list and wait on the stock page until the box is here.',
-      hint: 'Name of the wholesaler',
-      confirm: 'Save',
+      title: 'Supplier',
+      hint: 'Name (optional)',
+      confirm: 'Mark as ordered',
       initial: known.firstOrNull ?? '',
       suggestions: known.length < 2 ? const [] : [...known.take(4)],
       required: false,
@@ -69,7 +102,7 @@ class OrderListScreen extends ConsumerWidget {
       if (!anywhere.mounted) return;
       Toast.show(
         anywhere,
-        '${sent.number} is on its way',
+        'Marked as ordered',
         tone: Tone.good,
         action: 'Undo',
         onAction: () => attempt(anywhere, () async {
@@ -82,103 +115,103 @@ class OrderListScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lines = ref.watch(buyListProvider);
+    final lines = ref.watch(buyListProvider), now = ref.watch(clockProvider)();
     final changed = ref.watch(buyChangesProvider.select((c) => c.isNotEmpty));
-    final shop = ref.watch(shopProvider), now = ref.watch(clockProvider)();
-    final packs = lines.fold(0, (sum, l) => sum + l.qty);
-    final asText = CapsuleButton(
-      label: 'Share as text',
-      icon: Icons.ios_share_rounded,
-      celebrate: false,
-      onPressed: () =>
-          Share.text(context, buyListText(lines, shop, now), subject: 'Order from ${shop.name}'),
-    );
-    final asTable = CapsuleButton(
-      label: 'As a table',
-      tone: ButtonTone.soft,
-      celebrate: false,
-      onPressed: () => Share.csv(
-        context,
-        name: 'Order from ${shop.name} ${fullDateLabel(now)}',
-        rows: buyListTable(lines),
-      ),
-    );
-    // Two buttons in large letters would leave no room for the list.
-    final roomy = context.roomy;
+    final reset = ref.read(buyChangesProvider.notifier).startAgain;
     return AppPage(
       title: 'Order list',
       actions: [
         RoundButton(
           icon: Icons.add_rounded,
-          label: 'Add something else',
+          label: 'Add product',
           onTap: () => _add(context, ref),
         ),
       ],
       bottom: lines.isEmpty
           ? null
-          : roomy
-          ? ButtonRow(buttons: [(3, asText), (2, asTable)])
-          : asText,
+          : Row(
+              spacing: Gap.m,
+              children: [
+                RoundButton(
+                  icon: Icons.ios_share_rounded,
+                  label: 'Share',
+                  color: context.pal.soft,
+                  ink: context.pal.onSoft,
+                  onTap: () => _share(context, ref, lines).ignore(),
+                ),
+                Expanded(
+                  child: CapsuleButton(
+                    label: 'Mark as ordered',
+                    celebrate: false,
+                    onPressed: () => _ordered(context, ref, lines).ignore(),
+                  ),
+                ),
+              ],
+            ),
       slivers: [
         PageSliver(
           child: SliverToBoxAdapter(
             child: lines.isEmpty
-                ? _Enough(changed: changed, onAdd: () => _add(context, ref))
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        howMuchToBuy,
-                        style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                      ),
-                      const SizedBox(height: Gap.l),
-                      Text(
-                        '${count(lines.length, 'product')}, ${count(packs, 'pack')}',
-                        style: context.text.titleLarge,
-                      ),
-                      const SizedBox(height: Gap.m),
-                      CapsuleButton(
-                        label: 'I have ordered this',
-                        icon: Icons.local_shipping_outlined,
-                        tone: ButtonTone.soft,
-                        celebrate: false,
-                        onPressed: () => _ordered(context, ref, lines).ignore(),
-                      ),
-                      const SizedBox(height: Gap.s),
-                    ],
-                  ),
+                ? Padding(
+                    padding: const EdgeInsets.only(top: Gap.xl),
+                    child: EmptyState(
+                      art: const Spot(SpotKind.allDone),
+                      title: 'Nothing to order',
+                      // Everything was taken off, or there is enough of everything.
+                      action: changed ? 'Reset list' : 'Add product',
+                      onAction: changed ? reset : () => _add(context, ref),
+                    ),
+                  )
+                : _Sums(lines, onReset: changed ? reset : null),
           ),
         ),
         PageSliver(
           child: MovingList(
             items: lines,
             idOf: (l) => l.product.id,
-            gap: Gap.s,
             builder: (context, l) => _Line(l, now),
           ),
         ),
-        if (lines.isNotEmpty && !roomy)
-          PageSliver(
-            top: Gap.m,
-            child: SliverToBoxAdapter(child: asTable),
-          ),
-        if (lines.isNotEmpty && changed)
-          PageSliver(
-            child: SliverToBoxAdapter(
-              child: Center(
-                child: CapsuleButton(
-                  label: 'Start again with the suggestions',
-                  small: true,
-                  expand: false,
-                  tone: ButtonTone.soft,
-                  onPressed: ref.read(buyChangesProvider.notifier).startAgain,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
+}
+
+/// How much is on the list, and the way back to what was suggested.
+class _Sums extends StatelessWidget {
+  const _Sums(this.lines, {required this.onReset});
+
+  final List<BuyLine> lines;
+
+  /// Null while nothing was changed by hand.
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 48),
+    child: Row(
+      spacing: Gap.m,
+      children: [
+        Expanded(
+          child: Text(
+            '${count(lines.length, 'product')}, ${packs(lines.fold(0, (sum, l) => sum + l.qty))}',
+            style: context.text.titleMedium,
+          ),
+        ),
+        Swap(
+          alignment: Alignment.centerRight,
+          child: switch (onReset) {
+            null => const SizedBox(),
+            final reset => ChipButton(
+              icon: Icons.restart_alt_rounded,
+              label: 'Reset',
+              onTap: reset,
+            ),
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 class _Line extends ConsumerWidget {
@@ -194,7 +227,7 @@ class _Line extends ConsumerWidget {
     keeper.setQty(p, 0);
     Toast.show(
       context,
-      '${p.name} taken off the list',
+      '${p.name} removed',
       icon: Icons.delete_outline_rounded,
       action: 'Undo',
       onAction: () => keeper.restore(p.id, before),
@@ -204,76 +237,60 @@ class _Line extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = line.product, left = p.stockOn(now);
-    final roomy = context.roomy;
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(p.name, style: context.text.titleMedium),
-        Text('${p.pack}, ${p.maker}', style: context.text.bodySmall),
-        const SizedBox(height: 2),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: left == 0 ? 'Sold out' : '$left left',
-                style: !p.isLowOn(now)
-                    ? null
-                    : TextStyle(color: context.pal.bad, fontWeight: FontWeight.w600),
-              ),
-              TextSpan(text: line.sold == 0 ? ', none sold lately' : ', ${line.sold} a month'),
-            ],
-          ),
-          style: context.text.bodySmall!.copyWith(color: context.pal.ink),
-        ),
-      ],
-    );
-    final stepper = QuantityStepper(
-      small: true,
-      name: p.name,
-      value: line.qty,
-      max: 999,
-      onChanged: (qty) =>
-          qty == 0 ? _takeOff(context, ref) : ref.read(buyChangesProvider.notifier).setQty(p, qty),
-    );
     return ClipRRect(
       borderRadius: Corner.medium,
       child: ColoredBox(
         color: context.pal.surface,
         child: SwipeAway(
-          label: 'Take ${p.name} off the list',
+          label: 'Remove ${p.name}',
           onAway: () => _takeOff(context, ref),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Pressable(
-                        onTap: () => _askHowMany(context, p.id),
-                        hint: 'Opens a field for the number of packs',
-                        depth: 0.98,
-                        shape: const RoundedRectangleBorder(borderRadius: Corner.small),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              if (roomy) ...[
-                                MedicineArt.product(p, size: 46),
-                                const SizedBox(width: 12),
-                              ],
-                              Expanded(child: words),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (roomy) ...[const SizedBox(width: 8), stepper],
+          child: Pressable(
+            onTap: () => _askHowMany(context, p),
+            hint: 'Opens the number of packs',
+            nested: true,
+            depth: 0.985,
+            shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 12, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (context.roomy) ...[
+                    MedicineArt.product(p, size: 48),
+                    const SizedBox(width: 14),
                   ],
-                ),
-                if (!roomy) Align(alignment: Alignment.centerRight, child: stepper),
-              ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ProductName(p),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                left == 0 ? 'Out of stock' : '$left in stock',
+                                style: context.text.bodySmall!.copyWith(
+                                  color: p.isLowOn(now) ? context.pal.bad : null,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: Gap.m),
+                            QuantityStepper(
+                              small: true,
+                              name: p.name,
+                              value: line.qty,
+                              max: 999,
+                              onChanged: (qty) => qty == 0
+                                  ? _takeOff(context, ref)
+                                  : ref.read(buyChangesProvider.notifier).setQty(p, qty),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -282,37 +299,12 @@ class _Line extends ConsumerWidget {
   }
 }
 
-/// Everything is in stock, or everything was taken off.
-class _Enough extends ConsumerWidget {
-  const _Enough({required this.changed, required this.onAdd});
-
-  final bool changed;
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.only(top: Gap.xl),
-    child: changed
-        ? EmptyState(
-            art: const Spot(SpotKind.allDone),
-            title: 'Nothing on the list',
-            body: 'You took everything off.',
-            action: 'Start again',
-            onAction: ref.read(buyChangesProvider.notifier).startAgain,
-          )
-        : EmptyState(
-            art: const Spot(SpotKind.allDone),
-            title: 'Enough of everything',
-            body: 'What runs low shows here by itself, with a suggestion for how much to buy.',
-            action: 'Add something else',
-            onAction: onAdd,
-          ),
-  );
-}
-
 /// A sheet to type a larger number or step to it. It also shows how the suggestion was worked out.
-Future<void> _askHowMany(BuildContext context, String productId) =>
-    showAppSheet<void>(context, title: 'How many packs?', builder: (_) => _HowMany(productId));
+Future<void> _askHowMany(BuildContext context, Product product) => showAppSheet<void>(
+  context,
+  title: product.name,
+  builder: (_) => _HowMany(product.id),
+);
 
 class _HowMany extends ConsumerWidget {
   const _HowMany(this.productId);
@@ -323,42 +315,35 @@ class _HowMany extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final line = ref.watch(buyListProvider).where((l) => l.product.id == productId).firstOrNull;
     final product = line?.product ?? ref.watch(onShelfProvider(productId));
-    if (product == null) return const Text('This product is no longer here.');
+    if (product == null) return const Text('Product not found');
     final now = ref.watch(clockProvider)();
     final sold = ref.watch(unitsSoldProvider.select((s) => s[productId] ?? 0));
-    final qty = line?.qty ?? 0;
     final sum = buySum(product, sold: sold, now: now);
-    final keeper = ref.read(buyChangesProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${product.name}, ${product.maker}',
-          style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
-        ),
-        const SizedBox(height: Gap.l),
+        Text('Packs to order', style: context.text.titleMedium),
+        const SizedBox(height: Gap.xs),
         CountField(
-          label: 'Packs to buy',
-          value: qty,
+          label: 'Packs to order',
+          value: line?.qty ?? 0,
           max: 9999,
-          onChanged: (qty) => keeper.setQty(product, qty),
+          onChanged: (qty) => ref.read(buyChangesProvider.notifier).setQty(product, qty),
         ),
-        const SizedBox(height: Gap.l),
+        const SizedBox(height: Gap.xl),
         Panel(
           color: context.pal.sunken,
           child: Column(
             children: [
-              ReceiptLine('Sells in $paceDays days', '${sum.sells}'),
-              ReceiptLine('Low-stock level', '+ ${sum.reserve}'),
-              if (sum.spare > 0) ReceiptLine('To be above that level', '+ ${sum.spare}'),
+              ReceiptLine('Sold in $paceDays days', '${sum.sells}'),
+              ReceiptLine('Low stock level', '+ ${sum.reserve}'),
+              if (sum.spare > 0) ReceiptLine('Extra', '+ ${sum.spare}'),
               ReceiptLine(
-                sum.usable == product.stockOn(now)
-                    ? 'On the shelf'
-                    : 'On the shelf, without what expires first',
+                sum.usable == product.stockOn(now) ? 'In stock' : 'In stock, not expiring',
                 '\u2212 ${sum.usable}',
               ),
               const ReceiptRule(),
-              ReceiptLine('Suggested', '${sum.packs}', strong: true),
+              ReceiptLine('Suggested', packs(sum.packs), strong: true),
             ],
           ),
         ),

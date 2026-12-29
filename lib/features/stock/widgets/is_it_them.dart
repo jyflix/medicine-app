@@ -21,7 +21,7 @@ Future<bool?> askWhetherItIsThem(
     ? true
     : await showAppSheet<bool>(
         context,
-        title: 'Is it really ${firstNameOf(person.name)}?',
+        title: 'Confirm ${firstNameOf(person.name)}',
         builder: (_) => _IsItThem(person, onThePhone: onThePhone),
       );
 
@@ -40,22 +40,20 @@ class _IsItThem extends ConsumerWidget {
       children: [
         Text(
           onThePhone
-              ? 'Nobody has checked this account yet, and whoever uses it will see what they '
-                    'order. Ask whether they signed up in the app themselves, and whether they '
-                    'are calling from this number. If you cannot tell, call it back.'
-              : 'Nobody has checked this account yet, and whoever uses it will see what they '
-                    'buy. Ask whether they signed up in the app themselves. Then call the number '
-                    'and see whether their phone rings.',
+              ? 'This account is not confirmed yet, and it will show what they order. Ask if they '
+                    'signed up themselves, or call the number back.'
+              : 'This account is not confirmed yet, and it will show what they buy. Call the '
+                    'number and check that their phone rings.',
           style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
         ),
-        const SizedBox(height: Gap.s),
+        const SizedBox(height: Gap.m),
         ContactRow(
           contact: Contact(id: who.id, name: who.name, phone: who.phone),
           what: phoneLabel(who.phone),
         ),
-        const SizedBox(height: Gap.l),
+        const SizedBox(height: Gap.xl),
         CapsuleButton(
-          label: 'Yes, it is them',
+          label: 'Confirm',
           celebrate: false,
           onPressed: () async {
             final api = ref.read(apiProvider);
@@ -63,9 +61,9 @@ class _IsItThem extends ConsumerWidget {
             if (isDone && context.mounted) popIfOnTop(context, true);
           },
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: Gap.m),
         CapsuleButton(
-          label: 'Go on without the account',
+          label: 'Continue without account',
           tone: ButtonTone.soft,
           onPressed: () => Navigator.pop(context, false),
         ),

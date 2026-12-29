@@ -87,7 +87,7 @@ class ShelfCount extends StatelessWidget {
     final pal = context.pal;
     final left = product.stockOn(now), low = product.isLowOn(now);
     return Semantics(
-      label: left == 0 ? 'Out of stock' : '$left left${low ? ', low' : ''}',
+      label: left == 0 ? 'Out of stock' : '$left in stock${low ? ', low' : ''}',
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -97,10 +97,10 @@ class ShelfCount extends StatelessWidget {
             maxScaleFactor: 1.6,
             child: RollingNumber(
               value: left,
-              style: numberStyle(20, color: low ? pal.bad : pal.ink),
+              style: numberStyle(22, color: low ? pal.bad : pal.ink),
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           ShelfGauge(product: product, now: now),
         ],
       ),

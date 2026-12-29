@@ -165,9 +165,9 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
 
   /// What to say when no more of [product] goes on the bill.
   String whyNoMore(Product product) => switch (_left(product)) {
-    0 => '${product.name} is sold out',
+    0 => '${product.name} is out of stock',
     _ when !_hasRoomFor(product) => tooManyProducts,
-    final left => 'Only $left of ${product.name} left',
+    final left => '${product.name}: only $left left',
   };
 
   /// One more of [product]. False when no more goes on the bill.
@@ -219,7 +219,7 @@ final class CounterBillKeeper extends Notifier<CounterBill> {
   void clear() => _keep(const CounterBill());
 }
 
-/// A bill that waits for its customer, who has gone to fetch their wallet.
+/// A bill on hold, because its customer has gone to fetch their wallet.
 @immutable
 final class AsideBill {
   const AsideBill(this.bill, this.since);

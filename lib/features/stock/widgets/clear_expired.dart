@@ -15,9 +15,6 @@ void clearExpired(BuildContext context, WidgetRef ref, Map<Product, List<StockBa
   ];
   if (keys.isEmpty) return;
   final units = batches.values.expand((b) => b).fold(0, (sum, b) => sum + b.qty);
-  final what = batches.length == 1
-      ? '$units expired ${batches.keys.first.name}'
-      : '$units expired packs of ${count(batches.length, 'product')}';
   final clearing = ref.read(clearingProvider.notifier)
     ..clear(
       keys,
@@ -28,7 +25,7 @@ void clearExpired(BuildContext context, WidgetRef ref, Map<Product, List<StockBa
   Haptics.snap();
   Toast.show(
     context,
-    '$what taken off the shelf',
+    '${count(units, 'expired pack')} removed',
     icon: Icons.delete_sweep_rounded,
     action: 'Undo',
     onAction: () => clearing.undo(keys),

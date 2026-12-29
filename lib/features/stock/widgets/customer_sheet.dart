@@ -102,9 +102,12 @@ class _CustomerState extends ConsumerState<_Customer> {
 
   @override
   Widget build(BuildContext context) {
-    final typed = _who.text.trim(), now = ref.watch(clockProvider)();
-    final lastHere = ref.watch(lastHereProvider);
-    final found = findRegulars(ref.watch(regularsProvider), typed, lastHere: lastHere);
+    final typed = _who.text.trim();
+    final found = findRegulars(
+      ref.watch(regularsProvider),
+      typed,
+      lastHere: ref.watch(lastHereProvider),
+    );
     final had = _before.customer.isNotEmpty || _before.phone.isNotEmpty;
     return Form(
       key: _form,
@@ -135,11 +138,7 @@ class _CustomerState extends ConsumerState<_Customer> {
                 ),
               ),
               title: person.name,
-              subtitle: [
-                phoneLabel(person.phone),
-                if (lastHere[person.id] case final at?)
-                  'last here ${midSentence(dayLabel(at, now))}',
-              ].join(', '),
+              subtitle: phoneLabel(person.phone),
               onTap: () => _choose(person),
             ),
           ),
@@ -154,7 +153,7 @@ class _CustomerState extends ConsumerState<_Customer> {
                             controller: _more,
                             label: 'Name',
                             icon: Icons.person_outline_rounded,
-                            helper: 'You can leave it empty.',
+                            helper: 'Optional',
                             capitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.done,
                             maxLength: 60,
@@ -162,7 +161,7 @@ class _CustomerState extends ConsumerState<_Customer> {
                           )
                         : PhoneField(
                             controller: _more,
-                            helper: 'You can leave it empty.',
+                            helper: 'Optional',
                             validator: (typed) =>
                                 typed!.trim().isEmpty ? null : PhoneField.check(typed),
                             onSubmitted: (_) => _write(),
@@ -171,7 +170,7 @@ class _CustomerState extends ConsumerState<_Customer> {
           ),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
-            label: typed.isEmpty && had ? 'Take the name off' : 'Write it on the bill',
+            label: typed.isEmpty && had ? 'Remove customer' : 'Add to bill',
             // With their face in sight, a tap on it is the thing to do.
             tone: found.isEmpty ? ButtonTone.primary : ButtonTone.soft,
             onPressed: typed.isEmpty && !had ? null : _write,

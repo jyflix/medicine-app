@@ -98,7 +98,7 @@ void main() {
     test('takes no new stock', () async {
       await recall();
       final fault = await w.refuses('recalled', () => restock(batchNo: 'b1'));
-      expect(fault.message, 'Batch B1 is recalled, so it cannot go on the shelf.');
+      expect(fault.message, 'Batch B1 is recalled. Do not sell these packs.');
     });
 
     test('only comes from a recall, whatever a phone sends along with new stock', () async {
@@ -136,12 +136,12 @@ void main() {
       await recall(batchNo: ' b1 ');
       expect((batch('B1').qty, batch('B1').expiry), (0, DateTime(2027, 6, 30)));
       final fault = await w.refuses('not-found', () => recall(batchNo: 'B7'));
-      expect(fault.message, startsWith('We never had batch B7 of para.'));
+      expect(fault.message, 'Batch B7 was never in stock. Check the number.');
     });
 
     test('needs a reason, and happens once', () async {
       final fault = await w.refuses('bad-input', () => shop.recallBatch('para', 'B1', ' '));
-      expect(fault.message, 'Give a reason. Customers will read it.');
+      expect(fault.message, 'Enter a reason.');
       await w.refuses('bad-input', () => recall(batchNo: ' '));
       await w.refuses('wrong-step', () => shop.undoRecall('para', 'B1'));
       await recall();
@@ -170,19 +170,23 @@ void main() {
       await recall();
       for (final id in ['shop2', 'boss']) {
         final n = w.notices(id).single;
-        expect((n.title, n.body), ('Batch B1 of para is recalled', 'Take it off the shelf. $why'));
+        expect((n.title, n.body), ('Batch B1 recalled', 'para. Take it off the shelf. $why'));
         expect(n.route, Paths.shopProduct('para'));
       }
       expect(w.notices('shop1'), isEmpty);
       await w.as('shop2').undoRecall('para', 'B1');
-      expect(w.notices('boss').single.title, 'Batch B1 of para is not recalled after all');
+      final undone = w.notices('boss').single;
+      expect((undone.title, undone.body), (
+        'Recall of batch B1 undone',
+        'para can go back on the shelf.',
+      ));
     });
   });
 
   group('an order that has packs of it', () {
     List<Notice> held(String userId, Order o) => [
       for (final n in w.notices(userId))
-        if (n.title == '${o.number} has recalled packs in it') n,
+        if (n.title == '${o.number} has recalled packs') n,
     ];
 
     test('is not packed until they are swapped', () async {
@@ -190,7 +194,7 @@ void main() {
       await shop.setLinePacked(o.id, 'para', true);
       await recall();
       final news = held('shop1', o).single;
-      expect(news.body, 'para, batch B1. Swap them for another batch, or cancel the order.');
+      expect(news.body, 'para, batch B1. Swap the packs or cancel the order.');
       expect(news.route, Paths.shopOrder(o.id));
 
       final fault = await w.refuses('recalled', () => shop.packOrder(o.id));
@@ -237,7 +241,7 @@ void main() {
       w.addProduct('soap', price: 30, mrp: 30, stock: 5);
       final o = await w.orderAt(OrderStatus.accepted, of: w.draft({'para': 2, 'soap': 1}));
       await recall();
-      expect(held('shop1', o).single.body, endsWith('or take them off the order.'));
+      expect(held('shop1', o).single.body, endsWith('Swap the packs or remove the item.'));
       final fault = await w.refuses('recalled', () => shop.setLinePacked(o.id, 'para', true));
       expect(fault.message, endsWith('Swap it for another batch, or take it off the order.'));
       await shop.dropLine(o.id, 'para');
@@ -278,7 +282,7 @@ void main() {
         // It stays on their phone when the job is over, and what was in the bag does not.
         expect(told.body, isNot(contains('para')));
         for (final id in ['shop1', 'shop2']) {
-          expect(held(id, o).single.body, endsWith('Person ride1 was told to bring the bag back.'));
+          expect(held(id, o).single.body, endsWith('Person ride1 was told to bring it back.'));
         }
       }
       final left = await w.refuses('wrong-step', () => shop.swapBatch(road.id, 'para'));
@@ -381,8 +385,8 @@ void main() {
       expect(n.title, 'Stop taking para from batch B1');
       expect(
         n.body,
-        'The batch number is on the pack. Ask our pharmacist what to do now, or bring the pack '
-        'back to us. The reason: $why',
+        'Check the batch number on the pack. Ask our pharmacist what to do, or bring the pack '
+        'back. Reason: $why',
       );
       expect((n.kind, n.route, n.read), (NoticeKind.order, Paths.customerOrder(last.id), false));
       expect(news('other'), isEmpty);
@@ -485,10 +489,13 @@ void main() {
 
       final news = w.notices('cust').where((n) => n.title.contains('batch')).single;
       expect((news.title, news.read), ('para from batch B1 is not recalled', false));
-      expect(news.body, startsWith('Our earlier message was a mistake'));
+      expect(news.body, startsWith('Sorry, our earlier message was a mistake.'));
       expect(w.notices('shop1').where((n) => n.title.contains('recalled')), isEmpty);
       final job = w.notices('ride1').lastWhere((n) => n.route == Paths.riderJob(road.id));
-      expect(job.title, 'You can deliver ${road.number} after all');
+      expect((job.title, job.body), (
+        'You can deliver ${road.number}',
+        'The recall was a mistake.',
+      ));
       expect(w.notices('ride1').where((n) => n.title.startsWith('Bring')), isEmpty);
 
       await w.advance(waits.id, OrderStatus.delivered);
@@ -511,7 +518,7 @@ void main() {
       expect(w.notices('ride1').last.title, 'Bring ${o.number} back to the shop');
       await w.refuses('recalled', () => w.as('ride1').deliver(o.id, o.deliveryCode!));
       expect(
-        w.notices('shop1').where((n) => n.title == '${o.number} has recalled packs in it'),
+        w.notices('shop1').where((n) => n.title == '${o.number} has recalled packs'),
         hasLength(1),
       );
     });

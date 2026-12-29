@@ -6,15 +6,14 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/capsule_face.dart';
 import '../staff/moving_list.dart';
 import '../staff/notice_bell.dart';
 import '../staff/sales_figures.dart' show expirySoonDays;
 import '../staff/shelves.dart';
-import 'order_list.dart';
-import 'receive_screen.dart';
+import 'widgets/chip_button.dart';
 import 'widgets/clear_expired.dart';
 import 'widgets/stock_row.dart';
+import 'widgets/stock_tools.dart';
 
 /// Everything on the shelves: find a product, see what runs out or runs late, and get what is
 /// expired out of the way.
@@ -105,7 +104,7 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       actions: [
         RoundButton(
           icon: Icons.add_rounded,
-          label: 'Add a product',
+          label: 'Add product',
           onTap: () => context.push<void>(Paths.newProduct).ignore(),
         ),
         const NoticeBell(),
@@ -126,18 +125,17 @@ class _StockScreenState extends ConsumerState<StockScreen> {
         if (!searching && all.isNotEmpty)
           PageSliver(
             child: SliverToBoxAdapter(
-              child: _ToDo(
+              child: StockTools(
                 filter: view.filter,
                 toBuy: toBuy(all, sold, now, coming: ref.watch(onTheWayProvider)).length,
                 awaited: ref.watch(awaitedProvider),
-                now: now,
               ),
             ),
           ),
         if (shown.isNotEmpty)
           PageSliver(
             top: Gap.s,
-            bottom: Gap.xs,
+            bottom: Gap.s,
             child: SliverToBoxAdapter(child: _heading(shown, view, now, searching: searching)),
           ),
         if (shown.isEmpty)
@@ -179,19 +177,21 @@ class _StockScreenState extends ConsumerState<StockScreen> {
           ),
         ),
         if (many)
-          Pressable(
-            onTap: () => clearExpired(context, ref, expired),
-            shape: const StadiumBorder(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
-              child: Text(
-                'Remove all',
-                style: context.text.labelLarge!.copyWith(color: context.pal.bad),
-              ),
-            ),
+          CapsuleButton(
+            label: 'Remove all',
+            tone: ButtonTone.danger,
+            small: true,
+            expand: false,
+            celebrate: false,
+            onPressed: () => clearExpired(context, ref, expired),
           )
         else if (!searching)
-          _SortCapsule(view.sort, onTap: () => _sort(view.sort)),
+          ChipButton(
+            icon: Icons.swap_vert_rounded,
+            label: view.sort.label,
+            spoken: 'Sorted by ${view.sort.label}. Change',
+            onTap: () => _sort(view.sort),
+          ),
       ],
     );
   }
@@ -200,9 +200,9 @@ class _StockScreenState extends ConsumerState<StockScreen> {
     if (firstRun) {
       return EmptyState(
         art: const Spot(SpotKind.stock),
-        title: 'Nothing on the shelves yet',
-        body: 'Add what you sell. Customers see it as soon as it is saved.',
-        action: 'Add a product',
+        title: 'No products yet',
+        body: 'Add what you sell',
+        action: 'Add product',
         onAction: () => context.push<void>(Paths.newProduct).ignore(),
       );
     }
@@ -210,35 +210,26 @@ class _StockScreenState extends ConsumerState<StockScreen> {
       final everywhere = filter == StockFilter.all;
       return EmptyState(
         art: const Spot(SpotKind.search),
-        title: 'Nothing found',
-        body: everywhere
-            ? 'Check the spelling, or search by ingredient or barcode.'
-            : 'Only looked under "${filter.label}".',
-        action: everywhere ? 'Clear the search' : 'Look everywhere',
+        title: 'No products found',
+        body: everywhere ? 'Check the spelling' : 'Only searched in ${filter.label}',
+        action: everywhere ? 'Clear search' : 'Search all',
         onAction: everywhere
             ? _clearSearch
             : () => ref.read(stockViewProvider.notifier).show(StockFilter.all),
       );
     }
-    final (title, body) = switch (filter) {
-      StockFilter.all => ('Nothing here', ''),
-      StockFilter.low => (
-        'Enough of everything',
-        'A product shows here when it is down to its low-stock level.',
-      ),
-      StockFilter.out => ('Nothing is sold out', 'Every product on sale has at least one left.'),
-      StockFilter.expiring => (
-        'Nothing expires soon',
-        'Every batch is good for more than $expirySoonDays days.',
-      ),
-      StockFilter.expired => ('Nothing is expired', 'Every batch on the shelves can be sold.'),
-      StockFilter.recalled => ('Nothing is recalled', 'No batch on the shelves was called back.'),
-      StockFilter.hidden => (
-        'Nothing is hidden',
-        'Products you take off sale wait here. Customers do not see them.',
-      ),
-    };
-    return EmptyState(art: const Spot(SpotKind.allDone), title: title, body: body);
+    return EmptyState(
+      art: const Spot(SpotKind.allDone),
+      title: switch (filter) {
+        StockFilter.all => 'No products yet',
+        StockFilter.low => 'Nothing is low',
+        StockFilter.out => 'Nothing is out of stock',
+        StockFilter.expiring => 'Nothing expires in $expirySoonDays days',
+        StockFilter.expired => 'Nothing is expired',
+        StockFilter.recalled => 'No recalls',
+        StockFilter.hidden => 'No hidden products',
+      },
+    );
   }
 }
 
@@ -272,7 +263,7 @@ class _Finder extends StatelessWidget {
           children: [
             SearchPill(
               controller: text,
-              hint: 'Name, ingredient or barcode',
+              hint: context.roomy ? 'Search or scan' : 'Search',
               heroTag: null,
               onChanged: onSearch,
               onSubmitted: onEnter,
@@ -292,64 +283,6 @@ class _Finder extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// The ways from the shelves to what they need.
-class _ToDo extends StatelessWidget {
-  const _ToDo({
-    required this.filter,
-    required this.toBuy,
-    required this.awaited,
-    required this.now,
-  });
-
-  final StockFilter filter;
-  final int toBuy;
-
-  /// Boxes that have yet to come.
-  final List<Purchase> awaited;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final buying = switch (filter) {
-      StockFilter.all || StockFilter.low || StockFilter.out => true,
-      _ => false,
-    };
-    return Unfold(
-      child: !buying
-          ? null
-          : PanelGroup(
-              key: const ValueKey('to do'),
-              children: [
-                PanelRow(
-                  icon: Icons.playlist_add_check_rounded,
-                  title: 'Make an order list',
-                  subtitle: toBuy == 0
-                      ? 'Nothing needs buying today'
-                      : '${count(toBuy, 'product')} to buy',
-                  onTap: () => openOrderList(context),
-                ),
-                for (final p in awaited)
-                  PanelRow(
-                    key: ValueKey(p.id),
-                    icon: Icons.inventory_2_outlined,
-                    title: 'Unpack the box',
-                    subtitle:
-                        '${p.number} is on its way, ${count(p.lines.length, 'product')}, '
-                        'ordered ${midSentence(dayLabel(p.createdAt, now))}',
-                    onTap: () => openBox(context, p.id),
-                  ),
-                if (filter == StockFilter.all)
-                  PanelRow(
-                    icon: Icons.grid_view_rounded,
-                    title: 'Categories',
-                    onTap: () => context.push<void>(Paths.shopCategories).ignore(),
-                  ),
-              ],
-            ),
-    );
-  }
 }
 
 /// The rows. A short list folds up around what leaves it. A long one only builds what shows.
@@ -381,7 +314,7 @@ class _ShelfState extends State<_Shelf> {
   Widget build(BuildContext context) {
     final products = widget.products;
     if (products.length <= _short) {
-      return MovingList(items: products, idOf: (p) => p.id, builder: widget.builder, gap: Gap.s);
+      return MovingList(items: products, idOf: (p) => p.id, builder: widget.builder);
     }
     final places = {for (final (i, p) in products.indexed) p.id: i};
     return SliverList.builder(
@@ -392,43 +325,10 @@ class _ShelfState extends State<_Shelf> {
         if (_opening) _first[p.id] = i;
         return Padding(
           key: ValueKey(p.id),
-          padding: const EdgeInsets.only(bottom: Gap.s),
+          padding: const EdgeInsets.only(bottom: Gap.m),
           child: _first.containsKey(p.id) ? Arrive(index: _first[p.id]!, child: row) : row,
         );
       },
     );
   }
-}
-
-/// Says how the shelves are sorted, and changes it.
-class _SortCapsule extends StatelessWidget {
-  const _SortCapsule(this.by, {required this.onTap});
-
-  final StockSort by;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    label: 'Sorted by ${by.label}. Change',
-    depth: 0.94,
-    shape: const StadiumBorder(),
-    child: CapsuleFace(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 7,
-          children: [
-            Icon(Icons.swap_vert_rounded, size: 19, color: context.pal.primaryText),
-            Stretch(
-              duration: Motion.quick,
-              alignment: Alignment.center,
-              child: Text(by.label, style: context.text.titleSmall),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

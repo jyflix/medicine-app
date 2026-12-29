@@ -43,7 +43,7 @@ class _Addresses extends ConsumerWidget {
           PanelRow(
             icon: a.icon,
             title: a.title,
-            subtitle: shop.delivers(a.at) ? a.oneLine : '${a.oneLine}\nOutside the delivery area',
+            subtitle: shop.delivers(a.at) ? a.oneLine : 'Outside our delivery area',
             trailing: Icon(
               a.id == chosen ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
               color: a.id == chosen ? pal.primaryText : pal.muted,
@@ -56,7 +56,7 @@ class _Addresses extends ConsumerWidget {
           ),
         PanelRow(
           icon: Icons.add_rounded,
-          title: 'Add a new address',
+          title: 'Add address',
           onTap: () {
             Navigator.pop(context);
             context.push<void>(Paths.newAddress).ignore();
@@ -68,17 +68,17 @@ class _Addresses extends ConsumerWidget {
 }
 
 /// Finds one product. Null when the person changed their mind.
-Future<Product?> pickProduct(BuildContext context, {String title = 'Choose a product'}) =>
+Future<Product?> pickProduct(BuildContext context, {String title = 'Choose product'}) =>
     showAppSheet<Product>(
       context,
       title: title,
       tall: true,
       padding: EdgeInsets.zero,
       builder: (context) => _ProductSearch(
-        row: (product) => PanelRow(
+        row: (product, mark) => PanelRow(
           leading: MedicineArt.product(product, size: 48),
           title: product.name,
-          subtitle: '${product.pack}, ${product.maker}',
+          subtitle: mark,
           value: '${product.price}',
           onTap: () => Navigator.pop(context, product),
         ),
@@ -119,10 +119,10 @@ class _ManyProductsState extends State<_ManyProducts> {
       Expanded(
         child: _ProductSearch(
           first: _items.keys.toSet(),
-          row: (product) => PanelRow(
+          row: (product, mark) => PanelRow(
             leading: MedicineArt.product(product, size: 48),
             title: product.name,
-            subtitle: '${product.pack}, ${product.maker}\n${product.price}',
+            subtitle: '${product.price}, $mark',
             trailing: QuantityStepper(
               small: true,
               name: product.name,
@@ -154,7 +154,8 @@ class _ManyProductsState extends State<_ManyProducts> {
 class _ProductSearch extends ConsumerStatefulWidget {
   const _ProductSearch({required this.row, this.first = const {}});
 
-  final Widget Function(Product product) row;
+  /// Shows a product. The mark tells it apart from others with the same name.
+  final Widget Function(Product product, String mark) row;
 
   /// Listed above everything else while nothing is typed.
   final Set<String> first;
@@ -182,7 +183,7 @@ class _ProductSearchState extends ConsumerState<_ProductSearch> {
         Padding(
           padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.s),
           child: SearchPill(
-            hint: 'Name, ingredient or use',
+            hint: 'Search products',
             autofocus: _first.isEmpty,
             onChanged: (text) => setState(() => _query = text),
           ),
@@ -191,20 +192,26 @@ class _ProductSearchState extends ConsumerState<_ProductSearch> {
           child: found.isEmpty
               ? const EmptyState(
                   art: Spot(SpotKind.search),
-                  title: 'Nothing found',
-                  body: 'Check the spelling, or search by ingredient.',
+                  title: 'No products found',
+                  body: 'Check the spelling',
                 )
               : ListView.builder(
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: found.length,
-                  itemBuilder: (_, i) =>
-                      KeyedSubtree(key: ValueKey(found[i].id), child: widget.row(found[i])),
+                  itemBuilder: (_, i) => KeyedSubtree(
+                    key: ValueKey(found[i].id),
+                    child: widget.row(found[i], _mark(all, found[i])),
+                  ),
                 ),
         ),
       ],
     );
   }
 }
+
+/// The one thing to read besides a name: the pack, or the maker when several make the same.
+String _mark(List<Product> all, Product p) =>
+    all.any((o) => o.name == p.name && o.maker != p.maker) ? p.maker : p.pack;
 
 /// Asks for a time of day, in minutes after midnight.
 Future<int?> pickMinute(BuildContext context, int start) async {

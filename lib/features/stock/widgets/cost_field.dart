@@ -35,9 +35,8 @@ class CostField extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       MoneyField(
-        // The longer words would lose their end in the largest letters.
-        label: context.roomy ? 'Bought for, per pack' : 'Cost per pack',
-        helper: "Without GST, as on the wholesaler's bill",
+        label: 'Cost per pack',
+        helper: 'Without GST',
         value: cost,
         autofocus: autofocus,
         focusNode: focusNode,
@@ -58,7 +57,7 @@ class CostField extends StatelessWidget {
   );
 }
 
-/// "Leaves ₹22 a pack, 22%", in amber when it sells for less than it cost.
+/// "Profit ₹22 per pack, 22%", in amber when it sells for less than it cost.
 class LeftLine extends StatelessWidget {
   const LeftLine({super.key, required this.price, required this.cost, required this.gstPercent});
 

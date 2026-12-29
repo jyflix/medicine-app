@@ -7,6 +7,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/form_parts.dart' show FaultNote;
+import '../../staff/cautions.dart' show NoticePanel;
 import '../../staff/shelves.dart';
 import 'cost_field.dart';
 import 'count_field.dart';
@@ -60,13 +61,13 @@ class _AddStockState extends ConsumerState<_AddStock> {
     await ref.read(apiProvider).addStock(product.id, batch);
     if (!mounted) return;
     popIfOnTop(context);
-    Toast.show(context, '${batch.qty} of ${product.name} added', tone: Tone.good);
+    Toast.show(context, '${packs(batch.qty)} added', tone: Tone.good);
   }
 
   @override
   Widget build(BuildContext context) {
     final product = ref.watch(onShelfProvider(widget.productId));
-    if (product == null) return const Text('This product is no longer here.');
+    if (product == null) return const Text('Product not found');
     return Form(
       key: _form,
       child: Column(
@@ -83,7 +84,7 @@ class _AddStockState extends ConsumerState<_AddStock> {
           ),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
-            label: _batch.qty == 0 ? 'Add to the shelf' : 'Add ${_batch.qty} to the shelf',
+            label: _batch.qty == 0 ? 'Add stock' : 'Add ${packs(_batch.qty)}',
             celebrate: false,
             onPressed: () => _save(product),
           ),
@@ -173,7 +174,7 @@ class BatchForm extends StatelessWidget {
           batches: [...shelf.where((b) => !b.expiredOn(now))],
           problem: entry.twinOn(recalled) == null
               ? null
-              : 'This batch is recalled. Put these packs aside.',
+              : 'Batch recalled. Do not sell these packs.',
           onChanged: onChanged,
         ),
         const SizedBox(height: Gap.l),
@@ -184,7 +185,7 @@ class BatchForm extends StatelessWidget {
                   key: const ValueKey('expiry'),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Good until', style: context.text.titleMedium),
+                    Text('Expiry', style: context.text.titleMedium),
                     const SizedBox(height: Gap.xs),
                     MonthPicker(
                       value: entry.expiry,
@@ -196,26 +197,24 @@ class BatchForm extends StatelessWidget {
                       },
                     ),
                     _Missing(
-                      entry.checked && entry.expiry == null
-                          ? 'Choose the year and month on the pack.'
-                          : null,
+                      entry.checked && entry.expiry == null ? 'Choose the expiry month' : null,
                     ),
                   ],
                 ),
         ),
-        const SizedBox(height: Gap.l),
-        Text('How many packs', style: context.text.titleMedium),
+        const SizedBox(height: Gap.xl),
+        Text('Packs', style: context.text.titleMedium),
         const SizedBox(height: Gap.xs),
         CountField(
-          label: 'Packs that arrived',
+          label: 'Packs',
           value: entry.qty,
           onChanged: (qty) {
             entry.qty = qty;
             onChanged();
           },
         ),
-        _Missing(entry.checked && entry.qty == 0 ? 'Enter how many arrived.' : null),
-        const SizedBox(height: Gap.l),
+        _Missing(entry.checked && entry.qty == 0 ? 'Enter the number of packs' : null),
+        const SizedBox(height: Gap.xl),
         CostField(
           cost: entry.cost,
           price: price,
@@ -256,7 +255,7 @@ class BatchNumberField extends StatelessWidget {
       children: [
         AppField(
           controller: number,
-          label: 'Batch number on the pack',
+          label: 'Batch number',
           icon: Icons.tag_rounded,
           capitalization: TextCapitalization.characters,
           keyboardType: TextInputType.visiblePassword,
@@ -265,7 +264,7 @@ class BatchNumberField extends StatelessWidget {
           textInputAction: TextInputAction.done,
           error: problem,
           onChanged: (_) => onChanged(),
-          validator: (typed) => typed!.trim().isEmpty ? 'Enter the batch number.' : null,
+          validator: (typed) => typed!.trim().isEmpty ? 'Enter the batch number' : null,
         ),
         if (batches.isNotEmpty)
           Padding(
@@ -276,9 +275,7 @@ class BatchNumberField extends StatelessWidget {
                 number.text = no;
                 onChanged();
               },
-              options: [
-                for (final b in batches) Choice(b.batchNo, '${b.batchNo}, ${monthLabel(b.expiry)}'),
-              ],
+              options: [for (final b in batches) Choice(b.batchNo, b.batchNo)],
             ),
           ),
       ],
@@ -306,8 +303,9 @@ class _Joins extends StatelessWidget {
         Expanded(
           child: Text(
             bad
-                ? 'This batch expired in ${monthLabel(batch.expiry)}. It cannot be sold.'
-                : 'Joins ${batch.qty} that are good until ${monthLabel(batch.expiry)}.',
+                ? 'Expired ${monthLabel(batch.expiry)}. Cannot be sold.'
+                : '${batch.qty} in stock, expires ${monthLabel(batch.expiry)}',
+            style: context.text.titleSmall,
           ),
         ),
       ],
@@ -382,8 +380,8 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
     Toast.show(
       context,
       count == 0
-          ? 'Batch ${widget.batchNo} is off the shelf'
-          : 'Batch ${widget.batchNo} is now $count',
+          ? 'Batch ${widget.batchNo} removed'
+          : 'Batch ${widget.batchNo}: $count in stock',
       tone: Tone.good,
     );
   }
@@ -398,7 +396,7 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('This batch is no longer on the shelf.'),
+          const Text('Batch not found'),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
             label: 'Close',
@@ -415,14 +413,8 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          batch.expiredOn(now)
-              ? 'Expired in ${monthLabel(batch.expiry)}'
-              : 'Good until ${monthLabel(batch.expiry)}',
-          style: context.text.bodyMedium!.copyWith(color: pal.muted),
-        ),
-        _Paid(product, batch),
-        const SizedBox(height: Gap.s),
+        _Facts(product, batch, now),
+        const SizedBox(height: Gap.xl),
         Unfold(
           child: recalls
               ? null
@@ -430,36 +422,40 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
                   key: const ValueKey('count'),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (waiting.units > 0) ...[_LeaveOut(waiting), const SizedBox(height: Gap.l)],
-                    Text('How many are there?', style: context.text.titleMedium),
+                    // Packs that are sold but not in a bag yet lie on the shelf without being on the
+                    // count. Who counts them too would sell them twice.
+                    if (waiting.units > 0) ...[
+                      NoticePanel(
+                        icon: Icons.shopping_bag_outlined,
+                        title: 'Leave out ${packs(waiting.units)}',
+                        text: 'Sold in ${joinWords(waiting.orders)}, not packed yet',
+                      ),
+                      const SizedBox(height: Gap.xl),
+                    ],
+                    Text('Packs in stock', style: context.text.titleMedium),
                     const SizedBox(height: Gap.xs),
                     CountField(
-                      label: 'Packs on the shelf',
+                      label: 'Packs in stock',
                       value: count_,
                       jumps: const [],
                       onChanged: (count) => setState(() => _count = count),
                     ),
-                    Center(
-                      child: Swap(
-                        duration: Motion.quick,
-                        child: Text(
-                          switch (change) {
-                            0 => 'As counted before',
-                            < 0 => '${-change} fewer than before',
-                            _ => '$change more than before',
-                          },
-                          key: ValueKey(change.sign),
-                          style: context.text.titleSmall!.copyWith(
-                            color: change == 0 ? pal.muted : pal.ink,
-                          ),
-                        ),
-                      ),
+                    Unfold(
+                      child: change == 0
+                          ? null
+                          : Center(
+                              key: const ValueKey('before'),
+                              child: Text(
+                                'Was ${batch.qty}',
+                                style: context.text.titleSmall!.copyWith(color: pal.muted),
+                              ),
+                            ),
                     ),
-                    const SizedBox(height: Gap.l),
+                    const SizedBox(height: Gap.xl),
                   ],
                 ),
         ),
-        Text('Why', style: context.text.titleMedium),
+        Text('Reason', style: context.text.titleMedium),
         const SizedBox(height: Gap.xs),
         ChoiceChips(
           wraps: true,
@@ -477,7 +473,7 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
               ? RecallForm(key: const ValueKey('recall'), product: product, batchNo: batch.batchNo)
               : CapsuleButton(
                   key: const ValueKey('save'),
-                  label: count_ == 0 ? 'Take the batch off the shelf' : 'Save count',
+                  label: count_ == 0 ? 'Remove batch' : 'Save',
                   celebrate: false,
                   onPressed: change == 0 ? null : () => _save(product, count_),
                 ),
@@ -487,41 +483,84 @@ class _CountBatchState extends ConsumerState<_CountBatch> {
   }
 }
 
-/// What a pack of the batch cost. A tap puts it right, or writes it down when nobody has.
-class _Paid extends StatelessWidget {
-  const _Paid(this.product, this.batch);
+/// How long the batch can be sold and what a pack of it cost. A tap puts the cost right, or writes
+/// it down when nobody has.
+class _Facts extends StatelessWidget {
+  const _Facts(this.product, this.batch, this.now);
 
   final Product product;
   final StockBatch batch;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final cost = batch.cost, ink = context.pal.primaryText;
-    final words = cost == null ? 'Write down what it cost' : 'Bought for $cost';
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Pressable(
+    final expired = batch.expiredOn(now), cost = batch.cost;
+    final facts = [
+      _Fact(
+        expired ? 'Expired' : 'Expires',
+        monthLabel(batch.expiry),
+        ink: expired ? context.pal.bad : null,
+      ),
+      _Fact(
+        'Cost per pack',
+        cost == null ? 'Add' : '$cost',
         onTap: () => _correctCost(context, product.id, batch.batchNo).ignore(),
-        shape: const StadiumBorder(),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              Flexible(
-                child: Swap(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    words,
-                    key: ValueKey(words),
-                    style: context.text.labelLarge!.copyWith(color: ink),
+      ),
+    ];
+    if (!context.roomy) return Column(spacing: Gap.m, children: facts);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Gap.m,
+        children: [for (final fact in facts) Expanded(child: fact)],
+      ),
+    );
+  }
+}
+
+/// One of them, with a pencil when it can be changed.
+class _Fact extends StatelessWidget {
+  const _Fact(this.name, this.value, {this.ink, this.onTap});
+
+  final String name;
+  final String value;
+  final Color? ink;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return MergeSemantics(
+      child: Panel(
+        color: pal.sunken,
+        radius: Corner.s,
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(name, style: context.text.bodySmall),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Swap(
+                    duration: Motion.quick,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      key: ValueKey(value),
+                      style: context.text.titleMedium!.copyWith(color: ink),
+                    ),
                   ),
                 ),
-              ),
-              Icon(cost == null ? Icons.add_rounded : Icons.edit_rounded, size: 18, color: ink),
-            ],
-          ),
+                if (onTap != null) Icon(Icons.edit_rounded, size: 20, color: pal.primaryText),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -532,7 +571,7 @@ class _Paid extends StatelessWidget {
 Future<void> _correctCost(BuildContext context, String productId, String batchNo) =>
     showAppSheet<void>(
       context,
-      title: 'What did a pack cost?',
+      title: 'Edit cost',
       builder: (_) => _CorrectCost(productId, batchNo),
     );
 
@@ -566,7 +605,7 @@ class _CorrectCostState extends ConsumerState<_CorrectCost> {
   @override
   Widget build(BuildContext context) {
     final product = ref.watch(onShelfProvider(widget.productId));
-    if (product == null) return const Text('This product is no longer here.');
+    if (product == null) return const Text('Product not found');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -584,48 +623,6 @@ class _CorrectCostState extends ConsumerState<_CorrectCost> {
           onPressed: _cost == _writtenDown(product) ? null : _save,
         ),
       ],
-    );
-  }
-}
-
-/// Packs that are sold but not in a bag yet lie on the shelf without being on the count. Who
-/// counts them too would sell them twice.
-class _LeaveOut extends StatelessWidget {
-  const _LeaveOut(this.waiting);
-
-  final ({int units, List<String> orders}) waiting;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return DecoratedBox(
-      decoration: BoxDecoration(color: pal.warnSoft, borderRadius: Corner.medium),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.shopping_bag_outlined, size: 22, color: pal.warn),
-            const SizedBox(width: Gap.m),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  text: 'Leave out ${waiting.units}. ',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                  children: [
-                    TextSpan(
-                      text:
-                          'They are sold and wait to be packed for '
-                          '${joinWords(waiting.orders)}.',
-                      style: const TextStyle(fontWeight: FontWeight.w400),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

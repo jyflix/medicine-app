@@ -16,7 +16,9 @@ import '../common/tick_mark.dart';
 import '../staff/shelves.dart';
 import 'widgets/batch_sheets.dart' show UpperCase;
 import 'widgets/box_scene.dart';
+import 'widgets/chip_button.dart';
 import 'widgets/cost_field.dart';
+import 'widgets/product_name.dart';
 
 /// Opens the page on which a box from the wholesaler is unpacked.
 void openBox(BuildContext context, String purchaseId) => Navigator.of(
@@ -104,10 +106,10 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     if (read != null) return batchFault(shelf, read, ref.read(clockProvider)())?.message;
     if (!batch.checked) return null;
     return batch.number.trim().isEmpty
-        ? 'Enter the batch number.'
+        ? 'Enter the batch number'
         : _lastDay(batch.month) == null
-        ? 'Enter the month and year on the pack, such as 07/27.'
-        : 'Enter how many packs came.';
+        ? 'Enter the expiry, such as 07/27'
+        : 'Enter the number of packs';
   }
 
   bool _isFine(_Item item, _Batch batch) {
@@ -206,7 +208,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
 
   /// Wholesalers also send what nobody asked for.
   Future<void> _addSomethingElse() async {
-    final product = await pickProduct(context, title: 'What else was in the box?');
+    final product = await pickProduct(context, title: 'Add product');
     if (product == null || !mounted) return;
     var item = _items.where((i) => i.id == product.id).firstOrNull;
     if (item == null) _items.add(item = _Item(product.id, product.name, 0, product.lastCost));
@@ -223,7 +225,6 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
   }
 
   Future<void> _send() async {
-    final number = _order!.number;
     _isAway = true;
     try {
       await ref.read(apiProvider).receiveStock([
@@ -244,9 +245,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     popIfOnTop(context);
     Toast.show(
       context,
-      missing.isEmpty
-          ? '$number is on the shelves'
-          : '$number is on the shelves. Still missing: ${shortList(missing)}',
+      missing.isEmpty ? 'Added to stock' : 'Added to stock. Missing: ${shortList(missing)}',
       tone: Tone.good,
     );
   }
@@ -258,7 +257,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
       context,
       ref,
       id: order.id,
-      said: '${order.number} is not coming',
+      said: 'Delivery cancelled',
       delete: () => api.deletePurchase(order.id),
     );
     Navigator.pop(context);
@@ -277,15 +276,12 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     final waits = ref.watch(awaitedProvider).any((p) => p.id == widget.id);
     if (order == null || !waits && !_isAway) {
       return AppPage(
-        title: 'Unpack the box',
+        title: 'Receive delivery',
         children: [
           EmptyState(
             art: const Spot(SpotKind.allDone),
-            title: 'Nothing to unpack here',
-            body: order == null
-                ? 'This box is no longer on its way.'
-                : 'Somebody has taken care of ${order.number} already.',
-            action: 'Back to the stock',
+            title: order == null ? 'Delivery not found' : 'Already received',
+            action: 'Back to stock',
             onAction: () => Navigator.pop(context),
           ),
         ],
@@ -299,12 +295,12 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
       fields: [_number, _month, _packs],
       dirty: () => !_isAway && _items.any((item) => !item.isEmpty),
       child: AppPage(
-        title: 'Unpack the box',
-        subtitle: [order.number, if (order.supplier.isNotEmpty) 'from ${order.supplier}'].join(' '),
+        title: 'Receive delivery',
+        subtitle: order.supplier.isEmpty ? order.number : order.supplier,
         bottom: _isCramped(context)
             ? null
             : CapsuleButton(
-                label: 'Put it on the shelves',
+                label: 'Add to stock',
                 trailing: context.roomy ? '${done.length} of ${_items.length}' : null,
                 onPressed: _putAway,
               ),
@@ -326,8 +322,8 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                     const SizedBox(height: Gap.m),
                   ],
                   if ((_item, _batch) case (final item?, final batch?)) _entry(item, batch),
-                  const SizedBox(height: Gap.m),
-                  const SectionTitle('What was ordered'),
+                  const SizedBox(height: Gap.l),
+                  const SectionTitle('Items'),
                   const SizedBox(height: Gap.s),
                   PanelGroup(children: [for (final item in _items) _row(item, done)]),
                   const SizedBox(height: Gap.l),
@@ -335,13 +331,14 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                     children: [
                       PanelRow(
                         icon: Icons.add_rounded,
-                        title: 'Something else was in the box',
+                        title: 'Add another product',
                         onTap: _addSomethingElse,
                       ),
                       PanelRow(
                         icon: Icons.event_busy_rounded,
-                        title: 'This box is not coming',
+                        title: 'Cancel delivery',
                         subtitle: 'Ordered ${midSentence(dayLabel(order.createdAt, now))}',
+                        tone: Tone.bad,
                         onTap: _isNotComing,
                       ),
                     ],
@@ -361,7 +358,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     final month = AppField(
       controller: _month,
       focusNode: _onMonth,
-      label: 'Good until',
+      label: 'Expiry',
       hint: 'MM/YY',
       keyboardType: _digits,
       inputFormatters: const [_MonthYear()],
@@ -406,7 +403,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           AppField(
             controller: _number,
             focusNode: _onNumber,
-            label: context.roomy ? 'Batch number' : 'Batch',
+            label: 'Batch number',
             icon: context.roomy ? Icons.tag_rounded : null,
             capitalization: TextCapitalization.characters,
             keyboardType: TextInputType.visiblePassword,
@@ -415,11 +412,11 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
             textInputAction: TextInputAction.next,
             onSubmitted: (_) => _afterNumber(),
           ),
-          const SizedBox(height: Gap.s),
+          const SizedBox(height: Gap.m),
           if (context.roomy)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Gap.s,
+              spacing: Gap.m,
               children: [
                 Expanded(flex: 6, child: month),
                 Expanded(flex: 5, child: packs),
@@ -427,74 +424,82 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
             )
           else ...[
             month,
-            const SizedBox(height: Gap.s),
+            const SizedBox(height: Gap.m),
             packs,
           ],
           Unfold(child: problem == null ? null : FaultNote(problem, key: ValueKey(problem))),
-          Unfold(child: product == null || !batch.isNamed ? null : _cost(batch, product)),
-          const SizedBox(height: Gap.m),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton(
-                onPressed: _isFine(item, batch) ? _another : null,
-                child: const Text('Another batch'),
-              ),
-              CapsuleButton(
-                label: item.isEmpty
-                    ? 'Not in the box'
-                    : _after(item) == null
-                    ? 'Done'
-                    : 'Next',
-                small: true,
-                expand: false,
-                tone: ButtonTone.soft,
-                celebrate: false,
-                onPressed: _next,
-              ),
-            ],
+          Unfold(
+            child: product == null || !batch.isNamed || !_asksCost
+                ? null
+                : Padding(
+                    key: ObjectKey(batch),
+                    padding: const EdgeInsets.only(top: Gap.m),
+                    child: CostField(
+                      cost: batch.cost,
+                      price: product.price,
+                      gstPercent: product.gstPercent,
+                      focusNode: _onCost,
+                      onNext: _next,
+                      onChanged: (cost) => setState(() => batch.cost = cost),
+                    ),
+                  ),
+          ),
+          Unfold(child: product == null || !batch.isNamed ? null : _extras(item, batch)),
+          const SizedBox(height: Gap.l),
+          CapsuleButton(
+            label: item.isEmpty
+                ? 'Not received'
+                : _after(item) == null
+                ? 'Done'
+                : 'Next',
+            tone: ButtonTone.soft,
+            celebrate: false,
+            onPressed: _next,
           ),
         ],
       ),
     );
   }
 
-  /// What a pack cost, for whoever keeps that. It mostly is what it was the last time.
-  Widget _cost(_Batch batch, Product product) => _asksCost
-      ? Padding(
-          key: ObjectKey(batch),
-          padding: const EdgeInsets.only(top: Gap.s),
-          child: CostField(
-            cost: batch.cost,
-            price: product.price,
-            gstPercent: product.gstPercent,
-            focusNode: _onCost,
-            onNext: _next,
-            onChanged: (cost) => setState(() => batch.cost = cost),
-          ),
-        )
-      : Align(
-          key: const ValueKey('folded'),
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: () {
-              setState(() => _asksCost = true);
-              _onCost.requestFocus();
-            },
-            child: Text(switch (batch.cost) {
-              final cost? => 'Bought for $cost a pack',
-              null => 'Add what a pack cost',
-            }),
-          ),
-        );
+  /// What only some need: the cost of a pack, for whoever keeps that, and a second batch of the
+  /// same product.
+  Widget _extras(_Item item, _Batch batch) => Align(
+    key: const ValueKey('extras'),
+    alignment: Alignment.centerLeft,
+    child: Padding(
+      padding: const EdgeInsets.only(top: Gap.m),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          spacing: Gap.s,
+          children: [
+            if (!_asksCost)
+              ChipButton(
+                icon: batch.cost == null ? Icons.add_rounded : Icons.edit_rounded,
+                // It mostly is what it was the last time.
+                label: switch (batch.cost) {
+                  null => 'Add cost',
+                  final cost => 'Cost $cost',
+                },
+                onTap: () {
+                  setState(() => _asksCost = true);
+                  _onCost.requestFocus();
+                },
+              ),
+            if (_isFine(item, batch))
+              ChipButton(icon: Icons.add_rounded, label: 'Add batch', onTap: _another),
+          ],
+        ),
+      ),
+    ),
+  );
 
   /// Which product the fields are about.
   Widget _face(_Item item, Product? product) => Row(
     key: ValueKey(item.id),
     children: [
       if (product != null && context.roomy) ...[
-        MedicineArt.product(product, size: 52),
+        MedicineArt.product(product, size: 56),
         const SizedBox(width: 14),
       ],
       Expanded(
@@ -502,13 +507,15 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // "Next" leads to the same field again, so somebody who only hears it has to be told.
-            Semantics(liveRegion: true, child: Text(item.name, style: context.text.titleLarge)),
+            Semantics(
+              liveRegion: true,
+              child: product == null
+                  ? Text(item.name, style: context.text.titleLarge)
+                  : ProductName(product, style: context.text.titleLarge),
+            ),
             if (context.roomy)
               Text(
-                [
-                  if (product != null) ...[product.pack, product.maker],
-                  if (item.ordered > 0) item.howMany,
-                ].join(', '),
+                [?product?.pack, if (item.ordered > 0) item.howMany].join(', '),
                 style: context.text.bodySmall,
               ),
           ],
@@ -523,20 +530,20 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     return PanelRow(
       key: ValueKey(item.id),
       leading: product == null || !context.roomy ? null : MedicineArt.product(product, size: 44),
-      title: item.name,
+      title: product == null ? item.name : nameAmong(_shelf.values, product),
       subtitle: isDone
           ? [
               for (final batch in item.batches)
                 if (batch.read(_shelfOf(item)) case final read?)
-                  '${read.qty} of ${read.batchNo}, until ${monthLabel(read.expiry)}',
+                  '${packs(read.qty)}, ${read.batchNo}',
             ].join('\n')
           : !item.isEmpty
-          ? 'Not finished'
+          ? 'Incomplete'
           : item.isSeen
-          ? 'Not in the box'
+          ? 'Not received'
           : item.ordered > 0
-          ? [?product?.maker, item.howMany].join(', ')
-          : 'Nobody ordered it',
+          ? item.howMany
+          : 'Not ordered',
       trailing: TickMark(isDone),
       onTap: () => _show(item, item.batches.first),
     );

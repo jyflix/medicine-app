@@ -263,7 +263,10 @@ class _CapsuleButtonState extends State<CapsuleButton> with TickerProviderStateM
                   opacity: 1 - gone,
                   child: Transform.translate(
                     offset: Offset(0, -10 * gone),
-                    child: Padding(padding: side, child: _label(before, ink)),
+                    child: Padding(
+                      padding: side,
+                      child: Center(child: _label(before, ink)),
+                    ),
                   ),
                 ),
               ),

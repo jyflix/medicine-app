@@ -25,27 +25,27 @@ AppFault? batchFault(List<StockBatch> shelf, StockBatch arrived, DateTime now) {
   if (no == null) return const AppFault('bad-input', 'That batch number is too long.');
   if (no.isEmpty) return const AppFault('bad-input', 'Enter the batch number.');
   if (arrived.qty < 1 || arrived.qty > 100000) {
-    return const AppFault('bad-input', 'Enter how many units arrived.');
+    return const AppFault('bad-input', 'Enter the number of packs.');
   }
   if (costFault(arrived.cost) case final fault?) return fault;
   if (arrived.expiredOn(now)) return const AppFault('expired', 'This batch has already expired.');
   // A slip such as 2062 for 2026 would keep an expired medicine on sale for decades.
   if (arrived.expiry.year > now.year + 15) {
-    return const AppFault('bad-input', 'Check the expiry date. It is more than 15 years away.');
+    return const AppFault('bad-input', 'Check the expiry. It is over 15 years away.');
   }
   final row = shelf.where((b) => b.batchNo.toUpperCase() == no).firstOrNull;
   if (row == null) {
     if (shelf.length < 100) return null;
     return const AppFault(
       'too-many',
-      'This product already has 100 batches. Take an old one off the shelf first.',
+      'This product already has 100 batches. Remove an old one first.',
     );
   }
   if (row.recalled != null) {
-    return AppFault('recalled', 'Batch $no is recalled, so it cannot go on the shelf.');
+    return AppFault('recalled', 'Batch $no is recalled. Do not sell these packs.');
   }
   if (dayOf(row.expiry) == dayOf(arrived.expiry)) return null;
-  return AppFault('bad-input', 'Batch $no is already on the shelf with a different expiry.');
+  return AppFault('bad-input', 'Batch $no is in stock with a different expiry.');
 }
 
 /// Packs that a wholesaler has yet to bring, by product id. Take them off what there is to buy.

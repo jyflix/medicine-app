@@ -5,6 +5,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../staff/sales_figures.dart' show expirySoonDays;
 import '../../staff/shelves.dart';
+import 'product_name.dart';
 import 'shelf_gauge.dart';
 
 /// One product in the stock list: what it is, what it costs and how full its shelf is. If
@@ -61,16 +62,14 @@ class _What extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, p = product;
-    final soon = p.inSellingOrder.where((b) => b.expiresWithin(now, expirySoonDays)).firstOrNull;
-    final recalled = p.calledBack.fold(0, (sum, b) => sum + b.qty);
+    final p = product, tag = _tag();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(12, 14, 16, 14),
       child: Row(
         children: [
           if (context.roomy) ...[
             Opacity(opacity: p.active ? 1 : 0.45, child: PackHero(p, size: 52)),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
           ],
           Expanded(
             child: Column(
@@ -84,25 +83,19 @@ class _What extends StatelessWidget {
                     style: context.text.titleMedium,
                   ),
                 ),
-                Text(p.pack, style: context.text.bodySmall),
                 const SizedBox(height: 2),
                 Text.rich(
                   TextSpan(
                     text: '${p.price}',
-                    style: numberStyle(15, weight: FontWeight.w600, color: pal.ink),
-                    children: [TextSpan(text: '   ${p.maker}', style: context.text.bodySmall)],
+                    style: numberStyle(15, weight: FontWeight.w600, color: context.pal.ink),
+                    children: [
+                      TextSpan(text: '  ${shortMaker(p.maker)}', style: context.text.bodySmall),
+                    ],
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                if (recalled > 0)
-                  _Note(Icons.front_hand_rounded, 'Put $recalled recalled aside', pal.bad)
-                else if (!p.active)
-                  _Note(Icons.visibility_off_rounded, 'Hidden from customers', pal.muted)
-                else if (soon != null)
-                  _Note(
-                    Icons.hourglass_bottom_rounded,
-                    '${soon.qty} expire in ${monthLabel(soon.expiry)}',
-                    pal.warn,
-                  ),
+                if (tag != null) Padding(padding: const EdgeInsets.only(top: 6), child: tag),
               ],
             ),
           ),
@@ -112,32 +105,21 @@ class _What extends StatelessWidget {
       ),
     );
   }
-}
 
-/// Something to know about a product, in one line.
-class _Note extends StatelessWidget {
-  const _Note(this.icon, this.words, this.color);
-
-  final IconData icon;
-  final String words;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 4),
-    child: Row(
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 5),
-        Expanded(
-          child: Text(
-            words,
-            style: context.text.bodySmall!.copyWith(color: color, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
-  );
+  /// The one thing out of the ordinary, if there is any.
+  Widget? _tag() {
+    final recalled = product.calledBack.fold(0, (sum, b) => sum + b.qty);
+    if (recalled > 0) {
+      return Tag('$recalled recalled', tone: Tone.bad, icon: Icons.front_hand_rounded);
+    }
+    if (!product.active) {
+      return const Tag('Hidden', tone: Tone.plain, icon: Icons.visibility_off_rounded);
+    }
+    final soon = product.inSellingOrder
+        .where((b) => b.expiresWithin(now, expirySoonDays))
+        .firstOrNull;
+    return soon == null ? null : Tag('Expires ${monthLabel(soon.expiry)}', tone: Tone.warn);
+  }
 }
 
 /// Says what is past its date, with the one thing to do about it.
@@ -163,62 +145,44 @@ class ExpiredStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final units = batches.fold(0, (sum, b) => sum + b.qty);
-    final when = batches.last.expiry;
     return DecoratedBox(
       decoration: BoxDecoration(color: pal.badSoft, borderRadius: Corner.small),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(12, title == null ? 4 : 8, 6, title == null ? 4 : 8),
+        padding: EdgeInsets.fromLTRB(14, title == null ? 4 : 8, 6, title == null ? 4 : 8),
         child: Row(
           children: [
-            Icon(Icons.event_busy_rounded, size: 20, color: pal.bad),
-            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (title != null) Text(title!, style: context.text.titleMedium),
                   Text(
-                    '$units expired ${dateLabel(when, when)}',
+                    '$units expired',
                     style: context.text.titleSmall!.copyWith(color: pal.bad),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            _Remove(onTap: onClear, label: 'Remove $units expired $name'),
+            const SizedBox(width: Gap.m),
+            Semantics(
+              button: true,
+              label: 'Remove $units expired $name',
+              onTap: onClear,
+              excludeSemantics: true,
+              child: CapsuleButton(
+                label: 'Remove',
+                tone: ButtonTone.light,
+                small: true,
+                expand: false,
+                celebrate: false,
+                onPressed: onClear,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
-}
-
-class _Remove extends StatelessWidget {
-  const _Remove({required this.onTap, required this.label});
-
-  final VoidCallback onTap;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-    onTap: onTap,
-    label: label,
-    shape: const StadiumBorder(),
-    depth: 0.94,
-    child: SizedBox(
-      height: 48,
-      child: Center(
-        widthFactor: 1,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.pal.surface),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-            child: Text('Remove', style: context.text.titleSmall!.copyWith(color: context.pal.bad)),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// The picture of a pack, which travels from the list to the product's own page.

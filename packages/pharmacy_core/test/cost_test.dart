@@ -268,11 +268,11 @@ void main() {
     test('is said for one pack before it is on the shelf', () {
       String words(num price, num cost, [int gst = 5]) =>
           leftWords(Money.of(price), cost: Money.of(cost), gstPercent: gst);
-      expect(words(105, 78), 'Leaves ₹22 a pack, 22%');
-      expect(words(60, 48, 0), 'Leaves ₹12 a pack, 20%');
-      expect(words(60, 60, 0), 'Leaves nothing');
-      expect(words(60, 60), 'Loses ₹2.86 a pack');
-      expect(words(60, 0, 0), 'Leaves ₹60 a pack, 100%');
+      expect(words(105, 78), 'Profit ₹22 per pack, 22%');
+      expect(words(60, 48, 0), 'Profit ₹12 per pack, 20%');
+      expect(words(60, 60, 0), 'No profit');
+      expect(words(60, 60), 'Loss ₹2.86 per pack');
+      expect(words(60, 0, 0), 'Profit ₹60 per pack, 100%');
       final left = leftOf(Money.of(60), cost: Money.of(60), gstPercent: 5);
       expect(left, Money.of(-2.86));
     });

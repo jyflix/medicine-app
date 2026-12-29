@@ -14,6 +14,7 @@ class StepButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.trailing,
     this.tone = ButtonTone.primary,
     this.celebrate = true,
   });
@@ -23,6 +24,9 @@ class StepButton extends StatefulWidget {
   final Object step;
   final String label;
   final IconData? icon;
+
+  /// On the second half of the button, such as the amount to pay.
+  final String? trailing;
   final ButtonTone tone;
   final FutureOr<void> Function()? onPressed;
   final bool celebrate;
@@ -68,6 +72,7 @@ class _StepButtonState extends State<StepButton> {
       step: show.step,
       label: show.label,
       icon: show.icon,
+      trailing: show.trailing,
       tone: show.tone,
       celebrate: show.celebrate,
       onPressed: show.onPressed == null ? null : _press,

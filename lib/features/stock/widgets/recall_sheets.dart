@@ -11,8 +11,6 @@ import '../../../core/state/reads.dart';
 import '../../common/tick_mark.dart';
 import '../../staff/cautions.dart' show NoticePanel;
 import '../../staff/clearing.dart' show BatchKey;
-import '../../staff/large_text.dart';
-import '../../staff/order_steps.dart' show firstNameOf;
 import '../../staff/shelves.dart';
 import '../recalls.dart';
 import 'batch_sheets.dart';
@@ -27,7 +25,7 @@ import 'recall_form.dart';
 /// Calls back a batch of a product by its number, also one that is sold out: whoever bought it
 /// still has to hear of it.
 Future<void> recallAny(BuildContext context, String productId) =>
-    showAppSheet<void>(context, title: 'Recall a batch', builder: (_) => _AnyBatch(productId));
+    showAppSheet<void>(context, title: 'Recall batch', builder: (_) => _AnyBatch(productId));
 
 class _AnyBatch extends ConsumerStatefulWidget {
   const _AnyBatch(this.productId);
@@ -65,7 +63,7 @@ class _AnyBatchState extends ConsumerState<_AnyBatch> {
   @override
   Widget build(BuildContext context) {
     final product = ref.watch(onShelfProvider(widget.productId));
-    if (product == null) return const Text('This product is no longer here.');
+    if (product == null) return const Text('Product not found');
     final shelf = product.inSellingOrder;
     final again = product.calledBack.any((b) => b.batchNo == _asked);
     return Column(
@@ -74,7 +72,7 @@ class _AnyBatchState extends ConsumerState<_AnyBatch> {
         BatchNumberField(
           number: _number,
           batches: shelf,
-          problem: again ? 'This batch is recalled already.' : null,
+          problem: again ? 'Already recalled' : null,
           onChanged: () => _look(shelf),
         ),
         Unfold(
@@ -107,10 +105,13 @@ class RecalledBatch extends ConsumerWidget {
     final key = (productId: product.id, batchNo: batch.batchNo);
     final buyers = ref.watch(batchBuyersProvider(key)).value ?? const [];
     final toTell = buyers.where((b) => b.canHear(recall) && b.toldBy(recall) != Told.yes).length;
-    final aside = batch.qty == 0 ? null : 'put ${count(batch.qty, 'pack')} aside';
-    final tell = toTell == 0 ? null : 'tell ${count(toTell, 'person', 'people')}';
-    final toDo = [?aside, ?tell];
-    final done = toDo.isEmpty, words = joinWords(toDo);
+    final done = toTell == 0 && batch.qty == 0;
+    // Those who have it at home come first. The packs on the shelf cannot be sold any more.
+    final next = toTell > 0
+        ? '${count(toTell, 'customer')} to inform'
+        : done
+        ? 'All done'
+        : '${packs(batch.qty)} to return';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: done ? pal.surface : pal.badSoft,
@@ -148,13 +149,7 @@ class RecalledBatch extends ConsumerWidget {
                       ],
                     ),
                     Text(
-                      recall.reason,
-                      style: context.text.bodySmall!.copyWith(color: done ? pal.muted : pal.ink),
-                    ),
-                    Text(
-                      done
-                          ? 'Nothing left to do'
-                          : '${words[0].toUpperCase()}${words.substring(1)}',
+                      next,
                       style: context.text.titleSmall!.copyWith(color: done ? pal.muted : pal.bad),
                     ),
                   ],
@@ -279,18 +274,18 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
     if (mounted) setState(() => _taps.remove(buyer.id));
   }
 
-  Future<void> _sentBack(int packs) async {
+  Future<void> _sentBack(int left) async {
     final api = ref.read(apiProvider);
     await api.adjustStock(_key.productId, _key.batchNo, 0, 'Sent back');
     if (!mounted) return;
     Toast.show(
       context,
-      '${count(packs, 'pack')} sent back',
+      '${packs(left)} returned',
       icon: Icons.local_shipping_rounded,
       action: 'Undo',
       onAction: () => attempt(
         context,
-        () => api.adjustStock(_key.productId, _key.batchNo, packs, 'Not sent back after all'),
+        () => api.adjustStock(_key.productId, _key.batchNo, left, 'Not sent back after all'),
       ),
     );
   }
@@ -298,12 +293,9 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
   Future<void> _takeBack(Recall recall, List<Buyer> buyers) async {
     final sure = await askFirst(
       context,
-      title: 'Is ${_key.batchNo} fine after all?',
-      body:
-          'The packs go on sale again, and the app tells everybody it warned that it was a '
-          'mistake.',
-      confirm: 'Yes, it was a mistake',
-      cancel: 'No, keep it recalled',
+      title: 'Undo recall?',
+      body: '${_key.batchNo} goes back on sale and customers are informed.',
+      confirm: 'Undo recall',
     );
     if (!sure || !mounted) return;
     final went = await attempt(
@@ -314,7 +306,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
     final spoken = [...buyers.where((b) => b.tickedIn(recall).isNotEmpty)];
     if (spoken.isNotEmpty) return setState(() => _misled = spoken);
     popIfOnTop(context);
-    Toast.show(context, 'Batch ${_key.batchNo} is not recalled any more', tone: Tone.good);
+    Toast.show(context, 'Recall undone', tone: Tone.good);
   }
 
   List<Buyer> _inPlace(List<Buyer> buyers) {
@@ -333,7 +325,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
     if (recall == null) {
       return ListView(
         padding: _edge,
-        children: const [Text('This batch is not recalled any more.')],
+        children: const [Text('Recall undone')],
       );
     }
     final now = ref.watch(clockProvider)();
@@ -357,7 +349,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
       children: [
         NoticePanel(
           icon: Icons.front_hand_rounded,
-          title: 'Recalled ${midSentence(dayTimeLabel(recall.at, now))}',
+          title: 'Recalled ${midSentence(dayLabel(recall.at, now))}',
           text: recall.reason,
           tone: Tone.bad,
         ),
@@ -368,7 +360,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
         ),
         for (final o in ref.watch(openOrdersProvider))
           if (o.packsOf(_key.productId, _key.batchNo).any((b) => b.recalled)) _InABag(o),
-        const SizedBox(height: Gap.l),
+        const SizedBox(height: Gap.xl),
         switch (answer) {
           AsyncValue(hasValue: true) => _HowMany(toTell: toTell, people: buyers.length),
           AsyncValue(hasError: true, isLoading: false, :final error?) => ErrorState(
@@ -393,7 +385,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
         ],
         const SizedBox(height: Gap.xl),
         CapsuleButton(
-          label: 'It was a mistake',
+          label: 'Undo recall',
           tone: ButtonTone.soft,
           celebrate: false,
           onPressed: () => _takeBack(recall, buyers),
@@ -409,11 +401,9 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
     children: [
       NoticePanel(
         icon: Icons.phone_callback_rounded,
-        title: 'It is not recalled any more',
-        text:
-            'You told ${people.length == 1 ? 'one person' : 'these ${people.length} people'} not '
-            'to use it. Call them again.',
-        tone: Tone.plain,
+        title: 'Recall undone',
+        text: 'Call ${people.length == 1 ? 'this customer' : 'these customers'} again',
+        tone: Tone.good,
       ),
       const SizedBox(height: Gap.s),
       for (final b in people)
@@ -422,7 +412,7 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
           now: ref.watch(clockProvider)(),
           knows: _calledAgain.contains(b.id),
           read: false,
-          state: 'Thinks it is recalled',
+          state: 'Not called yet',
           onTick: (on) => setState(() => on ? _calledAgain.add(b.id) : _calledAgain.remove(b.id)),
         ),
       const SizedBox(height: Gap.xl),
@@ -435,45 +425,24 @@ class _RecallSheetState extends ConsumerState<_RecallSheet> {
 
 /// The packs that lie on the shelf, until they are out of the house.
 class _Aside extends StatelessWidget {
-  const _Aside(this.packs, {super.key, required this.onGone});
+  const _Aside(this.left, {super.key, required this.onGone});
 
-  final int packs;
+  final int left;
   final Future<void> Function() onGone;
 
   @override
-  Widget build(BuildContext context) {
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Put ${count(packs, 'pack')} aside', style: context.text.titleMedium),
-        Text('Nobody can buy them any more.', style: context.text.bodySmall),
-      ],
-    );
-    final gone = CapsuleButton(
-      label: 'Sent back',
+  Widget build(BuildContext context) => _Errand(
+    icon: Icons.local_shipping_rounded,
+    title: 'Return ${packs(left)}',
+    end: CapsuleButton(
+      label: 'Done',
       small: true,
       tone: ButtonTone.soft,
-      expand: isLargeText(context),
+      expand: false,
       celebrate: false,
       onPressed: onGone,
-    );
-    return Padding(
-      padding: const EdgeInsets.only(top: Gap.l),
-      child: isLargeText(context)
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Gap.m,
-              children: [words, gone],
-            )
-          : Row(
-              spacing: Gap.m,
-              children: [
-                Expanded(child: words),
-                gone,
-              ],
-            ),
-    );
-  }
+    ),
+  );
 }
 
 /// An order that has some of the packs and is still in the house, or on its way back to it.
@@ -486,41 +455,42 @@ class _InABag extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final left = order.status.index >= OrderStatus.pickedUp.index;
     final path = Paths.orderFor(ref.watch(sessionProvider)!.role, order.id);
-    return Padding(
-      padding: const EdgeInsets.only(top: Gap.m),
-      child: Pressable(
-        onTap: () {
-          final router = GoRouter.of(context);
-          Navigator.pop(context);
-          router.push<void>(path).ignore();
-        },
-        shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${order.number} has ${left ? 'some' : 'some of them'}',
-                    style: context.text.titleMedium,
-                  ),
-                  Text(
-                    left
-                        ? '${firstNameOf(order.rider?.name ?? '', unknown: 'The rider')} brings '
-                              'it back.'
-                        : 'Swap them before it leaves.',
-                    style: context.text.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 22),
-          ],
-        ),
+    return Pressable(
+      onTap: () {
+        final router = GoRouter.of(context);
+        Navigator.pop(context);
+        router.push<void>(path).ignore();
+      },
+      shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
+      child: _Errand(
+        icon: left ? Icons.keyboard_return_rounded : Icons.shopping_bag_outlined,
+        title: left ? '${order.number} coming back' : 'Swap packs in ${order.number}',
+        end: Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 22),
       ),
     );
   }
+}
+
+/// Something to do about the packs that are still in reach.
+class _Errand extends StatelessWidget {
+  const _Errand({required this.icon, required this.title, required this.end});
+
+  final IconData icon;
+  final String title;
+  final Widget end;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: Gap.l),
+    child: Row(
+      spacing: Gap.m,
+      children: [
+        if (context.roomy) IconWell(icon),
+        Expanded(child: Text(title, style: context.text.titleMedium)),
+        end,
+      ],
+    ),
+  );
 }
 
 /// How many people still have to hear of it: the number to bring down to nothing.
@@ -533,10 +503,10 @@ class _HowMany extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal, done = toTell == 0;
     final words = switch ((people, toTell)) {
-      (0, _) => 'Nobody has got it',
-      (_, 0) => 'Everybody you can reach knows',
-      (_, 1) => 'person does not know yet',
-      _ => 'people do not know yet',
+      (0, _) => 'No customers affected',
+      (_, 0) => 'All customers informed',
+      (_, 1) => 'customer to inform',
+      _ => 'customers to inform',
     };
     return MergeSemantics(
       child: Row(
@@ -586,20 +556,11 @@ class _Strangers extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
+            spacing: Gap.m,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('$many left no number', style: context.text.titleMedium),
-                    Text(
-                      many == 1 ? 'Tell them when they come in.' : 'Tell them when one comes in.',
-                      style: context.text.bodySmall,
-                    ),
-                  ],
-                ),
+                child: Text('$many without phone number', style: context.text.titleMedium),
               ),
-              const SizedBox(width: Gap.m),
               FoldArrow(open: open),
             ],
           ),
@@ -637,42 +598,12 @@ class _Person extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, last = buyer.times.first, waits = hasMail && !knows;
-    final ink = knows
-        ? pal.good
-        : waits
-        ? pal.warn
-        : pal.bad;
-    final said = switch ((knows, read)) {
-      (_, true) => 'Has read our message',
-      (true, _) => Told.yes.label,
-      _ => state,
+    final last = buyer.times.first;
+    final (said, tone) = switch ((knows, read)) {
+      (_, true) => ('Message read', Tone.good),
+      (true, _) => (Told.yes.label, Tone.good),
+      _ => (state, hasMail ? Tone.warn : Tone.bad),
     };
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(buyer.name, style: context.text.titleMedium),
-        Text(
-          '${count(buyer.packs, 'pack')}, ${midSentence(dayLabel(last.at, now))}, ${last.number}',
-          style: context.text.bodySmall,
-        ),
-        Swap(
-          duration: Motion.quick,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            key: ValueKey(said),
-            mainAxisSize: MainAxisSize.min,
-            spacing: 5,
-            children: [
-              if (waits) Icon(Icons.mark_email_unread_rounded, size: 16, color: ink),
-              Flexible(
-                child: Text(said, style: context.text.titleSmall!.copyWith(color: ink)),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
     final tick = MergeSemantics(
       child: Semantics(
         checked: knows,
@@ -681,12 +612,29 @@ class _Person extends StatelessWidget {
           depth: 0.985,
           shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: Gap.m),
             child: Row(
               spacing: 14,
               children: [
                 TickMark(knows),
-                Expanded(child: words),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(buyer.name, style: context.text.titleMedium),
+                      Text(
+                        '${packs(buyer.packs)}, ${midSentence(dayLabel(last.at, now))}',
+                        style: context.text.bodySmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Swap(
+                        duration: Motion.quick,
+                        alignment: Alignment.centerLeft,
+                        child: Tag(said, tone: tone, key: ValueKey(said)),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -694,27 +642,17 @@ class _Person extends StatelessWidget {
       ),
     );
     if (buyer.phone.isEmpty) return tick;
-    void call() => Launch.call(context, buyer.phone).ignore();
-    if (isLargeText(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          tick,
-          CapsuleButton(
-            label: 'Call',
-            icon: Icons.call_rounded,
-            small: true,
-            tone: ButtonTone.soft,
-            onPressed: call,
-          ),
-        ],
-      );
-    }
     return Row(
+      spacing: Gap.m,
       children: [
         Expanded(child: tick),
-        const SizedBox(width: Gap.s),
-        RoundButton(icon: Icons.call_rounded, label: 'Call ${buyer.name}', onTap: call),
+        RoundButton(
+          icon: Icons.call_rounded,
+          label: 'Call ${buyer.name}',
+          color: context.pal.soft,
+          ink: context.pal.onSoft,
+          onTap: () => Launch.call(context, buyer.phone).ignore(),
+        ),
       ],
     );
   }

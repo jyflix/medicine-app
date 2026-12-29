@@ -12,8 +12,8 @@ extension Supplies on Engine {
   Purchase _awaited(String id) {
     final order = db.get(Col.purchases, id);
     if (!order.hasArrived) return order;
-    final by = order.arrivedBy.isEmpty ? 'Somebody' : order.arrivedBy;
-    Engine._refuse('wrong-step', '${order.number} is on the shelves already. $by unpacked it.');
+    final by = order.arrivedBy.isEmpty ? '' : ' by ${order.arrivedBy}';
+    Engine._refuse('wrong-step', '${order.number} was already received$by.');
   }
 
   Object? _savePurchase(AppUser me, Json args) {
@@ -21,12 +21,12 @@ extension Supplies on Engine {
     final packs = <String, int>{};
     for (final item in args.list('lines', CartItem.fromJson)) {
       if (item.qty < 1 || item.qty > 100000) {
-        Engine._refuse('bad-input', 'Enter how many packs to order.');
+        Engine._refuse('bad-input', 'Enter the number of packs.');
       }
       packs.update(item.productId, (n) => n + item.qty, ifAbsent: () => item.qty);
     }
-    if (packs.isEmpty) Engine._refuse('bad-input', 'Put at least one product on the list.');
-    if (packs.length > 500) Engine._refuse('too-many', 'Order at most 500 products at a time.');
+    if (packs.isEmpty) Engine._refuse('bad-input', 'Add at least one product.');
+    if (packs.length > 500) Engine._refuse('too-many', 'Order up to 500 products at a time.');
     final next = Purchase(
       id: old?.id ?? _newId('pur'),
       number: old?.number ?? 'S-${_next('purchase', 101)}',
@@ -54,12 +54,8 @@ extension Supplies on Engine {
       'items',
       (j) => (id: j.str('productId'), batch: j.obj('batch', StockBatch.fromJson)),
     );
-    if (items.isEmpty) {
-      Engine._refuse('bad-input', 'Enter at least one product that was in the box.');
-    }
-    if (items.length > 1000) {
-      Engine._refuse('too-many', 'Put at most 1,000 batches on the shelves at a time.');
-    }
+    if (items.isEmpty) Engine._refuse('bad-input', 'Enter at least one batch.');
+    if (items.length > 1000) Engine._refuse('too-many', 'Add up to 1,000 batches at a time.');
     final came = <String, int>{};
     for (final (:id, :batch) in items) {
       final p = db.get(Col.products, id);

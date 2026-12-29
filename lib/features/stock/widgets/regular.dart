@@ -12,7 +12,8 @@ import '../regulars.dart';
 import '../till.dart';
 import 'customer_sheet.dart';
 import 'into_view.dart';
-import 'till_products.dart' show Ring;
+import 'product_name.dart';
+import 'till_products.dart' show AddMark, Ring;
 
 // What the till shows about a customer it knows: the products they usually take, and whose bill it
 // is.
@@ -71,7 +72,7 @@ class _UsualStripState extends ConsumerState<UsualStrip> {
                 clipBehavior: Clip.none,
                 padding: EdgeInsets.fromLTRB(
                   pageInset(box.maxWidth),
-                  Gap.m,
+                  Gap.l,
                   pageInset(box.maxWidth) - Gap.s,
                   0,
                 ),
@@ -81,7 +82,8 @@ class _UsualStripState extends ConsumerState<UsualStrip> {
                       Padding(
                         padding: const EdgeInsets.only(right: Gap.s),
                         child: CapsuleButton(
-                          label: 'The usual',
+                          label: 'Add usual',
+                          icon: Icons.playlist_add_rounded,
                           tone: ButtonTone.soft,
                           small: true,
                           expand: false,
@@ -141,26 +143,14 @@ class _Chip extends ConsumerWidget {
               child: DecoratedBox(
                 decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.surface),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+                  padding: const EdgeInsets.fromLTRB(8, 5, 7, 5),
                   child: Row(
                     children: [
-                      MedicineArt.product(product, size: 34),
-                      const SizedBox(width: 6),
-                      Text.rich(
-                        TextSpan(
-                          text: product.name,
-                          children: [
-                            if (twin)
-                              TextSpan(
-                                text: '  ${product.maker.split(' ').first}',
-                                style: TextStyle(color: pal.muted, fontWeight: FontWeight.w400),
-                              ),
-                          ],
-                        ),
-                        style: context.text.labelMedium!.copyWith(color: pal.ink),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(Icons.add_rounded, size: 18, color: pal.primaryText),
+                      MedicineArt.product(product, size: 38),
+                      const SizedBox(width: Gap.s),
+                      ProductName(product, style: context.text.titleSmall),
+                      const SizedBox(width: 10),
+                      const AddMark(0, size: 30),
                     ],
                   ),
                 ),
@@ -182,7 +172,7 @@ class CustomerRow extends ConsumerWidget {
     keeper.noteCustomer(name: '', phone: '');
     Toast.show(
       context,
-      '${firstNameOf(before.customer)} is off the bill',
+      '${firstNameOf(before.customer)} removed',
       icon: Icons.person_off_rounded,
       action: 'Undo',
       onAction: () => keeper.restore(before.copyWith(items: ref.read(counterBillProvider).items)),
@@ -197,15 +187,11 @@ class CustomerRow extends ConsumerWidget {
       return PanelRow(
         icon: nobody ? Icons.person_add_alt_1_rounded : Icons.person_rounded,
         title: nobody
-            ? 'Add a customer'
+            ? 'Add customer'
             : customer.isEmpty
             ? phoneLabel(phone)
             : customer,
-        subtitle: nobody
-            ? 'For points, their usual, or a name on the bill'
-            : customer.isEmpty || phone.isEmpty
-            ? null
-            : phoneLabel(phone),
+        subtitle: customer.isEmpty || phone.isEmpty ? null : phoneLabel(phone),
         onTap: () => askForCustomer(context, ref),
       );
     }
@@ -220,11 +206,13 @@ class CustomerRow extends ConsumerWidget {
       ),
       title: customer,
       subtitle: gone
-          ? 'This account was closed. Take it off the bill.'
-          : 'Gets ${points > 0 ? '${count(points, 'point')} and ' : ''}the receipt on the phone',
+          ? 'Account closed'
+          : points > 0
+          ? 'Earns ${count(points, 'point')}'
+          : null,
       trailing: RoundButton(
         icon: Icons.close_rounded,
-        label: 'Take ${firstNameOf(customer)} off the bill',
+        label: 'Remove ${firstNameOf(customer)}',
         onTap: () => _takeOff(context, ref),
       ),
     );

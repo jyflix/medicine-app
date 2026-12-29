@@ -12,19 +12,11 @@ extension Recalls on Engine {
 
   Object? _recallBatch(AppUser me, Json args) {
     final (p, no, at) = _batchOf(args);
-    final reason = Engine._text(
-      args,
-      'reason',
-      max: 200,
-      need: 'Give a reason. Customers will read it.',
-    );
+    final reason = Engine._text(args, 'reason', max: 200, need: 'Enter a reason.');
     final orders = _ordersWith(p, no);
     final sold = orders.lastOrNull?.packsOf(p.id, no).first;
     if (at < 0 && sold == null) {
-      throw AppFault.notFound(
-        'We never had batch $no of ${p.name}. Check the number. If it is right, there is '
-        'nothing to recall.',
-      );
+      throw AppFault.notFound('Batch $no was never in stock. Check the number.');
     }
     // One that is sold out comes back as an empty row.
     final row = at < 0 ? StockBatch(batchNo: no, expiry: sold!.expiry, qty: 0) : p.batches[at];
@@ -42,7 +34,7 @@ extension Recalls on Engine {
       final marked = _mark(o, p, no, recalled: true);
       if (marked.status.isOpen) _holdBack(marked, '${p.name}, batch $no');
     }
-    _tellTeam(me, p, no, 'Batch $no of ${p.name} is recalled', 'Take it off the shelf. $reason');
+    _tellTeam(me, p, no, 'Batch $no recalled', '${p.name}. Take it off the shelf. $reason');
     _warnBuyers(p, no, [...orders.where((o) => _stillOut(o, p, no) > 0)], reason);
     _log(me, 'Recalled a batch', '${p.name}, batch $no. $reason');
     return null;
@@ -55,8 +47,8 @@ extension Recalls on Engine {
       no,
       orders,
       'Stop ${eaten.contains(p.form) ? 'taking' : 'using'} ${p.name} from batch $no',
-      'The batch number is on the pack. Ask our pharmacist what to do now, or bring the pack '
-          'back to us. The reason: $reason',
+      'Check the batch number on the pack. Ask our pharmacist what to do, or bring the pack '
+          'back. Reason: $reason',
     );
   }
 
@@ -90,26 +82,19 @@ extension Recalls on Engine {
       _notify(
         free.rider!.id,
         NoticeKind.order,
-        'You can deliver ${free.number} after all',
-        body: 'Nothing in the bag is recalled. It was a mistake.',
+        'You can deliver ${free.number}',
+        body: 'The recall was a mistake.',
         route: Paths.riderJob(free.id),
         instead: _onHold(free),
       );
     }
-    _tellTeam(
-      me,
-      p,
-      no,
-      'Batch $no of ${p.name} is not recalled after all',
-      'It can go back on the shelf.',
-    );
+    _tellTeam(me, p, no, 'Recall of batch $no undone', '${p.name} can go back on the shelf.');
     _tellBuyers(
       p,
       no,
       orders,
       '${p.name} from batch $no is not recalled',
-      'Our earlier message was a mistake, and we are sorry. Ask our pharmacist if you are not '
-          'sure what to do.',
+      'Sorry, our earlier message was a mistake. Ask our pharmacist if you are not sure.',
     );
     _log(me, 'Took back a recall', '${p.name}, batch $no');
     return null;
@@ -221,11 +206,10 @@ extension Recalls on Engine {
     _notifyRole(
       Role.shopkeeper,
       NoticeKind.order,
-      '${o.number} has recalled packs in it',
+      '${o.number} has recalled packs',
       body: left
-          ? '$what. ${o.rider!.name} was told to bring the bag back.'
-          : '$what. Swap them for another batch, or '
-                '${o.lines.length > 1 ? 'take them off' : 'cancel'} the order.',
+          ? '$what. ${o.rider!.name} was told to bring it back.'
+          : '$what. Swap the packs or ${o.lines.length > 1 ? 'remove the item' : 'cancel the order'}.',
       route: Paths.shopOrder(o.id),
       instead: _onHold(o),
     );
@@ -234,8 +218,7 @@ extension Recalls on Engine {
       o.rider!.id,
       NoticeKind.order,
       'Bring ${o.number} back to the shop',
-      body:
-          'Something in the bag is recalled. Do not hand it over. You are still paid for the trip.',
+      body: 'Do not hand it over. An item in it is recalled. You are still paid for the trip.',
       route: Paths.riderJob(o.id),
       instead: _onHold(o),
     );

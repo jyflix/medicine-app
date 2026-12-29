@@ -143,6 +143,49 @@ class _BoxSceneState extends State<BoxScene> with TickerProviderStateMixin {
   }
 }
 
+/// The box while it is shut, small enough for a card that leads to it.
+class BoxMark extends StatelessWidget {
+  const BoxMark({super.key, this.size = 56});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _Mark(_Ink.of(context.pal)));
+}
+
+/// The shut box on the pale capsule that lies behind all pictures of the app.
+class _Mark extends CustomPainter {
+  const _Mark(this.ink);
+
+  final _Ink ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const half = 47.0, tall = 30.0, round = Radius.circular(tall);
+    canvas
+      ..save()
+      ..scale(size.width / 100, size.height / 100)
+      ..place(50, 50, angle: -0.62)
+      ..drawRRect(
+        RRect.fromLTRBAndCorners(-half, -tall, 0.2, tall, topLeft: round, bottomLeft: round),
+        Paint()..color = ink.inks.soft,
+      )
+      ..drawRRect(
+        RRect.fromLTRBAndCorners(-0.2, -tall, half, tall, topRight: round, bottomRight: round),
+        Paint()..color = ink.inks.warm,
+      )
+      ..restore()
+      ..pill(18, 78, 82, 81, ink.inks.mid)
+      ..translate(50 - _Spots.boxX, 80 - _Spots.floor);
+    _Front(ink, 0).paint(canvas, size);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Mark old) => old.ink.inks != ink.inks;
+}
+
 /// Where things are in the picture, in logical pixels. The box stands around [boxX], [half] of its
 /// width to each side, from its [rim] down to the [floor]. The shelf is a [board] that begins at
 /// [shelfFrom].

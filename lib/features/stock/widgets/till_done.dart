@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -5,8 +7,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../../core/state/store.dart';
-import '../../staff/cautions.dart';
 import '../../staff/order_sheets.dart';
 import '../till.dart';
 import 'bill_printer.dart';
@@ -27,11 +27,7 @@ class TillDone extends ConsumerStatefulWidget {
 }
 
 class _TillDoneState extends ConsumerState<TillDone> {
-  /// Set once somebody has pulled a bill off, so nobody has to tell them again.
-  static const _knows = 'pulled-a-bill';
-
   final _scroll = ScrollController();
-  late final bool _explain = ref.read(storeProvider).read(_knows) == null;
   bool _ripped = false;
 
   @override
@@ -40,26 +36,17 @@ class _TillDoneState extends ConsumerState<TillDone> {
     super.dispose();
   }
 
-  void _onRip() {
-    ref.read(storeProvider).write(_knows, 'yes');
-    setState(() => _ripped = true);
-  }
-
   @override
   Widget build(BuildContext context) {
     final Sold(:given) = widget.sold;
     final order = ref.row(Col.orders, widget.sold.order.id) ?? widget.sold.order;
     final till = ref.read(tillProvider.notifier);
-    final shop = ref.watch(shopProvider), now = ref.watch(clockProvider)();
+    final shop = ref.watch(shopProvider);
     final undone = order.status.isFailed;
     final change = given - order.bill.total;
     return AppPage(
-      title: undone ? 'Sale undone' : 'Sale finished',
-      subtitle: [
-        order.number,
-        if (order.customer.phone.isNotEmpty || order.customer.name != walkInCustomer)
-          order.customer.name,
-      ].join(', '),
+      title: undone ? 'Sale undone' : 'Sale complete',
+      subtitle: order.customer.name == walkInCustomer ? null : order.customer.name,
       controller: _scroll,
       // Up here they stay in one place, however long the bill is.
       actions: [
@@ -78,13 +65,9 @@ class _TillDoneState extends ConsumerState<TillDone> {
       ],
       children: undone
           ? [
-              NoticePanel(
-                icon: Icons.undo_rounded,
-                title: 'Give ${order.bill.total} back',
-                text: 'The packs count as on the shelf again.',
-              ),
+              PayAmount('Return to customer', order.bill.total, place: 'back'),
               CapsuleButton(
-                label: 'Put the items back on the bill',
+                label: 'Restore bill',
                 icon: Icons.receipt_long_rounded,
                 tone: ButtonTone.soft,
                 onPressed: till.putBack,
@@ -92,40 +75,29 @@ class _TillDoneState extends ConsumerState<TillDone> {
             ]
           : [
               if (change.isPositive)
-                _fading(PayAmount('Give back', change, color: context.pal.good, place: 'back')),
+                _fading(PayAmount('Change', change, color: context.pal.good, place: 'back')),
               // Painted from the bottom up, because the paper falls in front of the rest.
               Column(
                 verticalDirection: VerticalDirection.up,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Gap.l,
+                spacing: Gap.xl,
                 children: [
                   _fading(
-                    PanelGroup(
-                      children: [
-                        PanelRow(
-                          icon: Icons.undo_rounded,
-                          tone: Tone.bad,
-                          title: 'Undo this sale',
-                          subtitle:
-                              'Until '
-                              '${midSentence(dayTimeLabel(order.createdAt.add(undoSaleFor), now))}',
-                          onTap: () => askToUndoSale(context, ref, order),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_explain && !Motion.reduced(context))
-                    _fading(
-                      Text(
-                        'Pull the bill off, or tap "Next customer".',
-                        textAlign: TextAlign.center,
-                        style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                    Center(
+                      child: CapsuleButton(
+                        label: 'Undo sale',
+                        icon: Icons.undo_rounded,
+                        tone: ButtonTone.danger,
+                        small: true,
+                        expand: false,
+                        onPressed: () => askToUndoSale(context, ref, order).ignore(),
                       ),
                     ),
+                  ),
                   BillPrinter(
                     key: widget.printer,
                     mayPull: () => !_scroll.hasClients || _scroll.offset <= 0,
-                    onRip: _onRip,
+                    onRip: () => setState(() => _ripped = true),
                     onTorn: till.next,
                     child: PrintedBill(order, given: given),
                   ),
@@ -154,29 +126,58 @@ class PrintedBill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopProvider), bill = order.bill;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(shop.name, textAlign: TextAlign.center, style: context.text.titleMedium),
-        const SizedBox(height: 2),
-        Text(
-          '${order.number}, ${fullDateLabel(order.createdAt)}, ${clockLabel(order.createdAt)}',
-          textAlign: TextAlign.center,
-          style: context.text.bodySmall,
+    final at = '${fullDateLabel(order.createdAt)}, ${clockLabel(order.createdAt)}';
+    final lines = [for (final line in order.lines) ('${line.qty} x ${line.name}', '${line.total}')];
+    return LayoutBuilder(
+      builder: (context, box) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: _lettersFor(context, lines, box.maxWidth),
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(shop.name, textAlign: TextAlign.center, style: context.text.titleMedium),
+              const SizedBox(height: 2),
+              for (final words in [order.number, at])
+                Text(words, textAlign: TextAlign.center, style: context.text.bodySmall),
+              const ReceiptRule(),
+              for (final (name, sum) in lines) ReceiptLine(name, sum),
+              const ReceiptRule(),
+              if (!bill.roundOff.isZero) ReceiptLine('Round off', bill.roundOff.format(plus: true)),
+              ReceiptLine('Total', '${bill.total}', strong: true),
+              // Only a registered shop may collect GST.
+              if (shop.gstin.isNotEmpty) ReceiptLine('GST included', '${bill.gstIncluded}'),
+              if (given > bill.total) ...[
+                ReceiptLine('Cash', '$given'),
+                ReceiptLine('Change', '${given - bill.total}'),
+              ] else
+                ReceiptLine('Paid by', order.payMethod.label),
+            ],
+          ),
         ),
-        const ReceiptRule(),
-        for (final line in order.lines) ReceiptLine('${line.qty} x ${line.name}', '${line.total}'),
-        const ReceiptRule(),
-        if (!bill.roundOff.isZero) ReceiptLine('Round off', bill.roundOff.format(plus: true)),
-        ReceiptLine('Total', '${bill.total}', strong: true),
-        // Only a registered shop may collect GST.
-        if (shop.gstin.isNotEmpty) ReceiptLine('GST in these prices', '${bill.gstIncluded}'),
-        if (given > bill.total) ...[
-          ReceiptLine('Cash', '$given'),
-          ReceiptLine('Change', '${given - bill.total}'),
-        ] else
-          ReceiptLine('Paid by', order.payMethod.label),
-      ],
+      ),
     );
+  }
+
+  /// How large the letters may be so that every product which has room in one line at the normal
+  /// size still has it. The paper gets no wider with them.
+  static double _lettersFor(BuildContext context, List<(String, String)> lines, double room) {
+    final wanted = context.letters;
+    if (wanted <= 1 || !context.roomy) return wanted;
+    final painter = TextPainter(textDirection: Directionality.of(context));
+    double widthOf(String words, TextStyle style) =>
+        (painter
+              ..text = TextSpan(text: words, style: style)
+              ..layout())
+            .width;
+    var most = wanted;
+    for (final (name, sum) in lines) {
+      final width =
+          widthOf(name, context.text.bodyMedium!) +
+          widthOf(sum, numberStyle(15.5, weight: FontWeight.w600)) +
+          Gap.l;
+      if (width <= room) most = math.min(most, room / width);
+    }
+    painter.dispose();
+    return math.max(1, most);
   }
 }

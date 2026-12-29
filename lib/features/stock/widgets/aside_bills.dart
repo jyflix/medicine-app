@@ -9,14 +9,15 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../bill.dart';
 import 'landing.dart';
+import 'line_words.dart';
 
-/// Puts the bill at the counter aside: its paper shrinks to a slip in the row above the products.
-void putBillAside(BuildContext context, WidgetRef ref) {
+/// Puts the bill at the counter on hold: its paper shrinks to a slip in the row above the products.
+void holdBill(BuildContext context, WidgetRef ref) {
   final view = ref.read(billViewProvider);
   final aside = ref.read(asideBillsProvider.notifier).putAside();
   if (aside == null) {
     Haptics.error();
-    Toast.show(context, 'Five bills are waiting already. Finish one of them first.');
+    Toast.show(context, 'Only 5 bills can be on hold');
     return;
   }
   Haptics.snap();
@@ -35,13 +36,15 @@ const billPaper = 'paper';
 
 String _placeOf(AsideBill aside) => 'aside/${aside.id}';
 
-/// The bills that were put aside, as slips in a row. A tap opens one of them again, and what is
-/// at the counter takes its place.
+/// The bills on hold, as slips in a row. A tap opens one of them again, and what is at the counter
+/// takes its place.
 class AsideSlips extends ConsumerWidget {
   const AsideSlips({super.key, required this.onOpen});
 
   /// Called before a bill is opened, so that nobody is in the middle of a payment.
   final VoidCallback onOpen;
+
+  static const _gap = Gap.m;
 
   void _open(BuildContext context, WidgetRef ref, AsideBill aside) {
     onOpen();
@@ -63,7 +66,7 @@ class AsideSlips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bills = ref.watch(asideBillsProvider);
-    final size = _Slip.sizeOf(context), step = size.width + Gap.s;
+    final size = _Slip.sizeOf(context), step = size.width + _gap;
     return Unfold(
       child: bills.isEmpty
           ? null
@@ -76,14 +79,14 @@ class AsideSlips extends ConsumerWidget {
                   pageInset(box.maxWidth),
                   0,
                   pageInset(box.maxWidth),
-                  Gap.m,
+                  Gap.l,
                 ),
                 child: AnimatedContainer(
                   // With other letters everything is there in its new size at once.
                   key: ValueKey(size),
                   duration: Motion.reduced(context) ? Duration.zero : Motion.base,
                   curve: Motion.travel,
-                  width: step * bills.length - Gap.s,
+                  width: step * bills.length - _gap,
                   height: size.height,
                   child: Stack(
                     clipBehavior: Clip.none,
@@ -117,8 +120,8 @@ class _Slip extends ConsumerWidget {
   final VoidCallback onTap;
 
   static Size sizeOf(BuildContext context) {
-    final scale = math.min(MediaQuery.textScalerOf(context).scale(10) / 10, 1.6);
-    return Size(136 * scale, 20 + 42 * scale);
+    final letters = math.min(context.letters, 1.6);
+    return Size(72 + 74 * letters, 26 + 40 * letters);
   }
 
   @override
@@ -126,9 +129,7 @@ class _Slip extends ConsumerWidget {
     final view = ref.watch(asideViewProvider(aside.id)), now = ref.watch(clockProvider)();
     return Pressable(
       onTap: onTap,
-      label:
-          'Bill of ${view.total}, put aside at ${clockLabel(aside.since)}, '
-          '${_who(aside, view)}. Open it.',
+      label: 'Bill of ${view.total}, on hold, ${_whose(aside, now)}, ${packs(view.units)}',
       depth: 0.94,
       shape: const RoundedRectangleBorder(borderRadius: Corner.small),
       child: ReceiptPaper(padding: EdgeInsets.zero, child: _SlipWords(view, aside, now)),
@@ -136,9 +137,12 @@ class _Slip extends ConsumerWidget {
   }
 }
 
-/// Whoever left their name is easier to find again than "2 items".
-String _who(AsideBill aside, BillView view) =>
-    aside.bill.customer.isEmpty ? packs(view.units) : aside.bill.customer.split(' ').first;
+/// Whose bill it is: by their name, or else since when they have been gone.
+String _whose(AsideBill aside, DateTime now) => aside.bill.customer.isNotEmpty
+    ? aside.bill.customer.split(' ').first
+    : dayOf(aside.since) == dayOf(now)
+    ? clockLabel(aside.since)
+    : dayLabel(aside.since, now);
 
 class _SlipWords extends StatelessWidget {
   const _SlipWords(this.view, this.aside, this.now);
@@ -148,25 +152,40 @@ class _SlipWords extends StatelessWidget {
   final DateTime now;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: 1.6,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(13, 8, 8, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${view.total}', maxLines: 1, style: numberStyle(18, color: context.pal.ink)),
-          Text(
-            '${_who(aside, view)}, '
-            '${dayOf(aside.since) == dayOf(now) ? clockLabel(aside.since) : midSentence(dayLabel(aside.since, now))}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.bodySmall,
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.6,
+      child: Padding(
+        // The torn edge at the bottom takes some of its room.
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 16),
+        child: Row(
+          children: [
+            IconWell(Icons.pause_rounded, size: 36, color: pal.warnSoft, ink: pal.warn),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('${view.total}', style: numberStyle(18, color: pal.ink)),
+                  ),
+                  Text(
+                    _whose(aside, now),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.bodySmall!.copyWith(fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The paper on its way between the open bill and the slip: what is written on it gets smaller
@@ -194,27 +213,14 @@ class _Folding extends StatelessWidget {
               350,
               Column(
                 children: [
-                  const SizedBox(height: 6),
-                  for (final (:product, :qty, stock: _) in view.lines.take(8))
+                  const SizedBox(height: 4),
+                  for (final (:product, :qty, stock: _) in view.lines.take(6))
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
-                      child: Row(
-                        spacing: 12,
-                        children: [
-                          MedicineArt.product(product, size: 46),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(product.name, maxLines: 1, style: context.text.titleMedium),
-                                Text(
-                                  '${product.price * qty}',
-                                  style: numberStyle(17, color: context.pal.ink),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+                      child: LineWords(
+                        product,
+                        qty: qty,
+                        picture: MedicineArt.product(product, size: LineWords.pictureSize),
                       ),
                     ),
                 ],

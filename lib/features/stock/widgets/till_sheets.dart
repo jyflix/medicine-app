@@ -33,11 +33,7 @@ final class TillSheets extends Notifier<int> {
 Future<bool> askForPrescription(BuildContext context, WidgetRef ref) async =>
     await ref
         .read(tillSheetsProvider.notifier)
-        .show<bool>(
-          context,
-          title: 'Have you seen the prescription?',
-          body: const _Prescription(),
-        ) ??
+        .show<bool>(context, title: 'Check prescription', body: const _Prescription()) ??
     false;
 
 class _Prescription extends ConsumerStatefulWidget {
@@ -106,8 +102,8 @@ class _PrescriptionState extends ConsumerState<_Prescription> {
     final known = ref.watch(knownDoctorsProvider), doctors = known.keys.take(8);
     final regular = ref.watch(billCustomerProvider);
     final register = strict == null
-        ? 'Both go into the prescription register. You can leave them empty.'
-        : '${strict.name} is on ${strict.schedule.label}, so the register needs all three.';
+        ? 'Optional, for the register'
+        : 'Required for ${strict.schedule.label}';
     FormFieldValidator<String>? need(String words) =>
         strict == null ? null : (typed) => typed!.trim().isEmpty ? words : null;
     return Form(
@@ -117,7 +113,7 @@ class _PrescriptionState extends ConsumerState<_Prescription> {
         children: [
           if (names.isNotEmpty)
             Text(
-              '${joinWords(names)} may only be sold with one.',
+              'Needed for ${joinWords(names)}',
               style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
             ),
           const SizedBox(height: Gap.l),
@@ -128,12 +124,12 @@ class _PrescriptionState extends ConsumerState<_Prescription> {
             capitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             maxLength: 60,
-            validator: need("Write down the doctor's name."),
+            validator: need("Enter the doctor's name"),
             onChanged: (_) => setState(() {}),
           ),
           if (doctors.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: Gap.s),
+              padding: const EdgeInsets.only(top: Gap.m),
               child: ChoiceChips<String>(
                 value: _doctor.text.trim(),
                 onChanged: (name) => _pick(name, known[name]!),
@@ -148,12 +144,12 @@ class _PrescriptionState extends ConsumerState<_Prescription> {
                     padding: const EdgeInsets.only(top: Gap.m),
                     child: AppField(
                       controller: _place,
-                      label: 'Where the doctor is',
+                      label: "Doctor's address",
                       icon: Icons.place_outlined,
                       capitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       maxLength: 200,
-                      validator: need('Copy it from the prescription.'),
+                      validator: need("Enter the doctor's address"),
                     ),
                   ),
           ),
@@ -174,16 +170,16 @@ class _PrescriptionState extends ConsumerState<_Prescription> {
               capitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               maxLength: 60,
-              validator: need('Write down who it is for.'),
+              validator: need("Enter the patient's name"),
             ),
           const SizedBox(height: Gap.xl),
           CapsuleButton(
-            label: 'Yes, I have seen it',
+            label: 'Mark as checked',
             icon: Icons.verified_rounded,
             onPressed: () => _answer(true),
           ),
-          const SizedBox(height: 10),
-          CapsuleButton(label: 'Not yet', tone: ButtonTone.soft, onPressed: () => _answer(false)),
+          const SizedBox(height: Gap.m),
+          CapsuleButton(label: 'Not now', tone: ButtonTone.soft, onPressed: () => _answer(false)),
         ],
       ),
     );
@@ -215,7 +211,7 @@ class _ForWhom extends StatelessWidget {
       spacing: Gap.s,
       children: [
         Text(
-          others.isEmpty ? 'For ${regular.name}' : 'Who is it for?',
+          others.isEmpty ? 'Patient: ${regular.name}' : 'Patient',
           style: context.text.titleSmall,
         ),
         if (others.isNotEmpty)

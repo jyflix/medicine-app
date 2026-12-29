@@ -62,16 +62,16 @@ void main() {
     await shot(tester, 'stock_till_ready_$tail');
     await press(app, find.text('Take payment'));
     await shot(tester, 'stock_till_rx_$tail');
-    await press(app, find.text('Yes, I have seen it'));
+    await press(app, find.text('Mark as checked'));
     await shot(tester, 'stock_till_pay_$tail');
     await press(app, find.text('UPI'));
     await shot(tester, 'stock_till_upi_$tail');
     await press(app, find.text('Cash'));
     await press(app, find.text('₹200'));
     await shot(tester, 'stock_till_change_$tail');
-    await press(app, find.text('Finish sale'), 2600);
+    await press(app, find.text('Mark as paid'), 2600);
     await shot(tester, 'stock_till_done_$tail');
-    await press(app, find.text('Next customer'), 1600);
+    await press(app, find.text('New sale'), 1600);
     await shot(tester, 'stock_till_next_$tail');
   }
 
@@ -80,7 +80,11 @@ void main() {
     testWidgets('shelves $tail', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
       await scrolled(tester, 'stock_list_$tail', 2);
-      for (final (label, name) in [('Low', 'low'), ('Expired', 'expired'), ('Hidden', 'hidden')]) {
+      for (final (label, name) in [
+        ('Low stock', 'low'),
+        ('Expired', 'expired'),
+        ('Hidden', 'hidden'),
+      ]) {
         await press(app, find.bySemanticsLabel(RegExp('^$label(, [0-9]+)?\$')));
         await shot(tester, 'stock_${name}_$tail');
       }
@@ -115,7 +119,7 @@ void main() {
     });
     testWidgets('buying $tail', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
-      await press(app, find.text('Make an order list'));
+      await press(app, find.text('Order list'));
       await scrolled(tester, 'stock_order_$tail', 2);
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
       await app.settle();
@@ -204,10 +208,10 @@ void main() {
     if (find.text('Take payment').evaluate().isNotEmpty) {
       await press(app, find.text('Take payment'));
     }
-    await press(app, find.text('Finish sale'), 5200);
+    await press(app, find.text('Mark as paid'), 5200);
     await shot(tester, 'stock_state_unsure_$tail');
     await press(app, find.text('Try again'), 2600);
-    await press(app, find.text('Undo this sale'));
+    await press(app, find.text('Undo sale'));
     await press(app, find.text('Wrong item'));
     await press(app, find.widgetWithText(CapsuleButton, 'Undo this sale'), 5200);
     await shot(tester, 'stock_state_undone_$tail');
@@ -277,7 +281,7 @@ void main() {
     await shot(tester, 'stock_categories_small');
     app.router.pop();
     await app.settle();
-    await press(app, find.text('Make an order list'));
+    await press(app, find.text('Order list'));
     await scrolled(tester, 'stock_order_small', 3, by: 420);
   });
 
@@ -313,7 +317,7 @@ void main() {
     });
   }
 
-  /// A sale that is paid and waits for "Finish sale".
+  /// A sale that is paid and waits for "Mark as paid".
   Future<TestApp> paid(WidgetTester tester) async {
     final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
     for (final code in ['8900412569091', '8900412569091']) {
@@ -330,7 +334,7 @@ void main() {
 
   testWidgets('film of the bill printing', (tester) async {
     await paid(tester);
-    await tester.tap(find.text('Finish sale'));
+    await tester.tap(find.text('Mark as paid'));
     await tester.pump();
     await filmstrip(tester, 'stock_film_print', const [
       100, 300, 500, 700, 900, 1100, 1300, 1500, 1700, 2000, 2400, 3000, //
@@ -339,8 +343,8 @@ void main() {
 
   testWidgets('film of the bill tearing off', (tester) async {
     final app = await paid(tester);
-    await press(app, find.text('Finish sale'), 3200);
-    await tester.tap(find.text('Next customer'));
+    await press(app, find.text('Mark as paid'), 3200);
+    await tester.tap(find.text('New sale'));
     await tester.pump();
     await filmstrip(tester, 'stock_film_tear', const [
       50, 120, 180, 240, 300, 360, 420, 500, 600, 700, 850, 1200, //
@@ -349,7 +353,7 @@ void main() {
 
   testWidgets('film of pulling the bill', (tester) async {
     final app = await paid(tester);
-    await press(app, find.text('Finish sale'), 3200);
+    await press(app, find.text('Mark as paid'), 3200);
     final hand = await tester.startGesture(const Offset(195, 330));
     for (var i = 0; i < 4; i++) {
       await hand.moveBy(const Offset(4, 30));
@@ -428,11 +432,12 @@ void main() {
       await shot(tester, 'stock_recall_count_$name');
       await press(app, find.text('Recalled'));
       await shot(tester, 'stock_recall_ask_$name');
-      await press(app, find.text('It may be too weak'));
-      await tester.ensureVisible(find.text('Recall this batch'));
+      await press(app, find.text('May be too weak'));
+      final recall = find.widgetWithText(CapsuleButton, 'Recall batch');
+      await tester.ensureVisible(recall);
       await app.settle(400);
       await shot(tester, 'stock_recall_ready_$name');
-      await press(app, find.text('Recall this batch'), 1600);
+      await press(app, recall, 1600);
       await shot(tester, 'stock_recall_page_$name');
       await app.settle(5000);
       await press(app, find.text('KVP9457'));
@@ -445,12 +450,13 @@ void main() {
         await tester.drag(find.byType(ListView).last, const Offset(0, -900));
         await app.settle(600);
       }
-      await tester.tap(find.textContaining('left no number'));
+      await tester.tap(find.textContaining('without phone number'));
       await app.settle(800);
       await shot(tester, 'stock_recall_end_$name');
-      await press(app, find.text('It was a mistake'));
+      final undo = find.widgetWithText(CapsuleButton, 'Undo recall');
+      await press(app, undo);
       await shot(tester, 'stock_recall_sure_$name');
-      await press(app, find.text('Yes, it was a mistake'), 1600);
+      await press(app, undo.last, 1600);
       await shot(tester, 'stock_recall_freed_$name');
     }
   });
@@ -474,7 +480,7 @@ void main() {
         scale: 1,
       );
       await shot(tester, 'stock_regular_nobody_$name');
-      await press(app, find.text('Add a customer'));
+      await press(app, find.text('Add customer'));
       // Somebody whose number nobody has checked yet.
       await tester.enterText(find.byType(TextField).last, 'adit');
       await app.settle(700);
@@ -493,7 +499,7 @@ void main() {
       }
       await app.settle(1500);
       await shot(tester, 'stock_regular_known_$name');
-      await press(app, find.text('The usual'), 0);
+      await press(app, find.text('Add usual'), 0);
       if (name == 'light') {
         await filmstrip(tester, 'stock_film_usual', const [
           0, 80, 160, 240, 320, 400, 480, 560, 640, 760, 900, 1100, //
@@ -504,9 +510,9 @@ void main() {
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -460));
       await app.settle(600);
       await shot(tester, 'stock_regular_bill_$name');
-      await press(app, find.text('Prescription not seen yet'));
+      await press(app, find.text('Prescription'));
       await shot(tester, 'stock_regular_whom_$name');
-      await press(app, find.text('Not yet'));
+      await press(app, find.text('Not now'));
     }
   });
 
@@ -525,8 +531,8 @@ void main() {
         text: text,
         scale: 1,
       );
-      await press(app, find.text('Unpack the box'));
-      await press(app, find.widgetWithText(AppField, text > 1 ? 'Batch' : 'Batch number'));
+      await press(app, find.text('Receive'));
+      await press(app, find.widgetWithText(AppField, 'Batch number'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       await app.settle(500);
       for (final typed in ['CAL7711', '0828', '40']) {
@@ -571,7 +577,7 @@ void main() {
       await app.settle();
       await press(app, find.text('KVP8804'));
       await shot(tester, 'stock_cost_batch_$name');
-      await press(app, find.textContaining('Bought for ₹'));
+      await press(app, find.text('Cost per pack'));
       await shot(tester, 'stock_cost_right_$name');
       app.router.pop();
       await app.settle();
@@ -586,10 +592,11 @@ void main() {
     await press(app, find.text('KVP8804'));
     await tester.tap(find.text('Recalled'));
     await filmstrip(tester, 'stock_film_recall_ask', const [0, 60, 120, 180, 240, 320]);
-    await press(app, find.text('It may be too weak'));
-    await tester.ensureVisible(find.text('Recall this batch'));
+    await press(app, find.text('May be too weak'));
+    final recall = find.widgetWithText(CapsuleButton, 'Recall batch');
+    await tester.ensureVisible(recall);
     await app.settle(400);
-    await tester.tap(find.text('Recall this batch'));
+    await tester.tap(recall);
     await filmstrip(tester, 'stock_film_recall', const [
       0, 80, 160, 240, 320, 400, 480, 560, 640, 720, 800, 900, //
     ]);
@@ -619,14 +626,14 @@ void main() {
       await shot(tester, 'stock_strict_bill_$name');
       await tester.tap(find.text('Take payment'));
       await app.settle(1000);
-      await press(app, find.text('Yes, I have seen it'));
+      await press(app, find.text('Mark as checked'));
       await shot(tester, 'stock_strict_$name');
-      await press(app, find.text('Not yet'));
+      await press(app, find.text('Not now'));
     }
   });
 
   /// Bills that wait beside the one at the counter, wherever there is little room for them.
-  testWidgets('bills put aside', (tester) async {
+  testWidgets('bills on hold', (tester) async {
     for (final (name, size, text, dark) in [
       ('dark', const Size(390, 844), 1.0, true),
       ('small', _small, 1.0, false),
@@ -650,7 +657,7 @@ void main() {
         app.container.read(counterBillProvider.notifier).restore(bill);
         await app.settle(600);
         if (bill.items.length + bill.items.values.first < 7) {
-          await press(app, spoken('Put aside'));
+          await press(app, spoken('Hold'));
         }
       }
       await shot(tester, 'stock_aside_$name');
@@ -662,14 +669,14 @@ void main() {
     }
   });
 
-  testWidgets('film of a bill put aside and opened again', (tester) async {
+  testWidgets('film of a bill held and opened again', (tester) async {
     final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopCounter);
     final keeper = app.container.read(counterBillProvider.notifier)
       ..restore(
         const CounterBill(items: {'paracetamol-650': 2, 'ors-orange': 4}, customer: 'Asha Rao'),
       );
     await app.settle(1000);
-    await tester.tap(spoken('Put aside'));
+    await tester.tap(spoken('Hold'));
     await filmstrip(tester, 'stock_film_aside', const [
       0, 40, 80, 120, 160, 200, 240, 280, 320, 400, 520, 700, //
     ]);
@@ -693,7 +700,7 @@ void main() {
     ]);
     await tester.tap(find.bySemanticsLabel('₹200 more'));
     await app.settle();
-    await tester.tap(find.text('Finish sale'));
+    await tester.tap(find.text('Mark as paid'));
     await filmstrip(tester, 'stock_film_to_receipt', const [
       0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 420, 600, //
     ]);

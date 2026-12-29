@@ -32,7 +32,7 @@ class StockProductScreen extends ConsumerWidget {
     final batches = p.inSellingOrder, next = p.nextOut(now);
     return AppPage(
       title: p.name,
-      subtitle: '${p.pack}, ${p.maker}',
+      subtitle: p.maker,
       actions: [
         RoundButton(
           icon: Icons.edit_rounded,
@@ -49,42 +49,38 @@ class StockProductScreen extends ConsumerWidget {
       children: [
         Arrive(index: 0, child: _OnTheShelf(p, now)),
         Arrive(index: 1, child: _Price(p)),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionTitle('Batches'),
-            const SizedBox(height: Gap.s),
-            LivingList(
-              // A recall is what somebody has to see to first.
-              items: [...p.calledBack, ...batches],
-              idOf: (b) => b.batchNo,
-              gap: Gap.s,
-              builder: (context, b) => Unfold(
-                child: b.recalled != null
-                    ? RecalledBatch(key: const ValueKey('recalled'), product: p, batch: b)
-                    : _Batch(
-                        key: const ValueKey('sold'),
-                        product: p,
-                        batch: b,
-                        sellsFirst: b == next && batches.length > 1,
-                        expired: b.expiredOn(now),
+        // An empty shelf has nothing more to say than the figure on top.
+        Unfold(
+          child: batches.isEmpty && p.calledBack.isEmpty
+              ? null
+              : Column(
+                  key: const ValueKey('batches'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionTitle('Batches'),
+                    const SizedBox(height: Gap.s),
+                    LivingList(
+                      // A recall is what somebody has to see to first.
+                      items: [...p.calledBack, ...batches],
+                      idOf: (b) => b.batchNo,
+                      builder: (context, b) => Unfold(
+                        child: b.recalled != null
+                            ? RecalledBatch(key: const ValueKey('recalled'), product: p, batch: b)
+                            : _Batch(
+                                key: const ValueKey('sold'),
+                                product: p,
+                                batch: b,
+                                sellsFirst: b == next && batches.length > 1,
+                                expired: b.expiredOn(now),
+                              ),
                       ),
-              ),
-            ),
-            Unfold(
-              child: batches.isNotEmpty
-                  ? null
-                  : Text(
-                      key: const ValueKey('none'),
-                      'Nothing on the shelf. Customers can ask to be told when it is back.',
-                      style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
                     ),
-            ),
-          ],
+                  ],
+                ),
         ),
         _Pace(p, now),
         _Showing(p),
-        StockReviews(p),
+        _More(p),
       ],
     );
   }
@@ -100,8 +96,7 @@ class ProductGone extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.search),
-        title: 'This product is no longer here',
-        body: 'Somebody may have taken it out of the shop.',
+        title: 'Product not found',
         action: 'Back to stock',
         onAction: () => context.go(Paths.shopStock),
       ),
@@ -121,7 +116,7 @@ class _OnTheShelf extends ConsumerWidget {
     final pal = context.pal, p = product;
     final left = p.stockOn(now), low = p.isLowOn(now);
     final sold = ref.watch(unitsSoldProvider.select((s) => s[p.id] ?? 0));
-    final big = numberStyle(64, color: low ? pal.bad : pal.ink);
+    final pace = left == 0 ? null : paceWords(p, sold, now);
     return Panel(
       padding: const EdgeInsets.fromLTRB(18, 16, 20, 18),
       child: Column(
@@ -141,13 +136,28 @@ class _OnTheShelf extends ConsumerWidget {
                         alignment: Alignment.centerRight,
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: 1.3,
-                          child: RollingNumber(value: left, style: big),
+                          child: RollingNumber(
+                            value: left,
+                            style: numberStyle(64, color: low ? pal.bad : pal.ink),
+                          ),
                         ),
                       ),
-                      Text(
-                        low && left > 0 ? 'left, running low' : 'on the shelf',
-                        textAlign: TextAlign.end,
-                        style: context.text.bodyMedium!.copyWith(color: low ? pal.bad : pal.muted),
+                      Unfold(
+                        alignment: Alignment.topRight,
+                        child: Column(
+                          key: ValueKey((left == 0, low)),
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          spacing: Gap.s,
+                          children: [
+                            if (left > 0)
+                              Text(
+                                'in stock',
+                                style: context.text.bodyMedium!.copyWith(color: pal.muted),
+                              ),
+                            if (low)
+                              Tag(left == 0 ? 'Out of stock' : 'Low stock', tone: Tone.bad),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -155,19 +165,20 @@ class _OnTheShelf extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: Gap.l),
           LayoutBuilder(
             builder: (context, box) =>
                 ShelfGauge(product: p, now: now, size: Size(box.maxWidth, 18)),
           ),
-          const SizedBox(height: 10),
-          Swap(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              paceWords(p, sold, now),
-              key: ValueKey(paceWords(p, sold, now)),
-              style: context.text.titleSmall,
-            ),
+          Unfold(
+            alignment: Alignment.topLeft,
+            child: pace == null
+                ? null
+                : Padding(
+                    key: ValueKey(pace),
+                    padding: const EdgeInsets.only(top: Gap.m),
+                    child: Text(pace, style: context.text.titleSmall),
+                  ),
           ),
         ],
       ),
@@ -199,7 +210,7 @@ class _Pack extends StatelessWidget {
   }
 }
 
-/// What customers pay, and how far that is under the printed price.
+/// What customers pay for a pack, and how far that is under the printed price.
 class _Price extends StatelessWidget {
   const _Price(this.product);
 
@@ -207,20 +218,42 @@ class _Price extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = product, off = p.offPercent;
+    final p = product, off = p.offPercent, quiet = context.text.bodySmall;
     return Panel(
-      child: Wrap(
-        spacing: Gap.m,
-        runSpacing: Gap.s,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          RollingMoney(
-            value: p.price,
-            style: numberStyle(28, color: context.pal.ink),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      RollingMoney(
+                        value: p.price,
+                        style: numberStyle(28, color: context.pal.ink),
+                      ),
+                      if (p.needsRx) const RxBadge(height: 24),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(p.pack, style: quiet),
+              ],
+            ),
           ),
-          Text('MRP ${p.mrp}', style: context.text.bodyLarge!.copyWith(color: context.pal.muted)),
-          Tag(off > 0 ? '$off% below MRP' : 'Sold at MRP', tone: off > 0 ? Tone.good : Tone.plain),
-          if (p.needsRx) const RxBadge(height: 24),
+          const SizedBox(width: Gap.m),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 6,
+            children: [
+              if (off > 0) Tag('$off% off', tone: Tone.good),
+              Text('MRP ${p.mrp}', style: quiet),
+            ],
+          ),
         ],
       ),
     );
@@ -259,11 +292,11 @@ class _Batch extends ConsumerWidget {
       decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.medium),
       child: Pressable(
         onTap: () => countBatch(context, product.id, batch.batchNo),
-        hint: 'Opens the count',
+        hint: 'Opens the batch',
         depth: 0.985,
         shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+          padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
           child: Row(
             children: [
               Expanded(
@@ -272,23 +305,16 @@ class _Batch extends ConsumerWidget {
                   children: [
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(batch.batchNo, style: context.text.titleMedium),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          Text(batch.batchNo, style: context.text.titleMedium),
+                          Swap(child: sellsFirst ? const Tag('Sells first') : const SizedBox()),
+                        ],
+                      ),
                     ),
-                    Text('Good until ${monthLabel(batch.expiry)}', style: context.text.bodySmall),
-                    Unfold(
-                      alignment: Alignment.topLeft,
-                      child: !sellsFirst
-                          ? null
-                          : const Padding(
-                              key: ValueKey('first'),
-                              padding: EdgeInsets.only(top: 6),
-                              child: Tag(
-                                'Sells first',
-                                icon: Icons.keyboard_double_arrow_up_rounded,
-                              ),
-                            ),
-                    ),
+                    const SizedBox(height: 2),
+                    Text('Expires ${monthLabel(batch.expiry)}', style: context.text.bodySmall),
                   ],
                 ),
               ),
@@ -322,17 +348,21 @@ class _Pace extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Last $paceDays days'),
+        const SectionTitle('Sales'),
         const SizedBox(height: Gap.s),
         Panel(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              RollingNumber(
-                value: total,
-                suffix: ' sold',
-                style: numberStyle(24, color: context.pal.ink),
+              Text.rich(
+                TextSpan(
+                  text: '$total',
+                  style: numberStyle(24, color: context.pal.ink),
+                  children: [
+                    TextSpan(text: '  sold in $paceDays days', style: context.text.bodyMedium),
+                  ],
+                ),
               ),
               if (total > 0) ...[
                 const SizedBox(height: Gap.s),
@@ -369,19 +399,15 @@ class _Showing extends ConsumerWidget {
       children: [
         SwitchRow(
           icon: Icons.storefront_rounded,
-          title: 'On sale',
-          subtitle: p.active
-              ? 'Customers can find and order it'
-              : 'Hidden, and it cannot be sold at the counter',
+          title: 'Show in shop',
+          subtitle: p.active ? null : 'Cannot be ordered or sold',
           value: p.active,
           onChanged: (on) => ref.read(apiProvider).setProductActive(p.id, on),
         ),
         SwitchRow(
           icon: Icons.push_pin_rounded,
-          title: 'Put forward',
-          subtitle: p.needsRx
-              ? 'Prescription medicines are never recommended'
-              : 'First under "Popular" on the home page',
+          title: 'Featured',
+          subtitle: p.needsRx ? 'Not for prescription medicines' : null,
           value: p.featured && !p.needsRx,
           onChanged: p.needsRx
               ? null
@@ -391,13 +417,26 @@ class _Showing extends ConsumerWidget {
                   return ref.read(apiProvider).saveProduct((latest ?? p).copyWith(featured: on));
                 },
         ),
-        PanelRow(
-          icon: Icons.front_hand_rounded,
-          title: 'Recall a batch',
-          subtitle: 'When the maker calls it back, also if it is sold out',
-          onTap: () => recallAny(context, p.id),
-        ),
       ],
     );
   }
+}
+
+/// What customers think of it, and the way to call a batch back.
+class _More extends StatelessWidget {
+  const _More(this.product);
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) => PanelGroup(
+    children: [
+      StockReviews(product),
+      PanelRow(
+        icon: Icons.front_hand_rounded,
+        title: 'Recall batch',
+        onTap: () => recallAny(context, product.id),
+      ),
+    ],
+  );
 }

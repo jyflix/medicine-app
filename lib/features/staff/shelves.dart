@@ -65,9 +65,9 @@ extension ShelfFacts on Product {
 /// Which products the stock list shows.
 enum StockFilter {
   all('All'),
-  low('Low'),
-  out('Out'),
-  expiring('Expiring in $expirySoonDays days'),
+  low('Low stock'),
+  out('Out of stock'),
+  expiring('Expiring'),
   expired('Expired'),
   recalled('Recalled'),
   hidden('Hidden');
@@ -75,7 +75,8 @@ enum StockFilter {
   const StockFilter(this.label);
   final String label;
 
-  /// "Low" also has what is sold out, like the badge of the tab: all of it has to be bought.
+  /// "Low stock" also has what is out of stock, like the badge of the tab: all of it has to be
+  /// bought. "Expiring" looks [expirySoonDays] days ahead.
   bool fits(Product p, DateTime now) => switch (this) {
     all => true,
     low => p.active && p.isLowOn(now),
@@ -97,9 +98,9 @@ enum StockFilter {
 /// In which order the stock list shows them.
 enum StockSort {
   name('A to Z'),
-  emptiest('Emptiest first'),
-  fastest('Sells fastest'),
-  expiry('Expires first');
+  emptiest('Lowest stock'),
+  fastest('Best selling'),
+  expiry('Expiry date');
 
   const StockSort(this.label);
   final String label;
@@ -201,16 +202,16 @@ double pacePerDay(Product p, int sold, DateTime now) =>
 /// For how many days [stock] lasts at [perDay]. Null when nothing sells.
 int? daysLeft(int stock, double perDay) => perDay <= 0 ? null : (stock / perDay).floor();
 
-/// How long the shelf lasts, in words.
+/// How long the shelf lasts at the present pace, in words.
 String paceWords(Product p, int sold, DateTime now) {
   final stock = p.stockOn(now);
-  if (stock == 0) return 'Sold out';
+  if (stock == 0) return 'Out of stock';
   return switch (daysLeft(stock, pacePerDay(p, sold, now))) {
-    null => 'None sold in the last $paceDays days',
-    0 => 'Runs out today at this pace',
-    final days when days < 60 => 'About ${count(days, 'day')} left at this pace',
-    final days when days < 365 => 'About ${days ~/ 30} months left at this pace',
-    _ => 'More than a year left at this pace',
+    null => 'No sales in $paceDays days',
+    0 => 'Runs out today',
+    final days when days < 60 => 'Lasts about ${count(days, 'day')}',
+    final days when days < 365 => 'Lasts about ${days ~/ 30} months',
+    _ => 'Lasts over a year',
   };
 }
 
@@ -277,11 +278,6 @@ BuySum buySum(Product p, {required int sold, required DateTime now}) {
     packs: math.max(0, sells + p.lowAt + spare - shelf),
   );
 }
-
-/// How [packsToBuy] works, for the person who has to trust it.
-const howMuchToBuy =
-    'Enough for the next $paceDays days: what sold in the last $paceDays, plus your '
-    'low-stock level, minus what is on the shelf.';
 
 /// What has to be bought: low, sold out or empty within [runsOutDays] days, and not [coming]
 /// already. What is needed first comes first.

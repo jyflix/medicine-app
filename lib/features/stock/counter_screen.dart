@@ -70,7 +70,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     if (query.trim().isEmpty) return const [];
     final now = ref.read(clockProvider)();
     final found = searchProducts(ref.read(productsProvider), query).toList();
-    // What can be handed over comes before what is sold out.
+    // What can be handed over comes before what is out of stock.
     return [...found.where((p) => p.stockOn(now) > 0), ...found.where((p) => p.stockOn(now) == 0)];
   }
 
@@ -107,9 +107,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     final hidden = byBarcode(ref.read(shelvesProvider), code);
     Toast.show(
       context,
-      hidden == null
-          ? 'No product has the barcode $code'
-          : '${hidden.name} is hidden. Put it on sale first.',
+      hidden == null ? 'Unknown barcode $code' : '${hidden.name} is hidden from sale',
       tone: Tone.bad,
     );
   }
@@ -232,8 +230,8 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
       throw AppFault(
         'short',
         line.stock == 0
-            ? '${line.product.name} is sold out'
-            : 'Only ${line.stock} of ${line.product.name} left',
+            ? '${line.product.name} is out of stock'
+            : '${line.product.name}: only ${line.stock} left',
       );
     }
     final bill = ref.read(counterBillProvider);
@@ -310,7 +308,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
             if (!searching && wide)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: Gap.m),
+                  padding: const EdgeInsets.only(bottom: Gap.l),
                   child: UsualStrip(onAdd: _tap),
                 ),
               ),
@@ -412,8 +410,8 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: across,
                 mainAxisExtent: size.height + Gap.s,
-                mainAxisSpacing: Gap.s,
-                crossAxisSpacing: Gap.s,
+                mainAxisSpacing: QuickTiles.gap,
+                crossAxisSpacing: QuickTiles.gap,
               ),
               // Whole rows only, so that none stands alone at the end.
               itemCount: picks.length < across ? picks.length : picks.length ~/ across * across,
@@ -431,7 +429,7 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
       builder: (context, box) => Padding(
         padding: EdgeInsets.fromLTRB(
           pageInset(box.maxWidth),
-          Gap.m,
+          Gap.l,
           pageInset(box.maxWidth),
           Gap.s,
         ),
@@ -442,9 +440,9 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
 
   Widget _nothing() => EmptyState(
     art: const Spot(SpotKind.search),
-    title: 'Nothing found',
-    body: 'Check the spelling, or search by ingredient or barcode.',
-    action: 'Clear the search',
+    title: 'No products found',
+    body: 'Check the spelling',
+    action: 'Clear search',
     onAction: _clearSearch,
   );
 
@@ -452,14 +450,19 @@ class _CounterScreenState extends ConsumerState<CounterScreen> {
     step: step.runtimeType,
     label: switch (step) {
       Filling() => 'Take payment',
-      Paying(sent: null) => 'Finish sale',
+      Paying(sent: null) => 'Mark as paid',
       Paying() => 'Try again',
-      Sold() => 'Next customer',
+      Sold() => 'New sale',
+    },
+    // The amount goes on to the page of the payment, where it is the largest thing there is.
+    trailing: switch (ref.watch(shownTotalProvider)) {
+      final total when step is Filling && total.isPositive => '$total',
+      _ => null,
     },
     icon: switch (step) {
-      Filling() => Icons.payments_rounded,
+      Filling() => null,
       Paying() => Icons.check_rounded,
-      Sold() => Icons.arrow_forward_rounded,
+      Sold() => Icons.add_rounded,
     },
     celebrate: step is Paying,
     onPressed: switch (step) {

@@ -6,8 +6,10 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../staff/large_text.dart';
 import '../bill.dart';
 import '../till.dart';
+import 'product_name.dart';
 
 // The products beside the bill: tiles for the best sellers, and what the search has found.
 
@@ -21,30 +23,43 @@ class QuickTiles extends ConsumerWidget {
 
   final Ring onAdd;
 
+  /// Between two tiles.
+  static const gap = 10.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final picks = ref.watch(quickPicksProvider);
     if (picks.isEmpty) return const SizedBox.shrink();
     final size = QuickTile.sizeOf(context);
-    // With large letters a second row would push the bill off the screen.
-    final rows = picks.length > 4 && MediaQuery.textScalerOf(context).scale(10) < 14 ? 2 : 1;
+    // With the letters of a phone for weak eyes a second row would push the bill off the screen.
+    final rows = picks.length > 4 && !isLargeText(context) ? 2 : 1;
     return LayoutBuilder(
-      builder: (context, box) => SizedBox(
-        height: size.height * rows + Gap.s * (rows - 1),
-        child: GridView.builder(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: pageInset(box.maxWidth)),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: rows,
-            mainAxisExtent: size.width,
-            mainAxisSpacing: Gap.s,
-            crossAxisSpacing: Gap.s,
+      builder: (context, box) {
+        final inset = pageInset(box.maxWidth);
+        return SizedBox(
+          height: size.height * rows + gap * (rows - 1),
+          child: GridView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: rows,
+              mainAxisExtent: _widthFor(size.width, box.maxWidth - inset),
+              mainAxisSpacing: gap,
+              crossAxisSpacing: gap,
+            ),
+            itemCount: picks.length,
+            itemBuilder: (_, i) => QuickTile(picks[i], onAdd: onAdd),
           ),
-          itemCount: picks.length,
-          itemBuilder: (_, i) => QuickTile(picks[i], onAdd: onAdd),
-        ),
-      ),
+        );
+      },
     );
+  }
+
+  /// At least [smallest], and so much more that half a tile shows at the edge: there is more to
+  /// see. That holds for any phone and any size of the letters.
+  static double _widthFor(double smallest, double room) {
+    final whole = math.max(1, (room - smallest / 2) ~/ (smallest + gap));
+    return math.max(smallest, (room - whole * gap) / (whole + 0.5));
   }
 }
 
@@ -55,14 +70,13 @@ class QuickTile extends ConsumerWidget {
   final String id;
   final Ring onAdd;
 
-  /// Room for the picture and two lines of its name.
-  static Size sizeOf(BuildContext context) {
-    final scale = _scaler(context).scale(12.5) / 12.5;
-    return Size(104 * math.min(scale, 1.35), 62 + 2 * 12.5 * 1.2 * scale);
-  }
+  static const _letters = 13.0, _leading = 1.18;
 
-  static TextScaler _scaler(BuildContext context) =>
-      MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
+  /// The least room for the picture and two lines of its name.
+  static Size sizeOf(BuildContext context) {
+    final letters = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6).scale(_letters);
+    return Size(88 * math.min(letters / _letters, 1.42), 68 + 2 * _leading * letters);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,7 +92,7 @@ class QuickTile extends ConsumerWidget {
       label: [
         'Add ${p.name}',
         if (twin) p.maker,
-        if (out) 'sold out',
+        if (out) 'out of stock',
         if (units > 0) '$units on the bill',
       ].join(', '),
       depth: 0.92,
@@ -91,20 +105,22 @@ class QuickTile extends ConsumerWidget {
               child: Opacity(
                 opacity: out ? 0.4 : 1,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 7, 4, 5),
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                   child: Column(
                     children: [
-                      MedicineArt.product(p, size: 44),
-                      const SizedBox(height: 3),
-                      Expanded(
-                        child: Center(child: _TileName(p, twin: twin)),
+                      // A little to the left, so that the sign in the corner does not cover it.
+                      Align(
+                        alignment: const Alignment(-0.35, 0),
+                        child: MedicineArt.product(p, size: 48),
                       ),
+                      const SizedBox(height: 4),
+                      Expanded(child: _TileName(p, twin: twin)),
                     ],
                   ),
                 ),
               ),
             ),
-            Positioned(top: 5, right: 5, child: UnitsBadge(units)),
+            if (!out) Positioned(top: 6, right: 6, child: AddMark(units)),
           ],
         ),
       ),
@@ -112,7 +128,8 @@ class QuickTile extends ConsumerWidget {
   }
 }
 
-/// The name in two lines, or in one with the maker under it.
+/// The name in two lines, with the maker where it takes one to tell two products apart. The names
+/// of all tiles have the same letters, unless one is too long for that.
 class _TileName extends StatelessWidget {
   const _TileName(this.product, {required this.twin});
 
@@ -121,75 +138,101 @@ class _TileName extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = context.text.labelMedium!.copyWith(
-      fontSize: 12.5,
-      height: 1.15,
-      color: context.pal.ink,
+    final words = TextSpan(
+      text: product.name,
+      style: context.text.labelMedium!.copyWith(
+        fontSize: QuickTile._letters,
+        height: QuickTile._leading,
+        color: context.pal.ink,
+      ),
+      children: [
+        if (twin)
+          TextSpan(
+            text: ' ${shortMaker(product.maker)}',
+            style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w400),
+          ),
+      ],
     );
-    if (twin) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(product.name, textScaler: QuickTile._scaler(context), style: style),
-          ),
-          Text(
-            product.maker.split(' ').first,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textScaler: QuickTile._scaler(context),
-            style: style.copyWith(color: context.pal.muted, fontWeight: FontWeight.w400),
-          ),
-        ],
-      );
-    }
     return LayoutBuilder(
-      builder: (context, box) => Text(
-        product.name,
+      builder: (context, box) => Text.rich(
+        words,
         textAlign: TextAlign.center,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        textScaler: wholeWords(context, product.name, style: style, room: box.maxWidth - 1),
-        style: style,
+        textScaler: _lettersFor(context, words, box.maxWidth),
       ),
     );
   }
+
+  /// The largest letters in which no word is torn and all of them have room in two lines.
+  static TextScaler _lettersFor(BuildContext context, TextSpan words, double room) {
+    final full = MediaQuery.textScalerOf(context).scale(QuickTile._letters) / QuickTile._letters;
+    final painter = TextPainter(
+      text: words,
+      maxLines: 2,
+      textDirection: Directionality.of(context),
+    );
+    var part = 1.05;
+    do {
+      part -= 0.05;
+      painter
+        ..textScaler = TextScaler.linear(math.min(full, 1.6) * part)
+        ..layout(maxWidth: room);
+    } while (part > 0.7 && (painter.didExceedMaxLines || painter.minIntrinsicWidth > room));
+    final letters = painter.textScaler;
+    painter.dispose();
+    return letters;
+  }
 }
 
-/// How many are on the bill already. Pops in with the first one.
-class UnitsBadge extends StatelessWidget {
-  const UnitsBadge(this.units, {super.key});
+/// What a tap does, as a sign: a plus for the first one, and then how many are on the bill.
+class AddMark extends StatelessWidget {
+  const AddMark(this.units, {super.key, this.size = 26});
 
   final int units;
+
+  /// Across the circle. It gets longer for a number with several figures.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     return ExcludeSemantics(
-      child: Springy(
-        target: units > 0 ? 1 : 0,
-        spring: Motion.bouncy,
-        builder: (context, t, child) => Transform.scale(scale: math.max(0, t), child: child),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.primary),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: MediaQuery.withNoTextScaling(
-                  child: RollingNumber(
-                    value: math.max(1, units),
-                    style: numberStyle(13, color: pal.onPrimary),
+      child: Stack(
+        alignment: Alignment.centerRight,
+        children: [
+          DecoratedBox(
+            decoration: ShapeDecoration(shape: const CircleBorder(), color: pal.soft),
+            child: SizedBox.square(
+              dimension: size,
+              child: Icon(Icons.add_rounded, size: size * 0.66, color: pal.onSoft),
+            ),
+          ),
+          Springy(
+            target: units > 0 ? 1 : 0,
+            spring: Motion.bouncy,
+            builder: (context, t, child) => Transform.scale(scale: math.max(0, t), child: child),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.primary),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: size, minHeight: size),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: size * 0.25),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: MediaQuery.withNoTextScaling(
+                      child: RollingNumber(
+                        value: math.max(1, units),
+                        style: numberStyle(6 + size * 0.3, color: pal.onPrimary),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -207,7 +250,7 @@ class TillResults extends ConsumerWidget {
     final now = ref.watch(clockProvider)();
     return SliverList.separated(
       itemCount: found.length,
-      separatorBuilder: (_, _) => const SizedBox(height: Gap.s),
+      separatorBuilder: (_, _) => const SizedBox(height: Gap.m),
       itemBuilder: (_, i) => _Result(found[i], now, onAdd: onAdd),
     );
   }
@@ -225,23 +268,21 @@ class _Result extends ConsumerWidget {
     final pal = context.pal, p = product;
     final left = p.stockOn(now);
     final units = ref.watch(counterBillProvider.select((b) => b.items[p.id] ?? 0));
-    final roomy = context.roomy;
-    final price = [
-      Text('${p.price}', style: numberStyle(18, color: pal.ink)),
-      if (p.needsRx) const RxBadge(),
-    ];
+    final twin = ref.watch(sharedNamesProvider.select((names) => names.contains(p.name)));
     return DecoratedBox(
       decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.medium),
       child: Pressable(
         onTap: () => onAdd(context, p),
-        hint: left == 0 ? null : 'Puts one on the bill',
+        hint: left == 0
+            ? null
+            : ['Puts one on the bill', if (units > 0) '$units on it now'].join(', '),
         depth: 0.985,
         shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              if (roomy) ...[
+              if (context.roomy) ...[
                 Opacity(opacity: left == 0 ? 0.4 : 1, child: MedicineArt.product(p, size: 52)),
                 const SizedBox(width: 12),
               ],
@@ -256,38 +297,32 @@ class _Result extends ConsumerWidget {
                       style: context.text.titleMedium,
                     ),
                     Text(
-                      '${p.pack}, ${p.maker}',
-                      maxLines: 2,
+                      twin ? p.maker : p.pack,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.text.bodySmall,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        left == 0 ? 'Sold out' : '$left left',
-                        if (units > 0) '$units on the bill',
-                      ].join(', '),
-                      style: context.text.bodySmall!.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: left == 0 ? pal.bad : pal.ink,
-                      ),
-                    ),
-                    if (!roomy)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Wrap(
-                          spacing: 10,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: price,
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('${p.price}', style: numberStyle(18, color: pal.ink)),
+                        if (p.needsRx) const RxBadge(),
+                        Text(
+                          left == 0 ? 'Out of stock' : '$left left',
+                          style: context.text.bodySmall!.copyWith(
+                            color: left == 0 ? pal.bad : null,
+                            fontWeight: left == 0 ? FontWeight.w600 : null,
+                          ),
                         ),
-                      ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              if (roomy) ...[
-                const SizedBox(width: 12),
-                Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 4, children: price),
-              ],
+              if (left > 0) ...[const SizedBox(width: 10), AddMark(units, size: 40)],
             ],
           ),
         ),

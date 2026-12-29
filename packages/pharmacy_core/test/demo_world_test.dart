@@ -855,7 +855,7 @@ void main() {
       expect(all.cost.minor / all.sales.minor, inInclusiveRange(0.6, 0.85));
       for (final p in db.all(Col.products)) {
         final words = leftWords(p.price, cost: p.lastCost!, gstPercent: p.gstPercent);
-        expect(words, startsWith('Leaves ₹'), reason: p.name);
+        expect(words, startsWith('Profit ₹'), reason: p.name);
       }
     });
 

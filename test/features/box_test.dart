@@ -14,16 +14,16 @@ void main() {
     testWidgets('leaves the list and waits on the stock page', (tester) async {
       final app = await _shop(tester);
       final before = app.awaited.length;
-      await app.press(find.text('Make an order list'));
+      await app.press(find.text('Order list'));
       final wanted = {for (final l in app.container.read(buyListProvider)) l.product.id: l.qty};
-      await app.press(_button('I have ordered this'));
+      await app.press(_button('Mark as ordered'));
       await tester.enterText(find.byType(EditableText).last, 'Lakeview Pharma Supply');
-      await app.press(_button('Save'));
+      await app.press(_button('Mark as ordered').last);
       final sent = app.awaited.last;
       expect({for (final l in sent.lines) l.productId: l.qty}, wanted);
       expect(sent.supplier, 'Lakeview Pharma Supply');
       expect(app.container.read(buyListProvider), isEmpty);
-      expect(find.text('Enough of everything'), findsOne);
+      expect(find.text('Nothing to order'), findsOne);
 
       // It can be taken back, and then all of it has to be bought again.
       await app.press(find.text('Undo'));
@@ -38,23 +38,23 @@ void main() {
       bool isWanted() =>
           app.container.read(buyListProvider).any((l) => coming.contains(l.product.id));
       expect(isWanted(), isFalse);
-      await app.press(find.text('Unpack the box'));
-      await tester.ensureVisible(find.text('This box is not coming'));
+      await app.press(find.text('Receive'));
+      await tester.ensureVisible(find.text('Cancel delivery'));
       await app.settle(300);
-      await tester.tap(find.text('This box is not coming'));
+      await tester.tap(find.text('Cancel delivery'));
       for (var frame = 0; frame < 12; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
-        expect(find.text('Nothing to unpack here'), findsNothing, reason: 'The page just leaves');
+        expect(find.text('Already received'), findsNothing, reason: 'The page just leaves');
       }
       await app.settle();
       expect(find.byType(ReceiveScreen), findsNothing);
-      expect(find.text('Unpack the box'), findsNothing);
+      expect(find.text('Receive'), findsNothing);
       expect(isWanted(), isTrue);
       await app.press(find.text('Undo'));
-      expect(find.text('Unpack the box'), findsOne);
+      expect(find.text('Receive'), findsOne);
       expect(isWanted(), isFalse);
-      await app.press(find.text('Unpack the box'));
-      await app.press(find.text('This box is not coming'));
+      await app.press(find.text('Receive'));
+      await app.press(find.text('Cancel delivery'));
       await app.settle(8000);
       expect(app.all.find(Col.purchases, order.id), isNull);
     });
@@ -66,40 +66,40 @@ void main() {
       final order = app.awaited.single;
       final [first, second, third] = order.lines;
       final before = {for (final l in order.lines) l.productId: app.inStock(l.productId)};
-      await app.press(find.text('Unpack the box'));
+      await app.press(find.text('Receive'));
       await app.press(_field('Batch number'));
       final spoken = find.semantics.byPredicate((node) => node.flagsCollection.isLiveRegion);
       expect(spoken.evaluate().single.label, first.name);
       await app.type('cal7711');
       await app.type('828');
-      expect(find.text('${first.qty} of CAL7711, until Aug 2028'), findsOne);
+      expect(find.text('${first.qty} packs, CAL7711'), findsOne);
       await app.type(null);
       expect(_field('Batch number'), _isIn);
       expect(spoken.evaluate().single.label, second.name, reason: 'the cursor is where it was');
       // Nothing typed means that it was not in the box.
-      await app.press(_button('Not in the box'));
+      await app.press(_button('Not received'));
       expect(
         find.descendant(
           of: find.ancestor(of: find.text(second.name), matching: find.byType(PanelRow)),
-          matching: find.textContaining('Not in the box'),
+          matching: find.text('Not received'),
         ),
         findsOne,
       );
       await app.type('INS5520');
       await app.type('0927');
       await app.type('6');
-      await app.press(_button('Put it on the shelves'));
+      await app.press(_button('Add to stock'));
       expect(find.byType(ReceiveScreen), findsNothing);
       expect(app.inStock(first.productId), before[first.productId]! + first.qty);
       expect(app.inStock(second.productId), before[second.productId]);
       expect(app.inStock(third.productId), before[third.productId]! + 6);
       expect(app.batch(first.productId, 'CAL7711').expiry, DateTime(2028, 8, 31));
       expect(
-        find.textContaining('Still missing: ${second.name} and ${third.name}'),
+        find.text('Added to stock. Missing: ${second.name} and ${third.name}'),
         findsOne,
         reason: 'Only 6 of ${third.qty} came',
       );
-      expect(find.text('Unpack the box'), findsNothing);
+      expect(find.text('Receive'), findsNothing);
       expect(
         app.container.read(buyListProvider).map((l) => l.product.id),
         contains(second.productId),
@@ -109,59 +109,59 @@ void main() {
     testWidgets('says what is wrong before anything is sent', (tester) async {
       final app = await _shop(tester);
       final order = app.awaited.single, first = order.lines.first;
-      await app.press(find.text('Unpack the box'));
-      await app.press(_button('Put it on the shelves'));
-      expect(find.text('Enter at least one product that was in the box.'), findsOne);
+      await app.press(find.text('Receive'));
+      await app.press(_button('Add to stock'));
+      expect(find.text('Enter at least one batch.'), findsOne);
       await app.press(_field('Batch number'));
       await app.type('CAL7711');
       await app.type('0320');
       expect(find.text('This batch has already expired.'), findsOne);
       // It stays with the product, whichever way one tries to go on.
       await app.type(null);
-      expect(_field('Good until'), _isIn);
-      await app.press(_button('Put it on the shelves'));
+      expect(_field('Expiry'), _isIn);
+      await app.press(_button('Add to stock'));
       expect(find.byType(ReceiveScreen), findsOne);
       expect(app.awaited, hasLength(1));
-      await app.press(_field('Good until'));
+      await app.press(_field('Expiry'));
       await app.type('13');
       expect(find.text('This batch has already expired.'), findsNothing);
       await app.type(null);
-      expect(find.text('Enter the month and year on the pack, such as 07/27.'), findsOne);
+      expect(find.text('Enter the expiry, such as 07/27'), findsOne);
       await app.type('0828');
       await app.type('0');
-      expect(find.text('Enter how many packs came.'), findsOne);
+      expect(find.text('Enter the number of packs'), findsOne);
       await app.type('${first.qty}');
-      expect(find.text('Enter how many packs came.'), findsNothing);
+      expect(find.text('Enter the number of packs'), findsNothing);
     });
 
     testWidgets('can hold two batches, and something nobody ordered', (tester) async {
       final app = await _shop(tester);
       final first = app.awaited.single.lines.first;
-      await app.press(find.text('Unpack the box'));
+      await app.press(find.text('Receive'));
       await app.press(_field('Batch number'));
       await app.type('CAL7711');
       await app.type('0828');
       await tester.enterText(_field('Packs'), '30');
-      await app.press(find.text('Another batch'));
+      await app.press(find.text('Add batch'));
       expect(app.text('Packs'), '${first.qty - 30}', reason: 'The rest of them');
-      expect(_button('Not in the box'), findsNothing, reason: 'One batch of it was');
+      expect(_button('Not received'), findsNothing, reason: 'One batch of it was');
       await app.type('CAL8020');
       await app.type('0129');
 
-      await app.press(find.text('Something else was in the box'));
+      await app.press(find.text('Add another product'));
       await tester.enterText(find.byType(EditableText).last, 'paracetamol 650');
       await app.settle(600);
       // Three companies make it. The first one is the one that sells best.
       await app.press(find.text('Paracetamol 650').first);
       final shelf = app.all.get(Col.products, 'paracetamol-650');
-      expect(find.text('${shelf.pack}, ${shelf.maker}'), findsOne);
+      expect(find.text(shelf.pack), findsOne);
       final known = shelf.batches.last;
       // A batch that is on the shelf already brings its month along.
       await app.type(known.batchNo.toLowerCase());
-      expect(app.text('Good until'), isNotEmpty);
+      expect(app.text('Expiry'), isNotEmpty);
       expect(_field('Packs'), _isIn);
       await app.type('5');
-      await app.press(_button('Put it on the shelves'));
+      await app.press(_button('Add to stock'));
       expect(app.batch(first.productId, 'CAL7711').qty, 30);
       expect(app.batch(first.productId, 'CAL8020').qty, first.qty - 30);
       expect(app.batch(shelf.id, known.batchNo).qty, known.qty + 5);
@@ -172,22 +172,22 @@ void main() {
       final app = await _shop(tester);
       final [first, _, third] = app.awaited.single.lines;
       final last = app.all.get(Col.products, first.productId).lastCost!;
-      await app.press(find.text('Unpack the box'));
-      expect(find.textContaining('Bought for'), findsNothing);
+      await app.press(find.text('Receive'));
+      expect(find.textContaining('Cost'), findsNothing);
       await app.press(_field('Batch number'));
       await app.type('CAL7711');
       await app.type('0828');
-      await app.press(find.text('Bought for $last a pack'));
-      expect(_field('Bought for, per pack'), _isIn);
+      await app.press(find.text('Cost $last'));
+      expect(_field('Cost per pack'), _isIn);
       await app.type('41.5');
       expect(_field('Batch number'), _isIn, reason: 'On to the next product');
-      await app.press(_button('Not in the box'));
+      await app.press(_button('Not received'));
       // Whoever has asked for it once gets it with every product.
       await app.type('INS5520');
       await app.type('0927');
       await app.type(null);
-      expect(_field('Bought for, per pack'), _isIn);
-      await app.press(_button('Put it on the shelves'));
+      expect(_field('Cost per pack'), _isIn);
+      await app.press(_button('Add to stock'));
       expect(app.batch(first.productId, 'CAL7711').cost, const Money(4150));
       expect(app.all.get(Col.products, first.productId).lastCost, const Money(4150));
       expect(
@@ -205,7 +205,7 @@ void main() {
         'batchNo': bad.batchNo,
         'reason': 'The seal is not tight.',
       });
-      await app.press(find.text('Unpack the box'));
+      await app.press(find.text('Receive'));
       await app.press(find.text(first.name));
       await app.type(bad.batchNo);
       await app.type(null);
@@ -217,7 +217,7 @@ void main() {
     testWidgets('that somebody else has unpacked says so', (tester) async {
       final app = await _shop(tester);
       final order = app.awaited.single;
-      await app.press(find.text('Unpack the box'));
+      await app.press(find.text('Receive'));
       app.as('usr_ravi', 'receiveStock', {
         'purchaseId': order.id,
         'items': [
@@ -228,14 +228,14 @@ void main() {
         ],
       });
       await app.settle();
-      expect(find.text('Nothing to unpack here'), findsOne);
-      await app.press(_button('Back to the stock'));
+      expect(find.text('Already received'), findsOne);
+      await app.press(_button('Back to stock'));
       expect(find.byType(ReceiveScreen), findsNothing);
     });
 
     testWidgets('is not lost by a tap on Back', (tester) async {
       final app = await _shop(tester);
-      await app.press(find.text('Unpack the box'));
+      await app.press(find.text('Receive'));
       await app.press(_field('Batch number'));
       await app.type('CAL7711');
       await tester.binding.handlePopRoute();
@@ -258,15 +258,15 @@ void main() {
           size: size,
         );
         final second = app.awaited.single.lines[1].name;
-        final number = _field(text > 1 ? 'Batch' : 'Batch number');
-        await app.press(find.text('Unpack the box'));
+        final number = _field('Batch number');
+        await app.press(find.text('Receive'));
         await app.press(number);
         tester.view.viewInsets = FakeViewPadding(bottom: 250 * tester.view.devicePixelRatio);
         await app.settle(400);
         await app.type('CAL7711');
         await app.type('0320');
         expect(find.text('This batch has already expired.'), findsOne);
-        await app.press(_field('Good until'));
+        await app.press(_field('Expiry'));
         await app.type('0828');
         await app.type(null);
         await app.settle();

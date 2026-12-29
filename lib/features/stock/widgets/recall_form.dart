@@ -25,12 +25,12 @@ class _RecallFormState extends ConsumerState<RecallForm> {
   final _form = GlobalKey<FormState>();
   final _reason = TextEditingController();
 
-  /// What it mostly is, one tap away.
+  /// What it mostly is, one tap away. Customers read these words too.
   static const _usual = [
-    'The maker called it back',
-    'It may be too weak',
-    'Something else may be in it',
-    'The label is wrong',
+    'Recalled by the maker',
+    'May be too weak',
+    'May be contaminated',
+    'Wrong label',
   ];
 
   @override
@@ -60,7 +60,7 @@ class _RecallFormState extends ConsumerState<RecallForm> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('What is wrong with it?', style: context.text.titleMedium),
+        Text('Reason', style: context.text.titleMedium),
         const SizedBox(height: Gap.xs),
         ListenableBuilder(
           listenable: _reason,
@@ -71,23 +71,22 @@ class _RecallFormState extends ConsumerState<RecallForm> {
             options: [for (final words in _usual) Choice(words, words)],
           ),
         ),
-        const SizedBox(height: Gap.s),
+        const SizedBox(height: Gap.m),
         AppField(
           controller: _reason,
-          label: 'The reason, in a sentence',
-          helper: 'Everybody who got it reads this.',
+          label: 'Message to customers',
           maxLines: 4,
           maxLength: 200,
           capitalization: TextCapitalization.sentences,
           keyboardType: TextInputType.text,
           textInputAction: TextInputAction.done,
-          validator: (typed) => typed!.trim().isEmpty ? 'Say what is wrong with it.' : null,
+          validator: (typed) => typed!.trim().isEmpty ? 'Enter a reason' : null,
         ),
         const SizedBox(height: Gap.l),
         _WhatHappens(product: widget.product, batchNo: widget.batchNo),
         const SizedBox(height: Gap.xl),
         CapsuleButton(
-          label: 'Recall this batch',
+          label: 'Recall batch',
           tone: ButtonTone.danger,
           celebrate: false,
           onPressed: _recall,
@@ -116,31 +115,25 @@ class _WhatHappens extends ConsumerWidget {
     final people = ref
         .watch(batchBuyersProvider((productId: product.id, batchNo: batchNo)))
         .value
-        ?.length;
+        ?.where((b) => b.canHear(null))
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.m,
       children: [
         _Line(
           Icons.inventory_2_outlined,
-          left == 0
-              ? 'None of it is left on the shelf.'
-              : '${count(left, 'pack')} on the shelf ${left == 1 ? 'is' : 'are'} not sold any more.',
+          left == 0 ? 'None in stock' : '${packs(left)} will be off sale',
         ),
         if (waiting.isNotEmpty)
           _Line(
             Icons.shopping_bag_outlined,
-            waiting.length > 3
-                ? '${waiting.length} orders wait until their packs are swapped.'
-                : '${joinWords(waiting)} ${waiting.length == 1 ? 'waits' : 'wait'} until the packs '
-                      'are swapped.',
+            '${waiting.length > 2 ? '${waiting.length} orders' : joinWords(waiting)} affected',
           ),
         _Line(Icons.people_outline_rounded, switch (people) {
-          null => 'Everybody who got it is told.',
-          0 => 'Nobody has got it so far.',
-          _ =>
-            '${count(people, 'person', 'people')} got it. The app tells those who use it, and you '
-                'see whom to call.',
+          null => 'Customers will be informed',
+          0 => 'No customers to inform',
+          _ => '${count(people, 'customer')} to inform',
         }),
       ],
     );
