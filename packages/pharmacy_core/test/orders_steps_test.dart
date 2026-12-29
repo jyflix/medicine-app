@@ -661,7 +661,7 @@ void main() {
       await ride2.passJob(o.id);
       final told = w.notices('shop1').last;
       expect(told.title, '${o.number} needs a rider');
-      expect(told.body, contains('Choose a rider yourself'));
+      expect(told.body, contains('Assign one yourself'));
       expect(told.route, Paths.shopOrder(o.id));
       await ride2.passJob(o.id);
       expect(w.notices('shop1').last.id, told.id, reason: 'Once is enough');

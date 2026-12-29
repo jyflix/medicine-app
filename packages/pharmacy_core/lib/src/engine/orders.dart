@@ -1308,9 +1308,9 @@ extension Orders on Engine {
         Role.shopkeeper,
         NoticeKind.order,
         '${o.number} needs a ${mine ? 'new ' : ''}rider',
-        body:
-            '${me.firstName} declined it.'
-            '${nobody ? ' No other rider is available. Assign one yourself.' : ''}',
+        body: nobody
+            ? 'No rider accepted it. Assign one yourself.'
+            : '${me.firstName} declined it.',
         route: Paths.shopOrder(o.id),
       );
     }
