@@ -1212,7 +1212,7 @@ void main() {
       tester,
     ) async {
       final app = await counter(tester);
-      final wallet = app.all.get(Col.users, _ananya).walletBalance;
+      final wallet = Money(balanceOf(app.all, _ananya, LedgerKind.wallet));
       // More than there is in the wallet, and less than that.
       for (final large in [true, false]) {
         final many = app.all.all(Col.products).firstWhere(

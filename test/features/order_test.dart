@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/features/common/coupon_offers.dart';
 import 'package:pharmacy/features/common/order_parts.dart';
 import 'package:pharmacy/features/common/order_words.dart';
+import 'package:pharmacy/features/common/swipe_away.dart';
 import 'package:pharmacy/features/order/order_placed_screen.dart';
 import 'package:pharmacy/features/order/widgets/basket_facts.dart';
 import 'package:pharmacy/features/order/widgets/checkout_parts.dart';
