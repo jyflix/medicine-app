@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show Money;
 
 import '../../../core/kit.dart';
+import '../../staff/large_text.dart';
 
 /// Something on Today that is one tap away: its picture, how much of it there is, and its name.
 class WorkTile extends StatelessWidget {
@@ -30,14 +31,15 @@ class WorkTile extends StatelessWidget {
       context.text.titleMedium!.copyWith(fontSize: 15);
 
   /// All names are equally large, so that none of them looks more important than the others: as
-  /// large as the longest one can be in half of a page.
+  /// large as the longest one can be in half of a page, or in all of it where [TileRow] puts
+  /// one tile below the other.
   static TextScaler _scalerOf(BuildContext context) {
-    final page = MediaQuery.sizeOf(context).width;
+    final page = MediaQuery.sizeOf(context).width, width = page - 2 * pageInset(page);
     return wholeWords(
       context,
       'Waiting\u00a0for\u00a0rider',
       style: _nameStyle(context),
-      room: (page - 2 * pageInset(page) - Gap.m) / 2 - 2 * _side,
+      room: (isLargeText(context) ? width : (width - Gap.m) / 2) - 2 * _side,
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/haptics.dart';
 import '../theme/app_theme.dart';
+import 'empty.dart' show wholeWords;
 import 'motion.dart';
 import 'page.dart';
 
@@ -80,6 +81,16 @@ class _CapsuleNavBarState extends State<CapsuleNavBar> with TickerProviderStateM
     super.dispose();
   }
 
+  /// All names are equally large, and small enough that the longest one keeps clear of its
+  /// neighbours on a tab of this [width].
+  TextScaler _namesOn(BuildContext context, double width) => wholeWords(
+    context,
+    [for (final item in widget.items) item.label.replaceAll(' ', '\u00a0')].join(' '),
+    style: context.text.labelSmall!,
+    room: width - 8,
+    most: 1.25,
+  );
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
@@ -114,20 +125,26 @@ class _CapsuleNavBarState extends State<CapsuleNavBar> with TickerProviderStateM
                       a: pal.primary,
                       b: pal.accent,
                     ),
-                    child: Row(
-                      children: [
-                        for (final (i, item) in widget.items.indexed)
-                          Expanded(
-                            child: _Tab(
-                              item: item,
-                              selected: i == widget.index,
-                              onTap: () {
-                                if (i != widget.index) Haptics.tick();
-                                widget.onTap(i);
-                              },
-                            ),
-                          ),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        final names = _namesOn(context, box.maxWidth / widget.items.length);
+                        return Row(
+                          children: [
+                            for (final (i, item) in widget.items.indexed)
+                              Expanded(
+                                child: _Tab(
+                                  item: item,
+                                  names: names,
+                                  selected: i == widget.index,
+                                  onTap: () {
+                                    if (i != widget.index) Haptics.tick();
+                                    widget.onTap(i);
+                                  },
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -141,9 +158,17 @@ class _CapsuleNavBarState extends State<CapsuleNavBar> with TickerProviderStateM
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.item, required this.selected, required this.onTap});
+  const _Tab({
+    required this.item,
+    required this.names,
+    required this.selected,
+    required this.onTap,
+  });
 
   final NavItem item;
+
+  /// The size of the name, the same on all tabs.
+  final TextScaler names;
   final bool selected;
   final VoidCallback onTap;
 
@@ -194,11 +219,7 @@ class _Tab extends StatelessWidget {
               // A little smaller is easier to read than a word that is cut off.
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.25),
-                ),
+                child: Text(item.label, maxLines: 1, textScaler: names),
               ),
             ),
           ],

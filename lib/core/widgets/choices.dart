@@ -172,6 +172,7 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
                   context,
                   edges,
                   style.copyWith(fontSize: style.fontSize! * shrink),
+                  shrink: shrink,
                   icons: icons,
                 ),
               ),
@@ -182,7 +183,13 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
     );
   }
 
-  Widget _bar(BuildContext context, List<double> edges, TextStyle style, {required bool icons}) {
+  Widget _bar(
+    BuildContext context,
+    List<double> edges,
+    TextStyle style, {
+    required double shrink,
+    required bool icons,
+  }) {
     final pal = context.pal;
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
 
@@ -201,7 +208,7 @@ class _CapsuleTabsState<T> extends State<CapsuleTabs<T>> with TickerProviderStat
         child: Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: _Words(option, ink: ink, style: style, icon: icons),
+            child: _Words(option, ink: ink, style: style, shrink: shrink, icon: icons),
           ),
         ),
       ),
@@ -384,11 +391,21 @@ class _HalfClip extends CustomClipper<Rect> with _OnTabs {
 
 /// What an option says, all in one colour.
 class _Words extends StatelessWidget {
-  const _Words(this.option, {required this.ink, required this.style, this.icon = true});
+  const _Words(
+    this.option, {
+    required this.ink,
+    required this.style,
+    this.shrink = 1,
+    this.icon = true,
+  });
 
   final Choice<Object?> option;
   final Color ink;
   final TextStyle style;
+
+  /// How much smaller the words became to find room, already part of [style]. The count and the
+  /// gaps follow, or they would eat up the air between the tabs.
+  final double shrink;
 
   /// Whether the icon of the option is there, if it has one.
   final bool icon;
@@ -428,23 +445,26 @@ class _Words extends StatelessWidget {
     children: [
       if (icon && option.icon != null) ...[
         Icon(option.icon, size: style.fontSize! * 1.25, color: ink, applyTextScaling: true),
-        const SizedBox(width: _gap),
+        SizedBox(width: _gap * shrink),
       ],
-      if (option.art case final art?) ...[art, const SizedBox(width: _gap)],
+      if (option.art case final art?) ...[art, SizedBox(width: _gap * shrink)],
       Flexible(
         child: Text(option.label, style: style.copyWith(color: ink)),
       ),
-      if (option.badge case final badge?) _Count(badge, ink: ink),
+      if (option.badge case final badge?) _Count(badge, ink: ink, shrink: shrink),
     ],
   );
 }
 
 /// The number on an option. Pops when it changes, not when it first appears.
 class _Count extends StatefulWidget {
-  const _Count(this.count, {required this.ink});
+  const _Count(this.count, {required this.ink, required this.shrink});
 
   final int count;
   final Color ink;
+
+  /// How much smaller than usual it is, together with the word in front of it.
+  final double shrink;
 
   static final style = numberStyle(11);
 
@@ -469,7 +489,8 @@ class _CountState extends State<_Count> {
   @override
   Widget build(BuildContext context) {
     if (widget.count == 0) return const SizedBox.shrink();
-    final scaler = MediaQuery.textScalerOf(context);
+    final shrink = widget.shrink, scaler = MediaQuery.textScalerOf(context);
+    final style = _Count.style;
     return Springy(
       key: ValueKey(widget.count),
       from: _changed ? 0.6 : null,
@@ -477,10 +498,10 @@ class _CountState extends State<_Count> {
       spring: Motion.bouncy,
       builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
       child: Container(
-        margin: const EdgeInsets.only(left: _Words._gap),
-        height: scaler.scale(18),
-        constraints: BoxConstraints(minWidth: scaler.scale(18)),
-        padding: EdgeInsets.symmetric(horizontal: scaler.scale(5.5)),
+        margin: EdgeInsets.only(left: _Words._gap * shrink),
+        height: scaler.scale(18) * shrink,
+        constraints: BoxConstraints(minWidth: scaler.scale(18) * shrink),
+        padding: EdgeInsets.symmetric(horizontal: scaler.scale(5.5) * shrink),
         decoration: ShapeDecoration(
           shape: const StadiumBorder(),
           color: widget.ink.withValues(alpha: 0.14),
@@ -489,7 +510,7 @@ class _CountState extends State<_Count> {
         child: Text(
           _Count.write(widget.count),
           maxLines: 1,
-          style: _Count.style.copyWith(color: widget.ink),
+          style: style.copyWith(color: widget.ink, fontSize: style.fontSize! * shrink),
         ),
       ),
     );
