@@ -8,6 +8,25 @@ the second when something is new, and the third when something was repaired.
 
 Nothing so far.
 
+## [1.1.0] - 2026-12-29
+
+Ready for Google Play and the App Store: the privacy policy is always at hand, whatever does not belong
+in a review or a message can be reported, and a pharmacy can have an app that opens at its own door.
+
+**Everybody**
+
+- The privacy policy and the terms of use can be read everywhere, also in the demo, and a new account
+  needs a tick for them
+- Reviews and messages can be reported, and rude reviews are not accepted
+- Reviews go together with a deleted account
+- The app says more clearly when and why it uses the location
+
+**The owner**
+
+- A version for the stores, which opens at your own pharmacy and only talks over encrypted connections
+- The release has an app bundle for Google Play, and one command builds the app for the App Store on a
+  Mac. The page "Into the stores", `docs/stores.md`, leads through the rest
+
 ## [1.0.0] - 2026-12-28
 
 The first version: one app for a local pharmacy that delivers medicines, for Android and iPhone, with
@@ -50,4 +69,5 @@ a small server that the pharmacy runs itself.
 - Light and dark colours, large letters, screen readers and less motion
 - A server without a database that keeps the whole shop in one folder
 
+[1.1.0]: https://github.com/jyflix/upchaar/releases/tag/v1.1.0
 [1.0.0]: https://github.com/jyflix/upchaar/releases/tag/v1.0.0
