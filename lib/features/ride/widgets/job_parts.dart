@@ -223,7 +223,11 @@ class _Way extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(name, style: context.text.labelMedium!.copyWith(color: pal.ink)),
+            Text(
+              name,
+              textAlign: TextAlign.center,
+              style: context.text.labelMedium!.copyWith(color: pal.ink),
+            ),
           ],
         ),
       ),
