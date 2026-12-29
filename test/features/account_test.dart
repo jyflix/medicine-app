@@ -966,7 +966,7 @@ void main() {
       final before = app.addresses.length;
       await app.pressText('Add address');
       await app.pressText('Save address');
-      expect(find.text('Enter the flat or house number.'), findsOne);
+      expect(find.text('Enter the flat or house number'), findsOne);
       expect(find.text('The pin is still at the pharmacy'), findsOne);
       await dragMap(app);
       expect(find.text('The pin is still at the pharmacy'), findsNothing);
@@ -1082,12 +1082,12 @@ void main() {
       final app = await customer(tester, Paths.family);
       await app.pressText('Add member');
       await app.pressText('Save');
-      expect(find.text('Enter a name.'), findsOne);
+      expect(find.text('Enter a name'), findsOne);
       await app.type('Full name', 'Meera Rao');
       await app.pressText('Daughter');
       await app.type('Year of birth', '2031');
       await app.pressText('Save');
-      expect(find.text('Check the year of birth.'), findsOne);
+      expect(find.text('Check the year of birth'), findsOne);
       await app.type('Year of birth', '2015');
       expect(find.text('Turns 11 this year'), findsOne);
       await app.pressText('O-');
@@ -1373,7 +1373,7 @@ void main() {
       await app.press(find.byWidgetPredicate((w) => w is OrderRow && w.order.number == 'P-1440'));
       await app.pressText('Something else');
       await app.pressText('Send');
-      expect(find.text('Write a few words or add a photo.'), findsOne);
+      expect(find.text('Write a few words or add a photo'), findsOne);
       await app.type('How can we help?', 'The rider rang the wrong bell. Please try again.');
       await app.pressText('Send');
       expect(app.path, startsWith('/chat/'));

@@ -168,7 +168,7 @@ void main() {
       expect(find.byType(TickMark), findsExactly(3));
       // Nothing chosen yet, and no words either.
       await app.say('Send');
-      expect(find.text('Select the missing items or describe them.'), findsOne);
+      expect(find.text('Select the missing items or describe them'), findsOne);
 
       expect(app.ticked('Vitamin C 500'), isFalse);
       await app.say('Vitamin C 500');
@@ -361,7 +361,7 @@ void main() {
       expect(find.text('Order P-1400'), findsOne);
       await app.say('Payment or refund');
       await app.say('Send');
-      expect(find.text('Write a few words or add a photo.'), findsOne);
+      expect(find.text('Write a few words or add a photo'), findsOne);
       await app.write('I paid twice');
       await app.say('Send');
       expect((app.sent.orderId, app.sent.topic), (old.id, 'Payment'));

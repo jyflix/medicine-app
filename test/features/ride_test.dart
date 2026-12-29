@@ -909,6 +909,8 @@ void main() {
     testWidgets('the steps ride along from the first page to the job', (tester) async {
       final app = await _ride(tester);
       final job = app.take(app.cashJob);
+      // While there is an offer, the first page needs the room for that.
+      app.as(_me, 'passJob', {'id': app.upiJob.id});
       await app.settle(3000);
       final strip = find.byType(JobStrip);
       final before = tester.getRect(strip);
@@ -971,6 +973,7 @@ void main() {
       expect(app.shows('Go to pharmacy'), isTrue);
       expect(app.shows('Being packed'), isTrue);
       await app.say('Reached pharmacy');
+      await app.settle();
       expect(app.shows('Go to pharmacy'), isFalse);
       expect(app.shows('Being packed'), isTrue);
       expect(app.shows('${job.packedCount} of ${job.lines.length} medicines ready'), isTrue);
@@ -1860,7 +1863,7 @@ void main() {
       expect(links.single.scheme, 'tel');
       await app.say('Send message');
       await app.say('Send');
-      expect(app.shows('Write a message first.'), isTrue);
+      expect(app.shows('Enter a message'), isTrue);
       await tester.enterText(find.byType(TextField), 'The gate is locked. Nobody answers.');
       await app.settle();
       await app.say('Send');

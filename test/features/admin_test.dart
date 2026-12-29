@@ -884,9 +884,8 @@ void main() {
       expect(factsOf(person('Nobody'), all, now).onTime, null);
     });
 
-    test('words fit at the start of a line and further on', () {
+    test('words fit at the start of a line', () {
       expect(asLine('on the way with Kiran'), 'On the way with Kiran');
-      expect(asPart('Last order 14 Jun'), 'last order 14 Jun');
       expect(
         [for (var d = 0; d < 7; d++) weekdayName(ago(-4 - d))],
         ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],

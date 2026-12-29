@@ -13,9 +13,6 @@ String weekdayName(DateTime day) => dayLabel(day, DateTime(day.year, day.month, 
 /// The same words at the beginning of a line.
 String asLine(String words) => words[0].toUpperCase() + words.substring(1);
 
-/// The same words further on in a line: "Last order 14 Jun" becomes "last order 14 Jun".
-String asPart(String line) => line[0].toLowerCase() + line.substring(1);
-
 /// When [o] came in, and how: "Ordered by phone today, 11:20 am".
 String placedWords(Order o, DateTime now) {
   final how = o.isCounter

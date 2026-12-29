@@ -193,8 +193,8 @@ final _codeShape = RegExp(r'^[A-Z0-9]{3,16}$');
 
 /// What is wrong with a code somebody typed, or null when it is fine.
 String? codeProblem(String code, {required Set<String> taken}) => switch (code) {
-  '' => 'Enter a code.',
-  _ when !_codeShape.hasMatch(code) => 'Use 3 to 16 letters and numbers.',
-  _ when taken.contains(code) => 'Another coupon has this code.',
+  '' => 'Enter a code',
+  _ when !_codeShape.hasMatch(code) => 'Use 3 to 16 letters and numbers',
+  _ when taken.contains(code) => 'Another coupon has this code',
   _ => null,
 };

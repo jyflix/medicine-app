@@ -150,7 +150,7 @@ class _Switch extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(online ? 'You are online' : 'You are offline', style: context.text.titleLarge),
-          Text(more, style: context.text.bodySmall!.copyWith(color: pal.muted)),
+          Text(more, style: context.text.bodyMedium!.copyWith(color: pal.muted)),
         ],
       ),
     );

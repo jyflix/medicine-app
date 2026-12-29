@@ -153,7 +153,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
                       maxLength: 60,
                       capitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
-                      validator: (name) => name!.trim().isEmpty ? 'Enter a name.' : null,
+                      validator: (name) => name!.trim().isEmpty ? 'Enter a name' : null,
                     ),
                     if (relation != selfRelation) ...[
                       const SizedBox(height: Gap.m),
@@ -255,7 +255,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
   static String? _checkYear(String year, DateTime now) {
     if (year.isEmpty) return null;
     final born = int.tryParse(year) ?? 0;
-    return born < now.year - 130 || born > now.year ? 'Check the year of birth.' : null;
+    return born < now.year - 130 || born > now.year ? 'Check the year of birth' : null;
   }
 
   Future<void> _remove() async {

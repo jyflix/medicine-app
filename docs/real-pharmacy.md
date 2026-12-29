@@ -170,7 +170,7 @@ There is no tracking, no advertising and nothing that counts visitors.
 - **The streets on the map come from OpenStreetMap,** whose servers are run by volunteers and make no promise
   to shops. That is fine for a small one. A busy one should pay for a map service, see
   [Make it yours](make-it-yours.md#the-map).
-- **The till sells whole packs,** not single tablets.
+- **The counter sells whole packs,** not single tablets.
 - **There is no online payment.** Customers pay at the door in cash, by UPI or by card, or from their wallet.
   Money gets into the wallet by refunds, rewards, change left at the door, and by you: the owner and support
   can put in up to ₹5,000 at a time, for example to make good for something.

@@ -344,7 +344,7 @@ void main() {
 
       // Nothing is saved without a name.
       await app.press(button('Save'));
-      expect(app.page('Enter a name.'), isTrue);
+      expect(app.page('Enter a name'), isTrue);
 
       await app.type('Name', 'Monsoon offer');
       expect(app.written('Code'), 'MONSOON10');
@@ -445,15 +445,15 @@ void main() {
       await app.type('Name', 'Too good');
       await app.type('Percent off', '150');
       await app.press(button('Save'));
-      expect(app.page('Between 1 and 100.'), isTrue);
+      expect(app.page('Between 1 and 100'), isTrue);
       await app.type('Percent off', '20');
       await app.type('Code', 'SAVE50');
       await app.press(button('Save'));
-      expect(app.page('Another coupon has this code.'), isTrue);
+      expect(app.page('Another coupon has this code'), isTrue);
       await app.press(named('Amount'));
       await app.type('Amount off', '0');
       await app.press(button('Save'));
-      expect(app.page('Enter an amount.'), isTrue);
+      expect(app.page('Enter an amount'), isTrue);
       expect(app.all.all(Col.coupons), hasLength(5));
     });
 
@@ -618,7 +618,7 @@ void main() {
       await app.press(button('New banner'));
       await tester.tap(button('Save'));
       await app.rest();
-      expect(app.page('Write a title.'), isTrue);
+      expect(app.page('Enter a title'), isTrue);
 
       await app.type('Title', 'Monsoon care');
       await app.type('Text', 'Umbrellas are at the counter.');
@@ -1522,7 +1522,7 @@ void main() {
 
       await tester.tap(words);
       await app.rest(400);
-      expect(app.page('Write a title.'), isTrue);
+      expect(app.page('Enter a title'), isTrue);
       expect(ticked(), isFalse, reason: 'nothing was sent without a title');
 
       await app.type('Title', 'Closed on Sunday');
@@ -1642,11 +1642,11 @@ void main() {
       await app.press(find.text('Customers'));
       await tester.tap(button('Send'));
       await app.rest();
-      expect(app.page('Choose who gets it.'), isTrue);
+      expect(app.page('Choose who gets it'), isTrue);
       await app.press(find.text('Support'));
-      expect(app.page('Choose who gets it.'), isFalse);
+      expect(app.page('Choose who gets it'), isFalse);
       await app.reach(find.widgetWithText(AppField, 'Title'));
-      expect(app.page('Write a title.'), isTrue);
+      expect(app.page('Enter a title'), isTrue);
       await app.type('Title', 'Only for one');
       await tester.tap(button('Send to 1 person'));
       await app.rest();

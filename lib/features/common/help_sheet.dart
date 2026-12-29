@@ -151,11 +151,11 @@ class _HelpState extends ConsumerState<_Help> {
 
   String? _whatIsLeft(_Problem problem, String words) {
     if (words.trim().isNotEmpty || _photo != null || problem.saysEnough) return null;
-    if (!problem.isInTheBag) return 'Write a few words or add a photo.';
+    if (!problem.isInTheBag) return 'Write a few words or add a photo';
     if (_inTheBag(problem, _order).isNotEmpty) return null;
     return problem == _Problem.missing
-        ? 'Select the missing items or describe them.'
-        : 'Select the item, describe it or add a photo.';
+        ? 'Select the missing items or describe them'
+        : 'Select the item, describe it or add a photo';
   }
 
   Future<void> _addPhoto() async {

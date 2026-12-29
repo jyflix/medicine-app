@@ -190,7 +190,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
         capitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
         maxLength: 80,
-        validator: (text) => text!.trim().isEmpty ? 'Write a title.' : null,
+        validator: (text) => text!.trim().isEmpty ? 'Enter a title' : null,
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: Gap.m),
@@ -227,7 +227,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
   );
 
   Widget _receivers(Map<Role, int> audience, Set<Role> roles) => FormField<void>(
-    validator: (_) => roles.isEmpty ? 'Choose who gets it.' : null,
+    validator: (_) => roles.isEmpty ? 'Choose who gets it' : null,
     builder: (field) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

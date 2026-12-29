@@ -59,7 +59,7 @@ class WorthFields extends StatelessWidget {
               label: 'Amount off',
               value: flat,
               textInputAction: TextInputAction.next,
-              validator: (off) => off == null || !off.isPositive ? 'Enter an amount.' : null,
+              validator: (off) => off == null || !off.isPositive ? 'Enter an amount' : null,
               onChanged: (off) => onFlat(off ?? Money.zero),
             ),
           ),
@@ -84,8 +84,8 @@ class WorthFields extends StatelessWidget {
           LengthLimitingTextInputFormatter(3),
         ],
         validator: (text) => switch (int.tryParse(text ?? '')) {
-          null => 'Enter a percentage.',
-          < 1 || > 100 => 'Between 1 and 100.',
+          null => 'Enter a percentage',
+          < 1 || > 100 => 'Between 1 and 100',
           _ => null,
         },
         onChanged: (text) => edit((c) => c.copyWith(value: int.tryParse(text) ?? 0)),
@@ -99,7 +99,7 @@ class WorthFields extends StatelessWidget {
             ? '${percentOf(_large, draft.value.clamp(0, 100))} off a $_large order'
             : null,
         validator: (most) =>
-            most != null && !most.isPositive ? 'Enter an amount, or leave it empty.' : null,
+            most != null && !most.isPositive ? 'Enter an amount or leave it empty' : null,
         onChanged: (most) => edit((c) => c.copyWith(maxOff: () => most)),
       ),
     ],
@@ -153,7 +153,7 @@ class DetailFields extends StatelessWidget {
         capitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
         maxLength: 60,
-        validator: (name) => name!.trim().isEmpty ? 'Enter a name.' : null,
+        validator: (name) => name!.trim().isEmpty ? 'Enter a name' : null,
         onChanged: onTitle,
       ),
       AppField(

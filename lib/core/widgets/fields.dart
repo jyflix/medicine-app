@@ -31,7 +31,7 @@ import 'pressable.dart';
 ///   capitalization: TextCapitalization.words,
 ///   autofillHints: const [AutofillHints.name],
 ///   textInputAction: TextInputAction.next,
-///   validator: (name) => name!.trim().isEmpty ? 'Tell us your name.' : null,
+///   validator: (name) => name!.trim().isEmpty ? 'Enter a name' : null,
 /// )
 /// ```
 class AppField extends FormField<String> {

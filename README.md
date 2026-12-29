@@ -62,7 +62,7 @@ straight to the pharmacist.
 ### The shop
 
 The phone at the counter rings when an order comes in. Review the prescription medicine by medicine, and
-pack from a list that knows batches and expiry dates. The till, orders by phone, purchases, recalls and
+pack from a list that knows batches and expiry dates. Sales at the counter, orders by phone, purchases, recalls and
 the cash drawer are in the same app and use the same stock.
 
 ![Four screens of the shop: today's work, a prescription to review, an order being packed, and a sale at the counter](docs/media/shopkeeper.webp)

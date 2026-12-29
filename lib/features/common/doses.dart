@@ -285,12 +285,6 @@ List<Person> everyoneAt(AppUser me) => [
     if (!p.isSelf) personOf(me, p.id),
 ];
 
-/// "For Lakshmi". Empty for the account holder, who knows.
-String forWhom(AppUser? me, Reminder r) {
-  final person = me == null ? null : personOf(me, r.patientId);
-  return person == null || person.isMe ? '' : 'For ${givenNameOf(person.name)}';
-}
-
 /// The reminders of each person who has any, the account holder first.
 Map<Person, List<Reminder>> byPerson(AppUser me, Iterable<Reminder> reminders) {
   final lists = <Person, List<Reminder>>{for (final p in everyoneAt(me)) p: []};

@@ -186,7 +186,7 @@ class _LetterState extends ConsumerState<_Letter> {
               maxLines: 6,
               maxLength: 1000,
               capitalization: TextCapitalization.sentences,
-              validator: (words) => words!.trim().isEmpty ? 'Write a message first.' : null,
+              validator: (words) => words!.trim().isEmpty ? 'Enter a message' : null,
             ),
             const SizedBox(height: Gap.l),
             CapsuleButton(

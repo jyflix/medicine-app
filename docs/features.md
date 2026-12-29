@@ -101,7 +101,7 @@ One order on three phones at the same time:
 - The register of everything that was handed over on prescription is written by itself, month by month, and can be
   shared as a table.
 
-**The till**
+**The counter**
 
 - Search by name, ingredient or barcode, or tap one of the 16 top products.
 - Regular customers are found by the second letter. "The usual" puts what they always buy on the bill, and the app
@@ -195,7 +195,7 @@ Support does not see prescriptions, allergies or the codes of an order.
 
 ## What it does not do
 
-- No online payment, no branches, and no single tablets: the till sells whole packs.
+- No online payment, no branches, and no single tablets: the counter sells whole packs.
 - No news while the app is closed, because there are no push messages. Medicine reminders ring anyway.
 - The pages are only in English. The search and the doses know more languages.
 - No list of medicines to load from a file. Each one is typed in once.

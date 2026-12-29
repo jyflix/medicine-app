@@ -263,7 +263,7 @@ class _EditorState extends ConsumerState<_Editor> {
       capitalization: TextCapitalization.words,
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.addressCity],
-      validator: (city) => city!.trim().isEmpty ? 'Enter the city.' : null,
+      validator: (city) => city!.trim().isEmpty ? 'Enter the city' : null,
     );
     final pincode = AppField(
       label: 'PIN code',
@@ -302,7 +302,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   capitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                   validator: (name) =>
-                      _label.isEmpty && name!.trim().isEmpty ? 'Enter a name for it.' : null,
+                      _label.isEmpty && name!.trim().isEmpty ? 'Enter a name' : null,
                 ),
               ),
       ),
@@ -316,7 +316,7 @@ class _EditorState extends ConsumerState<_Editor> {
         capitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
         autofillHints: const [AutofillHints.streetAddressLine1],
-        validator: (line) => line!.trim().isEmpty ? 'Enter the flat or house number.' : null,
+        validator: (line) => line!.trim().isEmpty ? 'Enter the flat or house number' : null,
       ),
       const SizedBox(height: Gap.m),
       AppField(
@@ -369,7 +369,7 @@ class _EditorState extends ConsumerState<_Editor> {
       capitalization: TextCapitalization.words,
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.name],
-      validator: (name) => name!.trim().isEmpty ? 'Enter a name.' : null,
+      validator: (name) => name!.trim().isEmpty ? 'Enter a name' : null,
     ),
     const SizedBox(height: Gap.m),
     PhoneField(controller: _phone, textInputAction: TextInputAction.done),
@@ -381,7 +381,7 @@ String? _checkPincode(String? pincode) => RegExp(r'^[1-9]\d{5}$').hasMatch(pinco
     ? null
     : pincode!.length < 6
     ? 'A PIN code has 6 digits.'
-    : 'Check this PIN code.';
+    : 'Check the PIN code';
 
 /// What "Use my location" does. It stands right below that button, so everybody can read it before
 /// the phone asks its own question.
