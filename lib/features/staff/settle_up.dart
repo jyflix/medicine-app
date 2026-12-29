@@ -153,6 +153,13 @@ class _Both extends StatelessWidget {
   final PayMethod by;
   final Future<void> Function() onSettle;
 
+  /// Where the sum on the button comes from.
+  String get _sum => cash == pay
+      ? 'Cash and pay are equal'
+      : cash > pay
+      ? '$cash cash minus $pay pay'
+      : '$pay pay minus $cash cash';
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,11 +171,7 @@ class _Both extends StatelessWidget {
                 key: const ValueKey('difference'),
                 width: double.infinity,
                 padding: const EdgeInsets.only(bottom: Gap.m),
-                child: Text(
-                  cash == pay ? 'Cash and pay are equal' : 'Only the difference changes hands',
-                  textAlign: TextAlign.center,
-                  style: context.text.bodySmall,
-                ),
+                child: Text(_sum, textAlign: TextAlign.center, style: context.text.bodySmall),
               ),
       ),
       CapsuleButton(

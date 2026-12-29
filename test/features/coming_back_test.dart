@@ -194,7 +194,10 @@ void main() {
       final pay = app.balance(_kiran, LedgerKind.earning);
       expect(cash.isPositive && pay.isPositive, isTrue);
       await app.settleUpWith('Kiran Gowda');
-      expect(find.text('Only the difference changes hands'), findsOne);
+      expect(
+        find.text(cash > pay ? '$cash cash minus $pay pay' : '$pay pay minus $cash cash'),
+        findsOne,
+      );
       await app.press(_button(settleWords(cash: cash, pay: pay)));
       await app.settle();
       expect(app.balance(_kiran, LedgerKind.cash), Money.zero);
