@@ -317,15 +317,15 @@ void main() {
         await app.push(Paths.shopRiders);
         await tapOn(app, find.text('Settle up').first);
         await app.settle();
-        await tapOn(app, find.text('Only the cash'));
+        await tapOn(app, find.text('Cash only'));
       },
       1,
     ),
     'rider_money': (
       (app) async {
         await app.push(Paths.shopRiders);
-        await tapOn(app, find.text('Faizan Ahmed'));
-        await app.tester.tap(find.text('Earned').first);
+        await tapOn(app, find.text('Payments').first);
+        await app.tester.tap(find.bySemanticsLabel('Pay'));
         await app.settle();
       },
       1,

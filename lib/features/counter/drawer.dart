@@ -1,12 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/state/reads.dart';
 import '../common/every_minute.dart';
 import '../staff/quiet.dart';
 
-// The counts of the cash drawer, and how they read in words and as a table.
+// The counts of the cash drawer, and how they read as a table.
 
 /// Every count of the cash in the drawer, the latest day first.
 final dayClosesProvider = Provider.autoDispose<List<DayClose>>(
@@ -27,27 +26,16 @@ final drawerDueProvider = Provider.autoDispose.family<DayClose, Money?>((ref, op
   );
 });
 
-/// "Last counted yesterday, it fitted", "Counted today, ₹20 short".
-String lastCountWords(DayClose? last, DateTime now) {
-  if (last == null) return 'The cash in it, against what was sold';
-  final how = last.difference.isZero ? 'it fitted' : last.verdict;
-  return switch (dayLabel(last.day, now)) {
-    'Today' => 'Counted today, $how',
-    'Yesterday' => 'Last counted yesterday, $how',
-    final day => 'Last counted on $day, $how',
-  };
-}
-
 /// A row for each count, oldest first, for whoever does the books.
 List<List<Object?>> drawerTable(Iterable<DayClose> closes) => [
   const [
     'Date',
-    'Before the first sale',
+    'Opening cash',
     'Cash sales',
     'From riders',
     'Paid to riders',
-    'Given back',
-    'Should be in it',
+    'Refunds',
+    'Expected',
     'Counted',
     'Difference',
     'Counted by',

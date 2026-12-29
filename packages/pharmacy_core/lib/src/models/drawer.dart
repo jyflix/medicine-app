@@ -71,12 +71,12 @@ final class DayClose implements Entity {
   /// Negative when money is missing.
   Money get difference => counted - expected;
 
-  /// "It fits", "₹20 short" or "₹20 too much".
+  /// "Matches", "₹20 short" or "₹20 over".
   String get verdict => difference.isZero
-      ? 'It fits'
+      ? 'Matches'
       : difference.isNegative
       ? '${-difference} short'
-      : '$difference too much';
+      : '$difference over';
 
   @override
   Json toJson() => {

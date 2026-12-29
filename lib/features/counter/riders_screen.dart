@@ -6,75 +6,55 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../staff/large_text.dart';
+import '../common/button_row.dart';
 import '../staff/minute_builder.dart';
+import '../staff/money_halves.dart';
 import '../staff/moving_list.dart';
-import '../staff/order_sheets.dart';
 import '../staff/order_steps.dart';
 import '../staff/rider_money.dart';
 import '../staff/settle_up.dart';
 
-/// Everyone who delivers: who is on duty, what they carry, the cash they bring back and
-/// what the shop owes them.
+/// Everyone who delivers: what they are doing, the cash they bring back and the pay they are due.
 class RidersScreen extends ConsumerWidget {
   const RidersScreen({super.key});
+
+  static const _title = 'Riders & cash';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final books = ref.watch(riderBooksProvider);
     if (books.isEmpty) {
       return const AppPage(
-        title: 'Riders and cash',
+        title: _title,
         children: [
           EmptyState(
             art: Spot(SpotKind.team),
             title: 'No riders yet',
-            body: 'They appear here once the admin has approved them.',
+            body: 'An admin has to approve them first',
           ),
         ],
       );
     }
+    Money all(Money Function(RiderBook book) of) =>
+        Money.sum(books.map(of).where((sum) => sum.isPositive));
     return AppPage(
-      title: 'Riders and cash',
+      title: _title,
       slivers: [
         PageSliver(
-          child: SliverToBoxAdapter(child: Arrive(child: _Totals(books))),
+          child: SliverToBoxAdapter(
+            child: Arrive(
+              child: MoneyHalves(cash: all((b) => b.cash), pay: all((b) => b.owed)),
+            ),
+          ),
         ),
         PageSliver(
-          top: Gap.m,
+          top: Gap.l,
           // Whoever comes on duty moves up.
           child: MovingList(
             items: books,
             idOf: (book) => book.rider.id,
             builder: (_, book) => _RiderCard(book),
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Totals extends StatelessWidget {
-  const _Totals(this.books);
-
-  final List<RiderBook> books;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
-    final cash = books.where((b) => b.cash.isPositive),
-        owed = books.where((b) => b.owed.isPositive);
-    return TileRow(
-      tiles: [
-        StatTile(
-          label: 'Cash to collect',
-          figure: RollingMoney(value: Money.sum(cash.map((b) => b.cash)), style: style),
-          note: cash.isEmpty ? 'All handed in' : 'From ${count(cash.length, 'rider')}',
-        ),
-        StatTile(
-          label: 'To pay out',
-          figure: RollingMoney(value: Money.sum(owed.map((b) => b.owed)), style: style),
-          note: owed.isEmpty ? 'All paid' : 'To ${count(owed.length, 'rider')}',
         ),
       ],
     );
@@ -90,93 +70,115 @@ class _RiderCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final book = this.book.live(ref);
     final (:rider, :cash, :owed, :carrying) = book;
-    final shop = ref.watch(shopProvider);
-    final wheels = [?rider.rider?.vehicle.label, ?rider.rider?.plate];
-    final large = isLargeText(context);
-    final purses = [
-      _Purse(label: 'Cash in hand', amount: cash, nothing: 'Nothing to hand in'),
-      _Purse(label: 'The shop owes', amount: owed, nothing: 'All paid'),
-    ];
     return Panel(
-      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
+              ExcludeSemantics(
+                child: Avatar(name: rider.name, tint: rider.tint, online: book.onDuty, size: 50),
+              ),
+              const SizedBox(width: 12),
               Expanded(
-                child: Pressable(
-                  onTap: () => showRiderMoney(context, rider),
-                  depth: 0.985,
-                  label: '${rider.name}, ${riderWords(book, shop)}',
-                  hint: 'Shows what was earned and handed in',
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 12),
-                    child: Row(
-                      children: [
-                        Avatar(name: rider.name, tint: rider.tint, online: book.onDuty, size: 50),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(rider.name, style: context.text.titleLarge),
-                              Text(
-                                riderWords(book, shop),
-                                style: context.text.bodySmall!.copyWith(color: context.pal.ink),
-                              ),
-                              Text(
-                                wheels.where((w) => w.isNotEmpty).join(', '),
-                                style: context.text.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Text(rider.name, style: context.text.titleLarge),
+                    _State(book),
+                  ],
                 ),
               ),
-              if (rider.phone.isNotEmpty)
+              if (rider.phone.isNotEmpty) ...[
+                const SizedBox(width: Gap.s),
                 RoundButton(
                   icon: Icons.call_outlined,
                   label: 'Call ${rider.firstName}',
                   onTap: () => Launch.call(context, rider.phone),
                 ),
-              const SizedBox(width: 12),
+              ],
             ],
           ),
-          for (final order in carrying) MinuteBuilder(builder: (_, _) => _Carried(order)),
-          const Divider(indent: 16, endIndent: 16),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: large
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: Gap.l,
-                    children: purses,
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Gap.m,
-                    children: [for (final purse in purses) Expanded(child: purse)],
-                  ),
+          for (final order in carrying)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.m),
+              child: MinuteBuilder(builder: (_, _) => _Carried(order)),
+            ),
+          const SizedBox(height: Gap.l),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Gap.m,
+            children: [
+              Expanded(
+                child: _Purse(label: 'To collect', amount: cash),
+              ),
+              Expanded(
+                child: _Purse(label: 'To pay', amount: owed),
+              ),
+            ],
           ),
-          Unfold(
-            child: cash.isZero && owed.isZero
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: CapsuleButton(
-                      label: 'Settle up',
-                      tone: ButtonTone.soft,
-                      celebrate: false,
-                      onPressed: () => settleUp(context, rider).ignore(),
-                    ),
+          const SizedBox(height: 14),
+          ButtonRow(
+            least: 200,
+            buttons: [
+              (
+                1,
+                CapsuleButton(
+                  label: 'Payments',
+                  tone: ButtonTone.soft,
+                  small: true,
+                  onPressed: () => showRiderMoney(context, rider).ignore(),
+                ),
+              ),
+              if (cash.isPositive || owed.isPositive)
+                (
+                  1,
+                  CapsuleButton(
+                    label: 'Settle up',
+                    small: true,
+                    onPressed: () => settleUp(context, rider).ignore(),
                   ),
+                ),
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// What a rider is doing, and how far from the shop.
+class _State extends ConsumerWidget {
+  const _State(this.book);
+
+  final RiderBook book;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final jobs = book.carrying, at = book.rider.rider?.at;
+    final isHere = jobs.any((o) => o.riderHereAt != null && !o.isOut);
+    final (words, tone) = isHere
+        ? ('At the counter', Tone.warn)
+        : jobs.any((o) => o.isOut)
+        ? ('On the way', null)
+        : jobs.isNotEmpty
+        ? ('Assigned', null)
+        : book.onDuty
+        ? ('Available', Tone.good)
+        : ('Offline', Tone.plain);
+    return Wrap(
+      spacing: Gap.s,
+      runSpacing: Gap.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Tag(words, tone: tone),
+        if (at != null && book.onDuty && !isHere)
+          Text(
+            distanceLabel(ref.watch(shopProvider).at.kmTo(at)),
+            style: context.text.labelMedium!.copyWith(color: context.pal.muted),
+          ),
+      ],
     );
   }
 }
@@ -189,42 +191,42 @@ class _Carried extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.pal;
     final where = switch (order.status) {
-      OrderStatus.accepted => 'Waits until it is packed',
-      OrderStatus.packed => 'Collects it here',
+      OrderStatus.accepted => 'Packing',
+      OrderStatus.packed => 'Ready',
       OrderStatus.arrived => 'At the door',
-      _ => switch (watchTimeLeft(ref, order)) {
-        final left? => 'There in $left',
-        _ => 'Nearly there',
-      },
+      _ => watchTimeLeft(ref, order) ?? 'Nearly there',
     };
     return Pressable(
       onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
       depth: 0.985,
-      label: '${order.number} for ${customerOf(order)}, $where',
+      label: 'Order for ${customerOf(order)}, $where',
+      shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.fromLTRB(30, 6, 16, 12),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.fromLTRB(14, Gap.s, 10, Gap.s),
+        decoration: BoxDecoration(color: pal.sunken, borderRadius: Corner.medium),
         child: Row(
           children: [
             Icon(
-              order.status.index < OrderStatus.pickedUp.index
-                  ? Icons.shopping_bag_outlined
-                  : Icons.two_wheeler_rounded,
+              order.isOut ? Icons.two_wheeler_rounded : Icons.shopping_bag_outlined,
               size: 22,
-              color: context.pal.primaryText,
+              color: pal.primaryText,
             ),
-            const SizedBox(width: 28),
+            const SizedBox(width: Gap.m),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${order.number} for ${customerOf(order)}', style: context.text.titleMedium),
-                  Text(where, style: context.text.bodySmall),
-                ],
+              child: Text(
+                customerOf(order),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.titleSmall,
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+            const SizedBox(width: Gap.m),
+            Text(where, style: context.text.titleSmall!.copyWith(color: pal.muted)),
+            const SizedBox(width: Gap.xs),
+            Icon(Icons.chevron_right_rounded, size: 20, color: pal.muted),
           ],
         ),
       ),
@@ -234,34 +236,29 @@ class _Carried extends ConsumerWidget {
 
 /// Money between a rider and the shop. The amount rolls down when it is settled.
 class _Purse extends StatelessWidget {
-  const _Purse({required this.label, required this.amount, required this.nothing});
+  const _Purse({required this.label, required this.amount});
 
-  final String label, nothing;
+  final String label;
   final Money amount;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MergeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: context.text.bodySmall),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: RollingMoney(
-                  value: amount,
-                  style: numberStyle(23, color: amount.isPositive ? pal.ink : pal.muted),
-                ),
-              ),
-            ],
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RollingMoney(
+              value: amount,
+              style: numberStyle(25, color: amount.isPositive ? pal.ink : pal.muted),
+            ),
           ),
-        ),
-        Unfold(child: amount.isPositive ? null : Text(nothing, style: context.text.bodySmall)),
-      ],
+          Text(label, style: context.text.bodySmall),
+        ],
+      ),
     );
   }
 }

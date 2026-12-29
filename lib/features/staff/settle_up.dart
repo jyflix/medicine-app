@@ -1,25 +1,18 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import 'large_text.dart';
-import 'rider_money.dart';
+import '../common/order_parts.dart' show PayMethodWords;
+import 'money_halves.dart';
+import 'rider_money.dart' show RiderHead;
 
-/// Makes the shop and [rider] even in one go: the cash from the doors against what the shop owes
-/// for the trips, so that only the difference changes hands.
-Future<void> settleUp(BuildContext context, AppUser rider) async {
-  final part = await showAppSheet<LedgerKind>(
-    context,
-    title: 'Settle up with ${rider.firstName}',
-    builder: (_) => _SettleUp(rider),
-  );
-  if (part == null || !context.mounted) return;
-  await (part == LedgerKind.cash ? takeCash(context, rider) : payOut(context, rider));
-}
+/// Settles the money between the shop and [rider]: the cash from the doors against the pay for
+/// the trips, so that only the difference changes hands. Or only one of the two, all of it or a
+/// part.
+Future<void> settleUp(BuildContext context, AppUser rider) =>
+    showAppSheet<void>(context, title: 'Settle up', builder: (_) => _SettleUp(rider));
 
 class _SettleUp extends ConsumerStatefulWidget {
   const _SettleUp(this.rider);
@@ -31,211 +24,224 @@ class _SettleUp extends ConsumerStatefulWidget {
 }
 
 class _SettleUpState extends ConsumerState<_SettleUp> {
+  /// What to settle. Null is both.
+  LedgerKind? _only;
   PayMethod _by = PayMethod.cash;
 
-  /// What was settled. It stays on show while the sheet leaves, when both are zero already.
-  ({Money cash, Money pay})? _done;
+  /// What was between them before it was settled. It stays on show while the sheet leaves, when
+  /// both may be zero already.
+  ({Money cash, Money pay})? _before;
 
   Money _balance(LedgerKind kind) => Money(ref.watch(balanceOfProvider((widget.rider.id, kind))));
 
-  Future<void> _settle(Money cash, Money pay) async {
-    setState(() => _done = (cash: cash, pay: pay));
+  /// Does the [work], says [done] and closes the sheet.
+  Future<void> _settle(Future<void> Function(Rpc api) work, String done) async {
+    final id = widget.rider.id;
+    Money now(LedgerKind kind) => Money(ref.read(balanceOfProvider((id, kind))));
+    setState(() => _before = (cash: now(LedgerKind.cash), pay: now(LedgerKind.earning)));
     try {
-      await ref.read(apiProvider).settleRider(widget.rider.id, cash: cash, pay: pay, by: _by);
+      await work(ref.read(apiProvider));
     } catch (_) {
       // More came in meanwhile, or the shop did not answer. The current sums count again.
-      if (mounted) setState(() => _done = null);
+      if (mounted) setState(() => _before = null);
       rethrow;
     }
     if (!mounted) return;
     Haptics.success();
     popIfOnTop(context);
-    Toast.show(context, 'You and ${widget.rider.firstName} are even', tone: Tone.good);
+    Toast.show(context, done, tone: Tone.good);
   }
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.rider.firstName;
+    final rider = widget.rider;
     final (:cash, :pay) =
-        _done ?? (cash: _balance(LedgerKind.cash), pay: _balance(LedgerKind.earning));
+        _before ?? (cash: _balance(LedgerKind.cash), pay: _balance(LedgerKind.earning));
     final both = cash.isPositive && pay.isPositive;
+    final only = both ? _only : (pay.isPositive ? LedgerKind.earning : LedgerKind.cash);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Halves(name: name, cash: cash, pay: pay, apart: both && _by == PayMethod.upi),
+        RiderHead(rider),
         const SizedBox(height: Gap.l),
-        Semantics(
-          liveRegion: true,
-          child: Stretch(
-            child: Swap(
-              waits: true,
-              child: Text(
-                settleWords(name, cash: cash, pay: pay, by: _by),
-                key: ValueKey((cash, pay, _by)),
-                textAlign: TextAlign.center,
-                style: context.text.titleLarge,
-              ),
-            ),
+        MoneyHalves(cash: cash, pay: pay, only: only),
+        if (both)
+          _Choices(
+            title: 'Settle',
+            options: const [
+              Choice(null, 'Both'),
+              Choice(LedgerKind.cash, 'Cash only'),
+              Choice(LedgerKind.earning, 'Pay only'),
+            ],
+            value: _only,
+            onChanged: (only) => setState(() => _only = only),
           ),
-        ),
         Unfold(
-          child: !pay.isPositive
+          child: !pay.isPositive || only == LedgerKind.cash
               ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: Gap.l),
-                  child: CapsuleTabs(
-                    options: const [
-                      Choice(PayMethod.cash, 'All in cash', icon: Icons.payments_outlined),
-                      Choice(PayMethod.upi, 'Pay by UPI', icon: Icons.qr_code_2_rounded),
-                    ],
-                    value: _by,
-                    onChanged: (by) => setState(() => _by = by),
-                  ),
+              : _Choices(
+                  key: const ValueKey('by'),
+                  title: 'Pay by',
+                  options: [
+                    for (final way in const [PayMethod.cash, PayMethod.upi])
+                      Choice(way, way.label, icon: way.icon),
+                  ],
+                  value: _by,
+                  onChanged: (by) => setState(() => _by = by),
                 ),
         ),
         const SizedBox(height: Gap.xl),
-        CapsuleButton(
-          label: 'We are even',
-          onPressed: cash.isZero && pay.isZero ? null : () => _settle(cash, pay),
-        ),
-        const SizedBox(height: Gap.xs),
-        Wrap(
-          alignment: WrapAlignment.center,
-          children: [
-            if (cash.isPositive) _part(LedgerKind.cash, both ? 'Only the cash' : 'Only a part'),
-            if (pay.isPositive) _part(LedgerKind.earning, both ? 'Only the pay' : 'Only a part'),
-          ],
-        ),
+        if (only == null)
+          _Both(
+            cash: cash,
+            pay: pay,
+            by: _by,
+            onSettle: () => _settle(
+              (api) => api.settleRider(rider.id, cash: cash, pay: pay, by: _by),
+              'Settled with ${rider.firstName}',
+            ),
+          )
+        else
+          _OneSide(
+            key: ValueKey(only),
+            all: only == LedgerKind.cash ? cash : pay,
+            kind: only,
+            name: rider.firstName,
+            onSettle: (amount) => only == LedgerKind.cash
+                ? _settle((api) => api.settleCash(rider.id, amount), '$amount collected')
+                : _settle((api) => api.payRider(rider.id, amount, by: _by), '$amount paid'),
+          ),
       ],
     );
   }
-
-  Widget _part(LedgerKind kind, String words) =>
-      TextButton(onPressed: () => Navigator.pop(context, kind), child: Text(words));
 }
 
-/// The two sums as the halves of a capsule: what the rider holds, and what the shop owes. They
-/// meet and make one, as only the difference changes hands. Paid by UPI they stay [apart],
-/// because then both sums move.
-class _Halves extends StatelessWidget {
-  const _Halves({required this.name, required this.cash, required this.pay, required this.apart});
-
-  final String name;
-  final Money cash, pay;
-  final bool apart;
-
-  static const _far = 34.0, _near = 5.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    // In very large text one stands above the other.
-    final stands = isLargeText(context);
-    return Springy(
-      from: _far,
-      target: apart ? _near : 0,
-      spring: Motion.bouncy,
-      builder: (context, at, _) {
-        final gap = math.max(0.0, at);
-        final halves = [
-          _Half(
-            label: '$name has in cash',
-            sum: cash,
-            fill: pal.primary,
-            ink: pal.onPrimary,
-            side: stands ? AxisDirection.up : AxisDirection.left,
-            gap: gap,
-          ),
-          _Half(
-            label: 'The shop owes $name',
-            sum: pay,
-            fill: pal.accent,
-            ink: pal.onAccent,
-            side: stands ? AxisDirection.down : AxisDirection.right,
-            gap: gap,
-          ),
-        ];
-        return stands
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: halves)
-            : IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [for (final half in halves) Expanded(child: half)],
-                ),
-              );
-      },
-    );
-  }
-}
-
-class _Half extends StatelessWidget {
-  const _Half({
-    required this.label,
-    required this.sum,
-    required this.fill,
-    required this.ink,
-    required this.side,
-    required this.gap,
+/// A question with its answers as chips.
+class _Choices<T> extends StatelessWidget {
+  const _Choices({
+    super.key,
+    required this.title,
+    required this.options,
+    required this.value,
+    required this.onChanged,
   });
 
-  final String label;
-  final Money sum;
+  final String title;
+  final List<Choice<T>> options;
+  final T value;
+  final ValueChanged<T> onChanged;
 
-  /// Its colours. With nothing in it, it is pale.
-  final Color fill, ink;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Gap.xs,
+      children: [
+        Text(title, style: context.text.titleSmall!.copyWith(color: context.pal.muted)),
+        ChoiceChips(options: options, value: value, wraps: true, onChanged: onChanged),
+      ],
+    ),
+  );
+}
 
-  /// Which end of the capsule it is.
-  final AxisDirection side;
+/// Settles everything. In cash only the difference changes hands, by UPI both sums move.
+class _Both extends StatelessWidget {
+  const _Both({required this.cash, required this.pay, required this.by, required this.onSettle});
 
-  /// How far it is from the middle.
-  final double gap;
+  final Money cash, pay;
+  final PayMethod by;
+  final Future<void> Function() onSettle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Unfold(
+        child: by == PayMethod.upi
+            ? null
+            : Container(
+                key: const ValueKey('difference'),
+                width: double.infinity,
+                padding: const EdgeInsets.only(bottom: Gap.m),
+                child: Text(
+                  cash == pay ? 'Cash and pay are equal' : 'Only the difference changes hands',
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall,
+                ),
+              ),
+      ),
+      CapsuleButton(
+        label: settleWords(cash: cash, pay: pay, by: by),
+        onPressed: onSettle,
+      ),
+    ],
+  );
+}
+
+/// Settles the cash or the pay, all of it or a part.
+class _OneSide extends StatefulWidget {
+  const _OneSide({
+    super.key,
+    required this.all,
+    required this.kind,
+    required this.name,
+    required this.onSettle,
+  });
+
+  /// What there is of it now.
+  final Money all;
+  final LedgerKind kind;
+
+  /// Of the rider.
+  final String name;
+  final Future<void> Function(Money amount) onSettle;
+
+  @override
+  State<_OneSide> createState() => _OneSideState();
+}
+
+class _OneSideState extends State<_OneSide> {
+  final _form = GlobalKey<FormState>();
+
+  /// Everything there is, which is nearly always what changes hands. It stays as it was counted
+  /// when more comes in meanwhile. The same amount goes out again on every try, so the shop's
+  /// records recognise it and never count it twice.
+  late Money? _amount = widget.all;
+
+  bool get _isCash => widget.kind == LedgerKind.cash;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, ink = sum.isZero ? pal.muted : this.ink;
-    // Where they touch, they are one.
-    const round = Radius.circular(44);
-    final seam = Radius.circular(math.min(6, gap));
-    Radius corner(AxisDirection a, AxisDirection b) => side == a || side == b ? round : seam;
-    return Transform.translate(
-      offset: switch (side) {
-        AxisDirection.up => Offset(0, -gap),
-        AxisDirection.down => Offset(0, gap),
-        AxisDirection.left => Offset(-gap, 0),
-        AxisDirection.right => Offset(gap, 0),
-      },
-      child: MergeSemantics(
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 88),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(
-            color: sum.isZero ? pal.sunken : fill,
-            borderRadius: BorderRadius.only(
-              topLeft: corner(AxisDirection.left, AxisDirection.up),
-              topRight: corner(AxisDirection.right, AxisDirection.up),
-              bottomLeft: corner(AxisDirection.left, AxisDirection.down),
-              bottomRight: corner(AxisDirection.right, AxisDirection.down),
-            ),
+    final all = widget.all, amount = _amount ?? Money.zero, rest = all - amount;
+    return Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MoneyField(
+            label: 'Amount',
+            value: _amount,
+            onChanged: (amount) => setState(() => _amount = amount),
+            helper: rest.isPositive ? '$rest left' : null,
+            validator: (amount) => amount == null || !amount.isPositive
+                ? 'Enter an amount'
+                : amount > all
+                ? _isCash
+                      ? '${widget.name} has only $all'
+                      : 'Only $all is due'
+                : null,
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: context.text.bodySmall!.copyWith(color: ink),
-              ),
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: RollingMoney(
-                  value: sum,
-                  style: numberStyle(24, color: ink),
-                ),
-              ),
-            ],
+          const SizedBox(height: Gap.xl),
+          CapsuleButton(
+            label: !amount.isPositive
+                ? (_isCash ? 'Collect' : 'Pay')
+                : _isCash
+                ? settleWords(cash: amount, pay: Money.zero)
+                : settleWords(cash: Money.zero, pay: amount),
+            onPressed: () => checkForm(_form) ? widget.onSettle(amount) : null,
           ),
-        ),
+        ],
       ),
     );
   }

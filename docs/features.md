@@ -120,8 +120,8 @@ One order on three phones at the same time:
 
 **Money**
 
-- Settle with a rider in one go: the cash they carry against the pay they are owed.
-- Count the cash drawer in the evening by notes. The app says whether it matches.
+- Settle with a rider in one go, in cash or by UPI: the cash they carry against the pay they are owed.
+- Count the cash drawer in the evening, by notes or as one total. The app says whether it matches.
 - Reports for a day, 7 days, 30 days or any month: sales, top products, the busiest hours, tax by rate, and the profit
   once you have entered buying prices. Sales by day, by medicine and by bill, and the tax, can be shared as tables.
 

@@ -194,13 +194,13 @@ void main() {
       final pay = app.balance(_kiran, LedgerKind.earning);
       expect(cash.isPositive && pay.isPositive, isTrue);
       await app.settleUpWith('Kiran Gowda');
-      expect(find.text(settleWords('Kiran', cash: cash, pay: pay)), findsOne);
-      await app.press(_button('We are even'));
+      expect(find.text('Only the difference changes hands'), findsOne);
+      await app.press(_button(settleWords(cash: cash, pay: pay)));
       await app.settle();
       expect(app.balance(_kiran, LedgerKind.cash), Money.zero);
       expect(app.balance(_kiran, LedgerKind.earning), Money.zero);
-      expect(find.text('You and Kiran are even'), findsOne);
-      expect(find.text('Settle up with Kiran'), findsNothing);
+      expect(find.text('Settled with Kiran'), findsOne);
+      expect(find.text('Both'), findsNothing, reason: 'The sheet is gone.');
     });
 
     testWidgets('can pay by UPI, and then both sums move', (tester) async {
@@ -208,9 +208,8 @@ void main() {
       final cash = app.balance(_kiran, LedgerKind.cash);
       final pay = app.balance(_kiran, LedgerKind.earning);
       await app.settleUpWith('Kiran Gowda');
-      await app.press(find.bySemanticsLabel('Pay by UPI'));
-      expect(find.text('Kiran gives you $cash, and you send Kiran $pay by UPI.'), findsOne);
-      await app.press(_button('We are even'));
+      await app.press(find.bySemanticsLabel('UPI'));
+      await app.press(_button('Collect $cash, pay $pay'));
       final paid = app.all
           .all(Col.ledger)
           .where((e) => e.userId == _kiran && e.kind == LedgerKind.earning)
@@ -226,9 +225,7 @@ void main() {
       await app.settleUpWith('Kiran Gowda');
       app.as(_shop, 'settleCash', {'riderId': _kiran, 'amount': 10000});
       await app.settle();
-      final words = settleWords('Kiran', cash: cash - const Money(10000), pay: pay);
-      expect(find.text(words), findsOne);
-      await app.press(_button('We are even'));
+      await app.press(_button(settleWords(cash: cash - const Money(10000), pay: pay)));
       await app.settle();
       expect(app.balance(_kiran, LedgerKind.cash), Money.zero);
     });
@@ -237,11 +234,10 @@ void main() {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopRiders);
       final all = app.balance(_faizan, LedgerKind.cash);
       await app.settleUpWith('Faizan Ahmed');
-      await app.press(find.text('Only the cash'));
-      expect(find.text('Cash from Faizan'), findsOne);
+      await app.press(find.text('Cash only'));
       await tester.enterText(find.byType(EditableText), '100');
       await app.settle(400);
-      await app.press(_button('Cash received'));
+      await app.press(_button('Collect ₹100'));
       expect(app.balance(_faizan, LedgerKind.cash), all - Money.of(100));
     });
 
@@ -259,7 +255,7 @@ void main() {
           size: size,
         );
         await app.settleUpWith('Kiran Gowda');
-        await app.press(find.bySemanticsLabel('Pay by UPI'));
+        await app.press(find.bySemanticsLabel('UPI'));
         expect(tester.takeException(), isNull);
       });
     }

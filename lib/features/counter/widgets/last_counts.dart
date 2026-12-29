@@ -3,106 +3,113 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import 'drawer_sums.dart';
 
-/// Two weeks of counting the drawer: a coin for every evening, and words only for the evenings on
-/// which it did not fit.
-class LastCounts extends StatelessWidget {
+/// The last two weeks of counting the drawer, the latest day first. Days without a count are in
+/// it too, from the first count on.
+class LastCounts extends StatefulWidget {
   const LastCounts(this.closes, {super.key, required this.before, required this.now});
 
+  /// The latest first.
   final List<DayClose> closes;
 
   /// The day after the last one shown.
   final DateTime before;
   final DateTime now;
 
-  static const _days = 14;
+  @override
+  State<LastCounts> createState() => _LastCountsState();
+}
+
+class _LastCountsState extends State<LastCounts> {
+  static const _days = 14, _few = 5;
+
+  bool _isAll = false;
 
   @override
   Widget build(BuildContext context) {
-    final byDay = {for (final c in closes) c.day: c};
+    final before = widget.before, byDay = {for (final c in widget.closes) c.day: c};
+    final first = widget.closes.lastOrNull?.day;
     final days = [
-      for (var i = _days; i > 0; i--) DateTime(before.year, before.month, before.day - i),
-    ];
-    final counted = [for (final day in days) ?byDay[day]];
-    final odd = [...counted.where((c) => !c.difference.isZero)].reversed;
-    final fitted = counted.length - odd.length;
-    return PanelGroup(
+      for (var i = 1; i <= _days; i++) DateTime(before.year, before.month, before.day - i),
+    ]..removeWhere((day) => first == null || day.isBefore(first));
+    if (days.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: Gap.l),
+        SectionTitle(
+          'Earlier days',
+          action: days.length <= _few
+              ? null
+              : _isAll
+              ? 'Show less'
+              : 'See all',
+          onAction: () => setState(() => _isAll = !_isAll),
+        ),
+        const SizedBox(height: Gap.s),
+        Stretch(
+          child: PanelGroup(
             children: [
-              ExcludeSemantics(
-                child: Row(
-                  spacing: 4,
-                  children: [
-                    for (final day in days) Expanded(child: Center(child: _Coin(byDay[day]))),
-                  ],
-                ),
-              ),
-              const SizedBox(height: Gap.m),
-              Text(
-                counted.isEmpty
-                    ? 'Nobody has counted it in this time.'
-                    : odd.isEmpty
-                    ? 'It fitted every time.'
-                    : 'It fitted on $fitted of ${count(counted.length, 'evening')}.',
-                style: context.text.bodyMedium,
-              ),
+              for (final day in days.take(_isAll ? _days : _few)) _row(context, day, byDay[day]),
             ],
           ),
         ),
-        for (final c in odd)
-          PanelRow(
-            key: ValueKey(c.id),
-            title: '${dayLabel(c.day, now)}, ${c.verdict}',
-            subtitle: c.note.isEmpty ? null : c.note,
-          ),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, DateTime day, DayClose? close) {
+    final title = dayLabel(day, widget.now);
+    return PanelRow(
+      key: ValueKey(day),
+      title: title,
+      subtitle: close == null ? null : '${close.counted}',
+      trailing: close == null
+          ? const Tag('Not counted', tone: Tone.plain)
+          : close.difference.isZero
+          ? Tag(close.verdict, tone: Tone.good, icon: Icons.check_rounded)
+          : Tag(close.verdict, tone: Tone.warn),
+      onTap: close == null
+          ? null
+          : () => showAppSheet<void>(
+              context,
+              title: title,
+              builder: (_) => _DayCount(close),
+            ).ignore(),
     );
   }
 }
 
-/// One evening: a coin with a check, a hollow one when it did not fit, a dot without a count.
-class _Coin extends StatelessWidget {
-  const _Coin(this.close);
+/// All about one count.
+class _DayCount extends StatelessWidget {
+  const _DayCount(this.close);
 
-  final DayClose? close;
+  final DayClose close;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, close = this.close;
-    final fits = close != null && close.difference.isZero;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 24),
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: close == null
-            ? Center(
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: ShapeDecoration(color: pal.line, shape: const CircleBorder()),
-                ),
-              )
-            : DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: fits ? pal.soft : null,
-                  shape: CircleBorder(
-                    side: fits ? BorderSide.none : BorderSide(color: pal.warn, width: 2),
-                  ),
-                ),
-                child: fits
-                    ? FittedBox(
-                        child: Padding(
-                          padding: const EdgeInsets.all(5),
-                          child: Icon(Icons.check_rounded, color: pal.onSoft),
-                        ),
-                      )
-                    : null,
-              ),
-      ),
+    final fits = close.difference.isZero;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          close.verdict,
+          style: context.text.displayMedium!.copyWith(
+            color: fits ? context.pal.good : context.pal.warn,
+          ),
+        ),
+        if (close.byName.isNotEmpty) ...[
+          const SizedBox(height: Gap.xs),
+          Text('${close.byName}, ${clockLabel(close.at)}', style: context.text.bodySmall),
+        ],
+        if (close.note.isNotEmpty) ...[
+          const SizedBox(height: Gap.l),
+          Text(close.note, style: context.text.bodyLarge),
+        ],
+        const SizedBox(height: Gap.l),
+        DrawerSums(close, isCounted: true),
+      ],
     );
   }
 }

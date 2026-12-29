@@ -693,13 +693,10 @@ extension ShopWork on Engine {
     final owed = Money(_balance(rider.id, LedgerKind.earning));
     // The person has counted the money for the sums they saw.
     if (held.isZero && owed.isZero) {
-      Engine._refuse('changed', settleWords(rider.firstName, cash: held, pay: owed));
+      Engine._refuse('changed', settleWords(cash: held, pay: owed));
     }
     if (cash != held || pay != owed) {
-      Engine._refuse(
-        'changed',
-        '${rider.firstName} has $held and is owed $owed now. Check the sums and settle again.',
-      );
+      Engine._refuse('changed', 'Now $held to collect and $owed to pay. Check and settle again.');
     }
     _enter(rider.id, LedgerKind.cash, -cash.minor, 'Handed to ${me.firstName}');
     _enter(rider.id, LedgerKind.earning, -pay.minor, 'Paid out', paidBy: by);

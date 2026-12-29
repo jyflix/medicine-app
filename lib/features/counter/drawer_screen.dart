@@ -6,14 +6,13 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/form_parts.dart';
-import '../common/layout.dart';
-import '../staff/large_text.dart';
 import 'drawer.dart';
 import 'widgets/cash_tray.dart';
+import 'widgets/drawer_front.dart';
+import 'widgets/drawer_sums.dart';
 import 'widgets/last_counts.dart';
 
-/// The row that leads to [DrawerScreen]. It says how the last count went.
+/// The row that leads to [DrawerScreen].
 class DrawerRow extends StatelessWidget {
   const DrawerRow({super.key});
 
@@ -25,8 +24,7 @@ class DrawerRow extends StatelessWidget {
   );
 }
 
-/// Counting the cash in the evening: what is in the drawer, against what should be in it after
-/// the sales of the day.
+/// The cash in the shop: what should be in the drawer now, and counting it in the evening.
 class DrawerScreen extends ConsumerStatefulWidget {
   const DrawerScreen({super.key});
 
@@ -38,51 +36,73 @@ class DrawerScreen extends ConsumerStatefulWidget {
 }
 
 class _DrawerScreenState extends ConsumerState<DrawerScreen> {
-  final _note = TextEditingController();
-  final _first = FocusNode();
   final _scroll = ScrollController();
   CashCount _count = const CashCount();
 
-  /// What was in it before the first sale. Null as long as nobody has changed it.
+  /// The opening cash. Null as long as nobody has changed it.
   Money? _opening;
 
-  /// Whether a number is being typed. Until the last one is in the sum cannot fit, so nobody is
-  /// asked yet why it does not.
-  bool _typing = false;
+  /// Whether the drawer is open to be counted.
+  bool _isCounting = false;
 
   /// The count that was sent, once the day is closed.
   DayClose? _closed;
 
   @override
   void dispose() {
-    _note.dispose();
-    _first.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _close(DayClose due) async {
+  void _show({required bool counting, DayClose? closed}) {
     FocusManager.instance.primaryFocus?.unfocus();
-    final fits = due.copyWith(counted: _count.sum).difference.isZero;
-    final closed = await ref
-        .read(apiProvider)
-        .closeDay(
-          counted: _count.sum,
-          opening: _opening,
-          expected: due.expected,
-          note: fits ? '' : _note.text.trim(),
-        );
-    if (!mounted) return;
-    setState(() => _closed = closed);
-    if (_scroll.hasClients && _scroll.offset > 0) {
+    setState(() {
+      _isCounting = counting;
+      _closed = closed;
+    });
+    if (!_scroll.hasClients || _scroll.offset <= 0) return;
+    if (Motion.reduced(context)) {
+      _scroll.jumpTo(0);
+    } else {
       _scroll.animateTo(0, duration: Motion.base, curve: Motion.travel).ignore();
     }
+  }
+
+  Future<DayClose> _send({String note = ''}) => ref
+      .read(apiProvider)
+      .closeDay(
+        counted: _count.sum,
+        opening: _opening,
+        expected: ref.read(drawerDueProvider(_opening)).expected,
+        note: note,
+      );
+
+  /// Closes the day at once when the count matches. Otherwise somebody has to look at it first.
+  Future<void>? _close(DayClose shown) {
+    if (shown.difference.isZero) return _closeNow();
+    _closeAnyway().ignore();
+    return null;
+  }
+
+  Future<void> _closeNow() async {
+    final closed = await _send();
+    if (mounted) _show(counting: false, closed: closed);
+  }
+
+  Future<void> _closeAnyway() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final closed = await showAppSheet<DayClose>(
+      context,
+      title: 'Close day',
+      builder: (_) => _Mismatch(opening: _opening, counted: _count.sum, onClose: _send),
+    );
+    if (closed != null && mounted) _show(counting: false, closed: closed);
   }
 
   Future<void> _changeOpening(DayClose due) async {
     final changed = await showAppSheet<Money>(
       context,
-      title: 'Before the first sale',
+      title: 'Opening cash',
       builder: (_) => _Opening(due.opening),
     );
     if (changed != null && mounted) setState(() => _opening = changed);
@@ -92,235 +112,208 @@ class _DrawerScreenState extends ConsumerState<DrawerScreen> {
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
     final due = ref.watch(drawerDueProvider(_opening)), closes = ref.watch(dayClosesProvider);
-    final closed = _closed, shown = closed ?? due.copyWith(counted: _count.sum);
-    final today = closes.where((c) => c.day == due.day).firstOrNull;
-    final before = [...closes.where((c) => c.day.isBefore(due.day))];
-    return AppPage(
-      title: closed == null ? 'Count the drawer' : 'Closed for the day',
-      subtitle: closed == null
-          ? lastCountWords(closes.firstOrNull, now)
-          : wholeTimes('${closed.byName}, ${midSentence(dayTimeLabel(closed.at, now))}'),
-      controller: _scroll,
-      gap: 0,
-      bottom: Column(
-        mainAxisSize: MainAxisSize.min,
+    final closed = _closed, today = closes.where((c) => c.day == due.day).firstOrNull;
+    final shown = closed ?? (_isCounting ? due.copyWith(counted: _count.sum) : due);
+    final step = closed != null
+        ? DrawerStep.closed
+        : _isCounting
+        ? DrawerStep.counting
+        : DrawerStep.open;
+    return PopScope(
+      canPop: !_isCounting,
+      onPopInvokedWithResult: (popped, _) => popped ? null : _show(counting: false),
+      child: AppPage(
+        title: switch (step) {
+          DrawerStep.open => 'Cash drawer',
+          DrawerStep.counting => 'Count cash',
+          DrawerStep.closed => 'Day closed',
+        },
+        controller: _scroll,
+        gap: 0,
+        bottom: _Buttons(
+          step: step,
+          isAgain: today != null,
+          sum: _count.isEmpty ? null : _count.sum,
+          onCount: () => _show(counting: true),
+          onClose: () => _close(shown),
+          onDone: () => context.canPop() ? context.pop() : context.go(Paths.shopMore),
+        ),
         children: [
-          CapsuleButton(
-            step: closed != null
-                ? 'done'
-                : _count.isEmpty
-                ? 'start'
-                : 'close',
-            label: closed != null
-                ? 'Done'
-                : _count.isEmpty
-                ? 'Start counting'
-                : 'Close the day',
-            celebrate: false,
-            onPressed: closed != null
-                ? () => context.canPop() ? context.pop() : context.go(Paths.shopMore)
-                : _count.isEmpty
-                ? _first.requestFocus
-                : () => _close(due),
-          ),
-          if (closed != null) RemoveRow('Count again', onTap: () => setState(() => _closed = null)),
-        ],
-      ),
-      children: [
-        Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onFocusChange: (typing) => setState(() => _typing = typing),
-          child: CashDrawer(
-            shut: closed != null,
-            tray: CashTray(
-              count: _count,
-              first: _first,
-              onChanged: (count) => setState(() => _count = count),
+          CashDrawer(
+            shut: !_isCounting,
+            rings: closed != null,
+            tray: CashTray(count: _count, onChanged: (count) => setState(() => _count = count)),
+            front: DrawerFront(
+              shown,
+              step: step,
+              isCounted: !_count.isEmpty,
+              countedAt: today == null ? null : clockLabel(today.at),
             ),
-            front: _Front(shown, counting: closed == null && _count.isEmpty),
           ),
-        ),
-        Unfold(
-          child: closed != null || _typing || _count.isEmpty || shown.difference.isZero
-              ? null
-              : Padding(
-                  key: const ValueKey('note'),
-                  padding: const EdgeInsets.only(top: Gap.m),
-                  child: AppField(
-                    controller: _note,
-                    label: 'Note',
-                    hint: 'Somebody got the wrong change',
-                    helper: 'Only if you know why. It happens to everybody.',
-                    capitalization: TextCapitalization.sentences,
-                    maxLines: 3,
-                    maxLength: 200,
-                  ),
-                ),
-        ),
-        Unfold(
-          child: closed != null || today == null
-              ? null
-              : Padding(
-                  key: const ValueKey('again'),
-                  padding: const EdgeInsets.only(top: Gap.m),
-                  child: Text(
-                    wholeTimes(
-                      'It was counted at ${clockLabel(today.at)} already. This takes its place.',
+          Unfold(
+            child: step != DrawerStep.counting || today == null
+                ? null
+                : Padding(
+                    key: const ValueKey('again'),
+                    padding: const EdgeInsets.only(top: Gap.m),
+                    child: Text(
+                      'Replaces the count of ${clockLabel(today.at)}',
+                      textAlign: TextAlign.center,
+                      style: context.text.bodySmall,
                     ),
-                    style: context.text.bodySmall,
                   ),
-                ),
-        ),
-        const SizedBox(height: Gap.xl),
-        const SectionTitle('What should be in it'),
-        const SizedBox(height: Gap.m),
-        _Sums(
-          shown,
-          now: now,
-          onOpening: closed == null ? () => _changeOpening(due).ignore() : null,
-        ),
-        if (before.isNotEmpty) ...[
-          const SizedBox(height: Gap.xl),
-          const SectionTitle('The last two weeks'),
-          const SizedBox(height: Gap.m),
-          LastCounts(before, before: due.day, now: now),
-        ],
-      ],
-    );
-  }
-}
-
-/// What stands on the front of the drawer: what is in it, and whether that is right.
-class _Front extends StatelessWidget {
-  const _Front(this.close, {required this.counting});
-
-  final DayClose close;
-
-  /// Nothing has been counted yet.
-  final bool counting;
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.pal, fits = close.difference.isZero;
-    final small = context.text.bodyMedium!.copyWith(color: pal.onPrimary);
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: Gap.m,
-      runSpacing: Gap.s,
-      children: [
-        MergeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('In the drawer', style: small),
-              RollingMoney(
-                value: close.counted,
-                style: numberStyle(32, weight: FontWeight.w700, color: pal.onPrimary),
-              ),
-            ],
           ),
-        ),
-        Swap(
-          alignment: Alignment.centerRight,
-          child: counting
-              ? Text('${close.expected} should be in it', key: const ValueKey(0), style: small)
-              : fits
-              ? Container(
-                  key: const ValueKey(1),
-                  padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
-                  decoration: ShapeDecoration(color: pal.accent, shape: const StadiumBorder()),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Icon(Icons.check_rounded, size: 20, color: pal.onAccent),
-                      Text(
-                        close.verdict,
-                        style: context.text.labelLarge!.copyWith(color: pal.onAccent),
-                      ),
-                    ],
+          Unfold(
+            child: _isCounting
+                ? null
+                : Padding(
+                    key: const ValueKey('sums'),
+                    padding: const EdgeInsets.only(top: Gap.l),
+                    child: DrawerSums(
+                      shown,
+                      isCounted: closed != null,
+                      onOpening: closed == null ? () => _changeOpening(due).ignore() : null,
+                    ),
                   ),
-                )
-              : Text(
-                  close.verdict,
-                  key: const ValueKey(2),
-                  style: context.text.titleMedium!.copyWith(color: pal.onPrimary),
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-/// How the app knows what should be in the drawer.
-class _Sums extends StatelessWidget {
-  const _Sums(this.due, {required this.now, required this.onOpening});
-
-  final DayClose due;
-  final DateTime now;
-
-  /// Changes what was in it before the first sale. Null once the day is closed.
-  final VoidCallback? onOpening;
-
-  @override
-  Widget build(BuildContext context) {
-    final strong = context.text.titleMedium!;
-    // With large letters a sum moves below its words instead of tearing them.
-    Widget line(String what, Money sum, {String sign = '', bool total = false}) => MergeSemantics(
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: Gap.m,
-          children: [
-            Text(what, style: total ? strong : context.text.bodyLarge),
-            Text(
-              '$sign$sum',
-              style: numberStyle(
-                total ? 20 : 17,
-                weight: total ? FontWeight.w700 : FontWeight.w600,
-                color: context.pal.ink,
-              ),
-            ),
-          ],
-        ),
+          ),
+          Unfold(
+            child: step != DrawerStep.open
+                ? null
+                : LastCounts(
+                    key: const ValueKey('days'),
+                    [...closes.where((c) => c.day.isBefore(due.day))],
+                    before: due.day,
+                    now: now,
+                  ),
+          ),
+        ],
       ),
     );
-    return PanelGroup(
+  }
+}
+
+/// The one thing to do next, and counting once more when the day is closed.
+class _Buttons extends StatelessWidget {
+  const _Buttons({
+    required this.step,
+    required this.isAgain,
+    required this.sum,
+    required this.onCount,
+    required this.onClose,
+    required this.onDone,
+  });
+
+  final DrawerStep step;
+
+  /// Whether today was counted before.
+  final bool isAgain;
+
+  /// What was counted so far. Null while that is nothing.
+  final Money? sum;
+  final VoidCallback onCount, onDone;
+  final Future<void>? Function() onClose;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Unfold(
+        child: step != DrawerStep.closed
+            ? null
+            : Padding(
+                key: const ValueKey('again'),
+                padding: const EdgeInsets.only(bottom: Gap.m),
+                child: CapsuleButton(
+                  label: 'Count again',
+                  tone: ButtonTone.soft,
+                  onPressed: onCount,
+                ),
+              ),
+      ),
+      CapsuleButton(
+        step: step,
+        label: switch (step) {
+          DrawerStep.open => isAgain ? 'Count again' : 'Count cash',
+          DrawerStep.counting => 'Close day',
+          DrawerStep.closed => 'Done',
+        },
+        trailing: step == DrawerStep.counting && sum != null ? '$sum' : null,
+        celebrate: false,
+        onPressed: switch (step) {
+          DrawerStep.open => onCount,
+          DrawerStep.counting => sum == null ? null : onClose,
+          DrawerStep.closed => onDone,
+        },
+      ),
+    ],
+  );
+}
+
+/// The count does not match. It can be closed like that, with a note for whoever does the books.
+class _Mismatch extends ConsumerStatefulWidget {
+  const _Mismatch({required this.opening, required this.counted, required this.onClose});
+
+  final Money? opening;
+  final Money counted;
+  final Future<DayClose> Function({String note}) onClose;
+
+  @override
+  ConsumerState<_Mismatch> createState() => _MismatchState();
+}
+
+class _MismatchState extends ConsumerState<_Mismatch> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _close() async {
+    final closed = await widget.onClose(note: _note.text.trim());
+    if (mounted) popIfOnTop(context, closed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A sale in the meantime changes what it should be.
+    final due = ref.watch(drawerDueProvider(widget.opening)).copyWith(counted: widget.counted);
+    final fits = due.difference.isZero;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PanelRow(
-          title: 'Before the first sale',
-          subtitle: onOpening == null
-              ? null
-              : 'Change it if money went to the bank, or some was put in.',
-          value: '${due.opening}',
-          onTap: onOpening,
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Column(
-            spacing: 10,
-            children: [
-              line('Cash sales', due.sales, sign: '+ '),
-              if (!due.fromRiders.isZero) line('Handed in by riders', due.fromRiders, sign: '+ '),
-              if (!due.toRiders.isZero) line('Paid to riders', due.toRiders, sign: '- '),
-              if (!due.back.isZero) line('Given back to customers', due.back, sign: '- '),
-            ],
+        Text(
+          due.verdict,
+          style: context.text.displayMedium!.copyWith(
+            color: fits ? context.pal.good : context.pal.warn,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: line('Should be in it', due.expected, total: true),
+        const SizedBox(height: Gap.xs),
+        Text('Expected ${due.expected}', style: context.text.bodyMedium),
+        const SizedBox(height: 20),
+        AppField(
+          controller: _note,
+          label: 'Note (optional)',
+          hint: 'Wrong change given',
+          capitalization: TextCapitalization.sentences,
+          maxLines: 3,
+          maxLength: 200,
         ),
+        const SizedBox(height: 20),
+        CapsuleButton(
+          label: 'Check again',
+          tone: ButtonTone.soft,
+          onPressed: () => Navigator.pop(context),
+        ),
+        const SizedBox(height: Gap.m),
+        CapsuleButton(label: 'Close day', onPressed: _close),
       ],
     );
   }
 }
 
-/// Asks how much was in the drawer before the first sale of the day.
+/// Changes how much was in the drawer before the first sale of the day.
 class _Opening extends StatefulWidget {
   const _Opening(this.opening);
 
@@ -344,21 +337,16 @@ class _OpeningState extends State<_Opening> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'The last count found ${widget.opening}. Did somebody take money to the bank, or put '
-          'some in?',
-        ),
-        const SizedBox(height: Gap.l),
         MoneyField(
-          label: 'In the drawer in the morning',
+          label: 'Cash before the first sale',
           value: _sum,
           autofocus: true,
           onChanged: (sum) => _sum = sum,
           onSubmitted: (_) => _save(),
-          validator: (sum) => sum == null ? 'Enter how much it was. Zero is fine.' : null,
+          validator: (sum) => sum == null ? 'Enter the opening cash' : null,
         ),
         const SizedBox(height: Gap.xl),
-        CapsuleButton(label: isLargeText(context) ? 'Use it' : 'Use this sum', onPressed: _save),
+        CapsuleButton(label: 'Save', onPressed: _save),
       ],
     ),
   );

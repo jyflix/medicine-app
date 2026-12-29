@@ -11,10 +11,8 @@ extension DrawerWork on Engine {
       return sum;
     }
 
-    final counted = typed('counted', 'Enter how much is in the drawer. Zero is fine.');
-    final opening = args['opening'] == null
-        ? null
-        : typed('opening', 'Enter how much was in it before the first sale. Zero is fine.');
+    final counted = typed('counted', 'Enter the cash you counted.');
+    final opening = args['opening'] == null ? null : typed('opening', 'Enter the opening cash.');
     final note = Engine._text(args, 'note', or: '', max: 200);
     final due = drawerSince(
       db.all(Col.dayCloses),
@@ -26,10 +24,7 @@ extension DrawerWork on Engine {
     );
     // Somebody may have sold something while the drawer was being counted.
     if (args.moneyOrNull('expected') case final seen? when seen != due.expected) {
-      Engine._refuse(
-        'changed',
-        'Money came or went while you counted. It should be ${due.expected} now. Count again.',
-      );
+      Engine._refuse('changed', 'Expected cash is now ${due.expected}. Check and close again.');
     }
     final close = due.copyWith(counted: counted, note: note, byName: me.name);
     // The same count once more, from a phone that did not hear the answer.

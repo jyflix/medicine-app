@@ -83,8 +83,8 @@ void main() {
     expect(drawer(on: 'boss').toJson(), drawer().toJson());
     final close = await shop.closeDay(counted: due, expected: due);
     expect(close.toJson(), {...drawer().toJson(), 'byName': 'Person shop1'});
-    expect(close.verdict, 'It fits');
-    expect(audit(), ['$due. It fits']);
+    expect(close.verdict, 'Matches');
+    expect(audit(), ['$due. Matches']);
   });
 
   test('holds what somebody brought to the shop for a delivery', () async {
@@ -147,8 +147,8 @@ void main() {
     expect((again.opening, again.expected), (Money.of(500), Money.of(560)));
     final close = await w.as('boss').closeDay(counted: Money.of(565));
     expect(w.db.all(Col.dayCloses).single.toJson(), close.toJson());
-    expect((close.verdict, close.byName), ('₹5 too much', 'Person boss'));
-    expect(audit(), ['₹480. ₹20 short', '₹565. ₹5 too much']);
+    expect((close.verdict, close.byName), ('₹5 over', 'Person boss'));
+    expect(audit(), ['₹480. ₹20 short', '₹565. ₹5 over']);
   });
 
   test('sent again because the answer got lost is one line in the log', () async {
@@ -201,10 +201,7 @@ void main() {
         );
     later();
     final late = await w.refuses('changed', () => shop.closeDay(counted: seen, expected: seen));
-    expect(
-      late.message,
-      'Money came or went while you counted. It should be ₹120 now. Count again.',
-    );
+    expect(late.message, 'Expected cash is now ₹120. Check and close again.');
     expect(w.db.all(Col.dayCloses), isEmpty);
     await shop.closeDay(counted: Money.of(120), expected: drawer().expected);
   });
@@ -227,7 +224,7 @@ void main() {
 
   test('can be empty, but never hold less than nothing', () async {
     await shop.closeDay(counted: Money.zero);
-    expect(drawer().verdict, 'It fits');
+    expect(drawer().verdict, 'Matches');
     for (final (counted, opening) in [
       (Money(-1), null),
       (Money(1000000001), null),

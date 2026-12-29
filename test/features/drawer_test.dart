@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
-import 'package:pharmacy/features/common/layout.dart';
 import 'package:pharmacy/features/counter/drawer.dart';
 import 'package:pharmacy/features/counter/drawer_screen.dart';
 import 'package:pharmacy/features/counter/widgets/cash_tray.dart';
@@ -54,38 +53,106 @@ void main() {
   }
 
   Future<void> tap(TestApp app, String words) async {
-    await app.tester.tap(find.text(words));
+    await app.tester.tap(find.text(words).last);
     await app.settle();
   }
 
-  testWidgets('what is typed adds up, and the drawer says whether it fits', (tester) async {
+  Future<void> tab(TestApp app, String words) async {
+    await app.tester.tap(find.bySemanticsLabel(words));
+    await app.settle();
+  }
+
+  Finder label(String words) => find.bySemanticsLabel(words);
+
+  /// What the front of the drawer says there is.
+  Money sum(WidgetTester tester) =>
+      tester.widget<RollingMoney>(find.byType(RollingMoney).hitTestable()).value;
+
+  testWidgets('what is typed adds up, and the drawer says whether it matches', (tester) async {
     final app = await open(tester);
-    expect(find.text('${due(app)} should be in it'), findsOne);
-    await tap(app, 'Start counting');
-    expect(
-      tester.widget<EditableText>(find.byType(EditableText).first).focusNode.hasFocus,
-      isTrue,
-      reason: 'It begins with the largest notes.',
-    );
+    expect(find.text('Expected cash'), findsOne);
+    expect(sum(tester), due(app));
+    await tap(app, 'Count cash');
+    expect(find.text('Expected ${due(app)}'), findsOne);
+    final close = find.widgetWithText(CapsuleButton, 'Close day');
+    expect(tester.widget<CapsuleButton>(close).onPressed, isNull, reason: 'Nothing is counted.');
 
     await put(tester, 500, '2');
     await put(tester, 20, '3');
-    expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, Money.of(1060));
+    await app.settle();
+    expect(sum(tester), Money.of(1060));
+    expect(find.text('₹1,000'), findsOne, reason: 'What the notes of ₹500 come to.');
+    expect(tester.widget<CapsuleButton>(close).trailing, '₹1,060');
     await put(tester, null, '${(due(app) - Money.of(1080)).major}');
+    await app.settle();
     expect(find.text('₹20 short'), findsOne);
-    expect(find.widgetWithText(AppField, 'Note'), findsNothing, reason: 'Not while they type.');
     await put(tester, 20, '4');
-    expect(find.text('It fits'), findsOne);
+    await app.settle();
+    expect(find.text('Matches'), findsOne);
     await put(tester, 20, '5');
-    expect(find.text('₹20 too much'), findsOne);
+    await app.settle();
+    expect(find.text('₹20 over'), findsOne);
     // Nothing typed is nothing there.
     await put(tester, 20, '');
+    await app.settle();
     expect(find.text('₹80 short'), findsOne);
   });
 
-  testWidgets('the key on the keyboard leads from tray to tray, on an iPhone too', (tester) async {
+  testWidgets('notes are counted with plus and minus as well', (tester) async {
     final app = await open(tester);
-    await tap(app, 'Start counting');
+    await tap(app, 'Count cash');
+    EditableText field() => tester.widget(
+      find.descendant(of: find.byKey(const ValueKey(200)), matching: find.byType(EditableText)),
+    );
+    await put(tester, 200, '9');
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(label('One ₹200 note more'));
+      await app.settle(400);
+    }
+    expect(field().controller.text, '11');
+    await tester.tap(label('One ₹200 note less'));
+    await app.settle();
+    expect(field().controller.text, '10');
+    expect(sum(tester), Money.of(2000));
+
+    // The last one goes, and the tray is as if nobody had looked at it.
+    await tester.tap(label('One ₹50 note more'));
+    await app.settle();
+    expect(sum(tester), Money.of(2050));
+    await tester.tap(label('One ₹50 note less'));
+    await app.settle();
+    expect(sum(tester), Money.of(2000));
+    await tester.tap(label('One ₹50 note less'), warnIfMissed: false);
+    await app.settle();
+    expect(sum(tester), Money.of(2000));
+  });
+
+  testWidgets('all of it can be one total, and the notes are kept', (tester) async {
+    final app = await open(tester);
+    await tap(app, 'Count cash');
+    await put(tester, 500, '2');
+    await tab(app, 'Total');
+    expect(find.text('Expected ${due(app)}'), findsOne, reason: 'No total yet.');
+    await put(tester, null, '${due(app).major}');
+    await app.settle();
+    expect(find.text('Matches'), findsOne);
+    await tab(app, 'Notes');
+    expect(sum(tester), Money.of(1000));
+    await tab(app, 'Total');
+    await tap(app, 'Close day');
+    expect(today(app)!.counted, due(app));
+  });
+
+  testWidgets('the key on the keyboard leads from note to note, on an iPhone too', (tester) async {
+    final app = await open(tester);
+    await tap(app, 'Count cash');
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(ValueKey(CashTray.kinds.first)),
+        matching: find.byType(EditableText),
+      ),
+    );
+    await tester.pump();
     for (final worth in CashTray.kinds) {
       final typing = tester
           .stateList<EditableTextState>(find.byType(EditableText))
@@ -103,36 +170,38 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.next);
       await tester.pump();
     }
-    expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, Money.of(1760));
+    await app.settle();
+    expect(sum(tester), Money.of(1760));
   });
 
   testWidgets('the day is closed, and can be counted again', (tester) async {
     final app = await open(tester);
     final all = due(app);
+    await tap(app, 'Count cash');
     await put(tester, null, '${all.major}');
-    await tap(app, 'Close the day');
-    expect(find.text('Closed for the day'), findsOne);
+    await tap(app, 'Close day');
+    expect(find.text('Day closed'), findsOne);
+    expect(find.text('Matches'), findsOne);
     expect(today(app)!.counted, all);
     expect(today(app)!.byName, 'Ravi Shenoy');
     expect(find.byType(CashTray).hitTestable(), findsNothing, reason: 'The drawer is shut.');
 
     await tap(app, 'Count again');
     expect(find.byType(CashTray).hitTestable(), findsOne);
-    expect(
-      find.text(wholeTimes('It was counted at 9:40 pm already. This takes its place.')),
-      findsOne,
-    );
+    expect(find.text('Replaces the count of 9:40 pm'), findsOne);
     await put(tester, null, '${(all - Money.of(50)).major}');
-    FocusManager.instance.primaryFocus!.unfocus();
-    await app.settle();
+    // It does not match, so somebody has to look at it before the day is closed.
+    await tap(app, 'Close day');
+    expect(find.text('Expected $all'), findsOne);
+    expect(today(app)!.counted, all);
+    await tap(app, 'Check again');
+    expect(find.byType(CashTray).hitTestable(), findsOne);
+    await tap(app, 'Close day');
     await tester.enterText(
-      find.descendant(
-        of: find.widgetWithText(AppField, 'Note'),
-        matching: find.byType(EditableText),
-      ),
+      find.descendant(of: find.byType(AppField), matching: find.byType(EditableText)).last,
       'Somebody paid later',
     );
-    await tap(app, 'Close the day');
+    await tap(app, 'Close day');
     expect(today(app)!.counted, all - Money.of(50));
     expect(today(app)!.note, 'Somebody paid later');
     expect(find.text('₹50 short'), findsOne);
@@ -140,22 +209,43 @@ void main() {
     expect(app.path, Paths.shopMore);
   });
 
+  testWidgets('going back while counting shuts the drawer and keeps the count', (tester) async {
+    final app = await open(tester, path: Paths.shopMore);
+    await tap(app, 'Cash drawer');
+    await tap(app, 'Count cash');
+    await put(tester, 500, '3');
+    await tester.tap(label('Back'));
+    await app.settle();
+    expect(app.path, DrawerScreen.path);
+    expect(sum(tester), due(app));
+    await tap(app, 'Count cash');
+    expect(sum(tester), Money.of(1500));
+    await tester.tap(label('Back'));
+    await app.settle();
+    await tester.tap(label('Back'));
+    await app.settle();
+    expect(app.path, Paths.shopMore);
+    expect(today(app), isNull);
+  });
+
   testWidgets('money that went to the bank changes what should be there', (tester) async {
     final app = await open(tester);
-    await tap(app, 'Before the first sale');
+    await tap(app, 'Opening cash');
     await tester.enterText(find.byType(EditableText).last, '1000');
-    await tap(app, 'Use this sum');
+    await tap(app, 'Save');
     final all = due(app, opening: Money.of(1000));
-    expect(find.text('$all should be in it'), findsOne);
+    expect(sum(tester), all);
+    await tap(app, 'Count cash');
     await put(tester, null, '${all.major}');
-    await tap(app, 'Close the day');
+    await tap(app, 'Close day');
     expect(today(app)!.opening, Money.of(1000));
-    expect(today(app)!.verdict, 'It fits');
+    expect(today(app)!.verdict, 'Matches');
   });
 
   testWidgets('a sale in the meantime is told, and nothing typed is lost', (tester) async {
     final app = await open(tester);
     final seen = due(app);
+    await tap(app, 'Count cash');
     await put(tester, null, '${seen.major}');
     // On another phone, and this one has not heard of it yet.
     final old = app.all.all(Col.orders).firstWhere((o) => o.isCounter);
@@ -169,45 +259,68 @@ void main() {
       }),
     );
     expect(due(app), isNot(seen));
-    await tap(app, 'Close the day');
-    expect(find.textContaining('Money came or went while you counted.'), findsOne);
+    await tap(app, 'Close day');
+    expect(find.textContaining('Expected cash is now ${due(app)}.'), findsOne);
     expect(today(app), isNull);
-    expect(tester.widget<RollingMoney>(find.byType(RollingMoney)).value, seen);
+    expect(sum(tester), seen);
     await app.settle(6000);
   });
 
   testWidgets('without motion it is open and shut at once', (tester) async {
     final app = await open(tester, lessMotion: true);
-    expect(find.byType(CashTray).hitTestable(), findsOne);
-    await put(tester, 500, '3');
-    await tap(app, 'Close the day');
     expect(find.byType(CashTray).hitTestable(), findsNothing);
-    expect(today(app)!.counted, Money.of(1500));
+    await tap(app, 'Count cash');
+    expect(find.byType(CashTray).hitTestable(), findsOne);
+    await put(tester, null, '${due(app).major}');
+    await tap(app, 'Close day');
+    expect(find.byType(CashTray).hitTestable(), findsNothing);
+    expect(today(app)!.counted, due(app));
   });
 
   testWidgets('it is found from the More page and from the reports of the owner', (tester) async {
     final app = await open(tester, path: Paths.shopMore);
-    expect(find.text('Last counted yesterday, it fitted'), findsOne);
-    await tap(app, 'Count the drawer');
+    await tap(app, 'Cash drawer');
     expect(app.path, DrawerScreen.path);
 
     final owner = await open(tester, role: Role.admin, path: Paths.shopReports);
     await tester.scrollUntilVisible(
-      find.text('Count the drawer'),
+      find.text('Cash drawer'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    await Scrollable.ensureVisible(tester.element(find.text('Count the drawer')), alignment: 0.5);
+    await Scrollable.ensureVisible(tester.element(find.text('Cash drawer')), alignment: 0.5);
     await owner.settle();
-    await tap(owner, 'Count the drawer');
+    await tap(owner, 'Cash drawer');
     expect(owner.path, DrawerScreen.path);
   });
 
-  testWidgets('only the evenings that did not fit are named', (tester) async {
+  testWidgets('earlier days say how they went, and more with a tap', (tester) async {
     final app = await open(tester);
     final odd = app.all.all(Col.dayCloses).where((c) => !c.difference.isZero).single;
-    expect(find.text('It fitted on 13 of 14 evenings.'), findsOne);
+    expect(find.text('Matches'), findsNWidgets(5));
+    await tap(app, 'See all');
+    expect(find.text('Matches'), findsNWidgets(13));
+    expect(find.text(odd.note), findsNothing);
+    await Scrollable.ensureVisible(tester.element(find.text(odd.verdict)), alignment: 0.5);
+    await app.settle();
+    await tap(app, odd.verdict);
     expect(find.text(odd.note), findsOne);
+    expect(find.text('Counted'), findsOne);
+    expect(find.text('${odd.counted}'), findsWidgets);
+  });
+
+  testWidgets('a day without a count is named, but none before the first', (tester) async {
+    await open(
+      tester,
+      prepare: (db) {
+        for (final c in [...db.all(Col.dayCloses)]) {
+          if (c.day.day < 14 || c.day.day == 16) db.remove(Col.dayCloses, c.id);
+        }
+      },
+    );
+    expect(find.text('Matches'), findsNWidgets(3));
+    expect(find.text('Not counted'), findsOne);
+    expect(find.text('See all'), findsNothing);
   });
 
   test('the table for the books has a row for each evening, the oldest first', () {
@@ -243,7 +356,7 @@ void main() {
           dark: dark,
           now: evening,
         );
-        await app.tester.tap(find.text('Start counting'));
+        await tap(app, 'Count cash');
         await tester.enterText(find.byType(EditableText).first, '9999');
         await app.settle();
         FocusManager.instance.primaryFocus!.unfocus();
@@ -257,9 +370,12 @@ void main() {
     }
 
     testWidgets('can be used by touch and by ear', (tester) async {
-      await open(tester, lessMotion: true);
-      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      final app = await open(tester, lessMotion: true);
+      for (final next in ['Count cash', null]) {
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        if (next != null) await tap(app, next);
+      }
     });
   });
 }

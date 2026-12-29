@@ -8,7 +8,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../app/backends.dart';
 import '../../app/reveal.dart';
 import '../../core/kit.dart';
-import '../../core/state/reads.dart';
 import '../common/account_rules.dart';
 import '../common/vehicle_fields.dart';
 import 'widgets/accept_terms.dart';

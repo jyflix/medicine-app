@@ -10,14 +10,11 @@ import '../../../core/kit.dart';
 /// A few notes of one kind lying on each other. The last one may still be falling: [layers] is
 /// 2.4 while the third is on its way down.
 class NoteArt extends CustomPainter {
-  const NoteArt(this.worth, {required this.layers, required this.empty});
+  const NoteArt(this.worth, {required this.layers});
 
   /// What one of them is worth.
   final int worth;
   final double layers;
-
-  /// For the outline that shows which notes belong here while there are none.
-  final Color empty;
 
   /// More notes make a thicker pile, but not a hundred times as thick.
   static int layersFor(int many) => many <= 0
@@ -49,7 +46,7 @@ class NoteArt extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final wide = math.min(size.width - 22, 82.0), high = wide * 0.46;
+    final wide = math.min(size.width - 8, 82.0), high = wide * 0.46;
     // Where the lowest one lies. The pile grows towards the top.
     final place = Rect.fromCenter(
       center: Offset(size.width / 2, size.height - 6 - high / 2),
@@ -57,21 +54,16 @@ class NoteArt extends CustomPainter {
       height: high,
     );
     const round = Radius.circular(5);
+    final (paper, print) = _coloursOf(worth);
+    // A pale one shows which notes belong here while there are none.
     if (layers < 1) {
-      final number = _number(empty);
+      final number = _number(print);
       canvas
-        ..saveLayer(null, Paint()..color = Colors.black.withValues(alpha: 1 - layers))
-        ..drawRRect(
-          RRect.fromRectAndRadius(place.deflate(0.75), round),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = empty.withValues(alpha: 0.4),
-        );
+        ..saveLayer(null, Paint()..color = Colors.black.withValues(alpha: 0.5 * (1 - layers)))
+        ..drawRRect(RRect.fromRectAndRadius(place, round), Paint()..color = paper);
       number.paint(canvas, place.center - number.size.center(Offset.zero));
       canvas.restore();
     }
-    final (paper, print) = _coloursOf(worth);
     final top = layers.ceil();
     for (var i = 0; i < top; i++) {
       final here = (layers - i).clamp(0.0, 1.0), away = 1 - here;
@@ -109,8 +101,7 @@ class NoteArt extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(NoteArt old) =>
-      old.worth != worth || old.layers != layers || old.empty != empty;
+  bool shouldRepaint(NoteArt old) => old.worth != worth || old.layers != layers;
 }
 
 /// A heap of coins in its tray. The last one may still be falling, as with [NoteArt].
@@ -148,9 +139,20 @@ class CoinArt extends CustomPainter {
       ..save()
       ..clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(Corner.s)))
       ..drawPaint(Paint()..color = well);
+    // Three pale ones show what belongs here while there are none.
+    if (layers < 1) {
+      canvas.saveLayer(null, Paint()..color = Colors.black.withValues(alpha: 0.4 * (1 - layers)));
+      _coins(canvas, size, 3);
+      canvas.restore();
+    }
+    _coins(canvas, size, layers);
+    canvas.restore();
+  }
+
+  void _coins(Canvas canvas, Size size, double many) {
     final centre = size.center(Offset.zero);
-    for (var i = 0; i < math.min(layers.ceil(), _places.length); i++) {
-      final away = 1 - (layers - i).clamp(0.0, 1.0);
+    for (var i = 0; i < math.min(many.ceil(), _places.length); i++) {
+      final away = 1 - (many - i).clamp(0.0, 1.0);
       final at = centre + _places[i] - Offset(0, away * away * 60);
       final radius = 9.0 + (i * 7 % 3), face = i % 3 == 1 ? _gold : _silver;
       final edge = Color.lerp(face, const Color(0xFF3B3220), 0.42)!;
@@ -170,7 +172,6 @@ class CoinArt extends CustomPainter {
                   ..color = edge.withValues(alpha: 0.5)),
         );
     }
-    canvas.restore();
   }
 
   @override

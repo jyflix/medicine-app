@@ -721,8 +721,8 @@ void main() {
       final fault = await w.refuses('changed', late);
       expect(
         fault.message,
-        'Person has ${seen.cash + next.bill.total} and is owed ${seen.pay + next.riderPay} now. '
-        'Check the sums and settle again.',
+        'Now ${seen.cash + next.bill.total} to collect and ${seen.pay + next.riderPay} to pay. '
+        'Check and settle again.',
       );
       await w.refuses('changed', () => settle(more: 1));
       await w.refuses('changed', () => settle(more: -cash()));
@@ -730,7 +730,7 @@ void main() {
       expect(w.entries('ride1', LedgerKind.earning).last.paidBy, PayMethod.upi);
       expect(notices().last.$2, 'You settled up with the shop');
       final again = await w.refuses('changed', settle);
-      expect(again.message, 'You and Person are even.');
+      expect(again.message, 'Already settled.');
       await w.refuses('changed', late);
     });
 
@@ -747,18 +747,20 @@ void main() {
       expect((cash(), owed()), (0, 0));
     });
 
-    test('says who gives what to whom', () {
+    test('says what the shop does', () {
       String words(int cash, int pay, [PayMethod by = PayMethod.cash]) =>
-          settleWords('Faizan', cash: Money(cash), pay: Money(pay), by: by);
-      expect(words(76900, 54234), 'Faizan gives you ₹226.66.');
-      expect(words(20000, 54200), 'You give Faizan ₹342.');
-      expect(words(0, 54200), 'You give Faizan ₹542.');
-      expect(words(30000, 30000), 'Faizan keeps the ₹300. Then you are even.');
-      expect(words(0, 0), 'You and Faizan are even.');
+          settleWords(cash: Money(cash), pay: Money(pay), by: by);
+      expect(words(76900, 54234), 'Collect ₹226.66');
+      expect(words(20000, 54200), 'Pay ₹342');
+      expect(words(0, 54200), 'Pay ₹542');
+      expect(words(76900, 0), 'Collect ₹769');
+      expect(words(30000, 30000), 'Mark as settled');
+      expect(words(0, 0), 'Already settled.');
       const upi = PayMethod.upi;
-      expect(words(76900, 54200, upi), 'Faizan gives you ₹769, and you send Faizan ₹542 by UPI.');
-      expect(words(0, 54200, upi), 'You send Faizan ₹542 by UPI.');
-      expect(words(76900, 0, upi), 'Faizan gives you ₹769.');
+      expect(words(76900, 54200, upi), 'Collect ₹769, pay ₹542');
+      expect(words(30000, 30000, upi), 'Collect ₹300, pay ₹300');
+      expect(words(0, 54200, upi), 'Pay ₹542');
+      expect(words(76900, 0, upi), 'Collect ₹769');
     });
 
     test('is only for riders, and still works after one was blocked', () async {

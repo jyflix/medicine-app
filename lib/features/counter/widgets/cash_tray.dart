@@ -6,119 +6,151 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show Money;
 
 import '../../../core/kit.dart';
-import '../../staff/large_text.dart';
 import 'cash_art.dart';
 
-/// What somebody has counted so far: how many of each note, and the rest as one sum.
+/// What somebody has counted so far: how many of each note and the coins as one sum, or all of it
+/// as one sum.
 @immutable
 final class CashCount {
-  const CashCount({this.notes = const {}, this.coins});
+  const CashCount({this.notes = const {}, this.coins, this.total, this.isTotal = false});
 
   /// How many, by what one of them is worth. A kind that nobody has looked at yet is not in here.
   final Map<int, int> notes;
   final Money? coins;
 
-  bool get isEmpty => notes.isEmpty && coins == null;
+  /// All of it, for whoever has counted it already.
+  final Money? total;
 
-  Money get sum =>
-      notes.entries.fold(coins ?? Money.zero, (sum, e) => sum + Money.of(e.key) * e.value);
+  /// Whether [total] counts, and not the notes and coins. Each keeps what was typed.
+  final bool isTotal;
+
+  bool get isEmpty => isTotal ? total == null : notes.isEmpty && coins == null;
+
+  Money get sum => isTotal
+      ? total ?? Money.zero
+      : notes.entries.fold(coins ?? Money.zero, (sum, e) => sum + Money.of(e.key) * e.value);
+
+  CashCount by({required bool total}) =>
+      CashCount(notes: notes, coins: coins, total: this.total, isTotal: total);
 
   CashCount withNotes(int worth, int? many) => CashCount(
     notes: {...notes, worth: ?many}..removeWhere((key, _) => key == worth && many == null),
     coins: coins,
+    total: total,
+    isTotal: isTotal,
   );
+
+  CashCount withCoins(Money? coins) =>
+      CashCount(notes: notes, coins: coins, total: total, isTotal: isTotal);
+
+  CashCount withTotal(Money? total) =>
+      CashCount(notes: notes, coins: coins, total: total, isTotal: isTotal);
 }
 
-/// The trays of a cash drawer, one for each note and one for the coins. What is typed into them
-/// drops in.
+/// The trays of a cash drawer, one for each note and one for the coins. What is counted drops in.
 class CashTray extends StatelessWidget {
-  const CashTray({super.key, required this.count, required this.first, required this.onChanged});
+  const CashTray({super.key, required this.count, required this.onChanged});
 
   final CashCount count;
-
-  /// The tray to start with.
-  final FocusNode first;
   final ValueChanged<CashCount> onChanged;
 
   /// The notes in a drawer, the largest first.
   static List<int> get kinds =>
       Money.symbol == '₹' ? const [500, 200, 100, 50, 20, 10] : const [100, 50, 20, 10, 5, 1];
 
-  static const _gap = 8.0;
+  /// The room for the picture of a tray, so that all rows line up.
+  static const _picture = Size(80, 54);
 
   @override
-  Widget build(BuildContext context) {
-    final large = isLargeText(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: _gap,
-      children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            final across = box.maxWidth > 560 ? 6 : (large && box.maxWidth < 400 ? 2 : 3);
-            final width = (box.maxWidth - _gap * (across - 1)) / across;
-            return Wrap(
-              spacing: _gap,
-              runSpacing: _gap,
-              children: [
-                for (final worth in kinds)
-                  SizedBox(
-                    width: width.floorToDouble(),
-                    child: _Notes(
-                      key: ValueKey(worth),
-                      worth: worth,
-                      many: count.notes[worth],
-                      focus: worth == kinds.first ? first : null,
-                      onChanged: (many) => onChanged(count.withNotes(worth, many)),
-                    ),
-                  ),
-              ],
-            );
-          },
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      CapsuleTabs(
+        options: const [
+          Choice(false, 'Notes', icon: Icons.payments_outlined),
+          Choice(true, 'Total', icon: Icons.pin_outlined),
+        ],
+        value: count.isTotal,
+        onChanged: (total) => onChanged(count.by(total: total)),
+      ),
+      const SizedBox(height: Gap.m),
+      Stretch(
+        child: Swap(
+          alignment: Alignment.topCenter,
+          child: count.isTotal
+              ? MoneyField(
+                  key: const ValueKey('total'),
+                  label: 'Total cash',
+                  value: count.total,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (total) => onChanged(count.withTotal(total)),
+                )
+              : _byKind(context),
         ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: _gap,
-          children: [
-            if (!large)
-              ExcludeSemantics(
-                child: _Falling(
-                  layers: CoinArt.layersFor(count.coins ?? Money.zero),
-                  builder: (context, layers) => CustomPaint(
-                    size: const Size(76, 56),
-                    painter: CoinArt(layers, well: context.pal.sunken),
+      ),
+    ],
+  );
+
+  Widget _byKind(BuildContext context) => Column(
+    key: const ValueKey('kinds'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      LayoutBuilder(
+        builder: (context, box) {
+          // A tablet has the room for two beside each other.
+          final width = box.maxWidth > 560 ? (box.maxWidth - Gap.xxl) / 2 : box.maxWidth;
+          return Wrap(
+            spacing: Gap.xxl,
+            runSpacing: Gap.xs,
+            children: [
+              for (final worth in kinds)
+                SizedBox(
+                  width: width.floorToDouble(),
+                  child: _Notes(
+                    key: ValueKey(worth),
+                    worth: worth,
+                    many: count.notes[worth],
+                    onChanged: (many) => onChanged(count.withNotes(worth, many)),
                   ),
                 ),
-              ),
-            Expanded(
-              child: MoneyField(
-                label: 'Coins',
-                helper: 'Or all of it as one sum',
-                value: count.coins,
-                textInputAction: TextInputAction.done,
-                onChanged: (coins) => onChanged(CashCount(notes: count.notes, coins: coins)),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: Gap.s),
+      Row(
+        spacing: Gap.m,
+        children: [
+          ExcludeSemantics(
+            child: _Falling(
+              layers: CoinArt.layersFor(count.coins ?? Money.zero),
+              builder: (context, layers) => CustomPaint(
+                size: _picture,
+                painter: CoinArt(layers, well: context.pal.sunken),
               ),
             ),
-          ],
-        ),
-      ],
-    );
-  }
+          ),
+          Expanded(
+            child: MoneyField(
+              label: 'Coins',
+              value: count.coins,
+              textInputAction: TextInputAction.done,
+              onChanged: (coins) => onChanged(count.withCoins(coins)),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
-/// One tray: its notes, and below them how many. All of it is the field to type into.
+/// One kind of notes: their pile, what they come to, and how many. That can be typed as well.
 class _Notes extends StatefulWidget {
-  const _Notes({
-    super.key,
-    required this.worth,
-    required this.many,
-    required this.focus,
-    required this.onChanged,
-  });
+  const _Notes({super.key, required this.worth, required this.many, required this.onChanged});
 
   final int worth;
   final int? many;
-  final FocusNode? focus;
   final ValueChanged<int?> onChanged;
 
   @override
@@ -126,93 +158,115 @@ class _Notes extends StatefulWidget {
 }
 
 class _NotesState extends State<_Notes> {
-  late final _text = TextEditingController(text: widget.many == null ? '' : '${widget.many}');
-  late final _focus = widget.focus ?? FocusNode();
+  late final _text = TextEditingController(text: _write(widget.many));
 
-  static const _above = 62.0;
+  static const _most = 9999;
+
+  static String _write(int? many) => many == null ? '' : '$many';
+
+  @override
+  void didUpdateWidget(_Notes old) {
+    super.didUpdateWidget(old);
+    if (widget.many != int.tryParse(_text.text)) _text.text = _write(widget.many);
+  }
 
   @override
   void dispose() {
     _text.dispose();
-    if (widget.focus == null) _focus.dispose();
     super.dispose();
+  }
+
+  /// One more or one less. None is the same as not counted.
+  void _step(int by) {
+    final many = (widget.many ?? 0) + by;
+    widget.onChanged(many <= 0 ? null : math.min(many, _most));
   }
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal, many = widget.many ?? 0;
-    final style = numberStyle(24, weight: FontWeight.w700, color: pal.ink);
-    return ListenableBuilder(
-      listenable: _focus,
-      builder: (context, field) => AnimatedContainer(
-        duration: Motion.quick,
-        decoration: ShapeDecoration(
-          color: pal.sunken,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: Corner.medium,
-            side: BorderSide(
-              color: _focus.hasFocus ? pal.primaryText : pal.primaryText.withValues(alpha: 0),
-              width: 2,
+    final pal = context.pal, many = widget.many ?? 0, note = Money.of(widget.worth);
+    return Row(
+      children: [
+        ExcludeSemantics(
+          child: _Falling(
+            layers: NoteArt.layersFor(many),
+            builder: (context, layers) => CustomPaint(
+              size: CashTray._picture,
+              painter: NoteArt(widget.worth, layers: layers),
             ),
           ),
         ),
-        child: field,
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: _above,
-            child: ExcludeSemantics(
-              child: _Falling(
-                layers: NoteArt.layersFor(many),
-                builder: (context, layers) => CustomPaint(
-                  painter: NoteArt(widget.worth, layers: layers, empty: pal.muted),
-                ),
-              ),
+        const SizedBox(width: Gap.s),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              many == 0 ? '' : '${note * many}',
+              style: numberStyle(15, weight: FontWeight.w600, color: pal.muted),
             ),
           ),
-          MergeSemantics(
-            child: Semantics(
-              label: 'How many ${Money.of(widget.worth)} notes',
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                style: style,
-                textAlign: TextAlign.center,
-                // With a sign, because an iPhone shows digits without a "next" otherwise.
-                keyboardType: const TextInputType.numberWithOptions(signed: true),
-                textInputAction: TextInputAction.next,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(4),
-                ],
-                scrollPadding: EdgeInsets.fromLTRB(
-                  20,
-                  80,
-                  20,
-                  MediaQuery.paddingOf(context).bottom + 100,
-                ),
-                decoration: InputDecoration(
-                  filled: false,
-                  isDense: true,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.fromLTRB(6, _above, 6, 8),
-                  hintText: '0',
-                  hintStyle: style.copyWith(color: pal.muted.withValues(alpha: 0.55)),
-                ),
-                onChanged: (typed) {
-                  Haptics.tick();
-                  widget.onChanged(int.tryParse(typed));
-                },
-              ),
+        ),
+        const SizedBox(width: Gap.xs),
+        RoundButton(
+          icon: Icons.remove_rounded,
+          label: 'One $note note less',
+          color: pal.sunken,
+          onTap: many == 0 ? null : () => _step(-1),
+        ),
+        _number(context, note),
+        RoundButton(
+          icon: Icons.add_rounded,
+          label: 'One $note note more',
+          color: pal.soft,
+          ink: pal.onSoft,
+          onTap: many >= _most ? null : () => _step(1),
+        ),
+      ],
+    );
+  }
+
+  Widget _number(BuildContext context, Money note) {
+    final pal = context.pal, style = numberStyle(19, color: pal.ink);
+    return SizedBox(
+      width: 48 * context.letters.clamp(1.0, 1.4),
+      child: MergeSemantics(
+        child: Semantics(
+          label: '$note notes',
+          child: TextField(
+            controller: _text,
+            style: style,
+            textAlign: TextAlign.center,
+            // With a sign, because an iPhone shows digits without a "next" otherwise.
+            keyboardType: const TextInputType.numberWithOptions(signed: true),
+            textInputAction: TextInputAction.next,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            scrollPadding: EdgeInsets.fromLTRB(
+              20,
+              80,
+              20,
+              MediaQuery.paddingOf(context).bottom + 100,
             ),
+            decoration: InputDecoration(
+              filled: false,
+              isDense: true,
+              constraints: const BoxConstraints(minHeight: 48),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 13),
+              hintText: '0',
+              hintStyle: style.copyWith(color: pal.muted),
+            ),
+            onChanged: (typed) {
+              Haptics.tick();
+              widget.onChanged(int.tryParse(typed));
+            },
           ),
-        ],
+        ),
       ),
     );
   }
@@ -264,9 +318,18 @@ class _FallingState extends State<_Falling> with SingleTickerProviderStateMixin 
 /// A drawer that slides out from under the counter, and back in when it is [shut]. On its [front]
 /// stands what is in it.
 class CashDrawer extends StatefulWidget {
-  const CashDrawer({super.key, required this.shut, required this.tray, required this.front});
+  const CashDrawer({
+    super.key,
+    required this.shut,
+    this.rings = false,
+    required this.tray,
+    required this.front,
+  });
 
   final bool shut;
+
+  /// Whether it rings when it falls shut, because the day is closed.
+  final bool rings;
   final Widget tray;
   final Widget front;
 
@@ -297,7 +360,7 @@ class _CashDrawerState extends State<CashDrawer> with TickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (old.shut == widget.shut) return;
     _slide(out: !widget.shut).then((_) {
-      if (!mounted || !widget.shut) return;
+      if (!mounted || !widget.shut || !widget.rings) return;
       Haptics.success();
       if (!Motion.reduced(context)) _ring.forward(from: 0).ignore();
     }).ignore();
@@ -337,7 +400,7 @@ class _CashDrawerState extends State<CashDrawer> with TickerProviderStateMixin {
           children: [
             AnimatedBuilder(
               animation: _open,
-              child: Padding(padding: const EdgeInsets.all(12), child: widget.tray),
+              child: Padding(padding: const EdgeInsets.all(14), child: widget.tray),
               builder: (context, tray) => Visibility(
                 visible: _open.value > 0,
                 maintainState: true,

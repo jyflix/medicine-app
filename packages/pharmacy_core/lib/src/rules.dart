@@ -64,22 +64,14 @@ String? cashProblem(Money given, Money due) {
   return '$given is far more than $due. Choose an amount up to ${due + maxChange}.';
 }
 
-/// What changes hands when a rider called [name] hands in the [cash] they collected and is paid
-/// the [pay] they earned in one go. Paid in cash, that is only the difference.
-String settleWords(
-  String name, {
-  required Money cash,
-  required Money pay,
-  PayMethod by = PayMethod.cash,
-}) {
-  if (cash.isZero && pay.isZero) return 'You and $name are even.';
-  if (by == PayMethod.upi && pay.isPositive) {
-    final hands = cash.isPositive ? '$name gives you $cash, and you' : 'You';
-    return '$hands send $name $pay by UPI.';
-  }
+/// What the shop does when a rider hands in the [cash] they collected and is paid the [pay] they
+/// earned in one go. Paid in cash, only the difference changes hands.
+String settleWords({required Money cash, required Money pay, PayMethod by = PayMethod.cash}) {
+  if (cash.isZero && pay.isZero) return 'Already settled.';
+  if (by == PayMethod.upi && cash.isPositive && pay.isPositive) return 'Collect $cash, pay $pay';
   final gap = cash - pay;
-  if (gap.isZero) return '$name keeps the $cash. Then you are even.';
-  return gap.isPositive ? '$name gives you $gap.' : 'You give $name ${-gap}.';
+  if (gap.isZero) return 'Mark as settled';
+  return gap.isPositive ? 'Collect $gap' : 'Pay ${-gap}';
 }
 
 /// What people usually hand over for [due] when they do not have it exactly: the next sums that

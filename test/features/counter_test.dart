@@ -773,6 +773,7 @@ void main() {
       of: find.byType(PackingList),
       matching: find.text(medicine, findRichText: true),
     );
+
     /// [words] in the row of [line], whichever of their spaces may not break.
     Finder says(OrderLine line, String words) => find.descendant(
       of: find.ancestor(of: row(line.name), matching: find.byType(Shaker)).first,
@@ -827,7 +828,11 @@ void main() {
       // Who, how much and how it is paid is all that somebody needs for a yes.
       final top = find.byType(WaitingPanel);
       for (final words in ['New order', '${app.order(id).bill.total}', 'Cash on delivery']) {
-        expect(find.descendant(of: top, matching: find.text(words)), findsOne, reason: words);
+        expect(
+          find.descendant(of: top, matching: find.text(words)),
+          findsOne,
+          reason: words,
+        );
       }
       expect(tester.widget<AppPage>(find.byType(AppPage)).title, app.order(id).customer.name);
       // The rider needs change from the till before they leave.
@@ -897,10 +902,7 @@ void main() {
         app.as(_rider, 'pickUp', {'id': order.id, 'code': order.pickupCode});
         await app.settle(500);
         expect(find.byType(PackingBag), lessMotion ? findsNothing : findsOne);
-        expect(
-          find.text('Santhosh picked up the order'),
-          lessMotion ? findsNothing : findsOne,
-        );
+        expect(find.text('Santhosh picked up the order'), lessMotion ? findsNothing : findsOne);
         felt.clear();
         await app.settle(400);
         expect(felt, lessMotion ? isEmpty : isNotEmpty, reason: 'the lid snaps shut');
@@ -1215,9 +1217,9 @@ void main() {
       final wallet = Money(balanceOf(app.all, _ananya, LedgerKind.wallet));
       // More than there is in the wallet, and less than that.
       for (final large in [true, false]) {
-        final many = app.all.all(Col.products).firstWhere(
-          (p) => !p.needsRx && p.stockOn(app.now) > 1 && p.price > wallet == large,
-        );
+        final many = app.all
+            .all(Col.products)
+            .firstWhere((p) => !p.needsRx && p.stockOn(app.now) > 1 && p.price > wallet == large);
         final id = app.ordered({many.id: 1, 'ors-orange': 1}, useWallet: true);
         final order = app.order(id), line = order.lines.last;
         expect(order.bill.walletUsed.isPositive, isTrue);
@@ -1250,10 +1252,7 @@ void main() {
       await app.go(Paths.shopOrders);
       final card = find.byWidgetPredicate((w) => w is OrderCard && w.order.id == id);
       await app.reach(card);
-      expect(
-        find.descendant(of: card, matching: find.text('Counter sale only')),
-        findsOne,
-      );
+      expect(find.descendant(of: card, matching: find.text('Counter sale only')), findsOne);
       await app.push(Paths.shopOrder(id));
       expect(find.text('Counter sale only'), findsOne);
       expect(find.text('Accept order'), findsNothing);
@@ -1332,10 +1331,7 @@ void main() {
         });
         await app.settle();
         expect(find.text('Recalled batch'), findsOne);
-        expect(
-          find.text('${line.name}. Santhosh was asked to bring the bag back.'),
-          findsOne,
-        );
+        expect(find.text('${line.name}. Santhosh was asked to bring the bag back.'), findsOne);
         return (app, order);
       }
 
@@ -2013,8 +2009,7 @@ void main() {
       await app.settle(61000);
       expect(find.text('$name is nearly there'), findsOne);
       await app.go(Paths.shopRiders);
-      Finder far() =>
-          _words(RegExp(' ${distanceLabel(app.all.shop.at.kmTo(away(app).riderAt!))} away\$'));
+      Finder far() => find.text(distanceLabel(app.all.shop.at.kmTo(away(app).riderAt!)));
       expect(find.text('Nearly there'), findsOne);
       expect(far(), findsOne);
       ride(app, 0.3);
@@ -2763,14 +2758,15 @@ void main() {
   });
 
   group('riders and cash', () {
+    /// A button on the card of a rider.
+    Finder onCard(String rider, String label) => find.descendant(
+      of: find.ancestor(of: find.text(rider), matching: find.byType(Panel)).first,
+      matching: _button(label),
+    );
+
     /// Opens the way for one [side] of the money from the card of a rider.
     Future<void> settle(TestApp app, String rider, String side) async {
-      await app.press(
-        find.descendant(
-          of: find.ancestor(of: find.text(rider), matching: find.byType(Panel)).first,
-          matching: _button('Settle up'),
-        ),
-      );
+      await app.press(onCard(rider, 'Settle up'));
       await app.press(find.text(side));
     }
 
@@ -2779,48 +2775,60 @@ void main() {
       Money held() => Money(balanceOf(app.all, 'usr_faizan', LedgerKind.cash));
       final all = held();
       expect(all.isPositive, isTrue);
-      await settle(app, 'Faizan Ahmed', 'Only the cash');
-      expect(find.text('Cash from Faizan'), findsOne);
+      await settle(app, 'Faizan Ahmed', 'Cash only');
       final field = find.byType(EditableText);
       final typed = tester.widget<EditableText>(field).controller.text;
       expect(Money.of(num.parse(typed.replaceAll(',', ''))), all);
-      expect(find.text('That is all the cash Faizan has'), findsOne);
+      expect(_button('Collect $all'), findsOne);
+      expect(find.text('Pay by'), findsNothing, reason: 'Nobody is paid.');
 
       // Nobody can hand in more than they have.
       await tester.enterText(field, '9999');
       await app.settle(400);
-      await tester.tap(_button('Cash received').last);
+      await tester.tap(_button('Collect ₹9,999'));
       await app.settle();
-      expect(find.text('Faizan is only holding $all.'), findsOne);
+      expect(find.text('Faizan has only $all'), findsOne);
       expect(held(), all);
 
       const part = 100;
       await tester.enterText(field, '$part');
       await app.settle(400);
-      expect(find.text('${all - Money.of(part)} stays with Faizan'), findsOne);
-      await tester.tap(_button('Cash received').last);
+      expect(find.text('${all - Money.of(part)} left'), findsOne);
+      await tester.tap(_button('Collect ₹$part'));
       await app.settle(2000);
       expect(held(), all - Money.of(part));
-      expect(find.text('₹$part received from Faizan'), findsOne);
-      expect(find.text('Cash from Faizan'), findsNothing);
+      expect(find.text('₹$part collected'), findsOne);
+      expect(find.byType(MoneyField), findsNothing);
 
-      await settle(app, 'Faizan Ahmed', 'Only the cash');
-      await tester.tap(_button('Cash received').last);
+      await settle(app, 'Faizan Ahmed', 'Cash only');
+      await tester.tap(_button('Collect ${held()}'));
       await app.settle(2000);
       expect(held(), Money.zero);
-      expect(find.text('Nothing to hand in'), findsOne);
+
+      // Only the pay is left, so there is nothing to choose any more.
+      final owed = Money(balanceOf(app.all, 'usr_faizan', LedgerKind.earning));
+      await app.press(onCard('Faizan Ahmed', 'Settle up'));
+      expect(find.text('Cash only'), findsNothing);
+      await app.press(_button('Pay $owed'));
+      await app.settle(2000);
+      expect(onCard('Faizan Ahmed', 'Settle up'), findsNothing);
+      expect(onCard('Faizan Ahmed', 'Payments'), findsOne);
     });
 
-    testWidgets('riders are paid what the shop owes', (tester) async {
+    testWidgets('riders are paid what the shop owes, in cash or by UPI', (tester) async {
       final app = await counter(tester, path: Paths.shopRiders);
       final owed = Money(balanceOf(app.all, 'usr_kiran', LedgerKind.earning));
-      await settle(app, 'Kiran Gowda', 'Only the pay');
-      expect(find.text('Pay Kiran'), findsOne);
-      await tester.tap(_button('Paid').last);
+      await settle(app, 'Kiran Gowda', 'Pay only');
+      await app.press(find.bySemanticsLabel('UPI'));
+      await tester.tap(_button('Pay $owed'));
       await app.settle(2000);
       expect(balanceOf(app.all, 'usr_kiran', LedgerKind.earning), 0);
-      expect(find.text('Kiran was paid $owed'), findsOne);
-      await app.reach(find.text('All paid'));
+      expect(find.text('$owed paid'), findsOne);
+
+      await app.press(onCard('Kiran Gowda', 'Payments'));
+      await tester.tap(find.bySemanticsLabel('Pay'));
+      await app.settle();
+      expect(find.text('Paid by UPI'), findsOne);
     });
 
     testWidgets('an answer that got lost is asked for again in the same words', (tester) async {
@@ -2828,33 +2836,46 @@ void main() {
       final server = await app.connect();
       await app.go(Paths.shopRiders);
       server.faults['settleCash'] = [const AppFault.offline()];
-      await settle(app, 'Faizan Ahmed', 'Only the cash');
-      await tester.tap(_button('Cash received').last);
+      final all = Money(balanceOf(app.all, 'usr_faizan', LedgerKind.cash));
+      await settle(app, 'Faizan Ahmed', 'Cash only');
+      await tester.tap(_button('Collect $all'));
       await app.settle(2000);
       // The sheet waits for another try.
-      expect(find.text('Cash from Faizan'), findsOne);
-      await tester.tap(_button('Cash received').last);
+      expect(find.byType(MoneyField), findsOne);
+      await tester.tap(_button('Collect $all'));
       await app.settle(2000);
-      expect(find.text('Cash from Faizan'), findsNothing);
+      expect(find.byType(MoneyField), findsNothing);
       final sent = [...server.asked.where((c) => c.$1 == 'settleCash')];
       expect(sent, hasLength(2));
       expect(sent.first, sent.last);
       expect(balanceOf(app.all, 'usr_faizan', LedgerKind.cash), 0);
     });
 
+    testWidgets('a rider at the counter is seen on their card', (tester) async {
+      final app = await counter(tester, path: Paths.shopRiders);
+      expect(find.text('On the way'), findsNWidgets(2));
+      expect(find.text('Available'), findsOne);
+      app
+        ..as(_shop, 'assignRider', {'id': app.from(_lalitha).id, 'riderId': _rider})
+        ..as(_rider, 'atCounter');
+      await app.settle();
+      expect(find.text('At the counter'), findsOne);
+      expect(find.text('Available'), findsNothing);
+    });
+
     testWidgets('shows what they carry and what went before', (tester) async {
       final app = await counter(tester, path: Paths.shopRiders);
       final order = app.from(_gurpreet);
-      await app.say('${order.number} for Gurpreet');
+      await app.press(find.bySemanticsLabel(RegExp('^Order for Gurpreet')));
       expect(app.path, Paths.shopOrder(order.id));
       await tester.tap(_round('Back'));
       await app.settle();
-      await app.say('Faizan Ahmed');
+      await app.press(onCard('Faizan Ahmed', 'Payments'));
       final ledger = find.byType(LedgerPanel);
       Iterable<LedgerEntry> entries() => tester.widget<LedgerPanel>(ledger).entries;
       expect(entries(), isNotEmpty);
       expect(entries().every((e) => e.kind == LedgerKind.cash), isTrue);
-      await tester.tap(find.text('Earned').first);
+      await tester.tap(find.bySemanticsLabel('Pay'));
       await app.settle();
       expect(entries(), isNotEmpty);
       expect(entries().every((e) => e.kind == LedgerKind.earning), isTrue);

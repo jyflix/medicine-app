@@ -2096,8 +2096,8 @@ void main() {
         expect(find.text('$amount'), findsWidgets);
       }
       await app.say('Settle up first');
-      expect(find.text('Settle up with Faizan'), findsWidgets);
-      await app.say('We are even');
+      expect(find.text('Settle up'), findsWidgets);
+      await app.say(settleWords(cash: cash, pay: pay));
       expect((due(LedgerKind.cash), due(LedgerKind.earning)), (Money.zero, Money.zero));
       // It goes on with the question, and the money is no longer part of it.
       expect(app.who('usr_faizan').status, UserStatus.active);
@@ -2148,7 +2148,8 @@ void main() {
       );
       // Both in one go, right here.
       await app.say('Settle up');
-      await app.say('We are even');
+      Money due(LedgerKind kind) => Money(balanceOf(app.all, 'usr_faizan', kind));
+      await app.say(settleWords(cash: due(LedgerKind.cash), pay: due(LedgerKind.earning)));
       expect(balanceOf(app.all, 'usr_faizan', LedgerKind.cash), 0);
       expect(balanceOf(app.all, 'usr_faizan', LedgerKind.earning), 0);
       expect(find.text('Settle up'), findsNothing);

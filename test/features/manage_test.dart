@@ -1882,7 +1882,7 @@ void main() {
           'Not in the box: 12 × Diaper rash cream',
         ),
         ('Unpacked new stock', '1 product, 1 pack', 'unpacked 1 product, 1 pack', ''),
-        ('Counted the drawer', '₹4,320. It fits', 'counted ₹4,320 in the drawer', 'It fits'),
+        ('Counted the drawer', '₹4,320. Matches', 'counted ₹4,320 in the drawer', 'Matches'),
         (
           'Corrected what a pack cost',
           'Paracetamol 650, batch KVP9457: ₹20 to ₹22',
