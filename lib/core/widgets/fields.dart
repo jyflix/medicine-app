@@ -20,7 +20,8 @@ import 'pressable.dart';
 /// away the moment it is fixed.
 ///
 /// Put fields in a [Form] and submit with [checkForm]. There are ready-made ones for
-/// passwords, phone numbers and money: [PasswordField], [PhoneField] and [MoneyField].
+/// passwords, phone numbers and money: [PasswordField], [PhoneField], [MobileField] and
+/// [MoneyField].
 ///
 /// ```dart
 /// AppField(
@@ -41,6 +42,7 @@ class AppField extends FormField<String> {
     this.helper,
     this.icon,
     this.leading,
+    this.leadingWidth = 48,
     this.suffix,
     this.controller,
     super.initialValue,
@@ -80,6 +82,9 @@ class AppField extends FormField<String> {
 
   /// Replaces [icon] with any small widget.
   final Widget? leading;
+
+  /// Where the words begin behind [leading], for one that is wider than an icon.
+  final double leadingWidth;
 
   /// On the right, such as a unit or a round button.
   final Widget? suffix;
@@ -201,6 +206,8 @@ class _AppFieldState extends FormFieldState<String> {
         // field spreads over the whole form around it.
         return Semantics(
           container: true,
+          // A hint that stands in for a label is out of sight as soon as something is typed.
+          label: widget.label == null && _text.text.isNotEmpty ? widget.hint : null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -295,7 +302,12 @@ class _AppFieldState extends FormFieldState<String> {
             labelStyle: quiet,
             floatingLabelStyle: base.copyWith(color: tone, fontWeight: FontWeight.w600),
             alignLabelWithHint: true,
-            contentPadding: EdgeInsetsDirectional.fromSTEB(lead == null ? 14 : 48, top, 14, bottom),
+            contentPadding: EdgeInsetsDirectional.fromSTEB(
+              lead == null ? 14 : widget.leadingWidth,
+              top,
+              14,
+              bottom,
+            ),
             // Only marks the field as wrong. The words unfold below it.
             error: hasError ? const SizedBox.shrink() : null,
             counterText: '',
@@ -319,9 +331,13 @@ class _AppFieldState extends FormFieldState<String> {
           PositionedDirectional(
             start: 4,
             top: 0,
-            width: 48,
+            width: widget.leadingWidth,
             // As tall as a field of one line, so it stays beside the first one.
-            height: top + above + scaler.scale(base.fontSize!) * base.height! + bottom,
+            height:
+                top +
+                above +
+                scaler.scale(widget.style?.fontSize ?? base.fontSize!) * base.height! +
+                bottom,
             child: IgnorePointer(
               child: _Lead(active: active, color: tone, child: lead),
             ),
@@ -673,7 +689,8 @@ class _EyePainter extends CustomPainter {
       open != old.open || color != old.color || behind != old.behind;
 }
 
-/// A phone number, grouped as you type: 98765 43210. Checks that it has 8 to 15 digits.
+/// A phone number, grouped as you type: 98765 43210. Checks that it has 8 to 15 digits. To sign in
+/// with a mobile number there is [MobileField].
 class PhoneField extends StatelessWidget {
   const PhoneField({
     super.key,
@@ -701,7 +718,7 @@ class PhoneField extends StatelessWidget {
   /// What is wrong with [phone], or null when it has the 8 to 15 digits of a phone number.
   static String? check(String? phone) => switch (_Grouped.only(phone ?? '', '0123456789').length) {
     >= 8 && <= 15 => null,
-    _ => 'Please enter a valid phone number.',
+    _ => 'Enter a valid phone number',
   };
 
   @override
@@ -743,6 +760,75 @@ class PhoneField extends StatelessWidget {
         digits.substring(code + 5),
       ],
     ].join(' ');
+  }
+}
+
+/// The mobile number somebody signs in with. The +91 stands in front already, so there are ten
+/// digits to type, grouped as you go: 98765 43210.
+class MobileField extends StatelessWidget {
+  const MobileField({
+    super.key,
+    this.helper,
+    this.controller,
+    this.validator = check,
+    this.onChanged,
+    this.onSubmitted,
+    this.textInputAction,
+  });
+
+  final String? helper;
+  final TextEditingController? controller;
+
+  /// Replaces [check], for example when there is more that may be wrong.
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final TextInputAction? textInputAction;
+
+  /// What is wrong with [phone], or null when it has the ten digits of a mobile number.
+  static String? check(String? phone) =>
+      _Grouped.only(phone ?? '', _digits).length == 10 ? null : 'Enter a 10-digit mobile number';
+
+  static const _digits = '0123456789', _size = 19.0;
+
+  /// The first ten of the [typed] digits, without a code or a 0 that came along with a number that
+  /// was pasted or filled in by the phone.
+  static String _group(String typed) {
+    final code = switch (typed.length) {
+      12 when typed.startsWith('91') => 2,
+      11 when typed.startsWith('0') => 1,
+      _ => 0,
+    };
+    final digits = typed.substring(code, math.min(typed.length, code + 10));
+    return digits.length <= 5 ? digits : '${digits.substring(0, 5)} ${digits.substring(5)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = numberStyle(_size, weight: FontWeight.w600);
+    final scaler = _beside(context);
+    return AppField(
+      hint: 'Mobile number',
+      helper: helper,
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: Gap.m,
+        children: [
+          Text('+91', textScaler: scaler, style: style),
+          SizedBox(width: 1.5, height: 24, child: ColoredBox(color: context.pal.line)),
+        ],
+      ),
+      leadingWidth: scaler.scale(_size) * 1.8 + 44,
+      style: style,
+      controller: controller,
+      validator: validator,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      textInputAction: textInputAction,
+      keyboardType: TextInputType.number,
+      autofillHints: const [AutofillHints.telephoneNumber],
+      inputFormatters: const [_Grouped(_digits, _group)],
+    );
   }
 }
 

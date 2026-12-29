@@ -14,8 +14,10 @@ One server is for one pharmacy. How the app talks to it is written down in
   computer in the shop works too, if your router can pass the ports 80 and 443 on to it.
 - **A name for it**, such as `shop.example.com`, that leads to the machine. Customers and riders
   come in over the internet, and there the app insists on a secure connection. Only inside the
-  shop's own Wi-Fi may the address be a plain one, such as `192.168.1.10:8080`, and an app from
-  a store insists there too.
+  shop's own Wi-Fi may the address be a plain one, such as `http://192.168.1.10:8080`, and an app
+  from a store insists there too.
+- **An app that belongs to it**. It is told the address when it is built, see
+  [Make it yours](../docs/make-it-yours.md#one-pharmacy-or-a-store).
 - **Nothing else.** The program is ready to download, and needs no other one. You can also build it
   yourself, with [Dart](https://dart.dev/get-dart) 3.13 or later or with [Docker](#with-docker).
 
@@ -41,14 +43,19 @@ With the program from [step 1](#1-get-the-program), on Linux:
 ./pharmacy-server --demo
 ```
 
-This is the demo pharmacy. Connect the app to it with the address of your computer in the same
-Wi-Fi, such as `192.168.1.10:8080`. The phone numbers are `55500 00001` for a customer, then
-`00002` shopkeeper, `00003` rider, `00004` admin and `00005` support, and the password is always
-`demo123`. Everybody can know that, so put nothing real in there and keep the internet out.
+This is the demo pharmacy. Start the app for it from the root of the repository, with the address of
+your computer in the same Wi-Fi:
 
-People who have to see it from somewhere else, such as those who check the app for a store, need a
-password that nobody else knows. Choose one before the first start, and use https as in
-[step 4](#4-put-https-in-front):
+```sh
+flutter run --dart-define=PHARMACY_SERVER=http://192.168.1.10:8080
+```
+
+The phone numbers are `55500 00001` for a customer, then `00002` shopkeeper, `00003` rider, `00004`
+admin and `00005` support, and the password is always `demo123`. Everybody can know that, so put
+nothing real in there and keep the internet out.
+
+People who should see it from somewhere else need a password that nobody else knows. Choose one
+before the first start, and use https as in [step 4](#4-put-https-in-front):
 
 ```sh
 PHARMACY_DEMO_PASSWORD='at least six characters' ./pharmacy-server --demo
@@ -166,10 +173,10 @@ Another proxy will do as well, if it is set up for this:
 
 ### 5. Open the shop
 
-Connect the app to `shop.example.com` and sign in with the phone number and password of the admin.
-Change the password, and keep the new one in a safe place. Better still, add a second admin under People. Only
-another admin can set a new password for an admin who forgot it, and the settings of the server cannot do it
-either.
+Build the app [for `https://shop.example.com`](../docs/make-it-yours.md#one-pharmacy-or-a-store), and
+sign in with the phone number and password of the admin. Change the password, and keep the new one in
+a safe place. Better still, add a second admin under People. Only another admin can set a new password
+for an admin who forgot it, and the settings of the server cannot do it either.
 
 The new shop is closed and has no medicines, and the app leads you through what is left to do.
 [Get the shop ready](../docs/real-pharmacy.md#get-the-shop-ready) says what to think of.

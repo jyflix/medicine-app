@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/backend/backend.dart';
@@ -18,10 +17,10 @@ final filesProvider = Provider<Files>((ref) => throw UnimplementedError('filesPr
 /// Where the proof of being signed in to a pharmacy's server is kept.
 final secretsProvider = Provider<Secrets>((ref) => const DeviceSecrets());
 
-/// Connects to a pharmacy's server and leads back to the demo, see [Backends].
+/// Leads to the pharmacy that the app belongs to and back to the demo, see [Backends].
 final backendsProvider = Provider<Backends>(Backends.new);
 
-/// A pharmacy's server that answered.
+/// The server of a pharmacy, and what the pharmacy is called.
 typedef Pharmacy = ({Uri address, String name});
 
 /// The backend for [server], or the demo when that is empty.
@@ -56,22 +55,14 @@ final class Backends {
 
   final Ref _ref;
 
-  /// Browsers cannot reach a server on the shop's own network, so there is only the demo.
-  static const canConnect = !kIsWeb;
-
   /// The pharmacy that the app belongs to, see [Edition.server]. Null when it belongs to none.
   Pharmacy? get own {
     final Edition(:server, :serverName) = _ref.read(editionProvider);
     return server.isEmpty ? null : (address: Uri.parse(server), name: serverName);
   }
 
-  /// Looks for a pharmacy at the address someone typed. When there is none, throws an
-  /// `AppFault` that says what is wrong.
-  Future<Pharmacy> find(String typed) =>
-      RemoteBackend.checkServer(typed, onlySecure: _ref.read(editionProvider).forStore);
-
-  /// Connects to a pharmacy that [find] returned, or to the app's [own], signed out. The demo and
-  /// everything in it stay on this phone for later.
+  /// Connects to [shop], which is the app's [own], signed out. The demo and everything in it stay on
+  /// this phone for later.
   Future<void> connect(Pharmacy shop) => _use('${shop.address}', shop.name);
 
   /// Goes back to the demo. The session at the pharmacy ends, and the copy of its data and its

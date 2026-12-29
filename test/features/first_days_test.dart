@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/backend/files.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
 import 'package:pharmacy/core/brand.dart';
-import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
-import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy/features/admin/widgets/first_days.dart';
 import 'package:pharmacy/features/admin/widgets/joining.dart';
 import 'package:pharmacy/features/common/tube_steps.dart';
@@ -15,6 +16,7 @@ import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, Share
 
 import '../support/app_harness.dart';
 import '../support/new_shop.dart';
+import '../support/pharmacy_server.dart';
 
 const _door = GeoPoint(12.9352, 77.6245);
 
@@ -161,37 +163,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('an invitation says how a new phone gets to this pharmacy', () {
-    String? way({required String to, Edition? edition}) {
-      final app = ProviderContainer(
-        overrides: [
-          storeProvider.overrideWithValue(MemoryStore()..write('settings', '{"server": "$to"}')),
-          editionProvider.overrideWithValue(edition ?? Edition()),
-        ],
-      );
+  test('an invitation says how somebody new gets in, and none leads to a demo', () {
+    String? way(Backend backend) {
+      final app = ProviderContainer(overrides: [firstBackendProvider.overrideWithValue(backend)]);
       addTearDown(app.dispose);
       return app.read(wayInProvider);
     }
 
-    const shop = 'https://shop.example.com', other = 'https://other.example.com';
-    const type = 'Get the $appName app, tap "Connect to your pharmacy" and type';
-    expect(way(to: ''), isNull);
-    expect(way(to: shop), '$type shop.example.com.');
-    // The app of one pharmacy opens there, so there is nothing to type.
-    expect(
-      way(
-        to: shop,
-        edition: Edition(server: shop),
-      ),
-      'Get the $appName app.',
-    );
-    expect(
-      way(
-        to: other,
-        edition: Edition(server: shop),
-      ),
-      '$type other.example.com.',
-    );
+    final demo = LocalBackend(MemoryFiles());
+    expect(way(demo), isNull);
+    expect(way(PharmacyServer(demo)), 'Get the $appName app and sign in with your mobile number.');
   });
 
   testWidgets('any step can be done first, and changed later', (tester) async {

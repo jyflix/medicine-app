@@ -22,7 +22,7 @@ void main() {
         isFault('older-server').having(
           (fault) => fault.message,
           'message',
-          "Sorry, this pharmacy's server is too old for that. Please ask the pharmacy to update it.",
+          'The pharmacy has to update its server first.',
         ),
       ),
     );

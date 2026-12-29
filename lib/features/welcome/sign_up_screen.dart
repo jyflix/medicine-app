@@ -11,6 +11,7 @@ import '../../core/state/reads.dart';
 import '../common/account_rules.dart';
 import '../common/vehicle_fields.dart';
 import 'widgets/accept_terms.dart';
+import 'widgets/role_stage.dart';
 
 /// Making an account. One page for everybody: the tab decides whose colours it wears, and
 /// what else it has to ask.
@@ -97,28 +98,23 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       key: _form,
       child: AutofillGroup(
         child: AppPage(
-          title: 'New account',
+          title: 'Create account',
           bottom: CapsuleButton(
             key: _button,
-            label: switch (_role) {
-              Role.shopkeeper => 'Apply as shop staff',
-              Role.rider => 'Apply as a rider',
-              _ => 'Create account',
-            },
+            label: 'Create account',
             celebrate: false,
             onPressed: _signUp,
           ),
           children: [
             CapsuleTabs(
-              options: const [
-                Choice(Role.customer, 'Customer'),
-                Choice(Role.shopkeeper, 'Shop staff'),
-                Choice(Role.rider, 'Rider'),
+              options: [
+                for (final role in const [Role.customer, Role.shopkeeper, Role.rider])
+                  Choice(role, role.label),
               ],
               value: _role,
               onChanged: (role) => setState(() => _role = role),
             ),
-            _About(_role),
+            _Header(_role),
             // In one piece: a page only builds what is in sight, and a form only checks fields that
             // are there.
             _fields(),
@@ -141,32 +137,30 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         validator: (typed) => _refused.check(AccountField.name, typed, AccountRules.name),
       ),
       const SizedBox(height: Gap.m),
-      PhoneField(
+      MobileField(
         controller: _phone,
-        helper: 'You sign in with this number',
         textInputAction: TextInputAction.next,
-        validator: (typed) => _refused.check(AccountField.phone, typed, PhoneField.check),
-      ),
-      const SizedBox(height: Gap.m),
-      AppField(
-        label: 'Email, if you like',
-        icon: Icons.alternate_email_rounded,
-        controller: _email,
-        keyboardType: TextInputType.emailAddress,
-        textInputAction: TextInputAction.next,
-        autofillHints: const [AutofillHints.email],
-        maxLength: AccountRules.longestEmail,
-        validator: (typed) => _refused.check(AccountField.email, typed, AccountRules.email),
+        validator: (typed) => _refused.check(AccountField.phone, typed, MobileField.check),
       ),
       const SizedBox(height: Gap.m),
       PasswordField(
         controller: _password,
-        label: 'Choose a password',
         helper: AccountRules.passwordAdvice,
         isNew: true,
-        textInputAction: _role == Role.shopkeeper ? TextInputAction.done : TextInputAction.next,
+        textInputAction: TextInputAction.next,
         validator: (typed) =>
             _refused.check(AccountField.newPassword, typed, AccountRules.newPassword),
+      ),
+      const SizedBox(height: Gap.m),
+      AppField(
+        label: 'Email (optional)',
+        icon: Icons.alternate_email_rounded,
+        controller: _email,
+        keyboardType: TextInputType.emailAddress,
+        textInputAction: _role == Role.shopkeeper ? TextInputAction.done : TextInputAction.next,
+        autofillHints: const [AutofillHints.email],
+        maxLength: AccountRules.longestEmail,
+        validator: (typed) => _refused.check(AccountField.email, typed, AccountRules.email),
       ),
       Unfold(
         child: switch (_role) {
@@ -174,7 +168,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             key: const ValueKey(Role.customer),
             padding: const EdgeInsets.only(top: Gap.m),
             child: AppField(
-              label: 'Invite code, if you have one',
+              label: 'Invite code (optional)',
               icon: Icons.card_giftcard_rounded,
               controller: _invite,
               keyboardType: TextInputType.visiblePassword,
@@ -202,21 +196,22 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   );
 }
 
-/// What this kind of account is for, and what happens after signing up.
-class _About extends StatefulWidget {
-  const _About(this.role);
+/// The capsule of the [role], as on the page where it signs in. Whoever will work in the pharmacy
+/// also reads that an admin comes first.
+class _Header extends StatefulWidget {
+  const _Header(this.role);
 
   final Role role;
 
   @override
-  State<_About> createState() => _AboutState();
+  State<_Header> createState() => _HeaderState();
 }
 
-class _AboutState extends State<_About> with SingleTickerProviderStateMixin {
+class _HeaderState extends State<_Header> with SingleTickerProviderStateMixin {
   late final _scene = AnimationController(vsync: this, duration: Motion.scene);
 
   @override
-  void didUpdateWidget(_About old) {
+  void didUpdateWidget(_Header old) {
     super.didUpdateWidget(old);
     if (old.role != widget.role && !Motion.reduced(context)) unawaited(_scene.forward(from: 0));
   }
@@ -228,45 +223,36 @@ class _AboutState extends State<_About> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final (does, then) = switch (widget.role) {
-      Role.shopkeeper => (
-        'Check prescriptions and pack orders',
-        'You can start once an admin of the pharmacy has approved you.',
-      ),
-      Role.rider => (
-        'Pick up and deliver orders',
-        'You can start once an admin of the pharmacy has approved you.',
-      ),
-      _ => ('Order medicines and follow them home', 'You can start right away.'),
-    };
-    return Row(
-      children: [
-        // Very large words need the room more than the picture does.
-        if (context.roomy) ...[
-          AnimatedBuilder(
-            animation: _scene,
-            builder: (context, _) => Swap(
-              child: RoleEmblem(key: ValueKey(widget.role), widget.role, size: 84, t: _scene.value),
-            ),
-          ),
-          const SizedBox(width: Gap.l),
-        ],
-        Expanded(
-          child: Swap(
-            alignment: Alignment.centerLeft,
-            child: Column(
-              key: ValueKey(widget.role),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(does, style: context.text.titleMedium),
-                const SizedBox(height: 2),
-                Text(then, style: context.text.bodySmall),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      SizedBox(
+        height: 96,
+        child: Swap(
+          child: RoleStage(key: ValueKey(widget.role), role: widget.role, scene: _scene),
         ),
-      ],
-    );
-  }
+      ),
+      Unfold(
+        child: widget.role == Role.customer
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: Gap.m),
+                child: Panel(
+                  color: context.pal.soft,
+                  child: Row(
+                    spacing: Gap.m,
+                    children: [
+                      Icon(Icons.verified_user_rounded, size: 22, color: context.pal.onSoft),
+                      Expanded(
+                        child: Text(
+                          'An admin approves your account\u00A0first',
+                          style: context.text.titleSmall!.copyWith(color: context.pal.onSoft),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    ],
+  );
 }

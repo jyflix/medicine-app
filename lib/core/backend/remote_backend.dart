@@ -121,7 +121,7 @@ final class RemoteBackend implements Backend {
   static const _protocol = 1;
   static const _outdated = AppFault(
     'newer-server',
-    'This shop uses a newer version of $appName. Update the app and try again.',
+    'This pharmacy needs a newer version of $appName. Update the app and try again.',
   );
 
   /// Where the keychain has the session, together with the address of the server it is for.
@@ -272,7 +272,7 @@ final class RemoteBackend implements Backend {
     throw stay.fault ??
         const AppFault(
           'offline',
-          'The shop answered, but not everything came through. Try again, or try another network.',
+          'Not everything came through. Try again, or try another network.',
         );
   }
 
@@ -648,7 +648,7 @@ final class RemoteBackend implements Backend {
           if (_isBadCertificate(e)) {
             throw const AppFault(
               'not-secure',
-              'The secure connection to the shop could not be checked. Try another network.',
+              'The connection to the pharmacy is not secure. Try another network.',
             );
           }
           if (!canRetry) throw const AppFault.offline();
@@ -683,7 +683,7 @@ final class RemoteBackend implements Backend {
 
   static const _noAnswer = AppFault(
     'no-answer',
-    'The shop is taking too long to answer. Check your connection and try again.',
+    'The pharmacy takes too long to answer. Check your connection and try again.',
   );
 
   static bool _isBadCertificate(Exception e) =>
@@ -803,167 +803,6 @@ final class RemoteBackend implements Backend {
   static void _finish(Completer<void> waiting) {
     if (!waiting.isCompleted) waiting.complete();
   }
-
-  // ── Finding a server ──────────────────────────────────────────────────────
-
-  /// Finds the shop behind an address someone typed, such as `shop.example.com`,
-  /// `192.168.1.10:8080` or a full link, and returns the address to use and the shop's name.
-  ///
-  /// It has to be https, except inside the shop's own network or on this phone. There a
-  /// certificate is hard to come by, and what is sent does not cross the internet. With
-  /// [onlySecure] it has to be https there too.
-  static Future<({Uri address, String name})> checkServer(
-    String typed, {
-    bool onlySecure = false,
-    http.Client? client,
-    Duration limit = const Duration(seconds: 6),
-  }) async {
-    final (:address, :scheme) = _addressIn(typed, onlySecure: onlySecure);
-    final isLocal = _isLocal(address.host), mayBePlain = isLocal && !onlySecure;
-    final asker = client ?? IOClient(HttpClient()..connectionTimeout = limit);
-    Future<({Uri address, String name})> hello(String scheme) => _hello(
-      asker,
-      address.replace(scheme: scheme),
-      limit,
-      isLocal: isLocal,
-      onlySecure: onlySecure,
-    );
-    // Both at once saves a wait. Asking for the name gives nothing away, so plain http is tried
-    // even where it may not be used, to tell "not secure" from "not there".
-    final secure = scheme == 'http' && mayBePlain ? null : hello('https');
-    final plain = scheme == 'https' ? null : hello('http');
-    plain?.ignore();
-    final faults = <AppFault>[];
-    try {
-      for (final asked in [secure, plain].nonNulls) {
-        try {
-          final found = await asked;
-          if (found.address.isScheme('https') || mayBePlain) return found;
-          faults.add(_notSecure(found.address, isLocal: false, onlySecure: onlySecure));
-        } on AppFault catch (e) {
-          faults.add(e);
-        }
-      }
-    } finally {
-      if (client == null) asker.close();
-    }
-    // Two ways in failed. The one that got further says more about what is wrong.
-    const byProgress = [
-      'not-found',
-      'not-secure',
-      'not-ours',
-      'bad-certificate',
-      'server-down',
-      'newer-server',
-    ];
-    int progress(AppFault fault) => byProgress.indexOf(fault.code);
-    throw faults.reduce((a, b) => progress(b) > progress(a) ? b : a);
-  }
-
-  /// Reads what was typed. People paste what their browser shows, so the rest is dropped.
-  static ({Uri address, String? scheme}) _addressIn(String typed, {required bool onlySecure}) {
-    final text = typed.trim();
-    if (text.isEmpty) throw const AppFault('bad-input', 'Enter the address of the shop.');
-    final link = Uri.tryParse(text.contains('://') ? text : 'https://$text');
-    final isUsable =
-        link != null &&
-        (link.isScheme('https') || link.isScheme('http')) &&
-        link.userInfo.isEmpty &&
-        link.port > 0 &&
-        link.port < 1 << 16 &&
-        (RegExp(r'^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$').hasMatch(link.host) ||
-            InternetAddress.tryParse(link.host) != null);
-    if (!isUsable) {
-      throw AppFault(
-        'bad-input',
-        'That does not look like an address. Try something like shop.example.com'
-            '${onlySecure ? '' : ' or 192.168.1.10:8080'}.',
-      );
-    }
-    return (
-      address: Uri(
-        scheme: 'https',
-        host: link.host,
-        port: link.hasPort ? link.port : null,
-        path: link.path.replaceFirst(RegExp(r'(/v1(/.*)?|/+)$'), ''),
-      ),
-      scheme: text.contains('://') ? link.scheme : null,
-    );
-  }
-
-  static Future<({Uri address, String name})> _hello(
-    http.Client client,
-    Uri address,
-    Duration limit, {
-    required bool isLocal,
-    required bool onlySecure,
-  }) async {
-    final where = address.authority;
-    final stop = Completer<void>();
-    final timer = Timer(limit, stop.complete);
-    try {
-      final hello = address.replace(path: '${address.path}/v1/hello');
-      final answer = await _request(client, 'GET', hello, stop.future);
-      if (answer.isUnavailable) throw answer.fault;
-      switch (answer.status == 200 ? answer.json : null) {
-        case {'app': 'medicine-app', 'protocol': final int protocol, 'name': final String name}:
-          return protocol <= _protocol ? (address: address, name: name) : throw _outdated;
-        default:
-          throw AppFault(
-            'not-ours',
-            '$where answered, but there is no $appName shop there. Check the address with the pharmacy.',
-          );
-      }
-    } on TlsException catch (e) {
-      if (!_isBadCertificate(e)) {
-        throw _notSecure(address, isLocal: isLocal, onlySecure: onlySecure);
-      }
-      throw AppFault(
-        'bad-certificate',
-        'The security certificate of $where is not valid, so the app did not connect. '
-            'Ask the pharmacy to check it.',
-      );
-    } on Exception catch (e) {
-      if (e is AppFault && e.code != _noAnswer.code) rethrow;
-      throw AppFault('not-found', switch (isLocal) {
-        false => 'Nothing answered at $where. Check the address and your internet connection.',
-        // iOS asks about the local network at the first try, which fails while it asks.
-        true when defaultTargetPlatform == TargetPlatform.iOS =>
-          'Nothing answered at $where. Check that this phone is on the same Wi-Fi and may find '
-              'devices on it, then try again.',
-        true =>
-          'Nothing answered at $where. Check the address and that this phone is on the same '
-              'Wi-Fi.',
-      });
-    } finally {
-      timer.cancel();
-    }
-  }
-
-  static AppFault _notSecure(Uri address, {required bool isLocal, required bool onlySecure}) =>
-      AppFault(
-        'not-secure',
-        onlySecure
-            ? '${address.authority} does not offer a secure connection, so others could read what '
-                  'you send. To keep you safe, the app did not connect. Ask the pharmacy for an '
-                  'address that begins with https.'
-            : isLocal
-            ? '${address.authority} does not offer a secure connection. Try it without https:// in '
-                  'front.'
-            : '${address.authority} does not offer a secure connection, so others could read what '
-                  'you send. That is only allowed inside the shop, on its own Wi-Fi.',
-      );
-
-  /// Whether [host] can only be on this phone or in the same building.
-  static bool _isLocal(String host) {
-    if (RegExp(r'(^|\.)(localhost|local)$').hasMatch(host)) return true;
-    final address = InternetAddress.tryParse(host);
-    if (address == null) return false;
-    if (address.isLoopback || address.isLinkLocal) return true;
-    final [a, b, ...] = address.rawAddress;
-    if (address.type == InternetAddressType.IPv6) return a & 0xfe == 0xfc;
-    return a == 10 || (a == 172 && b & 0xf0 == 16) || (a == 192 && b == 168);
-  }
 }
 
 /// What came back for a request.
@@ -1011,18 +850,15 @@ final class _Answer {
     // The app can do more than a server from before it, and has to say so in its own words.
     {'code': 'unknown'} => const AppFault(
       'older-server',
-      "Sorry, this pharmacy's server is too old for that. Please ask the pharmacy to update it.",
+      'The pharmacy has to update its server first.',
     ),
     {'code': final String code, 'message': final String message} => AppFault(code, message),
     _ when isUnavailable => const AppFault(
       'server-down',
-      'The shop cannot be reached right now. Please try again in a few minutes.',
+      'The pharmacy cannot be reached right now. Try again in a few minutes.',
     ),
     _ when status == 413 => const AppFault('too-large', 'That is too large to send.'),
-    _ => const AppFault(
-      'not-the-shop',
-      'Something on this network stands between you and the shop. Try another network.',
-    ),
+    _ => const AppFault('not-the-shop', 'This network blocks the pharmacy. Try another network.'),
   };
 
   /// How long the server wants a rest, when it says so.
@@ -1038,7 +874,7 @@ final class _Answer {
     try {
       return from(j);
     } on FormatException {
-      throw const AppFault('server', 'Something went wrong on the server. Please try again.');
+      throw const AppFault('server', 'Something went wrong on the server. Try again.');
     }
   }
 }

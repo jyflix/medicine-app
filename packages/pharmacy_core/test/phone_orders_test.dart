@@ -457,7 +457,7 @@ void main() {
       w.addUser('late', Role.customer, '5550140001');
       final o = await ring({'amox': 1}, paper: true, packed: true);
       final fault = await w.refuses('busy', () => w.as('late').deleteAccount('secret1'));
-      expect(fault.message, 'Please wait until your open orders are finished.');
+      expect(fault.message, 'Finish or cancel your open orders first.');
       await ride1.takeJob(o.id);
       await w.advance(o.id, OrderStatus.delivered);
       final other = await ring(

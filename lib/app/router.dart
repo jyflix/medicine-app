@@ -83,6 +83,7 @@ import '../features/support/support_people_screen.dart';
 import '../features/support/support_person_screen.dart';
 import '../features/support/ticket_inbox_screen.dart';
 import '../features/support/ticket_screen.dart';
+import '../features/welcome/role_sign_in_screen.dart';
 import '../features/welcome/sign_in_screen.dart';
 import '../features/welcome/sign_up_screen.dart';
 import '../features/welcome/waiting_screen.dart';
@@ -117,6 +118,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 /// The pages for whoever is not signed in.
 const _public = {Paths.welcome, Paths.signIn, Paths.signUp, ..._toRead};
 
+/// Those of the demo, in which people choose their role. A real pharmacy knows it by the number.
+final _publicInDemo = {for (final role in Role.values) Paths.signInAs(role)};
+
 /// The pages that nobody is kept from.
 const _toRead = {Paths.privacy, Paths.terms};
 
@@ -139,7 +143,12 @@ const _ownersWay = {
 /// when they may go there.
 String? _guard(Ref ref, Uri to) {
   final session = ref.read(sessionProvider);
-  if (session == null) return _public.contains(to.path) ? null : _outside(ref);
+  if (session == null) {
+    final isOpen =
+        _public.contains(to.path) ||
+        ref.read(backendProvider).isDemo && _publicInDemo.contains(to.path);
+    return isOpen ? null : _outside(ref);
+  }
   if (_toRead.contains(to.path)) return null;
   final status = ref.read(meProvider)?.status ?? UserStatus.active;
   if (status != UserStatus.active) return to.path == Paths.waiting ? null : Paths.waiting;
@@ -149,22 +158,32 @@ String? _guard(Ref ref, Uri to) {
 
 /// A page that covers the tabs. [build] gets the id in the address, which is empty when [path] has
 /// none, and the whole address. A page with [sheet] makes something, such as a reminder or a
-/// coupon. It rises from the bottom edge instead of taking the place of the page before it.
-GoRoute _page(String path, Widget Function(String id, Uri uri) build, {bool sheet = false}) =>
-    GoRoute(
-      path: path,
-      parentNavigatorKey: rootKey,
-      pageBuilder: (context, state) => MaterialPage(
-        key: state.pageKey,
-        fullscreenDialog: sheet,
-        child: build(state.pathParameters['id'] ?? '', state.uri),
-      ),
-    );
+/// coupon. It rises from the bottom edge instead of taking the place of the page before it. The
+/// pages [over] it have addresses that go on from its own, and always lead back to it.
+GoRoute _page(
+  String path,
+  Widget Function(String id, Uri uri) build, {
+  bool sheet = false,
+  List<RouteBase> over = const [],
+}) => GoRoute(
+  path: path,
+  parentNavigatorKey: rootKey,
+  pageBuilder: (context, state) => MaterialPage(
+    key: state.pageKey,
+    fullscreenDialog: sheet,
+    child: build(state.pathParameters['id'] ?? '', state.uri),
+  ),
+  routes: over,
+);
 
 /// Every page, role by role. The addresses are in [Paths], because notices lead to them as well.
 final List<RouteBase> _routes = [
   _page(Paths.welcome, (_, _) => const WelcomeScreen()),
-  _page(Paths.signIn, (_, _) => const SignInScreen()),
+  _page(
+    Paths.signIn,
+    (_, _) => const SignInScreen(),
+    over: [_page(':id', (role, _) => RoleSignInScreen(Role.values.byName(role)))],
+  ),
   _page(Paths.signUp, (_, _) => const SignUpScreen()),
   _page(Paths.waiting, (_, _) => const WaitingScreen()),
 

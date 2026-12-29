@@ -9,318 +9,152 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../app/backends.dart';
 import '../../app/reveal.dart';
-import '../../core/backend/local_backend.dart';
-import '../../core/edition.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/account_rules.dart';
-import '../common/ask.dart' show AskLine;
-import '../common/connect_sheet.dart';
-import '../common/demo_restart.dart';
+import '../common/layout.dart' show lineWidth, widestWord;
 import '../common/opening_shop.dart';
-import '../common/policies.dart';
 import '../common/role_switch.dart';
-import 'widgets/keep_in_view.dart';
-import 'widgets/role_door.dart';
+import 'widgets/closed_account.dart';
+import 'widgets/rest_of_page.dart';
+import 'widgets/role_stage.dart';
+import 'widgets/sign_in_frame.dart';
 
-/// The way in. In the demo you look around: pick a role and its capsule becomes the doors to
-/// that role's home. Connected to a real pharmacy it is a form.
+/// The way in. In the demo people pick one of its five roles. A real pharmacy knows who somebody is
+/// by their number, so there it is a form.
 class SignInScreen extends ConsumerWidget {
   const SignInScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(backendProvider).isDemo ? const _LookAround() : const _AtThePharmacy();
+      ref.watch(backendProvider).isDemo ? const _LoginAs() : const _AtThePharmacy();
 }
 
 // ── The demo ────────────────────────────────────────────────────────────────
 
-/// The five roles of the demo: what each is called, and what it does.
-const _roles = {
-  Role.customer: ('Customer', 'Order medicines and follow them home'),
-  Role.shopkeeper: ('Shopkeeper', 'Check prescriptions and pack orders'),
-  Role.rider: ('Rider', 'Pick up and deliver'),
-  Role.admin: ('Admin', 'Run the whole pharmacy'),
-  Role.support: ('Support', 'Help customers'),
+/// What each of the five roles does. Where a line is too short for that, it breaks at the one place
+/// that looks well.
+const _does = {
+  Role.customer: 'Order\u00A0medicines',
+  Role.shopkeeper: 'Manage\u00A0orders and\u00A0stock',
+  Role.rider: 'Deliver\u00A0orders',
+  Role.admin: 'Manage\u00A0everything',
+  Role.support: 'Help\u00A0customers',
 };
 
-class _LookAround extends ConsumerStatefulWidget {
-  const _LookAround();
+/// The five roles, one capsule for each. They share the page among them, whatever its height.
+class _LoginAs extends ConsumerWidget {
+  const _LoginAs();
 
-  @override
-  ConsumerState<_LookAround> createState() => _LookAroundState();
-}
+  static const _gap = 14.0;
 
-class _LookAroundState extends ConsumerState<_LookAround> {
-  /// The one that was tapped, from waking up until its doors have opened.
-  Role? _chosen;
-  bool _melting = false;
-  bool _typing = false;
+  /// How wide the emblems may get. On the smallest phones the page scrolls instead of making them
+  /// any smaller, and on a tablet the capsules stay capsules.
+  static const _least = 76.0, _most = 168.0;
 
-  Future<void> _enter(Role role, BuildContext capsule) async {
-    if (_chosen != null) return;
-    if (_whyNot(role) case final fault?) return _explain(role, fault);
-    setState(() => _chosen = role);
-    if (!Motion.reduced(context)) {
-      await Future<void>.delayed(RoleDoor.waking);
-      if (!mounted) return;
-      setState(() => _melting = true);
-      await Future<void>.delayed(RoleDoor.melts);
-    }
-    if (!mounted || !capsule.mounted) return;
-    await enterRole(context, ref, role, from: globalRect(capsule), accentFirst: true);
-    if (!mounted) return;
-    setState(() {
-      _chosen = null;
-      _melting = false;
-    });
+  /// An emblem of this size still fills its capsule.
+  static const _fine = 96.0;
+
+  /// The width of the emblems in capsules with room for [tall] ones. They leave all the words on one
+  /// line, or where that would make them too small, all but the longest.
+  static double _art(BuildContext context, double width, double tall) {
+    final style = context.text.bodyMedium!, scaler = MediaQuery.textScalerOf(context);
+    double beside(double Function(String words, TextStyle style, TextScaler scaler) wide) =>
+        RoleCapsule.lineIn(width, art: 0) -
+        _does.values.map((does) => wide(does, style, scaler)).reduce(math.max) -
+        1;
+    final onOneLine = beside(lineWidth);
+    return math.min(tall, onOneLine < _fine ? beside(widestWord) : onOneLine).clamp(_least, _most);
   }
 
-  /// Why nobody can step into [role] at the moment, or null when they can. People try everything in
-  /// the demo, so its account may be blocked or deleted.
-  AppFault? _whyNot(Role role) {
-    try {
-      (ref.read(backendProvider) as LocalBackend).demoAccount(role);
-      return null;
-    } on AppFault catch (fault) {
-      return fault;
-    }
-  }
-
-  Future<void> _explain(Role role, AppFault fault) async {
-    final who = 'the demo ${_roles[role]!.$1.toLowerCase()}';
-    if (fault.code == 'blocked' && role != Role.admin) {
-      Haptics.error();
-      Toast.show(
-        context,
-        'An admin blocked $who. Step in as the admin to let them back in.',
-        tone: Tone.warn,
-        icon: Icons.lock_rounded,
-        stay: const Duration(seconds: 5),
-      );
-      return;
-    }
-    await restartDemo(
-      context,
-      ref,
-      title: 'This account was closed',
-      body: 'Start the demo again from its first day to bring $who back.',
-    );
+  Future<void> _choose(BuildContext context, WidgetRef ref, Role role) async {
+    if (await mayEnter(context, ref, role) && context.mounted) context.go(Paths.signInAs(role));
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final own = ref.watch(backendsProvider).own;
-    // Whoever has the app from a store or from their pharmacy wants a real one. The demo is only
-    // for a look around.
-    final realFirst = Backends.canConnect && (own != null || ref.watch(editionProvider).forStore);
     return AppPage(
-      title: 'Look around',
-      children: [
-        if (realFirst)
-          _SteppingBack(
-            back: _chosen != null,
-            child: CapsuleButton(
-              label: own == null ? 'Connect to your pharmacy' : 'Go back to ${own.name}',
-              // Very large words need all the room there is.
-              icon: context.roomy ? Icons.storefront_rounded : null,
-              small: !context.roomy,
+      title: 'Login as',
+      bottom: own == null
+          ? null
+          : CapsuleButton(
+              label: 'Back to ${own.name}',
+              icon: Icons.storefront_rounded,
+              tone: ButtonTone.soft,
               celebrate: false,
-              onPressed: () => own == null
-                  ? openConnectSheet(context, ref).ignore()
-                  : moveTo(context, ref, own).ignore(),
+              onPressed: () => moveTo(context, ref, own).ignore(),
             ),
-          ),
-        Text(
-          realFirst && own == null
-              ? 'Or look around first: one demo pharmacy, five people in it. Step in as any of them.'
-              : 'One demo pharmacy, five people in it. Step in as any of them.',
-          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-        ),
-        for (final (i, MapEntry(key: role, value: (title, does))) in _roles.entries.indexed)
-          Arrive(
-            index: i,
-            child: _SteppingBack(
-              back: _chosen != null && _chosen != role,
-              child: RoleDoor(
-                role: role,
-                title: title,
-                subtitle: does,
-                melting: _melting && _chosen == role,
-                onTap: (capsule) => unawaited(_enter(role, capsule)),
-              ),
-            ),
-          ),
-        _SteppingBack(
-          back: _chosen != null,
-          child: Padding(
-            padding: const EdgeInsets.only(top: Gap.s),
-            child: PanelGroup(
-              children: [
-                KeepInView(
-                  child: Column(
-                    children: [
-                      PanelRow(
-                        title: 'Sign in with a phone\u00A0number',
-                        icon: Icons.phone_rounded,
-                        onTap: () => setState(() => _typing = !_typing),
-                        trailing: Springy(
-                          target: _typing ? 0.5 : 0,
-                          builder: (context, turn, child) =>
-                              Transform.rotate(angle: turn * math.pi * 2, child: child),
-                          child: Icon(Icons.expand_more_rounded, color: context.pal.muted),
+      slivers: [
+        RestOfPage(
+          builder: (context, room) {
+            final share = (room.height + _gap) / _does.length - _gap;
+            final art = _art(context, room.width, share - RoleCapsule.heightFor(0));
+            return IntrinsicHeight(
+              child: Column(
+                spacing: _gap,
+                children: [
+                  for (final (i, MapEntry(key: role, value: does)) in _does.entries.indexed)
+                    // All of them get as tall as the one with the most words.
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: share.clamp(0, RoleCapsule.heightFor(_most)),
+                        ),
+                        child: Arrive(
+                          index: i,
+                          child: RoleFlight(
+                            role: role,
+                            child: RoleCapsule(
+                              role: role,
+                              title: role.label,
+                              // Very large words have to break wherever they can.
+                              subtitle: context.roomy ? does : does.replaceAll('\u00A0', ' '),
+                              art: art,
+                              onTap: () => unawaited(_choose(context, ref, role)),
+                            ),
+                          ),
                         ),
                       ),
-                      Unfold(
-                        child: _typing
-                            ? const Padding(
-                                key: ValueKey('form'),
-                                padding: EdgeInsets.fromLTRB(18, Gap.xs, 18, 18),
-                                child: _SignInForm(
-                                  help: 'People who came with the demo use demo123',
-                                ),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-                PanelRow(
-                  title: 'Create an account',
-                  // Nobody should wait for medicines that they ordered in the demo.
-                  subtitle: realFirst ? 'For the demo on this phone only' : null,
-                  icon: Icons.person_add_rounded,
-                  onTap: () => context.push(Paths.signUp),
-                ),
-                if (Backends.canConnect && !realFirst)
-                  PanelRow(
-                    title: 'Connect to your pharmacy',
-                    icon: Icons.storefront_rounded,
-                    onTap: () => openConnectSheet(context, ref),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        _SteppingBack(
-          back: _chosen != null,
-          child: const PanelGroup(children: [PrivacyRow(), TermsRow()]),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );
   }
-}
-
-/// What was not chosen makes room for what was.
-class _SteppingBack extends StatelessWidget {
-  const _SteppingBack({required this.back, required this.child});
-
-  final bool back;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: back,
-    child: Springy(
-      target: back ? 1 : 0,
-      builder: (context, away, child) => Opacity(
-        opacity: (1 - 0.72 * away).clamp(0, 1),
-        child: Transform.scale(scale: 1 - 0.06 * away, child: child),
-      ),
-      child: child,
-    ),
-  );
 }
 
 // ── A real pharmacy ─────────────────────────────────────────────────────────
 
-class _AtThePharmacy extends ConsumerWidget {
+/// The form of a real pharmacy. Its server wants a password, so there is one more field than in the
+/// demo.
+class _AtThePharmacy extends ConsumerStatefulWidget {
   const _AtThePharmacy();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final name = ref.watch(settingsProvider.select((s) => s.serverName));
-    final hasOwn = ref.watch(backendsProvider).own != null;
-    // On a small phone, or with large words, the form needs the room.
-    final roomy = context.roomy && MediaQuery.sizeOf(context).height > 700;
-    return AppPage(
-      title: 'Sign in',
-      hero: roomy
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.l),
-              child: Center(child: OpeningShop(name: name)),
-            )
-          : null,
-      children: [
-        const _SignInForm(help: 'Forgotten it? The pharmacy can set a new one.'),
-        Padding(
-          padding: const EdgeInsets.only(top: Gap.s),
-          child: PanelGroup(
-            children: [
-              PanelRow(
-                title: 'Create an account',
-                subtitle: 'As a customer, shop staff or rider',
-                icon: Icons.person_add_rounded,
-                onTap: () => context.push(Paths.signUp),
-              ),
-              if (Backends.canConnect)
-                PanelRow(
-                  title: name,
-                  subtitle: hasOwn
-                      ? 'Change the pharmacy'
-                      : 'Change the pharmacy, or go back to the demo',
-                  icon: Icons.storefront_rounded,
-                  onTap: () => openConnectSheet(context, ref),
-                ),
-            ],
-          ),
-        ),
-        const PanelGroup(children: [PrivacyRow(), TermsRow()]),
-        if (hasOwn)
-          AskLine(
-            'Look around without an account',
-            onTap: () => moveTo(context, ref, null).ignore(),
-          ),
-      ],
-    );
-  }
+  ConsumerState<_AtThePharmacy> createState() => _AtThePharmacyState();
 }
 
-// ── The form ────────────────────────────────────────────────────────────────
-
-class _SignInForm extends ConsumerStatefulWidget {
-  const _SignInForm({required this.help});
-
-  /// What to do without the password.
-  final String help;
-
-  @override
-  ConsumerState<_SignInForm> createState() => _SignInFormState();
-}
-
-class _SignInFormState extends ConsumerState<_SignInForm> {
+class _AtThePharmacyState extends ConsumerState<_AtThePharmacy> {
   final _form = GlobalKey<FormState>();
   final _button = GlobalKey();
-  final _login = TextEditingController();
+  final _phone = TextEditingController();
   final _password = TextEditingController();
   final _refused = Refusals();
 
   @override
   void dispose() {
-    _login.dispose();
+    _phone.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  static String? _checkLogin(String? typed) => switch (typed!.trim()) {
-    '' => 'Type your phone number or email.',
-    final t when t.contains('@') => AccountRules.email(t),
-    final t => PhoneField.check(t),
-  };
-
   /// A refusal is about both fields together, so it ends as soon as either of them changes.
-  void _loginChanged(String _) {
+  void _phoneChanged(String _) {
     if (_refused.isEmpty) return;
     _refused.clear();
     _form.currentState!.validate();
@@ -337,7 +171,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
         from: globalRect(_button.currentContext!),
         a: pal.primary,
         b: pal.accent,
-        work: () => backend.signIn(_login.text.trim(), _password.text),
+        work: () => backend.signIn(_phone.text, _password.text),
       );
       TextInput.finishAutofillContext();
     } on Object catch (error) {
@@ -348,38 +182,69 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
     }
   }
 
+  /// Leads to the demo. Without a pharmacy of its own the app has no way back from there, so it asks
+  /// first.
+  Future<void> _tryDemo(String name) async {
+    if (ref.read(backendsProvider).own == null) {
+      final sure = await askFirst(
+        context,
+        title: 'Leave $name?',
+        body: 'This app cannot connect to it again.',
+        confirm: 'Try the demo',
+        cancel: 'Stay',
+        danger: true,
+      );
+      if (!sure || !mounted) return;
+    }
+    await moveTo(context, ref, null);
+  }
+
   @override
-  Widget build(BuildContext context) => Form(
-    key: _form,
-    child: AutofillGroup(
-      child: Column(
-        children: [
-          AppField(
-            label: 'Phone number or email',
-            icon: Icons.person_rounded,
-            controller: _login,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.username, AutofillHints.telephoneNumber],
-            onChanged: _loginChanged,
-            validator: _checkLogin,
+  Widget build(BuildContext context) {
+    final name = ref.watch(settingsProvider.select((s) => s.serverName));
+    return Form(
+      key: _form,
+      child: AutofillGroup(
+        child: SignInFrame(
+          art: (context, room) => FittedBox(child: OpeningShop(name: name)),
+          action: CapsuleButton(
+            label: 'Try the demo',
+            tone: ButtonTone.soft,
+            small: true,
+            expand: false,
+            celebrate: false,
+            onPressed: () => unawaited(_tryDemo(name)),
           ),
-          const SizedBox(height: Gap.m),
-          PasswordField(
-            controller: _password,
-            helper: widget.help,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(_signIn()),
-            validator: (typed) => _refused.check(
-              AccountField.password,
-              typed,
-              (typed) => typed!.isEmpty ? 'Type your password.' : null,
+          children: [
+            MobileField(
+              controller: _phone,
+              textInputAction: TextInputAction.next,
+              onChanged: _phoneChanged,
             ),
-          ),
-          const SizedBox(height: Gap.l),
-          CapsuleButton(key: _button, label: 'Sign in', celebrate: false, onPressed: _signIn),
-        ],
+            const SizedBox(height: Gap.m),
+            PasswordField(
+              controller: _password,
+              helper: 'Forgot it? Ask the pharmacy',
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => unawaited(_signIn()),
+              validator: (typed) => _refused.check(
+                AccountField.password,
+                typed,
+                (typed) => typed!.isEmpty ? 'Enter your password' : null,
+              ),
+            ),
+            const SizedBox(height: Gap.l),
+            CapsuleButton(key: _button, label: 'Sign in', celebrate: false, onPressed: _signIn),
+            const SizedBox(height: Gap.m),
+            CapsuleButton(
+              label: 'Create account',
+              tone: ButtonTone.soft,
+              celebrate: false,
+              onPressed: () => context.push(Paths.signUp),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

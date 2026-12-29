@@ -150,29 +150,18 @@ offers.
 
 Those who check the app at [Google](https://support.google.com/googleplay/android-developer/answer/15748846) and
 [Apple](https://developer.apple.com/app-store/review/guidelines/#2.1) want to see everything, from any country and at
-any hour. In your real shop they would see real prescriptions, so give them the demo pharmacy, on a small server of its
-own:
+any hour. In your real shop they would see real prescriptions, so send them to the demo that is built into the app. It
+has every role, needs no server, and lets everybody in. Two things are left for you:
 
-1. Go through steps 1 to 4 of [Set it up](../server/README.md#set-it-up), with a name such as `try.example.com`. In
-   step 2, add a line `PHARMACY_DEMO_PASSWORD=` with at least six letters and digits, because everybody can know the
-   usual password. In step 3, write `--demo` behind `ExecStart=/opt/pharmacy/pharmacy-server`.
-2. Let it begin anew every day, as below. Then everybody finds the same pharmacy, whatever others did there.
-3. Leave it running as long as the app is in a store, because every new version is looked at again.
-
-```sh
-sudo tee /etc/cron.daily/pharmacy-demo >/dev/null <<'END'
-#!/bin/sh
-systemctl stop pharmacy
-rm -rf /var/lib/pharmacy/demo
-systemctl start pharmacy
-END
-sudo chmod +x /etc/cron.daily/pharmacy-demo
-```
+1. Sign up as a customer at your own pharmacy, for them, with a password that you use nowhere else. Order nothing with
+   it that somebody would miss.
+2. [Ask Apple](https://developer.apple.com/contact/) before you send the app in whether the demo may stand in for
+   accounts of your team. Their [rule 2.1](https://developer.apple.com/app-store/review/guidelines/#2.1) wants that.
 
 This is the text for them. Change what is written in capital letters. Apple has one field for the text and one for a
-sign-in, which is best the customer's. At Google it goes under "App content",
-"[Sign-in details](https://support.google.com/googleplay/android-developer/answer/9859455)", where you can add all five
-people. If a field there is too short, put the text on a web page and give its address.
+sign-in, which is that of the customer. At Google it goes under "App content",
+"[Sign-in details](https://support.google.com/googleplay/android-developer/answer/9859455)". If a field there is too
+short, put the text on a web page and give its address.
 
 ```text
 The app of YOUR PHARMACY, a licensed pharmacy in India. Customers order medicines, the shop packs
@@ -181,45 +170,44 @@ UPI or by card. It talks to the server of the pharmacy, and its map pictures com
 OpenStreetMap.
 Tried on: YOUR PHONES
 
-HOW TO GET IN
-The app opens at our real pharmacy. Please use our test pharmacy, where everything is made up:
-1. Tap "Skip", and on the sign-in page "Change the pharmacy".
-2. Tap "Connect to another pharmacy", type TRY.EXAMPLE.COM, tap "Find the pharmacy" and then
-   "Connect to Copperpod Pharmacy".
-Sign in as any of these. The password is always YOUR PASSWORD
-Customer    55500 00001
-Shopkeeper  55500 00002
-Rider       55500 00003
-Owner       55500 00004
-Support     55500 00005
+HOW TO SEE EVERYTHING
+The app opens at our real pharmacy. A demo pharmacy is built in, with every role and every page of
+the app. It needs no account, and everything in it is made up:
+1. Tap "Skip", and on the sign-in page "Try the demo".
+2. Choose one of the five roles, type any 10-digit number and tap "Continue". There is no password.
+3. For another role, sign out or tap "Switch role". Both are in the tab at the far right.
 
 ONE ORDER, WITH ONE PHONE
-1. Customer: tap "Add" next to Paracetamol 650, "View basket" and "Checkout", and swipe "Swipe to
-   order". Sign out at the end of the tab "Account".
-2. Shopkeeper: tap "New orders", the order of Ananya Rao and "Accept order". Tap the medicine, then
-   "Packed". Write down the four digits that appear. Sign out at the end of the tab "More".
-3. Rider: scroll to the offer for Jeevan Bima Nagar with 1 pack and swipe "Take it". Tap "I am at
-   the counter" and type the four digits. The app says what it does with the location. Tap
-   "Continue" and allow it. From now on the customer sees the rider on the map, also while the rider
-   uses another app. A rider who does not allow it can deliver all the same. Sign out under
-   "Account", "Settings".
-4. Customer: tap "Orders", the order with Paracetamol 650, and "Show". Write down the four digits.
-   Sign out.
-5. Rider: tap "Ride to Ananya", and "Continue" if the app asks again. Tap "I am already there" and
-   swipe "I have arrived". The app stops using the location. Tap "I have the cash", type the four
-   digits and tap "Done".
+The demo plays everybody else.
+1. Customer: tap "Add" next to Paracetamol 650, "View basket" and "Checkout", and swipe to order.
+   Tap "Track order". The shop packs the bag, and a rider brings it, in a few minutes.
+2. Shopkeeper: open a new order, accept it, check off the medicines and hand over the bag.
+3. Rider: accept an order, pick up the bag and bring it to the door. The app shows every step.
+4. Admin: see the sales, and change the shop, the medicines and the people.
+5. Support: answer a customer who has a question about an order.
+
+OUR REAL PHARMACY
+Mobile number YOUR NUMBER, password YOUR PASSWORD. Please order nothing there, because our
+pharmacist would pack it.
+Location: a customer can use it to put the pin at the door. A rider shares it with the pharmacy and
+the customer while a bag is on its way, also when the rider uses another app. The app says so before
+the phone asks, and a rider who does not allow it can deliver all the same. The demo does not use
+the location of a rider, so here is a film of it: YOUR FILM
 
 MORE
-Delete an account: make a new one with "Create an account" and any phone number, because no code is
-sent. Tick that you accept the terms. Then tap "Account", "Settings", "Delete account".
-Report a review: as the customer, tap Paracetamol 650, and "Report" under one of its reviews. The
-owner finds it under "Manage", "Tickets", and can hide it and block whoever wrote it.
+Delete an account: at the real pharmacy, make a new one with "Create account" and any number,
+because no code is sent. Then open "Account", "Settings", "Delete account".
+Report a review: as the customer of the demo, tap Paracetamol 650, and "Report" under one of its
+reviews. The admin finds it under "Manage", "Tickets", and can hide it and block whoever wrote it.
 Prescription medicines: they only leave after a pharmacist has checked the prescription. The most
 strictly controlled ones (Schedule H1 and X) are never delivered.
 ```
 
-Apple may ask for [a film](https://developer.apple.com/distribute/app-review/) of what is hard to try. Film steps 3 and
-5 on an iPhone, out on the street, so that the rider can be seen moving on the map.
+For the film, let a rider of yours bring an order out on the street, once with an Android phone and once with an iPhone:
+what the app says about the location, the question of the phone, the rider moving on the customer's map, and what stays
+on the screen while the rider uses another app. Google wants it
+[at most 30 seconds long](https://support.google.com/googleplay/android-developer/answer/9799150), and Apple may ask for
+[a film](https://developer.apple.com/distribute/app-review/) of what is hard to try.
 
 ## The questions about data
 
@@ -285,9 +273,7 @@ and 18+.
   ["Medication and Treatment Management" and "Healthcare Services and Management"](https://support.google.com/googleplay/android-developer/answer/14738291).
 - **Foreground services:** choose
   ["User-initiated location sharing"](https://support.google.com/googleplay/android-developer/answer/13392821), and add
-  the link to [a film of at most 30 seconds](https://support.google.com/googleplay/android-developer/answer/9799150).
-  Film step 3 from above on an Android phone: what the app says about the location, the question of the phone, and the
-  notification that stays while the rider uses another app.
+  the link to the film with the Android phone, see [What the reviewers need](#what-the-reviewers-need).
 - **Precise location,** which Google asks everybody about
   [from 27 January 2027 on](https://support.google.com/googleplay/android-developer/answer/17033915): "Live tracking"
   for the rider, and "One time location sharing" for the pin at the door.

@@ -12,7 +12,7 @@ import 'open_path.dart';
 import 'router.dart';
 
 /// Whether work comes in for whoever is signed in. A shop that nobody has opened yet has none,
-/// and in the demo people only look around.
+/// and in the demo people only try things out.
 final _atWorkProvider = Provider<bool>((ref) {
   if (ref.watch(backendProvider).isDemo) return false;
   return switch (ref.watch(roleProvider)) {

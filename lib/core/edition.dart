@@ -13,11 +13,11 @@ import 'package:pharmacy_core/pharmacy_core.dart' show webAddress;
 ///   --dart-define=PHARMACY_NAME='Asha Medicals'
 /// ```
 ///
-/// Without any of it the app opens as the demo, and people type in where their pharmacy is. See
-/// docs/make-it-yours.md.
+/// Without any of it the app is the demo. See docs/make-it-yours.md.
 @immutable
 final class Edition {
-  /// An address that is not https, or not an address at all, counts as not given.
+  /// An address that is not https, or not an address at all, counts as not given. Only the [server]
+  /// may do without https while it is [_near], unless the app goes into a store.
   factory Edition({
     bool forStore = false,
     String server = '',
@@ -27,7 +27,7 @@ final class Edition {
     String supportPage = '',
   }) {
     // In a browser there is only the demo.
-    final shop = kIsWeb ? '' : (webAddress(server) ?? '').replaceFirst(RegExp(r'/+$'), '');
+    final shop = kIsWeb ? '' : _shopAddress(server, onlySecure: forStore);
     final name = serverName.trim();
     return Edition._(
       forStore: forStore,
@@ -38,6 +38,20 @@ final class Edition {
       supportPage: webAddress(supportPage) ?? '',
     );
   }
+
+  static String _shopAddress(String given, {required bool onlySecure}) {
+    final text = given.trim();
+    final address = !onlySecure && _near.hasMatch(text) ? text : webAddress(text) ?? '';
+    return address.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  /// Plain addresses of this computer, and of others in the same building. A certificate is hard to
+  /// come by there, and what is sent does not cross the internet.
+  static final _near = RegExp(
+    r'^http://(localhost|[a-z0-9-]+\.local|(127|10)(\.\d+){3}|192\.168(\.\d+){2}|'
+    r'172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:\d+)?(/\S*)?$',
+    caseSensitive: false,
+  );
 
   const Edition._({
     required this.forStore,
@@ -59,11 +73,12 @@ final class Edition {
   );
 
   /// `STORE`: the app goes into a store. Then it connects to https addresses only, also inside a
-  /// shop. When it belongs to no pharmacy, connecting to one is the first thing it offers.
+  /// shop, and leaves a pharmacy without one that an earlier build was connected to.
   final bool forStore;
 
   /// `PHARMACY_SERVER`: the server of the pharmacy that the app belongs to. A new phone opens there
-  /// and not in the demo. Empty when the app belongs to no pharmacy.
+  /// and not in the demo. Empty when the app belongs to no pharmacy, and then there is only the
+  /// demo.
   final String server;
 
   /// `PHARMACY_NAME`: what that pharmacy is called, for before anyone has signed in. Without one

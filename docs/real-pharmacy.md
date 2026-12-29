@@ -26,18 +26,18 @@ small, with a few customers you know, and keep your old way of taking orders nex
 
 - **A small Linux machine that is always on,** and a name on the internet that leads to it. A cheap rented
   server is enough. [The server's own page](../server/README.md) goes through it step by step.
-- **The app with your own signature** on the phones of your team and your customers, see
-  [On phones](phones.md). If you want it in the app stores, Google and Apple each ask for an account that
-  costs money, for a D-U-N-S number, which is free, and for more. It takes some weeks, so read
-  [Into the stores](stores.md) early.
+- **An app of your own,** [built for your pharmacy](make-it-yours.md#one-pharmacy-or-a-store), with your own
+  signature, on the phones of your team and your customers, see [On phones](phones.md). If you want it in
+  the app stores, Google and Apple each ask for an account that costs money, for a D-U-N-S number, which is
+  free, and for more. It takes some weeks, so read [Into the stores](stores.md) early.
 - **One phone or tablet for the counter** that stays plugged in, with the app open. It is the one that
   rings.
 
 ## Get the shop ready
 
-Connect the app to your server: on the sign-in page, "Connect to your pharmacy". An app that was
-[built for your pharmacy](make-it-yours.md#one-pharmacy-or-a-store) is there already. Sign in as the admin
-with the password that the server showed at its first start, and change it.
+An app that was [built for your pharmacy](make-it-yours.md#one-pharmacy-or-a-store) opens at its sign-in
+page. Sign in as the admin, with the mobile number that you gave the server and the password that it showed
+at its first start, and change the password.
 
 The app then leads you through seven steps: put the shop on the map, fill in who you are, check the hours,
 fill the shelves, add a pharmacist, add a rider, open the shop. This is what a new shop starts with, so
@@ -135,9 +135,8 @@ There is no tracking, no advertising and nothing that counts visitors.
 
 ## Your customers and riders
 
-- **Customers** can order as soon as they have signed up. Each of them types the address of your server
-  once, on the sign-in page, unless your app [has it already](stores.md#five-settings). "Tell your customers"
-  writes a message with everything they need to know.
+- **Customers** can order as soon as they have signed up, with "Create account" on the sign-in page. "Tell
+  your customers" writes a message for them.
 - **Riders and shopkeepers** sign up by themselves and wait for your yes, or you add them under People, "Add
   a team member".
 - **Phone numbers are not confirmed.** Anybody can sign up with the number of a neighbour. So the first

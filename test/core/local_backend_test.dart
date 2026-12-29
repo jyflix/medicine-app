@@ -58,6 +58,40 @@ void main() {
     await backend.dispose();
   });
 
+  test('any number opens a demo role, and is kept until the demo begins again', () async {
+    const number = '98765 43210';
+    var backend = await start();
+    AppUser person(Role role) => backend.engine.db.get(Col.users, demoIds[role]!);
+
+    expect((await backend.enter(Role.rider, phone: number)).userId, person(Role.rider).id);
+    expect(person(Role.rider).phone, number);
+    expect(backend.isSomebody('+91 9876543210'), isTrue);
+    // It belongs to the rider now, so the customer comes in with the number they have.
+    expect((await backend.enter(Role.customer, phone: number)).userId, person(Role.customer).id);
+    expect(person(Role.customer).phone, demoLogins[Role.customer]);
+    expect(person(Role.rider).phone, number);
+    await backend.dispose();
+
+    backend = await start();
+    expect((await backend.enter(Role.rider)).userId, person(Role.rider).id);
+    expect(person(Role.rider).phone, number);
+    await backend.reset();
+    expect(person(Role.rider).phone, demoLogins[Role.rider]);
+    expect(backend.isSomebody(number), isFalse);
+    expect((await backend.enter(Role.rider, phone: number)).userId, person(Role.rider).id);
+    await backend.dispose();
+  });
+
+  test('a number opens the account that has it in this role', () async {
+    final backend = await start();
+    final neighbour = backend.engine.db.get(Col.users, 'usr_rohan');
+    final number = neighbour.phone.replaceAll(' ', '');
+    expect((await backend.enter(Role.customer, phone: number)).userId, neighbour.id);
+    // Whoever only switches the role comes back to the person that the demo is about.
+    expect((await backend.enter(Role.customer)).userId, demoIds[Role.customer]);
+    await backend.dispose();
+  });
+
   test('keeps the session, the data and photos after a restart', () async {
     var backend = await start();
     await backend.signIn(demoLogins[Role.customer]!, demoPassword);

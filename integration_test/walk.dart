@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
 
 /// Goes through the demo the way somebody does who has just installed the app: takes the tour,
-/// steps in as the customer, orders a medicine, waits until the shop has packed it, and then
-/// steps into every other role.
+/// signs in as the customer, orders a medicine, waits until the shop has packed it, and then
+/// switches to every other role.
 ///
 /// [picture] is called at each stop with a name for what is on the screen.
 Future<void> walkThroughTheDemo(
@@ -19,11 +19,18 @@ Future<void> walkThroughTheDemo(
   await tester.tapOn(find.text('Next'));
   await tester.tapOn(find.text('Next'));
   await tester.tapOn(find.text('Get started'));
-  await tester.see(find.text('Look around'));
+  await tester.see(find.text('Login as'));
   await picture('02-roles');
 
-  // An order.
+  // Any number gets in.
   await tester.tapOn(find.text('Customer'));
+  await tester.see(find.byType(MobileField));
+  await tester.enterText(find.byType(EditableText), '98765 43210');
+  await tester.see(find.text('Continue'));
+  await picture('02-sign-in');
+
+  // An order.
+  await tester.tapOn(find.text('Continue'));
   final paracetamol = said(RegExp('^Add Paracetamol 650'));
   await tester.see(paracetamol);
   await picture('03-customer');

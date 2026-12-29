@@ -211,7 +211,7 @@ final class Street {
   ///
   /// No tree, lamp post or bench stands in the gaps of [clear], each given by its left and
   /// right end, so that a scene can put a building of its own there. The birds shrink into the
-  /// distance as [birds] goes to 0.
+  /// distance as [birds] goes to 0. The sun, or the moon, stands at [sun], as a share of [view].
   void paint(
     Canvas canvas,
     Rect view, {
@@ -219,8 +219,9 @@ final class Street {
     required double time,
     List<(double, double)> clear = const [],
     double birds = 1,
+    Offset sun = const Offset(0.78, 0.19),
   }) {
-    _sky(canvas, view, travel, time, birds);
+    _sky(canvas, view, travel, time, birds, sun);
     _far.paint(canvas, view, travel);
     _town.paint(canvas, view, travel);
     _road(canvas, view, travel);
@@ -239,7 +240,7 @@ final class Street {
   final _air = Paint();
   double? _skyFrom;
 
-  void _sky(Canvas canvas, Rect view, double travel, double time, double birds) {
+  void _sky(Canvas canvas, Rect view, double travel, double time, double birds, Offset sun) {
     final fill = Paint();
     if (_skyFrom != view.top) {
       _skyFrom = view.top;
@@ -249,7 +250,7 @@ final class Street {
       ]);
     }
     canvas.drawRect(view, _air);
-    final at = Offset(view.left + view.width * 0.78, view.top + view.height * 0.19);
+    final at = view.topLeft + sun.scale(view.width, view.height);
     if (colors.night) {
       final dice = math.Random(5);
       for (var i = 0; i < 34; i++) {

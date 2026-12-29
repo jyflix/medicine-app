@@ -9,6 +9,9 @@ abstract final class Paths {
   // Before signing in
   static const welcome = '/welcome';
   static const signIn = '/signin';
+
+  /// Where somebody signs in to the demo, which lets everybody choose their role.
+  static String signInAs(Role role) => '$signIn/${role.name}';
   static const signUp = '/signup';
 
   /// Shown to accounts that are waiting for approval or blocked.

@@ -267,6 +267,7 @@ void main() {
       final faults = await visit(tester, app, [
         Paths.welcome,
         Paths.signIn,
+        for (final role in Role.values) Paths.signInAs(role),
         Paths.signUp,
         ...toRead,
       ], buttons: look.buttons);

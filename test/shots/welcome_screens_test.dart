@@ -1,10 +1,8 @@
-import 'dart:io';
-
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/brand.dart';
 import 'package:pharmacy/core/edition.dart';
+import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/features/common/tick_mark.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -31,14 +29,6 @@ void main() {
     await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -4000));
     for (var i = 0; i < 24; i++) {
       await tester.pump(const Duration(milliseconds: 50));
-    }
-  }
-
-  /// Lets a real connection on this machine do its work.
-  Future<void> online(WidgetTester tester) async {
-    for (var i = 0; i < 12; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 20));
     }
   }
 
@@ -69,12 +59,11 @@ void main() {
   /// Fills in the page for a new account, all but the tick at its end, and tries to send it.
   Future<void> forgetTheTick(WidgetTester tester, TestApp app) async {
     await app.go(Paths.signUp);
-    // The third box is for the email address, which nobody has to give.
-    for (final (i, words) in [(0, 'Meera Pillai'), (1, '55501 12345'), (3, 'three blue boats')]) {
+    for (final (i, words) in ['Meera Pillai', '55501 12345', 'three blue boats'].indexed) {
       await tester.enterText(find.byType(EditableText).at(i), words);
     }
     await app.settle();
-    await tester.tap(find.text('Create account'));
+    await tester.tap(find.widgetWithText(CapsuleButton, 'Create account'));
     await app.settle();
   }
 
@@ -113,14 +102,32 @@ void main() {
       }
     });
 
-    testWidgets('signing in and up, $look', (tester) async {
+    testWidgets('the roles of the demo, $look', (tester) async {
       final app = await startApp(tester, path: Paths.signIn, dark: dark);
       await app.settle();
-      await shot(tester, 'welcome_sign_in_$look');
-      await tester.tap(find.textContaining('Sign in with'));
+      await shot(tester, 'welcome_roles_$look');
+      for (final role in Role.values) {
+        await app.go(Paths.signInAs(role));
+        await shot(tester, 'welcome_role_${role.name}_$look');
+        await app.go(Paths.signIn);
+      }
+      await app.go(Paths.signInAs(Role.rider));
+      await tester.enterText(find.byType(EditableText), '98765');
+      await tester.tap(find.text('Continue'));
       await app.settle();
-      await shot(tester, 'welcome_sign_in_form_$look');
-      await app.push(Paths.signUp);
+      await shot(tester, 'welcome_role_wrong_$look');
+    });
+
+    testWidgets('an account that was deleted, $look', (tester) async {
+      final app = await startApp(tester, path: Paths.signIn, dark: dark);
+      app.as(app.person(Role.support).id, 'deleteAccount', {'password': demoPassword});
+      await tester.tap(find.text('Support'));
+      await app.settle();
+      await shot(tester, 'welcome_role_deleted_$look');
+    });
+
+    testWidgets('signing up, $look', (tester) async {
+      final app = await startApp(tester, path: Paths.signUp, dark: dark);
       await shot(tester, 'welcome_sign_up_$look');
       await tester.tap(find.text('Rider').last, warnIfMissed: false);
       await app.settle();
@@ -148,21 +155,25 @@ void main() {
       await shot(tester, 'welcome_sign_up_tick_$look');
     });
 
-    testWidgets('an app from a store, $look', (tester) async {
-      await startApp(tester, path: Paths.signIn, dark: dark, edition: Edition(forStore: true));
-      await shot(tester, 'welcome_store_$look');
-      await scrollToEnd(tester);
-      await shot(tester, 'welcome_store_end_$look');
-    });
-
     testWidgets('the app of one pharmacy, $look', (tester) async {
       final app = await atTheirOwn(tester, dark: dark);
       await shot(tester, 'welcome_own_$look');
-      await scrollToEnd(tester);
-      await shot(tester, 'welcome_own_end_$look');
-      await tester.tap(find.text('Asha Medicals').last);
+      await tester.enterText(find.byType(EditableText).first, '55500 00001');
+      await tester.enterText(find.byType(EditableText).last, 'something else');
+      await tester.tap(find.widgetWithText(CapsuleButton, 'Sign in'));
+      await app.settle(2400);
+      await shot(tester, 'welcome_own_wrong_$look');
+    });
+
+    testWidgets('leaving a pharmacy that somebody connected by hand, $look', (tester) async {
+      final app = await startApp(tester, path: Paths.signIn, dark: dark);
+      app.container
+          .read(settingsProvider.notifier)
+          .change((s) => s.copyWith(server: _own.server, serverName: _own.serverName));
+      await app.connectTo(PharmacyServer.new);
+      await tester.tap(find.text('Try the demo'));
       await app.settle();
-      await shot(tester, 'welcome_own_connected_$look');
+      await shot(tester, 'welcome_leave_$look');
     });
 
     testWidgets('its demo, $look', (tester) async {
@@ -225,37 +236,6 @@ void main() {
       await scrollToEnd(tester);
       await shot(tester, 'welcome_about_end_$look');
     });
-
-    testWidgets('a real pharmacy, $look', (tester) async {
-      HttpOverrides.global = null;
-      late HttpServer server;
-      await tester.runAsync(() async {
-        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        server.listen((request) {
-          request.response
-            ..persistentConnection = false
-            ..headers.contentType = ContentType.json
-            ..write('{"app": "medicine-app", "protocol": 1, "name": "Asha Medicals"}')
-            ..close();
-        });
-      });
-      addTearDown(() => server.close(force: true));
-      final app = await startApp(tester, path: Paths.signIn, dark: dark);
-      await scrollToEnd(tester);
-      await tester.tap(find.text('Connect to your pharmacy'));
-      await app.settle();
-      await shot(tester, 'welcome_connect_$look');
-      await tester.enterText(find.byType(EditableText).last, '127.0.0.1:${server.port}');
-      await tester.tap(find.text('Find the pharmacy'));
-      await online(tester);
-      await app.settle();
-      await shot(tester, 'welcome_connect_found_$look');
-      await tester.tap(find.text('Connect to Asha Medicals'));
-      await app.settle(600);
-      await online(tester);
-      await app.settle(2600);
-      await shot(tester, 'welcome_sign_in_pharmacy_$look');
-    });
   }
 
   for (final (name, size, text) in [
@@ -271,9 +251,13 @@ void main() {
       await app.settle(2600);
       await shot(tester, 'welcome_tour_1_$name');
       await app.go(Paths.signIn);
-      await shot(tester, 'welcome_sign_in_$name');
+      await shot(tester, 'welcome_roles_$name');
       await scrollToEnd(tester);
-      await shot(tester, 'welcome_sign_in_end_$name');
+      await shot(tester, 'welcome_roles_end_$name');
+      await app.go(Paths.signInAs(Role.shopkeeper));
+      await shot(tester, 'welcome_role_$name');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_role_end_$name');
       await app.go(Paths.signUp);
       await shot(tester, 'welcome_sign_up_$name');
       await forgetTheTick(tester, app);
@@ -284,29 +268,13 @@ void main() {
       await shot(tester, 'welcome_terms_$name');
     });
 
-    testWidgets('$name: the app of one pharmacy, and one from a store', (tester) async {
-      final app = await atTheirOwn(tester, size: size, text: text);
+    testWidgets('$name: the app of one pharmacy, and its demo', (tester) async {
+      await atTheirOwn(tester, size: size, text: text);
       await shot(tester, 'welcome_own_$name');
       await scrollToEnd(tester);
       await shot(tester, 'welcome_own_end_$name');
-      final shop = find.text('Asha Medicals').last;
-      await tester.ensureVisible(shop);
-      await tester.pump();
-      await tester.tap(shop);
-      await app.settle();
-      final other = find.text('Connect to another pharmacy');
-      await tester.ensureVisible(other);
-      await app.settle();
-      await shot(tester, 'welcome_own_connected_$name');
-      expect(tester.renderObject<RenderParagraph>(other).didExceedMaxLines, isFalse);
-      await startApp(
-        tester,
-        path: Paths.signIn,
-        size: size,
-        text: text,
-        edition: Edition(forStore: true),
-      );
-      await shot(tester, 'welcome_store_$name');
+      await startApp(tester, path: Paths.signIn, size: size, text: text, edition: _own);
+      await shot(tester, 'welcome_own_demo_$name');
     });
 
     testWidgets('$name: waiting', (tester) async {
@@ -338,29 +306,17 @@ void main() {
     await filmstrip(tester, 'welcome_tour_next', [0, 150, 300, 450, 600, 750, 900, 1100]);
   });
 
-  testWidgets('a capsule wakes up and becomes the doors', (tester) async {
+  testWidgets('a capsule flies to the page of its role and becomes the doors', (tester) async {
     final app = await startApp(tester, path: Paths.signIn);
     await app.settle();
     await tester.tap(find.text('Rider'));
+    await filmstrip(tester, 'welcome_flight', [0, 60, 120, 180, 240, 300, 360, 480, 700, 1000]);
+    await tester.enterText(find.byType(EditableText), '98765 43210');
+    await app.settle(300);
+    await tester.tap(find.text('Continue'));
     await filmstrip(tester, 'welcome_doors', [
-      0,
-      120,
-      240,
-      340,
-      400,
-      440,
-      480,
-      520,
-      560,
-      600,
-      660,
-      760,
-      1100,
-      1340,
-      1420,
-      1500,
-      1580,
-      1700,
+      ...[0, 120, 240, 380, 460, 540, 600, 660, 760, 900],
+      ...[1100, 1300, 1500, 1600, 1700, 1800, 2000],
     ]);
   });
 

@@ -18,6 +18,6 @@ void main() {
         await shot(tester, 'device-$name');
       },
     );
-    expect(seen, hasLength(11));
+    expect(seen, hasLength(12));
   });
 }

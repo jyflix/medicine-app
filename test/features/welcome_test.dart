@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui' show CheckedState;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +10,6 @@ import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/features/common/tick_mark.dart';
-import 'package:pharmacy/features/welcome/widgets/role_door.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
@@ -34,15 +32,15 @@ void main() {
 
   AppSettings settings(TestApp app) => app.container.read(settingsProvider);
 
-  /// The box to type in under [label].
-  Finder field(String label) => find.descendant(
-    of: find.ancestor(of: find.text(label), matching: find.byType(AppField)).first,
+  /// The box to type in with this [name], which stands above the words or in their place.
+  Finder field(String name) => find.descendant(
+    of: find.ancestor(of: find.text(name), matching: find.byType(AppField)).first,
     matching: find.byType(EditableText),
   );
 
-  Future<void> type(WidgetTester tester, String label, String words) async {
-    await tester.ensureVisible(field(label));
-    await tester.enterText(field(label), words);
+  Future<void> type(WidgetTester tester, String name, String words) async {
+    await tester.ensureVisible(field(name));
+    await tester.enterText(field(name), words);
     await tester.pump();
   }
 
@@ -80,14 +78,14 @@ void main() {
   }
 
   group('the tour', () {
-    testWidgets('goes from page to page and ends at signing in', (tester) async {
+    testWidgets('goes from page to page and ends at the way in', (tester) async {
       final app = await startApp(tester, welcomed: false);
       expect(app.path, Paths.welcome);
-      expect(find.text('Next'), findsOneWidget);
+      expect(find.text('Order in\na few taps'), findsOneWidget);
       await tap(app, find.text('Next'), 2000);
-      expect(find.textContaining('Order from the pharmacy'), findsOneWidget);
+      expect(find.text('Delivered\nto your door'), findsOneWidget);
       await tap(app, find.text('Next'), 2000);
-      expect(find.text('Never miss a dose'), findsOneWidget);
+      expect(find.text('Never miss\na dose'), findsOneWidget);
       expect(find.text('Next'), findsNothing);
       await tap(app, find.text('Get started'));
       expect(app.path, Paths.signIn);
@@ -102,18 +100,37 @@ void main() {
       expect(app.path, Paths.signIn);
     });
 
-    testWidgets('can be skipped', (tester) async {
+    testWidgets('can be skipped with a button at the top right', (tester) async {
       final app = await startApp(tester, welcomed: false);
-      await tap(app, find.text('Skip'));
+      final skip = find.text('Skip');
+      final button = tester.getRect(find.ancestor(of: skip, matching: find.byType(Pressable)));
+      expect(button.top, greaterThan(47), reason: 'the clock and the battery are above it');
+      expect(button.bottom, lessThan(110));
+      expect(phone.width - button.right, inInclusiveRange(12, 24));
+      expect(button.shortestSide, greaterThanOrEqualTo(44));
+      await tap(app, skip);
       expect(app.path, Paths.signIn);
       expect(settings(app).welcomed, isTrue);
+    });
+
+    testWidgets('has nothing left to skip on its last page', (tester) async {
+      final app = await startApp(tester, welcomed: false);
+      for (var i = 0; i < 2; i++) {
+        expect(find.text('Skip').hitTestable(), findsOneWidget);
+        await tap(app, find.text('Next'), 2000);
+      }
+      expect(find.text('Skip').hitTestable(), findsNothing);
+      expect(find.semantics.byLabel('Skip'), findsNothing);
+      await tester.fling(find.byType(PageView), const Offset(300, 0), 1200);
+      await app.settle(2000);
+      expect(find.text('Skip').hitTestable(), findsOneWidget);
     });
 
     testWidgets('follows the finger, and quick taps do not run past the end', (tester) async {
       final app = await startApp(tester, welcomed: false);
       await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
       await app.settle(2000);
-      expect(find.textContaining('Order from the pharmacy'), findsOneWidget);
+      expect(find.text('Delivered\nto your door'), findsOneWidget);
       for (var i = 0; i < 3; i++) {
         await tester.tap(find.text('Next'), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 60));
@@ -124,63 +141,80 @@ void main() {
     });
   });
 
-  group('looking around the demo', () {
-    final homes = {
-      Role.customer: ('Customer', Paths.customerHome),
-      Role.shopkeeper: ('Shopkeeper', Paths.shopHome),
-      Role.rider: ('Rider', Paths.riderHome),
-      Role.admin: ('Admin', Paths.adminHome),
-      Role.support: ('Support', Paths.supportHome),
-    };
-    homes.forEach((role, home) {
-      testWidgets('steps in as ${home.$1.toLowerCase()}', (tester) async {
-        final app = await startApp(tester, path: Paths.signIn);
-        await tap(app, find.text(home.$1), 2600);
-        expect(app.path, home.$2);
-        expect(app.me.id, app.person(role).id);
-      });
-    });
+  /// Says yes to the question that is open, whose button has a colour that warns.
+  Future<void> sayYes(TestApp app, [int ms = 1200]) => tap(
+    app,
+    find.byWidgetPredicate((w) => w is CapsuleButton && w.tone == ButtonTone.danger),
+    ms,
+  );
 
-    testWidgets('opens one door at a time', (tester) async {
+  group('Login as', () {
+    for (final letters in [0.92, 1.0, 1.3]) {
+      testWidgets('has the five roles on one page and nothing else, in size $letters', (
+        tester,
+      ) async {
+        final app = await startApp(tester, path: Paths.signIn);
+        app.container.read(settingsProvider.notifier).change((s) => s.copyWith(textScale: letters));
+        await app.settle();
+        final roles = find.byType(RoleCapsule);
+        expect(roles.hitTestable(), findsNWidgets(Role.values.length));
+        expect(Scrollable.of(tester.element(roles.first)).position.maxScrollExtent, 0);
+        // They fill the page, down to where every page ends.
+        expect(tester.getRect(roles.last).bottom, closeTo(phone.height - 28 - Gap.xl, 2));
+        expect(
+          {
+            for (final text in tester.widgetList<Text>(find.byType(Text)))
+              text.data!.replaceAll('\u00A0', ' '),
+          },
+          {
+            'Login as',
+            ...['Customer', 'Order medicines'],
+            ...['Shopkeeper', 'Manage orders and stock'],
+            ...['Rider', 'Deliver orders'],
+            ...['Admin', 'Manage everything'],
+            ...['Support', 'Help customers'],
+          },
+        );
+      });
+    }
+
+    testWidgets('opens one page at a time, and that leads back', (tester) async {
       final app = await startApp(tester, path: Paths.signIn);
       await tester.tap(find.text('Shopkeeper'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.text('Rider'), warnIfMissed: false);
-      await tester.tap(find.text('Shopkeeper'));
-      await app.settle(2600);
-      expect(app.path, Paths.shopHome);
+      await app.settle();
+      expect(app.path, Paths.signInAs(Role.shopkeeper));
+      await tap(app, find.bySemanticsLabel('Back'));
+      expect(app.path, Paths.signIn);
+      expect(find.byType(RoleCapsule).hitTestable(), findsNWidgets(Role.values.length));
     });
 
-    testWidgets('steps in at once with less motion', (tester) async {
-      final app = await startApp(tester, path: Paths.signIn, lessMotion: true);
-      await tester.tap(find.text('Admin'));
-      await app.settle(200);
-      expect(app.path, Paths.adminHome);
+    testWidgets('has a page for each role, and only in the demo', (tester) async {
+      final app = await startApp(tester, path: '${Paths.signIn}/doctor');
+      expect(app.path, Paths.signIn);
+      await app.go(Paths.signInAs(Role.support));
+      expect(app.path, Paths.signInAs(Role.support));
+      await app.go(Paths.signIn);
+      await app.connect();
+      await app.go(Paths.signInAs(Role.support));
+      expect(app.path, Paths.signIn);
+      expect(field('Password'), findsOneWidget);
     });
 
-    testWidgets('opens an account whose password or number was changed', (tester) async {
-      final app = await startApp(tester, path: Paths.signIn);
-      app
-        ..as(ananya, 'changePassword', {'current': demoPassword, 'next': 'three blue boats'})
-        ..as(ananya, 'updateProfile', {'phone': '55500 01234'});
-      await tap(app, find.text('Customer'), 2600);
-      expect(app.path, Paths.customerHome);
-    });
-
-    testWidgets('can start again when an account was closed', (tester) async {
+    testWidgets('can bring back an account that was deleted', (tester) async {
       final app = await startApp(tester, path: Paths.signIn);
       const farah = 'usr_farah';
       app.as(farah, 'deleteAccount', {'password': demoPassword});
       await tap(app, find.text('Support'));
       expect(app.path, Paths.signIn);
-      expect(find.text('This account was closed'), findsOneWidget);
-      await tester.tap(find.text('Start again'));
-      await app.settle(800);
+      expect(find.text('Account deleted'), findsOneWidget);
+      await sayYes(app, 800);
       await outside(tester, () => app.all.find(Col.users, farah) != null);
       final doors = tester.state<RevealHostState>(find.byType(RevealHost));
       await outside(tester, () => !doors.busy);
-      await tap(app, find.text('Support'), 2600);
-      expect(app.path, Paths.supportHome);
+      await tap(app, find.text('Support'));
+      expect(app.path, Paths.signInAs(Role.support));
     });
 
     testWidgets('says who can help when an admin blocked the account', (tester) async {
@@ -188,70 +222,168 @@ void main() {
       app.as('usr_nandini', 'setUserStatus', {'id': 'usr_farah', 'status': 'blocked'});
       await tap(app, find.text('Support'), 400);
       expect(app.path, Paths.signIn);
-      expect(find.textContaining('An admin blocked the demo support'), findsOneWidget);
+      expect(find.text('This account is blocked. An admin can unblock it.'), findsOneWidget);
+    });
+
+    testWidgets('offers to begin again when nobody else could unblock the admin', (tester) async {
+      final app = await startApp(
+        tester,
+        path: Paths.signIn,
+        prepare: (db) => db.put(
+          Col.users,
+          db.find(Col.users, 'usr_nandini')!.copyWith(status: UserStatus.blocked),
+        ),
+      );
+      await tap(app, find.text('Admin'));
+      expect(app.path, Paths.signIn);
+      expect(find.text('Account blocked'), findsOneWidget);
     });
   });
 
-  group('the first thing on offer', () {
-    const connect = 'Connect to your pharmacy', back = 'Go back to Asha Medicals';
-    const leave = 'Look around without an account';
-    const shop = 'https://shop.example.com';
+  group('signing in to the demo', () {
+    const number = '98765 43210';
 
-    Future<void> toTheEnd(TestApp app) async {
-      final end = find.text('Terms of use');
-      await app.tester.dragUntilVisible(
-        end,
-        find.byType(CustomScrollView).last,
-        const Offset(0, -200),
-      );
-      await app.settle(600);
+    Future<TestApp> open(WidgetTester tester, Role role, {bool calm = false}) =>
+        startApp(tester, path: Paths.signInAs(role), lessMotion: calm);
+
+    Future<void> goOn(TestApp app, String number, [int ms = 3000]) async {
+      await type(app.tester, 'Mobile number', number);
+      await tap(app, find.text('Continue'), ms);
     }
 
-    for (final (built, forStore, server, first) in const [
-      ('without any settings', false, '', null),
-      ('for a store', true, '', connect),
-      ('for a pharmacy', false, shop, back),
-      ('for a pharmacy and a store', true, shop, back),
+    for (final (role, home) in const [
+      (Role.customer, Paths.customerHome),
+      (Role.shopkeeper, Paths.shopHome),
+      (Role.rider, Paths.riderHome),
+      (Role.admin, Paths.adminHome),
+      (Role.support, Paths.supportHome),
+    ]) {
+      testWidgets('lets any number in as ${role.label}', (tester) async {
+        final app = await startApp(tester, path: Paths.signIn);
+        await tap(app, find.text(role.label));
+        expect(app.path, Paths.signInAs(role));
+        await goOn(app, number);
+        expect(app.path, home);
+        // The demo is as rich as ever, only with the number that was typed.
+        expect(app.me.id, demoIds[role]);
+        expect(app.me.phone, number);
+      });
+    }
+
+    testWidgets('asks for ten digits and nothing else', (tester) async {
+      final app = await open(tester, Role.customer);
+      expect(find.byType(EditableText), findsOneWidget);
+      expect(find.text('+91'), findsOneWidget);
+      expect(find.text('Any 10-digit number works in\u00A0this\u00A0demo'), findsOneWidget);
+      const wrong = 'Enter a 10-digit mobile number';
+      for (final typed in ['', '98765', '98765 4321']) {
+        await goOn(app, typed, 600);
+        expect(find.text(wrong), findsOneWidget, reason: '"$typed"');
+        expect(app.path, Paths.signInAs(Role.customer));
+      }
+      await type(tester, 'Mobile number', number);
+      await app.settle(600);
+      expect(find.text(wrong), findsNothing);
+      // The keyboard has a button for it too.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await app.settle(3000);
+      expect(app.path, Paths.customerHome);
+    });
+
+    testWidgets('opens the account that has the number in this role', (tester) async {
+      final app = await open(tester, Role.customer);
+      final rohan = app.all.find(Col.users, 'usr_rohan')!;
+      await goOn(app, rohan.phone);
+      expect(app.me.id, rohan.id);
+      expect(app.all.find(Col.users, ananya)!.phone, demoLogins[Role.customer]);
+    });
+
+    testWidgets('leaves a number to whoever has it in another role', (tester) async {
+      final app = await open(tester, Role.customer);
+      await goOn(app, demoLogins[Role.rider]!);
+      expect(app.me.id, ananya);
+      expect(app.me.phone, demoLogins[Role.customer]);
+      expect(app.all.find(Col.users, demoIds[Role.rider]!)!.phone, demoLogins[Role.rider]);
+    });
+
+    testWidgets('has somebody wait whom an admin has not approved', (tester) async {
+      final app = await open(tester, Role.rider);
+      await goOn(app, app.all.find(Col.users, 'usr_mohit')!.phone);
+      expect(app.path, Paths.waiting);
+    });
+
+    testWidgets('opens an account whose password or number was changed', (tester) async {
+      final app = await open(tester, Role.customer);
+      app
+        ..as(ananya, 'changePassword', {'current': demoPassword, 'next': 'three blue boats'})
+        ..as(ananya, 'updateProfile', {'phone': '55500 01234'});
+      await goOn(app, number);
+      expect(app.me.id, ananya);
+      expect(app.me.phone, number);
+    });
+
+    testWidgets('opens one door, however often somebody taps', (tester) async {
+      final app = await open(tester, Role.shopkeeper);
+      await type(tester, 'Mobile number', number);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Continue'), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await app.settle(3000);
+      expect(app.path, Paths.shopHome);
+    });
+
+    testWidgets('goes in at once with less motion', (tester) async {
+      final app = await open(tester, Role.admin, calm: true);
+      await goOn(app, number, 200);
+      expect(app.path, Paths.adminHome);
+    });
+
+    testWidgets('lets nobody into an account that was blocked in the meantime', (tester) async {
+      final app = await open(tester, Role.rider);
+      app.as('usr_nandini', 'setUserStatus', {'id': demoIds[Role.rider], 'status': 'blocked'});
+      await goOn(app, number, 600);
+      expect(find.text('This account is blocked. An admin can unblock it.'), findsOneWidget);
+      expect(app.path, Paths.signInAs(Role.rider));
+      expect(app.container.read(sessionProvider), isNull);
+    });
+  });
+
+  group('the way in', () {
+    const back = 'Back to Asha Medicals', demo = 'Try the demo';
+    const shop = 'https://shop.example.com';
+
+    for (final (built, forStore, server) in const [
+      ('without any settings', false, ''),
+      ('for a store', true, ''),
+      ('for a pharmacy', false, shop),
+      ('for a pharmacy and a store', true, shop),
     ]) {
       final edition = Edition(forStore: forStore, server: server, serverName: 'Asha Medicals');
 
-      testWidgets('in the demo of an app that was built $built', (tester) async {
-        final app = await startApp(tester, path: Paths.signIn, edition: edition);
-        expect(find.byType(RoleDoor), findsWidgets);
-        if (first == null) {
-          expect(find.byType(CapsuleButton), findsNothing);
-        } else {
-          final button = find.widgetWithText(CapsuleButton, first);
-          final doors = find.byType(RoleDoor).first;
-          expect(tester.getBottomLeft(button).dy, lessThan(tester.getTopLeft(doors).dy));
-        }
-        await toTheEnd(app);
-        // Said once. Nobody mistakes the account here for one at a pharmacy.
-        final quiet = first == null ? findsOneWidget : findsNothing;
-        final warned = first == null ? findsNothing : findsOneWidget;
-        expect(find.widgetWithText(PanelRow, connect), quiet);
-        expect(find.text('For the demo on this phone only'), warned);
-        expect(find.text(leave), findsNothing);
+      testWidgets('to the demo of an app that was built $built', (tester) async {
+        await startApp(tester, path: Paths.signIn, edition: edition);
+        expect(find.byType(RoleCapsule), findsWidgets);
+        // The only button is the one that leads to the pharmacy of the app.
+        final belongs = server.isNotEmpty;
+        expect(find.byType(CapsuleButton), belongs ? findsOneWidget : findsNothing);
+        expect(find.text(back), belongs ? findsOneWidget : findsNothing);
       });
 
-      testWidgets('at the pharmacy in an app that was built $built', (tester) async {
+      testWidgets('to the pharmacy in an app that was built $built', (tester) async {
         final app = await startApp(tester, path: Paths.signIn, edition: edition);
         await app.connect();
-        expect(find.byType(RoleDoor), findsNothing);
-        expect(find.widgetWithText(CapsuleButton, 'Sign in'), findsOneWidget);
-        await toTheEnd(app);
-        final belongs = server.isNotEmpty;
-        expect(find.text(leave), belongs ? findsOneWidget : findsNothing);
-        expect(
-          find.text(
-            belongs ? 'Change the pharmacy' : 'Change the pharmacy, or go back to the demo',
-          ),
-          findsOneWidget,
-        );
+        expect(find.byType(RoleCapsule), findsNothing);
+        expect(find.byType(EditableText), findsNWidgets(2));
+        expect(field('Mobile number'), findsOneWidget);
+        expect(field('Password'), findsOneWidget);
+        for (final button in ['Sign in', 'Create account', demo]) {
+          expect(find.widgetWithText(CapsuleButton, button), findsOneWidget);
+        }
       });
     }
 
-    testWidgets('comes after the tour, which leads to the pharmacy of the app', (tester) async {
+    testWidgets('comes after the tour, also at the pharmacy of the app', (tester) async {
       final app = await startApp(
         tester,
         welcomed: false,
@@ -261,22 +393,8 @@ void main() {
       expect(app.path, Paths.welcome);
       await tap(app, find.text('Skip'));
       expect(app.path, Paths.signIn);
-      expect(find.byType(RoleDoor), findsNothing);
-      expect(field('Phone number or email'), findsOneWidget);
-    });
-
-    testWidgets('is a connection, in an app from a store', (tester) async {
-      final app = await startApp(tester, path: Paths.signIn, edition: Edition(forStore: true));
-      await tap(app, find.widgetWithText(CapsuleButton, connect));
-      expect(find.text('Find the pharmacy'), findsOneWidget);
-      // An address on the shop's own Wi-Fi hardly ever has https, and nothing else would do.
-      expect(find.textContaining('192.168'), findsNothing);
-      await type(tester, 'Address', 'my pharmacy');
-      await tap(app, find.text('Find the pharmacy'));
-      expect(
-        find.text('That does not look like an address. Try something like shop.example.com.'),
-        findsOneWidget,
-      );
+      expect(find.byType(RoleCapsule), findsNothing);
+      expect(field('Password'), findsOneWidget);
     });
 
     testWidgets('leads from the pharmacy to the demo, and from everywhere in it back', (
@@ -299,21 +417,20 @@ void main() {
       Future<void> goBack(Finder what) async {
         await move(what, toDemo: false);
         expect(app.path, Paths.signIn);
-        expect(find.byType(RoleDoor), findsNothing);
+        expect(find.byType(RoleCapsule), findsNothing);
         expect(settings(app).server, shop);
         expect(settings(app).serverName, 'Asha Medicals');
       }
 
       await goBack(find.widgetWithText(CapsuleButton, back));
-      await move(find.text(leave), toDemo: true);
-      expect(find.byType(RoleDoor), findsWidgets);
-      await tap(app, find.text('Customer'), 2600);
+      await move(find.text(demo), toDemo: true);
+      expect(find.byType(RoleCapsule), findsWidgets);
+      await app.go(Paths.signInAs(Role.customer));
+      await type(tester, 'Mobile number', '98765 43210');
+      await tap(app, find.text('Continue'), 2600);
       await app.go(Paths.settings);
       await goBack(find.widgetWithText(PanelRow, back));
-      // The sheet behind the name of the pharmacy says what the demo is.
-      await tap(app, find.text('Asha Medicals'));
-      expect(find.textContaining('a made-up pharmacy on this phone'), findsOneWidget);
-      await move(find.text('Go to the demo'), toDemo: true);
+      await move(find.text(demo), toDemo: true);
       expect(app.path, Paths.customerHome, reason: 'the demo is the way they left it');
       await app.go(Paths.customerAccount);
       await goBack(find.widgetWithText(CapsuleButton, back));
@@ -321,27 +438,47 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       app.container.read(backendProvider).dispose().ignore();
     });
+
+    testWidgets('asks first where nothing leads back to the pharmacy', (tester) async {
+      // Somebody connected this phone by hand, as an earlier version of the app let them.
+      final app = await startApp(tester, path: Paths.signIn, lessMotion: true);
+      await app.connect();
+      await tap(app, find.text(demo));
+      expect(find.text('Leave Asha Medicals?'), findsOneWidget);
+      await tap(app, find.text('Stay'));
+      expect(settings(app).server, shop);
+      expect(field('Password'), findsOneWidget);
+      await tap(app, find.text(demo));
+      await sayYes(app, 100);
+      await outside(tester, () => settings(app).server.isEmpty);
+      await app.settle(2400);
+      expect(find.byType(RoleCapsule), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      app.container.read(backendProvider).dispose().ignore();
+    });
   });
 
-  group('signing in', () {
+  group('signing in at a pharmacy', () {
+    final signIn = find.widgetWithText(CapsuleButton, 'Sign in');
+
     Future<TestApp> open(WidgetTester tester) async {
       final app = await startApp(tester, path: Paths.signIn);
-      await tap(app, find.textContaining('Sign in with'));
+      await app.connect();
       return app;
     }
 
-    testWidgets('works with a phone number', (tester) async {
+    testWidgets('works with a mobile number and a password', (tester) async {
       final app = await open(tester);
-      await type(tester, 'Phone number or email', '5550000002');
+      await type(tester, 'Mobile number', '5550000002');
       await type(tester, 'Password', demoPassword);
-      await tap(app, find.text('Sign in'), 2400);
+      await tap(app, signIn, 2400);
       expect(app.path, Paths.shopHome);
       expect(app.me.role, Role.shopkeeper);
     });
 
-    testWidgets('works with an email address, from the keyboard', (tester) async {
+    testWidgets('works from the keyboard', (tester) async {
       final app = await open(tester);
-      await type(tester, 'Phone number or email', app.person(Role.customer).email!);
+      await type(tester, 'Mobile number', '55500 00001');
       await type(tester, 'Password', demoPassword);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await app.settle(2400);
@@ -350,53 +487,58 @@ void main() {
 
     testWidgets('a wrong password opens the doors again and says so under it', (tester) async {
       final app = await open(tester);
-      const wrong = 'That phone number or password is not right.';
-      await type(tester, 'Phone number or email', '5550000001');
+      const wrong = 'Wrong mobile number or password';
+      await type(tester, 'Mobile number', '5550000001');
       await type(tester, 'Password', 'something else');
-      await tap(app, find.text('Sign in'), 2400);
+      await tap(app, signIn, 2400);
       expect(app.path, Paths.signIn);
       expect(find.text(wrong), findsOneWidget);
       // Either box may have been the wrong one, so changing either takes the words back.
-      await type(tester, 'Phone number or email', '5550000002');
+      await type(tester, 'Mobile number', '5550000002');
       await app.settle(600);
       expect(find.text(wrong), findsNothing);
       await type(tester, 'Password', demoPassword);
-      await tap(app, find.text('Sign in'), 2400);
+      await tap(app, signIn, 2400);
       expect(app.path, Paths.shopHome);
     });
 
     testWidgets('asks for what is missing', (tester) async {
       final app = await open(tester);
-      await tap(app, find.text('Sign in'));
-      expect(find.text('Type your phone number or email.'), findsOneWidget);
-      expect(find.text('Type your password.'), findsOneWidget);
-      await type(tester, 'Phone number or email', '12345');
-      await tap(app, find.text('Sign in'));
-      expect(find.text('Please enter a valid phone number.'), findsOneWidget);
+      for (final typed in ['', '12345', '98765 4321']) {
+        await type(tester, 'Mobile number', typed);
+        await tap(app, signIn);
+        expect(find.text('Enter a 10-digit mobile number'), findsOneWidget, reason: '"$typed"');
+        expect(find.text('Enter your password'), findsOneWidget);
+      }
+      expect(app.path, Paths.signIn);
     });
 
     testWidgets('tells a blocked person what to do', (tester) async {
       final app = await open(tester);
       app.as('usr_nandini', 'setUserStatus', {'id': ananya, 'status': 'blocked'});
-      await type(tester, 'Phone number or email', '5550000001');
+      await type(tester, 'Mobile number', '5550000001');
       await type(tester, 'Password', demoPassword);
-      await tap(app, find.text('Sign in'), 1600);
+      await tap(app, signIn, 1600);
       expect(app.path, Paths.signIn);
-      expect(find.text('This account is blocked. Please contact the pharmacy.'), findsOneWidget);
+      expect(find.text('This account is blocked. Contact the pharmacy.'), findsOneWidget);
     });
   });
 
   group('signing up', () {
+    /// The button at the end of the page, which has the same words as its title.
+    final create = find.widgetWithText(CapsuleButton, 'Create account');
+
     Future<TestApp> open(WidgetTester tester) async {
       final app = await startApp(tester, path: Paths.signIn);
-      await tap(app, find.text('Create an account'));
+      await app.connect();
+      await tap(app, create);
       expect(app.path, Paths.signUp);
       return app;
     }
 
     /// Picks a tab. Its words lie under the capsule that slides between them.
-    Future<void> choose(TestApp app, String kind) async {
-      await app.tester.tap(find.text(kind).last, warnIfMissed: false);
+    Future<void> choose(TestApp app, Role role) async {
+      await app.tester.tap(find.text(role.label).last, warnIfMissed: false);
       await app.settle();
     }
 
@@ -408,29 +550,29 @@ void main() {
     }) async {
       await type(tester, 'Full name', name);
       await type(tester, 'Mobile number', phone);
-      await type(tester, 'Choose a password', password);
+      await type(tester, 'Password', password);
     }
 
     /// Says yes to the terms of use and the privacy policy.
     Future<void> accept(TestApp app) => tap(app, find.byType(TickMark), 300);
 
     /// The words that ask for this, as far as they can be seen.
-    final asksToAccept = find.text('Please accept both to go on.').hitTestable();
+    final asksToAccept = find.text('Tick the box to continue').hitTestable();
 
-    for (final (kind, button, next) in const [
-      ('Customer', 'Create account', Paths.customerHome),
-      ('Shop staff', 'Apply as shop staff', Paths.waiting),
-      ('Rider', 'Apply as a rider', Paths.waiting),
+    for (final (role, next) in const [
+      (Role.customer, Paths.customerHome),
+      (Role.shopkeeper, Paths.waiting),
+      (Role.rider, Paths.waiting),
     ]) {
-      testWidgets('takes no ${kind.toLowerCase()} who has not accepted the terms', (tester) async {
+      testWidgets('takes no ${role.name} who has not agreed to the terms', (tester) async {
         final app = await open(tester);
         final people = app.all.all(Col.users).length;
-        await choose(app, kind);
-        if (kind == 'Rider') await tap(app, find.text('Bicycle'));
+        await choose(app, role);
+        if (role == Role.rider) await tap(app, find.text('Bicycle'));
         await fill(tester);
         await app.settle(300);
         expect(asksToAccept, findsNothing);
-        await tap(app, find.text(button));
+        await tap(app, create);
         expect(asksToAccept, findsOneWidget);
         expect(app.path, Paths.signUp);
         expect(app.all.all(Col.users), hasLength(people));
@@ -438,30 +580,30 @@ void main() {
         expect(asksToAccept, findsNothing);
         // Whoever changes their mind is asked again.
         await accept(app);
-        await tap(app, find.text(button));
+        await tap(app, create);
         expect(app.path, Paths.signUp);
         await accept(app);
-        await tap(app, find.text(button), 2400);
+        await tap(app, create, 2400);
         expect(app.path, next);
         expect(app.all.all(Col.users), hasLength(people + 1));
       });
     }
 
-    testWidgets('says where to accept the terms on a small phone with large letters', (
+    testWidgets('says where to agree to the terms on a small phone with large letters', (
       tester,
     ) async {
       final app = await startApp(tester, path: Paths.signUp, size: const Size(320, 640), text: 2);
       await fill(tester);
       await app.settle(300);
-      await tap(app, find.text('Create account'));
+      await tap(app, create);
       expect(asksToAccept, findsOneWidget);
       expect(find.byType(TickMark).hitTestable(), findsOneWidget);
     });
 
-    testWidgets('never accepts the terms for them', (tester) async {
+    testWidgets('never agrees to the terms for them', (tester) async {
       final semantics = tester.ensureSemantics();
       final app = await open(tester);
-      final tick = find.bySemanticsLabel('I accept the terms of use and the privacy policy');
+      final tick = find.bySemanticsLabel('I agree to the Terms of use and Privacy policy');
       CheckedState now() => tester.getSemantics(tick).getSemanticsData().flagsCollection.isChecked;
       await tester.ensureVisible(find.byType(TickMark));
       await app.settle(300);
@@ -469,7 +611,7 @@ void main() {
       await accept(app);
       expect(now(), CheckedState.isTrue);
       await tap(app, find.bySemanticsLabel('Back'));
-      await tap(app, find.text('Create an account'));
+      await tap(app, create);
       await tester.ensureVisible(find.byType(TickMark));
       await app.settle(300);
       expect(now(), CheckedState.isFalse, reason: 'another account, another yes');
@@ -483,8 +625,8 @@ void main() {
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -2000));
       await app.settle();
       for (final (words, page) in const [
-        ('terms of use', Paths.terms),
-        ('privacy policy', Paths.privacy),
+        ('Terms\u00A0of\u00A0use', Paths.terms),
+        ('Privacy\u00A0policy', Paths.privacy),
       ]) {
         await tester.tapOnText(find.textRange.ofSubstring(words));
         await app.settle();
@@ -499,12 +641,12 @@ void main() {
 
     testWidgets('lets a customer in at once, with the invite counted', (tester) async {
       final app = await open(tester);
-      final code = app.person(Role.customer).referralCode;
+      final code = app.all.find(Col.users, ananya)!.referralCode;
       await fill(tester);
-      await type(tester, 'Email, if you like', 'meera@example.com');
-      await type(tester, 'Invite code, if you have one', code.toLowerCase());
+      await type(tester, 'Email (optional)', 'meera@example.com');
+      await type(tester, 'Invite code (optional)', code.toLowerCase());
       await accept(app);
-      await tap(app, find.text('Create account'), 2400);
+      await tap(app, create, 2400);
       expect(app.path, Paths.customerHome);
       expect(app.me.name, 'Meera Pillai');
       expect(app.me.email, 'meera@example.com');
@@ -513,49 +655,48 @@ void main() {
 
     testWidgets('puts every refusal under the box it is about', (tester) async {
       final app = await open(tester);
-      await tap(app, find.text('Create account'));
-      expect(find.text('Please enter a full name.'), findsOneWidget);
-      expect(find.text('Please enter a valid phone number.'), findsOneWidget);
-      expect(find.text('Use at least 6 characters.'), findsOneWidget);
+      await tap(app, create);
+      expect(find.text('Enter a full name'), findsOneWidget);
+      expect(find.text('Enter a 10-digit mobile number'), findsOneWidget);
+      expect(find.text('Use at least 6 characters'), findsOneWidget);
 
       await accept(app);
       await fill(tester, phone: '55500 00001', password: '123456');
-      await type(tester, 'Email, if you like', 'not an address');
-      await tap(app, find.text('Create account'));
-      expect(find.textContaining('too easy to guess'), findsOneWidget);
-      expect(find.text('Please enter a valid email address.'), findsOneWidget);
+      await type(tester, 'Email (optional)', 'not an address');
+      await tap(app, create);
+      expect(find.text('This password is too easy to guess'), findsOneWidget);
+      expect(find.text('Enter a valid email address'), findsOneWidget);
 
-      await type(tester, 'Choose a password', 'three blue boats');
-      await type(tester, 'Email, if you like', 'ananya@example.com');
-      await type(tester, 'Invite code, if you have one', 'NOPE');
-      await tap(app, find.text('Create account'), 2000);
-      expect(
-        find.text('That invite code does not exist. Check it or leave it out.'),
-        findsOneWidget,
-      );
-      await type(tester, 'Invite code, if you have one', '');
-      await tap(app, find.text('Create account'), 2000);
-      expect(find.text('There is already an account with this phone number.'), findsOneWidget);
+      await type(tester, 'Password', 'three blue boats');
+      await type(tester, 'Email (optional)', 'ananya@example.com');
+      await type(tester, 'Invite code (optional)', 'NOPE');
+      await tap(app, create, 2000);
+      expect(find.text('This invite code does not exist'), findsOneWidget);
+      await type(tester, 'Invite code (optional)', '');
+      await tap(app, create, 2000);
+      expect(find.text('This number already has an account'), findsOneWidget);
       await type(tester, 'Mobile number', '55501 12345');
-      await tap(app, find.text('Create account'), 2000);
-      expect(find.text('There is already an account with this email address.'), findsOneWidget);
+      await tap(app, create, 2000);
+      expect(find.text('This email address already has an account'), findsOneWidget);
       expect(app.path, Paths.signUp);
     });
 
     testWidgets('asks riders what they ride, and has them wait', (tester) async {
       final app = await open(tester);
+      final adminFirst = find.text('An admin approves your account\u00A0first');
       expect(find.text('Number plate'), findsNothing);
-      await choose(app, 'Rider');
-      expect(find.text('Invite code, if you have one'), findsNothing);
-      expect(find.textContaining('once an admin of the pharmacy has approved you'), findsOneWidget);
+      expect(adminFirst, findsNothing);
+      await choose(app, Role.rider);
+      expect(find.text('Invite code (optional)'), findsNothing);
+      expect(adminFirst, findsOneWidget);
       await fill(tester);
-      await tap(app, find.text('Apply as a rider'));
-      expect(find.text('Please enter the number plate.'), findsOneWidget);
+      await tap(app, create);
+      expect(find.text('Enter the number plate'), findsOneWidget);
       await tap(app, find.text('Motorbike'));
       await type(tester, 'Number plate', 'ka 05 mx 4821');
       await type(tester, 'Driving licence number', 'ka05 2019 0012345');
       await accept(app);
-      await tap(app, find.text('Apply as a rider'), 2400);
+      await tap(app, create, 2400);
       expect(app.path, Paths.waiting);
       expect(app.me.status, UserStatus.pending);
       expect(app.me.rider!.vehicle, VehicleType.motorbike);
@@ -565,27 +706,16 @@ void main() {
 
     testWidgets('a bicycle needs no papers', (tester) async {
       final app = await open(tester);
-      await choose(app, 'Rider');
+      await choose(app, Role.rider);
       await fill(tester);
       await type(tester, 'Number plate', 'KA 05');
       await tap(app, find.text('Bicycle'));
       expect(find.text('Number plate'), findsNothing);
       await accept(app);
-      await tap(app, find.text('Apply as a rider'), 2400);
+      await tap(app, create, 2400);
       expect(app.path, Paths.waiting);
       expect(app.me.rider!.vehicle, VehicleType.bicycle);
       expect(app.me.rider!.plate, isEmpty);
-    });
-
-    testWidgets('has shop staff wait too', (tester) async {
-      final app = await open(tester);
-      await choose(app, 'Shop staff');
-      await fill(tester);
-      await accept(app);
-      await tap(app, find.text('Apply as shop staff'), 2400);
-      expect(app.path, Paths.waiting);
-      expect(app.me.role, Role.shopkeeper);
-      expect(find.text('You signed up as shop staff'), findsOneWidget);
     });
   });
 
@@ -608,16 +738,16 @@ void main() {
 
     testWidgets('moves on by itself once an admin approves', (tester) async {
       final app = await rider(tester);
-      expect(find.text('You signed up as a rider'), findsOneWidget);
+      expect(find.text('Waiting for approval'), findsOneWidget);
       app.as('usr_nandini', 'setUserStatus', {'id': app.me.id, 'status': 'active'});
       await app.settle();
       expect(app.path, Paths.riderHome);
       expect(find.text('You are approved'), findsOneWidget);
     });
 
-    testWidgets('lets the demo’s admin step in', (tester) async {
+    testWidgets('leads to the demo’s admin, who can approve them', (tester) async {
       final app = await rider(tester);
-      await tap(app, find.text('Step in as the admin'), 2600);
+      await tap(app, find.text('Login as Admin'), 2600);
       expect(app.path, Paths.adminHome);
     });
 
@@ -628,21 +758,19 @@ void main() {
       await app.settle();
       expect(app.path, Paths.waiting);
       expect(find.text('Account blocked'), findsOneWidget);
-      expect(find.textContaining('This page moves on by itself'), findsOneWidget);
-      expect(find.textContaining('medicine reminders'), findsNothing, reason: 'riders set none');
-      expect(find.text('Step in as the admin'), findsNothing);
-      await tap(app, find.text('Call the pharmacy'), 600);
-      expect(find.textContaining('demo number'), findsOneWidget);
+      expect(find.text('Contact the pharmacy to\u00A0unblock\u00A0it'), findsOneWidget);
+      expect(
+        find.textContaining('reminders keep ringing'),
+        findsNothing,
+        reason: 'riders set none',
+      );
+      expect(find.text('Login as Admin'), findsNothing);
+      await tap(app, find.text('Call pharmacy'), 600);
+      expect(find.textContaining('Demo numbers'), findsOneWidget);
 
-      final opened = <Uri>[];
-      final before = Launch.opener;
-      Launch.opener = (uri, _) async {
-        opened.add(uri);
-        return true;
-      };
-      addTearDown(() => Launch.opener = before);
+      final links = leaving();
       await tap(app, find.text('Email'), 600);
-      expect(opened.single.scheme, 'mailto');
+      expect(Uri.parse(links.single).scheme, 'mailto');
 
       app.as('usr_nandini', 'setUserStatus', {'id': id, 'status': 'active'});
       await app.settle();
@@ -710,7 +838,7 @@ void main() {
       expect(tester.getRect(find.byType(Slider)), slider, reason: 'it stays under the finger');
       await finger.up();
       await app.settle(400);
-      expect(settings(app).textScale, 1.5);
+      expect(settings(app).textScale, 1.3);
     });
 
     testWidgets('every switch does what it says', (tester) async {
@@ -784,7 +912,7 @@ void main() {
       await tester.pump();
       await tap(app, find.text('Delete account').last, 1600);
       expect(app.path, Paths.settings);
-      expect(find.textContaining(RegExp('^Please |^The shop still owes you')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'first\.$|^The shop still owes you')), findsOneWidget);
       expect(app.all.find(Col.users, app.me.id), isNotNull);
     });
 
@@ -838,7 +966,7 @@ void main() {
       }
 
       await delete('something else');
-      expect(find.text('That password is not right.'), findsOneWidget);
+      expect(find.text('Wrong password.'), findsOneWidget);
       expect(app.all.find(Col.users, ananya), isNotNull);
       await app.settle(5000);
       await delete(demoPassword);
@@ -847,11 +975,8 @@ void main() {
       expect(app.all.find(Col.users, ananya), isNull);
     });
 
-    testWidgets('leads to a new password and to the pharmacy', (tester) async {
+    testWidgets('leads to a new password', (tester) async {
       final app = await open(tester, role: Role.shopkeeper);
-      await tap(app, find.text('Connect to your pharmacy'));
-      expect(find.text('Find the pharmacy'), findsOneWidget);
-      await tap(app, find.bySemanticsLabel('Close').last);
       await tap(app, find.text('Change password'));
       expect(app.path, Paths.password);
     });
@@ -876,10 +1001,12 @@ void main() {
       testWidgets('can always be found ${real ? 'at a real pharmacy' : 'in the demo'}', (
         tester,
       ) async {
-        final app = await startApp(tester, path: Paths.signIn, lessMotion: true);
+        final app = await startApp(
+          tester,
+          path: real ? Paths.signIn : Paths.signInAs(Role.customer),
+          lessMotion: true,
+        );
         final shop = real ? await app.connect() : app.backend;
-        await readBoth(app);
-        await app.push(Paths.signUp);
         await readBoth(app);
         await shop.signIn(demoLogins[Role.customer]!, demoPassword);
         await app.settle();
@@ -941,23 +1068,18 @@ void main() {
             await app.connect();
             await app.go(Paths.signUp);
           }
-          for (final (row, words, web, inside) in [
-            ('Privacy policy', 'privacy policy', policy, Paths.privacy),
-            ('Terms of use', 'terms of use', terms, Paths.terms),
+          for (final (words, web, inside) in [
+            ('Privacy\u00A0policy', policy, Paths.privacy),
+            ('Terms\u00A0of\u00A0use', terms, Paths.terms),
           ]) {
-            for (final open in [
-              () => tap(app, find.text(row)),
-              () => tester.tapOnText(find.textRange.ofSubstring(words)),
-            ]) {
-              await tester.ensureVisible(find.byType(TickMark));
-              await app.settle(300);
-              await open();
-              await app.settle();
-              expect(links, [?web]);
-              links.clear();
-              expect(app.path, web == null ? inside : Paths.signUp);
-              if (web == null) await tap(app, find.bySemanticsLabel('Back'));
-            }
+            await tester.ensureVisible(find.byType(TickMark));
+            await app.settle(300);
+            await tester.tapOnText(find.textRange.ofSubstring(words));
+            await app.settle();
+            expect(links, [?web]);
+            links.clear();
+            expect(app.path, web == null ? inside : Paths.signUp);
+            if (web == null) await tap(app, find.bySemanticsLabel('Back'));
           }
         }
       });
@@ -1019,11 +1141,11 @@ void main() {
       await app.push(Paths.profile);
       await type(tester, 'Mobile number', '55500 00002');
       await tap(app, find.text('Save'));
-      expect(find.text('There is already an account with this phone number.'), findsOneWidget);
+      expect(find.text('This number already has an account'), findsOneWidget);
       expect(app.path, Paths.profile);
       await type(tester, 'Mobile number', '123');
       await tap(app, find.text('Save'));
-      expect(find.text('Please enter a valid phone number.'), findsOneWidget);
+      expect(find.text('Enter a valid phone number'), findsOneWidget);
     });
 
     testWidgets('are not thrown away without asking', (tester) async {
@@ -1045,7 +1167,7 @@ void main() {
       await app.push(Paths.profile);
       await type(tester, 'Number plate', '');
       await tap(app, find.text('Save'));
-      expect(find.text('Please enter the number plate.'), findsOneWidget);
+      expect(find.text('Enter the number plate'), findsOneWidget);
       await tap(app, find.text('Motorbike'));
       await type(tester, 'Number plate', 'ka 01 zz 9');
       await type(tester, 'Driving licence number', 'ka01-7');
@@ -1058,20 +1180,6 @@ void main() {
   });
 
   group('at a pharmacy with its own server', () {
-    testWidgets('signing in comes first, without anyone to try out', (tester) async {
-      final app = await startApp(tester, path: Paths.signIn);
-      await app.connect();
-      expect(app.path, Paths.signIn);
-      expect(find.byType(RoleDoor), findsNothing);
-      await type(tester, 'Phone number or email', '55500 00004');
-      await type(tester, 'Password', 'something else');
-      await tap(app, find.widgetWithText(CapsuleButton, 'Sign in'), 2400);
-      expect(find.text('That phone number or password is not right.'), findsOneWidget);
-      await type(tester, 'Password', demoPassword);
-      await tap(app, find.widgetWithText(CapsuleButton, 'Sign in'), 2400);
-      expect(app.path, Paths.adminHome);
-    });
-
     testWidgets('someone who applied waits for a real admin', (tester) async {
       final app = await startApp(tester);
       final shop = await app.connect();
@@ -1085,7 +1193,7 @@ void main() {
       );
       await app.settle();
       expect(app.path, Paths.waiting);
-      expect(find.text('They may call you on 55501 54321.'), findsOneWidget);
+      expect(find.text('You may get a call on 55501 54321'), findsOneWidget);
       expect(find.byType(CapsuleButton), findsNothing);
       shop.engine.run('usr_nandini', 'setUserStatus', {'id': app.me.id, 'status': 'active'});
       await app.settle();
@@ -1096,10 +1204,7 @@ void main() {
       final app = await startApp(tester, lessMotion: true);
       await app.connect(Role.customer);
       await app.go(Paths.settings);
-      expect(find.text('Start the demo again', skipOffstage: false), findsNothing);
-      await tap(app, find.text('Asha Medicals'));
-      expect(find.textContaining('will not ring on this phone'), findsOneWidget);
-      await tap(app, find.bySemanticsLabel('Close').last);
+      expect(find.text('Lively demo', skipOffstage: false), findsNothing);
 
       // Customers do it at the end of their account page.
       await app.go(Paths.customerAccount);
@@ -1120,7 +1225,7 @@ void main() {
       await app.settle();
       expect(app.path, Paths.waiting);
       expect(app.alerts.planned, isNotEmpty);
-      expect(find.textContaining('Your medicine reminders keep ringing'), findsOneWidget);
+      expect(find.textContaining('reminders keep ringing'), findsOneWidget);
       await tap(app, find.text('Sign out'));
       expect(find.textContaining('will not ring on this phone'), findsOneWidget);
       await tap(app, find.widgetWithText(CapsuleButton, 'Sign out'));
@@ -1169,15 +1274,15 @@ void main() {
     final change = find.text('Change password');
     await tap(app, change);
     expect(find.text('Type your password.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
+    expect(find.text('Use at least 6 characters'), findsOneWidget);
     await type(tester, 'Old password', 'something else');
     await type(tester, 'New password', 'three blue boats');
     await tap(app, change);
-    expect(find.text('Your current password is not right.'), findsOneWidget);
+    expect(find.text('Your current password is wrong'), findsOneWidget);
     await type(tester, 'Old password', demoPassword);
     await type(tester, 'New password', demoPassword);
     await tap(app, change);
-    expect(find.text('That is your current password. Choose a new one.'), findsOneWidget);
+    expect(find.text('This is your current password'), findsOneWidget);
     await type(tester, 'New password', 'three blue boats');
     await tap(app, change);
     expect(app.path, Paths.supportHome);
@@ -1215,98 +1320,5 @@ void main() {
     expect(opened.single, Uri.parse(MapStyle.licence));
     await tap(app, find.text('Open-source licences'));
     expect(find.byType(LicensePage), findsOneWidget);
-  });
-
-  group('a real pharmacy', () {
-    late HttpServer server;
-
-    Future<TestApp> open(
-      WidgetTester tester, {
-      Role? role,
-      String path = Paths.signIn,
-      Edition? edition,
-    }) async {
-      // The test binding answers every request itself unless it is told not to.
-      HttpOverrides.global = null;
-      await tester.runAsync(() async {
-        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        server.listen((request) {
-          request.response
-            ..headers.contentType = ContentType.json
-            ..write('{"app": "medicine-app", "protocol": 1, "name": "Asha Medicals"}')
-            ..close();
-        });
-      });
-      addTearDown(() => server.close(force: true));
-      return startApp(tester, role: role, path: path, edition: edition);
-    }
-
-    testWidgets('is found, joined and left again', (tester) async {
-      final app = await open(tester);
-      await tap(app, find.text('Connect to your pharmacy'));
-      await type(tester, 'Address', '127.0.0.1:${server.port}');
-      await tester.testTextInput.receiveAction(TextInputAction.search);
-      await tester.pump();
-      expect(find.textContaining('Looking for it'), findsOneWidget);
-      await outside(tester, () => find.text('Connect to Asha Medicals').evaluate().isNotEmpty);
-      await app.settle();
-      // Another address is another pharmacy.
-      await type(tester, 'Address', '127.0.0.1:${server.port}/');
-      expect(find.text('Find the pharmacy'), findsOneWidget);
-      await tester.tap(find.text('Find the pharmacy'));
-      await outside(tester, () => find.text('Connect to Asha Medicals').evaluate().isNotEmpty);
-      await app.settle();
-      await tester.tap(find.text('Connect to Asha Medicals'));
-      await outside(tester, () => settings(app).serverName == 'Asha Medicals');
-      await app.settle(2400);
-      expect(app.path, Paths.signIn);
-      expect(find.byType(RoleDoor), findsNothing);
-      expect(field('Phone number or email'), findsOneWidget);
-
-      await tap(app, find.text('Change the pharmacy, or go back to the demo'));
-      expect(find.text('You are connected to Asha Medicals.'), findsOneWidget);
-      await tester.tap(find.text('Go back to the demo'));
-      await outside(tester, () => settings(app).server.isEmpty);
-      await app.settle(2400);
-      expect(find.byType(RoleDoor), findsWidgets);
-      // The harness only knows the demo it started with.
-      await tester.pumpWidget(const SizedBox());
-      app.container.read(backendProvider).dispose().ignore();
-    });
-
-    testWidgets('without https is explained by an app from a store, and not joined', (
-      tester,
-    ) async {
-      final app = await open(tester, edition: Edition(forStore: true));
-      await tap(app, find.text('Connect to your pharmacy'));
-      await type(tester, 'Address', '127.0.0.1:${server.port}');
-      await tester.tap(find.text('Find the pharmacy'));
-      final why = find.textContaining('To keep you safe, the app did not connect.');
-      await outside(tester, () => why.evaluate().isNotEmpty);
-      await app.settle();
-      expect(find.text('Find the pharmacy'), findsOneWidget);
-      expect(find.text('Connect to Asha Medicals'), findsNothing);
-      expect(settings(app).server, isEmpty);
-    });
-
-    testWidgets('that does not answer is explained under the address', (tester) async {
-      final app = await open(tester, role: Role.customer, path: Paths.settings);
-      await tap(app, find.text('Connect to your pharmacy'));
-      await tester.tap(find.text('Find the pharmacy'));
-      await app.settle(600);
-      final before = tester.widget<AppField>(find.byType(AppField).last).forceErrorText;
-      expect(before, isNotNull, reason: 'nothing was typed');
-      final port = server.port;
-      await tester.runAsync(() => server.close(force: true));
-      await type(tester, 'Address', '127.0.0.1:$port');
-      expect(tester.widget<AppField>(find.byType(AppField).last).forceErrorText, isNull);
-      await tester.tap(find.text('Find the pharmacy'));
-      await outside(
-        tester,
-        () => tester.widget<AppField>(find.byType(AppField).last).forceErrorText != null,
-      );
-      expect(settings(app).server, isEmpty);
-      expect(app.container.read(sessionProvider), isNotNull);
-    });
   });
 }

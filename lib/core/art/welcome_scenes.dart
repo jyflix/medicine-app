@@ -821,6 +821,8 @@ class _WelcomePainter extends CustomPainter {
         time: time,
         clear: [(-190 - camera, 290 - camera), (door - 330 - camera, door + 380 - camera)],
         birds: 1 - _ease(p, 1.66, 1.84),
+        // Out of the way of the button that skips the tour.
+        sun: const Offset(0.6, 0.19),
       );
     }
     canvas.translate(-camera, 0);

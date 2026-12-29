@@ -1949,10 +1949,10 @@ void main() {
       await app.type('Full name', 'Leela Nair');
       await app.type('Mobile number', app.who('usr_zoya').phone);
       await app.say('Create account');
-      expect(find.text('There is already an account with this phone number.'), findsOne);
+      expect(find.text('This number already has an account'), findsOne);
       expect(app.all.all(Col.users), hasLength(people));
       await app.type('Mobile number', '55501 77777');
-      expect(find.text('There is already an account with this phone number.'), findsNothing);
+      expect(find.text('This number already has an account'), findsNothing);
       await app.say('Create account');
       expect(app.all.all(Col.users), hasLength(people + 1));
     });

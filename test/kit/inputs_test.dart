@@ -474,6 +474,47 @@ void main() {
       expect(find.text('+91 98765 43210'), findsOne);
     });
 
+    testWidgets('a mobile number has ten digits, however it is typed or pasted', (tester) async {
+      final phone = TextEditingController();
+      addTearDown(phone.dispose);
+      await tester.pumpWidget(host(MobileField(controller: phone)));
+      for (final (typing, shown) in [
+        ('98765', '98765'),
+        ('987654', '98765 4'),
+        ('9876543210', '98765 43210'),
+        ('98765432101', '98765 43210'),
+        // Phones fill in and copy numbers with what comes before them.
+        ('+91 98765-43210', '98765 43210'),
+        ('098765 43210', '98765 43210'),
+        ('9187654321', '91876 54321'),
+        ('call me', ''),
+      ]) {
+        await tester.enterText(find.byType(TextField), typing);
+        expect(phone.text, shown, reason: typing);
+      }
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.keyboardType, TextInputType.number);
+      expect(field.autofillHints, [AutofillHints.telephoneNumber]);
+
+      expect(MobileField.check('98765 43210'), isNull);
+      for (final typed in ['', '98765 4321', '12345', null]) {
+        expect(MobileField.check(typed), 'Enter a 10-digit mobile number');
+      }
+    });
+
+    testWidgets('a mobile number says what it is, also to those who hear it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(host(const MobileField()));
+      expect(find.text('+91'), findsOne);
+      for (final typed in ['', '9876543210']) {
+        await tester.enterText(find.byType(TextField), typed);
+        await tester.pumpAndSettle();
+        final said = tester.getSemantics(find.byType(EditableText));
+        expect(said.label, contains('Mobile number'), reason: '"$typed"');
+      }
+      semantics.dispose();
+    });
+
     testWidgets('money comes out as Money', (tester) async {
       final seen = <Money?>[];
       await tester.pumpWidget(
@@ -1168,6 +1209,7 @@ void main() {
         ),
         const PasswordField(),
         const PhoneField(initialValue: '+919876543210'),
+        const MobileField(helper: 'Any 10-digit number works in this demo'),
         const MoneyField(value: Money(1284505000)),
         SearchPill(examples: const ['Paracetamol 650 for fever'], onTap: () {}),
         const SearchPill(hint: 'Name, ingredient or what it is used for'),

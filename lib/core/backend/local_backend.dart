@@ -140,24 +140,35 @@ final class LocalBackend implements Backend {
     return session;
   }
 
-  /// The account behind the demo button of [role]. Throws when it cannot be opened any more,
-  /// because somebody trying things out closed or blocked it.
-  AppUser demoAccount(Role role) {
-    final user = engine.db.find(Col.users, demoIds[role]!);
+  /// The account that opens for [role]. Whoever has the number [phone] in that role goes first,
+  /// otherwise it is the person that the demo has for it. Throws when that account cannot be opened
+  /// any more, because somebody trying things out deleted or blocked it.
+  AppUser demoAccount(Role role, {String phone = ''}) {
+    final owner = engine.findByLogin(phone);
+    final user = owner?.role == role ? owner : engine.db.find(Col.users, demoIds[role]!);
     if (user == null) {
       throw const AppFault('closed', 'This account was deleted. Reset the demo to bring it back.');
     }
     if (user.status == UserStatus.blocked) {
-      throw const AppFault(
-        'blocked',
-        'An admin blocked this account. The demo admin can undo that.',
-      );
+      throw const AppFault('blocked', 'This account is blocked. An admin can unblock it.');
     }
     return user;
   }
 
   /// Steps into the demo account of [role], whatever its password is by now.
-  Future<Session> enter(Role role) async => _begin(demoAccount(role));
+  ///
+  /// Any [phone] gets in. One that nobody has becomes the number of that account, so that people
+  /// find the number they typed on their account page. One that somebody in another role has stays
+  /// theirs.
+  Future<Session> enter(Role role, {String phone = ''}) async {
+    final user = demoAccount(role, phone: phone);
+    final isNew = phone.isNotEmpty && engine.findByLogin(phone) == null;
+    return _begin(isNew ? engine.renumber(user, phone) : user);
+  }
+
+  /// Whether [phone] belongs to somebody in the demo. People sign in with any number they like, so
+  /// it may be one that a stranger answers.
+  bool isSomebody(String phone) => engine.findByLogin(phone) != null;
 
   @override
   Future<Session> signIn(String login, String password) async =>

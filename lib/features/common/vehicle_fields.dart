@@ -27,7 +27,7 @@ class VehicleFields extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('What do you ride?', style: context.text.titleMedium),
+      Text('Vehicle', style: context.text.titleMedium),
       const SizedBox(height: Gap.xs),
       ChoiceChips(
         wraps: true,
@@ -44,7 +44,7 @@ class VehicleFields extends StatelessWidget {
                   const SizedBox(height: Gap.m),
                   AppField(
                     label: 'Number plate',
-                    helper: 'Customers look for it at their door',
+                    helper: 'Customers see this',
                     icon: Icons.pin_rounded,
                     controller: plate,
                     keyboardType: TextInputType.visiblePassword,
@@ -55,8 +55,7 @@ class VehicleFields extends StatelessWidget {
                       LengthLimitingTextInputFormatter(AccountRules.longestPlate),
                     ],
                     onChanged: onChanged,
-                    validator: (plate) =>
-                        plate!.trim().isEmpty ? 'Please enter the number plate.' : null,
+                    validator: (plate) => plate!.trim().isEmpty ? 'Enter the number plate' : null,
                   ),
                   const SizedBox(height: Gap.m),
                   AppField(
@@ -73,7 +72,7 @@ class VehicleFields extends StatelessWidget {
                     ],
                     onChanged: onChanged,
                     validator: (licence) =>
-                        licence!.trim().isEmpty ? 'Please enter your licence number.' : null,
+                        licence!.trim().isEmpty ? 'Enter your licence number' : null,
                   ),
                 ],
               ),

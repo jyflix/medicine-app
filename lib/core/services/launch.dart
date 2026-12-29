@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart' show Geolocator;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show GeoPoint, isDemoPhone;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../backend/local_backend.dart';
+import '../state/reads.dart';
 import '../widgets/toast.dart';
 import 'haptics.dart';
 
@@ -117,10 +120,10 @@ abstract final class Launch {
     String link, {
     required String sorry,
   }) async {
-    if (isDemoPhone(phone)) {
+    if (_isMadeUp(context, phone)) {
       Toast.show(
         context,
-        'That is a demo number, so there is nobody to call.',
+        'Demo numbers cannot be called',
         icon: Icons.phone_disabled_rounded,
       );
       return false;
@@ -128,6 +131,13 @@ abstract final class Launch {
     return _digits(phone).isEmpty
         ? _go(context, const [], sorry: 'There is no phone number here.')
         : _go(context, [link], sorry: '$sorry The number is $phone.', copy: phone);
+  }
+
+  /// Whether [phone] is in the demo and leads to nobody who knows about it. People sign in there
+  /// with any number they like, and somebody else may well have it.
+  static bool _isMadeUp(BuildContext context, String phone) {
+    final backend = ProviderScope.containerOf(context, listen: false).read(backendProvider);
+    return isDemoPhone(phone) || backend is LocalBackend && backend.isSomebody(phone);
   }
 
   /// Tries [links] in order until one opens.

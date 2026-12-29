@@ -167,7 +167,9 @@ void main() {
       await film.tap(find.text('Next').last, then: 1500);
     }
     await film.tap(find.text('Get started').last, then: 1500);
-    await film.tap(find.text('Customer'), then: 2600);
+    await film.tap(find.text('Customer'), then: 1200);
+    await film.type(find.byType(EditableText), '98765 43210', then: 300);
+    await film.tap(find.text('Continue'), then: 2800);
     await film.stop();
   });
 

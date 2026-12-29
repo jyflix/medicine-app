@@ -15,12 +15,14 @@ import '../../core/widgets/pressable.dart';
 import '../../core/widgets/toast.dart';
 import 'demo_restart.dart';
 
-/// Steps into the demo account of [role]. The doors grow from [from], usually the
-/// capsule that was tapped. With [accentFirst] the accent is on the left, as in a [RoleCapsule].
+/// Steps into the demo account of [role], with the number [phone] if somebody typed one. The doors
+/// grow from [from], usually the capsule that was tapped. With [accentFirst] the accent is on the
+/// left, as in a [RoleCapsule].
 Future<void> enterRole(
   BuildContext context,
   WidgetRef ref,
   Role role, {
+  String phone = '',
   Rect? from,
   bool accentFirst = false,
 }) async {
@@ -31,7 +33,7 @@ Future<void> enterRole(
       from: from,
       a: accentFirst ? pal.accent : pal.primary,
       b: accentFirst ? pal.primary : pal.accent,
-      work: () => _finishFirst(ref, () => demo.enter(role)),
+      work: () => _finishFirst(ref, () => demo.enter(role, phone: phone)),
     );
   } on Object catch (error) {
     if (context.mounted) showFault(context, error);

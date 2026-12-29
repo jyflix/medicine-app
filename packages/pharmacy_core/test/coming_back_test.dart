@@ -164,7 +164,7 @@ void main() {
     final o = await failed();
     await shop.payRider('ride1', o.riderPay);
     final fault = await w.refuses('busy', () => rider.deleteAccount('secret1'));
-    expect(fault.message, 'Please bring ${o.number} back to the shop first.');
+    expect(fault.message, 'Return ${o.number} to the shop first.');
     await shop.bagIsBack(o.id);
     await rider.deleteAccount('secret1');
     expect(w.db.find(Col.users, 'ride1'), null);

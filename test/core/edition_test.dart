@@ -61,6 +61,30 @@ void main() {
       }
     });
 
+    test('let an app try a server on this computer or in the same building', () {
+      for (final address in [
+        'http://localhost:8080',
+        'http://127.0.0.1:8080',
+        'http://10.0.2.2:8080',
+        'http://172.20.10.3',
+        'http://192.168.1.10:8080/pharmacy',
+        'http://Counter-Mac.local:8080',
+      ]) {
+        expect(Edition(server: '$address/').server, address);
+        expect(Edition(forStore: true, server: address).server, isEmpty, reason: address);
+      }
+      // These only look near.
+      for (final address in [
+        'http://172.32.10.3',
+        'http://10.example.com',
+        'http://192.168.1.10.example.com',
+        'http://localhost.example.com',
+        'http://192.168.1.10@example.com',
+      ]) {
+        expect(Edition(server: address).server, isEmpty, reason: address);
+      }
+    });
+
     test('call a pharmacy without a name by its address', () {
       expect(Edition(server: 'https://shop.example.com:8443').serverName, 'shop.example.com');
       expect(Edition(server: 'https://shop.example.com', serverName: '  ').serverName, isNotEmpty);

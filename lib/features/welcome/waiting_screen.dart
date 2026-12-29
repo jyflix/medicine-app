@@ -36,21 +36,21 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
     final isDemo = ref.watch(backendProvider).isDemo;
     return AppPage(
       title: switch (status) {
-        UserStatus.pending => 'Almost there',
+        UserStatus.pending => 'Waiting for approval',
         UserStatus.blocked => 'Account blocked',
-        UserStatus.active => 'You are approved',
+        UserStatus.active => 'Approved',
       },
       bottom: switch (status) {
         UserStatus.blocked when shop != null => CapsuleButton(
-          label: 'Call the pharmacy',
+          label: 'Call pharmacy',
           icon: Icons.call_rounded,
           celebrate: false,
           onPressed: () => Launch.call(context, shop.phone),
         ),
-        // In the demo there is nobody else to say yes.
+        // In the demo there is nobody else to approve them.
         UserStatus.pending when isDemo => Builder(
           builder: (context) => CapsuleButton(
-            label: 'Step in as the admin',
+            label: 'Login as ${Role.admin.label}',
             celebrate: false,
             onPressed: () => enterRole(context, ref, Role.admin, from: globalRect(context)),
           ),
@@ -95,7 +95,7 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
   }
 }
 
-/// What being blocked means, and what to do about it.
+/// What to do about being blocked.
 class _Blocked extends ConsumerWidget {
   const _Blocked();
 
@@ -104,8 +104,8 @@ class _Blocked extends ConsumerWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        'The pharmacy has blocked this account for now. If you think that is a mistake, call or '
-        'write to them. This page moves on by itself once they let you back in.',
+        'Contact the pharmacy to\u00A0unblock\u00A0it',
+        textAlign: TextAlign.center,
         style: context.text.bodyLarge,
       ),
       if (ref.rows(Col.reminders).any((r) => r.active)) ...[
@@ -119,8 +119,7 @@ class _Blocked extends ConsumerWidget {
               const SizedBox(width: Gap.m),
               Expanded(
                 child: Text(
-                  'Your medicine reminders keep ringing on this phone as long as you stay '
-                  'signed in.',
+                  'Medicine reminders keep ringing while you stay signed in',
                   style: context.text.bodyMedium,
                 ),
               ),
@@ -149,9 +148,7 @@ class _NextSteps extends ConsumerWidget {
             'Done',
             TubeStep(
               mark: const StepMark(Icons.check_rounded),
-              title: me.role == Role.rider
-                  ? 'You signed up as a rider'
-                  : 'You signed up as shop staff',
+              title: 'Account created',
               body: wholeTimes(dayTimeLabel(me.createdAt, ref.watch(clockProvider)())),
               fill: 1,
             ),
@@ -163,13 +160,12 @@ class _NextSteps extends ConsumerWidget {
                 approved ? Icons.check_rounded : Icons.badge_rounded,
                 waits: !approved,
               ),
-              title: 'An admin looks at your details',
+              title: 'Admin approval',
               body: !isDemo
-                  ? 'They may call you on ${phoneLabel(me.phone)}.'
+                  ? 'You may get a call on ${phoneLabel(me.phone)}'
                   : ref.watch(settingsProvider.select((s) => s.lively))
-                  ? 'In the demo one says yes within a few seconds. You can also step in and do it '
-                        'yourself.'
-                  : 'In the demo that can be you. Step in and say yes.',
+                  ? 'Takes a few seconds in the demo'
+                  : 'Login as ${Role.admin.label} to approve',
               fill: approved ? 1 : 0,
             ),
           ),
@@ -177,8 +173,7 @@ class _NextSteps extends ConsumerWidget {
             approved ? 'Now' : 'Next',
             TubeStep(
               mark: StepMark(approved ? Icons.check_rounded : null),
-              title: 'You can start',
-              body: 'This page moves on by itself as soon as they say yes.',
+              title: 'Start working',
               ahead: !approved,
               last: true,
             ),

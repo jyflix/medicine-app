@@ -9,23 +9,15 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/kit.dart';
 import '../../core/state/settings.dart';
 
-/// What the picture shows, in words: the counter, the ride and the front door.
+/// What the picture shows, in words: the counter, the ride and the front door. The lines break where
+/// it looks best, and at the same words whatever the size of the text.
 const _tour = [
-  (
-    title: 'Checked by a\u00A0pharmacist',
-    body: 'Send a photo of your prescription and your basket is filled for you.',
-  ),
-  (
-    title: 'Medicines at\u00A0your\u00A0door',
-    body: 'Order from the pharmacy around the corner and follow the scooter all the way.',
-  ),
-  (
-    title: 'Never miss a dose',
-    body: 'Reminders, refills on time, and a record for the whole family.',
-  ),
+  (title: 'Order in\na few taps', body: 'Search for a medicine or upload\u00A0a\u00A0prescription'),
+  (title: 'Delivered\nto your door', body: 'Track your order live on\u00A0the\u00A0map'),
+  (title: 'Never miss\na dose', body: 'Reminders and refills, right\u00A0on\u00A0time'),
 ];
 
-/// The first thing anyone sees: three promises told by one picture. The finger that turns
+/// The first thing anyone sees: what the app does, told by one picture. The finger that turns
 /// the page also packs the bag, rides the scooter and rings at the door.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
@@ -79,7 +71,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
+    final pal = context.pal, top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       body: Column(
         children: [
@@ -89,7 +81,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                 final side = pageInset(box.maxWidth);
                 final words = _heightOfWords(context, box.maxWidth - 2 * side);
                 // The words get what they need and the picture what is left.
-                final room = box.maxHeight - words - Gap.xl - Gap.s;
+                final room = box.maxHeight - words - 2 * Gap.xl;
                 final art = room < _smallest ? null : room;
                 return Stack(
                   children: [
@@ -105,9 +97,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                       itemBuilder: (context, i) => SingleChildScrollView(
                         padding: EdgeInsets.fromLTRB(
                           side,
-                          (art ?? MediaQuery.paddingOf(context).top) + Gap.xl,
+                          (art ?? top + _Skip.room) + Gap.xl,
                           side,
-                          Gap.s,
+                          Gap.xl,
                         ),
                         child: AnimatedBuilder(
                           animation: _pager,
@@ -115,6 +107,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                         ),
                       ),
                     ),
+                    PositionedDirectional(top: top + Gap.s, end: side, child: _skip()),
                   ],
                 );
               },
@@ -127,27 +120,22 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               builder: (context, box) => Padding(
                 padding: EdgeInsets.symmetric(horizontal: pageInset(box.maxWidth)),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Semantics(
-                          label: 'Page ${_page + 1} of ${_tour.length}',
-                          child: CustomPaint(
-                            size: _MarkerPainter.size,
-                            painter: _MarkerPainter(
-                              at: _at,
-                              repaint: _pager,
-                              rest: Color.lerp(pal.line, pal.muted, 0.35)!,
-                              a: pal.primary,
-                              b: pal.accent,
-                            ),
-                          ),
+                    Semantics(
+                      label: 'Page ${_page + 1} of ${_tour.length}',
+                      child: CustomPaint(
+                        size: _MarkerPainter.size,
+                        painter: _MarkerPainter(
+                          at: _at,
+                          repaint: _pager,
+                          rest: Color.lerp(pal.line, pal.muted, 0.35)!,
+                          a: pal.primary,
+                          b: pal.accent,
                         ),
-                        const Spacer(),
-                        _skip(),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: Gap.s),
+                    const SizedBox(height: 20),
                     CapsuleButton(
                       label: _page == _last ? 'Get started' : 'Next',
                       step: _page == _last,
@@ -176,22 +164,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
         ),
       );
     },
-    child: Pressable(
-      onTap: _finish,
-      shape: const StadiumBorder(),
-      depth: 0.94,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text('Skip', style: context.text.labelLarge!.copyWith(color: context.pal.muted)),
-          ),
-        ),
-      ),
-    ),
+    child: _Skip(onTap: _finish),
   );
 
   /// How tall the tallest page is, so that the picture stays put while they go by.
@@ -225,6 +198,46 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       wholeWords(context, title, style: context.text.displayMedium!, room: room, most: 1.5);
 }
 
+/// Leads past the tour. It lies on the picture, so it brings a background of its own.
+class _Skip extends StatelessWidget {
+  const _Skip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  static const _high = 44.0;
+
+  /// What the words below keep free for it when there is no picture.
+  static const room = Gap.s + _high;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Pressable(
+      onTap: onTap,
+      shape: const StadiumBorder(),
+      depth: 0.94,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: StadiumBorder(side: BorderSide(color: pal.line)),
+          color: pal.surface,
+          shadows: pal.lift,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _high),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text('Skip', style: context.text.labelLarge),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The words of one page. The sentence trails behind the title, as if it hung on it.
 class _Words extends StatelessWidget {
   const _Words(this.index, {required this.away});
@@ -251,6 +264,7 @@ class _Words extends StatelessWidget {
               header: true,
               child: Text(
                 title,
+                semanticsLabel: title.replaceAll('\n', ' '),
                 textScaler: _WelcomeScreenState._titleScaler(context, title, box.maxWidth),
                 style: context.text.displayMedium,
               ),

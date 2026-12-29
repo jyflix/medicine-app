@@ -580,7 +580,7 @@ void main() {
       ];
       for (final answer in asked) {
         expect(answer.outcome, '403 blocked');
-        expect(answer.json.str('message'), 'This account is blocked. Please contact the pharmacy.');
+        expect(answer.json.str('message'), 'This account is blocked. Contact the pharmacy.');
       }
 
       expect((await cust.send('POST', '/v1/signout')).status, 200);

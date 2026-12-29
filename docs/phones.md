@@ -5,8 +5,8 @@
 - [What the stores ask](#what-the-stores-ask)
 
 To just look at the app on an Android phone, take the file from the
-[latest release](https://github.com/jyflix/upchaar/releases/latest). It has the demo pharmacy in it and can
-connect to any server.
+[latest release](https://github.com/jyflix/upchaar/releases/latest). It is the demo pharmacy. An app for a real
+one has to be [built for it](make-it-yours.md#one-pharmacy-or-a-store).
 
 Before you hand out an app of your own, give it your own name and identifier, see
 [Make it yours](make-it-yours.md). Two apps with the same identifier cannot be on one phone, and no store takes

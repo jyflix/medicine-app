@@ -280,7 +280,7 @@ void main() {
       expect(await refusal(phone.app.setShopOpen(false)), isFault('denied'));
       expect(await refusal(phone.app.placeOrder(server.draft(qty: 0))), isA<AppFault>());
       final wrong = await refusal(phone.app.changePassword(current: 'no', next: 'chutney7'));
-      expect(wrong.message, 'Your current password is not right.');
+      expect(wrong.message, 'Your current password is wrong.');
       const sorry = 'Something went wrong on the server. Please try again.';
       next(500, '{"code":"server","message":"$sorry"}');
       final broken = await refusal(phone.app.toggleFavourite('p0'));

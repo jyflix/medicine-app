@@ -119,7 +119,7 @@ void main() {
         for (var i = 0; i < 3; i++) {
           final friend = await join('55501 00002', code: asha.referralCode);
           final news = [for (final n in w.notices(friend.id)) n.title];
-          expect(news, [if (i > 0) 'Your invite code brings no reward this time']);
+          expect(news, [if (i > 0) 'No reward for your invite code']);
           await strip(friend.id);
           await free(friend.id);
         }

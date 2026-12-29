@@ -117,13 +117,13 @@ void main() {
         await reply('12345', 'mango tree'),
         await reply('nobody', 'mango tree'),
       };
-      expect(byPhone, {'That phone number or password is not right.'});
+      expect(byPhone, {'Wrong mobile number or password.'});
       final byEmail = {
         await reply('asha@example.com', 'mango'),
         await reply('nobody@example.com', 'mango tree'),
         await reply('@', 'mango tree'),
       };
-      expect(byEmail, {'That email address or password is not right.'});
+      expect(byEmail, {'Wrong email address or password.'});
     });
 
     test('takes as long to refuse an unknown number as a wrong password', () {
@@ -228,7 +228,7 @@ void main() {
       for (final role in ['customer', 'shopkeeper', 'rider']) {
         final no = SignUp.fromJson({...form, 'role': role, 'acceptsTerms': false});
         final fault = await w.refuses('bad-input', () async => w.engine.signUp(no));
-        expect(fault.message, contains('accept the terms of use and the privacy policy'));
+        expect(fault.message, contains('the terms of use and the privacy policy'));
       }
       expect(w.engine.signUp(SignUp.fromJson(form)).status, UserStatus.active);
     });
@@ -455,6 +455,36 @@ void main() {
         (entry.actorName, entry.action, entry.details),
         ('Person ride1', 'Changed their name', 'Now Ravi Kumar'),
       );
+    });
+  });
+
+  group('any number for the demo', () {
+    test('stands wherever the old one did, as if it had always been there', () async {
+      final home = await w.as('cust').saveAddress(place(phone: '90000 00001'));
+      final mothers = await w.as('cust').saveAddress(place(phone: '55501 00031'));
+      final rx = await w.as('cust').addPrescription(patientName: 'Baby', photos: ['pic_1']);
+      final order = await w.orderAt(OrderStatus.delivered);
+      w.db.put(Col.users, w.user('cust').copyWith(confirmedAt: () => w.time));
+
+      w.engine
+        ..renumber(w.user('cust'), '98765 43210')
+        ..renumber(w.user('ride1'), '98765 43211');
+
+      expect(w.user('cust').phone, '98765 43210');
+      expect(w.db.get(Col.addresses, home.id).phone, '98765 43210');
+      expect(w.db.get(Col.addresses, mothers.id).phone, '55501 00031');
+      expect(w.db.get(Col.prescriptions, rx.id).customerPhone, '98765 43210');
+      expect(w.order(order.id).customer.phone, '98765 43210');
+      expect(w.order(order.id).rider!.phone, '98765 43211');
+      expect(w.user('cust').past, isEmpty);
+      expect(w.user('cust').confirmedAt, isNotNull);
+      expect(w.engine.signIn('+91 98765 43210', 'secret1').id, 'cust');
+    });
+
+    test('is not one that somebody else has', () {
+      final taken = w.user('other').phone;
+      expect(() => w.engine.renumber(w.user('cust'), taken), throwsA(isA<AppFault>()));
+      expect(w.user('cust').phone, '9000000001');
     });
   });
 

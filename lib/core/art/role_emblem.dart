@@ -8,6 +8,7 @@ import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 import '../theme/app_theme.dart';
 import '../widgets/motion.dart';
 import '../widgets/pressable.dart';
+import '../widgets/whole_words.dart';
 import 'spot_art.dart';
 
 /// A small scene that stands for a role, always in that role's own colours whatever the
@@ -22,27 +23,27 @@ class RoleEmblem extends StatelessWidget {
   final double size;
   final double t;
 
+  /// Draws the scene of a role into a square, for pictures that it is a part of.
+  static ScenePainter painter(Role role, Brightness brightness, double t) => ScenePainter(
+    switch (role) {
+      Role.customer => _home,
+      Role.shopkeeper => _mortar,
+      Role.rider => _scooter,
+      Role.admin => _clipboard,
+      Role.support => _headset,
+    },
+    Pal.of(role, brightness).inks,
+    t,
+  );
+
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: CustomPaint(
-      size: Size.square(size),
-      painter: ScenePainter(
-        switch (role) {
-          Role.customer => _home,
-          Role.shopkeeper => _mortar,
-          Role.rider => _scooter,
-          Role.admin => _clipboard,
-          Role.support => _headset,
-        },
-        Pal.of(role, context.pal.brightness).inks,
-        t,
-      ),
-    ),
+    child: CustomPaint(size: Size.square(size), painter: painter(role, context.pal.brightness, t)),
   );
 }
 
-/// One choice on the role picker: a wide capsule in the role's two colours. Its halves
-/// part under the finger, and the scene plays when it is chosen.
+/// One choice on the role picker: a wide capsule in the role's two colours, as tall as its parent
+/// wants it to be. Its halves part under the finger, and the scene plays when it is chosen.
 class RoleCapsule extends StatefulWidget {
   const RoleCapsule({
     super.key,
@@ -50,6 +51,7 @@ class RoleCapsule extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.art = 84,
   });
 
   final Role role;
@@ -57,12 +59,39 @@ class RoleCapsule extends StatefulWidget {
   final String subtitle;
   final VoidCallback onTap;
 
-  /// Big words need the room more than the picture and the arrow do.
-  static bool _isLarge(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) > 1.35;
-  static double _artOf(BuildContext context) => _isLarge(context) ? 60 : 84;
+  /// How wide the emblem is. The capsule is at least [_edge] taller on both sides.
+  final double art;
 
-  /// Where the two halves meet, from the left.
-  static double seamOf(BuildContext context) => _artOf(context) + 12;
+  static const _edge = 6.0, _before = Gap.l, _behind = Gap.xl;
+
+  /// The least height for an emblem that is [art] wide.
+  static double heightFor(double art) => art + 2 * _edge;
+
+  /// How long a line of words can be beside an emblem of this size, in a capsule of this width.
+  static double lineIn(double width, {required double art}) =>
+      width - heightFor(art) - _before - _behind;
+
+  /// The words on the right half. On its own for the way to the next page, on which they fade.
+  Widget face(BuildContext context) {
+    final ink = Pal.of(role, context.pal.brightness).onPrimary;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(heightFor(art) + _before, Gap.s, _behind, Gap.s),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: WholeWords(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(title, style: context.text.headlineMedium!.copyWith(color: ink)),
+              Text(subtitle, style: context.text.bodyMedium!.copyWith(color: ink)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   State<RoleCapsule> createState() => _RoleCapsuleState();
@@ -90,92 +119,79 @@ class _RoleCapsuleState extends State<RoleCapsule> with SingleTickerProviderStat
   }
 
   @override
-  Widget build(BuildContext context) {
-    final pal = Pal.of(widget.role, context.pal.brightness);
-    final scaler = MediaQuery.textScalerOf(context);
-    final large = RoleCapsule._isLarge(context);
-    final art = RoleCapsule._artOf(context);
-    return Listener(
-      onPointerDown: (e) => _hold(e.position),
-      onPointerMove: (e) {
-        // Past this the finger is scrolling the list, not pressing the capsule.
-        if (_held case final from? when (e.position - from).distance > kTouchSlop) _hold(null);
-      },
-      onPointerUp: (_) => _hold(null),
-      onPointerCancel: (_) => _hold(null),
-      child: Pressable(
-        onTap: _tap,
-        depth: 0.98,
-        shape: const StadiumBorder(),
-        label: '${widget.title}. ${widget.subtitle}',
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (e) => _hold(e.position),
+    onPointerMove: (e) {
+      // Past this the finger is scrolling the list, not pressing the capsule.
+      if (_held case final from? when (e.position - from).distance > kTouchSlop) _hold(null);
+    },
+    onPointerUp: (_) => _hold(null),
+    onPointerCancel: (_) => _hold(null),
+    child: Pressable(
+      onTap: _tap,
+      depth: 0.98,
+      shape: const StadiumBorder(),
+      label: '${widget.title}. ${widget.subtitle}',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: RoleCapsule.heightFor(widget.art)),
         child: Springy(
           target: _held == null ? 0 : 1,
           spring: Motion.bouncy,
-          builder: (context, open, child) => CustomPaint(
-            painter: _TilePainter(
-              a: pal.primary,
-              b: pal.accent,
-              seam: RoleCapsule.seamOf(context),
-              open: open,
+          builder: (context, open, child) => AnimatedBuilder(
+            animation: _scene,
+            builder: (context, child) => CustomPaint(
+              painter: RolePainter(
+                widget.role,
+                context.pal.brightness,
+                art: widget.art,
+                scene: _scene.value,
+                open: open,
+              ),
+              child: child,
             ),
             child: child,
           ),
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-                child: RepaintBoundary(
-                  child: AnimatedBuilder(
-                    animation: _scene,
-                    builder: (context, _) => RoleEmblem(widget.role, size: art, t: _scene.value),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(large ? 14 : 16, 14, 12, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        textScaler: scaler.clamp(maxScaleFactor: 1.5),
-                        style: context.text.titleLarge!.copyWith(color: pal.onPrimary),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.subtitle,
-                        style: context.text.bodySmall!.copyWith(color: pal.onPrimary),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (!large)
-                Padding(
-                  padding: const EdgeInsets.only(right: 22),
-                  child: Icon(Icons.arrow_forward_rounded, size: 22, color: pal.onPrimary),
-                ),
-            ],
-          ),
+          child: widget.face(context),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _TilePainter extends CustomPainter {
-  const _TilePainter({required this.a, required this.b, required this.seam, required this.open});
+/// Draws the capsule of a role: its two colours, and the emblem in the round window on them.
+///
+/// There are two shapes, and [big] leads from one to the other. At 0 the emblem is [art] wide and
+/// lies in the round end on the left, as in a [RoleCapsule]. At 1 it is in the middle, where the
+/// two colours then meet, and as large as the capsule allows.
+class RolePainter extends CustomPainter {
+  const RolePainter(
+    this.role,
+    this.brightness, {
+    this.art = 0,
+    this.big = 0,
+    this.scene = 0,
+    this.open = 0,
+  });
 
-  final Color a, b;
+  final Role role;
+  final Brightness brightness;
+  final double art, big;
 
-  /// Where the halves meet, from the left.
-  final double seam;
+  /// How far the scene has played.
+  final double scene;
+
+  /// How far the two halves have parted.
   final double open;
+
+  /// How wide the emblem is in the middle of a capsule that is [height] tall.
+  static double windowOf(double height) => height * 0.88;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final cap = Radius.circular(math.min(size.height / 2, 50));
+    final pal = Pal.of(role, brightness), end = RoleCapsule.heightFor(art);
+    final seam = lerpDouble(end, size.width / 2, big)!;
+    final window = lerpDouble(art, windowOf(size.height), big)!;
+    final cap = Radius.circular(math.min(size.height / 2, math.max(seam, 50)));
     final gap = math.max<double>(0, open) * 3.5;
     final lip = Radius.circular(gap * 1.6);
     // Closed halves overlap by a hair, so no light shows through the seam.
@@ -192,7 +208,7 @@ class _TilePainter extends CustomPainter {
           topRight: lip,
           bottomRight: lip,
         ),
-        Paint()..color = b,
+        Paint()..color = pal.accent,
       )
       ..drawRRect(
         RRect.fromLTRBAndCorners(
@@ -205,13 +221,25 @@ class _TilePainter extends CustomPainter {
           topLeft: lip,
           bottomLeft: lip,
         ),
-        Paint()..color = a,
+        Paint()..color = pal.primary,
+      )
+      ..save()
+      ..translate(
+        lerpDouble(end / 2, size.width / 2, big)! - window / 2,
+        (size.height - window) / 2,
       );
+    RoleEmblem.painter(role, brightness, scene).paint(canvas, Size.square(window));
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_TilePainter old) =>
-      a != old.a || b != old.b || seam != old.seam || open != old.open;
+  bool shouldRepaint(RolePainter old) =>
+      role != old.role ||
+      brightness != old.brightness ||
+      art != old.art ||
+      big != old.big ||
+      scene != old.scene ||
+      open != old.open;
 }
 
 // ---------------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/art/prescription_art.dart';
 import 'package:pharmacy/core/backend/backend.dart';
+import 'package:pharmacy/core/backend/local_backend.dart';
 import 'package:pharmacy/core/brand.dart';
 import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/services/alerts.dart';
@@ -1569,15 +1570,30 @@ void main() {
         if (!context.mounted) return;
         expect(await go(context, phone), isFalse);
         await settle(tester);
-        expect(
-          find.text('That is a demo number, so there is nobody to call.'),
-          findsOneWidget,
-          reason: phone,
-        );
+        expect(find.text('Demo numbers cannot be called'), findsOneWidget, reason: phone);
         expect(find.text('Copy'), findsNothing);
         await settle(tester, 6000);
       }
       expect(opened, isEmpty);
+    });
+
+    testWidgets('leaves whoever has the number alone that was typed to look at the demo', (
+      tester,
+    ) async {
+      final world = buildDemoWorld(DateTime(2026, 6, 18, 11, 20));
+      final demo = LocalBackend.inMemory(world.db, world.vault);
+      addTearDown(() => demo.dispose().ignore());
+      const number = '98765 43210';
+      await demo.enter(Role.rider, phone: number);
+      final context = await screen(tester, backend: demo);
+      if (!context.mounted) return;
+      expect(await Launch.call(context, '+91 $number'), isFalse);
+      await settle(tester, 6000);
+      expect(opened, isEmpty);
+      // The number of somebody who is not in the demo, such as a doctor, still works.
+      if (!context.mounted) return;
+      expect(await Launch.call(context, '98765 43211'), isTrue);
+      expect(links(), ['tel:9876543211']);
     });
 
     testWidgets('does not call nobody', (tester) async {

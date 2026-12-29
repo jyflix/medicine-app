@@ -3,13 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/kit.dart';
+import '../../../core/state/reads.dart';
 import '../../common/form_parts.dart' show FaultNote;
 import '../../common/policies.dart';
 import '../../common/tick_mark.dart';
 
-/// The privacy policy and the terms of use, with the tick that says yes to both. The form around it
-/// is not complete without that. It never starts out ticked, because a yes counts only when
-/// somebody gives it.
+/// The tick that says yes to the terms of use and the privacy policy. Both open with a tap on their
+/// name. The form around it is not complete without that. It never starts out ticked, because a yes
+/// counts only when somebody gives it.
 class AcceptTerms extends ConsumerStatefulWidget {
   const AcceptTerms({super.key, required this.onChanged});
 
@@ -20,7 +21,7 @@ class AcceptTerms extends ConsumerStatefulWidget {
 }
 
 class _AcceptTermsState extends ConsumerState<AcceptTerms> {
-  static const _missing = 'Please accept both to go on.';
+  static const _missing = 'Tick the box to continue';
 
   late final _terms = TapGestureRecognizer()..onTap = () => _read(openTermsOfUse);
   late final _privacy = TapGestureRecognizer()..onTap = () => _read(openPrivacyPolicy);
@@ -38,80 +39,78 @@ class _AcceptTermsState extends ConsumerState<AcceptTerms> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: Gap.m,
-    children: [
-      const PanelGroup(children: [PrivacyRow(), TermsRow()]),
-      FormField<bool>(
-        initialValue: false,
-        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-        validator: (accepts) => accepts! ? null : _missing,
-        builder: (field) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PanelGroup(children: [_tick(field)]),
-            // This has its room from the start. A page that grows after the form has scrolled to its
-            // end would leave these words out of sight.
-            Visibility(
-              visible: field.hasError,
-              maintainSize: true,
-              maintainAnimation: true,
-              maintainState: true,
-              child: const FaultNote(_missing),
+  Widget build(BuildContext context) {
+    // The server is asked for the pharmacy's own page now, so that it opens at once later.
+    ref.watch(privacyUrlProvider);
+    return FormField<bool>(
+      initialValue: false,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+      validator: (accepts) => accepts! ? null : _missing,
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _tick(field),
+          // This has its room from the start. A page that grows after the form has scrolled to its
+          // end would leave these words out of sight.
+          Visibility(
+            visible: field.hasError,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: const Padding(
+              padding: EdgeInsets.only(left: Gap.l),
+              child: FaultNote(_missing),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 
   Widget _tick(FormFieldState<bool> field) {
     final accepts = field.value!;
-    final link = TextStyle(
-      color: context.pal.primaryText,
-      decoration: TextDecoration.underline,
-      decorationColor: context.pal.primaryText,
-    );
-    return MergeSemantics(
-      child: Semantics(
-        checked: accepts,
-        child: Pressable(
-          onTap: () {
-            field.didChange(!accepts);
-            widget.onChanged(!accepts);
-          },
-          // One thing to tick for a screen reader. The two rows above open the same pages.
-          label: 'I accept the terms of use and the privacy policy',
-          depth: 0.985,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            child: Row(
-              spacing: 14,
-              children: [
-                // As wide as the pictures of the rows above, for as long as these are there.
-                SizedBox(
-                  width: context.roomy ? 42 : 32,
-                  child: Center(child: TickMark(accepts)),
-                ),
-                Expanded(
-                  child: Text.rich(
-                    style: context.text.titleMedium,
-                    TextSpan(
-                      children: [
-                        const TextSpan(text: 'I accept the '),
-                        TextSpan(text: 'terms of use', style: link, recognizer: _terms),
-                        const TextSpan(text: ' and the '),
-                        TextSpan(text: 'privacy policy', style: link, recognizer: _privacy),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+    void change() {
+      field.didChange(!accepts);
+      widget.onChanged(!accepts);
+    }
+
+    final link = TextStyle(color: context.pal.primaryText, fontWeight: FontWeight.w700);
+    return Row(
+      children: [
+        MergeSemantics(
+          child: Semantics(
+            checked: accepts,
+            child: Pressable(
+              onTap: change,
+              label: 'I agree to the Terms of use and Privacy policy',
+              depth: 0.9,
+              child: SizedBox.square(dimension: 48, child: Center(child: TickMark(accepts))),
             ),
           ),
         ),
-      ),
+        const SizedBox(width: Gap.xs),
+        Expanded(
+          // A tap beside the two names counts for the tick as well.
+          child: GestureDetector(
+            onTap: change,
+            excludeFromSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Gap.m),
+              child: Text.rich(
+                style: context.text.bodyMedium,
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'I agree to the '),
+                    TextSpan(text: 'Terms\u00A0of\u00A0use', style: link, recognizer: _terms),
+                    const TextSpan(text: ' and\u00A0'),
+                    TextSpan(text: 'Privacy\u00A0policy', style: link, recognizer: _privacy),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

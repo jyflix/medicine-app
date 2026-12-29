@@ -104,18 +104,17 @@ builds the app for the releases, and to `flutter build ipa` in `tool/iphone.sh`.
 
 ## One pharmacy, or a store
 
-The app opens with the demo, and people type in where their pharmacy is. These settings change that, for an app
-that belongs to your pharmacy or goes into a store. Like those of the map, they are told to the build, and each of
-them may be left out:
+Without any settings the app is the demo. These make it the app of your pharmacy, and get it ready for a store. Like
+those of the map, they are told to the build, and each of them may be left out:
 
 | Setting | What it does | Without it |
 | --- | --- | --- |
-| `PHARMACY_SERVER` | The address of your server. A new phone opens there after the first pages, and nobody has to type anything. "Look around without an account" leads to the demo | The app opens with the demo |
+| `PHARMACY_SERVER` | The address of your server. A new phone opens there after the first pages, and "Try the demo" leads to the demo | The app is the demo, and connects to no pharmacy |
 | `PHARMACY_NAME` | What your pharmacy is called, for people who have not signed in yet | It goes by its address |
 | `PRIVACY_POLICY` | Your web page about privacy. If the pharmacy has one in its shop settings, that one comes first | The app shows a page of its own |
 | `TERMS_OF_USE` | Your web page with the terms of use | The app shows a page of its own |
 | `SUPPORT_PAGE` | Your web page with help for the app, which "Help on the web" in the settings opens | There is no such row |
-| `STORE` | With `true` the app only connects to addresses with https, also inside the shop. If it has no `PHARMACY_SERVER`, "Connect to your pharmacy" is the first thing it offers | Inside the shop an address may do without https |
+| `STORE` | With `true` the address of the server has to begin with https, also inside the shop | Inside the shop it may begin with `http://` |
 
 ```sh
 flutter build apk --release \
@@ -128,11 +127,14 @@ flutter build apk --release \
 
 `flutter build appbundle` and `flutter build ipa` take the same settings, and `--dart-define=STORE=true` as well.
 
-- **An address needs https and a name,** such as `https://shop.example.com`. One that begins with `http://` or is
-  made of numbers counts as left out, so open the finished app once and look.
-- **A phone that has the app keeps its pharmacy,** also when the next version is built for another one. Only an
-  app with `STORE` leaves a pharmacy without https. People are signed out there, and their medicine reminders
-  stay silent until they sign in again. So put https in front of the server before you hand out such an app.
+- **An address needs https and a name,** such as `https://shop.example.com`. Only the server may do without while
+  it is on your computer or in the same Wi-Fi, such as `http://192.168.1.10:8080`, which is good for
+  [trying it](development.md#with-a-server-on-the-same-computer). Any other address counts as left out, so open the
+  finished app once and look.
+- **A phone that has the app keeps its pharmacy,** also when the next version is built for another one, and one
+  that was in the demo opens there again, with a button that leads to the pharmacy. Only an app with `STORE` leaves
+  a pharmacy without https. People are signed out there, and their medicine reminders stay silent until they sign
+  in again. So put https in front of the server before you hand out such an app.
 - **The app's own pages** are `lib/features/account/privacy_screen.dart` and
   `lib/features/account/terms_screen.dart`. People rely on every sentence. Whoever changes what is kept, who sees
   it or how long it stays, changes them too.
@@ -160,4 +162,4 @@ translating the whole app is a bigger job. Two things already speak other langua
 | Brand names of medicines | `packages/pharmacy_core/lib/src/names.dart` |
 | The number plate on a rider's page, with "IND" in its corner | `lib/features/ride/widgets/vehicle_card.dart` |
 | The demo pharmacy | `packages/pharmacy_core/lib/src/seed`: products, people, places and 45 days of history |
-| Phone numbers | the app takes numbers from everywhere, with 8 to 15 digits. Only WhatsApp needs the country code: `_international` in `lib/core/services/launch.dart` puts 91 in front of ten digits without one |
+| Mobile numbers | people sign in and sign up with the ten digits of an Indian number, behind a fixed +91: `MobileField` in `lib/core/widgets/fields.dart`. The server and all other fields take numbers from everywhere, with 8 to 15 digits. WhatsApp needs the country code: `_international` in `lib/core/services/launch.dart` puts 91 in front of ten digits without one |

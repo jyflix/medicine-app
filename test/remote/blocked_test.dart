@@ -85,7 +85,7 @@ void main() {
     Future<void> refuse(Future<Object?> command) => expectLater(
       command,
       throwsA(
-        isFault('blocked').having((f) => f.message, 'message', contains('contact the pharmacy')),
+        isFault('blocked').having((f) => f.message, 'message', contains('Contact the pharmacy')),
       ),
     );
     await refuse(phone.app.toggleFavourite('p1').then((_) => null));

@@ -48,13 +48,20 @@ dart pub get
 dart run bin/server.dart --demo
 ```
 
-Then, on the sign-in page of the app, "Connect to your pharmacy":
+Then start the app in another terminal, with the address of the server as the phone sees it:
 
-| From | Address |
+```sh
+flutter run --dart-define=PHARMACY_SERVER=http://10.0.2.2:8080
+```
+
+| The app runs on | Address |
 | --- | --- |
-| an Android emulator | `10.0.2.2:8080` |
-| an iPhone simulator | `localhost:8080` |
-| a phone in the same Wi-Fi | the address of your computer, such as `192.168.1.10:8080` |
+| an Android emulator | `http://10.0.2.2:8080` |
+| an iPhone simulator | `http://localhost:8080` |
+| a phone in the same Wi-Fi | the address of your computer, such as `http://192.168.1.10:8080` |
+
+If it has run as the demo there before, it opens as the demo again. A button below the five roles leads to the
+server.
 
 The numbers are `55500 00001` for a customer, then `00002` shopkeeper, `00003` rider, `00004` admin and `00005`
 support, and the password is always `demo123`. Unlike on the phone, nobody is played for you here. To start

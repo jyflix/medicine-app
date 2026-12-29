@@ -41,8 +41,8 @@ extension Accounts on Engine {
     final user = findByLogin(login);
     final right = _passwords.matches(password, vault[user?.id] ?? _passwords.decoy);
     if (user == null || !right) {
-      final typed = login.contains('@') ? 'email address' : 'phone number';
-      throw AppFault('bad-login', 'That $typed or password is not right.');
+      final typed = login.contains('@') ? 'email address' : 'mobile number';
+      throw AppFault('bad-login', 'Wrong $typed or password.');
     }
     if (user.status == UserStatus.blocked) {
       throw const AppFault.blocked();
@@ -61,7 +61,7 @@ extension Accounts on Engine {
       throw const AppFault.denied('Ask an admin to create this kind of account.');
     }
     if (!form.acceptsTerms) {
-      Engine._refuse('bad-input', 'Please accept the terms of use and the privacy policy first.');
+      Engine._refuse('bad-input', 'Agree to the terms of use and the privacy policy first.');
     }
     return transact(() {
       final waits = form.role != Role.customer;
@@ -71,7 +71,7 @@ extension Accounts on Engine {
           ? null
           : db.all(Col.users).where((u) => u.referralCode == code && u.isActive).firstOrNull;
       if (code != '' && inviter == null) {
-        Engine._refuse('bad-input', 'That invite code does not exist. Check it or leave it out.');
+        Engine._refuse('bad-input', 'This invite code does not exist.');
       }
       var user = _createUser(
         name: form.name,
@@ -98,8 +98,8 @@ extension Accounts on Engine {
         _notify(
           user.id,
           NoticeKind.account,
-          'Your invite code brings no reward this time',
-          body: 'It is for people who are new here, and your number has ordered from us before.',
+          'No reward for your invite code',
+          body: 'It is for new customers. Your number has ordered here before.',
         );
       }
       if (waits) {
@@ -141,6 +141,37 @@ extension Accounts on Engine {
     vault[user.id] = _passwords.hash(password, _random);
     return _put(Col.users, user);
   }
+
+  /// Makes [phone] the number of [user], and puts it wherever the old one stands beside their name.
+  ///
+  /// This is for the demo, which lets everybody in with any number they like. Unlike a change in
+  /// the profile it leaves no trace in their past, and what the shop has confirmed stays confirmed.
+  AppUser renumber(AppUser user, String phone) => transact(() {
+    final next = user.copyWith(phone: _phoneFrom(phone, except: user.id));
+    String change(String phone) => phoneKey(phone) == phoneKey(user.phone) ? next.phone : phone;
+    Contact changed(Contact who) => who.copyWith(phone: change(who.phone));
+    for (final a in db.all(Col.addresses).where((a) => a.userId == user.id).toList()) {
+      _put(Col.addresses, a.copyWith(phone: change(a.phone)));
+    }
+    for (final rx in db.all(Col.prescriptions).where((p) => p.userId == user.id).toList()) {
+      _put(Col.prescriptions, rx.copyWith(customerPhone: change(rx.customerPhone)));
+    }
+    for (final o in db.all(Col.orders).toList()) {
+      if (o.customer.id == user.id) {
+        final home = o.address;
+        _put(
+          Col.orders,
+          o.copyWith(
+            customer: changed(o.customer),
+            address: () => home?.copyWith(phone: change(home.phone)),
+          ),
+        );
+      } else if (o.rider?.id == user.id) {
+        _put(Col.orders, o.copyWith(rider: () => changed(o.rider!)));
+      }
+    }
+    return _put(Col.users, next);
+  });
 
   /// Remembers the number of [customer] as one that has ordered here, if it has, when they give
   /// it up. As long as they have it, nobody else can sign up with it.
@@ -189,13 +220,13 @@ extension Accounts on Engine {
 
   static String _nameFrom(String typed) {
     final name = tidy(typed, max: 60);
-    if (name == null) Engine._refuse('bad-input', 'That name is too long.');
+    if (name == null) Engine._refuse('bad-input', 'This name is too long.');
     if (name.length < 2 || !RegExp(r'\p{L}', unicode: true).hasMatch(name)) {
-      Engine._refuse('bad-input', 'Please enter a full name.');
+      Engine._refuse('bad-input', 'Enter a full name.');
     }
     // Every script is welcome. Emoji and symbols are not: names go on bills and avatars.
     if (RegExp(r'[^\p{L}\p{M}\p{N}\p{P}\p{Zs}`´\u200C\u200D]', unicode: true).hasMatch(name)) {
-      Engine._refuse('bad-input', 'Please leave emoji and symbols out of the name.');
+      Engine._refuse('bad-input', 'Leave emoji and symbols out of the name.');
     }
     return name;
   }
@@ -214,10 +245,10 @@ extension Accounts on Engine {
   static final _dash = RegExp(r'[\p{Pd}\u2212]', unicode: true);
 
   String _phoneFrom(String typed, {String? except}) {
-    final phone = _dialable(typed, 'Please enter a valid phone number.');
+    final phone = _dialable(typed, 'Enter a valid phone number.');
     final key = phoneKey(phone);
     if (db.all(Col.users).any((u) => u.id != except && phoneKey(u.phone) == key)) {
-      Engine._refuse('taken', 'There is already an account with this phone number.');
+      Engine._refuse('taken', 'This number already has an account.');
     }
     return phone;
   }
@@ -229,10 +260,10 @@ extension Accounts on Engine {
     final email = tidy(typed, max: 254, code: true)?.toLowerCase();
     if (email == '') return null;
     if (email == null || !_isEmail(email)) {
-      Engine._refuse('bad-input', 'Please enter a valid email address.');
+      Engine._refuse('bad-input', 'Enter a valid email address.');
     }
     if (db.all(Col.users).any((u) => u.id != except && u.email?.toLowerCase() == email)) {
-      Engine._refuse('taken', 'There is already an account with this email address.');
+      Engine._refuse('taken', 'This email address already has an account.');
     }
     return email;
   }
@@ -242,12 +273,12 @@ extension Accounts on Engine {
       Engine._refuse('bad-input', 'Use at least ${Passwords.minLength} characters.');
     }
     if (password.length > Passwords.maxLength) {
-      Engine._refuse('bad-input', 'That password is too long.');
+      Engine._refuse('bad-input', 'This password is too long.');
     }
     final isPhone =
         RegExp(r'^[\d+() .-]+$').hasMatch(password) && phoneKey(password) == phoneKey(phone);
     if (isPhone || Passwords.isEasyToGuess(password)) {
-      Engine._refuse('bad-input', 'That password is too easy to guess. Try a few words together.');
+      Engine._refuse('bad-input', 'This password is too easy to guess.');
     }
   }
 
@@ -257,11 +288,11 @@ extension Accounts on Engine {
     for (final (i, typed) in args.strings(key).indexed) {
       final label = tidy(typed, max: max);
       if (label == null) {
-        Engine._refuse('bad-input', 'Please keep each entry to $max characters or fewer.');
+        Engine._refuse('bad-input', 'Keep each entry to $max characters or fewer.');
       }
       if (label.isNotEmpty) labels.putIfAbsent(label.toLowerCase(), () => label);
       if (labels.length > 20 || i > 200) {
-        Engine._refuse('too-many', 'Please keep the list to 20 entries.');
+        Engine._refuse('too-many', 'Keep the list to 20 entries.');
       }
     }
     return [...labels.values];
@@ -332,10 +363,10 @@ extension Accounts on Engine {
   Object? _changePassword(AppUser me, Json args) {
     final next = args.str('next');
     if (!_passwords.matches(args.str('current'), vault[me.id] ?? '')) {
-      Engine._refuse('bad-login', 'Your current password is not right.');
+      Engine._refuse('bad-login', 'Your current password is wrong.');
     }
     if (next == args.str('current')) {
-      Engine._refuse('bad-input', 'That is your current password. Choose a new one.');
+      Engine._refuse('bad-input', 'This is your current password.');
     }
     _checkPassword(next, me.phone);
     vault[me.id] = _passwords.hash(next, _random);
@@ -344,7 +375,7 @@ extension Accounts on Engine {
 
   Object? _deleteAccount(AppUser me, Json args) {
     if (!_passwords.matches(args.str('password'), vault[me.id] ?? '')) {
-      Engine._refuse('bad-login', 'That password is not right.');
+      Engine._refuse('bad-login', 'Wrong password.');
     }
     final number = phoneKey(me.phone);
     bool isMine(Order o) =>
@@ -352,15 +383,15 @@ extension Accounts on Engine {
         o.rider?.id == me.id ||
         o.customer.id.isEmpty && phoneKey(o.customer.phone) == number;
     if (db.all(Col.orders).any((o) => o.status.isOpen && isMine(o))) {
-      Engine._refuse('busy', 'Please wait until your open orders are finished.');
+      Engine._refuse('busy', 'Finish or cancel your open orders first.');
     }
     if (me.role == Role.rider) {
       final bag = db.all(Col.orders).where((o) => o.comingBack && o.rider?.id == me.id);
       if (bag.firstOrNull case final o?) {
-        Engine._refuse('busy', 'Please bring ${o.number} back to the shop first.');
+        Engine._refuse('busy', 'Return ${o.number} to the shop first.');
       }
       if (_balance(me.id, LedgerKind.cash) > 0) {
-        Engine._refuse('busy', 'Please hand over the cash you collected first.');
+        Engine._refuse('busy', 'Deposit the collected cash first.');
       }
       final owed = Money(_balance(me.id, LedgerKind.earning));
       if (owed.isPositive) {
@@ -479,7 +510,7 @@ extension Accounts on Engine {
     final bloodGroup = Engine._text(args, 'bloodGroup', or: '', max: 10);
     final saved = typed.copyWith(
       id: at < 0 ? _newId('pat') : typed.id,
-      name: Engine._text(args, 'name', max: 60, need: 'Please enter a name.'),
+      name: Engine._text(args, 'name', max: 60, need: 'Enter a name.'),
       relation: Engine._text(args, 'relation', max: 30),
       bloodGroup: () => bloodGroup.isEmpty ? null : bloodGroup,
       allergies: _labels(args, 'allergies'),

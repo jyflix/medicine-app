@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmacy/app/backends.dart';
@@ -15,7 +12,6 @@ import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 void main() {
-  late HttpServer server;
   late MemoryStore store;
   late ProviderContainer app;
 
@@ -24,13 +20,6 @@ void main() {
 
   setUp(() async {
     edition = Edition();
-    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    server.listen((request) {
-      request.response
-        ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'app': 'medicine-app', 'protocol': 1, 'name': 'Asha Medicals'}))
-        ..close();
-    });
     final files = MemoryFiles();
     final demo = LocalBackend(files);
     await demo.open();
@@ -49,7 +38,6 @@ void main() {
   tearDown(() async {
     await app.read(backendProvider).dispose();
     app.dispose();
-    await server.close(force: true);
   });
 
   test('moves to a pharmacy and back, and remembers which', () async {
@@ -57,9 +45,7 @@ void main() {
     await app.read(backendProvider).signIn(demoLogins[Role.customer]!, demoPassword);
     await app.read(apiProvider).updateProfile(name: 'Someone Else');
 
-    final shop = await backends.find('127.0.0.1:${server.port}');
-    expect(shop.name, 'Asha Medicals');
-    await backends.connect(shop);
+    await backends.connect((address: Uri.parse('https://shop.example.com'), name: 'Asha Medicals'));
     expect(app.read(backendProvider), isA<RemoteBackend>());
     expect(app.read(backendProvider).isDemo, isFalse);
     expect(app.read(sessionProvider), isNull);
@@ -93,23 +79,5 @@ void main() {
 
   test('belongs to no pharmacy unless the app was built for one', () {
     expect(app.read(backendsProvider).own, isNull);
-  });
-
-  test('an app from a store does not connect to a pharmacy without https', () async {
-    edition = Edition(forStore: true);
-    await expectLater(
-      app.read(backendsProvider).find('127.0.0.1:${server.port}'),
-      throwsA(isA<AppFault>().having((f) => f.code, 'code', 'not-secure')),
-    );
-  });
-
-  test('says what is wrong when nobody answers', () async {
-    final port = server.port;
-    await server.close(force: true);
-    await expectLater(
-      app.read(backendsProvider).find('127.0.0.1:$port'),
-      throwsA(isA<AppFault>().having((f) => f.message, 'message', isNotEmpty)),
-    );
-    expect(app.read(backendProvider).isDemo, isTrue);
   });
 }
