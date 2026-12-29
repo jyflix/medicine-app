@@ -15,6 +15,7 @@ void main() {
         expect([
           edition.server,
           edition.serverName,
+          edition.reviewServer,
           edition.privacyPolicy,
           edition.termsOfUse,
           edition.supportPage,
@@ -83,6 +84,15 @@ void main() {
       ]) {
         expect(Edition(server: address).server, isEmpty, reason: address);
       }
+    });
+
+    test('know a server for the reviewers only beside that of a pharmacy', () {
+      const pharmacy = 'https://shop.example.com', review = 'https://try.example.com';
+      expect(Edition(server: pharmacy, reviewServer: '$review/').reviewServer, review);
+      expect(Edition(reviewServer: review).reviewServer, isEmpty);
+      const near = 'http://192.168.1.10:8080';
+      expect(Edition(server: pharmacy, reviewServer: near).reviewServer, near);
+      expect(Edition(forStore: true, server: pharmacy, reviewServer: near).reviewServer, isEmpty);
     });
 
     test('call a pharmacy without a name by its address', () {

@@ -165,13 +165,13 @@ class _AtThePharmacyState extends ConsumerState<_AtThePharmacy> {
     if (host.busy || !checkForm(_form)) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final pal = context.pal;
-    final backend = ref.read(backendProvider);
+    final backends = ref.read(backendsProvider);
     try {
       await host.doors(
         from: globalRect(_button.currentContext!),
         a: pal.primary,
         b: pal.accent,
-        work: () => backend.signIn(_phone.text, _password.text),
+        work: () => backends.signIn(_phone.text, _password.text),
       );
       TextInput.finishAutofillContext();
     } on Object catch (error) {

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../core/backend/backend.dart';
 import '../core/backend/files.dart';
@@ -64,6 +65,27 @@ final class Backends {
   /// Connects to [shop], which is the app's [own], signed out. The demo and everything in it stay on
   /// this phone for later.
   Future<void> connect(Pharmacy shop) => _use('${shop.address}', shop.name);
+
+  /// Signs in at the pharmacy. The phone numbers of the demo, which nobody can have, lead to
+  /// [Edition.reviewServer] instead, when the app was built with one.
+  Future<void> signIn(String login, String password) async {
+    await _goWith(login);
+    await _ref.read(backendProvider).signIn(login, password);
+  }
+
+  /// Creates an account at the pharmacy, or where [signIn] would look for its number.
+  Future<void> signUp(SignUp form) async {
+    await _goWith(form.phone);
+    await _ref.read(backendProvider).signUp(form);
+  }
+
+  /// Goes to the server that knows this number, and stays where the app is when that is right.
+  Future<void> _goWith(String phone) async {
+    final Edition(:server, :serverName, :reviewServer) = _ref.read(editionProvider);
+    if (reviewServer.isEmpty) return;
+    final isThere = _ref.read(settingsProvider).server == reviewServer;
+    if (isDemoPhone(phone) != isThere) await _use(isThere ? server : reviewServer, serverName);
+  }
 
   /// Goes back to the demo. The session at the pharmacy ends, and the copy of its data and its
   /// photos are removed from this phone.

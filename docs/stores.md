@@ -5,7 +5,7 @@ of them people try it by hand. The rules here are those of December 2026. They c
 behind a rule before you rely on it.
 
 1. [What has to be ready first](#what-has-to-be-ready-first)
-2. [Five settings](#five-settings)
+2. [Six settings](#six-settings)
 3. [Google Play](#google-play)
 4. [The App Store](#the-app-store)
 5. [What the reviewers need](#what-the-reviewers-need)
@@ -54,24 +54,26 @@ When somebody asks you by email to delete their account, call their number first
 open them under People, tap "Reset password", sign in as them and delete it. Nobody can sign in to an account
 that you have blocked, so unblock it first, on the same page.
 
-## Five settings
+## Six settings
 
 The app from a store opens at your pharmacy, because
-[demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). Five settings say which
-one it is and where your web pages are. [Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of
-them. They are no secrets, and each may stay empty.
+[demos do not belong there](https://developer.apple.com/app-store/review/guidelines/#2.2). Six settings say which
+one it is, where [the reviewers](#what-the-reviewers-need) sign in, and where your web pages are.
+[Make it yours](make-it-yours.md#one-pharmacy-or-a-store) explains each of them. They are no secrets, and each may
+stay empty.
 
 GitHub builds the app for Google Play, so tell GitHub, with its [command line](https://cli.github.com):
 
 ```sh
 gh variable set PHARMACY_SERVER --body "https://shop.example.com"
 gh variable set PHARMACY_NAME --body "Asha Medicals"
+gh variable set REVIEW_SERVER --body "https://try.example.com"
 gh variable set PRIVACY_POLICY --body "https://example.com/privacy"
 gh variable set TERMS_OF_USE --body "https://example.com/terms"
 gh variable set SUPPORT_PAGE --body "https://example.com/help"
 ```
 
-They count from the next release on, and `gh variable list` shows them. For the App Store you type the same five on
+They count from the next release on, and `gh variable list` shows them. For the App Store you type the same six on
 your Mac.
 
 ## Google Play
@@ -114,6 +116,7 @@ how to get it, and builds the app.
    cd upchaar
    export PHARMACY_SERVER="https://shop.example.com"
    export PHARMACY_NAME="Asha Medicals"
+   export REVIEW_SERVER="https://try.example.com"
    export PRIVACY_POLICY="https://example.com/privacy"
    export TERMS_OF_USE="https://example.com/terms"
    export SUPPORT_PAGE="https://example.com/help"

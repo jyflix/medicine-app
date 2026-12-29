@@ -11,6 +11,9 @@ import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
+import 'fake_server.dart';
+import 'support.dart';
+
 void main() {
   late MemoryStore store;
   late ProviderContainer app;
@@ -79,5 +82,82 @@ void main() {
 
   test('belongs to no pharmacy unless the app was built for one', () {
     expect(app.read(backendsProvider).own, isNull);
+  });
+
+  group('with a server for the reviewers', () {
+    late FakeServer own, forReview;
+    late Backends backends;
+
+    setUp(() async {
+      own = await openShop();
+      forReview = await openShop();
+      edition = Edition(
+        server: '${own.address}',
+        serverName: 'Asha Medicals',
+        reviewServer: '${forReview.address}',
+      );
+      backends = app.read(backendsProvider);
+      await backends.connect(backends.own!);
+    });
+
+    /// Who is signed in at the pharmacy, and who at the server for the reviewers.
+    (int, int) signedIn() => (own.sessionCount, forReview.sessionCount);
+
+    test('the numbers of the demo lead there, and every other one to the pharmacy', () async {
+      const asha = SignUp(
+        name: 'Asha Rao',
+        phone: '98765 43210',
+        password: password,
+        acceptsTerms: true,
+      );
+      await backends.signUp(asha);
+      expect(app.read(meProvider)!.name, 'Asha Rao');
+      expect(signedIn(), (1, 0));
+      await app.read(backendProvider).signOut();
+
+      await backends.signIn(people['cust']!, password);
+      expect(app.read(sessionProvider)!.userId, 'cust');
+      expect(signedIn(), (0, 1));
+      // The sign-in page never says another name than that of the pharmacy.
+      expect(app.read(settingsProvider).serverName, 'Asha Medicals');
+      await app.read(backendProvider).signOut();
+
+      await backends.signIn(asha.phone, password);
+      expect(app.read(meProvider)!.name, 'Asha Rao');
+      expect(signedIn(), (1, 0));
+      expect(app.read(settingsProvider).server, '${own.address}');
+    });
+
+    test('a new account with such a number is made there as well', () async {
+      await backends.signUp(
+        const SignUp(
+          name: 'Reviewer',
+          phone: '55500 12345',
+          password: password,
+          acceptsTerms: true,
+        ),
+      );
+      expect(signedIn(), (0, 1));
+      await app.read(backendProvider).signOut();
+      await backends.signIn('5550012345', password);
+      expect(app.read(meProvider)!.name, 'Reviewer');
+      expect(signedIn(), (0, 1));
+    });
+
+    test('a wrong password there keeps nobody from the pharmacy', () async {
+      await expectLater(backends.signIn(people['cust']!, 'not it'), throwsA(isA<AppFault>()));
+      expect(app.read(sessionProvider), isNull);
+      await backends.signUp(
+        const SignUp(name: 'Asha Rao', phone: '9876543210', password: password, acceptsTerms: true),
+      );
+      expect(signedIn(), (1, 0));
+    });
+
+    test('and without one the pharmacy sees every number', () async {
+      edition = Edition(server: '${own.address}', serverName: 'Asha Medicals');
+      app.invalidate(editionProvider);
+      await backends.signIn(people['cust']!, password);
+      expect(signedIn(), (1, 0));
+    });
   });
 }

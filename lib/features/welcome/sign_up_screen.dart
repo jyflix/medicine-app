@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
+import '../../app/backends.dart';
 import '../../app/reveal.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -50,7 +51,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     if (host.busy || !checkForm(_form)) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final pal = Pal.of(_role, Theme.of(context).brightness);
-    final backend = ref.read(backendProvider);
+    final backends = ref.read(backendsProvider);
     final rides = _role == Role.rider && _vehicle != VehicleType.bicycle;
     final form = SignUp(
       name: _name.text,
@@ -69,7 +70,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         from: globalRect(_button.currentContext!),
         a: pal.primary,
         b: pal.accent,
-        work: () => backend.signUp(form),
+        work: () => backends.signUp(form),
       );
       TextInput.finishAutofillContext();
     } on Object catch (error) {

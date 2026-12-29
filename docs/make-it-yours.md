@@ -111,6 +111,7 @@ those of the map, they are told to the build, and each of them may be left out:
 | --- | --- | --- |
 | `PHARMACY_SERVER` | The address of your server. A new phone opens there after the first pages, and "Try the demo" leads to the demo | The app is the demo, and connects to no pharmacy |
 | `PHARMACY_NAME` | What your pharmacy is called, for people who have not signed in yet | It goes by its address |
+| `REVIEW_SERVER` | The address of a second server with the demo pharmacy, for those who [check the app for a store](stores.md#what-the-reviewers-need). Only the phone numbers of the demo sign in there | Nobody can sign in with those numbers |
 | `PRIVACY_POLICY` | Your web page about privacy. If the pharmacy has one in its shop settings, that one comes first | The app shows a page of its own |
 | `TERMS_OF_USE` | Your web page with the terms of use | The app shows a page of its own |
 | `SUPPORT_PAGE` | Your web page with help for the app, which "Help on the web" in the settings opens | There is no such row |

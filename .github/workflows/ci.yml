@@ -160,6 +160,7 @@ jobs:
         env:
           PHARMACY_SERVER: ${{ vars.PHARMACY_SERVER }}
           PHARMACY_NAME: ${{ vars.PHARMACY_NAME }}
+          REVIEW_SERVER: ${{ vars.REVIEW_SERVER }}
           PRIVACY_POLICY: ${{ vars.PRIVACY_POLICY }}
           TERMS_OF_USE: ${{ vars.TERMS_OF_USE }}
           SUPPORT_PAGE: ${{ vars.SUPPORT_PAGE }}
@@ -167,6 +168,7 @@ jobs:
           flutter build appbundle --release --dart-define=STORE=true \
             --dart-define=PHARMACY_SERVER="$PHARMACY_SERVER" \
             --dart-define=PHARMACY_NAME="$PHARMACY_NAME" \
+            --dart-define=REVIEW_SERVER="$REVIEW_SERVER" \
             --dart-define=PRIVACY_POLICY="$PRIVACY_POLICY" \
             --dart-define=TERMS_OF_USE="$TERMS_OF_USE" \
             --dart-define=SUPPORT_PAGE="$SUPPORT_PAGE"

@@ -6,8 +6,8 @@
 # A1B2C3D4E5 stands for the ID of your team at Apple. Sign in at https://developer.apple.com/account and
 # look under "Membership details".
 #
-# What the app has to know about the pharmacy comes from PHARMACY_SERVER, PHARMACY_NAME, PRIVACY_POLICY,
-# TERMS_OF_USE and SUPPORT_PAGE. docs/stores.md says what they mean and how to set them.
+# What the app has to know about the pharmacy comes from PHARMACY_SERVER, PHARMACY_NAME, REVIEW_SERVER,
+# PRIVACY_POLICY, TERMS_OF_USE and SUPPORT_PAGE. docs/stores.md says what they mean and how to set them.
 #
 # If something is missing on this Mac, the script ends and says how to get it. It only uses what every
 # Mac has, so nothing here may be newer than bash 3.2.
@@ -89,7 +89,7 @@ if ! LC_ALL=C grep -Eqx '[A-Z0-9]{10}' <<< "$team"; then
 fi
 
 echo "Building the app for the App Store. This takes about ten minutes. It gets these settings:"
-for name in PHARMACY_SERVER PHARMACY_NAME PRIVACY_POLICY TERMS_OF_USE SUPPORT_PAGE; do
+for name in PHARMACY_SERVER PHARMACY_NAME REVIEW_SERVER PRIVACY_POLICY TERMS_OF_USE SUPPORT_PAGE; do
   echo "  $name=${!name:-}"
 done
 echo "If one of them is wrong, press Ctrl and C, and look into docs/stores.md."
@@ -101,6 +101,7 @@ rm -rf build/ios/ipa
 FLUTTER_XCODE_DEVELOPMENT_TEAM="$team" flutter build ipa --release --dart-define=STORE=true \
   --dart-define=PHARMACY_SERVER="${PHARMACY_SERVER:-}" \
   --dart-define=PHARMACY_NAME="${PHARMACY_NAME:-}" \
+  --dart-define=REVIEW_SERVER="${REVIEW_SERVER:-}" \
   --dart-define=PRIVACY_POLICY="${PRIVACY_POLICY:-}" \
   --dart-define=TERMS_OF_USE="${TERMS_OF_USE:-}" \
   --dart-define=SUPPORT_PAGE="${SUPPORT_PAGE:-}" || true
