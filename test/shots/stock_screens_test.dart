@@ -206,12 +206,11 @@ void main() {
     await press(app, find.text('Try again'), 2600);
     await press(app, find.text('Undo sale'));
     await press(app, find.text('Wrong item'));
-    await press(app, find.widgetWithText(CapsuleButton, 'Undo this sale'), 5200);
+    await press(app, find.widgetWithText(CapsuleButton, 'Undo sale').last, 5200);
     await shot(tester, 'stock_state_undone_$tail');
     // Products that need a second look.
     await app.go(Paths.shopStock);
     await app.push(Paths.editProduct(para.id));
-    await press(app, find.text('Price and tax'));
     await type('Your price', '35');
     await shot(tester, 'stock_state_over_$tail');
     app.router.go(Paths.shopStock);
@@ -219,8 +218,7 @@ void main() {
     await app.push(Paths.newProduct);
     await type('Name', 'Paracetamol 650');
     await shot(tester, 'stock_state_twin_$tail');
-    await press(app, find.text('Stock').last);
-    await press(app, find.text('It is on the shelf already'));
+    await press(app, find.text('Opening stock'));
     await shot(tester, 'stock_state_opening_$tail');
     await press(app, find.text('Add product'));
     await shot(tester, 'stock_state_missing_$tail');
@@ -525,7 +523,7 @@ void main() {
         scale: 1,
       );
       await press(app, find.text('Receive'));
-      await press(app, find.widgetWithText(AppField, 'Batch number'));
+      await press(app, find.byWidgetPredicate((w) => w is AppField && w.label == 'Batch number'));
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       await app.settle(500);
       for (final typed in ['CAL7711', '0828', '40']) {

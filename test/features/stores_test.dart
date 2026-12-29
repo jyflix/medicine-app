@@ -66,7 +66,7 @@ void main() {
 
   Future<void> swipe(String words, {Finder? within}) async {
     expect(guide, contains('"$words"'), reason: 'The text for the stores has to say it like this');
-    final all = find.byWidgetPredicate((w) => w is SwipeToConfirm && w.label == words);
+    final all = find.byWidgetPredicate((w) => w is SwipeToConfirm && w.label.startsWith(words));
     final track = tester.getRect(
       within == null ? all.last : find.descendant(of: within, matching: all),
     );
@@ -163,7 +163,7 @@ void main() {
     await tap('Continue');
     await swipe('Swipe on arrival');
     expect(order().status, OrderStatus.arrived);
-    await tap('Cash received');
+    await tap('Cash collected');
     await tester.enterText(find.byType(EditableText).last, order().deliveryCode!);
     await app.settle(4000);
     await tap('Done');

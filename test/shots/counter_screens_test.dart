@@ -268,8 +268,8 @@ void main() {
           await middle(row);
           await app.tester.longPress(row);
           await app.settle();
-          await middle(find.text('Offer another one'));
-          await app.tester.tap(find.text('Offer another one'));
+          await middle(find.text('Offer replacement'));
+          await app.tester.tap(find.text('Offer replacement'));
           await app.settle();
           if (step == 'offer') return;
           await middle(find.text('Ask Ananya'));
@@ -347,7 +347,7 @@ void main() {
     'give': (
       (app) async {
         await app.push(Paths.shopOrder(latestOf(app, 'usr_meenakshi').id));
-        await app.tester.tap(find.text('Give to rider'));
+        await app.tester.tap(find.text('Assign rider'));
         await app.settle();
       },
       1,
@@ -445,7 +445,7 @@ void main() {
     await filmstrip(tester, 'counter_film_shut', const [
       0, 150, 300, 450, 600, 750, 900, 1050, 1200, 1400, 1700, 2200, //
     ]);
-    await tester.tap(button('Packed'));
+    await tester.tap(button('Mark as packed'));
     await filmstrip(tester, 'counter_film_packed', const [
       0, 60, 120, 180, 240, 300, 360, 450, 600, 800, 1100, 1500, //
     ]);
@@ -463,7 +463,7 @@ void main() {
     await filmstrip(tester, 'counter_film_recalled', const [
       0, 80, 160, 260, 400, 600, 800, 1100, //
     ]);
-    await tester.tap(button('Swap it'));
+    await tester.tap(button('Swap batch'));
     await filmstrip(tester, 'counter_film_swapped', const [
       0, 80, 160, 260, 400, 600, 800, 1100, //
     ]);

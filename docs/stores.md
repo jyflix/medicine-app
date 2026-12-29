@@ -209,7 +209,7 @@ ONE ORDER, WITH ONE PHONE
 4. Customer: tap "Orders", "Track order" at the order with Paracetamol 650, and "Show" next to the
    code. Write down the four digits. Sign out.
 5. Rider: tap "Deliver to Ananya", and "Continue" if the app asks again. Swipe "Swipe on arrival".
-   The app stops using the location. Tap "Cash received", type the four digits and tap "Done".
+   The app stops using the location. Tap "Cash collected", type the four digits and tap "Done".
 
 MORE
 Delete an account: make a new one with "Create account" and any number that begins with 55500,

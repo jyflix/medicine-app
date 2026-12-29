@@ -275,7 +275,7 @@ void main() {
       await film.tap(find.text('Not now'), then: 900);
     }
     await swipe(film, tester.getRect(find.byType(SwipeToConfirm).last), then: 1500);
-    await film.tap(button('Cash received'), then: 1200);
+    await film.tap(button('Cash collected'), then: 1200);
     final now = app.all.get(Col.orders, mine.id);
     write(now.customer.id, 'Coming to the door. My code is ${now.deliveryCode}.');
     await film.roll(1100);

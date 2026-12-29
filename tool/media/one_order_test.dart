@@ -200,7 +200,7 @@ void main() {
     await tap(film, find.text('Reached pharmacy'), _Cue.atCounter.at);
     await typeCode(film, tester, pickupCode, _Cue.collected.at);
     await swipe(film, tester, find.byType(SwipeToConfirm).last, _Cue.arrived.at);
-    await tap(film, button('Cash received'), 16300);
+    await tap(film, button('Cash collected'), 16300);
     await typeCode(film, tester, deliveryCode, _Cue.delivered.at);
     await film.until(end);
     await film.stop();

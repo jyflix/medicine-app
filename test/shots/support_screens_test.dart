@@ -45,8 +45,8 @@ void main() {
   /// a look.
   final pages = <String, (Future<void> Function(TestApp app), int)>{
     'inbox': ((app) => app.go(Paths.supportHome), 2),
-    'inbox_waiting': ((app) => tap(app, RegExp('^Answered, ')), 1),
-    'inbox_resolved': ((app) => tap(app, RegExp('^Solved, ')), 1),
+    'inbox_waiting': ((app) => tap(app, 'Answered'), 1),
+    'inbox_resolved': ((app) => tap(app, 'Solved'), 1),
     'inbox_found': ((app) => search(app, 'strip'), 1),
     'inbox_lost': ((app) => search(app, 'xyzzy'), 1),
     'ticket': ((app) => app.push(Paths.supportTicket(wrongItem(app).id)), 1),
@@ -231,7 +231,7 @@ void main() {
       (app) async {
         final order = app.all.all(Col.orders).firstWhere((o) => o.status == OrderStatus.accepted);
         await app.push(Paths.supportOrder(order.id));
-        await app.tester.tap(find.textContaining('Write to'));
+        await app.tester.tap(find.bySemanticsLabel(RegExp('^Message ')).first);
         await app.settle();
       },
     ),
@@ -310,7 +310,7 @@ void main() {
       });
       await app.push(Paths.chat(ticket(app, 'dolo').id));
       await shot(tester, 'support_pharmacist_question_$look');
-      await tap(app, 'Yes, we have it');
+      await tap(app, 'We have it');
       await tester.enterText(find.byType(TextField).last, 'paracetamol');
       await app.settle();
       await shot(tester, 'support_pharmacist_shelf_$look');
@@ -333,7 +333,7 @@ void main() {
       final app = await begin(tester, Role.support);
       await app.push(Paths.supportTicket(ticket(app, 'Credit not showing').id));
       await tap(app, RegExp('^Details'));
-      final way = find.text('Hand to the pharmacist');
+      final way = find.text('Send to pharmacist');
       Scrollable.ensureVisible(tester.element(way), alignment: 0.5).ignore();
       await app.settle(400);
       await shot(tester, 'support_hand_over_$look');
@@ -394,7 +394,7 @@ void main() {
       await app.settle(5000);
       await menu(app);
       await shot(tester, 'support_message_known_$look');
-      await tester.tap(find.text('You reported it'));
+      await tester.tap(find.text('Reported'));
       await app.settle();
       await shot(tester, 'support_report_mine_$look');
     });
@@ -519,7 +519,7 @@ void main() {
       Photos.picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
       final app = await startApp(tester, role: Role.customer, path: Paths.customerHome, dark: dark);
       await app.push(Paths.chat(orderChat(app).id));
-      await tap(app, 'Add a photo');
+      await tap(app, 'Add photo');
       await tester.tap(find.text('Camera'));
       await develop(tester);
       await app.settle();
