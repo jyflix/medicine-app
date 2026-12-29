@@ -74,8 +74,8 @@ class PrivacyScreen extends ConsumerWidget {
                 (
                   isDemo ? 'Demo pharmacy' : name,
                   isDemo
-                      ? 'It is made up, so there is nobody to ask. A real pharmacy shows its phone '
-                            'number and email address here.'
+                      ? 'The demo has no contact. A real pharmacy shows its phone number and email '
+                            'address here.'
                       : 'Its phone number and email address are here once you sign in.',
                 ),
               ]),

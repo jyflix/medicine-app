@@ -1773,7 +1773,7 @@ void main() {
 
     testWidgets('waits for somebody to write to', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast, prepare: _firstDay);
-      expect(app.page('Nobody to notify yet'), isTrue);
+      expect(app.page('No one to notify yet'), isTrue);
       expect(find.byType(AppField), findsNothing);
       await app.press(button('Add staff'));
       expect(app.path, Paths.newStaff);
@@ -1786,7 +1786,7 @@ void main() {
         'password': 'first-day-2026',
       });
       await app.rest();
-      expect(app.page('Nobody to notify yet'), isFalse);
+      expect(app.page('No one to notify yet'), isFalse);
       // There is nobody to choose between.
       expect(find.text('Everyone'), findsNothing);
       expect(find.text('Riders'), findsOneWidget);
@@ -2468,7 +2468,7 @@ void main() {
         ('Reviews', 'No reviews yet'),
         ('Coupons', 'No coupons yet'),
         ('Banners', 'No banners yet'),
-        ('Send notification', 'Nobody to notify yet'),
+        ('Send notification', 'No one to notify yet'),
         ('Activity log', 'No activity yet'),
       ]) {
         await app.press(named(tool));
