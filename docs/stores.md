@@ -210,7 +210,7 @@ ONE ORDER, WITH ONE PHONE
 
 MORE
 Delete an account: make a new one with "Create an account" and any phone number, because no code is
-sent. Then tap "Account", "Settings", "Delete account".
+sent. Tick that you accept the terms. Then tap "Account", "Settings", "Delete account".
 Report a review: as the customer, tap Paracetamol 650, and "Report" under one of its reviews. The
 owner finds it under "Manage", "Tickets", and can hide it and block whoever wrote it.
 Prescription medicines: they only leave after a pharmacist has checked the prescription. The most
