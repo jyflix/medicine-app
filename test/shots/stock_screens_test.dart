@@ -109,6 +109,9 @@ void main() {
         await press(app, find.text('Send report'), 5200);
       }
       await shot(tester, 'stock_reviews_none_$tail');
+      app.router.pop();
+      await app.settle();
+      await shot(tester, 'stock_reviews_left_$tail');
     });
     testWidgets('buying $tail', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);

@@ -1090,6 +1090,22 @@ void main() {
       expect(report(all.first), findsNothing);
     });
 
+    testWidgets('the stars stay for whoever reported the only review', (tester) async {
+      const id = 'vapour-rub-25';
+      final app = await open(tester, Paths.product(id));
+      expect(app.container.read(hadDeliveredProvider(id)), isFalse, reason: 'no button to keep it');
+      final only = app.container.read(reviewsProvider(id)).single;
+      app.as(app.me.id, 'report', {'id': only.id, 'reason': 'advertising'});
+      await app.settle();
+      await app.tap(find.bySemanticsLabel('${only.stars} out of 5 stars, 1 rating'));
+      final title = find.text('Reviews').hitTestable();
+      expect(title, findsOne);
+      final stars = find.byType(StarRating).hitTestable();
+      expect(tester.getCenter(stars).dy, greaterThan(tester.getCenter(title).dy));
+      expect(find.text('Nobody has reviewed it yet'), findsNothing);
+      expect(find.text(only.text), findsNothing);
+    });
+
     testWidgets('nobody reports what they wrote themselves', (tester) async {
       final app = await open(tester, Paths.product(_parol));
       app.as(app.me.id, 'reviewProduct', {'id': _parol, 'stars': 4, 'text': 'Fresh stock.'});

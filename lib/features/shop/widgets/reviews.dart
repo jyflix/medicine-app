@@ -8,7 +8,8 @@ import '../../common/reviews.dart';
 import '../../common/shelf.dart';
 
 /// What others said about a product, and a way to add to it once it was delivered. Takes no
-/// room when there is nothing to read and nothing to write.
+/// room when there is nothing to read and nothing to write. The stars stay for somebody who
+/// reported the only words there were, because the ones at the top of the page lead here.
 class Reviews extends ConsumerWidget {
   const Reviews({super.key, required this.product});
 
@@ -22,7 +23,7 @@ class Reviews extends ConsumerWidget {
     final me = ref.watch(sessionProvider.select((s) => s?.userId));
     final mine = all.where((r) => r.userId == me && me != null).firstOrNull;
     final mayWrite = ref.watch(hadDeliveredProvider(product.id));
-    if (all.isEmpty && !mayWrite) return const SizedBox.shrink();
+    if (product.ratingCount == 0 && all.isEmpty && !mayWrite) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: Gap.l),
       child: Column(
@@ -36,7 +37,7 @@ class Reviews extends ConsumerWidget {
           const SizedBox(height: Gap.s),
           Panel(
             // The last review brings most of the room below it along.
-            padding: EdgeInsets.fromLTRB(18, 18, 18, mayWrite ? 18 : 4),
+            padding: EdgeInsets.fromLTRB(18, 18, 18, all.isEmpty || mayWrite ? 18 : 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

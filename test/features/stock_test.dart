@@ -695,8 +695,14 @@ void main() {
         await app.pressText('Send report');
         expect(find.text(review.text), findsNothing);
       }
-      expect(find.text('Nothing else to read here'), findsOne);
+      expect(find.text('Nothing else to read here').hitTestable(), findsOne);
       expect(app.all.all(Col.threads).where((t) => t.isReport), hasLength(all.length));
+      app.router.pop();
+      await app.settle();
+      expect(find.text('All reviews'), findsNothing);
+      expect(find.text(app.product(_para).rating.toStringAsFixed(1)), findsOne);
+      expect(find.text('Nothing else to read here'), findsOne);
+      expect(find.text('Nobody has reviewed it yet'), findsNothing);
     });
 
     testWidgets('says so when it is gone', (tester) async {

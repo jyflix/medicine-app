@@ -995,6 +995,37 @@ void main() {
       expect(find.text(chat.messages.first.text), findsOne);
     });
 
+    testWidgets('a report says what became of something that is gone', (tester) async {
+      final app = await admin(tester);
+      final waiting = {
+        for (final o in app.all.all(Col.orders))
+          if (o.status.isOpen) o.customer.id,
+      };
+      final review = app.all.all(Col.reviews).firstWhere((r) => !waiting.contains(r.userId));
+      app.as(review.userId, 'openTicket', {'subject': 'My bill', 'text': 'Is it paid?'});
+      final ticket = app.all.all(Col.threads).last;
+      app
+        ..as('usr_kiran', 'report', {'id': review.id, 'reason': 'rude'})
+        ..as('usr_farah', 'report', {
+          'id': ticket.last!.id,
+          'threadId': ticket.id,
+          'reason': 'advertising',
+        })
+        ..as(review.userId, 'deleteAccount', {'password': demoPassword});
+      for (final (id, words) in [
+        (review.id, 'This review is gone, together with the account of whoever wrote it.'),
+        (ticket.last!.id, 'What was reported is no longer on this phone.'),
+      ]) {
+        final report = app.all.all(Col.threads).firstWhere((t) => t.reportedId == id);
+        await app.push(Paths.chat(report.id));
+        expect(find.text(words), findsOne);
+        expect(find.text('Hide'), findsNothing);
+        expect(find.textContaining('Wrote it'), findsNothing);
+        app.router.pop();
+        await app.settle();
+      }
+    });
+
     testWidgets('a low rating leaves the list once somebody has looked', (tester) async {
       final app = await admin(tester);
       final o = app.all

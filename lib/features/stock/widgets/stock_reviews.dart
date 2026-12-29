@@ -21,7 +21,12 @@ class StockReviews extends ConsumerWidget {
         PanelRow(
           icon: Icons.star_rounded,
           title: 'Reviews',
-          subtitle: all.isEmpty ? 'Nobody has reviewed it yet' : count(all.length, 'review'),
+          subtitle: all.isNotEmpty
+              ? count(all.length, 'review')
+              // Whoever reported all of them still sees the stars.
+              : product.ratingCount > 0
+              ? 'Nothing else to read here'
+              : 'Nobody has reviewed it yet',
           value: product.ratingCount == 0 ? null : product.rating.toStringAsFixed(1),
           onTap: all.isEmpty ? null : () => showAllReviews(context, product.id).ignore(),
         ),

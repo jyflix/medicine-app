@@ -335,6 +335,20 @@ void main() {
       await tester.enterText(find.byType(EditableText).last, 'What a sh1t strip. Two were broken.');
       await tap(find.text('Send review'));
       await shot(tester, 'shop_review_refused_$look');
+
+      // The only words are reported, and the stars are left.
+      final only = app.all.all(Col.reviews).singleWhere((r) => r.productId == 'vapour-rub-25');
+      app.as(app.me.id, 'report', {'id': only.id, 'reason': 'advertising'});
+      app.router.pop();
+      await app.settle();
+      await app.push(Paths.product(only.productId));
+      await app.settle(5000);
+      final stars = find.bySemanticsLabel('${only.stars} out of 5 stars, 1 rating');
+      for (var i = 0; i < 20 && stars.evaluate().isEmpty; i++) {
+        await scroll(tester, app, 100);
+      }
+      await tap(stars);
+      await shot(tester, 'shop_reviews_left_$look');
     });
   }
 

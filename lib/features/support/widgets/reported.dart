@@ -26,7 +26,10 @@ class Reported extends ConsumerWidget {
     if (review == null && message == null) {
       return Panel(
         child: Text(
-          'What was reported is no longer on this phone.',
+          // Every review is on the owner's phone, and the only way it goes is with its writer.
+          report.reportedIn == null
+              ? 'This review is gone, together with the account of whoever wrote it.'
+              : 'What was reported is no longer on this phone.',
           style: context.text.bodyMedium,
         ),
       );
