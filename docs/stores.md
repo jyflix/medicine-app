@@ -214,7 +214,7 @@ ONE ORDER, WITH ONE PHONE
 MORE
 Delete an account: make a new one with "Create account" and any number that begins with 55500,
 because no code is sent. Then tap "Account", "Settings", "Delete account".
-Report a review: as the customer, tap Paracetamol 650, and "Report" under one of its reviews. The
+Report a review: as the customer, tap Paracetamol 650, and the flag beside one of its reviews. The
 owner finds it under "Manage", "Tickets", and can hide it and block whoever wrote it.
 Prescription medicines: they only leave after a pharmacist has checked the prescription. The most
 strictly controlled ones (Schedule H1 and X) are never delivered.

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/features/stock/receive_screen.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
@@ -48,7 +49,7 @@ void main() {
   });
 
   testWidgets('the shop knows what was yesterday', (tester) async {
-    const tabs = [Paths.shopStock, Paths.shopCounter, Paths.shopHome];
+    const tabs = [Paths.shopStock, Paths.shopHome];
     final app = await evening(tester, Role.shopkeeper, tabs);
     // Of the shop's sales, which begin anew with the day.
     List<ChartPoint> sales() => tester.widget<BarChart>(find.byType(BarChart).first).points;
@@ -56,10 +57,16 @@ void main() {
 
     await app.putAway(night);
     expect(sales().every((hour) => hour.value == 0), isTrue);
-    await app.go(Paths.shopCounter);
-    expect(shows('Yesterday, 7:30 pm'), isTrue);
-    await app.go(Paths.shopStock);
-    expect(shows('ordered 29 Jun'), isTrue);
+  });
+
+  testWidgets('a box that waits to be unpacked says when it was ordered', (tester) async {
+    final app = await evening(tester, Role.shopkeeper, const [Paths.shopStock]);
+    final box = app.all.all(Col.purchases).firstWhere((p) => p.createdAt.day == 29);
+    openBox(tester.element(find.byType(AppPage).last), box.id);
+    await app.settle();
+    expect(shows('Ordered yesterday'), isTrue);
+    await app.putAway(night);
+    expect(shows('Ordered 29 Jun'), isTrue);
   });
 
   testWidgets('a page that stays open begins the new day at midnight', (tester) async {
@@ -70,7 +77,7 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     await tester.pump(const Duration(minutes: 1, seconds: 1));
     await app.settle();
-    expect(find.text('Nothing in Jul 2026'), findsOneWidget, reason: 'The month turned as well');
+    expect(shows('Nothing sold in Jul'), isTrue, reason: 'The month turned as well');
     await tester.tap(find.byIcon(Icons.chevron_left_rounded).hitTestable().last);
     await app.settle();
     expect(find.text('Today'), findsNothing);

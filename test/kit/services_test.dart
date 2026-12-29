@@ -1785,7 +1785,7 @@ void main() {
 
         trouble = PlatformException(code: 'no_valid_image_uri');
         await tap(tester, 'Gallery');
-        expect(find.textContaining('Please choose another one'), findsOneWidget);
+        expect(find.textContaining('Choose another one'), findsOneWidget);
 
         trouble = PlatformException(code: 'invalid_image');
         await tap(tester, 'Camera');

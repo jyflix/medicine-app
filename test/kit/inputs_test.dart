@@ -201,7 +201,7 @@ void main() {
       );
       expect(tester.getSize(it), const Size.square(48));
       for (final (at, size) in [
-        (plus, QuantityStepper.sizeOf(small: true)),
+        (plus, QuantityStepper.sizeOf(small: true, round: true)),
         (minus, const Size.square(48)),
       ]) {
         var width = tester.getSize(it).width;

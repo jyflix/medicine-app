@@ -783,7 +783,7 @@ void main() {
     await app.type('Current password', 'something else');
     await app.type('New password', 'three blue boats');
     await app.pressText('Save');
-    expect(find.text('Your current password is wrong.'), findsOne);
+    expect(find.text('Your current password is wrong'), findsOne);
     await app.type('Current password', demoPassword);
     await app.type('New password', demoPassword);
     await app.pressText('Save');

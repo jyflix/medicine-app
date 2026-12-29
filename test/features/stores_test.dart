@@ -152,7 +152,10 @@ void main() {
     await tap('Orders');
     await tap('Track order');
     expect(app.path, Paths.customerOrder(order().id));
-    await tap('Show');
+    expect(guide, contains('"Show"'));
+    expect(find.text('Show'), findsOne);
+    // The whole card can be tapped, not only the word.
+    await press(find.bySemanticsLabel('Show code'));
     expect(find.bySemanticsLabel(RegExp(order().deliveryCode!.split('').join(' ?'))), findsWidgets);
     app.router.go(Paths.customerHome);
     await app.settle();
@@ -196,7 +199,8 @@ void main() {
     await open(t);
     await signIn('55500 00001');
     await press(find.bySemanticsLabel(RegExp('^Paracetamol 650')), then: 2500);
-    await tap('Report');
+    expect(guide, contains('the flag beside one of its reviews'));
+    await press(find.byIcon(Icons.flag_outlined));
     await press(find.text(ReportReason.advertising.label));
     await press(find.text('Send report'));
     app.router.go(Paths.customerHome);
