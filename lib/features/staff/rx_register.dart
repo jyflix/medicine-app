@@ -256,7 +256,16 @@ class _SaleLine extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  WholeWords(child: Text(line.name, style: context.text.titleMedium)),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: WholeWords(child: Text(line.name, style: context.text.titleMedium)),
+                      ),
+                      const SizedBox(width: Gap.m),
+                      Text('${line.qty}x', style: numberStyle(18, color: context.pal.ink)),
+                    ],
+                  ),
                   if (line.schedule.namesDoctor) ...[
                     const SizedBox(height: 6),
                     Tag(line.schedule.label),
@@ -268,8 +277,6 @@ class _SaleLine extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(width: Gap.m),
-            Text('${line.qty}x', style: numberStyle(18, color: context.pal.ink)),
           ],
         ),
       ),

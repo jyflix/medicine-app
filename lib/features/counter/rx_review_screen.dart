@@ -462,7 +462,7 @@ class _RxPageState extends ConsumerState<_RxPage> {
                 awake: _awake,
                 yes: absent.isNotEmpty && absent.length < open.length
                     ? 'Approve ${open.length - absent.length} of ${open.length}'
-                    : absent.isEmpty && _goesOn(order)
+                    : absent.isEmpty && !isSecondLook && _goesOn(order)
                     ? 'Approve order'
                     : 'Approve',
                 no: isSecondLook ? 'Not found' : 'Reject',
@@ -776,6 +776,8 @@ class _Verdict extends StatelessWidget {
   Widget build(BuildContext context) {
     final approve = CapsuleButton(label: yes, onPressed: onApprove);
     final refuse = CapsuleButton(label: no, tone: ButtonTone.soft, onPressed: onRefuse);
+    // Both stay on one line, also with large letters on a narrow phone.
+    final (small, large) = no.length > 6 ? (1, 1) : (4, 7);
     return Springy(
       target: awake ? 1 : 0,
       spring: Motion.bouncy,
@@ -790,8 +792,8 @@ class _Verdict extends StatelessWidget {
             : Row(
                 spacing: 10,
                 children: [
-                  Expanded(flex: 5, child: refuse),
-                  Expanded(flex: 7, child: approve),
+                  Expanded(flex: small, child: refuse),
+                  Expanded(flex: large, child: approve),
                 ],
               ),
       ),

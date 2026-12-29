@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
+import '../../common/layout.dart';
 import 'directions_sheet.dart';
 import 'packing_list.dart';
 
@@ -139,7 +140,10 @@ class MedicineFace extends StatelessWidget {
 
   /// About 50 wide.
   final Widget art;
-  final String name, pack;
+  final String name;
+
+  /// What is in a pack, or how it is taken.
+  final String pack;
 
   /// How many packs. Null where something else on the row says it.
   final int? many;
@@ -166,7 +170,12 @@ class MedicineFace extends StatelessWidget {
             spacing: 2,
             children: [
               WholeWords(child: Text(name, style: context.text.titleMedium)),
-              Text(pack, style: context.text.bodySmall),
+              LayoutBuilder(
+                builder: (context, box) {
+                  final small = context.text.bodySmall!;
+                  return Text(tied(context, pack, small, box.maxWidth), style: small);
+                },
+              ),
               if (marks.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -211,6 +220,8 @@ class _Found extends StatelessWidget {
     final pal = context.pal, chosen = found == isFound;
     final ink = chosen ? pal.surface : pal.muted;
     return Expanded(
+      // The longer words get a little more room.
+      flex: isFound ? 5 : 6,
       child: Pressable(
         shape: const StadiumBorder(),
         depth: 0.95,
@@ -220,7 +231,7 @@ class _Found extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
           constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: Gap.s),
+          padding: const EdgeInsets.all(Gap.s),
           decoration: ShapeDecoration(
             shape: const StadiumBorder(),
             color: chosen ? color : pal.sunken,

@@ -3,6 +3,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 import '../../core/kit.dart';
+import '../common/layout.dart';
 
 /// How a prescription looks and reads to the people who check it.
 extension RxWords on Prescription {
@@ -79,9 +80,11 @@ class RxFact extends StatelessWidget {
         Icon(icon, size: 20, color: missing ? pal.warn : pal.muted),
         const SizedBox(width: Gap.m),
         Expanded(
-          child: Text(
-            words,
-            style: context.text.bodyMedium!.copyWith(color: missing ? pal.warn : pal.ink),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final style = context.text.bodyMedium!.copyWith(color: missing ? pal.warn : pal.ink);
+              return Text(tied(context, words, style, box.maxWidth), style: style);
+            },
           ),
         ),
       ],

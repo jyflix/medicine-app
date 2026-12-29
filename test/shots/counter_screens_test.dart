@@ -108,7 +108,7 @@ void main() {
     'queue_reviewed': (
       (app) async {
         await app.push(Paths.shopPrescriptions);
-        await tapOn(app, find.text('Reviewed'));
+        await tapOn(app, find.text('Reviewed').first);
       },
       2,
     ),
@@ -178,7 +178,7 @@ void main() {
         final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
         order(app, {'azithromycin-500': 1, 'pantoprazole-40': 1}, paper);
         await app.push(Paths.shopPrescription(paper));
-        await tapOn(app, find.text('Not found').last);
+        await tapOn(app, find.bySemanticsLabel('Pantoprazole 40, not found'));
       },
       2,
     ),
@@ -187,7 +187,7 @@ void main() {
         final paper = rxOf(app, (r) => r.patientName == 'Karthik Rao');
         order(app, {'azithromycin-500': 1, 'pantoprazole-40': 1}, paper);
         await app.push(Paths.shopPrescription(paper));
-        await tapOn(app, find.text('Not found').last);
+        await tapOn(app, find.bySemanticsLabel('Pantoprazole 40, not found'));
         await app.tester.tap(find.text('Reject'));
         await app.settle();
       },

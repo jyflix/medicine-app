@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
+import '../../common/layout.dart';
 import '../../common/on_paper.dart';
 import '../../staff/large_text.dart';
 
@@ -165,7 +166,7 @@ class _Preview extends StatelessWidget {
                 alignment: Alignment.topLeft,
                 child: SizedBox(
                   width: double.infinity,
-                  child: Text(words, style: context.text.titleSmall!.copyWith(color: pal.onSoft)),
+                  child: _Tied(words, style: context.text.titleSmall!.copyWith(color: pal.onSoft)),
                 ),
               ),
             ),
@@ -174,6 +175,19 @@ class _Preview extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Directions that go on in the next line after a comma, so that "5 days" stays together.
+class _Tied extends StatelessWidget {
+  const _Tied(this.words, {required this.style});
+
+  final String words;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Text(tied(context, words, style, box.maxWidth), style: style),
+  );
 }
 
 /// How much of it at one time of the day, as it stands on a paper: 0, a half, 1 or 2.
@@ -239,46 +253,69 @@ class DirectionsLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = directions, pal = context.pal;
+    final d = directions;
     final words = d == null || d.isEmpty ? null : capital(d.words);
-    return Pressable(
-      shape: RoundedRectangleBorder(borderRadius: words == null ? Corner.large : Corner.medium),
-      depth: 0.97,
-      label: words == null ? 'Add directions for $name' : '$words. Edit',
-      onTap: () => _ask(context).ignore(),
+    const card = RoundedRectangleBorder(borderRadius: Corner.medium);
+    // The button hugs its words, and what was written takes the whole line.
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Pressable(
+        shape: words == null ? const StadiumBorder() : card,
+        depth: 0.97,
+        label: words == null ? 'Add directions for $name' : '$words. Edit',
+        onTap: () => _ask(context).ignore(),
+        child: words == null ? _offer(context) : _written(context, words),
+      ),
+    );
+  }
+
+  Widget _offer(BuildContext context) {
+    final pal = context.pal;
+    return Padding(
+      // Looks 40 high and is as easy to hit as anything else.
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: words == null ? pal.soft : pal.sunken,
-          borderRadius: words == null ? Corner.large : Corner.medium,
-        ),
+        decoration: ShapeDecoration(shape: const StadiumBorder(), color: pal.soft),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(minHeight: 40),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: words == null
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Icon(Icons.add_rounded, size: 20, color: pal.onSoft),
-                      Flexible(
-                        child: Text(
-                          'Add directions',
-                          style: context.text.titleSmall!.copyWith(color: pal.onSoft),
-                        ),
-                      ),
-                    ],
-                  )
-                : Row(
-                    spacing: 10,
-                    children: [
-                      Icon(Icons.schedule_rounded, size: 20, color: pal.primaryText),
-                      Expanded(
-                        child: Text(words, style: context.text.bodySmall!.copyWith(color: pal.ink)),
-                      ),
-                      Icon(Icons.edit_outlined, size: 18, color: pal.muted),
-                    ],
+            padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                Icon(Icons.add_rounded, size: 20, color: pal.onSoft),
+                Flexible(
+                  child: Text(
+                    'Add directions',
+                    style: context.text.titleSmall!.copyWith(color: pal.onSoft),
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _written(BuildContext context, String words) {
+    final pal = context.pal;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: pal.sunken, borderRadius: Corner.medium),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            spacing: 10,
+            children: [
+              Icon(Icons.schedule_rounded, size: 20, color: pal.primaryText),
+              Expanded(
+                child: _Tied(words, style: context.text.bodySmall!.copyWith(color: pal.ink)),
+              ),
+              Icon(Icons.edit_outlined, size: 18, color: pal.muted),
+            ],
           ),
         ),
       ),

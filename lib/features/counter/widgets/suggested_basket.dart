@@ -37,12 +37,7 @@ class SuggestedBasket extends ConsumerWidget {
   final String patient;
 
   Future<void> _pick(BuildContext context) async {
-    final picked = await pickProducts(
-      context,
-      start: items,
-      title: 'Add items',
-      confirm: 'Add to basket',
-    );
+    final picked = await pickProducts(context, start: items, title: 'Add items', confirm: 'Save');
     if (picked != null) onChanged(picked);
   }
 
@@ -108,7 +103,7 @@ class SuggestedBasket extends ConsumerWidget {
   }
 }
 
-/// Nothing is suggested yet. The customer can order what is in there with one tap.
+/// Nothing is suggested yet.
 class _Empty extends StatelessWidget {
   const _Empty({required this.onAdd});
 
@@ -121,7 +116,7 @@ class _Empty extends StatelessWidget {
       children: [
         const Spot(SpotKind.basket, size: 64),
         const SizedBox(width: 14),
-        Expanded(child: Text('Ready to order in one tap', style: context.text.bodyMedium)),
+        Expanded(child: Text('No items', style: context.text.bodyMedium)),
         const SizedBox(width: Gap.m),
         CapsuleButton(
           label: 'Add',

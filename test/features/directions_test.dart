@@ -14,6 +14,10 @@ Finder _button(String label) => find.widgetWithText(CapsuleButton, label);
 /// Any words that contain [part].
 Finder _words(String part) => find.textContaining(part, findRichText: true);
 
+/// Exactly [words], also where some of them are tied together to stay on one line.
+Finder _line(String words) =>
+    find.byWidgetPredicate((w) => w is Text && w.data?.replaceAll('\u00a0', ' ') == words);
+
 /// What the pharmacist copies from a paper about taking a medicine.
 void main() {
   Future<(TestApp, String)> open(WidgetTester tester, String patient) async {
@@ -68,9 +72,9 @@ void main() {
       expect(_words('every day'), findsNothing);
       await press(app, find.text('5 days'));
       const words = '1 in the morning and ½ at night, after food, for 5 days';
-      expect(find.text(words), findsOne);
+      expect(_line(words), findsOne);
       await press(app, _button('Save'));
-      expect(find.text(words), findsOne);
+      expect(_line(words), findsOne);
       expect(find.text('Add directions'), findsOne);
 
       await tester.tap(_button('Approve order'));
@@ -78,15 +82,15 @@ void main() {
       expect(told(app, id), isNull);
       await tester.tap(find.text('Undo'));
       await app.settle();
-      expect(find.text(words), findsOne);
+      expect(_line(words), findsOne);
       await tester.tap(_button('Approve order'));
       await app.settle(2600);
       await letItStand(app);
       expect(told(app, id)?.short, '1-0-½, after food, 5 days');
       // Whoever opens the paper later reads them there.
       await app.push(Paths.shopPrescription(id));
-      await reach(app, find.text(words));
-      expect(find.text(words), findsOne);
+      await reach(app, _line(words));
+      expect(_line(words), findsOne);
       expect(find.text('Directions'), findsOne);
     });
 

@@ -577,7 +577,7 @@ void main() {
       await tester.tap(_button('Review prescription'));
       await app.settle();
       expect(app.path, Paths.shopPrescription(pooja.prescriptionId!));
-      await tester.tap(_button('Approve and accept'));
+      await tester.tap(_button('Approve order'));
       await app.settle(1000);
       // Back at the list, where the order can be seen going on to packing.
       expect(app.path, Paths.shopOrders);
@@ -2178,6 +2178,7 @@ void main() {
       await app.settle();
       expect(app.path, Paths.shopPrescription(karthik.id));
       final doctor = find.byType(EditableText);
+      await app.reach(doctor);
       expect(tester.widget<EditableText>(doctor).controller.text, 'Dr. Anita Paul');
       await tester.enterText(doctor, 'Dr. Anita Paul, Domlur');
 
@@ -2187,7 +2188,7 @@ void main() {
       await app.settle();
       await tester.tap(find.byType(QuantityStepper).first);
       await app.settle();
-      await tester.tap(_button('Add to basket'));
+      await tester.tap(_button('Save'));
       await app.settle();
       expect(find.text('Azithromycin 500'), findsOne);
 
@@ -2259,7 +2260,7 @@ void main() {
       await app.settle();
       expect(app.path, Paths.shopPrescription(paper.id));
       expect(find.widgetWithText(Tag, 'New'), findsOne);
-      await tester.tap(_button('Approve order'));
+      await tester.tap(_button('Approve'));
       await app.settle(2600);
       await app.letItStand();
       expect(app.order(found).status, OrderStatus.accepted);
@@ -2366,6 +2367,7 @@ void main() {
       final app = await counter(tester, path: Paths.shopPrescriptions);
       await tester.tap(_button('Review').first);
       await app.settle();
+      await app.reach(find.byType(EditableText));
       await tester.enterText(find.byType(EditableText), 'Dr. Anita Paul, Domlur');
       await app.say('1 month');
       await tester.tap(_button('Approve'));
@@ -2376,6 +2378,7 @@ void main() {
       await app.settle();
       expect(find.text('Karthik Rao'), findsWidgets);
       expect(find.text('Pooja Patil'), findsNothing);
+      await app.reach(find.byType(EditableText));
       final doctor = tester.widget<EditableText>(find.byType(EditableText));
       expect(doctor.controller.text, 'Dr. Anita Paul, Domlur');
       await app.letItStand();
@@ -2453,6 +2456,7 @@ void main() {
       await app.push(Paths.shopPrescription(id));
       expect(_button('Approve'), findsNothing);
       await app.say('Change decision');
+      await app.reach(find.byType(EditableText));
       await tester.enterText(find.byType(EditableText), 'Dr. A. Paul');
       await tester.tap(_button('Approve'));
       await app.settle(2600);
@@ -2535,6 +2539,7 @@ void main() {
       }
       app.as(_shop, 'reviewPrescription', {'id': app.rxFor('Pooja Patil').id, 'approve': true});
       await app.settle();
+      await app.reach(find.byType(EditableText));
       final doctor = tester.widget<EditableText>(find.byType(EditableText));
       expect(doctor.controller.text, 'Dr. Anita Paul');
       expect(_button('Approve'), findsOne);
@@ -2649,7 +2654,7 @@ void main() {
       final first = soldIn(app, 2026, 6).first;
       await app.say(first.line.name);
       expect(app.path, Paths.shopOrder(first.order.id));
-      expect(find.text(first.order.number), findsWidgets);
+      expect(_words(first.order.number), findsWidgets);
     });
 
     testWidgets('grows when another one is handed over', (tester) async {
@@ -2752,7 +2757,7 @@ void main() {
       expect(find.text('Nov 2025'), findsOne);
       await app.say(old.lines.firstWhere((l) => l.needsRx).name);
       expect(find.text(old.number), findsOne);
-      expect(_words('Handed over'), findsOne);
+      expect(_words('Sold on'), findsOne);
       expect(find.text('Print invoice'), findsOne);
     });
   });
