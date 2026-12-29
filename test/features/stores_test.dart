@@ -156,7 +156,7 @@ void main() {
     expect(find.text('Show'), findsOne);
     // The whole card can be tapped, not only the word.
     await press(find.bySemanticsLabel('Show code'));
-    expect(find.bySemanticsLabel(RegExp(order().deliveryCode!.split('').join(' ?'))), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp(order().deliveryCode!.split('').join(', '))), findsWidgets);
     app.router.go(Paths.customerHome);
     await app.settle();
     await signOut('Account');
