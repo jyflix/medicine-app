@@ -61,8 +61,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   Future<void> _new() async {
     final id = await editCategory(context, null);
     if (id == null || !mounted) return;
-    final name = ref.read(backendProvider).db.find(Col.categories, id)?.name;
-    if (name != null) Toast.show(context, '$name is on the shelves', tone: Tone.good);
+    Toast.show(context, 'Category added', tone: Tone.good);
   }
 
   @override
@@ -74,6 +73,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     }
     return AppPage(
       title: 'Categories',
+      subtitle: all.length < 2 ? null : 'Drag to reorder',
       bottom: CapsuleButton(
         label: 'New category',
         icon: Icons.add_rounded,
@@ -81,22 +81,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         celebrate: false,
       ),
       slivers: [
-        PageSliver(
-          child: SliverToBoxAdapter(
-            child: all.isEmpty
-                ? const EmptyState(
-                    art: Spot(SpotKind.stock),
-                    title: 'No categories yet',
-                    body:
-                        'Customers browse the shop by category. Start with the ones they ask '
-                        'for most.',
-                  )
-                : Text(
-                    'This is the order customers see. Hold a handle and drag to change it.',
-                    style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                  ),
+        if (all.isEmpty)
+          const PageSliver(
+            child: SliverToBoxAdapter(
+              child: EmptyState(
+                art: Spot(SpotKind.stock),
+                title: 'No categories yet',
+                body: 'Customers browse by category',
+              ),
+            ),
           ),
-        ),
         PageSliver(
           top: Gap.m,
           child: SliverReorderableList(
@@ -106,7 +100,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             proxyDecorator: (child, _, animation) => _Lifted(animation, child: child),
             itemBuilder: (context, i) => Padding(
               key: ValueKey(all[i].id),
-              padding: const EdgeInsets.only(bottom: Gap.s),
+              padding: const EdgeInsets.only(bottom: _between),
               child: Arrive(
                 index: i,
                 child: _Row(all[i], index: i, products: inside[all[i].id] ?? 0),
@@ -119,6 +113,10 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   }
 }
 
+/// Between two rows. It belongs to the upper one, so that a gap opens as wide as the row is high.
+const double _between = 10;
+
+/// The picture on its own colour, the name, and the handle that moves it.
 class _Row extends StatelessWidget {
   const _Row(this.category, {required this.index, required this.products});
 
@@ -129,7 +127,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, c = category;
-    final inside = products == 0 ? 'Empty' : count(products, 'product');
+    final inside = products == 0 ? 'No products' : count(products, 'product');
     void open() => editCategory(context, c).ignore();
     // One name for the whole row, so that a screen reader finds the ways to move it there too.
     return Semantics(
@@ -141,33 +139,49 @@ class _Row extends StatelessWidget {
         onTap: open,
         depth: 0.985,
         shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.medium),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-            child: Row(
-              children: [
-                if (context.roomy) ...[
-                  CategoryArt(c.art, size: 52, tint: Color(c.tint)),
-                  const SizedBox(width: 14),
+        child: ClipRRect(
+          borderRadius: Corner.medium,
+          child: ColoredBox(
+            color: pal.surface,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (context.roomy)
+                    ColoredBox(
+                      color: CategoryArt.wellOf(Color(c.tint), pal.brightness),
+                      child: SizedBox(
+                        width: 84,
+                        height: 76,
+                        child: Center(
+                          child: CategoryArt(c.art, size: 54, tint: Color(c.tint), well: false),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          Text(c.name, style: context.text.titleMedium),
+                          Text(inside, style: context.text.bodySmall),
+                        ],
+                      ),
+                    ),
+                  ),
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: SizedBox(
+                      width: 56,
+                      child: Icon(Icons.drag_indicator_rounded, color: pal.muted),
+                    ),
+                  ),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(c.name, style: context.text.titleMedium),
-                      Text(inside, style: context.text.bodySmall),
-                    ],
-                  ),
-                ),
-                ReorderableDragStartListener(
-                  index: index,
-                  child: SizedBox.square(
-                    dimension: 52,
-                    child: Icon(Icons.drag_indicator_rounded, color: pal.muted),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -193,7 +207,7 @@ class _Lifted extends StatelessWidget {
         child: Stack(
           children: [
             Positioned.fill(
-              bottom: Gap.s,
+              bottom: _between,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: Corner.medium,

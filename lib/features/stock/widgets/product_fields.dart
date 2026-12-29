@@ -2,13 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
-import '../../common/form_parts.dart' show FaultNote;
 import '../product_draft.dart';
 import 'product_look.dart';
 
-// The page on which a product is typed in has six parts, in three files. What the product is stands
-// here, how its pack looks in product_look.dart, and the price, the stock, the prescription and
-// what customers read in product_terms.dart.
+// The page on which a product is typed in has seven parts, in three files. What the product is
+// stands here, how its pack looks in product_look.dart, and the price, the stock, the prescription
+// and what customers read in product_terms.dart.
 
 /// Changes the product on the page.
 typedef EditProduct = void Function(Product Function(Product p) change);
@@ -56,7 +55,7 @@ class BasicFields extends StatelessWidget {
     super.key,
     required this.products,
     required this.categories,
-    required this.onNewCategory,
+    required this.onCategory,
     required this.onOpen,
   });
 
@@ -65,7 +64,9 @@ class BasicFields extends StatelessWidget {
   final EditProduct edit;
   final List<Product> products;
   final List<Category> categories;
-  final VoidCallback onNewCategory;
+
+  /// Asks for another category.
+  final VoidCallback onCategory;
 
   /// Opens a product that is on the shelves already.
   final ValueChanged<Product> onOpen;
@@ -98,21 +99,19 @@ class BasicFields extends StatelessWidget {
                     radius: Corner.m,
                     child: PanelRow(
                       leading: MedicineArt.product(twin, size: 44),
-                      title: 'You have this already',
-                      subtitle: '${twin.name}, ${twin.pack}, ${twin.maker}',
+                      title: 'Already added',
+                      subtitle: twin.maker.isEmpty ? twin.pack : twin.maker,
                       onTap: () => onOpen(twin),
                     ),
                   ),
                 ),
         ),
-        const SizedBox(height: Gap.l),
-        Text('What kind is it?', style: context.text.titleMedium),
-        const SizedBox(height: Gap.s),
+        const SizedBox(height: Gap.m),
         KindPicker(p, onChanged: (form) => edit((p) => p.copyWith(form: form))),
-        const SizedBox(height: Gap.l),
+        const SizedBox(height: Gap.m),
         // One under the other, so that "Strip of 15 tablets" can be read in full.
         AppField(
-          label: 'One pack',
+          label: 'Pack size',
           hint: 'Strip of 15 tablets',
           controller: texts.pack,
           capitalization: TextCapitalization.sentences,
@@ -126,11 +125,64 @@ class BasicFields extends StatelessWidget {
           label: 'Strength',
           hint: '650 mg',
           controller: texts.strength,
-          textInputAction: TextInputAction.next,
+          textInputAction: TextInputAction.done,
           maxLength: 60,
           onChanged: (strength) => edit((p) => p.copyWith(strength: strength)),
         ),
         const SizedBox(height: Gap.m),
+        _CategoryField(
+          categories.where((c) => c.id == p.categoryId).firstOrNull,
+          validator: () => ProductChecks.category(p.categoryId, categories),
+          onTap: onCategory,
+        ),
+      ],
+    );
+  }
+}
+
+/// Where customers find it, with the picture they know from the shop. A tap offers the others.
+class _CategoryField extends StatelessWidget {
+  const _CategoryField(this.category, {required this.validator, required this.onTap});
+
+  /// Null until one is chosen.
+  final Category? category;
+  final String? Function() validator;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AppField(
+    // Starts afresh with every choice, so a complaint is gone once it is answered.
+    key: ValueKey((category?.id, category?.name)),
+    label: 'Category',
+    initialValue: category?.name ?? '',
+    leading: switch (category) {
+      final c? => CategoryArt(c.art, size: 38, tint: Color(c.tint)),
+      null => const Icon(Icons.category_rounded, size: 22),
+    },
+    leadingWidth: category == null ? 48 : 58,
+    suffix: IgnorePointer(
+      child: Icon(Icons.expand_more_rounded, color: context.pal.muted, size: 24),
+    ),
+    validator: (_) => validator(),
+    onTap: onTap,
+  );
+}
+
+/// Who makes it, what is in it, and the code a scanner reads.
+class DetailFields extends StatelessWidget {
+  const DetailFields(this.draft, this.texts, this.edit, {super.key, required this.products});
+
+  final ProductDraft draft;
+  final ProductTexts texts;
+  final EditProduct edit;
+  final List<Product> products;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = draft.now;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         AppField(
           label: 'Maker',
           controller: texts.maker,
@@ -157,8 +209,8 @@ class BasicFields extends StatelessWidget {
                   children: [
                     const SizedBox(height: Gap.m),
                     AppField(
-                      label: p.form == DosageForm.care ? 'What is in it' : 'Active ingredients',
-                      helper: 'Same ingredients and strength are shown as a substitute',
+                      label: p.form == DosageForm.care ? 'Contains' : 'Active ingredient',
+                      helper: 'Finds cheaper alternatives',
                       controller: texts.salt,
                       capitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.next,
@@ -176,32 +228,10 @@ class BasicFields extends StatelessWidget {
                   ],
                 ),
         ),
-        const SizedBox(height: Gap.l),
-        Text('Category', style: context.text.titleMedium),
-        const SizedBox(height: Gap.xs),
-        ChoiceChips<String>(
-          wraps: true,
-          options: [
-            for (final c in categories) Choice(c.id, c.name),
-            const Choice('new', 'New category', icon: Icons.add_rounded),
-          ],
-          value: p.categoryId,
-          onChanged: (id) =>
-              id == 'new' ? onNewCategory() : edit((p) => p.copyWith(categoryId: id)),
-        ),
-        FormField<String>(
-          // Starts afresh with every choice, so a complaint is gone once it is answered.
-          key: ValueKey(p.categoryId),
-          initialValue: p.categoryId,
-          validator: (id) => ProductChecks.category(id!, categories),
-          builder: (field) => Unfold(
-            child: field.hasError ? FaultNote(field.errorText!, key: const ValueKey('no')) : null,
-          ),
-        ),
-        const SizedBox(height: Gap.l),
+        const SizedBox(height: Gap.m),
         AppField(
           label: 'Barcode',
-          helper: 'Scan it into this field, or type it',
+          hint: 'Scan or type',
           icon: Icons.qr_code_scanner_rounded,
           controller: texts.barcode,
           keyboardType: TextInputType.visiblePassword,

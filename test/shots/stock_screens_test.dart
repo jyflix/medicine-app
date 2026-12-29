@@ -129,29 +129,22 @@ void main() {
     testWidgets('edit $tail', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);
       await app.push(Paths.editProduct('paracetamol-650'));
-      await shot(tester, 'stock_edit_$tail');
-      for (final part in [
-        'Basics',
-        'Price and tax',
-        'Colours and photo',
-        'Stock',
-        'Prescription',
-        'For customers',
-      ]) {
+      await scrolled(tester, 'stock_edit_$tail', 3);
+      await press(app, find.text('Schedule H1'));
+      await shot(tester, 'stock_edit_schedule_$tail');
+      for (final (part, name) in [('Photo and colours', 'look'), ('Description', 'words')]) {
         await press(app, find.text(part));
-        await shot(tester, 'stock_edit_${part.toLowerCase().split(' ').first}_$tail');
-        if (part == 'Prescription') {
-          await press(app, find.text('Schedule H1'));
-          await shot(tester, 'stock_edit_schedule_$tail');
-          await press(app, find.text('Without prescription'));
-        }
+        await shot(tester, 'stock_edit_${name}_$tail');
         await press(app, find.text(part));
-        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
-        await app.settle();
       }
+      await press(app, find.text('Category'));
+      await shot(tester, 'stock_edit_category_$tail');
+      app.router.pop();
+      await app.settle();
       app.router.pop();
       await app.settle();
       await app.push(Paths.newProduct);
+      await press(app, find.widgetWithText(CapsuleButton, 'Add product'));
       await scrolled(tester, 'stock_new_$tail', 3);
     });
     testWidgets('categories $tail', (tester) async {
@@ -377,7 +370,7 @@ void main() {
   testWidgets('film of a pack being repainted', (tester) async {
     final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
     await app.push(Paths.editProduct('paracetamol-650'));
-    await press(app, find.text('Colours and photo'));
+    await press(app, find.text('Photo and colours'));
     await tester.tap(find.bySemanticsLabel('Red').first);
     await tester.pump();
     await filmstrip(tester, 'stock_film_paint', const [40, 120, 200, 300, 420, 700]);

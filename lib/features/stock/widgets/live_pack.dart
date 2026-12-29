@@ -126,7 +126,8 @@ class _LivePackBar extends SliverPersistentHeaderDelegate {
           ),
         ),
         Positioned(
-          left: 8 + _small + 12,
+          // As far from the pack as at rest, also while that is still shrinking.
+          left: lerpDouble(14 + _large, 8 + _small, t)! + 12,
           right: 16,
           top: 0,
           bottom: 0,
@@ -217,8 +218,8 @@ class _Words extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal, p = product;
     final quiet = context.text.bodySmall!;
-    final about = [p.strength.trim(), p.pack.trim()].where((w) => w.isNotEmpty).join(', ');
-    final name = p.name.trim().isEmpty ? 'New product' : p.name.trim();
+    final about = [p.pack, p.strength].map((w) => w.trim()).where((w) => w.isNotEmpty);
+    final name = p.name.trim().isEmpty ? 'Product name' : p.name.trim();
     final style = context.text.titleLarge!.copyWith(
       height: 1.2,
       color: p.name.trim().isEmpty ? pal.muted : pal.ink,
@@ -239,11 +240,13 @@ class _Words extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
-        Text(
-          about.isEmpty ? p.form.label : about,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: quiet,
+        WholeWords(
+          child: Text(
+            about.firstOrNull ?? p.form.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: quiet,
+          ),
         ),
         const SizedBox(height: 7),
         FittedBox(
@@ -277,16 +280,21 @@ class _InShort extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal, p = product;
-    final name = [p.name.trim(), p.strength.trim()].where((w) => w.isNotEmpty).join(', ');
+    final name = p.name.trim();
     return Row(
       spacing: 10,
       children: [
         Expanded(
-          child: Text(
-            name.isEmpty ? 'New product' : name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.titleMedium!.copyWith(color: name.isEmpty ? pal.muted : pal.ink),
+          child: WholeWords(
+            child: Text(
+              name.isEmpty ? 'Product name' : name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleMedium!.copyWith(
+                height: 1.2,
+                color: name.isEmpty ? pal.muted : pal.ink,
+              ),
+            ),
           ),
         ),
         if (p.price.isPositive) Text('${p.price}', style: numberStyle(17, color: pal.ink)),

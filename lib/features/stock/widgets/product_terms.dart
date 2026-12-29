@@ -6,10 +6,9 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
 import '../../common/form_parts.dart' show FaultNote;
-import '../../staff/settings_parts.dart' show InWords, Pair;
+import '../../staff/settings_parts.dart' show Pair;
 import '../product_draft.dart';
 import 'batch_sheets.dart';
-import 'cost_field.dart';
 import 'product_fields.dart';
 
 // Four parts of the page on which a product is typed in: the price, the stock, the prescription,
@@ -27,14 +26,16 @@ class PriceFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = product, words = priceWords(p);
+    final p = product, parts = priceParts(p);
     final over = p.mrp.isPositive && p.price > p.mrp;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Pair(
+          least: _pairLeast,
           MoneyField(
             label: 'MRP',
+            large: true,
             value: p.mrp.isZero ? null : p.mrp,
             textInputAction: TextInputAction.next,
             validator: (mrp) => ProductChecks.mrp(mrp ?? Money.zero),
@@ -42,6 +43,7 @@ class PriceFields extends StatelessWidget {
           ),
           MoneyField(
             label: 'Your price',
+            large: true,
             value: p.price.isZero ? null : p.price,
             textInputAction: TextInputAction.done,
             validator: (price) => ProductChecks.price(price ?? Money.zero, p.mrp),
@@ -50,22 +52,8 @@ class PriceFields extends StatelessWidget {
         ),
         Unfold(
           child: over
-              ? FaultNote(
-                  key: const ValueKey('over'),
-                  'That is ${p.price - p.mrp} above the MRP. Nobody may charge more than the '
-                  'printed price.',
-                )
+              ? FaultNote(key: const ValueKey('over'), '${p.price - p.mrp} above the MRP')
               : null,
-        ),
-        // While a price changes, what the last delivery cost is what somebody wants to know.
-        Unfold(
-          child: p.lastCost == null || p.price.isZero
-              ? null
-              : Padding(
-                  key: const ValueKey('left'),
-                  padding: const EdgeInsets.only(top: Gap.m),
-                  child: LeftLine(price: p.price, cost: p.lastCost!, gstPercent: p.gstPercent),
-                ),
         ),
         Unfold(
           child: !p.mrp.isPositive
@@ -74,7 +62,6 @@ class PriceFields extends StatelessWidget {
                   key: const ValueKey('quick'),
                   padding: const EdgeInsets.only(top: Gap.s),
                   child: ChoiceChips<int>(
-                    wraps: true,
                     options: [
                       for (final percent in _below)
                         Choice(percent, percent == 0 ? 'At MRP' : '$percent% off'),
@@ -86,10 +73,9 @@ class PriceFields extends StatelessWidget {
                 ),
         ),
         const SizedBox(height: Gap.l),
-        Text('GST in the price', style: context.text.titleMedium),
-        const SizedBox(height: Gap.xs),
-        ChoiceChips<int>(
-          wraps: true,
+        Text('GST', style: context.text.titleMedium),
+        const SizedBox(height: Gap.s),
+        CapsuleTabs<int>(
           options: [
             for (final percent in {..._gst, p.gstPercent}.toList()..sort())
               Choice(percent, percent == 0 ? 'None' : '$percent%'),
@@ -98,12 +84,12 @@ class PriceFields extends StatelessWidget {
           onChanged: (percent) => edit((p) => p.copyWith(gstPercent: percent)),
         ),
         Unfold(
-          child: words.isEmpty
+          child: parts == null
               ? null
               : Padding(
-                  key: const ValueKey('words'),
-                  padding: const EdgeInsets.only(top: Gap.l),
-                  child: InWords(words),
+                  key: const ValueKey('parts'),
+                  padding: const EdgeInsets.only(top: Gap.m),
+                  child: _Parts(parts),
                 ),
         ),
       ],
@@ -111,7 +97,62 @@ class PriceFields extends StatelessWidget {
   }
 }
 
-/// How many there are to start with, when it runs low, and how many one customer can take.
+/// The width that two fields for a number need beside each other. Little enough for every text size
+/// in the settings.
+const double _pairLeast = 200;
+
+/// What becomes of the MRP: the figures large, their names small below them.
+class _Parts extends StatelessWidget {
+  const _Parts(this.parts);
+
+  final PriceParts parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal, profit = parts.profit;
+    return Panel(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: Gap.s),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            _part(context, 'Discount', parts.discount),
+            const VerticalDivider(width: 1),
+            _part(context, 'GST', parts.gst),
+            if (profit != null) ...[
+              const VerticalDivider(width: 1),
+              profit.isNegative
+                  ? _part(context, 'Loss', Money.zero - profit, ink: pal.warn)
+                  : _part(context, 'Profit', profit, ink: pal.good),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _part(BuildContext context, String name, Money amount, {Color? ink}) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Gap.s),
+      child: MergeSemantics(
+        child: Column(
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: RollingMoney(
+                value: amount,
+                style: numberStyle(20, color: ink ?? context.pal.ink),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(name, style: context.text.bodySmall),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// When it runs low, how many one customer can take, and how many there are to start with.
 class LimitFields extends StatelessWidget {
   const LimitFields(
     this.draft,
@@ -142,74 +183,75 @@ class LimitFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Gap.m,
     children: [
-      if (draft.isNew) ...[
-        // The row brings its own margins.
-        SwitchRow(
-          title: 'It is on the shelf already',
-          subtitle: 'Add the first batch now, or do it later',
-          value: opening != null,
-          onChanged: onOpening,
+      Pair(
+        least: _pairLeast,
+        AppField(
+          label: 'Low stock at',
+          controller: texts.lowAt,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.next,
+          inputFormatters: _digits,
+          style: numberStyle(22, weight: FontWeight.w600),
+          validator: (packs) => ProductChecks.lowAt(int.tryParse(packs!)),
+          onChanged: (packs) =>
+              edit((p) => p.copyWith(lowAt: int.tryParse(packs) ?? draft.before.lowAt)),
         ),
-        Unfold(
-          child: opening == null
-              ? null
-              // The years scroll sideways. Here they end at the edge of the card.
-              : ClipRect(
-                  key: const ValueKey('opening'),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, Gap.s, 18, Gap.xl),
-                    child: BatchForm(
-                      entry: opening!,
-                      shelf: const [],
-                      price: draft.now.price,
-                      gstPercent: draft.now.gstPercent,
-                      now: now,
-                      onChanged: onStockChanged,
-                    ),
-                  ),
-                ),
-        ),
-        const SizedBox(height: Gap.s),
-      ],
-      SwitchRow(
-        title: 'Belongs in the fridge',
-        subtitle: 'Whoever packs it and whoever rides with it reads that',
-        value: draft.now.cold,
-        onChanged: (cold) => edit((p) => p.copyWith(cold: cold)),
-      ),
-      const SizedBox(height: Gap.s),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Pair(
-          AppField(
-            label: 'Low at',
-            helper: 'Then you hear about it, and it goes on the order list',
-            controller: texts.lowAt,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.next,
-            inputFormatters: _digits,
-            style: numberStyle(17, weight: FontWeight.w600),
-            validator: (packs) => ProductChecks.lowAt(int.tryParse(packs!)),
-            onChanged: (packs) =>
-                edit((p) => p.copyWith(lowAt: int.tryParse(packs) ?? draft.before.lowAt)),
-          ),
-          AppField(
-            label: 'Most per order',
-            helper: 'Customers cannot put more in one basket',
-            controller: texts.maxPerOrder,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.done,
-            inputFormatters: _digits,
-            style: numberStyle(17, weight: FontWeight.w600),
-            validator: (packs) => ProductChecks.maxPerOrder(int.tryParse(packs!)),
-            onChanged: (packs) => edit(
-              (p) => p.copyWith(
-                maxPerOrder: math.max(1, int.tryParse(packs) ?? draft.before.maxPerOrder),
-              ),
+        AppField(
+          label: 'Max per order',
+          controller: texts.maxPerOrder,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: _digits,
+          style: numberStyle(22, weight: FontWeight.w600),
+          validator: (packs) => ProductChecks.maxPerOrder(int.tryParse(packs!)),
+          onChanged: (packs) => edit(
+            (p) => p.copyWith(
+              maxPerOrder: math.max(1, int.tryParse(packs) ?? draft.before.maxPerOrder),
             ),
           ),
         ),
+      ),
+      PanelGroup(
+        children: [
+          SwitchRow(
+            icon: Icons.ac_unit_rounded,
+            title: 'Keep in fridge',
+            value: draft.now.cold,
+            onChanged: (cold) => edit((p) => p.copyWith(cold: cold)),
+          ),
+          if (draft.isNew)
+            Column(
+              children: [
+                SwitchRow(
+                  icon: Icons.inventory_2_rounded,
+                  title: 'Opening stock',
+                  value: opening != null,
+                  onChanged: onOpening,
+                ),
+                Unfold(
+                  child: opening == null
+                      ? null
+                      // The years scroll sideways. Here they end at the edge of the card.
+                      : ClipRect(
+                          key: const ValueKey('opening'),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, Gap.s, 18, 14),
+                            child: BatchForm(
+                              entry: opening!,
+                              shelf: const [],
+                              price: draft.now.price,
+                              gstPercent: draft.now.gstPercent,
+                              now: now,
+                              onChanged: onStockChanged,
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+        ],
       ),
     ],
   );
@@ -223,55 +265,58 @@ class RxFields extends StatelessWidget {
   final ProductTexts texts;
   final EditProduct edit;
 
-  /// What the list means for the people in the shop.
-  static String _meaning(Schedule schedule) => switch (schedule) {
-    _ when !schedule.needsRx => 'Anybody can order it.',
-    _ when schedule.counterOnly =>
-      'Only handed over in the shop, against the paper prescription. The register needs the '
-          'patient, the doctor and where the doctor is.',
-    _ when schedule.namesDoctor =>
-      'Customers send a photo of the prescription. The register needs the patient, the doctor '
-          'and where the doctor is.',
-    _ => 'Customers send a photo of the prescription, and you check it before you pack.',
-  };
+  /// What the choice brings with it, apart from the prescription.
+  List<String> get _notes => [
+    if (draft.now.schedule.namesDoctor) 'Doctor and address go in the register',
+    // Prescription medicines may not be advertised.
+    if (draft.now.needsRx && draft.before.featured) 'Not allowed on the home page',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final p = draft.now;
+    final p = draft.now, notes = _notes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChoiceChips<Schedule>(
-          wraps: true,
-          options: [for (final s in Schedule.values) Choice(s, s.label)],
-          value: p.schedule,
-          onChanged: (schedule) => edit((p) => p.copyWith(schedule: schedule)),
-        ),
-        const SizedBox(height: Gap.s),
-        Unfold(
-          child: Text(
-            [
-              _meaning(p.schedule),
-              if (p.needsRx && draft.before.featured)
-                'It is no longer put forward on the home page, because prescription medicines may '
-                    'not be advertised.',
-              if (draft.isNew) 'The pack says which list it is on, in the box with the warning.',
-            ].join(' '),
-            key: ValueKey(p.schedule),
-            style: context.text.bodyMedium,
+        for (final schedule in Schedule.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gap.s),
+            child: _RxChoice(
+              schedule,
+              chosen: schedule == p.schedule,
+              onTap: () => edit((p) => p.copyWith(schedule: schedule)),
+            ),
           ),
+        Unfold(
+          child: notes.isEmpty
+              ? null
+              : Padding(
+                  key: ValueKey(notes.join()),
+                  padding: const EdgeInsets.only(top: Gap.xs),
+                  child: Column(
+                    spacing: Gap.xs,
+                    children: [
+                      for (final note in notes)
+                        Row(
+                          spacing: Gap.s,
+                          children: [
+                            Icon(Icons.info_rounded, size: 20, color: context.pal.primaryText),
+                            Expanded(child: Text(note, style: context.text.bodySmall)),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
         ),
         Unfold(
           child: p.needsRx
               ? null
               : Padding(
                   key: const ValueKey('age'),
-                  padding: const EdgeInsets.only(top: Gap.l),
+                  padding: const EdgeInsets.only(top: Gap.xs),
                   child: AppField(
-                    label: 'From which age, in years',
-                    helper:
-                        'Only when the pack says so. Whoever is younger is told to ask you '
-                        'first.',
+                    label: 'Minimum age',
+                    hint: 'All ages',
                     controller: texts.fromYears,
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
@@ -279,7 +324,17 @@ class RxFields extends StatelessWidget {
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(2),
                     ],
-                    style: numberStyle(17, weight: FontWeight.w600),
+                    style: numberStyle(22, weight: FontWeight.w600),
+                    suffix: Padding(
+                      padding: const EdgeInsets.only(right: Gap.s),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          'years',
+                          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                        ),
+                      ),
+                    ),
                     validator: (years) => ProductChecks.fromYears(years!),
                     onChanged: (years) =>
                         edit((p) => p.copyWith(fromYears: () => int.tryParse(years))),
@@ -287,6 +342,66 @@ class RxFields extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// One of the lists a medicine can be on. The chosen one is tinted and gets a tick.
+class _RxChoice extends StatelessWidget {
+  const _RxChoice(this.schedule, {required this.chosen, required this.onTap});
+
+  final Schedule schedule;
+  final bool chosen;
+  final VoidCallback onTap;
+
+  static (IconData, String, String?) _look(Schedule schedule) => switch (schedule) {
+    Schedule.none => (Icons.shopping_bag_rounded, 'No prescription', null),
+    Schedule.h => (Icons.description_rounded, 'Prescription (Rx)', 'Schedule H'),
+    Schedule.h1 => (Icons.history_edu_rounded, 'Schedule H1', 'In store only'),
+    Schedule.x => (Icons.lock_rounded, 'Schedule X', 'In store only'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final (icon, name, line) = _look(schedule);
+    return Pressable(
+      onTap: onTap,
+      depth: 0.98,
+      selected: chosen,
+      label: line == null ? name : '$name\n$line',
+      shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
+      child: AnimatedContainer(
+        duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: chosen ? pal.soft : pal.surface,
+          borderRadius: Corner.medium,
+          border: Border.all(color: chosen ? pal.primary : pal.surface, width: 2),
+        ),
+        child: Row(
+          children: [
+            IconWell(icon, color: chosen ? pal.primary : null, ink: chosen ? pal.onPrimary : null),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: context.text.titleMedium),
+                  if (line != null) Text(line, style: context.text.bodySmall),
+                ],
+              ),
+            ),
+            const SizedBox(width: Gap.m),
+            Springy(
+              target: chosen ? 1 : 0,
+              spring: Motion.bouncy,
+              builder: (context, t, child) => Transform.scale(scale: math.max(0, t), child: child),
+              child: Icon(Icons.check_circle_rounded, color: pal.primaryText, size: 26),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -305,17 +420,17 @@ class CustomerFields extends StatelessWidget {
     spacing: Gap.m,
     children: [
       AppField(
-        label: 'People also ask for it as',
-        helper: 'Other names, with a comma between them. The search finds it by them.',
+        label: 'Other names',
+        helper: 'Separate with commas',
         controller: texts.alsoKnownAs,
         capitalization: TextCapitalization.words,
         maxLines: 3,
         validator: (text) => ProductChecks.names(namesOf(text!)),
         onChanged: (text) => edit((p) => p.copyWith(alsoKnownAs: namesOf(text))),
       ),
-      Text('Only write what is on the label or in the leaflet.', style: context.text.bodySmall),
+      Text('Copy from the label or leaflet', style: context.text.bodySmall),
       AppField(
-        label: 'What it is',
+        label: 'About',
         controller: texts.about,
         capitalization: TextCapitalization.sentences,
         maxLines: 6,
@@ -323,8 +438,8 @@ class CustomerFields extends StatelessWidget {
         onChanged: (about) => edit((p) => p.copyWith(about: about)),
       ),
       AppField(
-        label: 'What it is for',
-        helper: 'One on each line',
+        label: 'Uses',
+        helper: 'One per line',
         controller: texts.uses,
         capitalization: TextCapitalization.sentences,
         maxLines: 6,
@@ -341,7 +456,7 @@ class CustomerFields extends StatelessWidget {
       ),
       AppField(
         label: 'Side effects',
-        helper: 'One on each line',
+        helper: 'One per line',
         controller: texts.sideEffects,
         capitalization: TextCapitalization.sentences,
         maxLines: 6,
@@ -350,7 +465,7 @@ class CustomerFields extends StatelessWidget {
       ),
       AppField(
         label: 'Warnings',
-        helper: 'One on each line',
+        helper: 'One per line',
         controller: texts.warnings,
         capitalization: TextCapitalization.sentences,
         maxLines: 6,

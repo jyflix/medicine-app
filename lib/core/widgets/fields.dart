@@ -850,6 +850,7 @@ class MoneyField extends StatefulWidget {
     this.onSubmitted,
     this.textInputAction,
     this.autofocus = false,
+    this.large = false,
   });
 
   /// Null when empty.
@@ -864,6 +865,9 @@ class MoneyField extends StatefulWidget {
   final ValueChanged<Money?>? onSubmitted;
   final TextInputAction? textInputAction;
   final bool autofocus;
+
+  /// For an amount that is what a page is about, such as a price.
+  final bool large;
 
   @override
   State<MoneyField> createState() => _MoneyFieldState();
@@ -918,9 +922,10 @@ class _MoneyFieldState extends State<MoneyField> {
     leading: Text(
       Money.symbol,
       textScaler: _beside(context),
-      style: numberStyle(19, weight: FontWeight.w600),
+      style: numberStyle(widget.large ? 22 : 19, weight: FontWeight.w600),
     ),
-    style: numberStyle(17, weight: FontWeight.w600),
+    leadingWidth: widget.large ? 42 : 48,
+    style: numberStyle(widget.large ? 22 : 17, weight: FontWeight.w600),
     controller: _text,
     focusNode: widget.focusNode,
     validator: widget.validator == null ? null : (text) => widget.validator!(_read(text)),

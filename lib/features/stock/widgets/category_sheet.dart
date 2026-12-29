@@ -6,6 +6,7 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/leave_guard.dart';
+import 'product_look.dart' show ColourDot;
 
 /// Adds a category, or changes the one called [before]. Completes with its id once it is
 /// saved, and with null when it was closed or deleted.
@@ -58,11 +59,11 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
 
   String? _check(String? typed) {
     final name = typed!.trim();
-    if (name.isEmpty) return 'Give the category a name.';
+    if (name.isEmpty) return 'Enter a name';
     final taken = _all.any(
       (c) => c.id != widget.before?.id && c.name.toLowerCase() == name.toLowerCase(),
     );
-    return taken ? 'There is already a category called $name.' : null;
+    return taken ? 'Name already used' : null;
   }
 
   Future<void> _save() async {
@@ -90,8 +91,8 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
     final sure = await askFirst(
       context,
       title: 'Delete ${category.name}?',
-      body: 'Customers no longer see it, and banners that lead to it are switched off.',
-      confirm: 'Delete category',
+      body: 'Banners that open it are switched off.',
+      confirm: 'Delete',
       cancel: 'Keep it',
       danger: true,
     );
@@ -100,7 +101,7 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
     if (!gone || !mounted) return;
     setState(() => _saved = true);
     popIfOnTop(context);
-    Toast.show(context, '${category.name} is deleted');
+    Toast.show(context, 'Category deleted');
   }
 
   @override
@@ -117,56 +118,66 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Swap(
-                child: CategoryArt(_art, key: ValueKey(_art), size: 104, tint: Color(_tint)),
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 14,
+              children: [
+                Swap(
+                  child: CategoryArt(_art, key: ValueKey(_art), size: 60, tint: Color(_tint)),
+                ),
+                Expanded(
+                  child: AppField(
+                    label: 'Name',
+                    hint: 'Elder care',
+                    controller: _name,
+                    autofocus: before == null,
+                    capitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.done,
+                    maxLength: 40,
+                    validator: _check,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: Gap.l),
-            AppField(
-              label: 'Name',
-              hint: 'Baby and mother',
-              controller: _name,
-              autofocus: before == null,
-              capitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.done,
-              maxLength: 40,
-              validator: _check,
+            const SizedBox(height: Gap.xl),
+            Text('Colour', style: context.text.titleMedium),
+            const SizedBox(height: Gap.xs),
+            _Grid(
+              perRow: 6,
+              height: 58,
+              children: [
+                for (final (tint, name) in [
+                  if (categoryTints.every((t) => t.$1 != _start.$2)) (_start.$2, 'Current'),
+                  ...categoryTints,
+                ])
+                  ColourDot(
+                    Color(tint),
+                    name: name,
+                    size: 54,
+                    chosen: tint == _tint,
+                    onTap: () => setState(() => _tint = tint),
+                  ),
+              ],
             ),
             const SizedBox(height: Gap.l),
             Text('Picture', style: context.text.titleMedium),
             const SizedBox(height: Gap.xs),
             _Grid(
+              perRow: 4,
+              height: 76,
               children: [
                 for (final art in CategoryArt.keys)
                   _Pick(
                     label: _artName(art),
                     chosen: art == _art,
                     onTap: () => setState(() => _art = art),
-                    child: CategoryArt(art, size: 46, tint: Color(_tint)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: Gap.l),
-            Text('Colour', style: context.text.titleMedium),
-            const SizedBox(height: Gap.xs),
-            _Grid(
-              children: [
-                for (final (tint, name) in [
-                  if (categoryTints.every((t) => t.$1 != _start.$2)) (_start.$2, 'As it was'),
-                  ...categoryTints,
-                ])
-                  _Pick(
-                    label: name,
-                    chosen: tint == _tint,
-                    onTap: () => setState(() => _tint = tint),
-                    child: CategoryArt('', size: 46, tint: Color(tint)),
+                    child: CategoryArt(art, size: 58, tint: Color(_tint)),
                   ),
               ],
             ),
             const SizedBox(height: Gap.xl),
             CapsuleButton(
-              label: before == null ? 'Add category' : 'Save changes',
+              label: before == null ? 'Add category' : 'Save',
               celebrate: false,
               onPressed: _save,
             ),
@@ -175,7 +186,7 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
               if (inside == 0)
                 CapsuleButton(
                   label: 'Delete category',
-                  tone: ButtonTone.light,
+                  tone: ButtonTone.soft,
                   celebrate: false,
                   onPressed: () => _delete(before),
                 )
@@ -183,7 +194,7 @@ class _CategoryFormState extends ConsumerState<_CategoryForm> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: Gap.s),
                   child: Text(
-                    'To delete it, move its ${count(inside, 'product')} to another category first.',
+                    'To delete, move its ${count(inside, 'product')} first',
                     textAlign: TextAlign.center,
                     style: context.text.bodySmall!.copyWith(color: pal.muted),
                   ),
@@ -219,21 +230,24 @@ String _artName(String key) => switch (key) {
   _ => key[0].toUpperCase() + key.substring(1),
 };
 
+/// Choices in lines of [perRow], more of them where there is room.
 class _Grid extends StatelessWidget {
-  const _Grid({required this.children});
+  const _Grid({required this.perRow, required this.height, required this.children});
 
+  final int perRow;
+  final double height;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final perRow = (box.maxWidth / 57).floor().clamp(4, 8);
+      final width = box.maxWidth / (box.maxWidth > 440 ? perRow * 2 : perRow);
       return Wrap(
         children: [
           for (final child in children)
             SizedBox(
-              width: box.maxWidth / perRow,
-              height: 62,
+              width: width,
+              height: height,
               child: Center(child: child),
             ),
         ],
@@ -275,7 +289,7 @@ class _Pick extends StatelessWidget {
             ),
           ),
         ),
-        child: SizedBox.square(dimension: 56, child: Center(child: child)),
+        child: SizedBox.square(dimension: 70, child: Center(child: child)),
       ),
       child: child,
     ),

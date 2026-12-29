@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
 import '../product_draft.dart';
 
-/// What the pack looks like: its two colours and, if there is one, a photo.
+/// What the pack looks like: a photo, if there is one, and its two colours.
 class LookFields extends StatelessWidget {
   const LookFields(this.product, this.edit, {super.key, required this.before});
 
@@ -25,23 +27,7 @@ class LookFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Palette(
-          title: 'Main colour',
-          colours: packColours,
-          first: before.colorA,
-          value: p.colorA,
-          onChanged: (c) => edit((p) => p.copyWith(colorA: c)),
-        ),
-        const SizedBox(height: Gap.l),
-        _Palette(
-          title: 'Second colour',
-          colours: trimColours,
-          first: before.colorB,
-          value: p.colorB,
-          onChanged: (c) => edit((p) => p.copyWith(colorB: c)),
-        ),
-        const SizedBox(height: Gap.l),
-        Text('Photo, if you like', style: context.text.titleMedium),
+        Text('Photo', style: context.text.titleMedium),
         const SizedBox(height: Gap.s),
         if (p.photo case final photo?)
           Row(
@@ -83,7 +69,7 @@ class LookFields extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: CapsuleButton(
-              label: 'Add a photo',
+              label: 'Add photo',
               icon: Icons.add_a_photo_rounded,
               small: true,
               expand: false,
@@ -92,6 +78,22 @@ class LookFields extends StatelessWidget {
               onPressed: () => _photo(context),
             ),
           ),
+        const SizedBox(height: Gap.xl),
+        _Palette(
+          title: 'Main colour',
+          colours: packColours,
+          first: before.colorA,
+          value: p.colorA,
+          onChanged: (c) => edit((p) => p.copyWith(colorA: c)),
+        ),
+        const SizedBox(height: Gap.l),
+        _Palette(
+          title: 'Second colour',
+          colours: trimColours,
+          first: before.colorB,
+          value: p.colorB,
+          onChanged: (c) => edit((p) => p.copyWith(colorB: c)),
+        ),
       ],
     );
   }
@@ -130,14 +132,14 @@ class _Palette extends StatelessWidget {
         const SizedBox(height: Gap.xs),
         LayoutBuilder(
           builder: (context, box) {
-            final perRow = (box.maxWidth / 52).floor().clamp(4, 12);
+            final perRow = (box.maxWidth / 47).floor().clamp(4, 12);
             return Wrap(
               children: [
                 for (final (colour, name) in all)
                   SizedBox(
                     width: box.maxWidth / perRow,
                     height: 52,
-                    child: _Dot(
+                    child: ColourDot(
                       Color(colour),
                       name: name,
                       chosen: colour == value,
@@ -153,13 +155,24 @@ class _Palette extends StatelessWidget {
   }
 }
 
-class _Dot extends StatelessWidget {
-  const _Dot(this.colour, {required this.name, required this.chosen, required this.onTap});
+/// One dot of paint to choose.
+class ColourDot extends StatelessWidget {
+  const ColourDot(
+    this.colour, {
+    super.key,
+    required this.name,
+    required this.chosen,
+    required this.onTap,
+    this.size = 48,
+  });
 
   final Color colour;
   final String name;
   final bool chosen;
   final VoidCallback onTap;
+
+  /// Across the ring around the chosen one.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +186,7 @@ class _Dot extends StatelessWidget {
         depth: 0.88,
         shape: const CircleBorder(),
         child: SizedBox.square(
-          dimension: 48,
+          dimension: size,
           child: Springy(
             target: chosen ? 1 : 0,
             spring: Motion.bouncy,
@@ -187,7 +200,7 @@ class _Dot extends StatelessWidget {
                       decoration: ShapeDecoration(
                         shape: CircleBorder(side: BorderSide(color: pal.primaryText, width: 2.5)),
                       ),
-                      child: const SizedBox.square(dimension: 46),
+                      child: SizedBox.square(dimension: size - 2),
                     ),
                   ),
                 DecoratedBox(
@@ -197,7 +210,7 @@ class _Dot extends StatelessWidget {
                     shape: CircleBorder(side: BorderSide(color: pal.ink.withValues(alpha: 0.14))),
                   ),
                   child: SizedBox.square(
-                    dimension: 38 - 3 * t.clamp(0, 1),
+                    dimension: size - 10 - 3 * t.clamp(0, 1),
                     child: Opacity(
                       opacity: t.clamp(0, 1),
                       child: Icon(Icons.check_rounded, size: 20, color: onIt),
@@ -213,36 +226,52 @@ class _Dot extends StatelessWidget {
   }
 }
 
-/// The kinds of product, each drawn as a pack in the chosen colours.
-class KindPicker extends StatelessWidget {
+/// The kinds of product in one line that scrolls, each drawn as a pack in the chosen colours.
+class KindPicker extends StatefulWidget {
   const KindPicker(this.product, {super.key, required this.onChanged});
 
   final Product product;
   final ValueChanged<DosageForm> onChanged;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final large = !context.roomy;
-      final perRow = ((box.maxWidth + Gap.s) / (large ? 112 : 78)).floor().clamp(2, 11);
-      final width = (box.maxWidth - (perRow - 1) * Gap.s) / perRow;
-      return Wrap(
-        spacing: Gap.s,
-        runSpacing: Gap.s,
-        children: [
-          for (final form in DosageForm.values)
-            SizedBox(
-              width: width,
-              child: _Kind(
-                form,
-                product: product,
-                chosen: form == product.form,
-                onTap: () => onChanged(form),
-              ),
+  State<KindPicker> createState() => _KindPickerState();
+}
+
+class _KindPickerState extends State<KindPicker> {
+  final _tiles = {for (final form in DosageForm.values) form: GlobalKey()};
+
+  @override
+  void initState() {
+    super.initState();
+    // Whichever it is, it is in sight when the page opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final tile = _tiles[widget.product.form]!.currentContext;
+      if (tile == null) return;
+      // Only this line moves, not the page around it.
+      Scrollable.of(tile).position.ensureVisible(tile.findRenderObject()!, alignment: 0.5).ignore();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    clipBehavior: Clip.none,
+    child: Row(
+      spacing: Gap.s,
+      children: [
+        for (final form in DosageForm.values)
+          SizedBox(
+            key: _tiles[form],
+            width: 82 * math.max(1, context.letters),
+            child: _Kind(
+              form,
+              product: widget.product,
+              chosen: form == widget.product.form,
+              onTap: () => widget.onChanged(form),
             ),
-        ],
-      );
-    },
+          ),
+      ],
+    ),
   );
 }
 
@@ -262,14 +291,14 @@ class _Kind extends StatelessWidget {
       label: form.label,
       selected: chosen,
       depth: 0.93,
-      shape: const RoundedRectangleBorder(borderRadius: Corner.small),
+      shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
       child: AnimatedContainer(
         duration: Motion.quick,
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
         decoration: BoxDecoration(
-          color: chosen ? pal.soft : pal.sunken,
-          borderRadius: Corner.small,
-          border: Border.all(color: chosen ? pal.primaryText : pal.sunken, width: 2),
+          color: chosen ? pal.soft : pal.surface,
+          borderRadius: Corner.medium,
+          border: Border.all(color: chosen ? pal.primaryText : pal.surface, width: 2),
         ),
         child: Column(
           children: [
@@ -282,7 +311,7 @@ class _Kind extends StatelessWidget {
                 a: Color(product.colorA),
                 b: Color(product.colorB),
                 hint: '${product.name} ${product.pack}',
-                size: 44,
+                size: 50,
                 onWell: true,
               ),
             ),

@@ -318,7 +318,7 @@ void main() {
       final before = _product().copyWith(photo: () => 'pic', barcode: () => '123456');
       final draft = ProductDraft(before)
         ..now = before.copyWith(photo: () => null, barcode: () => ' ');
-      expect(draft.changed, {ProductPart.look, ProductPart.basics});
+      expect(draft.changed, {ProductPart.look, ProductPart.details});
       final saved = draft.onto(before);
       expect((saved.photo, saved.barcode), (null, null));
     });
@@ -331,39 +331,52 @@ void main() {
     });
 
     test('is checked before it is sent', () {
-      ProductPart? wrong(Product p, {int? lowAt = 1, int? most = 1}) => ProductChecks.firstWrong(
-        p,
-        products: [_product(id: 'other', name: 'Other').copyWith(barcode: () => '123456')],
-        categories: const [Category(id: 'c', name: 'C')],
-        lowAt: lowAt,
-        maxPerOrder: most,
-      );
       final fine = _product();
-      expect(wrong(fine), null);
-      expect(wrong(fine.copyWith(name: ' ')), ProductPart.basics);
-      expect(wrong(fine.copyWith(pack: '')), ProductPart.basics);
-      expect(wrong(fine.copyWith(categoryId: 'gone')), ProductPart.basics);
-      expect(wrong(fine.copyWith(barcode: () => '123456')), ProductPart.basics);
-      expect(wrong(fine.copyWith(price: Money.of(101))), ProductPart.price);
-      expect(wrong(fine.copyWith(price: Money.zero)), ProductPart.price);
-      expect(wrong(fine.copyWith(mrp: Money.of(890041256909))), ProductPart.price);
-      expect(wrong(fine, lowAt: null), ProductPart.stock);
-      expect(wrong(fine, most: 0), ProductPart.stock);
-      expect(wrong(fine.copyWith(uses: ['x' * 201])), ProductPart.customers);
-      expect(wrong(fine.copyWith(alsoKnownAs: ['x' * 61])), ProductPart.customers);
+      final others = [
+        _product(id: 'other', name: 'Other').copyWith(barcode: () => '123456'),
+        fine.copyWith(barcode: () => '654321'),
+      ];
+      expect(ProductChecks.name('Thing'), isNull);
+      expect(ProductChecks.name(' '), 'Enter the name');
+      expect(ProductChecks.pack('Strip'), isNull);
+      expect(ProductChecks.pack(''), 'Enter the pack size');
+      const all = [Category(id: 'c', name: 'C')];
+      expect(ProductChecks.category('c', all), isNull);
+      expect(ProductChecks.category('gone', all), 'Choose a category');
+      expect(ProductChecks.barcode(fine.copyWith(barcode: () => ' '), others), isNull);
+      expect(ProductChecks.barcode(fine.copyWith(barcode: () => '654321'), others), isNull);
+      expect(
+        ProductChecks.barcode(fine.copyWith(barcode: () => '123456'), others),
+        'Used by Other',
+      );
+      expect(ProductChecks.mrp(Money.of(32)), isNull);
+      expect(ProductChecks.mrp(Money.zero), 'Add MRP');
+      expect(ProductChecks.mrp(Money.of(890041256909)), 'Too high');
+      expect(ProductChecks.price(Money.of(100), Money.of(100)), isNull);
+      expect(ProductChecks.price(Money.of(101), Money.of(100)), 'Max ₹100');
+      expect(ProductChecks.price(Money.zero, Money.of(100)), 'Add price');
+      expect(ProductChecks.lowAt(0), isNull);
+      expect(ProductChecks.lowAt(null), '0 or more');
+      expect(ProductChecks.maxPerOrder(1), isNull);
+      expect(ProductChecks.maxPerOrder(0), '1 or more');
+      expect(ProductChecks.wrongForCustomers(fine), isFalse);
+      expect(ProductChecks.wrongForCustomers(fine.copyWith(uses: ['x' * 201])), isTrue);
+      expect(ProductChecks.wrongForCustomers(fine.copyWith(alsoKnownAs: ['x' * 61])), isTrue);
     });
 
-    test('says what its price comes to', () {
-      final p = _product();
-      expect(
-        priceWords(p.copyWith(mrp: Money.of(32), price: Money.of(28.8))),
-        'Customers pay ₹28.80 and save ₹3.20. ₹1.37 of it is GST.',
-      );
-      expect(
-        priceWords(p.copyWith(price: Money.of(100), gstPercent: 0)),
-        'Customers pay ₹100, the full MRP. No GST in it.',
-      );
-      expect(priceWords(p.copyWith(price: Money.of(101))), isEmpty);
+    test('says what its price is made of', () {
+      final p = _product().copyWith(mrp: Money.of(32), price: Money.of(28.8));
+      expect(priceParts(p), (discount: Money.of(3.2), gst: Money.of(1.37), profit: null));
+      // What is left once the tax and the cost are paid.
+      final bought = priceParts(p.copyWith(lastCost: () => Money.of(20)))!;
+      expect(bought.profit, Money.of(28.8) - Money.of(1.37) - Money.of(20));
+      expect(priceParts(p.copyWith(price: Money.of(32), gstPercent: 0)), (
+        discount: Money.zero,
+        gst: Money.zero,
+        profit: null,
+      ));
+      expect(priceParts(p.copyWith(price: Money.of(33))), isNull);
+      expect(priceParts(p.copyWith(price: Money.zero)), isNull);
       expect(priceBelow(Money.of(32), 10), Money.of(28.8));
     });
 
@@ -2033,11 +2046,16 @@ void main() {
       return app;
     }
 
+    /// A figure under the price, by its name.
+    Finder part(String name, String amount) =>
+        find.bySemanticsLabel(RegExp('^${RegExp.escape(amount)}\n$name\$'));
+
     testWidgets('sends only what was changed here', (tester) async {
       final app = await open(tester);
-      await app.pressText('Price and tax');
       await app.type('Your price', '27');
-      expect(find.text('Customers pay ₹27 and save ₹5. ₹1.29 of it is GST.'), findsOne);
+      expect(part('Discount', '₹5'), findsOne);
+      expect(part('GST', '₹1.29'), findsOne);
+      expect(part('Profit', '₹7.62'), findsOne);
       // Meanwhile a colleague renames it and a customer buys one.
       final latest = app.product(_para);
       app
@@ -2045,7 +2063,7 @@ void main() {
         ..sellElsewhere(_para, 1);
       await app.settle();
       final stock = app.stock(_para);
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       final saved = app.product(_para);
       expect((saved.price, saved.name), (Money.of(27), 'Para 650'));
       expect(app.stock(_para), stock);
@@ -2054,44 +2072,44 @@ void main() {
 
     testWidgets('never lays the pack at the top over what is under it', (tester) async {
       final app = await open(tester);
-      await tester.ensureVisible(find.text('Basics'));
-      await app.settle();
-      await tester.tap(find.text('Basics'));
-      await app.settle();
       await tester.ensureVisible(app.field('Name'));
       await app.settle();
       await tester.tap(app.field('Name'));
       await app.settle();
       expect(tester.widget<EditableText>(app.field('Name')).focusNode.hasFocus, isTrue);
       // What it has shrunk to is still there.
-      expect(find.text('Paracetamol 650, 650 mg').hitTestable(), findsOne);
+      expect(
+        find.descendant(of: find.byType(LivePack), matching: find.text('₹28.80')).hitTestable(),
+        findsOne,
+      );
     });
 
     testWidgets('warns above the MRP, next to the price', (tester) async {
       final app = await open(tester);
-      await app.pressText('Price and tax');
       await app.type('Your price', '35');
-      expect(find.textContaining('That is ₹3 above the MRP.'), findsOne);
-      await app.pressText('Save changes');
-      expect(find.text('Make it ₹32 or less.'), findsOne);
+      expect(find.text('₹3 above the MRP'), findsOne);
+      await app.pressText('Save');
+      expect(find.text('Max ₹32'), findsOne);
       expect(app.product(_para).price, Money.of(28.8));
       await app.pressText('5% off');
       expect(app.typed('Your price'), '30.40');
-      expect(find.text('Make it ₹32 or less.'), findsNothing);
+      expect(find.text('Max ₹32'), findsNothing);
       expect(find.textContaining('above the MRP'), findsNothing);
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       expect(app.product(_para).price, Money.of(30.4));
     });
 
     testWidgets('opens the folded part where something is wrong', (tester) async {
       final app = await open(tester);
-      await app.pressText('Basics');
-      await app.type('Name', ' ');
-      await app.pressText('Basics');
-      expect(app.field('Name'), findsNothing);
-      await app.pressText('Save changes');
-      expect(find.text('Give the product a name.'), findsOne);
-      expect(app.product(_para).name, 'Paracetamol 650');
+      expect(app.field('Uses'), findsNothing);
+      await app.pressText('Description');
+      await app.type('Uses', 'x' * 201);
+      await app.pressText('Description');
+      expect(app.field('Uses'), findsNothing);
+      expect(spoken('Not saved yet'), findsOne);
+      await app.pressText('Save');
+      expect(find.text('Up to 200 letters per line'), findsOne);
+      expect(app.path, Paths.editProduct(_para));
     });
 
     testWidgets('asks before it throws anything away', (tester) async {
@@ -2099,7 +2117,6 @@ void main() {
       await app.press(round('Back'));
       expect(app.path, Paths.shopStock, reason: 'nothing was changed');
       await app.push(Paths.editProduct(_para));
-      await app.pressText('Basics');
       await app.type('Maker', 'Somebody else');
       await app.press(round('Back'));
       expect(find.text('Leave without saving?'), findsOne);
@@ -2113,12 +2130,11 @@ void main() {
 
     testWidgets('refuses a barcode that another product has', (tester) async {
       final app = await open(tester);
-      await app.pressText('Basics');
       await app.type('Barcode', _ibuCode);
-      await app.pressText('Save changes');
-      expect(find.text('Ibuprofen 400 already has this barcode.'), findsOne);
+      await app.pressText('Save');
+      expect(find.text('Used by Ibuprofen 400'), findsOne);
       await app.type('Barcode', '');
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       expect(app.product(_para).barcode, isNull);
     });
 
@@ -2126,67 +2142,69 @@ void main() {
       final app = await open(tester, '', (db) {
         db.put(Col.products, db.get(Col.products, _para).copyWith(featured: true));
       });
-      await app.pressText('Prescription');
-      await app.pressText('Schedule H');
-      expect(find.textContaining('no longer put forward'), findsOne);
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Prescription (Rx)');
+      expect(find.text('Not allowed on the home page'), findsOne);
+      await app.pressText('Save', 1500);
       final saved = app.product(_para);
       expect((saved.needsRx, saved.featured), (true, false));
     });
 
+    /// The list the medicine is on, as a screen reader says it.
+    String chosen(WidgetTester tester) => tester
+        .widgetList<Pressable>(find.byType(Pressable))
+        .where((p) => p.selected ?? false)
+        .map((p) => p.label ?? '')
+        .firstWhere((label) => label.contains('rescription') || label.contains('Schedule'));
+
     testWidgets('says who can have it, and how it is kept', (tester) async {
       final app = await open(tester);
-      expect(find.text('Sold without one, from 12 years'), findsOne);
-      await app.pressText('Prescription');
-      await app.type('From which age, in years', '30');
-      await app.pressText('Prescription');
-      await app.pressText('Save changes');
-      expect(find.text('Enter an age from 1 to 21, or leave it empty.'), findsOne);
-      await app.type('From which age, in years', '14');
-      await app.pressText('Stock');
-      await app.pressText('Belongs in the fridge');
-      await app.pressText('For customers');
-      await app.type('People also ask for it as', 'Crocin, , Dolo 650 ');
-      await app.pressText('Save changes', 1500);
+      expect(app.typed('Minimum age'), '12');
+      expect(chosen(tester), 'No prescription');
+      await app.type('Minimum age', '30');
+      await app.pressText('Save');
+      expect(find.text('Enter 1 to 21, or leave empty'), findsOne);
+      await app.type('Minimum age', '14');
+      await app.pressText('Keep in fridge');
+      await app.pressText('Description');
+      await app.type('Other names', 'Crocin, , Dolo 650 ');
+      await app.pressText('Save', 1500);
       var saved = app.product(_para);
       expect((saved.schedule, saved.fromYears, saved.cold), (Schedule.none, 14, true));
       expect(saved.alsoKnownAs, ['Crocin', 'Dolo 650']);
 
       // With a prescription the doctor decides about the age.
       await app.push(Paths.editProduct(_para));
-      await app.pressText('Prescription');
       await app.pressText('Schedule H1');
-      expect(find.textContaining('The register needs the patient, the doctor'), findsOne);
-      expect(app.field('From which age, in years'), findsNothing);
-      await app.pressText('Save changes', 1500);
+      expect(find.text('Doctor and address go in the register'), findsOne);
+      expect(app.field('Minimum age'), findsNothing);
+      await app.pressText('Save', 1500);
       saved = app.product(_para);
       expect((saved.schedule, saved.fromYears, saved.cold), (Schedule.h1, null, true));
       await app.push(Paths.editProduct(_para));
-      expect(find.text('Schedule H1, needs a prescription'), findsOne);
-      await app.pressText('Prescription');
-      await app.pressText('Without prescription');
-      await app.pressText('Save changes', 1500);
+      await app.bring(find.text('Schedule H1'));
+      expect(chosen(tester), startsWith('Schedule H1'));
+      await app.pressText('No prescription');
+      await app.pressText('Save', 1500);
       expect(app.product(_para).schedule, Schedule.none);
     });
 
     testWidgets('writes one entry on each line', (tester) async {
       final app = await open(tester);
-      await app.pressText('For customers');
+      await app.pressText('Description');
       await app.type('Warnings', 'Not with alcohol\n\n  Keep away from children ');
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       expect(app.product(_para).warnings, ['Not with alcohol', 'Keep away from children']);
     });
 
     testWidgets('repaints the pack in its colours and kind', (tester) async {
       final app = await open(tester);
-      await app.pressText('Colours and photo');
+      await app.pressText('Photo and colours');
       await app.press(spoken('Red'));
       final art = find.descendant(of: find.byType(LivePack), matching: find.byType(MedicineArt));
       expect(tester.widget<MedicineArt>(art).a, const Color(0xFFD0303F));
-      await app.pressText('Basics');
-      await app.press(spoken('Syrup'));
+      await app.pressText('Syrup');
       expect(tester.widget<MedicineArt>(art).form, DosageForm.syrup);
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       final saved = app.product(_para);
       expect((saved.colorA, saved.form), (0xFFD0303F, DosageForm.syrup));
     });
@@ -2196,21 +2214,21 @@ void main() {
       Photos.picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
       addTearDown(() => Photos.picker = before);
       final app = await open(tester);
-      await app.pressText('Colours and photo');
-      await app.pressText('Add a photo');
+      await app.pressText('Photo and colours');
+      await app.pressText('Add photo');
       await tester.tap(find.text('Camera'));
       await develop(tester);
       await app.settle();
       expect(find.text('Change'), findsOne);
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       expect(app.product(_para).photo, isNotNull);
       // Whoever takes stock sees it too, and can look closer.
       await app.push(Paths.shopProduct(_para));
       expect(spoken('Photo of the pack'), findsOne);
       await app.push(Paths.editProduct(_para));
-      await app.pressText('Colours and photo');
+      await app.pressText('Photo and colours');
       await app.pressText('Remove');
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       expect(app.product(_para).photo, isNull);
       expect(spoken('Photo of the pack'), findsNothing);
     });
@@ -2222,31 +2240,35 @@ void main() {
 
     testWidgets('adds a new one with its first stock', (tester) async {
       final app = await open(tester, Paths.newProduct);
-      await app.pressText('Add product');
-      expect(find.text('Give the product a name.'), findsOne);
-      expect(find.text('Choose where customers find it.'), findsOne);
-      expect(find.text('Enter the MRP on the pack.'), findsOne);
+      await app.press(button('Add product'));
+      expect(find.text('Enter the name'), findsOne);
+      expect(find.text('Enter the pack size'), findsOne);
+      expect(find.text('Choose a category'), findsOne);
+      expect(find.text('Add MRP'), findsOne);
+      expect(find.text('Add price'), findsOne);
       await app.type('Name', 'Amoxicillin 250');
-      await app.press(spoken('Capsule'));
+      await app.pressText('Capsule');
       await app.type('Strength', '250 mg');
-      await app.type('One pack', 'Strip of 10 capsules');
+      await app.type('Pack size', 'Strip of 10 capsules');
       await app.type('Maker', 'Kolv');
       await app.press(spoken('Kolvanta'));
       expect(app.typed('Maker'), startsWith('Kolvanta'));
-      await app.press(chip('Antibiotics'));
+      await app.pressText('Category');
+      await app.pressText('Antibiotics');
+      expect(app.typed('Category'), 'Antibiotics');
+      expect(find.text('Choose a category'), findsNothing);
       await app.type('MRP', '60');
       await app.pressText('10% off');
-      await app.pressText('Stock');
-      await app.pressText('It is on the shelf already');
-      await app.pressText('Add product');
-      expect(find.text('Enter the batch number.'), findsOne);
-      await app.type('Batch number on the pack', 'amx1');
+      await app.pressText('Opening stock');
+      await app.press(button('Add product'));
+      expect(find.text('Enter the batch number'), findsOne);
+      await app.type('Batch number', 'amx1');
       await app.press(spoken('Aug 2027'));
       await app.press(spoken('50 more'));
-      await app.pressText('Add product', 1800);
+      await app.press(button('Add product'), 1800);
       final made = app.all.all(Col.products).singleWhere((p) => p.name == 'Amoxicillin 250');
       expect(app.path, Paths.shopProduct(made.id));
-      expect(find.text('Amoxicillin 250 is in the shop'), findsOne);
+      expect(find.text('Product added'), findsOne);
       expect((made.price, made.mrp), (Money.of(54), Money.of(60)));
       expect((made.form, made.categoryId), (DosageForm.capsule, 'antibiotics'));
       expect(made.batches.single.batchNo, 'AMX1');
@@ -2262,13 +2284,14 @@ void main() {
       final server = await app.connect();
       await app.push(Paths.newProduct);
       await app.type('Name', 'Honey');
-      await app.type('One pack', 'Jar of 250 g');
-      await app.press(chip('Vitamins'));
+      await app.type('Pack size', 'Jar of 250 g');
+      await app.pressText('Category');
+      await app.pressText('Vitamins');
       await app.type('MRP', '100');
       await app.pressText('At MRP');
       server.faults.add(const AppFault('no-answer', 'No answer.'));
-      await app.pressText('Add product', 2600);
-      await app.pressText('Add product', 2600);
+      await app.press(button('Add product'), 2600);
+      await app.press(button('Add product'), 2600);
       expect(server.asked, hasLength(2));
       expect(server.asked.toSet(), hasLength(1));
       expect(app.all.all(Col.products).where((p) => p.name == 'Honey'), hasLength(1));
@@ -2277,8 +2300,8 @@ void main() {
     testWidgets('points out what is on the shelves already', (tester) async {
       final app = await open(tester, Paths.newProduct);
       await app.type('Name', 'Ibuprofen 400');
-      expect(find.text('You have this already'), findsOne);
-      await app.pressText('You have this already');
+      expect(find.text('Already added'), findsOne);
+      await app.pressText('Already added');
       expect(app.path, Paths.shopProduct(_ibu));
     });
   });
@@ -2343,21 +2366,23 @@ void main() {
     testWidgets('are added and changed in a sheet', (tester) async {
       final app = await open(tester);
       await app.pressText('New category');
+      expect(find.text('Name'), findsOne);
       await app.pressText('Add category');
-      expect(find.text('Give the category a name.'), findsOne);
+      expect(find.text('Enter a name'), findsOne);
       await app.type('Name', 'stomach');
       await app.pressText('Add category');
-      expect(find.text('There is already a category called stomach.'), findsOne);
+      expect(find.text('Name already used'), findsOne);
       await app.type('Name', 'Elder care');
       await app.press(spoken('Shield'));
       await app.press(spoken('Green'));
       await app.pressText('Add category', 1500);
+      expect(find.text('Category added'), findsOne);
       final made = app.all.all(Col.categories).singleWhere((c) => c.name == 'Elder care');
       expect((made.art, made.tint), ('shield', 0xFFCBF1D9));
       expect(order(app).last, 'Elder care');
       await app.pressText('Elder care');
       await app.type('Name', 'Elder and home care');
-      await app.pressText('Save changes', 1500);
+      await app.pressText('Save', 1500);
       expect(app.all.get(Col.categories, made.id).name, 'Elder and home care');
     });
 
@@ -2366,31 +2391,33 @@ void main() {
         db.put(Col.categories, const Category(id: 'cat_old', name: 'Old things', sort: 0));
       });
       await app.pressText('Stomach');
-      await app.bring(find.textContaining('To delete it, move its 8 products'));
+      await app.bring(find.text('To delete, move its 8 products first'));
       expect(find.text('Delete category'), findsNothing);
       app.router.pop();
       await app.settle();
       await app.pressText('Old things');
       await app.pressText('Delete category');
       expect(find.text('Delete Old things?'), findsOne);
-      await app.press(find.widgetWithText(CapsuleButton, 'Delete category').last, 1500);
+      await app.press(find.widgetWithText(CapsuleButton, 'Delete'), 1500);
       expect(app.all.find(Col.categories, 'cat_old'), isNull);
-      expect(find.text('Old things is deleted'), findsOne);
+      expect(find.text('Category deleted'), findsOne);
     });
 
     testWidgets('can be made while a product is typed in', (tester) async {
       final app = await shopkeeper(tester);
       await app.push(Paths.newProduct);
-      await app.press(spoken('New category'));
+      await app.pressText('Category');
+      await app.pressText('New category');
       await app.type('Name', 'Pets');
       await app.pressText('Add category', 1500);
       final made = app.all.all(Col.categories).singleWhere((c) => c.name == 'Pets');
       // It is chosen at once, and the product goes there.
+      expect(app.typed('Category'), 'Pets');
       await app.type('Name', 'Dog shampoo');
-      await app.type('One pack', 'Bottle of 200 ml');
+      await app.type('Pack size', 'Bottle of 200 ml');
       await app.type('MRP', '250');
       await app.pressText('At MRP');
-      await app.pressText('Add product', 1800);
+      await app.press(button('Add product'), 1800);
       final product = app.all.all(Col.products).singleWhere((p) => p.name == 'Dog shampoo');
       expect(product.categoryId, made.id);
     });

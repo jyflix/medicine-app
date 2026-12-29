@@ -5,13 +5,13 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/form_parts.dart' show Ask;
 import '../common/leave_guard.dart';
-import '../staff/settings_parts.dart' show SettingsCard;
 import '../staff/shelves.dart';
 import 'product_draft.dart';
 import 'stock_product_screen.dart' show ProductGone;
 import 'widgets/batch_sheets.dart' show BatchEntry;
-import 'widgets/category_sheet.dart';
+import 'widgets/category_picker.dart';
 import 'widgets/live_pack.dart';
 import 'widgets/product_fields.dart';
 import 'widgets/product_look.dart';
@@ -50,11 +50,8 @@ class _EditorState extends ConsumerState<_Editor> {
   };
   late final _texts = ProductTexts(_draft.now);
 
-  /// A new product starts with what it cannot do without. Of one that is there already the
-  /// folded parts say how things stand.
-  late final _open = {
-    if (_draft.isNew) ...[ProductPart.basics, ProductPart.price],
-  };
+  /// Which of [ProductPart.more] are unfolded.
+  final _open = <ProductPart>{};
 
   /// The first batch of a new product, and whether there is one. Switching it off for a moment
   /// loses nothing.
@@ -88,32 +85,18 @@ class _EditorState extends ConsumerState<_Editor> {
   void _toggle(ProductPart part) =>
       setState(() => _open.contains(part) ? _open.remove(part) : _open.add(part));
 
-  Future<void> _newCategory() async {
-    final id = await editCategory(context, null);
+  Future<void> _chooseCategory() async {
+    final id = await pickCategory(context, _draft.now.categoryId);
     if (id != null && mounted) _edit((p) => p.copyWith(categoryId: id));
   }
 
-  /// Unfolds the first part with something to put right, or the check would not see it.
-  Future<void> _unfoldWrong() async {
-    final db = ref.read(backendProvider).db;
-    final wrong =
-        ProductChecks.firstWrong(
-          _draft.now,
-          products: db.all(Col.products),
-          categories: db.all(Col.categories),
-          lowAt: _lowAt,
-          maxPerOrder: _most,
-          fromYears: _texts.fromYears.text,
-        ) ??
-        (_hasBatch ? ProductPart.stock : null);
-    if (wrong == null || _open.contains(wrong)) return;
-    _toggle(wrong);
-    await WidgetsBinding.instance.endOfFrame;
-  }
-
   Future<void> _save() async {
-    await _unfoldWrong();
-    if (!mounted) return;
+    // What is folded away is not checked, so it opens when something in it is wrong.
+    if (!_open.contains(ProductPart.customers) && ProductChecks.wrongForCustomers(_draft.now)) {
+      _toggle(ProductPart.customers);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
     if (!_hasBatch) {
       if (checkForm(_form)) await _send(_draft.finished);
       return;
@@ -130,14 +113,14 @@ class _EditorState extends ConsumerState<_Editor> {
       if (!mounted) return;
       setState(() => _saved = true);
       context.pushReplacement(Paths.shopProduct(product.id));
-      Toast.show(context, '${product.name} is in the shop', tone: Tone.good);
+      Toast.show(context, 'Product added', tone: Tone.good);
       return;
     }
     if (_draft.changed.isNotEmpty) {
       final latest = ref.read(backendProvider).db.find(Col.products, typed.id);
       await api.saveProduct(_draft.onto(latest ?? _draft.before));
       if (!mounted) return;
-      Toast.show(context, '${typed.name} is saved', tone: Tone.good);
+      Toast.show(context, 'Saved', tone: Tone.good);
     }
     setState(() => _saved = true);
     popIfOnTop(context);
@@ -147,8 +130,8 @@ class _EditorState extends ConsumerState<_Editor> {
   Widget build(BuildContext context) {
     final p = _draft.now;
     final categories = ref.watch(categoriesProvider);
-    final category = categories.where((c) => c.id == p.categoryId).firstOrNull?.name ?? '';
     final changed = _draft.isNew ? const <ProductPart>{} : _draft.changed;
+    final flat = ProductPart.values.where((part) => !ProductPart.more.contains(part));
     final room = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom;
     return LeaveGuard(
       // Every letter builds this page again.
@@ -157,43 +140,50 @@ class _EditorState extends ConsumerState<_Editor> {
       child: Form(
         key: _form,
         child: AppPage(
-          title: _draft.isNew ? 'New product' : 'Edit product',
+          title: _draft.isNew ? 'Add product' : 'Edit product',
           bottom: CapsuleButton(
-            label: _draft.isNew ? 'Add product' : 'Save changes',
+            label: _draft.isNew ? 'Add product' : 'Save',
             celebrate: false,
             onPressed: _save,
           ),
           slivers: [
             LivePack(p, stays: room > 460),
             PageSliver(
+              top: 0,
               // One piece, so that every field stays alive while it is out of sight.
               child: SliverToBoxAdapter(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final (i, part) in ProductPart.values.indexed)
-                      Padding(
+                    for (final (i, part) in flat.indexed)
+                      Arrive(
                         key: ValueKey(part),
-                        padding: const EdgeInsets.only(bottom: Gap.m),
-                        child: Arrive(
-                          index: i,
-                          child: SettingsCard(
-                            icon: _icon(part),
-                            title: _title(part),
-                            summary: partInWords(
-                              part,
-                              p,
-                              category: category,
-                              opening: _hasBatch ? _batch.qty : 0,
-                            ),
-                            changed: changed.contains(part),
-                            open: _open.contains(part),
-                            onTap: () => _toggle(part),
-                            // This one brings rows with margins of their own.
-                            side: part == ProductPart.stock ? 0 : 18,
-                            child: _fields(part, categories),
-                          ),
+                        index: i,
+                        child: Ask(
+                          _title(part),
+                          top: i == 0 ? Gap.m : 28,
+                          child: _fields(part, categories),
                         ),
                       ),
+                    Ask(
+                      'More details',
+                      top: 28,
+                      child: PanelGroup(
+                        children: [
+                          for (final part in ProductPart.more)
+                            _Fold(
+                              icon: part == ProductPart.look
+                                  ? Icons.palette_rounded
+                                  : Icons.notes_rounded,
+                              title: _title(part),
+                              changed: changed.contains(part),
+                              open: _open.contains(part),
+                              onTap: () => _toggle(part),
+                              child: _fields(part, categories),
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -211,10 +201,9 @@ class _EditorState extends ConsumerState<_Editor> {
       _edit,
       products: ref.watch(shelvesProvider),
       categories: categories,
-      onNewCategory: _newCategory,
+      onCategory: _chooseCategory,
       onOpen: (twin) => context.push<void>(Paths.shopProduct(twin.id)).ignore(),
     ),
-    ProductPart.look => LookFields(_draft.now, _edit, before: _draft.before),
     ProductPart.price => PriceFields(_draft.now, _edit),
     ProductPart.stock => LimitFields(
       _draft,
@@ -226,24 +215,88 @@ class _EditorState extends ConsumerState<_Editor> {
       onStockChanged: () => setState(() {}),
     ),
     ProductPart.prescription => RxFields(_draft, _texts, _edit),
+    ProductPart.details => DetailFields(
+      _draft,
+      _texts,
+      _edit,
+      products: ref.watch(shelvesProvider),
+    ),
+    ProductPart.look => LookFields(_draft.now, _edit, before: _draft.before),
     ProductPart.customers => CustomerFields(_draft.now, _texts, _edit),
-  };
-
-  static IconData _icon(ProductPart part) => switch (part) {
-    ProductPart.basics => Icons.label_rounded,
-    ProductPart.look => Icons.palette_rounded,
-    ProductPart.price => Icons.sell_rounded,
-    ProductPart.stock => Icons.inventory_2_rounded,
-    ProductPart.prescription => Icons.description_rounded,
-    ProductPart.customers => Icons.chat_bubble_rounded,
   };
 
   static String _title(ProductPart part) => switch (part) {
     ProductPart.basics => 'Basics',
-    ProductPart.look => 'Colours and photo',
-    ProductPart.price => 'Price and tax',
+    ProductPart.price => 'Price',
     ProductPart.stock => 'Stock',
     ProductPart.prescription => 'Prescription',
-    ProductPart.customers => 'For customers',
+    ProductPart.details => 'Details',
+    ProductPart.look => 'Photo and colours',
+    ProductPart.customers => 'Description',
   };
+}
+
+/// A part of the page that nobody has to fill in. It opens below its row, and a small capsule
+/// marks it while something in it is not saved.
+class _Fold extends StatelessWidget {
+  const _Fold({
+    required this.icon,
+    required this.title,
+    required this.changed,
+    required this.open,
+    required this.onTap,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final bool changed;
+  final bool open;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelRow(
+          icon: icon,
+          title: title,
+          open: open,
+          onTap: onTap,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              if (changed)
+                Springy(
+                  from: 0,
+                  target: 1,
+                  spring: Motion.bouncy,
+                  builder: (context, t, _) => Semantics(
+                    label: 'Not saved yet',
+                    child: Transform.scale(
+                      scale: t.clamp(0, 1.3),
+                      child: CapsuleMark(size: 18, a: pal.primary, b: pal.accent),
+                    ),
+                  ),
+                ),
+              FoldArrow(open: open),
+            ],
+          ),
+        ),
+        Unfold(
+          child: open
+              ? Padding(
+                  key: const ValueKey('open'),
+                  padding: const EdgeInsets.fromLTRB(18, Gap.xs, 18, 18),
+                  child: child,
+                )
+              : null,
+        ),
+      ],
+    );
+  }
 }
