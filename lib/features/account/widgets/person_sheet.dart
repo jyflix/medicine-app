@@ -10,7 +10,6 @@ import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../common/doses.dart' show doseWords;
-import '../../common/form_parts.dart';
 import '../../common/in_language.dart';
 import '../../common/leave_guard.dart';
 import 'label_picker.dart';
@@ -25,8 +24,8 @@ Future<void> editPerson(BuildContext context, {Patient? start}) {
     title: !isNew
         ? start.firstName
         : start?.isSelf ?? false
-        ? 'About you'
-        : 'Add someone',
+        ? 'Add yourself'
+        : 'Add member',
     padding: EdgeInsets.zero,
     builder: (_) => _PersonForm(start: start, isNew: isNew),
   );
@@ -154,7 +153,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
                       maxLength: 60,
                       capitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
-                      validator: (name) => name!.trim().isEmpty ? 'Please enter a name.' : null,
+                      validator: (name) => name!.trim().isEmpty ? 'Enter a name.' : null,
                     ),
                     if (relation != selfRelation) ...[
                       const SizedBox(height: Gap.m),
@@ -186,7 +185,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
                         validator: (year) => _checkYear(year!, now),
                       ),
                     ),
-                    const _Heading('Blood group', 'Leave it out if you are not sure.'),
+                    const _Heading('Blood group'),
                     ChoiceChips.multi(
                       values: {?_blood},
                       wraps: true,
@@ -195,39 +194,42 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
                           _change(() => _blood = picked.where((g) => g != _blood).firstOrNull),
                       options: [for (final g in _groups) Choice(g, g)],
                     ),
-                    const _Heading('Allergies', 'The pharmacist checks every order against these.'),
+                    const _Heading('Allergies', note: 'Checked with every order'),
                     LabelPicker(
                       values: _allergies,
                       common: _commonAllergies,
-                      field: 'Another allergy',
+                      field: 'Add allergy',
                       typed: _allergy,
                       onChanged: (all) => _change(() => _allergies = all),
                     ),
-                    const _Heading('Conditions', 'Anything a doctor should know at once.'),
+                    const _Heading('Conditions'),
                     LabelPicker(
                       values: _conditions,
                       common: _commonConditions,
-                      field: 'Another condition',
+                      field: 'Add condition',
                       typed: _condition,
                       onChanged: (all) => _change(() => _conditions = all),
                     ),
-                    const _Heading(
-                      'Also show doses in',
-                      'Under the English words, in Care and when the phone reminds.',
-                    ),
+                    const _Heading('Dose language', note: 'Shown below the English words'),
                     ChoiceChips<DoseLanguage?>(
                       value: _reads,
                       wraps: true,
                       onChanged: (language) => _change(() => _reads = language),
                       options: [
-                        const Choice(null, 'Only English'),
+                        const Choice(null, 'English only'),
                         for (final l in DoseLanguage.values) Choice(l, '${l.label} ${l.english}'),
                       ],
                     ),
                     _Example(_reads),
                     if (!widget.isNew) ...[
-                      const SizedBox(height: Gap.l),
-                      RemoveRow('Remove ${widget.start!.firstName}', onTap: _remove),
+                      const SizedBox(height: Gap.xxl),
+                      CapsuleButton(
+                        label: 'Remove ${widget.start!.firstName}',
+                        icon: Icons.person_remove_rounded,
+                        tone: ButtonTone.danger,
+                        celebrate: false,
+                        onPressed: _remove,
+                      ),
                     ],
                   ],
                 ),
@@ -235,11 +237,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, 0),
-              child: CapsuleButton(
-                label: widget.isNew ? 'Add to family' : 'Save',
-                celebrate: false,
-                onPressed: _save,
-              ),
+              child: CapsuleButton(label: 'Save', celebrate: false, onPressed: _save),
             ),
           ],
         ),
@@ -270,11 +268,9 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
       final sure = await askFirst(
         context,
         title: 'Remove ${who.name}?',
-        body:
-            '${count(theirs.length, 'medicine reminder')} for ${who.firstName} '
-            '${theirs.length == 1 ? 'goes' : 'go'} too, with everything ticked off so far.',
+        body: '${count(theirs.length, 'medicine reminder')} will be deleted too.',
         confirm: 'Remove',
-        cancel: 'Keep ${who.firstName}',
+        cancel: 'Cancel',
         danger: true,
       );
       if (!sure || !mounted) return;
@@ -287,7 +283,7 @@ class _PersonFormState extends ConsumerState<_PersonForm> {
     if (!anywhere.mounted) return;
     Toast.show(
       anywhere,
-      '${who.firstName} is removed.',
+      '${who.firstName} removed',
       icon: Icons.person_remove_rounded,
       // Reminders cannot be brought back, so then the question came first.
       action: theirs.isEmpty ? 'Undo' : null,
@@ -343,10 +339,10 @@ class _Example extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.title, this.body);
+  const _Heading(this.title, {this.note});
 
   final String title;
-  final String body;
+  final String? note;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -355,8 +351,7 @@ class _Heading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Semantics(header: true, child: Text(title, style: context.text.titleLarge)),
-        const SizedBox(height: 1),
-        Text(body, style: context.text.bodySmall),
+        if (note case final note?) Text(note, style: context.text.bodySmall),
       ],
     ),
   );

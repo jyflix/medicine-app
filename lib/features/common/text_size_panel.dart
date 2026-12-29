@@ -27,9 +27,8 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
     return best;
   }
 
-  void _letGo(double step) {
-    final size = _sizes[step.round()].$1;
-    ref.read(settingsProvider.notifier).change((s) => s.copyWith(textScale: size));
+  void _choose(int step) {
+    ref.read(settingsProvider.notifier).change((s) => s.copyWith(textScale: _sizes[step].$1));
     setState(() => _held = null);
   }
 
@@ -40,11 +39,6 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
     final step = _held ?? _stepOf(chosen);
     final phone = MediaQueryData.fromView(View.of(context)).textScaler;
     double factorAt(int step) => Letters.of(phone, _sizes[step].$1).factor;
-    Text letter(double size) => Text(
-      'A',
-      textScaler: TextScaler.noScaling,
-      style: context.text.titleMedium!.copyWith(fontSize: size, color: pal.muted),
-    );
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,55 +57,54 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
             ],
           ),
           const SizedBox(height: Gap.m),
-          Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              // Keeps room for the largest, so nothing below moves.
-              Visibility.maintain(
-                visible: false,
-                child: ExcludeSemantics(child: _Sample(factorAt(_sizes.length - 1))),
-              ),
-              TweenAnimationBuilder(
-                tween: Tween<double>(end: factorAt(step)),
-                duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-                curve: Motion.out,
-                builder: (context, factor, _) => _Sample(factor),
-              ),
-            ],
-          ),
-          const SizedBox(height: Gap.s),
-          Row(
-            children: [
-              ExcludeSemantics(child: letter(14)),
-              Expanded(
-                child: Semantics(
-                  label: 'Text size',
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 10,
-                      trackShape: const RoundedRectSliderTrackShape(),
-                      thumbShape: _CapsuleThumb(pal),
-                      overlayShape: SliderComponentShape.noOverlay,
-                      activeTickMarkColor: pal.onPrimary.withValues(alpha: 0.5),
-                      inactiveTickMarkColor: pal.muted.withValues(alpha: 0.5),
-                    ),
-                    child: Slider(
-                      max: _sizes.length - 1,
-                      divisions: _sizes.length - 1,
-                      value: step.toDouble(),
-                      semanticFormatterCallback: (step) => _sizes[step.round()].$2,
-                      onChanged: (value) {
-                        if (value.round() == step) return;
-                        Haptics.tick();
-                        setState(() => _held = value.round());
-                      },
-                      onChangeEnd: _letGo,
-                    ),
+          DecoratedBox(
+            decoration: BoxDecoration(color: pal.sunken, borderRadius: Corner.medium),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  // Keeps room for the largest, so nothing below moves.
+                  Visibility.maintain(
+                    visible: false,
+                    child: ExcludeSemantics(child: _Sample(factorAt(_sizes.length - 1))),
                   ),
-                ),
+                  TweenAnimationBuilder(
+                    tween: Tween<double>(end: factorAt(step)),
+                    duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
+                    curve: Motion.out,
+                    builder: (context, factor, _) => _Sample(factor),
+                  ),
+                ],
               ),
-              ExcludeSemantics(child: letter(24)),
-            ],
+            ),
+          ),
+          const SizedBox(height: Gap.m),
+          _Stops(step, onTap: _choose),
+          Semantics(
+            label: 'Text size',
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: _Stops.track,
+                trackShape: const RoundedRectSliderTrackShape(),
+                thumbShape: _CapsuleThumb(pal),
+                overlayShape: SliderComponentShape.noOverlay,
+                activeTickMarkColor: pal.onPrimary.withValues(alpha: 0.5),
+                inactiveTickMarkColor: pal.muted.withValues(alpha: 0.5),
+              ),
+              child: Slider(
+                max: _sizes.length - 1,
+                divisions: _sizes.length - 1,
+                value: step.toDouble(),
+                semanticFormatterCallback: (step) => _sizes[step.round()].$2,
+                onChanged: (value) {
+                  if (value.round() == step) return;
+                  Haptics.tick();
+                  setState(() => _held = value.round());
+                },
+                onChangeEnd: (value) => _choose(value.round()),
+              ),
+            ),
           ),
         ],
       ),
@@ -119,6 +112,7 @@ class _TextSizePanelState extends ConsumerState<TextSizePanel> {
   }
 }
 
+/// Words as they come from the app, in one size.
 class _Sample extends StatelessWidget {
   const _Sample(this.factor);
 
@@ -128,14 +122,72 @@ class _Sample extends StatelessWidget {
   Widget build(BuildContext context) => MediaQuery(
     data: MediaQuery.of(context).copyWith(textScaler: Letters(factor)),
     child: Builder(
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (context) => Row(
+        spacing: Gap.m,
         children: [
-          Text('Your order is on the way', style: context.text.titleMedium),
-          Text(
-            'It should be with you at about 4\u00A0pm.',
-            style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+          const CapsuleMark(size: 40),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Order on the way', style: context.text.titleMedium),
+                Text('Arriving by 4:15\u00A0pm', style: context.text.bodySmall),
+              ],
+            ),
           ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The five sizes as letters, each above its stop on the slider. A tap on one chooses it. Screen
+/// readers have the slider for that.
+class _Stops extends StatelessWidget {
+  const _Stops(this.step, {required this.onTap});
+
+  final int step;
+  final ValueChanged<int> onTap;
+
+  /// How thick the line of the slider is.
+  static const track = 10.0;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: SizedBox(
+      height: 40,
+      child: Stack(
+        children: [
+          for (final (i, size) in const [13.0, 16.0, 19.0, 23.0, 27.0].indexed)
+            Align(
+              alignment: Alignment(i / 2 - 1, 0),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  Haptics.tick();
+                  onTap(i);
+                },
+                child: SizedBox(
+                  // The first and the last stop are half of this away from the edges.
+                  width: _CapsuleThumb._size.width + track,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Baseline(
+                      baseline: 30,
+                      baselineType: TextBaseline.alphabetic,
+                      child: Text(
+                        'A',
+                        textScaler: TextScaler.noScaling,
+                        style: context.text.titleMedium!.copyWith(
+                          fontSize: size,
+                          color: i == step ? context.pal.primaryText : context.pal.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     ),

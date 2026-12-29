@@ -94,8 +94,8 @@ final _daysProvider = Provider.autoDispose<List<_Day>>((ref) {
   return [for (final MapEntry(:key, :value) in days.entries) (day: key, notices: value)];
 });
 
-/// Says so when the phone may not show any of this, and leads to where that is changed. Whoever
-/// said "Not now" finds it again here.
+/// Says so when the phone may not show any of this, with the way to change it. Whoever said "Not
+/// now" finds it again here.
 class _QuietPhone extends ConsumerWidget {
   const _QuietPhone(this.role);
 
@@ -110,15 +110,28 @@ class _QuietPhone extends ConsumerWidget {
           ? null
           : Padding(
               padding: const EdgeInsets.symmetric(vertical: Gap.s),
-              child: PanelGroup(
-                children: [
-                  PanelRow(
-                    icon: Icons.notifications_off_outlined,
-                    title: 'Your phone stays quiet',
-                    subtitle: 'Allow notifications to hear of this outside the app',
-                    onTap: () => askForAlerts(context, topic).ignore(),
-                  ),
-                ],
+              child: Panel(
+                color: context.pal.warnSoft,
+                child: Row(
+                  spacing: Gap.m,
+                  children: [
+                    if (context.roomy)
+                      Icon(Icons.notifications_off_rounded, size: 24, color: context.pal.warn),
+                    Expanded(
+                      child: Text(
+                        'Notifications are off',
+                        style: context.text.titleMedium!.copyWith(color: context.pal.warn),
+                      ),
+                    ),
+                    CapsuleButton(
+                      label: 'Turn on',
+                      small: true,
+                      expand: false,
+                      celebrate: false,
+                      onPressed: () => askForAlerts(context, topic).ignore(),
+                    ),
+                  ],
+                ),
               ),
             ),
     );
@@ -138,31 +151,32 @@ class _Tidy extends ConsumerWidget {
     children: [
       if (anyUnread)
         _button('Mark all read', Icons.done_all_rounded, () => ref.read(apiProvider).readNotices()),
-      _button('Clear all', Icons.delete_sweep_rounded, () => _clear(context, ref)),
+      _button('Clear all', Icons.delete_sweep_rounded, () => _clear(context, ref).ignore()),
     ],
   );
 
-  Widget _button(String label, IconData icon, Future<void> Function() onPressed) => ConstrainedBox(
-    // A small button is a little too low for a thumb.
-    constraints: const BoxConstraints(minHeight: 48),
-    child: CapsuleButton(
-      label: label,
-      icon: icon,
-      tone: ButtonTone.soft,
-      small: true,
-      expand: false,
-      celebrate: false,
-      onPressed: onPressed,
-    ),
-  );
+  Widget _button(String label, IconData icon, FutureOr<void> Function() onPressed) =>
+      ConstrainedBox(
+        // A small button is a little too low for a thumb.
+        constraints: const BoxConstraints(minHeight: 48),
+        child: CapsuleButton(
+          label: label,
+          icon: icon,
+          tone: ButtonTone.soft,
+          small: true,
+          expand: false,
+          celebrate: false,
+          onPressed: onPressed,
+        ),
+      );
 
   Future<void> _clear(BuildContext context, WidgetRef ref) async {
     final sure = await askFirst(
       context,
       title: 'Clear all notifications?',
-      body: 'They cannot be brought back. Your orders and messages stay where they are.',
+      body: 'This cannot be undone.',
       confirm: 'Clear all',
-      cancel: 'Keep them',
+      cancel: 'Cancel',
       danger: true,
     );
     if (sure && context.mounted) {
@@ -179,13 +193,13 @@ class _Nothing extends StatelessWidget {
   @override
   Widget build(BuildContext context) => EmptyState(
     art: const Spot(SpotKind.allDone),
-    title: 'Nothing new',
+    title: 'No notifications',
     body: switch (role) {
-      Role.customer => 'We tell you here when an order moves or somebody writes to you.',
-      Role.shopkeeper => 'New orders, prescriptions to check and low stock will show up here.',
-      Role.rider => 'New jobs, changes to a delivery and your payouts will show up here.',
-      Role.admin => 'People to approve and orders that need a decision will show up here.',
-      Role.support => 'New tickets and answers from customers will show up here.',
+      Role.customer => 'Order updates and messages appear here',
+      Role.shopkeeper => 'New orders and low stock appear here',
+      Role.rider => 'New orders and payouts appear here',
+      Role.admin => 'Approvals and order problems appear here',
+      Role.support => 'New chats and replies appear here',
     },
   );
 }
@@ -200,6 +214,8 @@ class _NoticeRow extends ConsumerWidget {
     final pal = context.pal;
     final fresh = !notice.read;
     final leads = _leadsSomewhere(context, ref.watch(roleProvider));
+    // The heading says which day it was. Only today the time matters as well.
+    final today = dayOf(notice.at) == dayOf(ref.watch(clockProvider)());
     final row = Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
       child: Row(
@@ -227,13 +243,22 @@ class _NoticeRow extends ConsumerWidget {
                   const SizedBox(height: 1),
                   Text(
                     notice.body,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
+                    // The rest is where it leads. What leads nowhere can only be read here.
+                    maxLines: leads ? 2 : null,
+                    overflow: leads ? TextOverflow.ellipsis : null,
                     style: context.text.bodySmall,
                   ),
                 ],
-                const SizedBox(height: 3),
-                Text(clockLabel(notice.at), style: context.text.bodySmall),
+                if (today) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    clockLabel(notice.at),
+                    style: context.text.labelMedium!.copyWith(
+                      color: pal.muted,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

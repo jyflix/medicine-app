@@ -145,7 +145,7 @@ final class LocalBackend implements Backend {
   AppUser demoAccount(Role role) {
     final user = engine.db.find(Col.users, demoIds[role]!);
     if (user == null) {
-      throw const AppFault('closed', 'This demo account was closed. Start the demo again for it.');
+      throw const AppFault('closed', 'This account was deleted. Reset the demo to bring it back.');
     }
     if (user.status == UserStatus.blocked) {
       throw const AppFault(
@@ -173,6 +173,14 @@ final class LocalBackend implements Backend {
     db.clear();
     _changes.add(Col.values.toSet());
     if (_files != null) _saveSoon ??= Timer(const Duration(milliseconds: 300), _save);
+  }
+
+  /// Deletes the account of whoever is here. The demo lets people in by their number alone, so
+  /// nobody is asked for the password that the account has by now.
+  Future<void> closeAccount() async {
+    final me = _session.value ?? (throw const AppFault.signedOut());
+    engine.vault[me.userId] = const Passwords().hash(demoPassword);
+    engine.run(me.userId, 'deleteAccount', const {'password': demoPassword});
   }
 
   @override

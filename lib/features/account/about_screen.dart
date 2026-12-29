@@ -4,110 +4,95 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy_core/pharmacy_core.dart' show Role;
 
 import '../../core/brand.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../../core/state/settings.dart';
 import '../common/policies.dart';
+import 'widgets/role_card.dart';
 
-/// What this app is, what it is not, and where it keeps things.
+/// What this app is, what it does for each role, and what it is not.
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isDemo = ref.watch(backendProvider).isDemo;
-    final settings = ref.watch(settingsProvider);
-    return AppPage(
-      title: 'About',
+  Widget build(BuildContext context, WidgetRef ref) => AppPage(
+    title: 'About',
+    children: [
+      Center(
+        child: SizedBox.square(
+          // Very large words need the room more than the capsule does.
+          dimension: context.roomy ? _PullApartState._size : 130,
+          child: const FittedBox(child: _PullApart()),
+        ),
+      ),
+      Column(
+        children: [
+          Text(appName, style: context.text.displaySmall),
+          Text(
+            'Version $appVersion',
+            style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+          ),
+        ],
+      ),
+      if (ref.watch(backendProvider).isDemo) const DemoCard(),
+      const SectionTitle('Features'),
+      for (final role in Role.values) RoleCard(role),
+      const _NoAdvice(),
+      PanelGroup(
+        children: [
+          const PrivacyRow(),
+          const TermsRow(),
+          PanelRow(
+            icon: Icons.description_rounded,
+            title: 'Licences',
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: appName,
+              applicationVersion: appVersion,
+              applicationIcon: const Padding(
+                padding: EdgeInsets.all(Gap.l),
+                child: CapsuleMark(size: 72),
+              ),
+              applicationLegalese: 'Map data ${MapStyle.credit}\n${MapStyle.licence}',
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Both stores want people to read this in the app, too.
+class _NoAdvice extends StatelessWidget {
+  const _NoAdvice();
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 14,
       children: [
-        Center(
-          child: SizedBox.square(
-            // Very large words need the room more than the capsule does.
-            dimension: context.roomy ? _PullApartState._size : 130,
-            child: const FittedBox(child: _PullApart()),
-          ),
-        ),
-        Column(
-          children: [
-            Text(appName, style: context.text.headlineMedium),
-            const SizedBox(height: 2),
-            Text(
-              'Version $appVersion',
-              style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-            ),
-          ],
-        ),
-        Panel(
-          color: context.pal.soft,
-          child: Text(
-            'This app gives information, not medical advice. Ask the pharmacist or your doctor '
-            'before you start, stop or change a medicine. In an emergency, call your local '
-            'emergency number.\n\n'
-            '$appName is not a medical device and does not diagnose, treat, cure, or prevent any '
-            'medical condition.',
-            style: context.text.bodyMedium!.copyWith(color: context.pal.onSoft),
-          ),
-        ),
-        const SectionTitle('Where your things are kept'),
-        PanelGroup(
-          children: [
-            if (!isDemo)
-              PanelRow(
-                icon: Icons.storefront_rounded,
-                title: 'At ${settings.serverName}',
-                subtitle:
-                    'Your account, addresses, orders, prescriptions and messages, on the '
-                    'pharmacy’s own server. Whoever handles your order sees what they need for it.',
+        if (context.roomy) const IconWell(Icons.health_and_safety_rounded),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Gap.xs,
+            children: [
+              Text('Not medical advice', style: context.text.titleMedium),
+              Text(
+                'Ask a pharmacist or doctor before you start, stop or change a medicine. $appName '
+                'is not a medical device and does not diagnose, treat, cure, or prevent any '
+                'medical condition.',
+                style: context.text.bodySmall,
               ),
-            PanelRow(
-              icon: Icons.smartphone_rounded,
-              title: 'On this phone',
-              subtitle: isDemo
-                  ? 'The whole demo. None of it is sent anywhere, and it goes when you remove '
-                        'the app.'
-                  : 'A copy, so you can read it without a connection. It goes when you sign out.',
-            ),
-            PanelRow(
-              icon: Icons.map_rounded,
-              title: 'The street map',
-              subtitle: settings.streetMap && MapStyle.tiles.isNotEmpty
-                  ? 'Streets come from a map service on the internet, which can tell what part of '
-                        'town you look at. You can switch that off in Settings.'
-                  : 'It is off, so the app draws its own map and asks nobody.',
-            ),
-            const PrivacyRow(),
-            const TermsRow(),
-          ],
-        ),
-        const SectionTitle('Made with the work of others'),
-        PanelGroup(
-          children: [
-            PanelRow(
-              icon: Icons.public_rounded,
-              title: 'Map data',
-              subtitle: MapStyle.credit,
-              onTap: () => Launch.web(context, MapStyle.licence),
-            ),
-            PanelRow(
-              icon: Icons.code_rounded,
-              title: 'Open-source licences',
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: appName,
-                applicationVersion: appVersion,
-                applicationIcon: const Padding(
-                  padding: EdgeInsets.all(Gap.l),
-                  child: CapsuleMark(size: 72),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// The capsule of the logo, to play with: take a half, pull it away, let go.

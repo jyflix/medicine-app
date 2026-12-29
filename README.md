@@ -46,8 +46,8 @@ flutter run
 
 The app starts with a demo pharmacy that has 45 days behind it and runs entirely on the phone, without
 an account and without a server. Tap one of five people to step into their role. The others are played
-for you, so an order you place as the customer is accepted, packed and delivered while you watch. If
-you would rather play every part yourself, turn off "Lively demo" in the settings.
+for you, so an order you place as the customer is accepted, packed and delivered while you watch.
+"Reset demo" on the account page brings the first day back.
 
 ## Five people, one app
 

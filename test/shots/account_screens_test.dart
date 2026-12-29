@@ -115,14 +115,14 @@ void main() {
       await shot(tester, 'account_invite_foot_$look');
       await app.go(Paths.help);
       await shot(tester, 'account_help_$look');
-      await tester.tap(find.text('Write to us'));
+      await tester.tap(find.text('Chat with us'));
       await app.settle();
       await shot(tester, 'account_ticket_$look');
       await tester.tap(find.byWidgetPredicate((w) => w is RoundButton && w.label == 'Close'));
       await app.settle();
       await tester.drag(find.byType(AppPage), const Offset(0, -600));
       await app.settle();
-      await tester.tap(find.text('How long does delivery take?'));
+      await tester.tap(find.text('Delivery time'));
       await app.settle();
       await shot(tester, 'account_help_answers_$look');
       await app.go(Paths.notices);

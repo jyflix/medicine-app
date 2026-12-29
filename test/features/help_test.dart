@@ -142,7 +142,7 @@ void main() {
       'Missing: Zinc 20, Vitamin C 500 (1 of 2)',
     );
     expect(bagWords(lines, const {2: 3}, missing: false), 'Wrong or damaged: Baby wipes (3 of 3)');
-    expect(bagWords(lines, const {0: 1}, missing: false, way: 'Too old'), 'Too old: Zinc 20');
+    expect(bagWords(lines, const {0: 1}, missing: false, way: 'Expired'), 'Expired: Zinc 20');
     // Two of one name are told apart by who made them.
     expect(
       bagWords(
@@ -160,16 +160,16 @@ void main() {
     ) async {
       final app = await atTheOrder(tester);
       await app.say('Something wrong with it?');
-      await app.say('Something is missing');
-      expect(find.text('What was not in the bag?'), findsOne);
+      await app.say('Items missing');
+      expect(find.byType(TickMark), findsExactly(3));
       // Nothing chosen yet, and no words either.
       await app.say('Send');
-      expect(find.text('Tick what was missing, or write a few words.'), findsOne);
+      expect(find.text('Select the missing items or describe them.'), findsOne);
 
       expect(app.ticked('Vitamin C 500'), isFalse);
       await app.say('Vitamin C 500');
       expect(app.ticked('Vitamin C 500'), isTrue);
-      expect(find.text('How many of the 2?'), findsOne);
+      expect(find.text('How many of 2?'), findsOne);
       final stepper = find.byType(QuantityStepper);
       await tester.tapAt(tester.getCenter(stepper) - const Offset(36, 0));
       await app.settle();
@@ -179,7 +179,7 @@ void main() {
       expect(ticket.subject, 'Missing: Vitamin C 500 (1 of 2)');
       expect(ticket.messages.single.text, 'Missing: Vitamin C 500 (1 of 2)');
       expect((ticket.topic, ticket.orderId), ('Order', app.delivered.id));
-      const next = 'We look at it now. You get the right one or your money back.';
+      const next = 'We look at it now. You get a replacement or your money back.';
       expect(find.text(next), findsOne);
       expect(find.text('Please send the right one'), findsOne);
       expect(find.text('It works now'), findsNothing);
@@ -192,13 +192,13 @@ void main() {
       app.router.pop();
       await app.settle();
       await app.say('Get help with this order');
-      expect(find.text('Go on with your question'), findsOne);
+      expect(find.text('Continue chat'), findsOne);
     });
 
     testWidgets('taking all packs off again takes the tick off', (tester) async {
       final app = await atTheOrder(tester);
       await app.say('Something wrong with it?');
-      await app.say('Something is missing');
+      await app.say('Items missing');
       await app.say('Vitamin C 500');
       final stepper = find.byType(QuantityStepper);
       for (var i = 0; i < 2; i++) {
@@ -206,7 +206,7 @@ void main() {
         await app.settle(500);
       }
       expect(app.ticked('Vitamin C 500'), isFalse);
-      expect(find.text('How many of the 2?'), findsNothing);
+      expect(find.text('How many of 2?'), findsNothing);
     });
 
     testWidgets('at night it says when somebody looks at it', (tester) async {
@@ -220,7 +220,7 @@ void main() {
       );
       await app.push(Paths.customerOrder(app.delivered.id));
       await app.say('Something wrong with it?');
-      await app.say('Something is missing');
+      await app.say('Items missing');
       await app.say('Vitamin C 500');
       await app.say('Send');
       expect(find.textContaining('We look at it when we open, tomorrow at 8 am.'), findsOne);
@@ -231,7 +231,7 @@ void main() {
     testWidgets('asks how only once it knows what', (tester) async {
       final app = await atTheOrder(tester);
       await app.say('Something wrong with it?');
-      await app.say('Something is wrong or damaged');
+      await app.say('Wrong or damaged item');
       expect(find.text('Broken or leaking'), findsNothing);
       await app.say('Paracetamol 650');
       await app.say('Broken or leaking');
@@ -252,9 +252,9 @@ void main() {
       );
       await app.push(Paths.customerOrder(app.delivered.id));
       await app.say('Something wrong with it?');
-      await app.say('Something is wrong or damaged');
+      await app.say('Wrong or damaged item');
       expect(app.ticked('Paracetamol 650'), isTrue);
-      expect(find.text('Too old'), findsOne);
+      expect(find.text('Expired'), findsOne);
       await app.say('Send');
       expect(app.sent.subject, 'Wrong or damaged: Paracetamol 650');
     });
@@ -265,29 +265,29 @@ void main() {
       Photos.picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
       final app = await atTheOrder(tester);
       await app.say('Something wrong with it?');
-      await app.say('Something is wrong or damaged');
-      await app.say('Add a photo');
+      await app.say('Wrong or damaged item');
+      await app.say('Add photo');
       await tester.tap(find.text('Camera'));
       await develop(tester);
       await app.settle();
       await app.press(round('Remove photo'));
-      expect(find.text('Add a photo'), findsOne);
-      await app.say('Add a photo');
+      expect(find.text('Add photo'), findsOne);
+      await app.say('Add photo');
       await tester.tap(find.text('Camera'));
       await develop(tester);
       await app.settle();
       await app.say('Send');
-      expect(app.sent.subject, 'Something is wrong or damaged');
+      expect(app.sent.subject, 'Wrong or damaged item');
       expect(await app.backend.photo(app.sent.messages.single.photo!), isNotNull);
     });
   });
 
-  testWidgets('it never came needs no other word', (tester) async {
+  testWidgets('an order that never came needs no other word', (tester) async {
     final app = await atTheOrder(tester);
     await app.say('Get help with this order');
-    await app.say('It never came');
+    await app.say('Order not received');
     await app.say('Send');
-    expect(app.sent.messages.single.text, 'It never came.');
+    expect(app.sent.messages.single.text, 'Order not received.');
     expect(app.sent.topic, 'Delivery');
     expect(find.textContaining('money back'), findsNothing);
   });
@@ -297,8 +297,8 @@ void main() {
     final open = app.orders.firstWhere((o) => o.status.isOpen);
     await app.push(Paths.customerOrder(open.id));
     await app.press(round('Get help'));
-    expect(find.text('Something is missing'), findsNothing, reason: 'it is not here yet');
-    await app.say('It is taking too long');
+    expect(find.text('Items missing'), findsNothing, reason: 'it is not here yet');
+    await app.say('Order is late');
     expect(app.sent.kind, ThreadKind.order);
     expect(app.sent.orderId, open.id);
   });
@@ -316,18 +316,18 @@ void main() {
   group('without an order to begin with', () {
     testWidgets('starts with the latest ones and leads back to them', (tester) async {
       final app = await customer(tester, path: Paths.help);
-      await app.say('Write to us');
+      await app.say('Chat with us');
       expect(find.byType(OrderRow), findsExactly(3));
       expect(tester.widget<OrderRow>(find.byType(OrderRow).first).order.status.isOpen, isTrue);
       await app.press(find.textContaining('P-2000'));
       expect(find.text('Order P-2000'), findsOne);
-      await app.say('A question about the money');
+      await app.say('Payment or refund');
       await app.write('Why did it cost more?');
       await app.press(round('Back'));
       await app.press(round('Back'));
       expect(find.byType(OrderRow), findsExactly(3));
       // The words are still there.
-      await app.say('The app or my account');
+      await app.say('App or account');
       expect(find.text('Why did it cost more?'), findsOne);
       await app.write('My number has changed. What now?');
       await app.say('Send');
@@ -339,7 +339,7 @@ void main() {
 
     testWidgets('names a request by its whole first sentence', (tester) async {
       final app = await customer(tester, path: Paths.help);
-      await app.say('Write to us');
+      await app.say('Chat with us');
       await app.say('Something else');
       // The dot of "Rs." does not end a sentence.
       await app.write('Rs. 50 too much was charged. Why?');
@@ -349,17 +349,17 @@ void main() {
 
     testWidgets('finds any other order', (tester) async {
       final app = await customer(tester, path: Paths.help);
-      await app.say('Write to us');
-      await app.say('Another order');
+      await app.say('Chat with us');
+      await app.say('Other orders');
       final old = app.orders.firstWhere((o) => o.number == 'P-1400');
       await tester.tap(
         find.descendant(of: find.byType(OrderRow), matching: find.textContaining('P-1400')).last,
       );
       await app.settle();
       expect(find.text('Order P-1400'), findsOne);
-      await app.say('A question about the money');
+      await app.say('Payment or refund');
       await app.say('Send');
-      expect(find.text('Write a few words, or add a photo.'), findsOne);
+      expect(find.text('Write a few words or add a photo.'), findsOne);
       await app.write('I paid twice');
       await app.say('Send');
       expect((app.sent.orderId, app.sent.topic), (old.id, 'Payment'));
@@ -369,7 +369,7 @@ void main() {
       final app = await customer(tester, path: Paths.help);
       final open = app.container.read(openOrdersProvider).first;
       await app.say('Help with ${open.number}');
-      expect(find.text('It is taking too long'), findsOne);
+      expect(find.text('Order is late'), findsOne);
       expect(app.path, Paths.help);
     });
 
@@ -379,7 +379,7 @@ void main() {
         app.as(_ananya, 'openTicket', {'subject': 'No $i', 'text': 'Hello', 'topic': 'Order'});
       }
       await app.settle();
-      await app.say('Write to us');
+      await app.say('Chat with us');
       await app.say('Something else');
       await app.write('One more');
       await app.say('Send');
@@ -390,7 +390,7 @@ void main() {
 
     testWidgets('asks before it throws words away', (tester) async {
       final app = await customer(tester, path: Paths.help);
-      await app.say('Write to us');
+      await app.say('Chat with us');
       await app.say('Something else');
       await app.write('One more');
       await app.press(round('Close'));
@@ -465,7 +465,7 @@ void main() {
       expect(app.delivered.rating!.shopStars, 2);
       expect(find.text('What went wrong?'), findsOne);
       expect(find.text('Thank you for telling us'), findsNothing);
-      await app.say('Something is missing');
+      await app.say('Items missing');
       expect(find.byType(TickMark), findsExactly(3));
     });
 

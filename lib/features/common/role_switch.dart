@@ -13,6 +13,7 @@ import '../../core/widgets/capsule_button.dart';
 import '../../core/widgets/panel.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/toast.dart';
+import 'demo_restart.dart';
 
 /// Steps into the demo account of [role]. The doors grow from [from], usually the
 /// capsule that was tapped. With [accentFirst] the accent is on the left, as in a [RoleCapsule].
@@ -72,9 +73,9 @@ Future<void> _finishFirst(WidgetRef ref, Future<void> Function() leave) async {
   await leave();
 }
 
-/// Lets people look at the demo pharmacy through everyone's eyes, and leads back to the pharmacy
-/// that the app belongs to. Goes on each role's account page, and shows nothing once the app is
-/// connected to a real pharmacy.
+/// Switches between the roles of the demo, takes it back to its first day, and leads back to the
+/// pharmacy that the app belongs to. Goes on each role's account page, and shows nothing once the
+/// app is connected to a real pharmacy.
 class RoleStrip extends ConsumerWidget {
   const RoleStrip({super.key});
 
@@ -82,31 +83,34 @@ class RoleStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(backendProvider).isDemo) return const SizedBox.shrink();
     final now = ref.watch(roleProvider), own = ref.watch(backendsProvider).own;
+    // The long names are in the row with the wider tiles.
+    Widget row(List<Role> roles) => Row(
+      spacing: 10,
+      children: [for (final role in roles) Expanded(child: _RoleTile(role, active: role == now))],
+    );
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('See it as someone else', style: context.text.titleMedium),
-          const SizedBox(height: 2),
-          Text(
-            'This is a demo pharmacy. Step into another role and the same orders are there.',
-            style: context.text.bodySmall,
-          ),
+          Text('Switch role', style: context.text.titleMedium),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              for (final role in Role.values)
-                Expanded(
-                  child: _RoleButton(role: role, active: role == now),
-                ),
-            ],
+          row(const [Role.customer, Role.shopkeeper]),
+          const SizedBox(height: 10),
+          row(const [Role.rider, Role.admin, Role.support]),
+          const SizedBox(height: Gap.l),
+          CapsuleButton(
+            label: 'Reset demo',
+            icon: Icons.restart_alt_rounded,
+            tone: ButtonTone.soft,
+            small: true,
+            celebrate: false,
+            onPressed: () => restartDemo(context, ref).ignore(),
           ),
           if (own != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             CapsuleButton(
-              label: 'Go back to ${own.name}',
+              label: 'Back to ${own.name}',
               icon: context.roomy ? Icons.storefront_rounded : null,
-              tone: ButtonTone.soft,
               small: true,
               celebrate: false,
               onPressed: () => moveTo(context, ref, own).ignore(),
@@ -118,48 +122,64 @@ class RoleStrip extends ConsumerWidget {
   }
 }
 
-class _RoleButton extends ConsumerWidget {
-  const _RoleButton({required this.role, required this.active});
+/// One role with its picture, in its own colours. The one that is on is filled and has a check.
+class _RoleTile extends ConsumerWidget {
+  const _RoleTile(this.role, {required this.active});
 
   final Role role;
   final bool active;
 
-  /// One word that fits five times next to each other.
-  static String _short(Role role) => switch (role) {
-    Role.shopkeeper => 'Shop',
-    Role.rider => 'Rider',
-    _ => role.label,
-  };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pal = context.pal;
+    final pal = Pal.of(role, context.pal.brightness);
     return Pressable(
       onTap: active
           ? null
           : () => enterRole(context, ref, role, from: globalRect(context)).ignore(),
+      selected: active,
       label: active ? '${role.label}, you are here' : 'Switch to ${role.label}',
-      depth: 0.92,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
+      depth: 0.94,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: active ? pal.primary : pal.soft,
+          borderRadius: Corner.medium,
+        ),
+        child: Stack(
           children: [
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: CircleBorder(
-                  side: BorderSide(color: active ? pal.primary : Colors.transparent, width: 2.5),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  children: [
+                    RoleEmblem(role, size: 60),
+                    const SizedBox(height: Gap.s),
+                    // A name is never cut, it rather gets a little smaller.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        role.label,
+                        style: context.text.titleSmall!.copyWith(
+                          color: active ? pal.onPrimary : pal.onSoft,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: Padding(padding: const EdgeInsets.all(4), child: RoleEmblem(role, size: 46)),
             ),
-            const SizedBox(height: 6),
-            Text(
-              _short(role),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
-              style: context.text.labelSmall!.copyWith(color: active ? pal.primaryText : pal.muted),
-            ),
+            if (active)
+              Positioned(
+                // In the corner, and small enough to stay off the picture on the narrow tiles.
+                top: 5,
+                right: 5,
+                child: IconWell(
+                  Icons.check_rounded,
+                  color: pal.accent,
+                  ink: pal.onAccent,
+                  size: 20,
+                ),
+              ),
           ],
         ),
       ),

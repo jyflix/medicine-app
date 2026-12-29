@@ -54,7 +54,7 @@ void main() {
     expect(lakshmi(app).allergies, isNotEmpty, reason: 'Nothing else may change.');
 
     await press(app, find.bySemanticsLabel('Edit Lakshmi'));
-    await press(app, find.text('Only English'));
+    await press(app, find.text('English only'));
     await press(app, find.text('Save'));
     expect(lakshmi(app).reads, isNull);
   });
@@ -136,13 +136,13 @@ void main() {
     final app = await startApp(tester, role: Role.customer, path: Paths.settings);
     Patient? me() => app.me.patients.where((p) => p.relation == 'Self').firstOrNull;
     expect(me(), isNull);
-    await press(app, find.text('Doses in a second language'));
+    await press(app, find.text('Dose language'));
     await press(app, find.text('हिन्दी'));
     expect(me()?.reads, DoseLanguage.hindi);
     expect(me()?.name, app.me.name);
     expect(find.text('हिन्दी'), findsOne, reason: 'The row says what is chosen.');
-    await press(app, find.text('Doses in a second language'));
-    await press(app, find.text('Only English'));
+    await press(app, find.text('Dose language'));
+    await press(app, find.text('English only'));
     expect(me()?.reads, isNull);
     expect(app.me.patients.where((p) => p.relation == 'Self'), hasLength(1));
   });

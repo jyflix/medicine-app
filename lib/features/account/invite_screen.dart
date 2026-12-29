@@ -22,25 +22,18 @@ class InviteScreen extends ConsumerWidget {
       title: 'Invite friends',
       bottom: Builder(
         builder: (context) => CapsuleButton(
-          label: 'Share your code',
+          label: 'Share code',
           icon: Icons.ios_share_rounded,
           celebrate: false,
           onPressed: () => Share.invite(context, code: code, shop: shop),
         ),
       ),
       children: [
-        InviteTicket(code: code, reward: shop.referralReward, shopName: shop.name),
-        _Steps([
-          'Send the code to a friend.',
-          'They type it in when they make their account.',
-          if (shop.referralReward.isPositive)
-            'When their first order is delivered, you each get ${shop.referralReward}.'
-          else
-            'They order the way you do.',
-        ]),
+        InviteTicket(code: code, reward: shop.referralReward),
+        const _Steps(),
         if (friends.isNotEmpty) ...[
           const SizedBox(height: Gap.xs),
-          SectionTitle('${count(friends.length, 'friend')} joined'),
+          const SectionTitle('Friends joined'),
           PanelGroup(
             children: [
               for (final f in friends)
@@ -72,40 +65,69 @@ const _joined = ' joined';
 
 String _nameIn(LedgerEntry e) => e.title.substring(0, e.title.length - _joined.length);
 
-/// How it works, one line for each step.
+/// How it works, as three pictures in a row.
 class _Steps extends StatelessWidget {
-  const _Steps(this.lines);
+  const _Steps();
 
-  final List<String> lines;
+  static const _all = [
+    (Icons.ios_share_rounded, 'Share code'),
+    (Icons.person_add_rounded, 'They join'),
+    (Icons.shopping_bag_rounded, 'They order'),
+  ];
+
+  /// Across the circle around an icon.
+  static const _well = 52.0;
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     return Panel(
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(Gap.s, 20, Gap.s, 18),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Gap.m,
         children: [
-          for (final (i, line) in lines.indexed)
-            Row(
-              children: [
-                SizedBox.square(
-                  dimension: 34,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(color: pal.soft, shape: const CircleBorder()),
-                    child: Center(
-                      child: MediaQuery.withNoTextScaling(
-                        child: Text('${i + 1}', style: numberStyle(15, color: pal.onSoft)),
-                      ),
+          for (final (i, (icon, words)) in _all.indexed)
+            Expanded(
+              child: Column(
+                spacing: Gap.s,
+                children: [
+                  SizedBox(
+                    height: _well,
+                    child: Row(
+                      children: [
+                        // From one circle to the next.
+                        Expanded(child: i == 0 ? const SizedBox() : _Path(pal.line)),
+                        IconWell(
+                          icon,
+                          size: _well,
+                          color: i == _all.length - 1 ? pal.accent : null,
+                          ink: i == _all.length - 1 ? pal.onAccent : null,
+                        ),
+                        Expanded(child: i == _all.length - 1 ? const SizedBox() : _Path(pal.line)),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(child: Text(line, style: context.text.bodyMedium)),
-              ],
+                  Text(words, textAlign: TextAlign.center, style: context.text.labelMedium),
+                ],
+              ),
             ),
         ],
       ),
     );
   }
+}
+
+/// Half of the line between two steps.
+class _Path extends StatelessWidget {
+  const _Path(this.color);
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ColoredBox(
+      color: color,
+      child: const SizedBox(height: 3, width: double.infinity),
+    ),
+  );
 }

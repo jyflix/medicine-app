@@ -42,9 +42,8 @@ class _Gone extends StatelessWidget {
     children: [
       EmptyState(
         art: const Spot(SpotKind.map),
-        title: 'This address is gone',
-        body: 'It was deleted. Your other addresses are where you left them.',
-        action: 'See your addresses',
+        title: 'Address deleted',
+        action: 'All addresses',
         onAction: () => context.canPop() ? context.pop() : context.go(Paths.addresses),
       ),
     ],
@@ -264,7 +263,7 @@ class _EditorState extends ConsumerState<_Editor> {
       capitalization: TextCapitalization.words,
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.addressCity],
-      validator: (city) => city!.trim().isEmpty ? 'Add the city.' : null,
+      validator: (city) => city!.trim().isEmpty ? 'Enter the city.' : null,
     );
     final pincode = AppField(
       label: 'PIN code',
@@ -279,12 +278,9 @@ class _EditorState extends ConsumerState<_Editor> {
       ],
       validator: _checkPincode,
     );
-    // Two in a row would break long words at large text.
-    final side = MediaQuery.textScalerOf(context).scale(16) < 21;
     return [
-      ChoiceChips(
+      CapsuleTabs(
         value: _label,
-        wraps: true,
         onChanged: (label) => setState(() => _label = label),
         options: [
           for (final label in const ['Home', 'Work', ''])
@@ -298,21 +294,21 @@ class _EditorState extends ConsumerState<_Editor> {
                 key: const ValueKey('name'),
                 padding: const EdgeInsets.only(top: Gap.m),
                 child: AppField(
-                  label: 'Name of this place',
-                  hint: 'Amma, gym, second home',
+                  label: 'Save as',
+                  hint: 'Gym, parents’ home',
                   icon: Icons.label_rounded,
                   controller: _name,
                   maxLength: 30,
                   capitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                   validator: (name) =>
-                      _label.isEmpty && name!.trim().isEmpty ? 'Give this place a name.' : null,
+                      _label.isEmpty && name!.trim().isEmpty ? 'Enter a name for it.' : null,
                 ),
               ),
       ),
       const SizedBox(height: Gap.m),
       AppField(
-        label: 'Flat, floor and building',
+        label: 'Flat, floor, building',
         icon: Icons.apartment_rounded,
         controller: _line1,
         maxLength: 120,
@@ -320,8 +316,7 @@ class _EditorState extends ConsumerState<_Editor> {
         capitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
         autofillHints: const [AutofillHints.streetAddressLine1],
-        validator: (line) =>
-            line!.trim().isEmpty ? 'Add a house or flat number and the building.' : null,
+        validator: (line) => line!.trim().isEmpty ? 'Enter the flat or house number.' : null,
       ),
       const SizedBox(height: Gap.m),
       AppField(
@@ -336,7 +331,7 @@ class _EditorState extends ConsumerState<_Editor> {
       ),
       const SizedBox(height: Gap.m),
       AppField(
-        label: 'Landmark, if there is one',
+        label: 'Landmark (optional)',
         hint: 'Opposite the playground',
         icon: Icons.park_rounded,
         controller: _landmark,
@@ -345,7 +340,8 @@ class _EditorState extends ConsumerState<_Editor> {
         textInputAction: TextInputAction.next,
       ),
       const SizedBox(height: Gap.m),
-      if (side)
+      // Very large letters would break long words in half the width.
+      if (context.roomy)
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -363,7 +359,7 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   List<Widget> _person(BuildContext context) => [
-    const SectionTitle('Who opens the door'),
+    const SectionTitle('Contact'),
     const SizedBox(height: Gap.m),
     AppField(
       label: 'Name',
@@ -373,14 +369,10 @@ class _EditorState extends ConsumerState<_Editor> {
       capitalization: TextCapitalization.words,
       textInputAction: TextInputAction.next,
       autofillHints: const [AutofillHints.name],
-      validator: (name) => name!.trim().isEmpty ? 'Tell the rider whom to ask for.' : null,
+      validator: (name) => name!.trim().isEmpty ? 'Enter a name.' : null,
     ),
     const SizedBox(height: Gap.m),
-    PhoneField(
-      label: 'Phone number for the rider',
-      controller: _phone,
-      textInputAction: TextInputAction.done,
-    ),
+    PhoneField(controller: _phone, textInputAction: TextInputAction.done),
   ];
 }
 
@@ -408,12 +400,7 @@ class _UsedOnce extends StatelessWidget {
         ),
         const SizedBox(width: 14),
       ],
-      Expanded(
-        child: Text(
-          'Your location is used once, to put the pin at your door.',
-          style: context.text.bodySmall,
-        ),
-      ),
+      Expanded(child: Text('Used once, to place the pin', style: context.text.bodySmall)),
     ],
   );
 }

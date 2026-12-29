@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
@@ -55,27 +56,27 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
     key: _form,
     child: AutofillGroup(
       child: AppPage(
-        title: 'Password',
-        bottom: CapsuleButton(label: 'Change password', celebrate: false, onPressed: _change),
+        title: 'Change password',
+        bottom: CapsuleButton(label: 'Save', celebrate: false, onPressed: _change),
         children: [
           Column(
             children: [
               PasswordField(
                 controller: _current,
-                label: 'Old password',
-                helper: 'Forgotten it? The pharmacy can set a new one.',
+                label: 'Current password',
+                helper: 'Forgot it? Ask the pharmacy',
                 textInputAction: TextInputAction.next,
                 validator: (typed) => _refused.check(
                   AccountField.password,
                   typed,
-                  (typed) => typed!.isEmpty ? 'Type your password.' : null,
+                  (typed) => typed!.isEmpty ? 'Enter your password.' : null,
                 ),
               ),
               const SizedBox(height: Gap.m),
               PasswordField(
                 controller: _next,
                 label: 'New password',
-                helper: AccountRules.passwordAdvice,
+                helper: 'At least ${Passwords.minLength} characters',
                 isNew: true,
                 textInputAction: TextInputAction.done,
                 validator: (typed) =>

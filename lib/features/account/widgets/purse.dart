@@ -143,7 +143,7 @@ class _PurseState extends State<Purse> with SingleTickerProviderStateMixin {
             clipper: _Between(from, to),
             child: _Front(
               ink: points ? context.pal.onAccent : context.pal.onPrimary,
-              caption: points ? 'Your points' : 'In your wallet',
+              caption: points ? 'Points' : 'Wallet balance',
               note: points ? widget.pointsNote : widget.moneyNote,
               figure: (style) => points
                   ? RollingNumber(value: _points, style: style)

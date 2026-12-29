@@ -17,7 +17,7 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider);
     // Nobody is here any more while the doors close on signing out.
-    return me == null ? const AppPage(title: 'Your details') : _ProfileForm(me);
+    return me == null ? const AppPage(title: 'Profile') : _ProfileForm(me);
   }
 }
 
@@ -112,7 +112,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
         key: _form,
         child: AutofillGroup(
           child: AppPage(
-            title: 'Your details',
+            title: 'Profile',
             bottom: ListenableBuilder(
               listenable: _typed,
               builder: (context, _) => CapsuleButton(
@@ -122,10 +122,13 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
               ),
             ),
             children: [
-              Center(
-                child: ListenableBuilder(
-                  listenable: _name,
-                  builder: (context, _) => Avatar(name: _name.text, tint: me.tint, size: 112),
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.s),
+                child: Center(
+                  child: ListenableBuilder(
+                    listenable: _name,
+                    builder: (context, _) => Avatar(name: _name.text, tint: me.tint, size: 112),
+                  ),
                 ),
               ),
               // In one piece: a page only builds what is in sight, and a form only checks fields
@@ -144,16 +147,22 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
                         _refused.check(AccountField.name, typed, AccountRules.name),
                   ),
                   const SizedBox(height: Gap.m),
-                  PhoneField(
-                    controller: _phone,
-                    helper: 'You sign in with this number',
-                    textInputAction: TextInputAction.next,
-                    validator: (typed) =>
-                        _refused.check(AccountField.phone, typed, PhoneField.check),
+                  ListenableBuilder(
+                    listenable: _phone,
+                    builder: (context, _) => PhoneField(
+                      controller: _phone,
+                      // Only news for whoever is about to change it.
+                      helper: phoneKey(_phone.text) == phoneKey(me.phone)
+                          ? null
+                          : 'You will sign in with this number',
+                      textInputAction: TextInputAction.next,
+                      validator: (typed) =>
+                          _refused.check(AccountField.phone, typed, PhoneField.check),
+                    ),
                   ),
                   const SizedBox(height: Gap.m),
                   AppField(
-                    label: 'Email, if you like',
+                    label: 'Email (optional)',
                     icon: Icons.alternate_email_rounded,
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,

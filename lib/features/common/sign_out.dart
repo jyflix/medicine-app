@@ -11,9 +11,7 @@ import 'role_switch.dart';
 String? silencedReminders(WidgetRef ref) {
   final backend = ref.read(backendProvider);
   final rings = !backend.isDemo && backend.db.all(Col.reminders).any((r) => r.active);
-  return rings
-      ? 'Your medicine reminders will not ring on this phone until you sign in again.'
-      : null;
+  return rings ? 'Reminders will stop on this phone.' : null;
 }
 
 /// Signs out. It can be undone by signing in again, so it only asks first when reminders would
@@ -25,7 +23,7 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
       title: 'Sign out?',
       body: warning,
       confirm: 'Sign out',
-      cancel: 'Stay',
+      cancel: 'Cancel',
     );
     if (!sure || !context.mounted) return;
   }

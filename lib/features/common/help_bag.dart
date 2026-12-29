@@ -11,7 +11,7 @@ import 'tick_mark.dart';
 
 /// What can be wrong with something in a bag. The first word of the message, so whoever reads it
 /// knows at once.
-const wrongWays = ['Wrong medicine', 'Broken or leaking', 'Too old'];
+const wrongWays = ['Wrong medicine', 'Broken or leaking', 'Expired'];
 
 const _missing = 'Missing', _wrong = 'Wrong or damaged';
 
@@ -51,13 +51,13 @@ String? whatComesNext(ChatThread thread, ShopSettings shop, DateTime now) {
   // The pharmacist is there while the shop is open. Whoever asks once more waits just as long.
   if (thread.isForPharmacist && !shop.openOn(now)) {
     final moment = opensWhen(shop, now);
-    return moment == null ? 'Answers when we are open again.' : 'Answers $moment.';
+    return moment == null ? 'We reply when we are open again.' : 'We reply $moment.';
   }
   if (thread.messages.any((m) => m.senderId != thread.customerId)) return null;
-  if (thread.isReport) return 'The owner of the pharmacy looks at it and answers here.';
+  if (thread.isReport) return 'The pharmacy’s owner will reply here.';
   return [
     lookedAtWhen(shop, now),
-    if (isAboutBag(thread)) 'You get the right one or your money back.',
+    if (isAboutBag(thread)) 'You get a replacement or your money back.',
   ].join(' ');
 }
 
@@ -124,7 +124,7 @@ class BagTicks extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text('How many of the ${line.qty}?', style: context.text.bodyMedium),
+                        child: Text('How many of ${line.qty}?', style: context.text.bodyMedium),
                       ),
                       QuantityStepper(
                         value: ticked,

@@ -13,9 +13,18 @@ extension PersonWords on Patient {
     final born => count(now.year - born, 'year'),
   };
 
-  /// "Mother, 68 years".
-  String line(DateTime now) =>
-      [if (isSelf) 'You' else if (relation.isNotEmpty) relation, ?age(now)].join(', ');
+  /// The figure alone, for where it stands beside a word that explains it.
+  String? years(DateTime now) => switch (birthYear) {
+    null => null,
+    final born when born >= now.year => 'Under 1',
+    final born => '${now.year - born}',
+  };
+
+  /// "Mother, 68".
+  String line(DateTime now) {
+    final who = isSelf ? 'You' : relation;
+    return who.isEmpty ? age(now) ?? '' : [who, ?years(now)?.toLowerCase()].join(', ');
+  }
 
   /// What they take at the moment, by the reminders set for them.
   List<Reminder> medicines(Iterable<Reminder> all, DateTime now) {
@@ -49,15 +58,15 @@ extension MedicineWords on Reminder {
 String medicalCardText(Patient who, List<Reminder> medicines, DateTime now) => [
   'Medical card of ${who.name}',
   if (who.birthYear case final born?) '${who.age(now)}, born $born',
-  'Blood group: ${who.bloodGroup ?? 'not noted'}',
-  'Allergies: ${who.allergies.isEmpty ? 'none noted' : who.allergies.join(', ')}',
-  'Conditions: ${who.conditions.isEmpty ? 'none noted' : who.conditions.join(', ')}',
+  'Blood group: ${who.bloodGroup ?? 'not recorded'}',
+  'Allergies: ${who.allergies.isEmpty ? 'not recorded' : who.allergies.join(', ')}',
+  'Conditions: ${who.conditions.isEmpty ? 'not recorded' : who.conditions.join(', ')}',
   if (medicines.isEmpty)
-    'Medicines now: none noted'
+    'Current medicines: not recorded'
   else ...[
-    'Medicines now:',
+    'Current medicines:',
     for (final r in medicines) '- ${r.medicine}, ${r.howTaken}',
   ],
   '',
-  'Written down by the family on ${fullDateLabel(now)}.',
+  'Entered by the family, ${fullDateLabel(now)}',
 ].join('\n');

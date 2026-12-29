@@ -48,8 +48,6 @@ final class AppSettings {
     lessMotion: j.flag('lessMotion', or: false),
     haptics: j.flag('haptics', or: true),
     welcomed: j.flag('welcomed', or: false),
-    lively: j.flag('lively', or: true),
-    streetMap: j.flag('streetMap', or: true),
     privateAlerts: j.flag('privateAlerts', or: false),
     ringForWork: j.flag('ringForWork', or: true),
     server: j.str('server', or: ''),
@@ -72,10 +70,12 @@ final class AppSettings {
   /// The welcome tour has been seen.
   final bool welcomed;
 
-  /// Demo mode: play the other people in the shop.
+  /// Demo mode: play the other people in the shop. No page offers to change this, and it is not
+  /// saved: tests and films switch it off, so that everything holds still.
   final bool lively;
 
-  /// Load street map tiles. When off, a drawn map is used and nothing is downloaded.
+  /// Load street map tiles. Without them a drawn map is used and nothing is downloaded. Like
+  /// [lively], only tests and films switch it off.
   final bool streetMap;
 
   /// Notifications name no medicine and quote no message, because anybody can read them on a lock
@@ -100,8 +100,6 @@ final class AppSettings {
     'lessMotion': lessMotion,
     'haptics': haptics,
     'welcomed': welcomed,
-    'lively': lively,
-    'streetMap': streetMap,
     'privateAlerts': privateAlerts,
     'ringForWork': ringForWork,
     'server': server,

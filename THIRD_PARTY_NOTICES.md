@@ -1,8 +1,7 @@
 # What belongs to others
 
-This project is made with the work of many people. The app shows the full licence texts under About,
-"Open-source licences", and the server comes with them in `licences.txt`. This list names the parts and what they
-ask for.
+This project is made with the work of many people. The app shows the full licence texts under About, "Licences",
+and the server comes with them in `licences.txt`. This list names the parts and what they ask for.
 
 ## In the app
 

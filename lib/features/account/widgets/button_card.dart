@@ -27,8 +27,8 @@ class ButtonCard extends StatelessWidget {
   /// Leaves [corner] free at the top right.
   final Widget child;
 
-  /// Room for the button beside the first lines of [child].
-  static const corner = 44.0;
+  /// Room for the button beside the first lines of [child], and for some air between the two.
+  static const corner = 52.0;
 
   @override
   Widget build(BuildContext context) => Stack(

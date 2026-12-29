@@ -193,7 +193,7 @@ Support does not see prescriptions, allergies or the codes of an order.
 - **Large letters:** five sizes on top of what the phone is set to.
 - **Screen readers:** buttons, pictures, charts and maps say what they are, and what is done by swiping
   has a button or an action as well.
-- **Less motion:** follows the phone, or a switch in the settings.
+- **Reduced motion:** follows the phone, or a switch in the settings.
 - **Chat** with a mark that clicks shut when the message has been read. A message that did not get through
   stays in the chat, and one tap sends it again.
 - **Report** a review or a message that does not belong here. The owner sees it at once, can hide the

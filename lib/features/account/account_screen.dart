@@ -58,7 +58,7 @@ class _Person extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: () => context.push<void>(Paths.profile).ignore(),
-    label: '${me.name}, ${phoneLabel(me.phone)}, your details',
+    label: '${me.name}, ${phoneLabel(me.phone)}, edit profile',
     depth: 0.98,
     child: Padding(
       padding: const EdgeInsets.only(bottom: Gap.s),
@@ -81,7 +81,8 @@ class _Person extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+          const SizedBox(width: Gap.m),
+          IconWell(Icons.edit_rounded, color: context.pal.surface, ink: context.pal.ink, size: 40),
         ],
       ),
     ),
@@ -119,7 +120,7 @@ class _Rows extends ConsumerWidget {
         PanelRow(
           icon: Icons.group_add_rounded,
           title: 'Invite friends',
-          value: reward.isPositive ? '$reward each' : null,
+          value: reward.isPositive ? '$reward' : null,
           onTap: () => context.push<void>(Paths.invite).ignore(),
         ),
         PanelRow(

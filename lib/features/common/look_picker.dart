@@ -40,25 +40,39 @@ class _LookPickerState extends ConsumerState<LookPicker> {
     final now = ref.watch(settingsProvider.select((s) => s.theme));
     return Listener(
       onPointerDown: (e) => _touch = e.position,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (mode, name) in const [
-            (ThemeMode.system, 'System'),
-            (ThemeMode.light, 'Light'),
-            (ThemeMode.dark, 'Dark'),
-          ])
-            Expanded(
-              child: Builder(
-                builder: (tile) => _Look(
-                  mode: mode,
-                  name: name,
-                  chosen: mode == now,
-                  onTap: () => _choose(tile, mode),
-                ),
-              ),
+      child: Panel(
+        // The rings around the pictures reach into the margin.
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Gap.s,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text('Theme', style: context.text.titleMedium),
             ),
-        ],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (mode, name) in const [
+                  (ThemeMode.system, 'System'),
+                  (ThemeMode.light, 'Light'),
+                  (ThemeMode.dark, 'Dark'),
+                ])
+                  Expanded(
+                    child: Builder(
+                      builder: (tile) => _Look(
+                        mode: mode,
+                        name: name,
+                        chosen: mode == now,
+                        onTap: () => _choose(tile, mode),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

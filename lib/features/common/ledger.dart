@@ -6,51 +6,45 @@ import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/panel.dart';
 
-/// "₹50", or "20 points".
-String ledgerAmount(LedgerKind kind, int amount) =>
-    kind == LedgerKind.points ? count(amount, 'point') : '${Money(amount)}';
-
-/// Money or points in and out, newest first, under a heading for each day. Used for a
-/// customer's wallet and a rider's earnings.
+/// Money or points in and out on one card, newest first. Used for a customer's wallet and a rider's
+/// earnings.
 class LedgerPanel extends StatelessWidget {
   const LedgerPanel({super.key, required this.entries, required this.now, this.orderPath});
 
   final List<LedgerEntry> entries;
   final DateTime now;
 
-  /// Where a row about an order leads. Null makes rows plain text.
+  /// See [LedgerRow.orderPath].
+  final String Function(String orderId)? orderPath;
+
+  @override
+  Widget build(BuildContext context) => PanelGroup(
+    children: [
+      for (final entry in [...entries]..sort((a, b) => b.at.compareTo(a.at)))
+        LedgerRow(entry, now: now, orderPath: orderPath),
+    ],
+  );
+}
+
+/// What it was for, when, and how much.
+class LedgerRow extends StatelessWidget {
+  const LedgerRow(this.entry, {super.key, required this.now, this.orderPath});
+
+  final LedgerEntry entry;
+  final DateTime now;
+
+  /// Where a row about an order leads. Null makes it plain text.
   final String Function(String orderId)? orderPath;
 
   @override
   Widget build(BuildContext context) {
-    final sorted = [...entries]..sort((a, b) => b.at.compareTo(a.at));
-    final days = <DateTime, List<LedgerEntry>>{};
-    for (final e in sorted) {
-      (days[dayOf(e.at)] ??= []).add(e);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final MapEntry(key: day, value: rows) in days.entries) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, Gap.m, 4, Gap.s),
-            child: Text(
-              dayLabel(day, now),
-              style: context.text.labelLarge!.copyWith(color: context.pal.muted),
-            ),
-          ),
-          PanelGroup(children: [for (final e in rows) _row(context, e)]),
-        ],
-      ],
-    );
-  }
-
-  Widget _row(BuildContext context, LedgerEntry e) {
     final pal = context.pal;
-    final into = e.amount >= 0;
-    final open = orderPath != null && e.orderId != null;
-    // At the largest text the words and a big amount need the whole row. The sign says the same.
+    final LedgerEntry(:amount, :kind, :orderId) = entry;
+    final into = amount >= 0;
+    final sign = into ? '+' : '-';
+    final points = kind == LedgerKind.points;
     return PanelRow(
+      // At the largest text the words and a big amount need the whole row. The sign says the same.
       leading: !context.roomy
           ? null
           : IconWell(
@@ -58,12 +52,16 @@ class LedgerPanel extends StatelessWidget {
               color: into ? pal.goodSoft : pal.sunken,
               ink: into ? pal.good : pal.muted,
             ),
-      title: e.title,
-      subtitle: clockLabel(e.at),
-      onTap: open ? () => context.push<void>(orderPath!(e.orderId!)).ignore() : null,
+      title: entry.title,
+      subtitle: dayTimeLabel(entry.at, now),
+      onTap: orderPath == null || orderId == null
+          ? null
+          : () => context.push<void>(orderPath!(orderId)).ignore(),
       trailing: Text(
-        '${into ? '+' : '-'}${ledgerAmount(e.kind, e.amount.abs())}',
-        style: numberStyle(15, weight: FontWeight.w700, color: into ? pal.good : pal.ink),
+        '$sign${points ? amount.abs() : Money(amount.abs())}',
+        // On the page it stands among the points.
+        semanticsLabel: points ? '$sign${count(amount.abs(), 'point')}' : null,
+        style: numberStyle(16, weight: FontWeight.w700, color: into ? pal.good : pal.ink),
       ),
     );
   }

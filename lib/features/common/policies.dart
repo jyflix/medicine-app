@@ -1,5 +1,6 @@
-// The rows that lead to the privacy policy and the terms of use, which everybody can read before they
-// sign in and whenever they like. Both stores want that, in the demo too. And one for help on the web.
+// The rows that lead to the privacy policy and the terms of use, which everybody can read before
+// they sign in and whenever they like. Both stores want that, in the demo too. And one for help on
+// the web.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,7 +23,6 @@ class PrivacyRow extends ConsumerWidget {
     return PanelRow(
       icon: Icons.policy_rounded,
       title: 'Privacy policy',
-      subtitle: 'What happens with your details',
       onTap: () => openPrivacyPolicy(context, ref),
     );
   }
@@ -36,7 +36,6 @@ class TermsRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => PanelRow(
     icon: Icons.handshake_rounded,
     title: 'Terms of use',
-    subtitle: 'Between you and the pharmacy',
     onTap: () => openTermsOfUse(context, ref),
   );
 }
@@ -51,7 +50,6 @@ class SupportRow extends StatelessWidget {
   Widget build(BuildContext context) => PanelRow(
     icon: Icons.help_rounded,
     title: 'Help on the web',
-    subtitle: 'Questions about the app itself',
     onTap: () => Launch.web(context, page),
   );
 }

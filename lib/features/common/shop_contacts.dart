@@ -40,7 +40,7 @@ class ShopContacts extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionTitle('Ask ${shop.name}'),
+        const SectionTitle('Contact'),
         const SizedBox(height: Gap.m),
         PanelGroup(children: rows),
       ],

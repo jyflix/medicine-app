@@ -771,15 +771,19 @@ void main() {
     testWidgets('stay away when switched off, also while the map is open', (tester) async {
       usePhone(tester);
       _Tiles.online = true;
-      final store = MemoryStore()..write('settings', '{"streetMap":false}');
-      await tester.pumpWidget(_app(_order(rider: 0.3), store: store, tiles: _Tiles.new));
+      // The settings stay as they are while the store does.
+      final store = MemoryStore();
+      Widget page(Widget child) => _app(child, store: store, tiles: _Tiles.new);
+      await tester.pumpWidget(page(const Placeholder()));
+      final scope = ProviderScope.containerOf(tester.element(find.byType(Placeholder)));
+      void street(bool on) =>
+          scope.read(settingsProvider.notifier).change((s) => s.copyWith(streetMap: on));
+      street(false);
+      await tester.pumpWidget(page(_order(rider: 0.3)));
       await _wait(tester, 1500);
       expect(find.byType(TileLayer), findsNothing);
       expect(_Tiles.asked, 0);
 
-      final scope = ProviderScope.containerOf(tester.element(find.byType(LiveMap)));
-      void street(bool on) =>
-          scope.read(settingsProvider.notifier).change((s) => s.copyWith(streetMap: on));
       street(true);
       await _wait(tester, 1500);
       expect(find.byType(DrawnMap), findsNothing);

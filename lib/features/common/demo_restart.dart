@@ -13,10 +13,8 @@ import '../../core/state/store.dart';
 Future<void> restartDemo(
   BuildContext context,
   WidgetRef ref, {
-  String title = 'Start the demo again?',
-  String body =
-      'Every order, message and account you made in it is gone, and the pharmacy is as it was '
-      'on the first day.',
+  String title = 'Reset demo?',
+  String body = 'Orders, messages and changes will be\u00A0deleted.',
 }) async {
   final demo = ref.read(backendProvider);
   if (demo is! LocalBackend) return;
@@ -24,8 +22,8 @@ Future<void> restartDemo(
     context,
     title: title,
     body: body,
-    confirm: 'Start again',
-    cancel: 'Keep it as it is',
+    confirm: 'Reset',
+    cancel: 'Cancel',
     danger: true,
   );
   if (!yes || !context.mounted) return;

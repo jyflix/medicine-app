@@ -37,7 +37,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final money = Money(ref.watch(balanceProvider(LedgerKind.wallet)));
     final points = ref.watch(balanceProvider(LedgerKind.points));
     final showPoints = _kind == LedgerKind.points;
-    final days = ref.watch(_daysProvider(_kind));
+    final moves = ref.watch(_movesProvider(_kind));
     final now = ref.watch(clockProvider)();
     return AppPage(
       title: 'Wallet',
@@ -61,10 +61,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               money: money,
               points: points,
               showPoints: showPoints,
-              moneyNote: money.isPositive
-                  ? 'Ready to pay for your next order'
-                  : 'Refunds and rewards land here',
-              pointsNote: 'Worth ${shop.pointValue * points} when you pay',
+              moneyNote: money.isPositive ? 'Pay with it at checkout' : 'Refunds are added here',
+              pointsNote: 'Worth ${shop.pointValue * points} at checkout',
             ),
           ),
         ),
@@ -76,77 +74,57 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   ? _AboutPoints(shop, key: const ValueKey('points'))
                   : ref.watch(backendProvider).isDemo
                   ? const _DemoMoney(key: ValueKey('demo'))
-                  : _AboutMoney(shop, key: const ValueKey('money')),
+                  : _MoreMoney(shop, key: const ValueKey('money')),
             ),
           ),
         ),
-        if (days.isEmpty)
+        const PageSliver(
+          top: Gap.xl,
+          child: SliverToBoxAdapter(child: SectionTitle('Transactions')),
+        ),
+        if (moves.isEmpty)
           PageSliver(
-            top: Gap.xl,
+            top: Gap.m,
             child: SliverToBoxAdapter(
-              child: showPoints
-                  ? const _NothingYet(
-                      title: 'No points yet',
-                      body: 'They arrive with your first delivered order.',
-                    )
-                  : const _NothingYet(
-                      title: 'Nothing has moved yet',
-                      body: 'Refunds and rewards will be listed here, and what you paid with them.',
-                    ),
+              child: Panel(
+                child: Text(
+                  'No transactions yet',
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+                ),
+              ),
             ),
           )
-        else ...[
-          const PageSliver(
-            top: Gap.xl,
-            child: SliverToBoxAdapter(child: SectionTitle('In and out')),
-          ),
+        else
           PageSliver(
-            top: 0,
-            child: SliverList.builder(
+            top: Gap.m,
+            child: DecoratedSliver(
               key: ValueKey(_kind),
-              itemCount: days.length,
-              itemBuilder: (context, i) =>
-                  LedgerPanel(entries: days[i], now: now, orderPath: Paths.customerOrder),
+              decoration: BoxDecoration(color: context.pal.surface, borderRadius: Corner.large),
+              sliver: SliverPadding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                // Years of them are only drawn as far as somebody scrolls.
+                sliver: SliverList.separated(
+                  itemCount: moves.length,
+                  separatorBuilder: (context, _) => const Divider(indent: 18, endIndent: 18),
+                  itemBuilder: (context, i) =>
+                      LedgerRow(moves[i], now: now, orderPath: Paths.customerOrder),
+                ),
+              ),
             ),
           ),
-        ],
       ],
     );
   }
 }
 
-/// Stands where the history will be. The empty purse above it is picture enough.
-class _NothingYet extends StatelessWidget {
-  const _NothingYet({required this.title, required this.body});
-
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-    child: Column(
-      children: [
-        Text(title, textAlign: TextAlign.center, style: context.text.titleMedium),
-        const SizedBox(height: Gap.xs),
-        Text(
-          body,
-          textAlign: TextAlign.center,
-          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Everything that moved, newest first, one list for each day.
-final _daysProvider = Provider.autoDispose.family<List<List<LedgerEntry>>, LedgerKind>((ref, kind) {
+/// Everything that came in and went out, newest first.
+final _movesProvider = Provider.autoDispose.family<List<LedgerEntry>, LedgerKind>((ref, kind) {
   final me = ref.watch(sessionProvider.select((s) => s?.userId));
-  final days = <DateTime, List<LedgerEntry>>{};
-  for (final e in ref.rows(Col.ledger)..sort((a, b) => b.at.compareTo(a.at))) {
-    if (e.userId == me && e.kind == kind) (days[dayOf(e.at)] ??= []).add(e);
-  }
-  return [...days.values];
+  return [
+    for (final e in ref.rows(Col.ledger)..sort((a, b) => b.at.compareTo(a.at)))
+      if (e.userId == me && e.kind == kind) e,
+  ];
 });
 
 /// Pretend money for trying out the wallet. A real shop never shows this.
@@ -157,15 +135,11 @@ class _DemoMoney extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Panel(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Gap.m,
       children: [
-        Text('Add demo money', style: context.text.titleLarge),
-        const SizedBox(height: 2),
-        Text(
-          'It is not real. Use it to try paying from the wallet.',
-          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-        ),
-        const SizedBox(height: Gap.l),
+        Text('Add demo money', style: context.text.titleMedium),
         ButtonRow(
+          least: 200,
           buttons: [
             for (final (rupees, share) in const [(100, 3), (500, 3), (1000, 4)])
               (share, _button(ref, Money.of(rupees))),
@@ -181,6 +155,7 @@ class _DemoMoney extends ConsumerWidget {
       child: CapsuleButton(
         label: '$amount',
         tone: ButtonTone.soft,
+        small: true,
         celebrate: false,
         onPressed: () => ref.read(apiProvider).addTestMoney(amount),
       ),
@@ -188,35 +163,29 @@ class _DemoMoney extends ConsumerWidget {
   );
 }
 
-class _AboutMoney extends StatelessWidget {
-  const _AboutMoney(this.shop, {super.key});
+/// How to get more of it. Nobody can pay money into a wallet: it comes from refunds, from the
+/// pharmacy and from friends who join.
+class _MoreMoney extends StatelessWidget {
+  const _MoreMoney(this.shop, {super.key});
 
   final ShopSettings shop;
 
   @override
-  Widget build(BuildContext context) => PanelGroup(
-    children: [
-      const PanelRow(
-        icon: Icons.undo_rounded,
-        title: 'Refunds',
-        subtitle: 'A cancelled order or a missing item is paid back here at once.',
-      ),
-      if (shop.referralReward.isPositive)
-        PanelRow(
-          icon: Icons.group_add_rounded,
-          title: 'Friends you invite',
-          subtitle: '${shop.referralReward} for each one, with their first order.',
-          onTap: () => context.push<void>(Paths.invite).ignore(),
-        ),
-      const PanelRow(
-        icon: Icons.volunteer_activism_rounded,
-        title: 'Thank-yous from the pharmacy',
-        subtitle: 'When something went wrong, or just because.',
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => !shop.referralReward.isPositive
+      ? const SizedBox(width: double.infinity)
+      : PanelGroup(
+          children: [
+            PanelRow(
+              icon: Icons.group_add_rounded,
+              title: 'Invite friends',
+              value: '${shop.referralReward}',
+              onTap: () => context.push<void>(Paths.invite).ignore(),
+            ),
+          ],
+        );
 }
 
+/// What points are good for.
 class _AboutPoints extends StatelessWidget {
   const _AboutPoints(this.shop, {super.key});
 
@@ -226,14 +195,14 @@ class _AboutPoints extends StatelessWidget {
   Widget build(BuildContext context) => PanelGroup(
     children: [
       PanelRow(
-        icon: Icons.add_rounded,
-        title: '${count(shop.pointsPer100, 'point')} for every ${Money.of(100)}',
-        subtitle: 'They arrive when your order is delivered.',
+        icon: Icons.shopping_bag_rounded,
+        title: '${count(shop.pointsPer100, 'point')} per ${Money.of(100)}',
+        subtitle: 'Added after delivery',
       ),
       PanelRow(
         icon: Icons.sell_rounded,
-        title: '1 point takes ${shop.pointValue} off',
-        subtitle: 'Points can pay up to $maxPointsPercent% of a basket.',
+        title: '1 point = ${shop.pointValue} off',
+        subtitle: 'Up to $maxPointsPercent% of a basket',
       ),
     ],
   );

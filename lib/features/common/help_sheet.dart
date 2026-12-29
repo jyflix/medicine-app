@@ -18,7 +18,7 @@ import 'order_choice.dart';
 Future<void> askForHelp(BuildContext context, {Order? order, String? title}) async {
   final thread = await showAppSheet<String>(
     context,
-    title: title ?? (order == null ? 'Write to us' : 'Help with ${order.number}'),
+    title: title ?? (order == null ? 'Get help' : 'Help with ${order.number}'),
     padding: EdgeInsets.zero,
     builder: (_) => _Help(order?.id),
   );
@@ -28,14 +28,14 @@ Future<void> askForHelp(BuildContext context, {Order? order, String? title}) asy
 /// What can be wrong, in the customer's words, with the topic the support team sorts it by and
 /// a question that gets them what they need to know.
 enum _Problem {
-  slow(Icons.schedule_rounded, 'It is taking too long', 'Delivery'),
-  change(Icons.edit_outlined, 'I need to change something', 'Order'),
-  missing(Icons.inventory_2_outlined, 'Something is missing', 'Order'),
-  wrong(Icons.broken_image_outlined, 'Something is wrong or damaged', 'Order'),
-  never(Icons.location_off_outlined, 'It never came', 'Delivery'),
-  money(Icons.receipt_long_outlined, 'A question about the money', 'Payment'),
-  app(Icons.phone_iphone_rounded, 'The app or my account', 'Account'),
-  other(Icons.chat_bubble_outline_rounded, 'Something else', 'Order');
+  slow(Icons.schedule_rounded, 'Order is late', 'Delivery'),
+  change(Icons.edit_rounded, 'Change my order', 'Order'),
+  missing(Icons.remove_shopping_cart_rounded, 'Items missing', 'Order'),
+  wrong(Icons.broken_image_rounded, 'Wrong or damaged item', 'Order'),
+  never(Icons.location_off_rounded, 'Order not received', 'Delivery'),
+  money(Icons.currency_rupee_rounded, 'Payment or refund', 'Payment'),
+  app(Icons.phone_iphone_rounded, 'App or account', 'Account'),
+  other(Icons.chat_bubble_rounded, 'Something else', 'Order');
 
   const _Problem(this.icon, this.title, this.topic);
 
@@ -53,17 +53,7 @@ enum _Problem {
   /// Whether it says enough without another word.
   bool get saysEnough => this == never;
 
-  String get heading => switch (this) {
-    missing => 'What was not in the bag?',
-    wrong => 'What is wrong or damaged?',
-    _ => title,
-  };
-
-  String get ask => switch (this) {
-    missing || wrong || never => 'Anything else?',
-    money => 'What does not add up?',
-    _ => 'What happened?',
-  };
+  String get ask => isInTheBag || saysEnough ? 'Details (optional)' : 'How can we help?';
 
   static List<_Problem> of(Order? order) => switch (order?.status) {
     null => const [money, app, other],
@@ -161,11 +151,11 @@ class _HelpState extends ConsumerState<_Help> {
 
   String? _whatIsLeft(_Problem problem, String words) {
     if (words.trim().isNotEmpty || _photo != null || problem.saysEnough) return null;
-    if (!problem.isInTheBag) return 'Write a few words, or add a photo.';
+    if (!problem.isInTheBag) return 'Write a few words or add a photo.';
     if (_inTheBag(problem, _order).isNotEmpty) return null;
     return problem == _Problem.missing
-        ? 'Tick what was missing, or write a few words.'
-        : 'Tick what is wrong, write a few words, or add a photo.';
+        ? 'Select the missing items or describe them.'
+        : 'Select the item, describe it or add a photo.';
   }
 
   Future<void> _addPhoto() async {
@@ -203,7 +193,7 @@ class _HelpState extends ConsumerState<_Help> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Heading(problem.heading, onBack: _back),
+        _Heading(problem.title, onBack: _back),
         if (problem.isInTheBag && order != null) ...[
           BagTicks(
             lines: order.lines,
@@ -245,7 +235,7 @@ class _HelpState extends ConsumerState<_Help> {
                 child: _photo == null
                     ? CapsuleButton(
                         key: const ValueKey('add'),
-                        label: 'Add a photo',
+                        label: 'Add photo',
                         icon: Icons.add_a_photo_rounded,
                         tone: ButtonTone.soft,
                         expand: false,
@@ -273,7 +263,7 @@ class _HelpState extends ConsumerState<_Help> {
   );
 }
 
-/// What a step asks, and the way back to the one before it.
+/// What a step is about, and the way back to the one before it.
 class _Heading extends StatelessWidget {
   const _Heading(this.words, {required this.onBack});
 
@@ -282,9 +272,9 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Gap.page - 10, 0, Gap.page, Gap.s),
+    padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.m),
     child: Row(
-      spacing: 2,
+      spacing: Gap.m,
       // Large letters take several lines, and the button belongs to the first.
       crossAxisAlignment: context.roomy ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
@@ -329,7 +319,7 @@ class _Start extends ConsumerWidget {
           if (all.length > latest.length)
             PanelRow(
               icon: Icons.history_rounded,
-              title: 'Another order',
+              title: 'Other orders',
               onTap: () => another().ignore(),
             ),
           for (final p in _Problem.of(null))
@@ -371,8 +361,8 @@ class _OrderProblems extends ConsumerWidget {
           if (onBack != null) _Heading('Order ${order.number}', onBack: onBack!),
           if (open != null)
             PanelRow(
-              icon: Icons.forum_outlined,
-              title: 'Go on with your question',
+              icon: Icons.forum_rounded,
+              title: 'Continue chat',
               subtitle: open.subject,
               onTap: () => Navigator.pop(context, open.id),
             ),
@@ -380,7 +370,7 @@ class _OrderProblems extends ConsumerWidget {
             PanelRow(icon: p.icon, title: p.title, onTap: () => onChosen(p)),
           if (shop.phone.isNotEmpty)
             PanelRow(
-              icon: Icons.call_outlined,
+              icon: Icons.call_rounded,
               title: 'Call the pharmacy',
               onTap: () => Launch.call(context, shop.phone).ignore(),
             ),

@@ -16,8 +16,8 @@ class LanguageRow extends ConsumerWidget {
     final me = ref.watch(meProvider);
     final reads = me == null ? null : personOf(me, '').reads;
     return PanelRow(
-      title: 'Doses in a second language',
-      subtitle: reads == null ? 'Under the English words' : reads.label,
+      title: 'Dose language',
+      value: reads?.label,
       icon: Icons.translate_rounded,
       onTap: () => _choose(context, ref, reads).ignore(),
     );
@@ -26,7 +26,7 @@ class LanguageRow extends ConsumerWidget {
   Future<void> _choose(BuildContext context, WidgetRef ref, DoseLanguage? now) async {
     final chosen = await showAppSheet<({DoseLanguage? language})>(
       context,
-      title: 'Also show doses in',
+      title: 'Dose language',
       padding: const EdgeInsets.symmetric(horizontal: Gap.s),
       builder: (_) => _Languages(now),
     );
@@ -47,7 +47,7 @@ class _Languages extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     PanelRow row(DoseLanguage? language) => PanelRow(
-      title: language?.label ?? 'Only English',
+      title: language?.label ?? 'English only',
       subtitle: language?.english,
       trailing: language == now
           ? Icon(Icons.check_rounded, color: context.pal.primaryText, semanticLabel: 'Chosen')

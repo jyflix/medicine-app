@@ -11,13 +11,12 @@ import '../../../core/kit.dart';
 /// friend, above a strip with the code. It opens by itself once it has arrived, and again
 /// whenever somebody plays with it.
 class InviteTicket extends StatefulWidget {
-  const InviteTicket({super.key, required this.code, required this.reward, required this.shopName});
+  const InviteTicket({super.key, required this.code, required this.reward});
 
   final String code;
 
   /// What each of the two gets. Zero when the pharmacy gives nothing.
   final Money reward;
-  final String shopName;
 
   @override
   State<InviteTicket> createState() => _InviteTicketState();
@@ -74,26 +73,24 @@ class _InviteTicketState extends State<InviteTicket> {
               ),
               const SizedBox(height: Gap.xl),
               Text(
-                gift
-                    ? '${widget.reward} for you,\n${widget.reward} for your friend'
-                    : 'Bring a friend along',
+                gift ? 'You both get ${widget.reward}' : 'Invite a friend',
                 textAlign: TextAlign.center,
                 style: context.text.headlineMedium!.copyWith(color: pal.onPrimary),
               ),
-              const SizedBox(height: Gap.xs),
-              Text(
-                gift
-                    ? 'It lands in both wallets with their first order.'
-                    : 'They get their medicines from ${widget.shopName} the way you do.',
-                textAlign: TextAlign.center,
-                style: context.text.bodyMedium!.copyWith(color: pal.onPrimary),
-              ),
+              if (gift) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'After their first order',
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyMedium!.copyWith(color: pal.onPrimary),
+                ),
+              ],
             ],
           ),
         ),
         Stack(
           children: [
-            CodeBlister(code: widget.code, caption: 'Your invite code', startOpen: open),
+            CodeBlister(code: widget.code, caption: 'Invite code', startOpen: open),
             // Where the blister keeps its own button for as long as it is shut.
             if (open)
               Positioned(

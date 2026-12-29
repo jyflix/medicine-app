@@ -28,8 +28,7 @@ class _MedicalCard extends ConsumerWidget {
         title: 'Medical card',
         children: [
           EmptyState(
-            title: 'This card is gone',
-            body: 'They are no longer on your family page.',
+            title: 'Person removed',
             action: 'Go back',
             onAction: () => Navigator.pop(context),
           ),
@@ -49,7 +48,7 @@ class _MedicalCard extends ConsumerWidget {
       ],
       bottom: Builder(
         builder: (context) => CapsuleButton(
-          label: 'Share as text',
+          label: 'Share',
           icon: Icons.ios_share_rounded,
           celebrate: false,
           onPressed: () => Share.text(
@@ -61,14 +60,20 @@ class _MedicalCard extends ConsumerWidget {
       ),
       gap: Gap.m,
       children: [
-        _Who(who: who, now: now),
+        Padding(
+          padding: const EdgeInsets.only(bottom: Gap.s),
+          child: _Who(who),
+        ),
+        Arrive(
+          child: _Facts(who: who, now: now),
+        ),
         Arrive(index: 1, child: _Allergies(who.allergies)),
         Arrive(index: 2, child: _Conditions(who.conditions)),
         Arrive(index: 3, child: _Medicines(medicines)),
         Padding(
           padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.xs, Gap.xs, 0),
           child: Text(
-            'Written down by the family. The medicines come from the reminders set in this app.',
+            'Entered by the family. Medicines come from the reminders in this app.',
             style: context.text.bodySmall,
           ),
         ),
@@ -78,72 +83,94 @@ class _MedicalCard extends ConsumerWidget {
 }
 
 class _Who extends StatelessWidget {
-  const _Who({required this.who, required this.now});
+  const _Who(this.who);
+
+  final Patient who;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: Gap.l,
+    children: [
+      Hero(
+        tag: personHero(who.id),
+        child: Avatar(name: who.name, tint: tintOf(who.id), size: 72),
+      ),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(who.name, style: context.text.headlineLarge),
+            if (who.relation.isNotEmpty && !who.isSelf)
+              Text(who.relation, style: context.text.bodyLarge!.copyWith(color: context.pal.muted)),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// The two facts a doctor asks for first, beside each other.
+class _Facts extends StatelessWidget {
+  const _Facts({required this.who, required this.now});
 
   final Patient who;
   final DateTime now;
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
-    final muted = context.text.bodyLarge!.copyWith(color: pal.muted);
-    final blood = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('Blood group', style: muted),
-        const SizedBox(height: 2),
-        Text(
-          who.bloodGroup ?? 'Not noted',
-          style: numberStyle(
-            who.bloodGroup == null ? 24 : 46,
-            color: who.bloodGroup == null ? pal.muted : pal.bad,
-          ),
-        ),
-      ],
+    final blood = _Fact('Blood group', who.bloodGroup, ink: context.pal.bad);
+    final age = _Fact('Age', who.years(now));
+    return context.roomy
+        ? Row(
+            spacing: Gap.m,
+            children: [
+              Expanded(child: blood),
+              Expanded(child: age),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Gap.m,
+            children: [blood, age],
+          );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.title, this.value, {this.ink});
+
+  final String title;
+
+  /// Null when nobody has written it down.
+  final String? value;
+  final Color? ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.text.bodyLarge!, figure = numberStyle(42, color: ink ?? context.pal.ink);
+    // As high for a word as for a figure, and never on two lines, so that both cards stay alike.
+    Widget line(double height, Widget words) => SizedBox(
+      height: height,
+      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: words),
     );
-    final born = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(who.birthYear == null ? 'Age' : 'Born ${who.birthYear}', style: muted),
-        const SizedBox(height: 2),
-        Text(
-          who.age(now) ?? 'Not noted',
-          style: numberStyle(
-            who.birthYear == null ? 24 : 46,
-            color: who.birthYear == null ? pal.muted : pal.ink,
-          ),
-        ),
-      ],
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    double high(TextStyle style) => MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    return MergeSemantics(
+      child: Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Gap.xs,
           children: [
-            Hero(
-              tag: personHero(who.id),
-              child: Avatar(name: who.name, tint: tintOf(who.id), size: 72),
+            line(
+              high(label) * label.height!,
+              Text(title, style: label.copyWith(color: context.pal.muted)),
             ),
-            const SizedBox(width: Gap.l),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(who.name, style: context.text.displaySmall),
-                  if (who.relation.isNotEmpty && !who.isSelf) Text(who.relation, style: muted),
-                ],
-              ),
+            line(
+              high(figure) * 1.1,
+              value == null ? const _NotNoted() : Text(value!, style: figure),
             ),
           ],
         ),
-        const SizedBox(height: Gap.xl),
-        Arrive(
-          child: Wrap(spacing: 44, runSpacing: Gap.l, children: [blood, born]),
-        ),
-        const SizedBox(height: Gap.s),
-      ],
+      ),
     );
   }
 }
@@ -187,7 +214,7 @@ class _Allergies extends StatelessWidget {
     final pal = context.pal;
     if (all.isEmpty) return const _Block(title: 'Allergies', child: _NotNoted());
     return _Block(
-      title: 'Allergic to',
+      title: 'Allergies',
       color: pal.badSoft,
       ink: pal.bad,
       child: Text(
@@ -219,7 +246,7 @@ class _Medicines extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Block(
-    title: 'Medicines now',
+    title: 'Current medicines',
     child: all.isEmpty
         ? const _NotNoted()
         : Column(
@@ -256,5 +283,5 @@ class _NotNoted extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text('None noted', style: context.text.headlineMedium!.copyWith(color: context.pal.muted));
+      Text('Not recorded', style: context.text.headlineSmall!.copyWith(color: context.pal.muted));
 }

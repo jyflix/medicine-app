@@ -11,6 +11,7 @@ import '../common/every_minute.dart';
 import '../common/help_sheet.dart';
 import '../common/open_hours.dart';
 import '../common/tickets.dart';
+import 'widgets/folds.dart';
 import 'widgets/questions.dart';
 
 /// Ways to reach the pharmacy, what has been asked before, and answers to common questions.
@@ -25,8 +26,8 @@ class HelpScreen extends ConsumerWidget {
     return AppPage(
       title: 'Help',
       bottom: CapsuleButton(
-        label: 'Write to us',
-        icon: Icons.edit_rounded,
+        label: 'Chat with us',
+        icon: Icons.chat_bubble_rounded,
         celebrate: false,
         onPressed: () => askForHelp(context).ignore(),
       ),
@@ -39,8 +40,8 @@ class HelpScreen extends ConsumerWidget {
           builder: (context, now) => _Pharmacy(shop: shop, now: now),
         ),
         if (tickets.isNotEmpty) _Tickets(tickets),
-        const SectionTitle('Common questions'),
-        Questions(commonQuestions(shop, onThisPhone: ref.watch(backendProvider).isDemo)),
+        const SectionTitle('FAQs'),
+        Folds(commonQuestions(shop, onThisPhone: ref.watch(backendProvider).isDemo)),
       ],
     );
   }
@@ -56,38 +57,28 @@ class _Emergency extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'In an emergency, call $_number',
-          style: context.text.titleLarge!.copyWith(color: pal.bad),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'We are a pharmacy. An ambulance is faster than we are.',
-          style: context.text.bodyMedium,
-        ),
-      ],
-    );
-    final call = IconWell(Icons.call_rounded, color: pal.bad, ink: pal.badSoft, size: 52);
     return Panel(
       color: pal.badSoft,
-      label: 'In an emergency, call $_number',
+      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+      label: 'Emergency, call $_number',
       onTap: () => Launch.call(context, _number).ignore(),
-      child: context.roomy
-          ? Row(
-              spacing: Gap.m,
-              children: [
-                Expanded(child: words),
-                call,
-              ],
-            )
-          : Column(
+      child: Row(
+        spacing: 14,
+        children: [
+          if (context.roomy)
+            IconWell(Icons.emergency_rounded, color: pal.surface, ink: pal.bad, size: 46),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Gap.m,
-              children: [words, call],
+              children: [
+                Text('Emergency', style: context.text.titleLarge!.copyWith(color: pal.bad)),
+                Text('Call $_number', style: context.text.bodyMedium),
+              ],
             ),
+          ),
+          IconWell(Icons.call_rounded, color: pal.bad, ink: pal.badSoft, size: 48),
+        ],
+      ),
     );
   }
 }
@@ -105,7 +96,7 @@ class _Orders extends StatelessWidget {
         PanelRow(
           leading: order.lines.isEmpty ? null : MedicineArt.line(order.lines.first, size: 46),
           title: 'Help with ${order.number}',
-          subtitle: order.summary,
+          subtitle: order.status.labelFor(order),
           onTap: () => askForHelp(context, order: order).ignore(),
         ),
     ],
@@ -126,49 +117,32 @@ class _Pharmacy extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(shop.name, style: context.text.titleLarge),
-          const SizedBox(height: Gap.xs),
-          Wrap(
-            spacing: Gap.m,
-            runSpacing: Gap.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (shop.phone.isNotEmpty)
-                Text(
-                  phoneLabel(shop.phone),
-                  style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-                ),
-              Tag(
-                open ? openWords(shop, now) : closedWords(shop, now),
-                tone: open ? Tone.good : Tone.warn,
-                icon: open ? Icons.schedule_rounded : Icons.bedtime_rounded,
-              ),
-            ],
+          const SizedBox(height: Gap.s),
+          Tag(
+            open ? openWords(shop, now) : closedWords(shop, now),
+            tone: open ? Tone.good : Tone.warn,
+            icon: open ? Icons.schedule_rounded : Icons.bedtime_rounded,
           ),
           if (daysOffWords(shop, now) case final words?) ...[
-            const SizedBox(height: Gap.xs),
-            Text(words, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+            const SizedBox(height: Gap.s),
+            Text(words, style: context.text.bodySmall),
           ],
           const SizedBox(height: Gap.l),
           ButtonRow(
+            least: 200,
             buttons: [
               if (shop.phone.isNotEmpty)
                 (
                   4,
-                  CapsuleButton(
-                    label: 'Call',
-                    icon: Icons.call_rounded,
-                    tone: ButtonTone.soft,
-                    onPressed: () => Launch.call(context, shop.phone).ignore(),
-                  ),
+                  _way('Call', Icons.call_rounded, () => Launch.call(context, shop.phone).ignore()),
                 ),
               if (shop.whatsapp.isNotEmpty)
                 (
                   5,
-                  CapsuleButton(
-                    label: 'WhatsApp',
-                    icon: Icons.chat_rounded,
-                    tone: ButtonTone.soft,
-                    onPressed: () => Launch.whatsapp(
+                  _way(
+                    'WhatsApp',
+                    Icons.chat_rounded,
+                    () => Launch.whatsapp(
                       context,
                       shop.whatsapp,
                       text: 'Hello ${shop.name}, ',
@@ -181,6 +155,14 @@ class _Pharmacy extends StatelessWidget {
       ),
     );
   }
+
+  Widget _way(String label, IconData icon, VoidCallback onPressed) => CapsuleButton(
+    label: label,
+    icon: icon,
+    tone: ButtonTone.soft,
+    small: true,
+    onPressed: onPressed,
+  );
 }
 
 /// What the customer asked before, open ones first.
@@ -211,15 +193,15 @@ class _TicketsState extends ConsumerState<_Tickets> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle(
-          'Your questions',
+          'Your requests',
           action: all.length <= first
               ? null
               : _everything
-              ? 'Show fewer'
-              : 'Show all ${all.length}',
+              ? 'See less'
+              : 'See all',
           onAction: () => setState(() => _everything = !_everything),
         ),
-        const SizedBox(height: Gap.s),
+        const SizedBox(height: Gap.m),
         Stretch(
           child: PanelGroup(
             children: [
@@ -251,9 +233,7 @@ class _TicketRow extends StatelessWidget {
         ink: solved ? pal.good : pal.onSoft,
       ),
       title: ticket.subject,
-      subtitle:
-          '${[label, ?ticket.orderNumber].join(', ')}\n'
-          '${agoLabel(ticket.updatedAt, now)}',
+      subtitle: '$label, ${midSentence(dayLabel(ticket.updatedAt, now))}',
       trailing: unread == 0
           ? null
           : Semantics(

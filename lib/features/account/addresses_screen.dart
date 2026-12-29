@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/cart.dart';
 import '../../core/state/reads.dart';
@@ -26,14 +25,13 @@ class AddressesScreen extends ConsumerWidget {
       title: 'Addresses',
       bottom: all.isEmpty
           ? null
-          : CapsuleButton(label: 'Add an address', icon: Icons.add_rounded, onPressed: add),
+          : CapsuleButton(label: 'Add address', icon: Icons.add_rounded, onPressed: add),
       children: [
         if (all.isEmpty)
           EmptyState(
             art: const Spot(SpotKind.map),
-            title: 'Where shall we bring it?',
-            body: 'Save your door once, and every order knows the way.',
-            action: 'Add an address',
+            title: 'No addresses yet',
+            action: 'Add address',
             onAction: add,
           ),
         if (shop != null)
@@ -56,13 +54,15 @@ class _AddressCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final inside = shop.delivers(address.at);
-    final away = inside
-        ? '${distanceLabel(shop.at.kmTo(address.at))} away'
-        : 'Outside our delivery area';
+    final outside = !shop.delivers(address.at);
     void more() => _more(context, ref).ignore();
     return ButtonCard(
-      label: [address.title, address.oneLine, if (address.isDefault) _chosen, away].join(', '),
+      label: [
+        address.title,
+        if (address.isDefault) _chosen,
+        _where,
+        if (outside) _tooFar,
+      ].join(', '),
       hint: 'Edit',
       onTap: () => context.push<void>(Paths.address(address.id)).ignore(),
       onLongPress: more,
@@ -82,37 +82,40 @@ class _AddressCard extends ConsumerWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(right: ButtonCard.corner),
-                  child: Text(address.title, style: context.text.titleLarge),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: Gap.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(address.title, style: context.text.titleLarge),
+                      if (address.isDefault)
+                        Tag(_chosen, color: context.pal.accent, ink: context.pal.onAccent),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: Gap.m),
-          Text(address.oneLine, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
-          const SizedBox(height: Gap.m),
-          Wrap(
-            spacing: Gap.s,
-            runSpacing: Gap.s,
-            children: [
-              if (address.isDefault)
-                Tag(
-                  _chosen,
-                  icon: Icons.check_rounded,
-                  color: context.pal.accent,
-                  ink: context.pal.onAccent,
-                ),
-              if (inside)
-                Tag(away, icon: Icons.near_me_rounded)
-              else
-                Tag(away, icon: Icons.wrong_location_rounded, tone: Tone.bad),
-            ],
-          ),
+          Text(_where, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
+          if (outside) ...[
+            const SizedBox(height: Gap.m),
+            const Tag(_tooFar, icon: Icons.wrong_location_rounded, tone: Tone.bad),
+          ],
         ],
       ),
     );
   }
 
-  static const _chosen = 'Orders go here';
+  static const _chosen = 'Default', _tooFar = 'Outside our delivery area';
+
+  /// As much of it as tells one place from another. The landmark is for the rider, and the PIN
+  /// code never stands alone on a line.
+  String get _where => [
+    address.line1,
+    address.line2,
+    [address.city, address.pincode].join('\u00A0').trim(),
+  ].where((part) => part.isNotEmpty).join(', ');
 
   Future<void> _more(BuildContext context, WidgetRef ref) async {
     final act = await showAppSheet<_Act>(
@@ -124,8 +127,7 @@ class _AddressCard extends ConsumerWidget {
           if (!address.isDefault)
             PanelRow(
               icon: Icons.check_rounded,
-              title: 'Bring orders here',
-              subtitle: 'New orders start with this address.',
+              title: 'Set as default',
               onTap: () => Navigator.pop(context, _Act.choose),
             ),
           PanelRow(
@@ -174,7 +176,7 @@ class _AddressCard extends ConsumerWidget {
     if (!await attempt(context, () => api.deleteAddress(address.id)) || !overlay.mounted) return;
     Toast.show(
       overlay.context,
-      '${address.title} is deleted.',
+      '${address.title} deleted',
       on: overlay,
       icon: Icons.delete_rounded,
       action: 'Undo',

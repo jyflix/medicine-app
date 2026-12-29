@@ -38,7 +38,7 @@ This needs something to run on: a phone with [USB debugging](https://developer.a
 an Android emulator, or on a Mac an iPhone simulator. `flutter devices` lists what it finds. There is no version
 for the web or for desktops.
 
-The demo starts with the same story every day. Settings, "Start the demo again" brings the first day back.
+The demo starts with the same story every day. "Reset demo" on the account page brings the first day back.
 
 ### With a server on the same computer
 

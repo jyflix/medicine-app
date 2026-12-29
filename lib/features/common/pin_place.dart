@@ -45,12 +45,8 @@ class PinPlace extends StatelessWidget {
             Icons.pan_tool_alt_rounded,
             missing ? pal.badSoft : pal.soft,
             missing ? pal.bad : pal.onSoft,
-            isTheirs ? 'Move the map to their door' : 'Move the map to your door',
-            !missing
-                ? 'The rider goes to where the pin stands.'
-                : isTheirs
-                ? 'The pin is still at the pharmacy. Ask what is close to their door.'
-                : 'The pin is still at the pharmacy. Put it on your door, then save.',
+            isTheirs ? 'Move map to their door' : 'Move map to your door',
+            missing ? 'The pin is still at the pharmacy' : 'The rider comes to this pin',
           )
         : inside
         ? ('inside', Icons.two_wheeler_rounded, pal.soft, pal.onSoft, null, _fee)
@@ -60,10 +56,7 @@ class PinPlace extends StatelessWidget {
             pal.badSoft,
             pal.bad,
             null,
-            isTheirs
-                ? 'We deliver up to ${shop.reach}, so a rider cannot bring it there.'
-                : 'We deliver up to ${shop.reach}. You can keep this address, but we cannot bring '
-                      'orders here yet.',
+            'We deliver up to ${shop.reach}.${isTheirs ? '' : ' You can still save this address.'}',
           );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
