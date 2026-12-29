@@ -45,27 +45,34 @@ class _ProductState extends ConsumerState<_Product> {
   /// Stars that are on their way to the shop.
   int? _sending;
 
-  Future<void> _send(int stars, String text, {required String done}) async {
+  /// Returns whether the shop took it.
+  Future<bool> _send(int stars, String text, {required String done}) async {
     setState(() => _sending = stars);
-    await attempt(
+    final went = await attempt(
       context,
       () => ref.read(apiProvider).reviewProduct(widget.line.productId, stars: stars, text: text),
       done: done,
     );
     if (mounted) setState(() => _sending = null);
+    return went;
   }
 
   Future<void> _write(Review mine) async {
-    final words = await askText(
-      context,
-      title: widget.line.name,
-      hint: 'What should others know?',
-      confirm: 'Save review',
-      initial: mine.text,
-      required: false,
-      maxLength: 500,
-    );
-    if (words != null && mounted) await _send(mine.stars, words, done: 'Review saved');
+    var words = mine.text;
+    // Whoever has to say it without one word gets all the others back.
+    do {
+      final typed = await askText(
+        context,
+        title: widget.line.name,
+        hint: 'What should others know?',
+        confirm: 'Save review',
+        initial: words,
+        required: false,
+        maxLength: 500,
+      );
+      if (typed == null || !mounted) return;
+      words = typed;
+    } while (!await _send(mine.stars, words, done: 'Review saved') && mounted);
   }
 
   @override

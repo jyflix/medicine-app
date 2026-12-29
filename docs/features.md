@@ -163,7 +163,8 @@ One order, seen by three of them at the same time:
   riders' pay, points and rewards.
 - **Money:** reports, what riders carry, what is in the customers' wallets at the end of any month.
 - **The log:** who changed prices, stock, money, people and settings, and when.
-- **Reviews:** what people say, and the way to hide what does not belong there.
+- **Reviews:** what people say, and the way to hide what does not belong there. One with a plainly rude
+  word is not accepted in the first place.
 
 Everything the shop can do is open to the owner too, except checking prescriptions. That takes an account
 as a shopkeeper.

@@ -1742,10 +1742,18 @@ void main() {
           .firstWhere((r) => r.userId == _ananya && r.productId == 'paracetamol-650');
       expect(mine().stars, 5);
       await app.press(find.text('Add a few words'));
+      await tester.enterText(find.byType(EditableText).last, 'Easy to swallow, no bullshit');
+      await tester.tap(find.text('Save review'));
+      await app.settle();
+      expect(find.text('Please say it without that word.'), findsOne);
+      expect((mine().stars, mine().text), (5, ''));
+      final field = tester.widget<EditableText>(find.byType(EditableText).last);
+      expect(field.controller.text, 'Easy to swallow, no bullshit', reason: 'all of it is back');
       await tester.enterText(find.byType(EditableText).last, 'Easy to swallow');
       await tester.tap(find.text('Save review'));
       await app.settle();
       expect((mine().stars, mine().text), (5, 'Easy to swallow'));
+      expect(find.text('Save review'), findsNothing);
     });
 
     testWidgets('one that came back says why and where the money went', (tester) async {

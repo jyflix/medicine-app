@@ -1029,6 +1029,28 @@ void main() {
       expect(find.text('You'), findsOneWidget);
     });
 
+    testWidgets('a review with a rude word keeps all its other words', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      await app.see(find.text('Write a review'));
+      await app.tap(find.text('Write a review'));
+      final stars = tester.getRect(find.byType(StarPicker));
+      await tester.tapAt(stars.centerLeft + const Offset(20, 0));
+      await app.settle(600);
+      Iterable<String> mine() => app.all
+          .all(Col.reviews)
+          .where((r) => r.productId == _parol && r.userId == app.me.id)
+          .map((r) => r.text);
+      await app.type('What a sh1t strip.');
+      await app.tap(find.text('Send review'));
+      expect(find.text('Please say it without that word.'), findsOneWidget);
+      expect(mine(), isEmpty);
+      expect(find.text('What a sh1t strip.'), findsOneWidget);
+      await app.settle(5000);
+      await app.type('What a bad strip.');
+      await app.tap(find.text('Send review'));
+      expect(mine(), ['What a bad strip.']);
+    });
+
     testWidgets('that never came cannot be reviewed', (tester) async {
       final app = await open(tester, Paths.product('pulse-oximeter'));
       expect(app.container.read(hadDeliveredProvider('pulse-oximeter')), isFalse);

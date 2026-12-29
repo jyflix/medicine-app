@@ -13,6 +13,7 @@ import '../enums.dart';
 import '../fault.dart';
 import '../geo.dart';
 import '../json.dart';
+import '../manners.dart';
 import '../models/care.dart';
 import '../models/catalog.dart';
 import '../models/orders.dart';

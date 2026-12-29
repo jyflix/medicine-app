@@ -1813,6 +1813,8 @@ extension Orders on Engine {
               o.lines.any((l) => l.productId == p.id),
         );
     if (!bought) Engine._refuse('not-bought', 'You can review products you have received.');
+    final text = Engine._text(args, 'text', or: '', lines: true);
+    if (hasRudeWord(text)) Engine._refuse('bad-input', 'Please say it without that word.');
     final old = db
         .all(Col.reviews)
         .where((r) => r.productId == p.id && r.userId == me.id)
@@ -1825,7 +1827,7 @@ extension Orders on Engine {
         userId: me.id,
         userName: me.name,
         stars: _stars(args, 'stars'),
-        text: Engine._text(args, 'text', or: '', lines: true),
+        text: text,
         // Writing it again must not undo a moderator's decision.
         hidden: old?.hidden ?? false,
         createdAt: now,
