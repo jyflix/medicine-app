@@ -942,7 +942,7 @@ void main() {
         ..edit((c) => c.copyWith(addressId: () => 'adr_amma'));
       await app.push(Paths.checkout);
       expect(find.byType(SwipeToConfirm), findsNothing);
-      expect(find.text('Too far. We deliver up to 8 km.'), findsOne);
+      expect(find.text('Too far. We deliver up to 8\u00a0km.'), findsOne);
       expect(find.textContaining('Arriving by'), findsNothing, reason: 'it would not arrive');
       await app.say('Change address');
       await app.say('Work');

@@ -49,15 +49,12 @@ bool isAboutBag(ChatThread thread) {
 String? whatComesNext(ChatThread thread, ShopSettings shop, DateTime now) {
   if (thread.kind != ThreadKind.support || thread.status != TicketStatus.open) return null;
   // The pharmacist is there while the shop is open. Whoever asks once more waits just as long.
-  if (thread.isForPharmacist && !shop.openOn(now)) {
-    final moment = opensWhen(shop, now);
-    return moment == null ? 'We reply when we are open again.' : 'We reply $moment.';
-  }
+  if (thread.isForPharmacist && !shop.openOn(now)) return repliesWhen(shop, now);
   if (thread.messages.any((m) => m.senderId != thread.customerId)) return null;
   if (thread.isReport) return 'The pharmacy’s owner will reply here.';
   return [
-    lookedAtWhen(shop, now),
-    if (isAboutBag(thread)) 'You get a replacement or your money back.',
+    repliesWhen(shop, now),
+    if (isAboutBag(thread)) 'You get a replacement or a refund.',
   ].join(' ');
 }
 

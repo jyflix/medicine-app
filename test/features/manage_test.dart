@@ -431,13 +431,13 @@ void main() {
       await app.press(named('Suggest a code'));
       expect(app.written('Code'), 'MONSOON10');
 
-      expect(app.written('Terms'), '10% off any order.');
+      expect(app.written('Terms'), 'Any order. Valid once');
       expect(named('Suggest terms'), findsNothing);
       await app.type('Terms', 'Only this week');
       await app.pressText('First order only');
       expect(app.written('Terms'), 'Only this week');
       await app.press(named('Suggest terms'));
-      expect(app.written('Terms'), '10% off your first order.');
+      expect(app.written('Terms'), 'First order');
     });
 
     testWidgets('values that make no sense are explained', (tester) async {
@@ -2149,8 +2149,8 @@ void main() {
       final handle = tester.ensureSemantics();
       final app = await _admin(tester, Paths.newCoupon, size: tall);
       expect(
-        find.semantics.byLabel('What customers should know'),
-        isSemantics(isTextField: true, value: '10% off any order.'),
+        find.semantics.byLabel('Terms'),
+        isSemantics(isTextField: true, value: 'Any order. Valid once'),
       );
       await app.rest(100);
       handle.dispose();
@@ -2206,7 +2206,7 @@ void main() {
       double high() => tester.getSize(find.byType(LiveTicket)).height;
       final before = high();
       final field = find.descendant(
-        of: find.widgetWithText(AppField, '10% off any order.'),
+        of: find.widgetWithText(AppField, 'Any order. Valid once'),
         matching: find.byType(EditableText),
       );
       await tester.enterText(
@@ -2380,7 +2380,7 @@ void main() {
       for (final (tool, words) in [
         ('Shop settings, not on the map yet', 'Nobody can order until it is on the map.'),
         ('Wallets', 'Wallets are empty'),
-        ('Tickets', 'Everybody has an answer'),
+        ('Tickets', 'All caught up'),
         ('Reviews', 'No reviews yet'),
         ('Coupons', 'No coupons yet'),
         ('Banners', 'No banners yet'),

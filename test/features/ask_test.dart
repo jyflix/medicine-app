@@ -73,7 +73,7 @@ void main() {
         .read(cartProvider.notifier)
         .setQty(app.all.get(Col.products, 'amoxicillin-500'), 1);
     await app.push(Paths.cart);
-    expect(find.text('Call'), findsWidgets, reason: 'Some would rather talk.');
+    expect(find.bySemanticsLabel('Call pharmacy'), findsOne, reason: 'Some would rather talk.');
     expect(await ask(app, find.byType(SafetyBlock), words: 'It is for me, not for her.'), allergy);
     expect(latest(app).messages.single.text, 'It is for me, not for her.');
     // The basket waits behind the conversation.

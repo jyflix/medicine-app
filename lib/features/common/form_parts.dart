@@ -67,7 +67,7 @@ class FaultNote extends StatelessWidget {
 }
 
 /// Says what a saved reminder or plan does [next], unless the page has said so. The [first] time it
-/// asks whether the phone may notify at all, and without that it says where to look instead.
+/// asks whether the phone may notify at all, and without that it says so.
 Future<void> sayWhatIsNext(
   BuildContext context,
   WidgetRef ref, {
@@ -82,7 +82,7 @@ Future<void> sayWhatIsNext(
   } else {
     Toast.show(
       context,
-      'Saved. With notifications off it only shows inside the app.',
+      'Saved. Notifications are off',
       icon: Icons.notifications_off_rounded,
       action: 'Settings',
       onAction: () => alerts.openSettings().ignore(),

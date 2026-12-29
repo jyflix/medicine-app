@@ -61,12 +61,12 @@ String? daysOffWords(ShopSettings shop, DateTime now) {
   return 'Closed ${days.isEmpty ? '' : '${days.join(', ')} and '}$last.';
 }
 
-/// When somebody looks at a question that has just been sent.
-String lookedAtWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
-    ? 'We look at it now.'
+/// When somebody replies to a question that has just been sent.
+String repliesWhen(ShopSettings shop, DateTime now) => shop.openOn(now)
+    ? "We'll reply here soon."
     : switch (opensWhen(shop, now)) {
-        null => 'We look at it when we are open again.',
-        final moment => 'We look at it when we open, $moment.',
+        null => 'We reply when we are open again.',
+        final moment => 'We reply $moment.',
       };
 
 /// Minutes until an order leaves the shop and reaches [address], as the shop plans it.

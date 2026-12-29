@@ -206,10 +206,10 @@ ONE ORDER, WITH ONE PHONE
    "Continue" and allow it. From now on the customer sees the rider on the map, also while the rider
    uses another app. A rider who does not allow it can deliver all the same. Sign out under
    "Account", "Settings".
-4. Customer: tap "Orders" and "Show code" at the order with Paracetamol 650. Write down the four
-   digits. Sign out.
-5. Rider: tap "Deliver to Ananya" and swipe "Swipe on arrival". The app stops using the location.
-   Tap "Cash received", type the four digits and tap "Done".
+4. Customer: tap "Orders", "Track order" at the order with Paracetamol 650, and "Show" next to the
+   code. Write down the four digits. Sign out.
+5. Rider: tap "Deliver to Ananya", and "Continue" if the app asks again. Swipe "Swipe on arrival".
+   The app stops using the location. Tap "Cash received", type the four digits and tap "Done".
 
 MORE
 Delete an account: make a new one with "Create account" and any number that begins with 55500,

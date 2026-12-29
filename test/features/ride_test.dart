@@ -369,14 +369,14 @@ void main() {
       }
 
       await flip();
-      expect(app.shows('Hear about new work'), isFalse);
+      expect(app.shows('New work alerts'), isFalse);
       await flip();
-      expect(app.shows('Hear about new work'), isTrue);
+      expect(app.shows('New work alerts'), isTrue);
       await tester.tapAt(const Offset(200, 60));
       await app.settle();
       await flip();
       await flip();
-      expect(app.shows('Hear about new work'), isFalse);
+      expect(app.shows('New work alerts'), isFalse);
     });
   });
 

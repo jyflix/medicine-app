@@ -272,7 +272,7 @@ void main() {
       await _wait(tester, 600);
       expect(find.byType(DrawnMap), findsOneWidget);
       expect(find.byType(TileLayer), findsNothing);
-      expect(find.text('Sketch map'), findsOneWidget);
+      expect(find.byType(MapCredit), findsNothing, reason: 'nobody made these streets');
     });
 
     testWidgets('frames the whole way first, then the part that is left', (tester) async {
@@ -707,7 +707,6 @@ void main() {
             final pin = tester.getRect(pins.at(i)).deflate(4);
             expect(map.expandToInclude(pin), map, reason: where);
             expect(pin.overlaps(tester.getRect(find.byKey(time))), isFalse, reason: where);
-            expect(pin.overlaps(tester.getRect(find.text('Sketch map'))), isFalse, reason: where);
           }
         }
       }
@@ -791,7 +790,8 @@ void main() {
       final button = tester.getRect(
         find.ancestor(of: find.text('Recentre'), matching: find.byType(MapPill)),
       );
-      expect(button.overlaps(tester.getRect(find.text('Sketch map'))), isFalse);
+      expect(button.right, lessThanOrEqualTo(320));
+      expect(button.bottom, lessThanOrEqualTo(568 - 200), reason: 'above what covers the map');
     });
   });
 
@@ -834,7 +834,7 @@ void main() {
       await _wait(tester, 1500);
       expect(find.byType(DrawnMap), findsOneWidget);
       expect(find.byType(TileLayer), findsNothing);
-      expect(find.text('Sketch map'), findsOneWidget);
+      expect(find.text(MapStyle.credit), findsNothing);
     });
 
     testWidgets('leave the town standing when offline, and try again later', (tester) async {
@@ -848,7 +848,7 @@ void main() {
       debugPrint = was;
       expect(_Tiles.asked, isPositive);
       expect(find.byType(DrawnMap), findsOneWidget);
-      expect(find.text('Sketch map'), findsOneWidget);
+      expect(find.text(MapStyle.credit), findsNothing);
       _Tiles.online = true;
       await tester.pump(const Duration(seconds: 12));
       await _wait(tester, 1500);
@@ -865,14 +865,11 @@ void main() {
         opened.add(uri);
         return true;
       };
-      await tester.pumpWidget(_app(const Center(child: MapCredit(street: true))));
+      await tester.pumpWidget(_app(const Center(child: MapCredit())));
       expect(find.bySemanticsLabel('Map data ${MapStyle.credit}'), findsOne);
       expect(tester.getSize(find.byType(MapCredit)).height, greaterThanOrEqualTo(48));
       await tester.tapAt(tester.getCenter(find.byType(MapCredit)));
       expect(opened.single, Uri.parse('https://www.openstreetmap.org/copyright'));
-      await tester.pumpWidget(_app(const Center(child: MapCredit(street: false))));
-      await tester.tapAt(tester.getCenter(find.byType(MapCredit)));
-      expect(opened, hasLength(1));
     });
 
     test('become a quiet backdrop with lettering that can still be read', () async {
@@ -1100,7 +1097,7 @@ void main() {
       await _wait(tester, 800);
       expect(find.text('Outside our delivery area'), findsOneWidget);
       final screen = Offset.zero & const Size(320, 568);
-      for (final words in ['Outside our delivery area', 'Use my location', 'Sketch map']) {
+      for (final words in ['Outside our delivery area', 'Use my location']) {
         final box = tester.getRect(find.text(words));
         expect(screen.contains(box.topLeft) && screen.contains(box.bottomRight), isTrue);
       }

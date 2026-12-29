@@ -1197,7 +1197,7 @@ void main() {
       expect(ticket().status, TicketStatus.open, reason: 'a thank you alone does not close it');
       await app.settle();
 
-      await app.press(round('Mark as solved'));
+      await app.say('Mark as solved');
       expect(find.text('Undo'), findsOne);
       app.router.pop();
       await app.settle();
@@ -1213,7 +1213,7 @@ void main() {
       int needs() => tester.widget<ToDoPanel>(find.byType(ToDoPanel)).needs.length;
       final before = needs();
       await app.say('Wrong item in my bag');
-      await app.press(round('Mark as solved'));
+      await app.say('Mark as solved');
       await app.say('Undo');
       app.router.pop();
       await app.settle();
@@ -1256,14 +1256,14 @@ void main() {
       await app.say('Block');
       app.router.pop();
       await app.settle();
-      expect(find.text('Wrote it, and is blocked'), findsOne);
-      await app.press(round('Mark as solved'));
+      expect(find.text('Reviewer, blocked'), findsOne);
+      await app.say('Mark as solved');
       app.router.pop();
       await app.settle();
 
       await look('Reported message: order ${chat.orderNumber}');
       expect(find.text(chat.last!.text), findsOne);
-      await app.say('Read the conversation');
+      await app.say('Open chat');
       expect(app.path, Paths.chat(chat.id));
       expect(find.text(chat.messages.first.text), findsOne);
     });
@@ -1286,14 +1286,14 @@ void main() {
         })
         ..as(review.userId, 'deleteAccount', {'password': demoPassword});
       for (final (id, words) in [
-        (review.id, 'This review is gone, together with the account of whoever wrote it.'),
-        (ticket.last!.id, 'What was reported is no longer on this phone.'),
+        (review.id, 'This review was deleted with its account.'),
+        (ticket.last!.id, 'This message is no longer on this phone.'),
       ]) {
         final report = app.all.all(Col.threads).firstWhere((t) => t.reportedId == id);
         await app.push(Paths.chat(report.id));
         expect(find.text(words), findsOne);
         expect(find.text('Hide'), findsNothing);
-        expect(find.textContaining('Wrote it'), findsNothing);
+        expect(find.textContaining(RegExp('Reviewer|Sender')), findsNothing);
         app.router.pop();
         await app.settle();
       }
@@ -1562,11 +1562,11 @@ void main() {
       await app.push(Paths.adminOrder(o.id));
       await app.say('Refund');
       await app.say('Refund');
-      expect(find.text('How much should go back?'), findsOne);
-      expect(find.text('Please give a reason.'), findsOne);
+      expect(find.text('Enter an amount'), findsOne);
+      expect(find.text('Enter a reason'), findsOne);
       await app.type('Amount', '99999');
       await app.say('Refund ₹99,999');
-      expect(find.text('No more than ${o.bill.total} can go back.'), findsOne);
+      expect(find.text('Up to ${o.bill.total} can be refunded'), findsOne);
       expect(app.at(o.id).refunded, Money.zero);
 
       final first = app.worthOf(o, o.lines.first);
@@ -1577,7 +1577,7 @@ void main() {
       await app.say('Refund $first');
       expect(app.at(o.id).refunded, first);
       expect(app.wallet(o.customer.id), wallet + first);
-      expect(find.text('$first is back in the wallet'), findsOne);
+      expect(find.text('$first refunded to the wallet'), findsOne);
 
       await app.settle(5000);
       await app.say('Refund');
@@ -1590,9 +1590,9 @@ void main() {
       // Both stand on the page, with what for and by whom.
       await app.top();
       expect(tester.widget<RefundList>(find.byType(RefundList)).order.refunds, hasLength(2));
-      expect(find.text('$first went back to the wallet'), findsOne);
+      expect(find.text('$first refunded to the wallet'), findsOne);
       expect(find.text('Wrong item: ${o.lines.first.name}'), findsOne);
-      expect(find.text('${o.bill.total - first} went back to the wallet'), findsOne);
+      expect(find.text('${o.bill.total - first} refunded to the wallet'), findsOne);
       expect(find.text('Arrived too late'), findsOne);
       expect(find.text('Today, 11:20 am, by ${app.me.name}'), findsNWidgets(2));
     });
@@ -1609,7 +1609,7 @@ void main() {
             o.lines.first.qty == 1,
       );
       final o = app.at(app.path.split('/').last), line = o.lines.first;
-      final wallet = app.wallet(o.customer.id), who = o.customer.name.split(' ').first;
+      final wallet = app.wallet(o.customer.id);
       await app.say('Refund');
       // The wallet comes first, then the way it was paid.
       expect(
@@ -1620,17 +1620,17 @@ void main() {
         ],
         [RefundWay.wallet, RefundWay.upi, RefundWay.cash],
       );
-      expect(find.text("It is in $who's wallet straight away."), findsOne);
+      expect(find.text('Reaches the wallet at once'), findsOne);
       // It was at somebody's home, so nobody is asked about the shelf.
-      expect(find.text('Back on the shelf'), findsNothing);
+      expect(find.text('Back in stock'), findsNothing);
       final chip = find.descendant(
         of: find.byType(ChoiceChips<int>),
         matching: find.text(line.name),
       );
       await app.press(chip);
-      expect(find.text('Back on the shelf'), findsNothing);
+      expect(find.text('Back in stock'), findsNothing);
       await app.say('Cash');
-      expect(find.text('Hand it over, then confirm it here.'), findsOne);
+      expect(find.text('Pay in cash, then confirm'), findsOne);
       await app.say('Wrong item');
       final back = app.worthOf(o, line);
       await app.say('Refund $back');
@@ -1644,7 +1644,7 @@ void main() {
       await app.settle(5000);
       await app.say('Refund');
       expect(chip, findsNothing);
-      expect(find.text('Up to ${o.bill.total - back}. $back was refunded before.'), findsOne);
+      expect(find.text('Up to ${o.bill.total - back}, $back already refunded'), findsOne);
     });
 
     testWidgets('a sale at the counter goes back over the counter', (tester) async {
@@ -1656,13 +1656,13 @@ void main() {
       await app.say('Refund');
       // Nobody has a wallet here, and the money lies in the drawer.
       expect(find.text('Wallet'), findsNothing);
-      expect(find.text('Hand it over, then confirm it here.'), findsOne);
+      expect(find.text('Pay in cash, then confirm'), findsOne);
       expect(find.text('Arrived too late'), findsNothing);
-      expect(find.text('Back on the shelf'), findsNothing, reason: 'nothing is chosen yet');
+      expect(find.text('Back in stock'), findsNothing, reason: 'nothing is chosen yet');
       await app.say('Full amount');
-      expect(find.text('Only packs that are sealed and were never taken home'), findsOne);
+      expect(find.text('Only sealed packs that never left the shop'), findsOne);
       expect(tester.widget<SwitchRow>(find.byType(SwitchRow)).value, isFalse);
-      await app.say('Back on the shelf');
+      await app.say('Back in stock');
       await app.say('Not needed');
       await app.say('Refund ${sale.bill.total}');
       final refund = app.at(sale.id).refunds.single;
@@ -1671,7 +1671,7 @@ void main() {
       expect(stock(), before + line.qty);
       expect(find.text('Refund'), findsNothing);
       await app.top();
-      expect(find.textContaining('Back on the shelf'), findsOne);
+      expect(find.textContaining('back in stock'), findsOne);
     });
 
     testWidgets('what was in the fridge is not sold again', (tester) async {
@@ -1702,7 +1702,7 @@ void main() {
       await app.push(Paths.adminOrder(sale.id));
       await app.say('Refund');
       await app.press(chip(other));
-      await app.say('Back on the shelf');
+      await app.say('Back in stock');
       expect(shelf().value, isTrue);
       // The answer was about other packs than these.
       await app.press(chip(cold));
@@ -1734,17 +1734,17 @@ void main() {
       await app.say(zinc.name);
       expect(amount(), app.worthOf(o, zinc));
       expect(amount()! < zinc.total, isTrue);
-      expect(helper(), 'With CARE15 it cost ${amount()} instead of ${zinc.total}.');
+      expect(helper(), 'Paid ${amount()} with CARE15');
 
       await app.say('3 x ${wipes.name}');
       // All of the items together are the goods. What it cost to bring them stays.
       final goods = (o.bill.subtotal - o.bill.couponOff).round();
       expect(amount(), goods);
-      expect(helper(), 'With CARE15 they cost $goods instead of ${o.bill.subtotal}.');
+      expect(helper(), 'Paid $goods with CARE15');
       expect(goods < o.bill.total, isTrue);
 
       // Only one of the three was broken.
-      expect(find.text('How many packs of ${wipes.name}?'), findsOne);
+      expect(find.text('Packs of ${wipes.name}'), findsOne);
       await app.say('1');
       expect(amount()! < goods, isTrue);
       await app.say(zinc.name);
@@ -1799,7 +1799,7 @@ void main() {
       await app.say('Assign rider');
       await app.say('Santhosh Naik');
       expect(app.at(id).rider!.id, 'usr_santhosh');
-      expect(find.text('Packed, Santhosh collects it'), findsOne);
+      expect(find.text('Packed, waiting for Santhosh'), findsOne);
       expect(find.byType(LiveMap), findsNothing);
       app.as('usr_santhosh', 'pickUp', {'id': id, 'code': app.at(id).pickupCode});
       await app.settle();
@@ -1842,11 +1842,11 @@ void main() {
       // The bag is on its way until the shop has unpacked it.
       await app.top();
       expect(find.text(bringsBackWords(app.at(id))), findsOne);
-      expect(find.text('Unpack the bag'), findsOne);
+      expect(find.text('Unpack bag'), findsOne);
       app.as('usr_ravi', 'bagIsBack', {'id': id, 'waste': const <String>[]});
       await app.settle();
-      expect(find.text('Unpack the bag'), findsNothing);
-      expect(find.text('Brought back'), findsWidgets);
+      expect(find.text('Unpack bag'), findsNothing);
+      expect(find.text('Returned'), findsWidgets);
     });
 
     testWidgets('carries a note to the customer', (tester) async {
@@ -1855,7 +1855,7 @@ void main() {
       await app.say('Note to customer');
       await tester.enterText(find.byType(EditableText).last, 'Your syrup has a new box');
       await app.settle();
-      await app.say('Send note');
+      await app.say('Send');
       expect(app.at(id).shopNote, 'Your syrup has a new box');
       expect(find.text('Your syrup has a new box'), findsOne);
     });
@@ -1882,12 +1882,12 @@ void main() {
       expect(find.text('Refund'), findsOne);
       await app.say('Undo sale');
       await app.say('Wrong item');
-      await app.say('Undo this sale');
+      await app.say('Undo sale');
       expect(app.at(sale.id).status, OrderStatus.cancelled);
       expect(find.text('Undo sale'), findsNothing);
       // All of the money is back already.
       expect(find.text('Refund'), findsNothing);
-      final money = '${sale.bill.total} went back ${RefundWay.of(sale.payMethod).phrase}';
+      final money = '${sale.bill.total} refunded ${RefundWay.of(sale.payMethod).phrase}';
       await app.top();
       expect(find.text('Sale undone'), findsOne);
       expect(find.text(money), findsOne);
@@ -2020,18 +2020,18 @@ void main() {
       final app = await open(tester, 'usr_zoya');
       final before = app.wallet('usr_zoya');
       await app.say('Add credit');
-      await app.say('Credit wallet');
-      expect(find.text('How much should go in?'), findsOne);
-      expect(find.text('Please give a reason.'), findsOne);
+      await app.press(find.widgetWithText(CapsuleButton, 'Add credit').last);
+      expect(find.text('Enter an amount'), findsOne);
+      expect(find.text('Enter a reason'), findsOne);
       await app.type('Amount', '6000');
-      await app.say('Credit ₹6,000');
-      expect(find.text('No more than ₹5,000 at once.'), findsOne);
+      await app.say('Add ₹6,000');
+      expect(find.text('Up to ₹5,000 at once'), findsOne);
       expect(app.wallet('usr_zoya'), before);
       await app.say('₹100');
       await app.say('Sorry for the delay');
-      await app.say('Credit ₹100');
+      await app.say('Add ₹100');
       expect(app.wallet('usr_zoya'), before + rs(100));
-      expect(find.text('₹100 is in Zoya\'s wallet'), findsOne);
+      expect(find.text("₹100 added to Zoya's wallet"), findsOne);
       expect(find.text('+₹100', skipOffstage: false), findsWidgets);
     });
 
@@ -2200,7 +2200,7 @@ void main() {
       // It is his page, so his lines do without his name. They lead to what they are about.
       await app.push(Paths.adminPerson('usr_ravi'));
       await toLog();
-      expect(first(), 'Undid the counter sale ${sale.number}, ${sale.bill.total}');
+      expect(first(), 'Undid counter sale ${sale.number}, ${sale.bill.total}');
       await app.press(find.byType(LogEntry).first);
       expect(app.path, Paths.adminOrder(sale.id));
       await toLog();

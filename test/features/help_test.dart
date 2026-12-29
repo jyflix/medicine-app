@@ -13,6 +13,10 @@ import '../support/app_harness.dart';
 
 const _ananya = 'usr_ananya';
 
+/// An order in a list of them.
+Finder row(String number) =>
+    find.byWidgetPredicate((w) => w is OrderRow && w.order.number == number, description: number);
+
 /// A round button, by what it says to a screen reader.
 Finder round(String label) =>
     find.byWidgetPredicate((w) => w is RoundButton && w.label == label, description: label);
@@ -159,7 +163,7 @@ void main() {
       tester,
     ) async {
       final app = await atTheOrder(tester);
-      await app.say('Something wrong with it?');
+      await app.say('Report a problem');
       await app.say('Items missing');
       expect(find.byType(TickMark), findsExactly(3));
       // Nothing chosen yet, and no words either.
@@ -179,7 +183,7 @@ void main() {
       expect(ticket.subject, 'Missing: Vitamin C 500 (1 of 2)');
       expect(ticket.messages.single.text, 'Missing: Vitamin C 500 (1 of 2)');
       expect((ticket.topic, ticket.orderId), ('Order', app.delivered.id));
-      const next = 'We look at it now. You get a replacement or your money back.';
+      const next = "We'll reply here soon. You get a replacement or a refund.";
       expect(find.text(next), findsOne);
       expect(find.text('Please send the right one'), findsOne);
       expect(find.text('It works now'), findsNothing);
@@ -191,13 +195,13 @@ void main() {
 
       app.router.pop();
       await app.settle();
-      await app.say('Get help with this order');
+      await app.say('Report a problem');
       expect(find.text('Continue chat'), findsOne);
     });
 
     testWidgets('taking all packs off again takes the tick off', (tester) async {
       final app = await atTheOrder(tester);
-      await app.say('Something wrong with it?');
+      await app.say('Report a problem');
       await app.say('Items missing');
       await app.say('Vitamin C 500');
       final stepper = find.byType(QuantityStepper);
@@ -219,18 +223,18 @@ void main() {
         },
       );
       await app.push(Paths.customerOrder(app.delivered.id));
-      await app.say('Something wrong with it?');
+      await app.say('Report a problem');
       await app.say('Items missing');
       await app.say('Vitamin C 500');
       await app.say('Send');
-      expect(find.textContaining('We look at it when we open, tomorrow at 8 am.'), findsOne);
+      expect(find.textContaining('We reply tomorrow at 8 am.'), findsOne);
     });
   });
 
   group('something is wrong or damaged', () {
     testWidgets('asks how only once it knows what', (tester) async {
       final app = await atTheOrder(tester);
-      await app.say('Something wrong with it?');
+      await app.say('Report a problem');
       await app.say('Wrong or damaged item');
       expect(find.text('Broken or leaking'), findsNothing);
       await app.say('Paracetamol 650');
@@ -251,7 +255,7 @@ void main() {
         },
       );
       await app.push(Paths.customerOrder(app.delivered.id));
-      await app.say('Something wrong with it?');
+      await app.say('Report a problem');
       await app.say('Wrong or damaged item');
       expect(app.ticked('Paracetamol 650'), isTrue);
       expect(find.text('Expired'), findsOne);
@@ -264,7 +268,7 @@ void main() {
       addTearDown(() => Photos.picker = real);
       Photos.picker = FakePicker((_) async => XFile.fromData(phoneJpeg));
       final app = await atTheOrder(tester);
-      await app.say('Something wrong with it?');
+      await app.say('Report a problem');
       await app.say('Wrong or damaged item');
       await app.say('Add photo');
       await tester.tap(find.text('Camera'));
@@ -284,12 +288,12 @@ void main() {
 
   testWidgets('an order that never came needs no other word', (tester) async {
     final app = await atTheOrder(tester);
-    await app.say('Get help with this order');
+    await app.say('Report a problem');
     await app.say('Order not received');
     await app.say('Send');
     expect(app.sent.messages.single.text, 'Order not received.');
     expect(app.sent.topic, 'Delivery');
-    expect(find.textContaining('money back'), findsNothing);
+    expect(find.textContaining('refund.'), findsNothing);
   });
 
   testWidgets('what cannot wait goes to whoever has the bag', (tester) async {
@@ -319,7 +323,7 @@ void main() {
       await app.say('Chat with us');
       expect(find.byType(OrderRow), findsExactly(3));
       expect(tester.widget<OrderRow>(find.byType(OrderRow).first).order.status.isOpen, isTrue);
-      await app.press(find.textContaining('P-2000'));
+      await app.press(row('P-2000'));
       expect(find.text('Order P-2000'), findsOne);
       await app.say('Payment or refund');
       await app.write('Why did it cost more?');
@@ -352,9 +356,7 @@ void main() {
       await app.say('Chat with us');
       await app.say('Other orders');
       final old = app.orders.firstWhere((o) => o.number == 'P-1400');
-      await tester.tap(
-        find.descendant(of: find.byType(OrderRow), matching: find.textContaining('P-1400')).last,
-      );
+      await tester.tap(row('P-1400').last);
       await app.settle();
       expect(find.text('Order P-1400'), findsOne);
       await app.say('Payment or refund');
@@ -421,13 +423,13 @@ void main() {
       await tester.tapAt(Offset(box.left + box.width * 0.7, box.center.dy));
       await tester.pump(const Duration(milliseconds: 60));
       expect(onThePage(tester).value, 4);
-      expect(find.text('Send'), findsNothing, reason: 'the stars come first');
+      expect(find.text('Submit'), findsNothing, reason: 'the stars come first');
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 100));
       final rider = firstWord(app.delivered.rider!.name);
-      expect(inTheSheet(tester, 'The pharmacy').value, 0);
+      expect(inTheSheet(tester, 'Pharmacy').value, 0);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(inTheSheet(tester, 'The pharmacy').value, 4);
+      expect(inTheSheet(tester, 'Pharmacy').value, 4);
       expect(inTheSheet(tester, rider).value, 0);
       await tester.pump(const Duration(milliseconds: 200));
       expect(inTheSheet(tester, rider).value, 4);
@@ -447,12 +449,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
       }
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Anything else?'), findsNothing, reason: 'it has not let go yet');
+      expect(find.text('Submit'), findsNothing, reason: 'it has not let go yet');
       await finger.up();
       await app.settle();
-      expect(find.text('Anything else?'), findsOne);
+      expect(find.text('Submit'), findsOne);
       await app.press(round('Close'));
-      expect(find.text('Anything else?'), findsNothing);
+      expect(find.text('Submit'), findsNothing);
     });
 
     testWidgets('one or two for the pharmacy lead to help', (tester) async {
@@ -460,11 +462,11 @@ void main() {
       final box = await stars(tester, app);
       await tester.tapAt(Offset(box.left + box.width * 0.3, box.center.dy));
       await app.settle();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Submit'));
       await app.settle(2500);
       expect(app.delivered.rating!.shopStars, 2);
-      expect(find.text('What went wrong?'), findsOne);
-      expect(find.text('Thank you for telling us'), findsNothing);
+      expect(find.text('Order not received'), findsOne);
+      expect(find.text('Thanks for your rating'), findsNothing);
       await app.say('Items missing');
       expect(find.byType(TickMark), findsExactly(3));
     });
@@ -474,11 +476,11 @@ void main() {
       final box = await stars(tester, app);
       await tester.tapAt(Offset(box.left + box.width * 0.9, box.center.dy));
       await app.settle(500);
-      expect(inTheSheet(tester, 'The pharmacy').value, 5);
-      await tester.tap(find.text('Send'));
+      expect(inTheSheet(tester, 'Pharmacy').value, 5);
+      await tester.tap(find.text('Submit'));
       await app.settle();
       expect(app.delivered.rating!.riderStars, 5);
-      expect(find.text('Thank you for telling us'), findsOne);
+      expect(find.text('Thanks for your rating'), findsOne);
     });
   });
 }

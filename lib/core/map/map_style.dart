@@ -177,21 +177,17 @@ final class MapTones {
   final Color tag;
 }
 
-/// The small print in the corner of a map: who made the street map, or a note that it is
-/// only a sketch.
+/// The small print in the corner of a map with real streets: who made them.
 class MapCredit extends StatelessWidget {
-  const MapCredit({super.key, required this.street});
-
-  /// Whether real street tiles are showing.
-  final bool street;
+  const MapCredit({super.key});
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final open = street ? () => Launch.web(context, MapStyle.licence).ignore() : null;
+    void open() => Launch.web(context, MapStyle.licence).ignore();
     return Semantics(
-      link: street,
-      label: street ? 'Map data ${MapStyle.credit}' : 'Sketch map. Streets are not exact.',
+      link: true,
+      label: 'Map data ${MapStyle.credit}',
       excludeSemantics: true,
       onTap: open,
       // Sees taps without swallowing drags, so the map still moves from here.
@@ -220,7 +216,7 @@ class MapCredit extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        street ? MapStyle.credit : 'Sketch map',
+                        MapStyle.credit,
                         style: context.text.labelSmall!.copyWith(
                           fontSize: 10.5,
                           color: pal.muted,
@@ -266,7 +262,8 @@ class MapFooter extends StatelessWidget {
               heightFactor: 1,
               child: ValueListenableBuilder(
                 valueListenable: street,
-                builder: (context, street, _) => MapCredit(street: street),
+                builder: (context, street, _) =>
+                    street ? const MapCredit() : const SizedBox.shrink(),
               ),
             ),
           ),

@@ -40,6 +40,10 @@ const _ananya = 'usr_ananya';
 /// A moment in June 2026. The 18th, a Thursday, is today.
 DateTime _at(int hour, [int minute = 0, int day = 18]) => DateTime(2026, 6, day, hour, minute);
 
+/// An order in a list of them.
+Finder orderRow(Order order) =>
+    find.byWidgetPredicate((w) => w is OrderRow && w.order.id == order.id, description: 'its row');
+
 /// Something that can be pressed, by what it says to a screen reader.
 Finder named(String label) => find.byWidgetPredicate(
   (w) => w is Pressable && w.label == label,
@@ -1688,11 +1692,11 @@ void main() {
         await app.type('Medicine', 'Thyme drops');
         await app.pressText('Save reminder');
         expect(newest(app).medicine, 'Thyme drops', reason: 'It is safe before anything is asked.');
-        expect(find.text('Shall we remind you?'), findsOne);
+        expect(find.text('Medicine reminders'), findsOne);
         return app;
       }
 
-      const inside = 'Saved. With notifications off it only shows inside the app.';
+      const inside = 'Saved. Notifications are off';
 
       testWidgets('yes', (tester) async {
         final app = await saved(tester, AlertAccess.denied);
@@ -1729,12 +1733,12 @@ void main() {
         app.alerts.answer = AlertAccess.denied;
         await app.putAway(const Duration(seconds: 5));
         await app.pressText(silent);
-        expect(find.text('Shall we remind you?'), findsOne);
+        expect(find.text('Medicine reminders'), findsOne);
         await app.pressText('Not now');
         await app.pressText(silent);
         app.alerts.answer = AlertAccess.granted;
         await app.pressText('Turn on reminders');
-        expect(find.text('Shall we remind you?'), findsNothing);
+        expect(find.text('Medicine reminders'), findsNothing);
         expect(find.text(silent), findsNothing);
       });
 
@@ -1769,7 +1773,7 @@ void main() {
         app.alerts.answer = AlertAccess.denied;
         await app.press(named('After food'));
         await app.pressText('Save reminder');
-        expect(find.text('Shall we remind you?'), findsNothing);
+        expect(find.text('Medicine reminders'), findsNothing);
         expect(app.reminder('rem_sugar').meal, MealTiming.after);
         await app.rest(4000);
       });
@@ -2019,7 +2023,7 @@ void main() {
 
     testWidgets('the start page leads to the new one as well', (tester) async {
       final app = await customer(tester, path: Paths.customerHome);
-      await app.pressText('Have a prescription?');
+      await app.pressText('Upload prescription');
       await addSample(app, 2);
       await app.pressText('Upload');
       await app.rest();
@@ -2302,7 +2306,7 @@ void main() {
       await app.pressText('Add to basket');
       expect(app.basket, {'telmisartan-40': 2, 'metformin-500': 3});
       await app.rest(4000);
-      await app.press(find.textContaining('${order.number}, '));
+      await app.press(orderRow(order));
       expect(app.path, Paths.customerOrder(order.id));
     });
 
@@ -2328,7 +2332,7 @@ void main() {
       expect(step('It was for one order'), findsOne);
       expect(find.text('Add to basket'), findsNothing);
       expect(find.byType(RxStamp), findsNothing);
-      await app.reach(find.textContaining(order.number));
+      await app.reach(orderRow(order));
       await app.pressText('Upload prescription');
       expect(app.path, Paths.newPrescription);
     });
