@@ -103,9 +103,14 @@ real one, [tell us how it went](https://github.com/jyflix/upchaar/issues/new/cho
   [apps for healthcare](https://developer.apple.com/app-store/review/guidelines/#legal) from the company itself and
   not from one person.
 - **A privacy policy,** see [Papers and privacy](real-pharmacy.md#papers-and-privacy).
-- **Why the app shows a rider's place while it is in the background.** The customer follows the delivery, and only
-  while there is one. Google also wants a short film that shows it.
+- **Why the app uses a rider's location in the background.** The customer follows the delivery on the map, and only
+  while there is one. The app says so before the phone asks: on Android above "Continue" and "Not now", because
+  Google wants a real choice, and on an iPhone above "Continue" alone, because Apple wants a single button. Riders
+  who say no can deliver all the same. Google also wants a short film that shows it.
 - **Which data the app collects.** The table in [Papers and privacy](real-pharmacy.md#papers-and-privacy) has the
-  answer.
+  answer. For Apple, `ios/Runner/PrivacyInfo.xcprivacy` names every kind of data and what it is for. This file goes
+  into the iPhone app, and what you tick under App Privacy in App Store Connect has to agree with it.
+- **Whether the app encrypts anything.** It only uses HTTPS and what the phone itself offers, and that needs no
+  papers. Apple finds this answer in `ios/Runner/Info.plist`, under `ITSAppUsesNonExemptEncryption`.
 - **Whether you may sell medicines.** Both stores have rules of their own for pharmacies and ask for your licence.
   Read them before you start, because they differ from country to country and change often.

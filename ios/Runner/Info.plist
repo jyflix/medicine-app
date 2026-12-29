@@ -24,6 +24,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -53,15 +55,15 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo of your prescription or a product.</string>
+	<string>Upchaar uses the camera so that you can photograph a prescription, a product or something you want to show in a message.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a photo of your prescription or a product.</string>
+	<string>Upchaar uses the photos you pick, and only those, to send a prescription, to show something in a message or to add a picture to a product.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Share a rider's position with the customer while they are on a delivery.</string>
+	<string>Upchaar uses your location while you deliver an order, also when the app is not on the screen, to show the customer where their order is.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pin your delivery address, and share a rider's position while they are on a delivery.</string>
+	<string>Upchaar uses your location to put the pin at your door and, if you are a rider, to show the customer where their order is.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to a pharmacy server on your own network.</string>
+	<string>Upchaar uses your local network to connect to your pharmacy when its server is in the same network.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

@@ -16,13 +16,13 @@ app of your own.
 
 ## Name
 
-The name stands in five places. A test keeps them equal, so it tells you if you forgot one.
+The name stands in ten places. A test keeps them equal, so it tells you if you forgot one.
 
 | Where | What |
 | --- | --- |
 | `lib/core/brand.dart` | `appName`, and `nameSeam`: how far into the name the capsule parts in the opening |
 | `android/app/src/main/AndroidManifest.xml` | `android:label` |
-| `ios/Runner/Info.plist` | `CFBundleDisplayName` and `CFBundleName` |
+| `ios/Runner/Info.plist` | `CFBundleDisplayName`, `CFBundleName`, and the five sentences with which an iPhone asks for the camera, photos, the location and the local network |
 | `README.md` | the first line |
 
 The files of a [release](development.md#make-a-release) are called after the app as well. Their names are in
