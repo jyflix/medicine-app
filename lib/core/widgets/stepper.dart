@@ -459,9 +459,7 @@ class _HalvesPainter extends CustomPainter {
     final tone = 1 - shut * shut * shut;
 
     final grip = w * 0.41;
-    final half = open < meet
-        ? lerpDouble(w / 2, grip, squeeze)!
-        : lerpDouble(grip, end, apart)!;
+    final half = open < meet ? lerpDouble(w / 2, grip, squeeze)! : lerpDouble(grip, end, apart)!;
     final edge = open < meet ? w / 2 - half : lerpDouble(w / 2 - grip, 0, apart)!;
     final more = math.max(press, 0.0), less = math.max(-press, 0.0);
 

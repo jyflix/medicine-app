@@ -713,8 +713,8 @@ enum AlertTopic {
   work(
     SpotKind.messages,
     'New work alerts',
-    'Hear about new orders, deliveries and messages. Keep $appName open while you work: alerts '
-        'stop soon after you leave it.',
+    'For new orders, deliveries and messages. Keep $appName open while you work, as alerts stop '
+        'soon after you leave it.',
     'Turn on notifications',
   );
 

@@ -43,7 +43,7 @@ class Composer extends StatelessWidget {
       final left = _most - controller.text.characters.length;
       final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
       // The buttons are as high as a field with one line.
-      final high = math.max(48.0, line + kWordsPadding.vertical);
+      final high = math.max(50.0, line + kWordsPadding.vertical);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -57,7 +57,7 @@ class Composer extends StatelessWidget {
                   duration: Motion.quick,
                   decoration: BoxDecoration(
                     color: pal.surface,
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(25),
                     border: Border.all(
                       color: focus.hasFocus ? pal.primaryText : pal.line,
                       width: focus.hasFocus ? 1.6 : 1,

@@ -24,7 +24,7 @@ void main() {
   test('an order nobody has accepted', () async {
     final o = await w.orderAt(OrderStatus.placed);
     expect(reminders(minutes: 4), isEmpty);
-    expect(reminders(minutes: 1), ['${o.number} is waiting for your yes']);
+    expect(reminders(minutes: 1), ['New order ${o.number} is waiting']);
     expect(reminders(minutes: 60), isEmpty, reason: 'Once is enough');
     final notice = w.db.all(Col.notices).last;
     expect((notice.body, notice.route), (o.summary, Paths.shopOrder(o.id)));
@@ -34,7 +34,7 @@ void main() {
   test('a packed order that no rider takes', () async {
     final o = await w.orderAt(OrderStatus.packed, rider: null);
     expect(reminders(minutes: 9), isEmpty);
-    expect(reminders(minutes: 1), ['Nobody has taken ${o.number} yet']);
+    expect(reminders(minutes: 1), ['No rider for ${o.number} yet']);
     expect(reminders(minutes: 60), isEmpty);
 
     final taken = await w.orderAt(OrderStatus.packed);
@@ -57,14 +57,14 @@ void main() {
     // Packed well ahead: riders have until half an hour before.
     await w.advance(o.id, OrderStatus.packed, rider: null);
     expect(reminders(minutes: 19), isEmpty);
-    expect(reminders(minutes: 1), ['Nobody has taken ${o.number} yet']);
+    expect(reminders(minutes: 1), ['No rider for ${o.number} yet']);
   });
 
   test('a rider who has been out for very long', () async {
     final o = await w.orderAt(OrderStatus.pickedUp);
     expect(reminders(minutes: 89), isEmpty);
-    expect(reminders(minutes: 1), ['${o.number} has been on the road for a long time']);
-    expect(w.db.all(Col.notices).last.body, 'Call Person ride1 to ask how it is going.');
+    expect(reminders(minutes: 1), ['${o.number} is taking long']);
+    expect(w.db.all(Col.notices).last.body, 'Call Person ride1 to check.');
   });
 
   test('not at night, but first thing in the morning', () async {
@@ -74,7 +74,7 @@ void main() {
     expect(reminders(minutes: 120), isEmpty);
     final opens = w.db.shop.opensAt;
     w.time = DateTime(2026, 6, 16, opens ~/ 60, opens % 60);
-    expect(reminders(), ['${o.number} is waiting for your yes']);
+    expect(reminders(), ['New order ${o.number} is waiting']);
   });
 
   test('nothing about orders that are over or sold at the counter', () async {
@@ -99,8 +99,8 @@ void main() {
       'New order ${next.number}',
     ]);
     expect(reminders(minutes: 5, of: 'boss'), [
-      '${o.number} is waiting for your yes',
-      '${next.number} is waiting for your yes',
+      'New order ${o.number} is waiting',
+      'New order ${next.number} is waiting',
     ]);
   });
 

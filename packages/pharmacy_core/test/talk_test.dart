@@ -574,7 +574,7 @@ void main() {
         'bad-input',
         () => cust.report(review.id, reason: ReportReason.rude),
       );
-      expect(fault.message, 'You can only report what somebody else wrote.');
+      expect(fault.message, 'You can only report what others wrote.');
       final t = await cust.openTicket(subject: 'Late', text: 'Where is it?');
       await w.refuses(
         'bad-input',

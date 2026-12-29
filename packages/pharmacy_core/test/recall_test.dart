@@ -176,10 +176,10 @@ void main() {
       expect(w.notices('shop1'), isEmpty);
       await w.as('shop2').undoRecall('para', 'B1');
       final undone = w.notices('boss').single;
-      expect((undone.title, undone.body), (
-        'Recall of batch B1 undone',
-        'para can go back on the shelf.',
-      ));
+      expect(
+        (undone.title, undone.body),
+        ('Recall of batch B1 undone', 'para can go back on the shelf.'),
+      );
     });
   });
 
@@ -492,10 +492,10 @@ void main() {
       expect(news.body, startsWith('Sorry, our earlier message was a mistake.'));
       expect(w.notices('shop1').where((n) => n.title.contains('recalled')), isEmpty);
       final job = w.notices('ride1').lastWhere((n) => n.route == Paths.riderJob(road.id));
-      expect((job.title, job.body), (
-        'You can deliver ${road.number}',
-        'The recall was a mistake.',
-      ));
+      expect(
+        (job.title, job.body),
+        ('You can deliver ${road.number}', 'The recall was a mistake.'),
+      );
       expect(w.notices('ride1').where((n) => n.title.startsWith('Bring')), isEmpty);
 
       await w.advance(waits.id, OrderStatus.delivered);

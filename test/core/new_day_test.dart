@@ -35,10 +35,10 @@ void main() {
     Finder row(String title) => find.byWidgetPredicate((w) => w is PanelRow && w.title == title);
     expect(shows('Today'), isTrue);
     await app.go(Paths.riderHome);
-    expect(find.bySemanticsLabel(RegExp('^Earned today ₹0')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp("^Today's earnings ₹0")), findsNothing);
 
     await app.putAway(night);
-    expect(find.bySemanticsLabel(RegExp('^Earned today ₹0, 0 trips')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("^Today's earnings ₹0, 0 trips")), findsOneWidget);
     await app.go(Paths.riderEarnings);
     expect(row('Today'), findsNothing);
     expect(row('Yesterday'), findsOneWidget);
@@ -50,10 +50,12 @@ void main() {
   testWidgets('the shop knows what was yesterday', (tester) async {
     const tabs = [Paths.shopStock, Paths.shopCounter, Paths.shopMore, Paths.shopHome];
     final app = await evening(tester, Role.shopkeeper, tabs);
-    expect(shows('Good evening'), isTrue);
+    // Of the shop's sales, which begin anew with the day.
+    List<ChartPoint> sales() => tester.widget<BarChart>(find.byType(BarChart).first).points;
+    expect(sales().any((hour) => hour.value > 0), isTrue);
 
     await app.putAway(night);
-    expect(shows('Good morning'), isTrue);
+    expect(sales().every((hour) => hour.value == 0), isTrue);
     await app.go(Paths.shopMore);
     expect(shows('Last counted on 29 Jun'), isTrue);
     await app.go(Paths.shopCounter);

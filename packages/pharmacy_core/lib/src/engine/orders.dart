@@ -1260,7 +1260,7 @@ extension Orders on Engine {
   }
 
   /// The title of what [_remindShop] says when a rider does not come for a packed bag.
-  static String _notCollected(Order o) => 'Nobody has collected ${o.number} yet';
+  static String _notCollected(Order o) => '${o.number} is not picked up yet';
 
   Object? _takeJob(AppUser me, Json args) {
     final o = _order(args);
@@ -1310,7 +1310,7 @@ extension Orders on Engine {
         '${o.number} needs a ${mine ? 'new ' : ''}rider',
         body:
             '${me.firstName} declined it.'
-            '${nobody ? ' Nobody else is available. Choose a rider yourself.' : ''}',
+            '${nobody ? ' No other rider is available. Assign one yourself.' : ''}',
         route: Paths.shopOrder(o.id),
       );
     }
@@ -1610,7 +1610,7 @@ extension Orders on Engine {
       Engine._refuse('wrong-step', '${o.number} is already paid. Give the money back.');
     }
     if (paidBy != PayMethod.cash) {
-      Engine._refuse('bad-input', 'Only somebody who pays in cash gets change.');
+      Engine._refuse('bad-input', 'Change is only for cash payments.');
     }
     _requireCovered(given, due);
     final change = given - due;
@@ -2165,27 +2165,27 @@ extension Orders on Engine {
       final untouched = now.difference(o.updatedAt).inMinutes;
       final words = switch (o.status) {
         OrderStatus.placed when waited >= answerWithin.inMinutes => (
-          '${o.number} is waiting for your yes',
+          'New order ${o.number} is waiting',
           o.summary,
         ),
         OrderStatus.accepted when o.isScheduled && leavesWithin(o, packAhead.inMinutes) => (
           'Time to pack ${o.number}',
-          'Riders are offered it once it is packed.',
+          'Riders see it once it is packed.',
         ),
         OrderStatus.accepted when !o.isScheduled && waited >= 45 => (
-          '${o.number} is still not packed',
-          'The customer is waiting for it.',
+          '${o.number} is not packed yet',
+          'The customer is waiting.',
         ),
         OrderStatus.packed
             when o.rider == null && waited >= riderWithin.inMinutes && leavesWithin(o, 30) =>
-          ('Nobody has taken ${o.number} yet', 'Choose a rider for it yourself.'),
+          ('No rider for ${o.number} yet', 'Assign one yourself.'),
         OrderStatus.packed when o.rider != null && untouched >= 75 && leavesWithin(o, 0) => (
           _notCollected(o),
-          'Call ${o.rider!.name}, or give it to another rider.',
+          'Call ${o.rider!.name}, or assign another rider.',
         ),
         OrderStatus.pickedUp when waited >= 90 => (
-          '${o.number} has been on the road for a long time',
-          'Call ${o.rider?.name ?? 'the rider'} to ask how it is going.',
+          '${o.number} is taking long',
+          'Call ${o.rider?.name ?? 'the rider'} to check.',
         ),
         OrderStatus.arrived when waited >= 30 => (
           '${o.number} has been at the door for a long time',

@@ -179,13 +179,7 @@ class PackWords extends ConsumerWidget {
 
 /// A product in a list, with room for a long name.
 class ProductRow extends StatefulWidget {
-  const ProductRow({
-    super.key,
-    required this.product,
-    this.query = '',
-    this.corner,
-    this.onUse,
-  });
+  const ProductRow({super.key, required this.product, this.query = '', this.corner, this.onUse});
 
   final Product product;
 

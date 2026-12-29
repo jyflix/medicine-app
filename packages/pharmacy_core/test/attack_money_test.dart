@@ -435,7 +435,7 @@ void main() {
       final o = await w.orderAt(OrderStatus.packed);
       List<String> heard() => [
         for (final n in w.notices('shop1'))
-          if (n.title == 'Nobody has collected ${o.number} yet') n.body,
+          if (n.title == '${o.number} is not picked up yet') n.body,
       ];
       w
         ..time = w.time.add(const Duration(minutes: 74))
@@ -452,7 +452,7 @@ void main() {
           ..time = w.time.add(const Duration(minutes: 75))
           ..engine.tick()
           ..engine.tick();
-        expect(heard(), ['Call Person $id, or give it to another rider.']);
+        expect(heard(), ['Call Person $id, or assign another rider.']);
       }
     });
 

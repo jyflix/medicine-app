@@ -106,7 +106,7 @@ class _Bar extends StatelessWidget {
       label: '${count(stars, 'star')}, ${count(reviews, 'review')}',
       child: AnimatedContainer(
         duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: ShapeDecoration(
           shape: const StadiumBorder(),

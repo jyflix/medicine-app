@@ -40,7 +40,10 @@ void main() {
     final page = dark ? 'dark' : 'light';
     testWidgets('the clock can be read on a $page page and has no veil behind it', (tester) async {
       // The phone itself is light both times.
-      await startApp(tester, role: Role.customer, dark: dark);
+      final app = await startApp(tester, role: Role.customer, dark: dark);
+      // The first page has a green top, in both looks.
+      expect(_bars.statusBarIconBrightness, _light);
+      await app.go(Paths.customerOrders);
       expect(_bars.statusBarColor, Colors.transparent);
       expect(_bars.statusBarIconBrightness, dark ? _light : _dark);
       expect(_bars.systemNavigationBarIconBrightness, dark ? _light : _dark);
@@ -117,8 +120,8 @@ void main() {
   });
 
   testWidgets('it can be read over a photo and again after it', (tester) async {
-    final app = await startApp(tester, role: Role.customer);
-    PhotoViewer.open(tester.element(find.text('Buy again')), const ['sample:1']).ignore();
+    final app = await startApp(tester, role: Role.customer, path: Paths.customerOrders);
+    PhotoViewer.open(tester.element(find.text('Orders').first), const ['sample:1']).ignore();
     await app.settle();
     expect(
       find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Photo viewer'),

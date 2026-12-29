@@ -34,10 +34,25 @@ class AdminOrderScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with MinutePage {
+  /// The order as the list that led here had it, for one that is too old to be on this phone.
+  Order? _given;
+  var _isNew = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_isNew) return;
+    _isNew = false;
+    // Only now, because the page of somebody who signs out has no address any more.
+    if (GoRouterState.of(context).extra case final Order order when order.id == widget.id) {
+      _given = order;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = this.now;
-    final order = ref.watch(anyOrderProvider(widget.id)) ?? _given(context);
+    final order = ref.watch(anyOrderProvider(widget.id)) ?? _given;
     if (order == null) {
       return AppPage(
         children: [
@@ -108,12 +123,6 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with Minute
       ],
     );
   }
-
-  /// The order as the list that led here had it, for one that is too old to be on this phone.
-  Order? _given(BuildContext context) => switch (GoRouterState.of(context).extra) {
-    final Order order when order.id == widget.id => order,
-    _ => null,
-  };
 
   /// What there is to do about this order right now.
   Widget? _next(Order order) {

@@ -241,13 +241,10 @@ class _Title extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 2),
-        Text(
-          switch (_each(p)) {
-            final each? => '$each, incl. of all taxes',
-            null => 'Incl. of all taxes',
-          },
-          style: context.text.bodySmall,
-        ),
+        Text(switch (_each(p)) {
+          final each? => '$each, incl. of all taxes',
+          null => 'Incl. of all taxes',
+        }, style: context.text.bodySmall),
       ],
     );
   }
@@ -285,9 +282,7 @@ class _Rating extends StatelessWidget {
         child: Text.rich(
           TextSpan(
             text: stars,
-            children: [
-              TextSpan(text: '  (${product.ratingCount})', style: context.text.bodySmall),
-            ],
+            children: [TextSpan(text: '  (${product.ratingCount})', style: context.text.bodySmall)],
           ),
           style: context.text.titleSmall,
         ),

@@ -69,7 +69,10 @@ class HomeHeader extends ConsumerWidget {
           // What is higher up gets under the clock first, so it goes first.
           Widget fading(double from, double to, Widget child) {
             final left = 1 - Interval(from, to).transform(t);
-            return IgnorePointer(ignoring: left < 0.5, child: Opacity(opacity: left, child: child));
+            return IgnorePointer(
+              ignoring: left < 0.5,
+              child: Opacity(opacity: left, child: child),
+            );
           }
 
           return PhoneBars(

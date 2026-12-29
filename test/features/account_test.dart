@@ -12,6 +12,7 @@ import 'package:pharmacy/features/account/widgets/folds.dart';
 import 'package:pharmacy/features/account/widgets/purse.dart';
 import 'package:pharmacy/features/account/widgets/role_card.dart';
 import 'package:pharmacy/features/common/living_list.dart';
+import 'package:pharmacy/features/common/order_choice.dart';
 import 'package:pharmacy/features/common/role_switch.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
@@ -550,7 +551,7 @@ void main() {
       await app.type('Password', 'something else');
       await tester.tap(button);
       await app.settle(1600);
-      expect(find.text('That password is not right.'), findsOne);
+      expect(find.text('Wrong password.'), findsOne);
       expect(app.all.find(Col.users, _ananya), isNotNull);
       await app.type('Password', demoPassword);
       await tester.tap(button);
@@ -584,7 +585,10 @@ void main() {
       await tester.tap(button);
       await app.settle(1600);
       expect(app.path, Paths.settings);
-      expect(find.textContaining(RegExp('^Please |^The shop still owes you')), findsOne);
+      expect(
+        find.textContaining(RegExp('^Return P-|^Deposit the |^The shop still owes you')),
+        findsOne,
+      );
       expect(app.all.find(Col.users, app.me.id), isNotNull);
     });
   });
@@ -775,11 +779,11 @@ void main() {
     await app.push(Paths.password);
     await app.pressText('Save');
     expect(find.text('Enter your password.'), findsOne);
-    expect(find.text('Use at least 6 characters.'), findsOne);
+    expect(find.text('At least 6 characters.'), findsOne);
     await app.type('Current password', 'something else');
     await app.type('New password', 'three blue boats');
     await app.pressText('Save');
-    expect(find.text('Your current password is not right.'), findsOne);
+    expect(find.text('Your current password is wrong.'), findsOne);
     await app.type('Current password', demoPassword);
     await app.type('New password', demoPassword);
     await app.pressText('Save');
@@ -1366,7 +1370,7 @@ void main() {
     testWidgets('a question about an order becomes a conversation', (tester) async {
       final app = await customer(tester, Paths.help);
       await app.pressText('Chat with us');
-      await app.press(find.textContaining('P-1440').last);
+      await app.press(find.byWidgetPredicate((w) => w is OrderRow && w.order.number == 'P-1440'));
       await app.pressText('Something else');
       await app.pressText('Send');
       expect(find.text('Write a few words or add a photo.'), findsOne);
@@ -1435,8 +1439,8 @@ void main() {
     });
 
     for (final (role, question, yes) in [
-      (Role.customer, 'Follow your order', 'Keep me posted'),
-      (Role.support, 'Hear about new work', 'Turn on notifications'),
+      (Role.customer, 'Order updates', 'Turn on notifications'),
+      (Role.support, 'New work alerts', 'Turn on notifications'),
     ]) {
       testWidgets('offer a ${role.name} a way back after a no', (tester) async {
         const quiet = 'Notifications are off', on = 'Turn on';

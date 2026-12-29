@@ -18,12 +18,7 @@ import 'pack_flight.dart';
 /// The picture of a product on a shelf. A copy of it flies to the basket when one is added,
 /// and it travels to the product's own page when it is opened.
 class PackPicture extends StatefulWidget {
-  const PackPicture({
-    super.key,
-    required this.product,
-    required this.size,
-    this.large = false,
-  });
+  const PackPicture({super.key, required this.product, required this.size, this.large = false});
 
   final Product product;
   final double size;
@@ -409,7 +404,8 @@ class _InsteadOfAdd extends StatelessWidget {
                     spacing: 5,
                     children: [
                       if (icon != null) Icon(icon, size: circle ? 20 : 18, color: ink),
-                      if (!circle) Text(words, style: context.text.titleSmall!.copyWith(color: ink)),
+                      if (!circle)
+                        Text(words, style: context.text.titleSmall!.copyWith(color: ink)),
                     ],
                   ),
                 ),

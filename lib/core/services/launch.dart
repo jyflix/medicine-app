@@ -127,11 +127,7 @@ abstract final class Launch {
     required String sorry,
   }) async {
     if (_isMadeUp(context, phone)) {
-      Toast.show(
-        context,
-        'Demo numbers cannot be called',
-        icon: Icons.phone_disabled_rounded,
-      );
+      Toast.show(context, 'Demo numbers cannot be called', icon: Icons.phone_disabled_rounded);
       return false;
     }
     return _digits(phone).isEmpty

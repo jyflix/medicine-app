@@ -202,7 +202,7 @@ extension Talk on Engine {
       what = ['Reported message', if (chat.orderNumber case final n?) 'order $n'].join(': ');
     }
     if (writer == me.id) {
-      Engine._refuse('bad-input', 'You can only report what somebody else wrote.');
+      Engine._refuse('bad-input', 'You can only report what others wrote.');
     }
 
     final reason = args.pick('reason', ReportReason.values);

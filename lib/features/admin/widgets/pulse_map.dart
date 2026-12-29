@@ -187,7 +187,7 @@ class _RidersPill extends StatelessWidget {
     label: count(duty.length, 'rider'),
     shape: const StadiumBorder(),
     child: _Badge(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(8),
       child: AvatarStack(
         size: 32,
         max: 3,

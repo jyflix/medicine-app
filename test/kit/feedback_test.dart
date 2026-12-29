@@ -527,12 +527,8 @@ void main() {
     testWidgets('puts a fault in plain words', (tester) async {
       const faults = <(Object, String, String)>[
         (AppFault('offline', 'x'), 'No connection', 'Check your internet and try again.'),
-        (
-          AppFault('not-found', 'This order was removed.'),
-          'Not here any more',
-          'This order was removed.',
-        ),
-        (AppFault('stock', 'Only 3 are left.'), 'That did not work', 'Only 3 are left.'),
+        (AppFault('not-found', 'This order was removed.'), 'Not found', 'This order was removed.'),
+        (AppFault('stock', 'Only 3 are left.'), 'Something went wrong', 'Only 3 are left.'),
         ('StateError: null', 'Something went wrong', 'Please try again in a moment.'),
       ];
       var tries = 0;

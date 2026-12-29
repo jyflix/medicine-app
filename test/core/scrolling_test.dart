@@ -17,7 +17,7 @@ void main() {
   for (final (name, role, path, card, size) in [
     ('a shelf', Role.customer, Paths.category('heart'), ProductCard, phone),
     ('the offers', Role.customer, Paths.offers, ProductCard, phone),
-    ('past orders', Role.customer, Paths.customerOrders, OrderTile, phone),
+    ('past orders', Role.customer, Paths.customerOrders, StatusTag, phone),
     ('prescriptions', Role.customer, Paths.customerPrescriptions, RxTag, const Size(390, 500)),
     ('the tiles of the till', Role.shopkeeper, Paths.shopCounter, QuickTile, const Size(900, 420)),
   ]) {

@@ -59,7 +59,7 @@ void main() {
       path: Paths.shopStock,
       size: const Size(320, 640),
     );
-    await tester.tap(find.text('Make an order list'));
+    await tester.tap(find.text('Order list'));
     await app.settle();
     // The page below used to break the tree for screen readers in the first frame.
     expect(tester.takeException(), isNull);

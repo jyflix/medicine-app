@@ -63,8 +63,8 @@ class ErrorState extends StatelessWidget {
   Widget build(BuildContext context) {
     final (title, body) = switch (error) {
       AppFault(code: 'offline') => ('No connection', 'Check your internet and try again.'),
-      AppFault(code: 'not-found', :final message) => ('Not here any more', message),
-      AppFault(:final message) => ('That did not work', message),
+      AppFault(code: 'not-found', :final message) => ('Not found', message),
+      AppFault(:final message) => ('Something went wrong', message),
       _ => ('Something went wrong', 'Please try again in a moment.'),
     };
     return _Scene(

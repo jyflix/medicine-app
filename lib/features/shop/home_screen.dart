@@ -41,7 +41,10 @@ class HomeScreen extends ConsumerWidget {
       header: (context) => const HomeHeader(),
       slivers: [
         SliverToBoxAdapter(
-          child: HomeHeaderEnd(reaches: running, child: const Arrive(child: LiveOrders())),
+          child: HomeHeaderEnd(
+            reaches: running,
+            child: const Arrive(child: LiveOrders()),
+          ),
         ),
         for (final (i, section) in sections.indexed)
           SliverToBoxAdapter(

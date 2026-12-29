@@ -214,19 +214,11 @@ void main() {
 
     for (final (name, now, prepare) in <(String, DateTime?, void Function(Db db))>[
       ('night', DateTime(2026, 6, 18, 23), hours),
-      (
-        'tomorrow',
-        DateTime(2026, 6, 18, 12, 30),
-        (db) => hours(db, closed: [DateTime.friday]),
-      ),
+      ('tomorrow', DateTime(2026, 6, 18, 12, 30), (db) => hours(db, closed: [DateTime.friday])),
       ('paused', null, (db) => db.put(Col.settings, shop(db).copyWith(open: false))),
       ('soon', null, (db) => db.put(Col.settings, shop(db).copyWith(at: const GeoPoint(0, 0)))),
       ('nowhere', null, (db) => addresses(db, (a) => null)),
-      (
-        'far',
-        null,
-        (db) => addresses(db, (a) => a.copyWith(at: GeoPoint(a.at.lat + 2, a.at.lng))),
-      ),
+      ('far', null, (db) => addresses(db, (a) => a.copyWith(at: GeoPoint(a.at.lat + 2, a.at.lng)))),
     ]) {
       await open(tester, Paths.customerHome, now: now, prepare: prepare);
       await shot(tester, 'shop_home_$name');

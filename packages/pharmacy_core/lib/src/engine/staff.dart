@@ -132,7 +132,11 @@ extension StaffWork on Engine {
     _log(
       me,
       'Changed shop settings',
-      moved ? 'UPI payments now go to ${saved.upiId.isEmpty ? 'nobody' : saved.upiId}' : '',
+      moved
+          ? saved.upiId.isEmpty
+                ? 'UPI payments are off'
+                : 'UPI payments now go to ${saved.upiId}'
+          : '',
     );
     return null;
   }
@@ -374,7 +378,7 @@ extension StaffWork on Engine {
     }
     // Not [_notifyRole], which has the owner stand in when there are no shopkeepers.
     final to = roles.expand(_activeUsers).where((u) => u.id != me.id).toList();
-    if (to.isEmpty) Engine._refuse('bad-input', 'Nobody would get this. Choose another group.');
+    if (to.isEmpty) Engine._refuse('bad-input', 'This group is empty. Choose another one.');
     for (final u in to) {
       _notify(
         u.id,

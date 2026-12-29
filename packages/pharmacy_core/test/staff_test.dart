@@ -59,7 +59,7 @@ void main() {
       expect(audit(), [
         'Changed shop settings: ',
         'Changed shop settings: UPI payments now go to lakeview@okbank',
-        'Changed shop settings: UPI payments now go to nobody',
+        'Changed shop settings: UPI payments are off',
       ]);
     });
 
@@ -641,7 +641,7 @@ void main() {
       Future<void> send(Set<Role> roles) =>
           boss.broadcast(title: 'Hello', body: 'Team only', roles: roles);
       final fault = await w.refuses('bad-input', () => send({Role.shopkeeper}));
-      expect(fault.message, 'Nobody would get this. Choose another group.');
+      expect(fault.message, 'This group is empty. Choose another one.');
       await send({Role.shopkeeper, Role.support});
       expect(w.db.all(Col.notices).map((n) => n.userId), ['help']);
     });

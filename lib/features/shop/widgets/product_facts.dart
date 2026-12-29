@@ -27,23 +27,11 @@ class RxNote extends ConsumerWidget {
     final used = ref.watch(usedUpProvider(product.id));
     final here = product.schedule.counterOnly;
     final (icon, title, text) = here
-        ? (
-            Icons.storefront_rounded,
-            'Store only',
-            'Bring your paper prescription to the store.',
-          )
+        ? (Icons.storefront_rounded, 'Store only', 'Bring your paper prescription to the store.')
         : sent != null
-        ? (
-            Icons.task_alt_rounded,
-            'Prescription on file',
-            'Valid for this order',
-          )
+        ? (Icons.task_alt_rounded, 'Prescription on file', 'Valid for this order')
         : used != null
-        ? (
-            Icons.description_rounded,
-            'New prescription required',
-            'Your last one is used up',
-          )
+        ? (Icons.description_rounded, 'New prescription required', 'Your last one is used up')
         : (
             Icons.description_rounded,
             'Prescription required',
@@ -203,10 +191,7 @@ class _Contains extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(
     child: Row(
       children: [
-        if (context.roomy) ...[
-          const IconWell(Icons.science_rounded),
-          const SizedBox(width: Gap.m),
-        ],
+        if (context.roomy) ...[const IconWell(Icons.science_rounded), const SizedBox(width: Gap.m)],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

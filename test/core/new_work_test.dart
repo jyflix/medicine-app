@@ -251,7 +251,7 @@ void main() {
 
     testWidgets('takes no tap that was meant for the page', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock);
-      final spot = tester.getCenter(find.bySemanticsLabel('Add a product'));
+      final spot = tester.getCenter(find.bySemanticsLabel('Add product'));
       app.ordered();
       await app.settle(300);
       expect(tester.getRect(find.byType(OrderCard)).contains(spot), isTrue);

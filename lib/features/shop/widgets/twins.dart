@@ -27,9 +27,7 @@ class Twins extends ConsumerWidget {
           SectionTitle(product.inStock ? 'Cheaper alternatives' : 'Alternatives in stock'),
           const SizedBox(height: 2),
           Text(
-            product.needsRx
-                ? 'The pharmacist confirms the change'
-                : 'Same medicine, another maker',
+            product.needsRx ? 'The pharmacist confirms the change' : 'Same medicine, another maker',
             style: context.text.bodySmall,
           ),
           const SizedBox(height: Gap.m),
@@ -101,10 +99,7 @@ class _TwinState extends ConsumerState<_Twin> {
       ref.watch(holdProvider(twin.id)).now,
     );
     final beside = _beside(twin, old);
-    final words = [
-      twin.maker,
-      if (unitsIn(twin) != unitsIn(old)) twin.pack,
-    ].join('\n');
+    final words = [twin.maker, if (unitsIn(twin) != unitsIn(old)) twin.pack].join('\n');
     return Stack(
       children: [
         Pressable(
@@ -175,10 +170,7 @@ class _Price extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('$price', style: numberStyle(16, color: context.pal.ink).copyWith(height: 1.25)),
-        Text(
-          beside,
-          style: context.text.labelMedium!.copyWith(color: tone, height: 1.25),
-        ),
+        Text(beside, style: context.text.labelMedium!.copyWith(color: tone, height: 1.25)),
       ],
     ),
   );

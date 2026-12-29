@@ -84,16 +84,13 @@ class _Card extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: StoryHeadline(
-                      (
-                        key: key,
-                        before: before,
-                        number: number,
-                        after: after,
-                        detail: paired(detail),
-                      ),
-                      style: context.text.headlineSmall!,
-                    ),
+                    child: StoryHeadline((
+                      key: key,
+                      before: before,
+                      number: number,
+                      after: after,
+                      detail: paired(detail),
+                    ), style: context.text.headlineSmall!),
                   ),
                   const SizedBox(width: Gap.m),
                   if (code != null)
