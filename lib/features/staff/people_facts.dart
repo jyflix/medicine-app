@@ -67,25 +67,26 @@ final lastOrdersProvider = Provider<Map<String, Order>>((ref) {
   return last;
 });
 
-/// What there is to know about somebody at a glance: "Last order yesterday, 4 pm".
+/// What there is to know about somebody at a glance: "Last order yesterday", "2 orders".
 String glanceOf(
   AppUser person, {
   required DateTime now,
   required Order? last,
   required Iterable<Order> jobs,
 }) => switch (person.role) {
-  _ when person.status == UserStatus.pending =>
-    'Asked ${midSentence(agoLabel(person.createdAt, now))}',
+  _ when person.status == UserStatus.pending => 'Applied ${_roughly(person.createdAt, now)}',
   Role.customer =>
-    last == null ? 'No order lately' : 'Last order ${midSentence(agoLabel(last.createdAt, now))}',
-  Role.rider when jobs.isNotEmpty => 'Has ${count(jobs.length, 'order')}',
+    last == null ? 'No recent orders' : 'Last order ${_roughly(last.createdAt, now)}',
+  Role.rider when jobs.isNotEmpty => count(jobs.length, 'order'),
   Role.rider => person.rider?.online ?? false ? 'Free' : 'Off duty',
   final role => role.label,
 };
 
-/// "Customer since 12 Mar 2025", or "Asked to join on 12 Mar 2025" for somebody who waits for
-/// approval.
-String sinceOf(AppUser person) => person.status == UserStatus.pending
-    ? 'Asked to join on ${fullDateLabel(person.createdAt)}'
-    : '${person.role == Role.customer ? 'Customer' : 'In the team'} since '
-          '${fullDateLabel(person.createdAt)}';
+/// "27 min ago", but "yesterday" without the time of day.
+String _roughly(DateTime at, DateTime now) =>
+    midSentence(dayOf(at) == dayOf(now) ? agoLabel(at, now) : dayLabel(at, now));
+
+/// "Joined 12 Mar 2025", or "Applied 12 Mar 2025" for somebody who waits for approval.
+String sinceOf(AppUser person) =>
+    '${person.status == UserStatus.pending ? 'Applied' : 'Joined'} '
+    '${fullDateLabel(person.createdAt)}';

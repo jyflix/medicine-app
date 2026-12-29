@@ -7,8 +7,11 @@ import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/order_parts.dart';
+import '../staff/day_bar.dart';
+import '../staff/day_calendar.dart';
 import '../staff/figures.dart';
 import '../staff/older_orders.dart';
+import '../staff/past_orders.dart' show askForPastOrders;
 import '../staff/pulse.dart';
 import '../staff/words.dart';
 import 'widgets/order_views.dart';
@@ -39,11 +42,19 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Minu
     setState(() => _typed = '');
   }
 
+  void _show(DateTime? day) => ref.read(orderDayProvider.notifier).show(day);
+
+  Future<void> _chooseDay(DateTime? shown) async {
+    final day = await showDayCalendar(context, day: shown ?? dayOf(now));
+    if (day != null) _show(day);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final now = this.now, view = ref.watch(orderViewProvider);
+    final now = this.now, view = ref.watch(orderViewProvider), day = ref.watch(orderDayProvider);
     final counts = ref.watch(openCountsProvider(now));
-    final days = ref.watch(orderDaysProvider((view, _typed, now)));
+    final answer = ref.watch(orderDaysProvider((view: view, typed: _typed, now: now, day: day)));
+    final days = answer.hasError ? const <OrderDay>[] : answer.value ?? const [];
     final rows = [
       for (final day in days) ...[day, ...day.orders],
     ];
@@ -53,17 +64,36 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Minu
     };
     return AppPage(
       title: 'Orders',
-      subtitle: counts.open == 0
-          ? 'Nothing open right now'
-          : '${count(counts.open, 'open order')}${counts.late == 0 ? '' : ', ${counts.late} late'}',
+      actions: [
+        RoundButton(
+          icon: Icons.calendar_month_rounded,
+          label: 'Select date',
+          onTap: () => _chooseDay(day).ignore(),
+        ),
+      ],
       slivers: [
         PageSliver(
           child: SliverToBoxAdapter(
             child: SearchPill(
               controller: _search,
-              hint: 'Name, phone or product',
+              hint: 'Search orders',
               heroTag: null,
               onChanged: (typed) => setState(() => _typed = typed.trim()),
+            ),
+          ),
+        ),
+        PageSliver(
+          top: 0,
+          bottom: 0,
+          child: SliverToBoxAdapter(
+            child: Unfold(
+              child: day == null
+                  ? null
+                  : Padding(
+                      key: const ValueKey('day'),
+                      padding: const EdgeInsets.only(top: Gap.m),
+                      child: DayBar(day: day, onChanged: _show, onAll: () => _show(null)),
+                    ),
             ),
           ),
         ),
@@ -92,17 +122,24 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Minu
         if (rows.isEmpty)
           PageSliver(
             child: SliverToBoxAdapter(
-              child: _Nothing(
-                view,
-                typed: _typed,
-                onClear: _clear,
-                onAll: () => ref.read(orderViewProvider.notifier).show(OrderView.all),
-              ),
+              child: switch (answer) {
+                AsyncError(:final error, isLoading: false) => ErrorState(
+                  error: error,
+                  onRetry: () => askForPastOrders(ref, only(day!)),
+                ),
+                AsyncData() => _Nothing(
+                  view,
+                  typed: _typed,
+                  onClear: _clear,
+                  onAll: () => ref.read(orderViewProvider.notifier).show(OrderView.all),
+                ),
+                _ => const SkeletonList(4),
+              },
             ),
           )
         else
           _FadeIn(
-            key: ValueKey(view),
+            key: ValueKey((view, day)),
             sliver: PageSliver(
               child: SliverList.builder(
                 itemCount: rows.length,
@@ -115,15 +152,12 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Minu
                     fresh: !_known.contains(o.id) && now.difference(o.createdAt).inMinutes < 10,
                     onShown: () => _known.add(o.id),
                   ),
-                  final row => _DayHead(row as OrderDay, view: view, now: now),
+                  final row => _DayHead(row as OrderDay, view: view, now: now, alone: day != null),
                 },
               ),
             ),
           ),
-        PageSliver(
-          top: 0,
-          child: SliverToBoxAdapter(child: _Older(now: now)),
-        ),
+        if (day == null) const PageSliver(top: 0, child: SliverToBoxAdapter(child: _Older())),
       ],
     );
   }
@@ -145,12 +179,16 @@ class _FadeIn extends StatelessWidget {
   );
 }
 
+/// How many orders a day had, and what they add up to.
 class _DayHead extends StatelessWidget {
-  const _DayHead(this.day, {required this.view, required this.now});
+  const _DayHead(this.day, {required this.view, required this.now, required this.alone});
 
   final OrderDay day;
   final OrderView view;
   final DateTime now;
+
+  /// Whether it is the only day of the list. Then the bar above says which one it is.
+  final bool alone;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
@@ -161,18 +199,20 @@ class _DayHead extends StatelessWidget {
         textBaseline: TextBaseline.alphabetic,
         children: [
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: dayLabel(day.day, now),
-                children: [
-                  TextSpan(
-                    text: '   ${count(day.orders.length, 'order')}',
-                    style: context.text.bodySmall!.copyWith(color: context.pal.muted),
+            child: alone
+                ? Text(count(day.orders.length, 'order'), style: context.text.titleMedium)
+                : Text.rich(
+                    TextSpan(
+                      text: dayLabel(day.day, now),
+                      children: [
+                        TextSpan(
+                          text: '   ${count(day.orders.length, 'order')}',
+                          style: context.text.bodySmall,
+                        ),
+                      ],
+                    ),
+                    style: context.text.titleMedium,
                   ),
-                ],
-              ),
-              style: context.text.titleMedium,
-            ),
           ),
           const SizedBox(width: Gap.m),
           RollingMoney(
@@ -229,7 +269,9 @@ class _OrderRowState extends State<_OrderRow> {
               now: widget.now,
               showCustomer: true,
               footer: _news(context),
-              onTap: () => context.push<void>(Paths.adminOrder(widget.order.id)).ignore(),
+              onTap: () => context
+                  .push<void>(Paths.adminOrder(widget.order.id), extra: widget.order)
+                  .ignore(),
             ),
           ),
   );
@@ -271,37 +313,23 @@ class _OrderRowState extends State<_OrderRow> {
 
 /// The end of the list: the way to orders that are not on this phone any more.
 class _Older extends ConsumerWidget {
-  const _Older({required this.now});
-
-  final DateTime now;
+  const _Older();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final older = ref.watch(olderOrdersProvider);
-    if (!ref.watch(hasOlderOrdersProvider)) return const SizedBox(width: double.infinity);
-    return Padding(
-      padding: const EdgeInsets.only(top: Gap.l),
-      child: Column(
-        spacing: Gap.m,
-        children: [
-          Text(
-            'This list goes back to ${midSentence(dayLabel(older.reached, now))}.',
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall!.copyWith(color: context.pal.muted),
-          ),
-          CapsuleButton(
+  Widget build(BuildContext context, WidgetRef ref) => !ref.watch(hasOlderOrdersProvider)
+      ? const SizedBox(width: double.infinity)
+      : Padding(
+          padding: const EdgeInsets.only(top: Gap.l),
+          child: CapsuleButton(
             label: 'Show older orders',
             tone: ButtonTone.soft,
             icon: Icons.history_rounded,
             onPressed: ref.read(olderOrdersProvider.notifier).more,
           ),
-        ],
-      ),
-    );
-  }
+        );
 }
 
-/// An empty list says what would be in it. A search that found nothing goes on in all orders.
+/// An empty list. A search that found nothing goes on in all orders.
 class _Nothing extends StatelessWidget {
   const _Nothing(this.view, {required this.typed, required this.onClear, required this.onAll});
 
@@ -312,20 +340,6 @@ class _Nothing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final searching = typed.isNotEmpty, narrow = view != OrderView.all;
-    final (title, body) = switch (view) {
-      _ when searching => (
-        'No order matches "$typed"',
-        narrow
-            ? 'Only ${view.label.toLowerCase()} orders were searched.'
-            : 'Try a name, a phone number, an order number or a product.',
-      ),
-      OrderView.all => ('No orders yet', 'Orders from the app and sales at the counter show here.'),
-      OrderView.open => ('Nothing open', 'Every order is delivered or closed.'),
-      OrderView.late => ('Nothing is late', 'Every order kept its promised time.'),
-      OrderView.cancelled => ('Nothing cancelled', 'Cancelled orders show here with the reason.'),
-      OrderView.refunded => ('Nothing refunded', 'Orders with money given back show here.'),
-      OrderView.counter => ('No sales at the counter yet', 'They show here once they are rung up.'),
-    };
     return EmptyState(
       art: Spot(
         searching
@@ -334,8 +348,20 @@ class _Nothing extends StatelessWidget {
             ? SpotKind.allDone
             : SpotKind.orders,
       ),
-      title: title,
-      body: body,
+      title: switch (view) {
+        _ when searching => 'No results',
+        OrderView.all => 'No orders',
+        OrderView.open => 'No open orders',
+        OrderView.late => 'No late orders',
+        OrderView.cancelled => 'No cancelled orders',
+        OrderView.refunded => 'No refunds',
+        OrderView.counter => 'No counter sales',
+      },
+      body: !searching
+          ? null
+          : narrow
+          ? 'Searched ${view.label.toLowerCase()} orders only'
+          : 'Try a name, phone number or product',
       action: !searching
           ? null
           : narrow

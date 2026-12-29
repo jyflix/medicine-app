@@ -35,19 +35,22 @@ Future<BeforeBlocking?> askAboutMoney(
   required String consequences,
 }) => showAppSheet<BeforeBlocking>(
   context,
-  title: 'Block ${rider.name}?',
+  title: 'Block ${rider.firstName}?',
   builder: (context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(color: context.pal.warnSoft, borderRadius: Corner.medium),
-        child: Text(
-          [
-            if (money.cash.isPositive) '${rider.firstName} still has ${money.cash} from the doors.',
-            if (money.pay.isPositive) 'You owe ${rider.firstName} ${money.pay} for the trips.',
-          ].join('\n'),
+        child: DefaultTextStyle.merge(
           style: context.text.titleMedium!.copyWith(color: context.pal.warn),
+          child: Column(
+            spacing: Gap.xs,
+            children: [
+              if (money.cash.isPositive) _sum('To collect', money.cash),
+              if (money.pay.isPositive) _sum('To pay', money.pay),
+            ],
+          ),
         ),
       ),
       const SizedBox(height: Gap.l),
@@ -59,10 +62,20 @@ Future<BeforeBlocking?> askAboutMoney(
       ),
       const SizedBox(height: 10),
       CapsuleButton(
-        label: 'Block without settling',
+        label: 'Block anyway',
         tone: ButtonTone.danger,
         onPressed: () => Navigator.pop(context, BeforeBlocking.block),
       ),
+    ],
+  ),
+);
+
+Widget _sum(String what, Money amount) => MergeSemantics(
+  child: Row(
+    spacing: Gap.m,
+    children: [
+      Expanded(child: Text(what)),
+      Text('$amount'),
     ],
   ),
 );

@@ -46,15 +46,16 @@ class PasswordWords extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pal = context.pal;
+    final pal = context.pal, style = numberStyle(24, weight: FontWeight.w700, color: pal.onSoft);
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: pal.soft,
         shape: const RoundedRectangleBorder(borderRadius: Corner.large),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
+        padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
         child: Row(
+          spacing: Gap.s,
           children: [
             Expanded(
               child: Semantics(
@@ -62,23 +63,32 @@ class PasswordWords extends StatelessWidget {
                 excludeSemantics: true,
                 child: Swap(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    // Breaks after a dash, never inside a word.
-                    password.replaceAll('-', '-\u200B'),
+                  child: ConstrainedBox(
                     key: ValueKey(password),
-                    // Large as it is, it only grows until its longest word fills a small phone.
-                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-                    style: numberStyle(24, weight: FontWeight.w700, color: pal.onSoft),
+                    // As high as the button beside it, so nothing moves when that is gone.
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      heightFactor: 1,
+                      child: context.roomy
+                          ? FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(password, maxLines: 1, style: style),
+                            )
+                          // Breaks after a dash, never inside a word.
+                          : Text(
+                              password.replaceAll('-', '-\u200B'),
+                              textScaler: MediaQuery.textScalerOf(context)
+                                  .clamp(maxScaleFactor: 1.4),
+                              style: style,
+                            ),
+                    ),
                   ),
                 ),
               ),
             ),
             if (onAnother != null)
-              RoundButton(
-                icon: Icons.refresh_rounded,
-                label: 'Suggest another one',
-                onTap: onAnother,
-              ),
+              RoundButton(icon: Icons.refresh_rounded, label: 'Another password', onTap: onAnother),
           ],
         ),
       ),
@@ -87,11 +97,8 @@ class PasswordWords extends StatelessWidget {
 }
 
 /// Gives somebody a new password. It is shown until the sheet is closed and never again.
-Future<void> showPasswordReset(BuildContext context, AppUser user) => showAppSheet<void>(
-  context,
-  title: 'New password for ${user.firstName}',
-  builder: (context) => _Reset(user),
-);
+Future<void> showPasswordReset(BuildContext context, AppUser user) =>
+    showAppSheet<void>(context, title: 'New password', builder: (context) => _Reset(user));
 
 class _Reset extends ConsumerStatefulWidget {
   const _Reset(this.user);
@@ -116,26 +123,22 @@ class _ResetState extends ConsumerState<_Reset> {
     Share.text(
       context,
       'Your new password for $shop is $_password\n\n'
-      'Sign in with your mobile number ${phoneLabel(user.phone)}, then choose a password of '
-      'your own on your account page.',
+      'Sign in with ${phoneLabel(user.phone)}, then change it in your account.',
       subject: 'Your new password for $shop',
     ).ignore();
   }
 
   @override
   Widget build(BuildContext context) {
-    final who = widget.user.firstName;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Swap(
           alignment: AlignmentDirectional.topStart,
           child: Text(
-            _set
-                ? 'It works from now on. Read it out to $who or share it: once this is closed, '
-                      'nobody can look it up again.'
-                : 'The old password stops working as soon as you set this one.',
+            _set ? 'You will not see it again' : 'The old one will stop working',
             key: ValueKey(_set),
+            style: context.text.bodySmall,
           ),
         ),
         const SizedBox(height: Gap.l),
@@ -147,7 +150,7 @@ class _ResetState extends ConsumerState<_Reset> {
         if (_set) ...[
           CapsuleButton(
             key: const ValueKey('share'),
-            label: 'Share with $who',
+            label: 'Share',
             icon: Icons.ios_share_rounded,
             onPressed: _share,
           ),
@@ -159,7 +162,7 @@ class _ResetState extends ConsumerState<_Reset> {
             onPressed: () => Navigator.pop(context),
           ),
         ] else
-          CapsuleButton(key: const ValueKey('set'), label: 'Set this password', onPressed: _save),
+          CapsuleButton(key: const ValueKey('set'), label: 'Set password', onPressed: _save),
       ],
     );
   }

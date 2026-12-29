@@ -57,7 +57,7 @@ void main() {
         ..change((s) => s.copyWith(licenceNo: 'KA-B1-10234'));
       await app.settle();
       await shot(tester, 'first_days_hours_$look');
-      await app.say('Yes');
+      await app.say('Confirm');
       await shot(tester, 'first_days_medicines_$look');
       app
         ..as(app.me.id, 'saveProduct', firstMedicine(app.all.all(Col.categories).first.id))

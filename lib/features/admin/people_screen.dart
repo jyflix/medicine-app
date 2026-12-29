@@ -9,7 +9,6 @@ import '../staff/people_facts.dart';
 import '../staff/people_views.dart';
 import '../staff/pulse.dart';
 import '../staff/row_face.dart';
-import '../staff/words.dart';
 import 'widgets/approval.dart';
 
 /// Everybody who has an account: customers, riders and the team. Whoever waits for approval
@@ -41,24 +40,20 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> with MinutePage {
   @override
   Widget build(BuildContext context) {
     final now = this.now, view = ref.watch(peopleViewProvider);
-    final all = ref.watch(peopleProvider), asking = ref.watch(askingProvider);
-    final searching = _typed.isNotEmpty;
+    final all = ref.watch(peopleProvider), searching = _typed.isNotEmpty;
     // Somebody on the phone gives a number, not the kind of account they have.
     final found = searching
-        ? [...asking, ...all].where((u) => matchesPerson(u, _typed)).toList()
+        ? [...ref.watch(askingProvider), ...all].where((u) => matchesPerson(u, _typed)).toList()
         : all.where((u) => PeopleView.of(u) == view).toList();
     return AppPage(
       title: 'People',
-      subtitle: count(all.length, 'person', 'people'),
-      actions: [
-        RoundButton(icon: Icons.person_add_alt_1_rounded, label: 'Add a team member', onTap: _add),
-      ],
+      actions: [RoundButton(icon: Icons.person_add_alt_1_rounded, label: 'Add staff', onTap: _add)],
       slivers: [
         PageSliver(
           child: SliverToBoxAdapter(
             child: SearchPill(
               controller: _search,
-              hint: 'Name or phone number',
+              hint: 'Search people',
               heroTag: null,
               onChanged: (typed) => setState(() => _typed = typed.trim()),
             ),
@@ -67,17 +62,14 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> with MinutePage {
         if (!searching)
           PageSliver(
             top: Gap.l,
-            bottom: Gap.m,
+            bottom: 0,
             child: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AskingPanel(now: now),
+                  const ApprovalsPanel(),
                   CapsuleTabs<PeopleView>(
-                    options: [
-                      for (final v in PeopleView.values)
-                        Choice(v, v.label, badge: all.where((u) => PeopleView.of(u) == v).length),
-                    ],
+                    options: [for (final v in PeopleView.values) Choice(v, v.label)],
                     value: view,
                     onChanged: ref.read(peopleViewProvider.notifier).show,
                   ),
@@ -87,21 +79,28 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> with MinutePage {
           ),
         if (found.isEmpty)
           PageSliver(
+            top: Gap.l,
             child: SliverToBoxAdapter(
-              child: _Nobody(view, typed: _typed, onClear: _clear, onAdd: _add),
+              child: _Nobody(view, searching: searching, onClear: _clear, onAdd: _add),
             ),
           )
-        else
+        else ...[
           PageSliver(
-            top: searching ? Gap.l : Gap.s,
-            child: _People(found, now: now, mixed: searching),
+            top: Gap.l,
+            bottom: Gap.s,
+            child: SliverToBoxAdapter(child: _Head(found, view: searching ? null : view)),
           ),
+          PageSliver(
+            top: 0,
+            child: _People(found, now: now, typed: _typed),
+          ),
+        ],
         if (!searching && view != PeopleView.customers && found.isNotEmpty)
           PageSliver(
             top: Gap.l,
             child: SliverToBoxAdapter(
               child: CapsuleButton(
-                label: view == PeopleView.riders ? 'Add a rider' : 'Add a team member',
+                label: view == PeopleView.riders ? 'Add rider' : 'Add staff',
                 icon: Icons.person_add_alt_1_rounded,
                 tone: ButtonTone.soft,
                 onPressed: _add,
@@ -113,15 +112,48 @@ class _PeopleScreenState extends ConsumerState<PeopleScreen> with MinutePage {
   }
 }
 
+/// How many people the list has, and how many of the riders are at work.
+class _Head extends StatelessWidget {
+  const _Head(this.people, {required this.view});
+
+  final List<AppUser> people;
+
+  /// Null for what a search has found.
+  final PeopleView? view;
+
+  @override
+  Widget build(BuildContext context) {
+    final onDuty = people.where((u) => u.isActive && (u.rider?.online ?? false)).length;
+    final words = switch (view) {
+      PeopleView.customers => count(people.length, 'customer'),
+      PeopleView.riders => count(people.length, 'rider'),
+      PeopleView.staff => '${people.length} staff',
+      null => count(people.length, 'result'),
+    };
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            Expanded(child: Text(words, style: context.text.titleMedium)),
+            if (view == PeopleView.riders) Text('$onDuty on duty', style: context.text.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The list as one panel. It may be hundreds long, so it is built as it scrolls by.
 class _People extends ConsumerWidget {
-  const _People(this.people, {required this.now, required this.mixed});
+  const _People(this.people, {required this.now, required this.typed});
 
   final List<AppUser> people;
   final DateTime now;
 
-  /// Customers, riders and the team in one list.
-  final bool mixed;
+  /// What somebody searched for. It finds customers, riders and the team in one list.
+  final String typed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -136,29 +168,14 @@ class _People extends ConsumerWidget {
           separatorBuilder: (_, _) => const Divider(indent: 18, endIndent: 18),
           itemBuilder: (context, i) {
             final u = people[i];
-            final glance = glanceOf(
-              u,
-              now: now,
-              last: last[u.id],
-              jobs: jobs[u.id] ?? const <Order>[],
-            );
             return PanelRow(
               key: ValueKey(u.id),
               leading: rowFace(context, name: u.name, tint: u.tint, online: u.rider?.online),
               title: u.name,
-              subtitle: [
-                phoneLabel(u.phone),
-                if (mixed && u.role.label != glance)
-                  '${u.role.label}, ${asPart(glance)}'
-                else
-                  glance,
-                if (u.status == UserStatus.blocked && !context.roomy) 'Blocked',
-              ].join('\n'),
-              trailing: switch (u.status) {
-                UserStatus.blocked when context.roomy => const Tag('Blocked', tone: Tone.bad),
-                UserStatus.pending when context.roomy => const Tag('Waiting', tone: Tone.warn),
-                _ => null,
-              },
+              subtitle: typed.isNotEmpty
+                  ? _foundBy(u)
+                  : glanceOf(u, now: now, last: last[u.id], jobs: jobs[u.id] ?? const <Order>[]),
+              trailing: standingOf(u),
               onTap: () => context.push<void>(Paths.adminPerson(u.id)).ignore(),
             );
           },
@@ -166,21 +183,28 @@ class _People extends ConsumerWidget {
       ),
     );
   }
+
+  /// Who somebody is. When it was not their name that matched, then what did.
+  String _foundBy(AppUser u) {
+    final words = typed.toLowerCase(), email = u.email ?? '';
+    if (u.name.toLowerCase().contains(words)) return u.role.label;
+    return email.toLowerCase().contains(words) ? email : phoneLabel(u.phone);
+  }
 }
 
 class _Nobody extends StatelessWidget {
-  const _Nobody(this.view, {required this.typed, required this.onClear, required this.onAdd});
+  const _Nobody(this.view, {required this.searching, required this.onClear, required this.onAdd});
 
   final PeopleView view;
-  final String typed;
+  final bool searching;
   final VoidCallback onClear, onAdd;
 
   @override
-  Widget build(BuildContext context) => typed.isNotEmpty
+  Widget build(BuildContext context) => searching
       ? EmptyState(
           art: const Spot(SpotKind.search),
-          title: 'Nobody matches "$typed"',
-          body: 'Try a part of the name, or the last digits of the phone number.',
+          title: 'No results',
+          body: 'Try a name or phone number',
           action: 'Clear search',
           onAction: onClear,
         )
@@ -188,20 +212,17 @@ class _Nobody extends StatelessWidget {
           PeopleView.customers => const EmptyState(
             art: Spot(SpotKind.team),
             title: 'No customers yet',
-            body: 'They show here as soon as they sign up.',
           ),
           PeopleView.riders => EmptyState(
             art: const Spot(SpotKind.team),
             title: 'No riders yet',
-            body: 'Riders can sign up in the app, or you add them here.',
-            action: 'Add a rider',
+            action: 'Add rider',
             onAction: onAdd,
           ),
           PeopleView.staff => EmptyState(
             art: const Spot(SpotKind.team),
-            title: 'Nobody in the team yet',
-            body: 'Add whoever works at the counter or answers customers.',
-            action: 'Add a team member',
+            title: 'No staff yet',
+            action: 'Add staff',
             onAction: onAdd,
           ),
         };

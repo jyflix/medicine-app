@@ -6,7 +6,7 @@ import '../../staff/figures.dart';
 /// Explains every figure of the overview in plain words.
 Future<void> showFigureNotes(BuildContext context) => showAppSheet<void>(
   context,
-  title: 'What the figures mean',
+  title: 'Definitions',
   tall: true,
   builder: (context) => ListView.separated(
     padding: EdgeInsets.only(top: Gap.xs, bottom: MediaQuery.paddingOf(context).bottom + Gap.xl),
@@ -20,7 +20,7 @@ Future<void> showFigureNotes(BuildContext context) => showAppSheet<void>(
           children: [
             Text(name, style: context.text.titleMedium),
             const SizedBox(height: 2),
-            Text(note, style: context.text.bodyMedium),
+            Text(note, style: context.text.bodyMedium!.copyWith(color: context.pal.muted)),
           ],
         ),
       );

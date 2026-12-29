@@ -125,6 +125,10 @@ abstract final class ChartFormat {
   /// ₹12,400, from minor units such as `order.total.minor`.
   static String money(num minor) => Money(ChartPoint.real(minor).round()).format();
 
+  /// ₹154, from minor units and without small change, for amounts that stand in a list.
+  static String moneyWhole(num minor) =>
+      Money((ChartPoint.real(minor) / 100).round() * 100).format();
+
   /// ₹12.4K, from minor units.
   static String moneyShort(num minor) => Money(ChartPoint.real(minor).round()).compact;
 
@@ -137,7 +141,7 @@ abstract final class ChartFormat {
   /// What an axis uses when a chart is given [format].
   static String Function(num) axis(String Function(num) format) => switch (format) {
     _ when format == count => short,
-    _ when format == money => moneyShort,
+    _ when format == money || format == moneyWhole => moneyShort,
     _ => format,
   };
 }
@@ -193,6 +197,16 @@ extension ChartColors on Pal {
     isDark ? primary : Color.lerp(primary, onSoft, 0.22),
     share.clamp(0, 1).toDouble(),
   )!;
+
+  /// Words on [back]: in [ink] or in the colour of cards, whichever can be read better there.
+  Color inkOn(Color back) {
+    double apart(Color words) {
+      final a = words.computeLuminance() + 0.05, b = back.computeLuminance() + 0.05;
+      return a > b ? a / b : b / a;
+    }
+
+    return apart(ink) >= apart(surface) ? ink : surface;
+  }
 }
 
 // ── Scales ──────────────────────────────────────────────────────────────────
@@ -428,14 +442,14 @@ class EvenLabel extends StatelessWidget {
   );
 }
 
-/// The height a chart needs so that larger text takes nothing from its plot. [rows] as in
+/// The height a chart needs so that larger text takes nothing from its plot. [parts] as in
 /// [Callout.height].
-double chartHeight(BuildContext context, double height, {required int rows}) {
+double chartHeight(BuildContext context, double height, {required bool parts}) {
   final scaler = MediaQuery.textScalerOf(context);
   return height +
       (scaler.scale(14) - 14) * 2.4 +
-      Callout._tall(scaler, rows) -
-      Callout._tall(TextScaler.noScaling, rows);
+      Callout._tall(scaler, parts) -
+      Callout._tall(TextScaler.noScaling, parts);
 }
 
 /// Where everything on a chart with axes sits. It measures the labels first, so large text
@@ -951,20 +965,20 @@ enum SeriesMark {
 /// The dark capsule that names a point and says its value. Shrinks rather than wraps, so
 /// it always fits the lane a chart keeps free for it.
 class Callout extends StatelessWidget {
-  const Callout({super.key, required this.title, required this.value, this.rows = const []});
+  const Callout({super.key, required this.title, required this.value, this.parts = const []});
 
   final String title;
   final String value;
 
-  /// What the value is made of, when there are two series.
-  final List<({SeriesKey key, String value})> rows;
+  /// What the value is made of, when there are two series. They stand side by side.
+  final List<({SeriesKey key, String value})> parts;
 
-  /// How much height a chart should keep free for it.
-  static double height(BuildContext context, {int rows = 0}) =>
-      _tall(MediaQuery.textScalerOf(context), rows);
+  /// How much height a chart should keep free for it, [parts] or not.
+  static double height(BuildContext context, {bool parts = false}) =>
+      _tall(MediaQuery.textScalerOf(context), parts);
 
-  static double _tall(TextScaler scaler, int rows) =>
-      14 + scaler.scale(16) * 1.2 + rows * (scaler.scale(13.5) * 1.2 + 3) + _gap;
+  static double _tall(TextScaler scaler, bool parts) =>
+      14 + scaler.scale(16) * 1.2 + (parts ? scaler.scale(13.5) * 1.2 + 3 : 0) + _gap;
 
   /// Air between the callout and the point it names.
   static const _gap = 8.0;
@@ -996,20 +1010,23 @@ class Callout extends StatelessWidget {
                   ),
                 ],
               ),
-              for (final (:key, :value) in rows)
+              if (parts.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SeriesSwatch(mark: key.mark, color: key.color),
-                      const SizedBox(width: 6),
-                      Text(key.name, style: small),
-                      const SizedBox(width: 8),
-                      Text(
-                        value,
-                        style: numberStyle(13, weight: FontWeight.w600, color: pal.bg),
-                      ),
+                      for (final (i, (:key, :value)) in parts.indexed) ...[
+                        if (i > 0) const SizedBox(width: 14),
+                        SeriesSwatch(mark: key.mark, color: key.color),
+                        const SizedBox(width: 6),
+                        Text(key.name, style: small),
+                        const SizedBox(width: 6),
+                        Text(
+                          value,
+                          style: numberStyle(13, weight: FontWeight.w600, color: pal.bg),
+                        ),
+                      ],
                     ],
                   ),
                 ),

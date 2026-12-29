@@ -28,13 +28,7 @@ class StepsPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Order steps', style: context.text.titleMedium),
-          const SizedBox(height: 2),
-          Text(
-            all == 0
-                ? 'No orders from the app in this time yet'
-                : 'How far ${all == 1 ? 'the order' : '$all orders'} from the app got',
-            style: context.text.bodySmall,
-          ),
+          Text('App orders and usual time', style: context.text.bodySmall),
           for (final step in steps)
             Padding(
               padding: const EdgeInsets.only(top: 14),
@@ -59,8 +53,8 @@ class _StepBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final here = step.here == 0 ? null : '${step.here} there now';
-    final usual = step.usual == null ? null : 'usually ${spanLabel(step.usual!)}';
+    final here = step.here == 0 ? null : '${step.here} now';
+    final usual = step.usual == null ? null : spanLabel(step.usual!);
     return MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -76,7 +70,7 @@ class _StepBar extends StatelessWidget {
                       if (usual ?? here case final _?)
                         TextSpan(
                           text: '  ${[?usual, ?here].join(', ')}',
-                          style: context.text.bodySmall!.copyWith(fontSize: 13),
+                          style: context.text.bodySmall,
                         ),
                     ],
                   ),

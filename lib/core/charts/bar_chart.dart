@@ -170,7 +170,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
     final tag = numberStyle(13.5, weight: FontWeight.w600, color: pal.ink);
     final nothing = _points.every((p) => p.value == 0 && p.second == 0);
     final names = widget.series;
-    final double lane = nothing ? 0 : Callout.height(context, rows: names == null ? 0 : 2);
+    final double lane = nothing ? 0 : Callout.height(context, parts: names != null);
     final moves = Listenable.merge([_shift, shown, at]);
     final marks = names == null
         ? const <SeriesKey>[]
@@ -180,7 +180,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
           ];
 
     final chart = SizedBox(
-      height: chartHeight(context, widget.height, rows: names == null ? 0 : 2),
+      height: chartHeight(context, widget.height, parts: names != null),
       child: LayoutBuilder(
         builder: (context, box) {
           final axis = ChartAxis.fit(
@@ -247,7 +247,7 @@ class _BarChartState extends State<BarChart> with TickerProviderStateMixin, Scru
                     child: Callout(
                       title: p.fullName,
                       value: widget.format(p.total),
-                      rows: [
+                      parts: [
                         for (final (j, key) in marks.indexed)
                           (key: key, value: widget.format(j == 0 ? p.value : p.second)),
                       ],

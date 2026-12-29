@@ -36,15 +36,16 @@ class AdminOrderScreen extends ConsumerStatefulWidget {
 class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with MinutePage {
   @override
   Widget build(BuildContext context) {
-    final now = this.now, order = ref.watch(anyOrderProvider(widget.id));
+    final now = this.now;
+    final order = ref.watch(anyOrderProvider(widget.id)) ?? _given(context);
     if (order == null) {
       return AppPage(
         children: [
           EmptyState(
             art: const Spot(SpotKind.orders),
-            title: 'This order is not here',
-            body: 'It may be older than what this phone carries.',
-            action: 'See all orders',
+            title: 'Order not found',
+            body: 'It may be too old to show here',
+            action: 'All orders',
             onAction: () => context.go(Paths.adminOrders),
           ),
         ],
@@ -59,10 +60,10 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with Minute
         if (order.hasAccount && !order.isCounter)
           RoundButton(
             icon: Icons.chat_bubble_outline_rounded,
-            label: 'Messages about this order',
+            label: 'Chat',
             badge: asked?.status == TicketStatus.open ? 1 : 0,
             badgeWords: asked?.status == TicketStatus.open
-                ? '${customerOf(order)} waits for an answer'
+                ? '${customerOf(order)} is waiting for a reply'
                 : null,
             onTap: () => attempt(context, () => openConversation(context, ref, order)).ignore(),
           ),
@@ -79,7 +80,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with Minute
         _People(order),
         if (order.customerNote.isNotEmpty) CustomerNote(order),
         Section(
-          packs(order.units),
+          'Items',
           child: OrderLinesPanel(
             lines: order.lines,
             onTap: (line) => context.push<void>(Paths.shopProduct(line.productId)).ignore(),
@@ -87,7 +88,7 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with Minute
         ),
         BillPanel(bill: order.bill, refunded: order.refunded, atCounter: order.isCounter),
         Section(
-          'What happened',
+          'Order updates',
           child: Column(
             spacing: Gap.m,
             children: [
@@ -108,17 +109,23 @@ class _AdminOrderScreenState extends ConsumerState<AdminOrderScreen> with Minute
     );
   }
 
+  /// The order as the list that led here had it, for one that is too old to be on this phone.
+  Order? _given(BuildContext context) => switch (GoRouterState.of(context).extra) {
+    final Order order when order.id == widget.id => order,
+    _ => null,
+  };
+
   /// What there is to do about this order right now.
   Widget? _next(Order order) {
     final rider = order.rider;
     return switch (order.status) {
       OrderStatus.accepted || OrderStatus.packed when rider == null => CapsuleButton(
-        label: 'Choose a rider',
+        label: 'Assign rider',
         icon: Icons.two_wheeler_rounded,
         onPressed: () => giveToRider(context, order).ignore(),
       ),
       OrderStatus.placed || OrderStatus.accepted || OrderStatus.packed => CapsuleButton(
-        label: 'Open at the counter',
+        label: 'Open at counter',
         icon: Icons.storefront_rounded,
         onPressed: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
       ),
@@ -187,15 +194,11 @@ class _People extends ConsumerWidget {
           PanelRow(
             icon: Icons.person_rounded,
             title: customer.name.isEmpty ? walkInCustomer : customer.name,
-            subtitle: customer.phone.isEmpty ? 'Bought at the counter' : phoneLabel(customer.phone),
             trailing: customer.phone.isEmpty ? null : _call(context, customer.name, customer.phone),
           )
         else
           _person(context, ref, customer, 'Customer'),
-        if (rider != null)
-          _person(context, ref, rider, _riderSince(order))
-        else if (inShop)
-          RiderLine(order),
+        if (rider != null) _person(context, ref, rider, 'Rider') else if (inShop) RiderLine(order),
         if (order.address case final address?) AddressRow(address: address),
       ],
     );
@@ -208,7 +211,7 @@ class _People extends ConsumerWidget {
     return PanelRow(
       leading: rowFace(context, name: contact.name, tint: tintOf(contact.id)),
       title: contact.name,
-      subtitle: contact.detail.isEmpty ? what : '$what\n${contact.detail}',
+      subtitle: what,
       trailing: phone.isEmpty ? null : _call(context, contact.name, phone),
       onTap: account == null
           ? null
@@ -221,16 +224,6 @@ class _People extends ConsumerWidget {
     label: 'Call $name',
     onTap: () => Launch.call(context, phone),
   );
-
-  static String _riderSince(Order order) => switch (order.status) {
-    OrderStatus.accepted || OrderStatus.packed => 'Collects it from the counter',
-    OrderStatus.pickedUp => switch (order.timeOf(OrderStatus.pickedUp)) {
-      final left? => 'Left the shop at ${clockLabel(left)}',
-      null => 'On the way',
-    },
-    OrderStatus.arrived => 'At the door',
-    _ => 'Rider',
-  };
 }
 
 /// Everything else that can be done about an order. What cannot be undone comes last.
@@ -249,21 +242,20 @@ class _More extends ConsumerWidget {
       if (inShop && status != OrderStatus.placed && order.rider == null)
         PanelRow(
           icon: Icons.storefront_rounded,
-          title: 'Open at the counter',
-          subtitle: 'To pack it or hand it over',
+          title: 'Open at counter',
           onTap: () => context.push<void>(Paths.shopOrder(order.id)).ignore(),
         ),
       if (inShop && status != OrderStatus.placed && order.rider != null)
         PanelRow(
           icon: Icons.two_wheeler_rounded,
-          title: 'Choose another rider',
+          title: 'Change rider',
           onTap: () => giveToRider(context, order),
         ),
       if (status.isOpen)
         PanelRow(
           icon: Icons.sticky_note_2_outlined,
-          title: 'Note to ${customerOf(order)}',
-          subtitle: order.shopNote.isEmpty ? 'Shows on their order page' : order.shopNote,
+          title: 'Note to customer',
+          subtitle: order.shopNote.isEmpty ? null : order.shopNote,
           onTap: () => writeShopNote(context, ref, order),
         ),
       if (status != OrderStatus.placed && !status.isFailed) ...[
@@ -282,7 +274,7 @@ class _More extends ConsumerWidget {
         PanelRow(
           icon: Icons.undo_rounded,
           tone: Tone.bad,
-          title: 'Undo this sale',
+          title: 'Undo sale',
           subtitle: 'Until ${midSentence(dayTimeLabel(undoUntil, now))}',
           onTap: () => askToUndoSale(context, ref, order),
         ),
@@ -290,15 +282,15 @@ class _More extends ConsumerWidget {
         PanelRow(
           icon: Icons.close_rounded,
           tone: Tone.bad,
-          title: 'Cancel this order',
+          title: 'Cancel order',
           onTap: () => askToCancel(context, ref, order),
         ),
       if (status == OrderStatus.pickedUp || status == OrderStatus.arrived)
         PanelRow(
           icon: Icons.phonelink_erase_rounded,
           tone: Tone.bad,
-          title: 'Close this delivery',
-          subtitle: 'For when the rider cannot be reached',
+          title: 'Close delivery',
+          subtitle: 'If the rider cannot be reached',
           onTap: () => askToCloseDelivery(context, ref, order),
         ),
     ];

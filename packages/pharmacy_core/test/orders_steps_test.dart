@@ -797,7 +797,7 @@ void main() {
       await w.as('boss').setUserStatus('ride2', UserStatus.blocked);
       expect(heard(), isEmpty);
       Iterable<Notice> asked() => w.notices('shop1').where((n) => n.title.contains('needs a'));
-      expect(asked().single.body, 'The rider can no longer deliver it.');
+      expect(asked().single.body, 'The last rider cannot deliver it');
       await shop.assignRider(o.id, 'ride1');
       expect(asked(), isEmpty, reason: 'It has one');
     });

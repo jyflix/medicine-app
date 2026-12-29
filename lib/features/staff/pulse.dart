@@ -7,6 +7,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
 import 'figures.dart';
+import 'past_orders.dart';
 import 'quiet.dart';
 
 // What the pages of the admin and of support follow live: the time, sales as they come in, and the
@@ -93,6 +94,24 @@ final figuresProvider = Provider.autoDispose.family<Figures, (Period, DateTime)>
     ],
     people: ref.watch(quietPeopleProvider),
   );
+});
+
+/// What the overview shows for a day that is over, given by its first moment. When that is too long
+/// ago for this phone the orders come from the pharmacy's records.
+final dayFiguresProvider = Provider.autoDispose.family<AsyncValue<Figures>, DateTime>((ref, day) {
+  final now = ref.watch(clockProvider)(), live = ref.watch(quietOrdersProvider);
+  final people = ref.watch(quietPeopleProvider);
+  return ref
+      .watch(pastOrdersProvider(daysAround(day)))
+      .whenData(
+        (past) => Figures.of(
+          period: Period.today,
+          now: now,
+          day: day,
+          orders: withPast(live, past),
+          people: people,
+        ),
+      );
 });
 
 /// A rider and what they have to deliver, soonest promise first.

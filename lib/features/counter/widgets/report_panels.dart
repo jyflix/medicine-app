@@ -7,8 +7,11 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../common/order_parts.dart' show PayMethodWords;
+import '../../staff/day_bar.dart' show shortDay;
 import '../../staff/large_text.dart';
 import '../../staff/sales_figures.dart';
+import '../../staff/sales_parts.dart';
+import '../../staff/words.dart';
 import '../report.dart';
 import 'folding_group.dart';
 import 'shares.dart';
@@ -17,44 +20,28 @@ import 'shares.dart';
 
 /// How a report speaks about its days and about the time before them.
 extension ReportWords on Report {
-  /// "These 30 days", "Jun 2026".
-  String get name => month == null ? 'These $days days' : monthLabel(from);
+  /// "Wed, 10 Jun", "Jun 2026", "12 Jun to 18 Jun".
+  String when(DateTime now) => isDay
+      ? shortDay(from, now)
+      : month != null
+      ? monthLabel(from)
+      : '${dateLabel(from, now)} to ${dateLabel(to, now)}';
 
-  /// "The 30 days before", "May 2026", or "By 18 May" as long as the month runs.
-  String nameBefore(DateTime now) => switch (month) {
-    null => 'The $days days before',
-    _ when runs => 'By ${dateLabel(DateTime(from.year, from.month - 1, to.day), now)}',
-    _ => monthLabel(DateTime(from.year, from.month - 1)),
-  };
+  /// What it is compared with: "last Thursday", "Wed, 3 Jun", "previous 7 days", "May 2026", or
+  /// "1 to 18 May" as long as the month runs.
+  String then(DateTime now) {
+    if (isDay) return runs ? 'last ${weekdayName(from)}' : shortDay(daysAfter(from, -7), now);
+    if (month == null) return 'previous $days days';
+    final earlier = DateTime(from.year, from.month - 1);
+    return runs
+        ? '1 to ${dateLabel(DateTime(earlier.year, earlier.month, to.day), now)}'
+        : monthLabel(earlier);
+  }
 }
 
-/// A titled panel for one part of the report.
-class ReportPanel extends StatelessWidget {
-  const ReportPanel(this.title, {super.key, this.note, required this.child});
-
-  final String title;
-
-  /// What the figures leave out, so that nobody has to wonder.
-  final String? note;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Panel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(header: true, child: Text(title, style: context.text.titleMedium)),
-        if (note case final note?) Text(note, style: context.text.bodySmall),
-        const SizedBox(height: Gap.l),
-        child,
-      ],
-    ),
-  );
-}
-
-/// What was sold, what is left of it, in how many orders, and what one of them brings in.
-class SalesTiles extends StatelessWidget {
-  const SalesTiles(this.report, {super.key, required this.now, required this.onExplain});
+/// What was sold: the number the report is about, how it moved, and when it came in.
+class SalesCard extends StatelessWidget {
+  const SalesCard(this.report, {super.key, required this.now, required this.onExplain});
 
   final Report report;
   final DateTime now;
@@ -64,52 +51,155 @@ class SalesTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Report(:sales, :before, :comparesFrom) = report;
+    final then = report.then(now);
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Sales', style: context.text.titleMedium),
+                    // The bars above say which day or month it is.
+                    if (report.month == null && !report.isDay)
+                      Text(report.when(now), style: context.text.bodySmall),
+                  ],
+                ),
+              ),
+              const SizedBox(width: Gap.m),
+              CapsuleButton(
+                label: 'Breakdown',
+                tone: ButtonTone.soft,
+                small: true,
+                expand: false,
+                celebrate: false,
+                onPressed: onExplain,
+              ),
+            ],
+          ),
+          const SizedBox(height: Gap.xs),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RollingMoney(
+              value: sales.total,
+              style: numberStyle(44, weight: FontWeight.w800, color: context.pal.ink),
+            ),
+          ),
+          const SizedBox(height: Gap.xs),
+          if (before == null && comparesFrom != null)
+            Text(
+              'Comparison from '
+              '${report.month == null ? dateLabel(comparesFrom, now) : monthLabel(comparesFrom)}',
+              style: context.text.bodySmall,
+            )
+          else
+            SalesTrend(
+              now: sales.total,
+              before: before?.total,
+              share: before == null ? null : changes(before, sales).total,
+              then: then,
+            ),
+          const SizedBox(height: Gap.l),
+          report.isDay ? _hours() : _days(then),
+        ],
+      ),
+    );
+  }
+
+  Widget _hours() {
+    final hours = report.byHour;
+    var best = 0;
+    for (final (i, h) in hours.indexed) {
+      if (h.app + h.counter > hours[best].app + hours[best].counter) best = i;
+    }
+    final present = hours.indexWhere((h) => h.hour == now.hour);
+    return BarChart(
+      label: 'Sales by hour',
+      format: ChartFormat.moneyWhole,
+      series: ('App', 'Counter'),
+      highlight: report.runs && present >= 0 ? present : best,
+      points: [
+        for (final (:hour, :app, :counter) in hours)
+          ChartPoint(
+            clockLabel(DateTime(0, 1, 1, hour)),
+            app.minor,
+            second: counter.minor,
+            name: '${clockLabel(DateTime(0, 1, 1, hour))} to ${minuteLabel((hour + 1) * 60)}',
+          ),
+      ],
+    );
+  }
+
+  Widget _days(String then) {
+    final compares = report.before != null;
+    return LineChart(
+      label: 'Daily sales',
+      format: ChartFormat.moneyWhole,
+      height: 210,
+      series: compares
+          ? (report.month == null ? 'Last ${report.days} days' : report.when(now), asLine(then))
+          : null,
+      before: compares ? [for (final s in report.steps) ?s.before?.minor] : null,
+      points: [
+        for (final (:day, :sales, before: _) in report.steps)
+          ChartPoint(
+            report.days <= 7 ? weekdayShort(day.weekday) : dateLabel(day, now),
+            sales.minor,
+            name: shortDay(day, now),
+          ),
+      ],
+    );
+  }
+}
+
+/// What is left of the sales, in how many orders they came, and what one of them brings in.
+class MainTiles extends StatelessWidget {
+  const MainTiles(this.report, {super.key});
+
+  final Report report;
+
+  @override
+  Widget build(BuildContext context) {
     final Report(:sales, :before, :earned) = report;
-    final left = earned.sales - earned.cost;
+    final profit = earned.sales - earned.cost;
     final change = before == null ? null : changes(before, sales);
     final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
     return Column(
       spacing: Gap.m,
       children: [
-        StatTile(
-          label: 'Sales',
-          figure: RollingMoney(value: sales.total, style: style),
-          change: change?.total,
-          note: before == null
-              ? '${Money(sales.total.minor ~/ report.days)} on an average day'
-              : '${report.nameBefore(now)} ${before.total}',
-          arrow: true,
-          onTap: onExplain,
-        ),
         // Only for those who write down what a pack cost.
         if (earned.known > 0)
           StatTile(
-            label: 'What is left',
+            label: 'Profit',
+            icon: Icons.savings_rounded,
             figure: RollingMoney(
-              value: left,
-              style: left.isNegative ? style.copyWith(color: context.pal.warn) : style,
+              value: whole(profit),
+              style: profit.isNegative ? style.copyWith(color: context.pal.warn) : style,
             ),
-            note: [
-              'After GST and buying the goods',
-              // Fewer than the orders beside it, as those on their way are not in it either.
-              if (earned.known < earned.orders)
-                'Counts the ${earned.known} of ${count(earned.orders, 'finished order')} with a '
-                    'buying price.',
-            ].join('. '),
+            // Fewer than the orders below, as those on their way are not in it either.
+            note: earned.known < earned.orders
+                ? 'From ${earned.known} of ${count(earned.orders, 'order')}'
+                : null,
           ),
         TileRow(
           tiles: [
             StatTile(
               label: 'Orders',
+              icon: Icons.receipt_long_rounded,
               figure: RollingNumber(value: sales.orders, style: style),
               change: change?.orders,
-              note: before == null ? null : 'Before ${before.orders}',
+              note: before == null ? null : 'vs ${before.orders}',
             ),
             StatTile(
-              label: 'Average basket',
-              figure: RollingMoney(value: sales.basket, style: style),
+              label: 'Average order',
+              icon: Icons.shopping_basket_rounded,
+              figure: RollingMoney(value: whole(sales.basket), style: style),
               change: change?.basket,
-              note: before == null ? null : 'Before ${before.basket}',
+              note: before == null ? null : 'vs ${whole(before.basket)}',
             ),
           ],
         ),
@@ -118,57 +208,17 @@ class SalesTiles extends StatelessWidget {
   }
 }
 
-/// Every day of the report, over the days before in a dotted line.
-class SalesLine extends StatelessWidget {
-  const SalesLine(this.report, {super.key, required this.now});
-
-  final Report report;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) {
-    final compares = report.before != null, days = report.days;
-    return ReportPanel(
-      'Day by day',
-      child: LineChart(
-        label: report.month == null
-            ? 'Sales of the last $days days'
-            : 'Sales in ${monthLabel(report.from)}',
-        format: ChartFormat.money,
-        height: 210,
-        series: compares
-            ? (
-                report.name,
-                report.month == null
-                    ? 'The $days before'
-                    : monthLabel(DateTime(report.from.year, report.from.month - 1)),
-              )
-            : null,
-        before: compares ? [for (final s in report.steps) ?s.before?.minor] : null,
-        points: [
-          for (final (:day, :sales, before: _) in report.steps)
-            ChartPoint(
-              days <= 7 ? weekdayShort(day.weekday) : dateLabel(day, now),
-              sales.minor,
-              name: '${weekdayShort(day.weekday)}, ${dateLabel(day, now)}',
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The five best, and more of them on request.
-class BestSellers extends StatefulWidget {
-  const BestSellers(this.sellers, {super.key});
+/// The five best sellers, and more of them on request.
+class TopProducts extends StatefulWidget {
+  const TopProducts(this.sellers, {super.key});
 
   final List<Seller> sellers;
 
   @override
-  State<BestSellers> createState() => _BestSellersState();
+  State<TopProducts> createState() => _TopProductsState();
 }
 
-class _BestSellersState extends State<BestSellers> {
+class _TopProductsState extends State<TopProducts> {
   static const _few = 5, _many = 20;
   bool _all = false;
 
@@ -177,18 +227,12 @@ class _BestSellersState extends State<BestSellers> {
     final most = math.min(widget.sellers.length, _many);
     return FoldingGroup(
       rows: [
-        for (final (:line, :units, :total) in widget.sellers.take(_all ? _many : _few))
-          PanelRow(
-            key: ValueKey(line.productId),
-            leading: MedicineArt.line(line, size: 48),
-            title: line.name,
-            subtitle: '$units sold',
-            value: '$total',
-          ),
+        for (final seller in widget.sellers.take(_all ? _many : _few))
+          SellerRow(seller, key: ValueKey(seller.line.productId)),
         if (most > _few)
           PanelRow(
             key: const ValueKey('more'),
-            title: _all ? 'Show fewer' : 'Show ${most - _few} more',
+            title: _all ? 'Show less' : 'Show ${most - _few} more',
             open: _all,
             onTap: () => setState(() => _all = !_all),
           ),
@@ -203,20 +247,14 @@ class ChannelsPanel extends StatelessWidget {
 
   final Report report;
 
+  static Half _half(String label, Sales sales) =>
+      (label: label, amount: sales.total, note: count(sales.orders, 'order'));
+
   @override
-  Widget build(BuildContext context) {
-    final Report(:app, :counter) = report;
-    final all = math.max(1, (app.total + counter.total).minor);
-    Half half(String label, Sales sales) => (
-      label: label,
-      amount: sales.total,
-      note: '${ChartFormat.percent(sales.total.minor / all)}, ${count(sales.orders, 'order')}',
-    );
-    return ReportPanel(
-      'App and counter',
-      child: SplitCapsule(left: half('App', app), right: half('Counter', counter)),
-    );
-  }
+  Widget build(BuildContext context) => ReportPanel(
+    'Sales channels',
+    child: SplitCapsule(left: _half('App', report.app), right: _half('Counter', report.counter)),
+  );
 }
 
 /// How people paid, the most used way on top.
@@ -229,7 +267,7 @@ class PaymentsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final byAmount = payments.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     return ReportPanel(
-      'How people paid',
+      'Payment methods',
       child: ShareBars([
         for (final e in byAmount) (icon: e.key.icon, label: e.key.label, amount: e.value),
       ]),
@@ -283,38 +321,28 @@ class DeliveryPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(header: true, child: Text('Delivery', style: context.text.titleMedium)),
-              Text(
-                [
-                  if (each.isPositive)
-                    'You add ${each.format(decimals: false)} a trip'
-                  else if (each.isNegative)
-                    '${(-each).format(decimals: false)} a trip stays with you'
-                  else
-                    'It pays for itself',
-                  if (free > 0) '$free of $trips were free',
-                ].join(', '),
-                style: context.text.bodySmall,
-              ),
               const SizedBox(height: Gap.l),
               SplitCapsule(
                 left: (
-                  label: 'From customers',
+                  label: 'Fees',
                   amount: fromCustomers,
-                  note: 'For delivery and packing',
+                  note: free == 0 ? 'None free' : '$free of $trips free',
                 ),
                 right: (
-                  label: 'To riders',
+                  label: 'Rider pay',
                   amount: toRiders,
-                  note: 'For ${count(trips, 'trip')}, without tips',
+                  note: count(trips, 'delivery', 'deliveries'),
                 ),
               ),
             ],
           ),
         ),
         PanelRow(
-          icon: Icons.tune_rounded,
+          title: each.isNegative ? 'Profit per delivery' : 'Cost per delivery',
+          value: '${whole(each.isNegative ? -each : each)}',
+        ),
+        PanelRow(
           title: 'Delivery prices',
-          subtitle: 'In the shop settings',
           onTap: () => context.push<void>('${Paths.adminSettings}?open=delivery').ignore(),
         ),
       ],
@@ -332,9 +360,9 @@ class GstRows extends StatelessWidget {
   Widget build(BuildContext context) => PanelGroup(
     children: [
       for (final (:percent, :taxable, :tax) in rates)
-        PanelRow(title: 'At $percent%', subtitle: 'On goods worth $taxable', value: '$tax'),
+        PanelRow(title: '$percent%', subtitle: 'On $taxable', value: '$tax'),
       if (rates.length > 1)
-        PanelRow(title: 'Together', value: '${Money.sum(rates.map((r) => r.tax))}'),
+        PanelRow(title: 'Total', value: '${Money.sum(rates.map((r) => r.tax))}'),
     ],
   );
 }

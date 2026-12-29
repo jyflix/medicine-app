@@ -28,7 +28,7 @@ extension StaffWork on Engine {
     final s = ShopSettings.fromJson(args);
     final old = db.find(Col.settings, 'shop');
     if (s.radiusKm < 1 || s.radiusKm > 100) {
-      Engine._refuse('bad-input', 'The delivery area must be between 1 and 100 km.');
+      Engine._refuse('bad-input', 'Choose a delivery area of 1 to 100 km.');
     }
     final minutes = [s.opensAt, s.closesAt];
     if (minutes.any((m) => m < 0 || m > 1440) || s.opensAt == s.closesAt) {
@@ -36,13 +36,12 @@ extension StaffWork on Engine {
     }
     final daysOff = {...s.closedWeekdays}.toList()..sort();
     if (daysOff.any((d) => d < 1 || d > 7)) {
-      Engine._refuse('bad-input', 'Check the days on which the shop is closed.');
+      Engine._refuse('bad-input', 'Check the closing days.');
     }
     if (daysOff.length == 7) {
       Engine._refuse(
         'bad-input',
-        'The shop has to open on one day of the week. To close it for longer, pull the shutter '
-            'down.',
+        'Open at least one day a week. To close for longer, pull the shutter down.',
       );
     }
     final holidays = {
@@ -50,7 +49,7 @@ extension StaffWork on Engine {
         if (!dayOf(d).isBefore(dayOf(now))) dayOf(d),
     }.toList()..sort();
     if (holidays.length > maxHolidays) {
-      Engine._refuse('too-many', 'You can plan up to $maxHolidays holidays ahead.');
+      Engine._refuse('too-many', 'You can add up to $maxHolidays holidays.');
     }
     final amounts = [
       s.minOrder,
@@ -67,16 +66,16 @@ extension StaffWork on Engine {
       Engine._refuse('bad-input', 'Amounts cannot be negative.');
     }
     if (amounts.any((m) => m > ShopWork._mostMoney)) {
-      Engine._refuse('bad-input', 'Check the amounts. One of them is far too high.');
+      Engine._refuse('bad-input', 'Check the amounts. One is too high.');
     }
     // Points worth more than the purchase that earned them would be free money.
     if (s.pointsPer100 > Money.of(100).minor ~/ max(1, s.pointValue.minor)) {
-      Engine._refuse('bad-input', 'Points would be worth more than what customers spend.');
+      Engine._refuse('bad-input', 'Points would be worth more than customers spend.');
     }
     final whatsapp = Engine._text(args, 'whatsapp', or: '');
     final email = Engine._text(args, 'email', or: '', code: true).toLowerCase();
     if (email.isNotEmpty && !Accounts._isEmail(email)) {
-      Engine._refuse('bad-input', 'Please enter a valid email address.');
+      Engine._refuse('bad-input', 'Enter a valid email address.');
     }
     final upiId = Engine._text(args, 'upiId', or: '', max: 100, code: true);
     if (upiId.isNotEmpty && !RegExp(r'^[\w.-]{2,}@[A-Za-z][\w.-]+$').hasMatch(upiId)) {
@@ -87,16 +86,16 @@ extension StaffWork on Engine {
     if (privacyUrl == null) {
       Engine._refuse(
         'bad-input',
-        'Check the address of the privacy policy. It looks like yourshop.com/privacy.',
+        'Check the privacy policy link. It looks like yourshop.com/privacy.',
       );
     }
     final saved = _put(
       Col.settings,
       s.copyWith(
         id: 'shop',
-        name: Engine._text(args, 'name', max: 60, need: 'Give the shop a name.'),
+        name: Engine._text(args, 'name', max: 60, need: 'Enter the shop name.'),
         tagline: Engine._text(args, 'tagline', or: '', max: 120, lines: true),
-        phone: Accounts._dialable(s.phone, 'Add a phone number customers can call.'),
+        phone: Accounts._dialable(s.phone, 'Enter a phone number for customers.'),
         whatsapp: whatsapp.isEmpty
             ? ''
             : Accounts._dialable(whatsapp, 'Check the WhatsApp number.'),
@@ -105,7 +104,7 @@ extension StaffWork on Engine {
           args,
           'addressLine',
           max: 200,
-          need: "Add the shop's address.",
+          need: 'Enter the shop address.',
           lines: true,
         ),
         licenceNo: Engine._text(args, 'licenceNo', or: '', max: 60),
@@ -146,27 +145,27 @@ extension StaffWork on Engine {
       Engine._refuse('bad-input', 'Use 3 to 16 letters and numbers for the code.');
     }
     if (db.all(Col.coupons).any((o) => o.id != c.id && o.code == code)) {
-      Engine._refuse('taken', 'There is already a coupon called $code.');
+      Engine._refuse('taken', '$code already exists.');
     }
     // Bills show the code, and people look for the one they used.
     final renamed = old != null && old.code != code;
     if (renamed && old.used > 0) {
-      Engine._refuse('in-use', '${old.code} has been used, so its code has to stay.');
+      Engine._refuse('in-use', '${old.code} has been used, so the code cannot change.');
     }
     if (c.kind == CouponKind.percent && (c.value < 1 || c.value > 100)) {
       Engine._refuse('bad-input', 'Percent off must be between 1 and 100.');
     }
     if (c.kind == CouponKind.flat && c.value < 1) {
-      Engine._refuse('bad-input', 'Enter how much to take off.');
+      Engine._refuse('bad-input', 'Enter a discount.');
     }
     if (c.maxOff case final cap? when !cap.isPositive) {
-      Engine._refuse('bad-input', 'The most it can take off must be above zero.');
+      Engine._refuse('bad-input', 'The maximum discount must be above zero.');
     }
     if (c.minOrder.isNegative) {
-      Engine._refuse('bad-input', 'The smallest order cannot be negative.');
+      Engine._refuse('bad-input', 'The minimum order cannot be negative.');
     }
     if (c.perUser < 0) {
-      Engine._refuse('bad-input', 'Enter how often one person can use it, or 0 for no limit.');
+      Engine._refuse('bad-input', 'Enter how often one person can use it. 0 means no limit.');
     }
     if (!c.endsAt.isAfter(c.startsAt)) {
       Engine._refuse('bad-input', 'The end date must be after the start date.');
@@ -176,7 +175,7 @@ extension StaffWork on Engine {
       c.copyWith(
         id: old?.id ?? _newId('cpn'),
         code: code,
-        title: Engine._text(args, 'title', max: 60, need: 'Give the coupon a title.'),
+        title: Engine._text(args, 'title', max: 60, need: 'Enter a title.'),
         details: Engine._text(args, 'details', or: '', max: 300, lines: true),
         used: old?.used ?? 0,
       ),
@@ -199,14 +198,14 @@ extension StaffWork on Engine {
     if (p.id.isNotEmpty) db.get(Col.promos, p.id);
     final target = Engine._text(args, 'target', or: '', max: 200);
     if (!_leadsSomewhere(target)) {
-      Engine._refuse('bad-input', 'Choose where the banner leads. That link does not exist.');
+      Engine._refuse('bad-input', 'This link does not exist. Choose another one.');
     }
     if (p.active) _requireAdvertisable(target);
     _put(
       Col.promos,
       p.copyWith(
         id: p.id.isEmpty ? _newId('prm') : p.id,
-        title: Engine._text(args, 'title', max: 60, need: 'Give the banner a title.'),
+        title: Engine._text(args, 'title', max: 60, need: 'Enter a title.'),
         body: Engine._text(args, 'body', max: 160, lines: true),
         cta: Engine._text(args, 'cta', or: 'Shop now', max: 24),
         art: Engine._text(args, 'art', or: p.art, max: 40),
@@ -274,7 +273,7 @@ extension StaffWork on Engine {
     if (!blocked) db.counters.remove(_markOf('blocked', user.phone));
     _markRead(user.id, (_) => true);
     if (approved) {
-      _notify(user.id, NoticeKind.account, 'You are approved', body: 'Welcome to the team.');
+      _notify(user.id, NoticeKind.account, 'Account approved', body: 'Welcome to the team');
     }
     _log(
       me,
@@ -294,7 +293,7 @@ extension StaffWork on Engine {
     final open = db.all(Col.orders).where((o) => o.customer.id == customer.id && o.status.isOpen);
     for (final o in open.toList()) {
       final stop = o.status.index < OrderStatus.pickedUp.index ? _cancelOrder : _failDelivery;
-      stop(by, {'id': o.id, 'reason': 'The account was blocked.'});
+      stop(by, {'id': o.id, 'reason': 'Account blocked'});
     }
   }
 
@@ -303,7 +302,7 @@ extension StaffWork on Engine {
   void _releaseJobs(AppUser rider, AppUser by) {
     for (final o in _openJobsOf(rider.id).toList()) {
       if (o.status.index >= OrderStatus.pickedUp.index) {
-        const reason = 'The rider could not finish the trip.';
+        const reason = 'Rider could not complete the delivery';
         _failDelivery(by, {'id': o.id, 'reason': reason});
         continue;
       }
@@ -312,7 +311,7 @@ extension StaffWork on Engine {
         Role.shopkeeper,
         NoticeKind.order,
         '${o.number} needs a new rider',
-        body: 'The rider can no longer deliver it.',
+        body: 'The last rider cannot deliver it',
         route: Paths.shopOrder(o.id),
       );
     }
@@ -336,7 +335,7 @@ extension StaffWork on Engine {
     final user = db.get(Col.users, args.str('id'));
     // Otherwise a phone left unlocked would be enough to take over an admin's account.
     if (user.id == me.id) {
-      Engine._refuse('bad-input', 'Change your own password from your profile.');
+      Engine._refuse('bad-input', 'Change your own password in your profile.');
     }
     final next = args.str('next');
     Accounts._checkPassword(next, user.phone);
@@ -344,8 +343,8 @@ extension StaffWork on Engine {
     _notify(
       user.id,
       NoticeKind.account,
-      'Your password was reset',
-      body: 'The pharmacy set a new one for you. Contact us if you did not ask for this.',
+      'Password reset',
+      body: 'The pharmacy set a new password. Contact us if you did not ask for it.',
     );
     _log(me, 'Reset a password', user.name, user.id);
     return null;
@@ -364,18 +363,18 @@ extension StaffWork on Engine {
   }
 
   Object? _broadcast(AppUser me, Json args) {
-    final title = Engine._text(args, 'title', max: 80, need: 'Write a title.');
+    final title = Engine._text(args, 'title', max: 80, need: 'Enter a title.');
     final body = Engine._text(args, 'body', or: '', max: 300, lines: true);
     final route = Engine._text(args, 'route', or: '', max: 200);
     _requireAdvertisable(route);
     final names = args.strings('roles').toSet();
     final roles = Role.values.where((r) => names.contains(r.name)).toSet();
     if (roles.isEmpty || roles.length < names.length) {
-      Engine._refuse('bad-input', 'Choose who should get it.');
+      Engine._refuse('bad-input', 'Choose who gets it.');
     }
     // Not [_notifyRole], which has the owner stand in when there are no shopkeepers.
     final to = roles.expand(_activeUsers).where((u) => u.id != me.id).toList();
-    if (to.isEmpty) Engine._refuse('bad-input', 'Nobody would get this. Choose someone else.');
+    if (to.isEmpty) Engine._refuse('bad-input', 'Nobody would get this. Choose another group.');
     for (final u in to) {
       _notify(
         u.id,
@@ -398,7 +397,7 @@ extension StaffWork on Engine {
     if (!amount.isPositive || amount > most) {
       Engine._refuse('bad-input', 'Enter an amount up to $most.');
     }
-    final reason = Engine._text(args, 'reason', max: 120, need: 'Please give a reason.');
+    final reason = Engine._text(args, 'reason', max: 120, need: 'Add a reason.');
     _enter(user.id, LedgerKind.wallet, amount.minor, reason);
     _notify(
       user.id,
@@ -449,8 +448,8 @@ extension StaffWork on Engine {
     }
     if (status == TicketStatus.resolved && t.status != TicketStatus.resolved) {
       if (db.find(Col.users, t.customerId) case final owner?) {
-        const body = 'Reply if you still need help.';
-        _notifyChat(owner, t, 'We marked "${t.subject}" as solved', body);
+        const body = 'Reply if you still need help';
+        _notifyChat(owner, t, 'Solved: ${t.subject}', body);
       }
     }
     return null;

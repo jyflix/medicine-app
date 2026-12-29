@@ -96,43 +96,43 @@ final class FirstSteps {
     const all = 7;
     assert(all == FirstStep.values.length, 'A step came or went.');
     return next == null
-        ? 'Everything is ready'
+        ? 'All done'
         : done == 0
-        ? '$all small steps until you open'
-        : '$done of $all steps done';
+        ? '$all steps to open'
+        : '$done of $all done';
   }
 
-  String titleOf(FirstStep step) => switch (step) {
-    FirstStep.place => shop.onTheMap ? 'On the map' : 'Put the shop on the map',
-    FirstStep.details => has(step) ? shop.name : 'Say who you are',
-    FirstStep.hours =>
-      '${isAllDay(shop) ? 'Open day and night' : 'Open from ${hoursWords(shop)}'}'
-          '${has(step) ? '' : '?'}',
-    FirstStep.medicines =>
-      sellable > 0 ? '${count(sellable, 'medicine')} on the shelves' : 'Fill the shelves',
-    FirstStep.pharmacist => switch (_team[Role.shopkeeper]!) {
-      [] => has(step) ? 'You pack the orders yourself' : 'Add a pharmacist',
-      final some => '${_names(some)} ${some.length == 1 ? 'packs' : 'pack'} the orders',
-    },
-    FirstStep.rider => switch (_team[Role.rider]!) {
-      [] => 'Add a rider',
-      final some => '${_names(some)} ${some.length == 1 ? 'rides' : 'ride'} for you',
-    },
-    FirstStep.open => shop.open ? 'The shop is open' : 'Open the shop',
+  /// What it is that has to be done.
+  static String titleOf(FirstStep step) => switch (step) {
+    FirstStep.place => 'Set shop location',
+    FirstStep.details => 'Add shop details',
+    FirstStep.hours => 'Check opening hours',
+    FirstStep.medicines => 'Add medicines',
+    FirstStep.pharmacist => 'Add a pharmacist',
+    FirstStep.rider => 'Add a rider',
+    FirstStep.open => 'Open the shop',
   };
 
-  /// One line more, once a step is done.
+  /// What came of it, once it is done.
   String noteOf(FirstStep step) => !has(step)
       ? ''
       : switch (step) {
-          FirstStep.place => 'You deliver up to ${kmWords(shop.radiusKm)}',
-          FirstStep.details when shop.licenceNo.isNotEmpty => 'Licence ${shop.licenceNo}',
-          FirstStep.medicines when products > sellable =>
-            '${count(products - sellable, 'medicine')} without a pack',
-          _ => '',
+          FirstStep.place => 'Delivers up to ${kmWords(shop.radiusKm)}',
+          FirstStep.details => shop.licenceNo.isEmpty ? shop.name : 'Licence ${shop.licenceNo}',
+          FirstStep.hours => isAllDay(shop) ? 'Open 24 hours' : hoursWords(shop),
+          FirstStep.medicines =>
+            products > sellable
+                ? '$sellable in stock, ${products - sellable} without'
+                : count(products, 'medicine'),
+          FirstStep.pharmacist => _names(_team[Role.shopkeeper]!),
+          FirstStep.rider => _names(_team[Role.rider]!),
+          FirstStep.open => 'Open now',
         };
 
-  static String _names(List<AppUser> people) => people.length > 3
-      ? '${people.length} people'
-      : joinWords([for (final u in people) u.firstName]);
+  /// Nobody means that whoever reads this does it.
+  static String _names(List<AppUser> people) => switch (people.length) {
+    0 => 'You',
+    > 3 => '${people.length} people',
+    _ => joinWords([for (final u in people) u.firstName]),
+  };
 }

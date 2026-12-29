@@ -275,6 +275,30 @@ void main() {
       });
     }
 
+    testWidgets('what a bar is made of stands on one line of the callout', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _app(
+          BarChart(
+            label: 'Sales',
+            points: [
+              for (final p in _week()) ChartPoint(p.label, p.value, second: 120000, name: p.name),
+            ],
+            series: ('App', 'Counter'),
+            format: ChartFormat.money,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.byType(BarChart)));
+      await tester.pumpAndSettle();
+      Rect word(String text) =>
+          tester.getRect(find.descendant(of: _callout, matching: find.text(text)));
+      expect(word('App').top, word('Counter').top);
+      expect(word('App').right, lessThan(word('Counter').left));
+      expect(word('App').top, greaterThan(word('Thursday').bottom));
+    });
+
     testWidgets('a tap picks, a second tap or one elsewhere lets go', (tester) async {
       usePhone(tester);
       final felt = _feel(tester);
@@ -1078,6 +1102,51 @@ void main() {
         allOf(contains('₹8,420'), contains('up 10 percent')),
       );
       sounds.dispose();
+    });
+
+    testWidgets('keeps its arrangement at every size of letters', (tester) async {
+      for (final width in const [320.0, 360.0, 390.0]) {
+        usePhone(tester, size: Size(width, 844));
+        for (final text in const [0.92, 1.0, 1.1, 1.2, 1.3, 1.4]) {
+          await tester.pumpWidget(
+            _app(
+              text: text,
+              const Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: StatTile(
+                      label: 'Average order',
+                      value: '₹3,084',
+                      change: -0.31,
+                      note: 'vs ₹298',
+                      icon: Icons.shopping_basket_rounded,
+                    ),
+                  ),
+                  Expanded(
+                    child: StatTile(label: 'Orders', value: '7'),
+                  ),
+                ],
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final reason = '$width wide, letters x$text';
+          expect(tester.takeException(), isNull, reason: reason);
+          final icon = tester.getRect(find.byIcon(Icons.shopping_basket_rounded));
+          final change = tester.getRect(find.text('31%'));
+          // The mark and the change share the first line, everything else has one of its own.
+          expect(change.center.dy, moreOrLessEquals(icon.center.dy, epsilon: 3), reason: reason);
+          expect(change.left, greaterThan(icon.right + 8), reason: reason);
+          var above = icon.bottom;
+          for (final words in ['₹3,084', 'Average order', 'vs ₹298']) {
+            final line = tester.getRect(find.text(words));
+            expect(line.top, greaterThanOrEqualTo(above - 6), reason: '$words, $reason');
+            expect(line.left, moreOrLessEquals(36, epsilon: 2), reason: '$words, $reason');
+            above = line.bottom;
+          }
+        }
+      }
     });
   });
 

@@ -5,52 +5,79 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../staff/people_facts.dart';
+import '../../staff/section.dart';
 import '../../staff/settle_up.dart';
 import 'new_password.dart';
 import 'open_money.dart';
 
-// The part of a person's page that is about getting into the app: their password, and blocking or
-// unblocking them.
+// The part of a person's page that is about their account: what they have told about themselves,
+// their password, and blocking or unblocking them.
 
 /// What to say once [person] is back.
-String unblockedWords(AppUser person) => '${person.firstName} can use the app again';
+String unblockedWords(AppUser person) => '${person.firstName} unblocked';
 
-/// Password and access.
-class AccessPart extends ConsumerWidget {
-  const AccessPart(this.person, {super.key});
+/// What an account says about somebody, and what an admin can do with it.
+class AccountPart extends ConsumerWidget {
+  const AccountPart(this.person, {super.key, required this.isMe});
 
   final AppUser person;
 
+  /// Nobody can lock themselves out, and their own password is on their own page.
+  final bool isMe;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => PanelGroup(
-    children: [
-      PanelRow(
-        icon: Icons.key_rounded,
-        title: 'Reset password',
-        subtitle: 'For when ${person.firstName} cannot sign in',
-        onTap: () => showPasswordReset(context, person),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rider = person.rider, email = person.email ?? '';
+    return Section(
+      'Account',
+      child: PanelGroup(
+        children: [
+          if (email.isNotEmpty) PanelRow(icon: Icons.mail_outline_rounded, title: email),
+          PanelRow(icon: Icons.event_rounded, title: sinceOf(person)),
+          if (rider != null)
+            PanelRow(
+              icon: rider.vehicle == VehicleType.bicycle
+                  ? Icons.pedal_bike_rounded
+                  : Icons.two_wheeler_rounded,
+              title: rider.vehicle.label,
+              subtitle: rider.plate.isEmpty ? null : rider.plate,
+            ),
+          if (rider != null && rider.licenceNo.isNotEmpty)
+            PanelRow(
+              icon: Icons.badge_outlined,
+              title: 'Driving licence',
+              subtitle: rider.licenceNo,
+            ),
+          if (!isMe)
+            PanelRow(
+              icon: Icons.key_rounded,
+              title: 'Reset password',
+              onTap: () => showPasswordReset(context, person),
+            ),
+          if (!isMe && person.isActive)
+            PanelRow(
+              icon: Icons.block_rounded,
+              tone: Tone.bad,
+              title: 'Block ${person.firstName}',
+              onTap: () => _block(context, ref).ignore(),
+            ),
+          if (!person.needsApproval &&
+              person.status == UserStatus.blocked &&
+              !ref.watch(openMoneyProvider(person.id)).isEven)
+            PanelRow(
+              icon: Icons.lock_open_rounded,
+              title: 'Unblock ${person.firstName}',
+              onTap: () => attempt(
+                context,
+                () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.active),
+                done: unblockedWords(person),
+              ),
+            ),
+        ],
       ),
-      if (person.isActive)
-        PanelRow(
-          icon: Icons.block_rounded,
-          tone: Tone.bad,
-          title: 'Block ${person.firstName}',
-          onTap: () => _block(context, ref).ignore(),
-        )
-      else if (!person.needsApproval &&
-          person.status == UserStatus.blocked &&
-          !ref.watch(openMoneyProvider(person.id)).isEven)
-        PanelRow(
-          icon: Icons.lock_open_rounded,
-          title: 'Unblock ${person.firstName}',
-          onTap: () => attempt(
-            context,
-            () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.active),
-            done: unblockedWords(person),
-          ),
-        ),
-    ],
-  );
+    );
+  }
 
   Future<void> _block(BuildContext context, WidgetRef ref) async {
     final orders = ref
@@ -74,10 +101,10 @@ class AccessPart extends ConsumerWidget {
     } else {
       final sure = await askFirst(
         context,
-        title: 'Block ${person.name}?',
+        title: 'Block ${person.firstName}?',
         body: consequencesOfBlocking(person, orders),
-        confirm: 'Block ${person.firstName}',
-        cancel: 'Keep access',
+        confirm: 'Block',
+        cancel: 'Cancel',
         danger: true,
       );
       if (!sure || !context.mounted) return;
@@ -85,7 +112,7 @@ class AccessPart extends ConsumerWidget {
     await attempt(
       context,
       () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.blocked),
-      done: '${person.firstName} is blocked',
+      done: '${person.firstName} blocked',
     );
   }
 }
@@ -93,37 +120,35 @@ class AccessPart extends ConsumerWidget {
 /// What happens when [person] is blocked right now. [orders] are the open ones of a customer, or
 /// the jobs a rider has.
 String consequencesOfBlocking(AppUser person, Iterable<Order> orders) {
-  final who = person.firstName;
   final onTheWay = [...orders.where((o) => o.status.index >= OrderStatus.pickedUp.index)];
   final waiting = orders.length - onTheWay.length, riding = onTheWay.length;
   bool hasPaid(Order o) => o.payStatus == PayStatus.paid || o.bill.walletUsed.isPositive;
   String are(int n) => n == 1 ? 'is' : 'are';
   final closed = '${count(riding, 'delivery', 'deliveries')} on the way ${are(riding)} closed.';
+  final (bags, trips) = riding == 1 ? ('bag', 'trip') : ('bags', 'trips');
   if (person.role == Role.customer) {
     return [
-      '$who can no longer use the app until you unblock them.',
-      if (waiting > 0) '${count(waiting, 'order')} in the shop ${are(waiting)} cancelled.',
-      if (riding > 0) '$closed The rider brings the bag back and is still paid for the trip.',
-      if (orders.any(hasPaid))
-        'What was paid goes back into the wallet, which keeps its money.'
-      else
-        '${orders.isEmpty ? '' : 'Nothing was paid yet. '}The wallet keeps its money.',
+      'They cannot use the app until you unblock them.',
+      if (waiting > 0) '${count(waiting, 'order')} not picked up ${are(waiting)} cancelled.',
+      if (riding > 0) '$closed The rider returns the $bags and is paid for the $trips.',
+      orders.any(hasPaid)
+          ? 'Payments are refunded to the wallet, which keeps its balance.'
+          : 'The wallet keeps its balance.',
     ].join('\n\n');
   }
   final paid = onTheWay.where(hasPaid).length;
   final money = paid == 0
-      ? 'Nothing was paid yet'
+      ? 'Nothing was paid yet.'
       : paid < riding
-      ? 'Whoever has paid gets the money back'
+      ? 'Those who paid get a refund.'
       : riding == 1
-      ? 'The customer gets the money back'
-      : 'The customers get the money back';
-  final (bags, trips) = riding == 1 ? ('bag', 'trip') : ('bags', 'trips');
+      ? 'The customer gets a refund.'
+      : 'The customers get a refund.';
   return [
-    '$who can no longer use the app until you unblock them.',
+    'They cannot use the app until you unblock them.',
     if (waiting > 0)
-      '${count(waiting, 'order')} not collected yet ${are(waiting)} offered to the other riders.',
+      '${count(waiting, 'order')} not picked up ${waiting == 1 ? 'goes' : 'go'} to other riders.',
     if (riding > 0)
-      '$closed $money, and $who brings the $bags to the shop and is still paid for the $trips.',
+      '$closed $money ${person.firstName} returns the $bags and is paid for the $trips.',
   ].join('\n\n');
 }

@@ -3,37 +3,24 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
+import '../../staff/day_bar.dart' show shortDay;
 import '../../staff/figures.dart';
+import '../../staff/sales_figures.dart' show daysAfter;
+import '../../staff/sales_parts.dart';
 import '../../staff/words.dart';
 import 'sale_drop.dart';
 
-// What was sold, the way the overview shows it: the total of today, its hours, and the days of a
-// week or a month, with the words that compare them to the time before.
+// What was sold, the way the overview shows it: the total of a day, its hours, and the days of a
+// week or a month, with the time before beside them.
 
 /// How the overview speaks about the time it looks at and the one before.
 extension FiguresWords on Figures {
-  /// "last Thursday", "the week before".
+  /// What these figures stand beside: "last Thursday", "Wed, 3 Jun", "previous 7 days".
   String get then => switch (period) {
+    Period.today when day != null => shortDay(daysAfter(day!, -7), now),
     Period.today => 'last ${weekdayName(now)}',
-    Period.week => 'the week before',
-    Period.month => 'the month before',
+    _ => 'previous ${period.days} days',
   };
-
-  /// How much more or less was sold than before: "₹1,340 more than by this time last
-  /// Thursday". Without anything to compare with it is what a day brings on average.
-  String get compared {
-    final before = this.before;
-    if (before == null) {
-      return period == Period.today
-          ? 'Comparisons start after the first 7 days'
-          : '${whole(Money(total.sales.minor ~/ period.days))} a day on average';
-    }
-    final by = whole(total.sales) - whole(before.sales);
-    final that = period == Period.today ? 'by this time $then' : then;
-    if (before.sales.isZero) return 'Nothing was sold $that';
-    if (by.isZero) return 'As much as $that';
-    return '${by.isNegative ? -by : by} ${by.isNegative ? 'less' : 'more'} than $that';
-  }
 
   /// How much more was sold than before, as a share. Null when there is too little to compare
   /// with, see [changeOf].
@@ -50,54 +37,18 @@ extension FiguresWords on Figures {
       else
         (
           short: period == Period.week ? weekdayShort(s.start.weekday) : dateLabel(s.start, now),
-          long: dayOf(s.start) == dayOf(now)
-              ? 'Today'
-              : '${weekdayShort(s.start.weekday)} ${dateLabel(s.start, now)}',
+          long: shortDay(dayOf(s.start), now),
         ),
   ];
 }
 
-/// Up or down by how much, with an arrow. Nothing without a [change].
-class ChangeTag extends StatelessWidget {
-  const ChangeTag(this.change, {super.key});
+/// The number the overview is about: what was sold on the day it shows. New sales drop into it
+/// from the map above.
+class DayTotal extends StatelessWidget {
+  const DayTotal({super.key, required this.figures, required this.number, required this.hits});
 
-  /// As a share: 0.12 is up 12%.
-  final double? change;
-
-  @override
-  Widget build(BuildContext context) {
-    final by = change;
-    if (by == null) return const SizedBox();
-    final size = by.abs(), level = size < 0.005;
-    final text = level ? 'Same' : ChartFormat.percent(size);
-    final tag = Tag(
-      text,
-      key: ValueKey((text, by > 0)),
-      tone: level
-          ? Tone.plain
-          : by > 0
-          ? Tone.good
-          : Tone.bad,
-      icon: level
-          ? Icons.east_rounded
-          : by > 0
-          ? Icons.arrow_upward_rounded
-          : Icons.arrow_downward_rounded,
-    );
-    return Semantics(
-      label: level ? 'About the same' : '${by > 0 ? 'Up' : 'Down'} ${spoken(text)}',
-      excludeSemantics: true,
-      child: Swap(child: tag),
-    );
-  }
-}
-
-/// The number the overview is about: what was sold today. New sales drop into it from the
-/// map above.
-class TodayTotal extends StatelessWidget {
-  const TodayTotal({super.key, required this.today, required this.number, required this.hits});
-
-  final Figures today;
+  /// Null while they are on their way from the pharmacy's records.
+  final Figures? figures;
 
   /// Marks the number, so that the falling amounts know where to go.
   final GlobalKey number;
@@ -105,82 +56,100 @@ class TodayTotal extends StatelessWidget {
   /// Goes up each time one lands.
   final int hits;
 
+  static final _style = numberStyle(68, weight: FontWeight.w800).copyWith(letterSpacing: -2.4);
+
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          spacing: Gap.s,
-          children: [
-            Flexible(child: Text('Sales today', style: context.text.titleMedium)),
-            ChangeTag(today.salesChange),
+  Widget build(BuildContext context) {
+    final f = figures;
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Sales', style: context.text.titleMedium!.copyWith(color: context.pal.muted)),
+          if (f == null)
+            SizedBox(
+              height: measureText('0', _style, MediaQuery.textScalerOf(context)).height,
+              child: const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SkeletonGroup(child: Skeleton(width: 200, height: 52, radius: Corner.s)),
+              ),
+            )
+          else ...[
+            Bump(
+              hits: hits,
+              child: RollingMoney(
+                key: number,
+                value: whole(f.total.sales),
+                style: _style.copyWith(color: context.pal.ink),
+              ),
+            ),
+            SalesTrend(
+              now: f.total.sales,
+              before: f.before?.sales,
+              share: f.salesChange,
+              then: f.then,
+            ),
           ],
-        ),
-        Bump(
-          hits: hits,
-          child: RollingMoney(
-            key: number,
-            value: whole(today.total.sales),
-            style: numberStyle(
-              68,
-              weight: FontWeight.w800,
-              color: context.pal.ink,
-            ).copyWith(letterSpacing: -2.4),
-          ),
-        ),
-        Swap(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            today.compared,
-            key: ValueKey(today.compared),
-            style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-          ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
-/// When today's sales came in, hour by hour. The bar of this hour grows with every one.
-class HoursPanel extends StatelessWidget {
-  const HoursPanel({super.key, required this.today});
-
-  final Figures today;
-
-  @override
-  Widget build(BuildContext context) => Panel(
-    child: _Bars(today, label: 'Sales by the hour', empty: 'Nothing sold yet today'),
-  );
-}
-
-class _Bars extends StatelessWidget {
-  const _Bars(this.figures, {required this.label, required this.empty});
+/// When the sales came in: hour by hour for a single day, otherwise day by day. One chart for all
+/// of them, so its bars split up and join again when the time changes. The bar of this hour, or of
+/// today, grows with every sale.
+class SalesBars extends StatelessWidget {
+  const SalesBars({super.key, required this.figures});
 
   final Figures figures;
-  final String label, empty;
+
+  /// A day that is over points out its best hour.
+  int? get _best {
+    final slices = figures.slices;
+    var best = 0;
+    for (final (i, s) in slices.indexed) {
+      if (s.app + s.counter > slices[best].app + slices[best].counter) best = i;
+    }
+    return slices.isEmpty ? null : best;
+  }
 
   @override
   Widget build(BuildContext context) {
     final names = figures.sliceNames;
-    return BarChart(
-      label: label,
-      points: [
-        for (final (i, s) in figures.slices.indexed)
-          ChartPoint(names[i].short, s.app.minor, second: s.counter.minor, name: names[i].long),
-      ],
-      series: ('App', 'Counter'),
-      format: ChartFormat.money,
-      highlight: figures.current,
-      height: 180,
-      empty: empty,
+    final title = figures.period == Period.today ? 'Sales by hour' : 'Daily sales';
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(child: Text(title, style: context.text.titleMedium)),
+          const SizedBox(height: Gap.m),
+          BarChart(
+            label: title,
+            points: [
+              for (final (i, s) in figures.slices.indexed)
+                ChartPoint(
+                  names[i].short,
+                  s.app.minor,
+                  second: s.counter.minor,
+                  name: names[i].long,
+                ),
+            ],
+            series: ('App', 'Counter'),
+            format: ChartFormat.moneyWhole,
+            highlight: figures.current ?? _best,
+            height: 180,
+            empty: 'No sales',
+          ),
+        ],
+      ),
     );
   }
 }
 
 /// What was sold in the chosen days, added up as they went by, over the same line for the days
-/// before. Whichever is on top is doing better. Below it what each day brought. Today has its
-/// own place at the top of the page.
+/// before. Whichever is on top is doing better. A single day has its own place at the top of the
+/// page.
 class SalesPanel extends StatelessWidget {
   const SalesPanel({super.key, required this.figures});
 
@@ -189,8 +158,6 @@ class SalesPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = figures, names = f.sliceNames;
-    final quiet = context.text.bodySmall!.copyWith(color: context.pal.muted);
-    const empty = 'Nothing sold in this time';
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,22 +166,17 @@ class SalesPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Sales', style: context.text.titleMedium),
-                Wrap(
-                  spacing: Gap.s,
-                  runSpacing: Gap.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    RollingMoney(
-                      value: whole(f.total.sales),
-                      style: numberStyle(32, color: context.pal.ink),
-                    ),
-                    ChangeTag(f.salesChange),
-                  ],
+                Text('Total sales', style: context.text.titleMedium),
+                const SizedBox(height: Gap.xs),
+                RollingMoney(
+                  value: whole(f.total.sales),
+                  style: numberStyle(36, color: context.pal.ink),
                 ),
-                Swap(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(f.compared, key: ValueKey(f.compared), style: quiet),
+                SalesTrend(
+                  now: f.total.sales,
+                  before: f.before?.sales,
+                  share: f.salesChange,
+                  then: f.then,
                 ),
               ],
             ),
@@ -227,13 +189,11 @@ class SalesPanel extends StatelessWidget {
                 ChartPoint(names[i].short, sum.minor, name: names[i].long),
             ],
             before: f.runningBefore?.map((sum) => sum.minor).toList(),
-            series: ('These ${f.period.days} days', asLine(f.then)),
-            format: ChartFormat.money,
-            height: 190,
-            empty: empty,
+            series: (f.period.label, asLine(f.then)),
+            format: ChartFormat.moneyWhole,
+            height: 180,
+            empty: 'No sales',
           ),
-          const SizedBox(height: Gap.l),
-          _Bars(f, label: 'Sales by the day', empty: empty),
         ],
       ),
     );

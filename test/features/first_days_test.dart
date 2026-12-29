@@ -100,11 +100,11 @@ void main() {
     addTearDown(() => Share.sender = before);
 
     final app = await _firstDay(tester);
-    expect(app.shows('7 small steps'), isTrue);
-    expect(app.open, 'Put the shop on the map');
+    expect(app.shows('7 steps to open'), isTrue);
+    expect(app.open, 'Set shop location');
 
     // Where it is, taken from another map, and how that is written.
-    await app.say('Put it on the map');
+    await app.say('Set location');
     await app.say('Not there? Take it from another map');
     await app.type('Coordinates', '12.9352, 77.6245');
     await app.say('The shop is here');
@@ -114,33 +114,36 @@ void main() {
     await app.say('Save');
     expect(app.shop.at.kmTo(_door), lessThan(0.01));
     expect(app.shop.addressLine, '12 Church Street, Bengaluru');
-    expect(app.shows('1 of 7 steps done'), isTrue);
+    expect(app.shows('1 of 7 done'), isTrue);
 
     // The settings open where they are needed.
-    expect(app.open, 'Say who you are');
-    await app.say('Fill it in');
+    expect(app.open, 'Add shop details');
+    await app.say('Add details');
     expect(app.path, startsWith(Paths.adminSettings));
     await app.type('Drug licence', 'KA-B1-10234');
     await app.say('Save changes');
     await app.back();
-    expect(app.open, 'Open from 8 am to 10 pm?');
-    await app.say('Yes');
-    expect(app.done, contains('Open from 8 am to 10 pm'));
+    expect(app.shows('Licence KA-B1-10234'), isTrue);
+    expect(app.open, 'Check opening hours');
+    await app.say('Confirm');
+    expect(app.done, contains('Check opening hours'));
+    expect(app.shows('8 am to 10 pm'), isTrue);
 
-    expect(app.open, 'Fill the shelves');
-    await app.say('Add a medicine');
+    expect(app.open, 'Add medicines');
+    await app.say('Add medicine');
     expect(app.path, Paths.newProduct);
     await app.back();
     app.addMedicine();
     await app.settle();
 
     expect(app.open, 'Add a pharmacist');
-    await app.say('I do it myself');
-    expect(app.done, contains('You pack the orders yourself'));
+    await app.say('Skip');
+    expect(app.done, contains('Add a pharmacist'));
+    expect(find.text('You'), findsOne, reason: 'whoever skips this step packs the orders');
 
     // The form begins with the role that is needed.
     expect(app.open, 'Add a rider');
-    await app.say('Add one');
+    await app.say('Add rider');
     expect(app.path, Paths.newStaff);
     await app.type('Full name', 'Faizan Khan');
     await app.type('Mobile number', '55501 00902');
@@ -156,9 +159,10 @@ void main() {
     expect(app.shop.open, isTrue);
     expect(find.byType(ShopShutter), findsOne, reason: 'it goes up in front of their eyes');
     await app.settle(3000);
-    expect(app.shows('Everything is ready'), isTrue);
+    expect(app.shows('Ready for orders'), isTrue);
+    expect(app.shows('All done'), isTrue);
     expect(app.steps.where((s) => s.fill == 1), hasLength(7));
-    await app.say('Tell your customers');
+    await app.say('Invite customers');
     expect(shared.single.text, contains('Corner Pharmacy'));
     expect(tester.takeException(), isNull);
   });
@@ -183,10 +187,12 @@ void main() {
     expect(app.open, isNull);
     app.addMedicine();
     await app.settle();
-    expect(app.done, ['1 medicine on the shelves']);
-    expect(app.shows('1 of 7 steps done'), isTrue);
-    await app.say('1 medicine on the shelves');
-    expect(app.shows('The more you add'), isTrue);
+    expect(app.done, ['Add medicines']);
+    expect(app.shows('1 medicine'), isTrue);
+    expect(app.shows('1 of 7 done'), isTrue);
+    await app.say('Add medicines');
+    expect(app.open, 'Add medicines');
+    expect(find.text('Add medicine'), findsOne);
   });
 
   testWidgets('somebody who asked to join is a step away', (tester) async {
@@ -199,8 +205,8 @@ void main() {
       },
     );
     await app.say('Add a rider');
-    expect(app.shows('Faizan would like to join'), isTrue);
-    await app.say('Meet Faizan');
+    expect(app.shows('Faizan wants to join'), isTrue);
+    await app.say('View request');
     expect(app.path, startsWith(Paths.adminPerson('')));
     expect(app.shows('Faizan Khan'), isTrue);
   });
@@ -230,7 +236,7 @@ void main() {
     );
     await app.settle(3000);
     expect(app.container.read(landedProvider), contains(first.id));
-    expect(find.text('Welcome'), findsNothing);
+    expect(find.text('Shop setup'), findsNothing);
   });
 
   testWidgets('a shop that sells already has its overview', (tester) async {
@@ -251,6 +257,6 @@ void main() {
     app.prepare();
     await app.settle(900);
     expect(tester.hasRunningAnimations, isFalse);
-    expect(app.open, 'Open from 8 am to 10 pm?');
+    expect(app.open, 'Check opening hours');
   });
 }

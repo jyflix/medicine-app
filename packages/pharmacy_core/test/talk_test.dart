@@ -613,7 +613,7 @@ void main() {
       expect((thread(t.id).isForPharmacist, sees('shop1', t.id)), (false, false));
       expect(news(), isEmpty);
       await boss.updateTicket(t.id, status: TicketStatus.resolved);
-      expect(news().single.$2, 'We marked "Reported review: para" as solved');
+      expect(news().single.$2, 'Solved: Reported review: para');
       await w.refuses('done', () => other.report(review.id, reason: ReportReason.medicine));
     });
 
@@ -770,7 +770,7 @@ void main() {
       await help.updateTicket(t.id, status: TicketStatus.resolved);
       expect(list('cust'), [
         ('₹5 added to your wallet', 'Sorry'),
-        ('We marked "Help" as solved', 'Reply if you still need help.'),
+        ('Solved: Help', 'Reply if you still need help'),
       ]);
     });
 

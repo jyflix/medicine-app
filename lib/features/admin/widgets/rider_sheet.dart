@@ -8,9 +8,44 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/pulse.dart';
 
-/// Shows what a rider on the map is doing: what they carry, for whom, and the cash they hold.
+/// Lists everybody on duty, and goes on to the one who was tapped.
+Future<void> showRidersSheet(BuildContext context) async {
+  final id = await showAppSheet<String>(context, title: 'Riders', builder: (_) => const _Riders());
+  if (id != null && context.mounted) await showRiderSheet(context, id);
+}
+
+/// Shows what a rider is doing: what they carry, for whom, and the cash they hold.
 Future<void> showRiderSheet(BuildContext context, String riderId) =>
     showAppSheet<void>(context, builder: (_) => _RiderSheet(riderId));
+
+/// "2 orders", "Free" or "Off duty".
+String _doing(RiderOnDuty duty) => duty.jobs.isNotEmpty
+    ? count(duty.jobs.length, 'order')
+    : duty.rider.rider?.online ?? false
+    ? 'Free'
+    : 'Off duty';
+
+class _Riders extends ConsumerWidget {
+  const _Riders();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PanelGroup(
+    children: [
+      for (final duty in ref.watch(ridersOnDutyProvider))
+        PanelRow(
+          key: ValueKey(duty.rider.id),
+          leading: Avatar(
+            name: duty.rider.name,
+            tint: duty.rider.tint,
+            online: duty.rider.rider?.online,
+          ),
+          title: duty.rider.name,
+          value: _doing(duty),
+          onTap: () => Navigator.pop(context, duty.rider.id),
+        ),
+    ],
+  );
+}
 
 class _RiderSheet extends ConsumerWidget {
   const _RiderSheet(this.riderId);
@@ -21,17 +56,11 @@ class _RiderSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rider = ref.row(Col.users, riderId);
     if (rider == null) {
-      return const EmptyState(
-        title: 'This rider is no longer here',
-        body: 'Their account was closed.',
-        art: Spot(SpotKind.team),
-      );
+      return const EmptyState(title: 'Account closed', art: Spot(SpotKind.team));
     }
-    final jobs = ref
-        .watch(ridersOnDutyProvider)
-        .where((duty) => duty.rider.id == riderId)
-        .expand((duty) => duty.jobs)
-        .toList();
+    final duty =
+        ref.watch(ridersOnDutyProvider).where((duty) => duty.rider.id == riderId).firstOrNull ??
+        (rider: rider, jobs: const <Order>[]);
     final cash = Money(ref.watch(balanceOfProvider((riderId, LedgerKind.cash))));
     final info = rider.rider;
     void open(String path) {
@@ -53,48 +82,46 @@ class _RiderSheet extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(rider.name, style: context.text.headlineSmall),
-                  const SizedBox(height: 2),
-                  Text(_doing(info, jobs), style: context.text.bodySmall),
+                  const SizedBox(height: Gap.xs),
+                  Tag(
+                    _doing(duty),
+                    tone: duty.jobs.isNotEmpty
+                        ? null
+                        : info?.online ?? false
+                        ? Tone.good
+                        : Tone.plain,
+                  ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: Gap.l),
-        if (jobs.isEmpty)
-          Text(
-            info?.online ?? false
-                ? 'Nothing to deliver at the moment.'
-                : 'They get no new orders until they go on duty again.',
-            style: context.text.bodyMedium,
-          )
-        else
+        const SizedBox(height: Gap.xl),
+        if (duty.jobs.isNotEmpty || cash.isPositive) ...[
           PanelGroup(
             children: [
-              for (final o in jobs)
+              for (final o in duty.jobs)
                 PanelRow(
                   icon: o.status.icon,
-                  title: '${o.number}, ${o.customer.name}',
-                  subtitle: _step(o),
-                  value: o.cashToCollect.isPositive ? '${o.cashToCollect}' : null,
+                  title: o.customer.name,
+                  value: _step(o),
                   onTap: () => open(Paths.adminOrder(o.id)),
                 ),
+              if (cash.isPositive)
+                PanelRow(icon: Icons.payments_rounded, title: 'To collect', value: '$cash'),
             ],
           ),
-        if (cash.isPositive) ...[
-          const SizedBox(height: Gap.m),
-          Text('Holds $cash of the pharmacy in cash.', style: context.text.bodyMedium),
+          const SizedBox(height: Gap.xl),
         ],
-        const SizedBox(height: Gap.xl),
         CapsuleButton(
           label: 'Call ${rider.firstName}',
           icon: Icons.call_rounded,
           celebrate: false,
           onPressed: () => Launch.call(context, rider.phone),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: Gap.m),
         CapsuleButton(
-          label: 'Open their page',
+          label: 'View profile',
           tone: ButtonTone.soft,
           onPressed: () => open(Paths.adminPerson(riderId)),
         ),
@@ -102,17 +129,9 @@ class _RiderSheet extends ConsumerWidget {
     );
   }
 
-  static String _doing(RiderInfo? info, List<Order> jobs) => [
-    if (jobs.isNotEmpty)
-      'Has ${count(jobs.length, 'order')}'
-    else
-      info?.online ?? false ? 'Free' : 'Off duty',
-    if (info != null) [info.vehicle.label, info.plate].where((w) => w.isNotEmpty).join(' '),
-  ].join(', ');
-
   static String _step(Order o) => switch (o.status) {
-    OrderStatus.accepted => 'Being packed',
-    OrderStatus.packed => 'Ready to collect',
+    OrderStatus.accepted => 'Packing',
+    OrderStatus.packed => 'Ready',
     OrderStatus.pickedUp => 'On the way',
     _ => 'At the door',
   };

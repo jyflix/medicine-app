@@ -5,6 +5,8 @@ import '../../../core/state/reads.dart';
 import '../../common/sales.dart';
 import '../../staff/figures.dart';
 import '../../staff/older_orders.dart';
+import '../../staff/past_orders.dart';
+import '../../staff/sales_figures.dart' show daysAfter, placedBetween;
 
 /// Which orders the list shows.
 enum OrderView {
@@ -50,6 +52,18 @@ final class OrderViewChoice extends Notifier<OrderView> {
   void show(OrderView view) => state = view;
 }
 
+/// The day whose orders the list shows, given by its first moment. Null shows all days. The overview
+/// picks the one it is about.
+final orderDayProvider = NotifierProvider<OrderDayChoice, DateTime?>(OrderDayChoice.new);
+
+/// Remembers the chosen day until the app is closed.
+final class OrderDayChoice extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null;
+
+  void show(DateTime? day) => state = day;
+}
+
 /// How many open orders there are, and how many of them are past their promised time.
 typedef OpenCounts = ({int open, int late});
 
@@ -87,12 +101,25 @@ List<OrderDay> byDay(Iterable<Order> orders, OrderView view) {
   ];
 }
 
-/// The list for a view and the words somebody typed. The time is given to the minute.
-final orderDaysProvider = Provider.autoDispose
-    .family<List<OrderDay>, (OrderView, String, DateTime)>((ref, key) {
-      final (view, typed, now) = key;
-      return byDay(
-        ref.watch(everyOrderProvider).where((o) => view.shows(o, now) && matchesOrder(o, typed)),
-        view,
-      );
-    });
+/// What the list shows: the orders of a view that match the words somebody typed, of one day or of
+/// all. The time is given to the minute.
+typedef OrderSearch = ({OrderView view, String typed, DateTime now, DateTime? day});
+
+/// The list for an [OrderSearch]. A day that is too long ago for this phone comes from the
+/// pharmacy's records.
+final orderDaysProvider = Provider.autoDispose.family<AsyncValue<List<OrderDay>>, OrderSearch>((
+  ref,
+  search,
+) {
+  final (:view, :typed, :now, :day) = search;
+  final known = ref.watch(everyOrderProvider);
+  List<OrderDay> of(Iterable<Order> orders) =>
+      byDay(orders.where((o) => view.shows(o, now) && matchesOrder(o, typed)), view);
+  if (day == null) return AsyncData(of(known));
+  return ref
+      .watch(pastOrdersProvider(only(day)))
+      .whenData((past) => of(placedBetween(withPast(known, past), day, daysAfter(day, 1))));
+});
+
+/// Nothing but this [day].
+Days only(DateTime day) => (from: day, to: daysAfter(day, 1));

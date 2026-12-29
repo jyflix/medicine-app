@@ -67,7 +67,7 @@ class StatTile extends StatelessWidget {
   final bool arrow;
 
   /// How the big number is set. A [figure] of plain text has it already.
-  static final figureStyle = numberStyle(26);
+  static final figureStyle = numberStyle(28);
 
   ({String text, String words, Tone tone, IconData icon})? get _change {
     final by = change;
@@ -139,17 +139,16 @@ class StatTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (icon != null) ...[
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: Gap.s,
-                  runSpacing: Gap.s,
-                  children: [IconWell(icon!, size: 38), ?tag],
-                ),
+              Row(
+                children: [
+                  IconWell(icon!, size: 38),
+                  const SizedBox(width: Gap.s),
+                  Expanded(
+                    child: Align(alignment: AlignmentDirectional.centerEnd, child: tag),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: Gap.m),
               number,
             ] else
               Wrap(
@@ -158,11 +157,11 @@ class StatTile extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [number, ?tag],
               ),
-            const SizedBox(height: 3),
-            WholeWords(child: Text(label, style: context.text.bodySmall)),
+            const SizedBox(height: 2),
+            WholeWords(child: Text(label, style: context.text.titleSmall)),
             if (note != null) ...[
               const SizedBox(height: 2),
-              WholeWords(child: Text(note!, style: context.text.bodySmall!.copyWith(fontSize: 13))),
+              WholeWords(child: Text(note!, style: context.text.bodySmall)),
             ],
           ],
         ),

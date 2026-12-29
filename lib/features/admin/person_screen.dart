@@ -6,7 +6,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../common/button_row.dart';
+import '../staff/even_lines.dart';
 import '../staff/people_facts.dart';
 import '../staff/pulse.dart';
 import '../staff/section.dart';
@@ -37,9 +37,9 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with MinutePage {
         children: [
           EmptyState(
             art: const Spot(SpotKind.team),
-            title: 'This account is gone',
-            body: 'It was deleted, or it never existed.',
-            action: 'See all people',
+            title: 'Account not found',
+            body: 'It may have been deleted',
+            action: 'All people',
             onAction: () => context.go(Paths.adminPeople),
           ),
         ],
@@ -65,47 +65,29 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with MinutePage {
           if (person.role == Role.customer) CustomerPart(person, facts: facts, now: now),
           if (person.role == Role.rider) RiderPart(person, facts: facts, now: now),
         ],
-        if (person.status == UserStatus.pending)
-          Panel(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: Gap.m,
-              children: [
-                Icon(Icons.shield_outlined, color: context.pal.primaryText),
-                Expanded(child: Text('${accessOf(person.role)} Approve only people you know.')),
-              ],
-            ),
-          ),
-        if (!isMe) AccessPart(person),
+        if (person.status == UserStatus.pending) _BeforeApproval(person),
+        AccountPart(person, isMe: isMe),
         if (ActivityPanel.isUseful(ref, person.id))
-          Section('Recent activity', child: ActivityPanel(person.id, now: now)),
+          Section('Activity', child: ActivityPanel(person.id, now: now)),
       ],
     );
   }
 
   /// What to do next, always in the same place.
   Widget _next(AppUser person) => switch (person.status) {
-    // Somebody who was turned down has never been let in, so this is not "unblock".
-    UserStatus.blocked when person.needsApproval => _approval(person),
-    UserStatus.pending => ButtonRow(
-      least: 236,
-      buttons: [
-        (
-          1,
-          CapsuleButton(
-            label: 'Turn down',
-            tone: ButtonTone.soft,
-            // The answer to the question may be no.
-            celebrate: false,
-            onPressed: () => _turnDown(person),
-          ),
-        ),
-        (1, _approval(person)),
-      ],
+    // Somebody who was rejected has never been let in, so this is not "unblock".
+    UserStatus.blocked when person.needsApproval => CapsuleButton(
+      label: 'Approve',
+      onPressed: () => _approve(person),
+    ),
+    UserStatus.pending => DecisionButtons(
+      onReject: () => reject(context, ref, person),
+      onApprove: () => _approve(person),
     ),
     // The money first. Unblocking is a row further down then.
     UserStatus.blocked when !ref.watch(openMoneyProvider(person.id)).isEven => CapsuleButton(
-      label: 'Settle up with ${person.firstName}',
+      label: 'Settle up',
+      icon: Icons.swap_horiz_rounded,
       celebrate: false,
       onPressed: () => settleUp(context, person),
     ),
@@ -125,37 +107,14 @@ class _PersonScreenState extends ConsumerState<PersonScreen> with MinutePage {
     ),
   };
 
-  Widget _approval(AppUser person) => CapsuleButton(
-    label: 'Approve',
-    onPressed: () async {
-      await approve(ref, person);
-      if (!mounted) return;
-      Toast.show(context, '${person.firstName} can start now', tone: Tone.good);
-    },
-  );
-
-  /// There is no way to delete somebody's account, so a no means that it stays blocked.
-  Future<void> _turnDown(AppUser person) async {
-    final sure = await askFirst(
-      context,
-      title: 'Turn ${person.firstName} down?',
-      body:
-          '${person.name} is told that the account is blocked. You can change your mind on this '
-          'page at any time.',
-      confirm: 'Turn down',
-      cancel: 'Keep waiting',
-      danger: true,
-    );
-    if (!sure || !mounted) return;
-    await attempt(
-      context,
-      () => ref.read(apiProvider).setUserStatus(person.id, UserStatus.blocked),
-      done: '${person.firstName} was turned down',
-    );
+  Future<void> _approve(AppUser person) async {
+    await approve(ref, person);
+    if (!mounted) return;
+    Toast.show(context, approvedWords(person), tone: Tone.good);
   }
 }
 
-/// Face, role and standing. The name is the title of the page.
+/// Face, role and phone number. The name is the title of the page.
 class _Header extends StatelessWidget {
   const _Header(this.person, {required this.isMe});
 
@@ -164,77 +123,77 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rider = person.rider;
-    final quiet = context.text.bodyMedium!.copyWith(color: context.pal.muted);
+    final online = person.isActive ? person.rider?.online : null;
+    final tags = [
+      ?standingOf(person),
+      if (online != null)
+        Tag(online ? 'On duty' : 'Off duty', tone: online ? Tone.good : Tone.plain),
+      if (isMe) const Tag('You'),
+    ];
     final face = Springy(
       from: 0.7,
       target: 1,
       spring: Motion.bouncy,
       builder: (context, t, child) => Transform.scale(scale: t, child: child),
       child: ExcludeSemantics(
-        child: Avatar(
-          name: person.name,
-          tint: person.tint,
-          size: 84,
-          online: person.isActive ? rider?.online : null,
-        ),
+        child: Avatar(name: person.name, tint: person.tint, size: 76, online: online),
       ),
     );
     final facts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(person.role.label, style: context.text.titleLarge),
-        const SizedBox(height: Gap.s),
-        Wrap(
-          spacing: Gap.s,
-          runSpacing: Gap.xs,
-          children: [
-            switch (person.status) {
-              UserStatus.active => const Tag('Active', tone: Tone.good, icon: Icons.check_rounded),
-              UserStatus.pending => const Tag(
-                'Waiting for approval',
-                tone: Tone.warn,
-                icon: Icons.hourglass_top_rounded,
-              ),
-              UserStatus.blocked => const Tag('Blocked', tone: Tone.bad, icon: Icons.block_rounded),
-            },
-            if (isMe) const Tag('You'),
-            if (rider != null && person.isActive)
-              Tag(rider.online ? 'On duty' : 'Off duty', tone: Tone.plain),
-          ],
-        ),
-        const SizedBox(height: Gap.s),
-        Text(phoneLabel(person.phone), style: quiet),
-        if (person.email case final email? when email.isNotEmpty)
-          // Broken over two lines it could not be read out.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(email, style: quiet),
-          ),
+        const SizedBox(height: 2),
         Text(
-          [
-            sinceOf(person),
-            if (rider != null) vehicleOf(rider),
-            if (rider != null && rider.licenceNo.isNotEmpty) 'Licence ${rider.licenceNo}',
-          ].join('\n'),
-          style: quiet,
+          phoneLabel(person.phone),
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: Gap.s),
+          Wrap(spacing: Gap.s, runSpacing: Gap.xs, children: tags),
+        ],
+      ],
+    );
+    return context.roomy
+        ? Row(
+            spacing: Gap.l,
+            children: [
+              face,
+              Expanded(child: facts),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Gap.m,
+            children: [face, facts],
+          );
+  }
+}
+
+/// What somebody will be able to see and do, for the one who decides.
+class _BeforeApproval extends StatelessWidget {
+  const _BeforeApproval(this.person);
+
+  final AppUser person;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 14,
+      children: [
+        if (context.roomy) const IconWell(Icons.shield_outlined),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Gap.xs,
+            children: [
+              Text('Approve only people you know', style: context.text.titleMedium),
+              EvenLines(child: Text(accessOf(person.role), style: context.text.bodySmall)),
+            ],
+          ),
         ),
       ],
-    );
-    if (!context.roomy) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Gap.m,
-        children: [face, facts],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Gap.l,
-      children: [
-        face,
-        Expanded(child: facts),
-      ],
-    );
-  }
+    ),
+  );
 }

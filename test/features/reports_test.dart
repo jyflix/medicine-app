@@ -7,9 +7,14 @@ import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/features/common/sales.dart';
 import 'package:pharmacy/features/counter/report.dart';
 import 'package:pharmacy/features/counter/widgets/report_panels.dart';
+import 'package:pharmacy/features/staff/day_bar.dart';
+import 'package:pharmacy/features/staff/day_calendar.dart';
 import 'package:pharmacy/features/staff/month_bar.dart';
+import 'package:pharmacy/features/staff/report_link.dart';
 import 'package:pharmacy/features/staff/sales_figures.dart';
+import 'package:pharmacy/features/staff/sales_parts.dart';
 import 'package:pharmacy/features/staff/staircase.dart';
+import 'package:pharmacy/features/staff/words.dart' show whole;
 import 'package:pharmacy_core/pharmacy_core.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, ShareResult, ShareResultStatus;
 
@@ -55,7 +60,14 @@ extension on TestApp {
   Map<String, StatTile> get tiles => {
     for (final t in tester.widgetList<StatTile>(find.byType(StatTile))) t.label: t,
   };
-  Money get sales => (tiles['Sales']!.figure! as RollingMoney).value;
+
+  /// The large number of the report, and what is said about the time before.
+  Money get sales => tester
+      .widget<RollingMoney>(
+        find.descendant(of: find.byType(SalesCard), matching: find.byType(RollingMoney)).first,
+      )
+      .value;
+  SalesTrend get trend => tester.widget(find.byType(SalesTrend));
   int get orders => (tiles['Orders']!.figure! as RollingNumber).value.toInt();
   LineChart get chart => tester.widget(find.byType(LineChart));
 
@@ -87,6 +99,10 @@ void Function(Db db) _sellsSince(DateTime day) => (db) {
     updatedAt: day,
   );
   db.put(Col.orders, bill);
+  // Whoever rides for the pharmacy has been there since.
+  for (final u in db.all(Col.users).where((u) => u.role == Role.rider).toList()) {
+    if (day.isBefore(u.createdAt)) db.put(Col.users, u.copyWith(createdAt: day));
+  }
 };
 
 void main() {
@@ -125,6 +141,8 @@ void main() {
         Report.over(days, at ?? now, orders: orders, products: const [], categories: const []);
     Report month(DateTime month, List<Order> orders, {DateTime? at}) =>
         Report.month(month, at ?? now, orders: orders, products: const [], categories: const []);
+    Report day(DateTime day, List<Order> orders, {DateTime? at}) =>
+        Report.day(day, at ?? now, orders: orders, products: const [], categories: const []);
 
     test('compares only with days that the shop was there for', () {
       // The books begin in the middle of the thirty days before.
@@ -138,6 +156,49 @@ void main() {
       final dayBefore = DateTime(2027, 1, 16, 12);
       expect(over(30, [sold(dayBefore), sold(first)], at: dayBefore).before, isNull);
       expect(over(7, const []).comparesFrom, isNull, reason: 'nothing was sold yet');
+    });
+
+    test('of a day is all of that day, beside the same weekday before', () {
+      final books = [
+        sold(DateTime(2026, 6, 11)),
+        sold(DateTime(2026, 6, 10, 23, 59), rupees: 40),
+        sold(DateTime(2026, 6, 10), rupees: 25),
+        sold(DateTime(2026, 6, 9, 23, 59)),
+        sold(DateTime(2026, 6, 3, 22), rupees: 30),
+        sold(DateTime(2026, 6, 2, 22)),
+      ];
+      final wednesday = day(DateTime(2026, 6, 10), books);
+      expect((wednesday.isDay, wednesday.runs, wednesday.days), (true, false, 1));
+      expect(wednesday.sales.total, const Money(6500));
+      expect(wednesday.sales.orders, 2);
+      expect(wednesday.before!.total, const Money(3000), reason: 'all of the 3rd of June');
+      expect(wednesday.byHour, hasLength(24));
+      expect(
+        Money.sum([for (final h in wednesday.byHour) h.app + h.counter]),
+        wednesday.sales.total,
+      );
+      expect(wednesday.dayTable, hasLength(2));
+      expect(wednesday.span, '2026-06-10');
+      expect(wednesday.when(now), 'Wed, 10 Jun');
+      expect(wednesday.then(now), 'Wed, 3 Jun');
+      // Too early for a week before it.
+      final first = day(DateTime(2026, 6, 3), books);
+      expect(first.before, isNull);
+      expect(first.comparesFrom, DateTime(2026, 6, 10));
+    });
+
+    test('of today stands beside the same hours of a week before', () {
+      final today = day(DateTime(2026, 6, 18), [
+        sold(DateTime(2026, 6, 18, 9)),
+        sold(DateTime(2026, 6, 11, 11, 30), rupees: 500),
+        sold(DateTime(2026, 6, 11, 11), rupees: 20),
+        sold(DateTime(2026, 6), rupees: 1),
+      ]);
+      expect(today.runs, true);
+      expect(today.sales.total, const Money(10000));
+      expect(today.before!.total, const Money(2000), reason: 'it is twenty past eleven');
+      expect(today.byHour.last.hour, lessThan(24));
+      expect(today.then(now), 'last Thursday');
     });
 
     test('of a month that runs stands beside the same days of the one before', () {
@@ -261,10 +322,57 @@ void main() {
         final sold = app.soldIn(daysAfter(today, 1 - days), daysAfter(today, 1));
         expect(app.sales, Money.sum(sold.map((o) => o.sale)), reason: '$days days');
         expect(app.orders, sold.length);
-        expect(app.tiles['Sales']!.change, isNotNull);
+        expect(app.trend.before, isNotNull);
+        expect(find.text('vs previous $days days'), findsOne);
         expect(app.chart.points, hasLength(days));
         expect(app.chart.before, hasLength(days));
         expect(find.byType(MonthBar), findsNothing);
+        expect(find.byType(DayBar), findsNothing);
+      }
+    });
+
+    testWidgets('shows a day of the calendar', (tester) async {
+      final app = await reports(tester);
+      await app.say('Day');
+      expect(find.text('Today'), findsOne);
+      expect(find.text('vs last Thursday'), findsOne);
+      await app.say('Today');
+      await app.press(find.descendant(of: find.byType(SalesMonth), matching: find.text('10')));
+      final day = DateTime(2026, 6, 10), sold = app.soldIn(day, DateTime(2026, 6, 11));
+      expect(sold, isNotEmpty);
+      expect(app.sales, Money.sum(sold.map((o) => o.sale)));
+      expect(app.orders, sold.length);
+      expect(find.text('vs Wed, 3 Jun'), findsOne);
+      final week = app.soldIn(DateTime(2026, 6, 3), DateTime(2026, 6, 4));
+      expect(app.trend.before, Money.sum(week.map((o) => o.sale)));
+      expect(find.text('vs ${week.length}'), findsOne);
+      final bars = tester.widget<BarChart>(find.byType(BarChart)).points;
+      expect(bars, hasLength(24));
+      for (final (hour, bar) in bars.indexed) {
+        final then = sold.where((o) => o.createdAt.hour == hour);
+        expect(bar.total, Money.sum(then.map((o) => o.sale)).minor, reason: '$hour');
+      }
+
+      // One day further by the arrow, and today again with a single tap.
+      await app.press(find.byWidgetPredicate((w) => w is RoundButton && w.label == 'Thu, 11 Jun'));
+      expect(app.orders, app.soldIn(DateTime(2026, 6, 11), DateTime(2026, 6, 12)).length);
+      await app.press(find.widgetWithText(CapsuleButton, 'Today'));
+      expect(app.orders, app.soldIn(DateTime(2026, 6, 18), DateTime(2026, 6, 19)).length);
+      expect(find.widgetWithText(CapsuleButton, 'Today'), findsNothing);
+    });
+
+    testWidgets('opens on what the page before was about', (tester) async {
+      final app = await reports(tester);
+      for (final (path, words) in [
+        (reportPath(day: DateTime(2026, 6, 10)), 'Wed, 10 Jun'),
+        (reportPath(days: 30), '20 May to 18 Jun'),
+        (reportPath(), '12 Jun to 18 Jun'),
+        // Somebody typed it.
+        ('${Paths.shopReports}?day=soon&days=5', '12 Jun to 18 Jun'),
+      ]) {
+        await app.go(Paths.shopHome);
+        await app.push(path);
+        expect(find.text(words), findsOne, reason: path);
       }
     });
 
@@ -272,11 +380,12 @@ void main() {
       final app = await reports(tester);
       expect(find.text('12 Jun to 18 Jun'), findsOne);
       await app.say('30 days');
-      expect(find.text('20 May to 18 Jun. Comparisons start on 3 Jul'), findsOne);
-      expect(app.tiles['Sales']!.change, isNull);
+      expect(find.text('20 May to 18 Jun'), findsOne);
+      expect(find.text('Comparison from 3 Jul'), findsOne);
+      expect(find.byType(SalesTrend), findsNothing);
       expect(app.chart.before, isNull);
       await app.say('Month');
-      expect(find.text('Comparisons start with Jul 2026'), findsOne);
+      expect(find.text('Comparison from Jul 2026'), findsOne);
     });
 
     testWidgets('shows a month of the calendar beside the one before', (tester) async {
@@ -285,11 +394,10 @@ void main() {
       expect(find.text('Jun 2026'), findsWidgets);
       final june = app.soldIn(DateTime(2026, 6), DateTime(2026, 6, 19));
       expect(app.orders, june.length);
-      expect(find.text('${june.length} orders so far'), findsOne);
       expect(app.chart.points, hasLength(18), reason: 'the days that have begun');
       expect(app.chart.before, hasLength(18));
-      expect(app.chart.series, ('Jun 2026', 'May 2026'));
-      expect(app.tiles['Sales']!.note, startsWith('By 18 May ₹'));
+      expect(app.chart.series, ('Jun 2026', '1 to 18 May'));
+      expect(find.text('vs 1 to 18 May'), findsOne);
       expect(_named('Jul 2026'), findsNothing);
 
       await tester.tap(_named('May 2026'));
@@ -298,7 +406,7 @@ void main() {
       expect(app.sales, Money.sum(may.map((o) => o.sale)));
       expect(app.chart.points, hasLength(31));
       expect(app.chart.before, hasLength(30), reason: 'April has no 31st');
-      expect(app.tiles['Sales']!.note, startsWith('Apr 2026 ₹'));
+      expect(find.text('vs Apr 2026'), findsOne);
     });
 
     testWidgets('begins with the month that has just ended', (tester) async {
@@ -323,7 +431,7 @@ void main() {
         await app.settle();
       }
       expect(line.asked, contains('pastOrders'));
-      expect(find.text('No sales in Feb 2026'), findsOne);
+      expect(find.text('No sales'), findsOne);
 
       line.broken = true;
       await tester.tap(_named('Jan 2026'));
@@ -332,7 +440,7 @@ void main() {
       expect(find.byType(StatTile), findsNothing);
       line.broken = false;
       await app.say('Try again');
-      expect(find.text('No sales in Jan 2026'), findsOne);
+      expect(find.text('No sales'), findsOne);
       await tester.tap(_named('Dec 2025'));
       await app.settle();
       expect(app.orders, 1);
@@ -353,16 +461,16 @@ void main() {
       await app.say('Month');
       final shared = _catchShares();
       final report = app.container
-          .read(reportProvider((days: null, month: DateTime(2026, 6))))
+          .read(reportProvider((day: null, days: null, month: DateTime(2026, 6))))
           .requireValue;
-      await tester.tap(_named('Share as a table'));
+      await tester.tap(_named('Export'));
       await app.settle();
-      for (final title in ['Day by day', 'By medicine', 'Every bill', 'GST by rate']) {
+      for (final title in ['Daily sales', 'Products', 'Bills', 'GST by rate']) {
         await tester.tap(find.text(title).last);
         await app.settle();
       }
       expect(shared, hasLength(4));
-      expect(shared.first.fileNameOverrides, ['Sales by day 2026-06-01 to 2026-06-18.csv']);
+      expect(shared.first.fileNameOverrides, ['Daily sales 2026-06-01 to 2026-06-18.csv']);
       expect(report.dayTable, hasLength(1 + 18));
       expect(sum(report.dayTable, 'Total'), report.sales.total);
       final bills = report.billTable;
@@ -397,19 +505,11 @@ void main() {
         },
       );
       final sales = app.sales;
-      await tester.tap(find.widgetWithText(StatTile, 'Sales'));
-      await app.settle();
+      await app.say('Breakdown');
       final stairs = tester.widget<Staircase>(find.byType(Staircase)).steps;
       expect(
         [for (final s in stairs) s.label],
-        [
-          'Goods at your prices',
-          'Coupons and points',
-          'Delivery and packing',
-          'Round off',
-          'Refunds',
-          'Sales',
-        ],
+        ['Products', 'Discounts', 'Fees', 'Round off', 'Refunds', 'Sales'],
       );
       final week = app.soldIn(daysAfter(dayOf(app.now), -6), app.now);
       final back = Money.sum(week.map((o) => o.refunded));
@@ -418,27 +518,25 @@ void main() {
       expect(stairs.last.amount, sales);
       final steps = stairs.sublist(0, stairs.length - 1).map((s) => s.amount);
       expect(Money.sum(steps), sales, reason: 'each step begins where the last one ended');
-      expect(find.textContaining('belong to the riders'), findsOne);
+      final tips = Money.sum(week.where((o) => o.isSale).map((o) => o.bill.tip));
+      final row = find.widgetWithText(PanelRow, 'Rider tips, not in sales');
+      expect(find.descendant(of: row, matching: find.text('$tips')), findsOne);
     });
 
-    testWidgets('tells what is left, as far as buying prices are known', (tester) async {
+    testWidgets('tells the profit, as far as buying prices are known', (tester) async {
       final app = await reports(tester);
       Earned earned(DateTime from, DateTime to) =>
           earnedOn(placedBetween(app.all.all(Col.orders), from, to));
       await app.say('Month');
       final june = earned(DateTime(2026, 6), DateTime(2026, 6, 19));
-      final left = app.tiles['What is left']!;
-      expect((left.figure! as RollingMoney).value, june.sales - june.cost);
-      expect(left.note, startsWith('After GST and buying the goods'));
+      final profit = app.tiles['Profit']!;
+      expect((profit.figure! as RollingMoney).value, whole(june.sales - june.cost));
       // In the first weeks nobody wrote them down.
       await tester.tap(_named('May 2026'));
       await app.settle();
       final may = earned(DateTime(2026, 5), DateTime(2026, 6));
       expect(may.known, inExclusiveRange(0, may.orders));
-      expect(
-        app.tiles['What is left']!.note,
-        endsWith('. Counts the ${may.known} of ${may.orders} finished orders with a buying price.'),
-      );
+      expect(app.tiles['Profit']!.note, 'From ${may.known} of ${may.orders} orders');
     });
 
     testWidgets('says nothing about buying prices when they are all known', (tester) async {
@@ -457,10 +555,10 @@ void main() {
         },
       );
       await app.say('Month');
-      expect(app.tiles['What is left']!.note, 'After GST and buying the goods');
+      expect(app.tiles['Profit']!.note, isNull);
     });
 
-    testWidgets('does not speak of what is left without a buying price', (tester) async {
+    testWidgets('does not speak of a profit without a buying price', (tester) async {
       final app = await reports(
         tester,
         prepare: (db) {
@@ -473,8 +571,7 @@ void main() {
           }
         },
       );
-      expect(app.tiles.keys, containsAll(['Sales', 'Orders']));
-      expect(app.tiles.keys, isNot(contains('What is left')));
+      expect(app.tiles.keys, ['Orders', 'Average order']);
     });
 
     testWidgets('leads to the register, and unfolds more best sellers', (tester) async {
@@ -494,7 +591,9 @@ void main() {
       await app.settle();
       final cost = tester.widget<DeliveryPanel>(find.byType(DeliveryPanel)).cost;
       expect(cost.trips, greaterThan(0));
-      expect(find.textContaining(RegExp(r'^You add ₹\d+ a trip')), findsOne);
+      final each = whole(Money(((cost.toRiders - cost.fromCustomers).minor / cost.trips).round()));
+      expect(find.widgetWithText(PanelRow, 'Cost per delivery'), findsOne);
+      expect(find.text('$each'), findsOne);
     });
 
     testWidgets('leaves the costs out for a shopkeeper', (tester) async {
@@ -514,10 +613,11 @@ void main() {
           }
         },
       );
-      expect(find.text('No sales in these days'), findsOne);
-      await app.say('Month');
-      expect(find.text('No sales in Jun 2026'), findsOne);
-      expect(find.textContaining('Comparisons'), findsNothing);
+      for (final span in ['7 days', 'Day', 'Month']) {
+        await app.say(span);
+        expect(find.text('No sales'), findsOne, reason: span);
+        expect(find.textContaining('Comparison'), findsNothing);
+      }
     });
   });
 }

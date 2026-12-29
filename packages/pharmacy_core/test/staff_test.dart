@@ -129,7 +129,7 @@ void main() {
         'bad-input',
         () => boss.saveSettings(s.copyWith(closedWeekdays: const [1, 2, 3, 4, 5, 6, 7])),
       );
-      expect(fault.message, contains('one day of the week'));
+      expect(fault.message, contains('one day a week'));
       for (final day in [0, 8]) {
         await w.refuses('bad-input', () => boss.saveSettings(s.copyWith(closedWeekdays: [day])));
       }
@@ -220,7 +220,7 @@ void main() {
         'in-use',
         () => boss.saveCoupon(used.copyWith(code: 'WELCOME2')),
       );
-      expect(fault.message, 'WELCOME has been used, so its code has to stay.');
+      expect(fault.message, 'WELCOME has been used, so the code cannot change.');
       await boss.saveCoupon(used.copyWith(title: 'Hello'));
       await cust.cancelOrder(o.id, 'Changed my mind');
       expect(w.db.all(Col.coupons).single.used, 0, reason: 'the order still finds its coupon');
@@ -383,7 +383,7 @@ void main() {
       await w.refuses('pending', () => w.as('new').setOnline(true));
       await boss.setUserStatus('new', UserStatus.active);
       await w.as('new').setOnline(true);
-      expect(noticesOf('new').single.title, 'You are approved');
+      expect(noticesOf('new').single.title, 'Account approved');
       expect(audit(), ['Approved an account: Person new, rider']);
     });
 
@@ -419,7 +419,7 @@ void main() {
       await boss.setUserStatus('new', UserStatus.blocked);
       expect(w.user('new').needsApproval, isTrue, reason: 'The button should not say "Unblock"');
       await boss.setUserStatus('new', UserStatus.active);
-      expect(noticesOf('new').single.title, 'You are approved');
+      expect(noticesOf('new').single.title, 'Account approved');
       await boss.setUserStatus('new', UserStatus.blocked);
       expect(w.user('new').needsApproval, isFalse);
       await boss.setUserStatus('new', UserStatus.active);
@@ -491,7 +491,7 @@ void main() {
           (next.status, next.payStatus, next.refunded),
           (OrderStatus.returned, PayStatus.refunded, o.bill.total),
         );
-        expect(next.cancelReason, 'The rider could not finish the trip.');
+        expect(next.cancelReason, 'Rider could not complete the delivery');
         expect(next.events.last.byUserId, 'boss');
         expect((next.comingBack, w.product('para').stockOn(w.time)), (true, 18));
         expect(w.wallet('cust'), Money.of(200));
@@ -572,7 +572,7 @@ void main() {
       await boss.resetPassword('cust', 'mango tree');
       expect(w.engine.signIn('9000000001', 'mango tree').id, 'cust');
       await w.refuses('bad-login', () async => w.engine.signIn('9000000001', 'secret1'));
-      expect(noticesOf('cust').single.title, 'Your password was reset');
+      expect(noticesOf('cust').single.title, 'Password reset');
       expect(audit(), ['Reset a password: Person cust']);
       expect(jsonEncode(w.db.toJson()), isNot(contains('mango')));
     });
@@ -641,7 +641,7 @@ void main() {
       Future<void> send(Set<Role> roles) =>
           boss.broadcast(title: 'Hello', body: 'Team only', roles: roles);
       final fault = await w.refuses('bad-input', () => send({Role.shopkeeper}));
-      expect(fault.message, 'Nobody would get this. Choose someone else.');
+      expect(fault.message, 'Nobody would get this. Choose another group.');
       await send({Role.shopkeeper, Role.support});
       expect(w.db.all(Col.notices).map((n) => n.userId), ['help']);
     });
@@ -704,7 +704,7 @@ void main() {
       await help.updateTicket(ticket.id, status: TicketStatus.resolved);
       expect((seen().status, seen().agentId), (TicketStatus.resolved, 'boss'));
       final told = noticesOf('cust').single;
-      expect((told.title, told.route), ('We marked "Late order" as solved', Paths.chat(ticket.id)));
+      expect((told.title, told.route), ('Solved: Late order', Paths.chat(ticket.id)));
     });
 
     test('leave the list of the others once somebody has them', () async {

@@ -38,8 +38,8 @@ class CustomerPart extends ConsumerStatefulWidget {
 }
 
 class _CustomerPartState extends ConsumerState<CustomerPart> {
-  static const _few = 3, _step = 10;
-  int _orders = _few, _entries = _step;
+  static const _fewOrders = 3, _fewEntries = 5, _step = 10;
+  int _orders = _fewOrders, _entries = _fewEntries;
   LedgerKind _kind = LedgerKind.wallet;
 
   @override
@@ -82,7 +82,7 @@ class _CustomerPartState extends ConsumerState<CustomerPart> {
           ],
         ),
         CapsuleButton(
-          label: 'Credit the wallet',
+          label: 'Add credit',
           icon: Icons.add_rounded,
           tone: ButtonTone.soft,
           onPressed: () => showCredit(context, person).ignore(),
@@ -90,11 +90,7 @@ class _CustomerPartState extends ConsumerState<CustomerPart> {
         Section(
           'Orders',
           child: facts.orders.isEmpty
-              ? _Quiet(
-                  reach == null
-                      ? '${person.firstName} has not ordered yet.'
-                      : 'No orders in the last ${Engine.daysOnPhones} days.',
-                )
+              ? _Quiet(reach == null ? 'No orders yet' : 'No recent orders')
               : Column(
                   children: [
                     for (final o in facts.orders.take(_orders))
@@ -109,7 +105,7 @@ class _CustomerPartState extends ConsumerState<CustomerPart> {
                       ),
                     if (facts.orders.length > _orders)
                       CapsuleButton(
-                        label: _orders == _few ? 'Show more orders' : 'Show even more',
+                        label: 'Show more',
                         tone: ButtonTone.soft,
                         onPressed: () => setState(() => _orders += _step),
                       ),
@@ -117,7 +113,7 @@ class _CustomerPartState extends ConsumerState<CustomerPart> {
                 ),
         ),
         Section(
-          'Wallet and points',
+          'Transactions',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -129,18 +125,14 @@ class _CustomerPartState extends ConsumerState<CustomerPart> {
                 value: _kind,
                 onChanged: (kind) => setState(() {
                   _kind = kind;
-                  _entries = _step;
+                  _entries = _fewEntries;
                 }),
               ),
-              const SizedBox(height: Gap.s),
+              const SizedBox(height: Gap.xs),
               if (entries.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: Gap.s),
-                  child: _Quiet(
-                    _kind == LedgerKind.wallet
-                        ? 'Nothing has gone in or out of the wallet.'
-                        : 'No points earned or used.',
-                  ),
+                const Padding(
+                  padding: EdgeInsets.only(top: Gap.m),
+                  child: _Quiet('No transactions yet'),
                 )
               else
                 LedgerPanel(
@@ -187,8 +179,7 @@ class RiderPart extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final money = ref.watch(openMoneyProvider(person.id));
-    final reach = _reach(person, now), onTime = facts.onTime;
-    final info = person.rider, ratings = info?.ratingCount ?? 0;
+    final reach = _reach(person, now), onTime = facts.onTime, info = person.rider;
     final jobs = [...facts.orders.where((o) => o.status.isOpen)];
     LedgerEntry? paid;
     for (final e in ref.rows(Col.ledger)) {
@@ -201,7 +192,7 @@ class RiderPart extends ConsumerWidget {
       children: [
         if (jobs.isNotEmpty)
           Section(
-            'With ${person.firstName} now',
+            'Current orders',
             child: Column(
               spacing: Gap.m,
               children: [
@@ -217,13 +208,12 @@ class RiderPart extends ConsumerWidget {
             ),
           ),
         TileGrid(
-          least: 100,
+          least: 94,
           tiles: [
             StatTile(
               label: 'Trips',
               icon: Icons.two_wheeler_rounded,
               figure: RollingNumber(value: facts.done, style: StatTile.figureStyle),
-              note: reach,
             ),
             StatTile(
               label: 'On time',
@@ -236,67 +226,44 @@ class RiderPart extends ConsumerWidget {
                       suffix: '%',
                       style: StatTile.figureStyle,
                     ),
-              note: onTime == null ? 'No trips yet' : '${facts.kept} of ${facts.promises}',
             ),
             StatTile(
               label: 'Rating',
               icon: Icons.star_rounded,
-              value: ratings == 0 ? '-' : info!.rating.toStringAsFixed(1),
-              note: ratings == 0 ? 'None yet' : count(ratings, 'rating'),
+              value: (info?.ratingCount ?? 0) == 0 ? '-' : info!.rating.toStringAsFixed(1),
             ),
           ],
         ),
-        PanelGroup(
-          children: [
-            _sum(context, Icons.payments_outlined, 'Cash to hand in', money.cash),
-            _sum(
-              context,
-              Icons.savings_outlined,
-              'Earned, not paid out',
-              money.pay,
-              paid == null
-                  ? null
-                  : [
-                      'Last paid ${midSentence(dayLabel(paid.at, now))}',
-                      if (paid.paidBy case final by?) by == PayMethod.upi ? 'by UPI' : 'in cash',
-                    ].join(', '),
+        if (reach != null) Text('Trips: ${midSentence(reach)}', style: context.text.bodySmall),
+        TileGrid(
+          tiles: [
+            StatTile(
+              label: 'To collect',
+              icon: Icons.payments_rounded,
+              figure: RollingMoney(value: money.cash, style: StatTile.figureStyle),
+              note: 'Cash',
             ),
-            PanelRow(
-              icon: money.isEven ? Icons.check_rounded : Icons.swap_horiz_rounded,
-              title: money.isEven ? 'Nothing to settle' : 'Settle up with ${person.firstName}',
-              subtitle: settleWords(person.firstName, cash: money.cash, pay: money.pay),
-              onTap: money.isEven ? null : () => settleUp(context, person).ignore(),
+            StatTile(
+              label: 'To pay',
+              icon: Icons.savings_rounded,
+              figure: RollingMoney(value: money.pay, style: StatTile.figureStyle),
+              note: paid == null ? 'Earnings' : 'Paid ${midSentence(dayLabel(paid.at, now))}',
             ),
           ],
+        ),
+        Unfold(
+          child: money.isEven
+              ? null
+              : CapsuleButton(
+                  key: const ValueKey('settle'),
+                  label: 'Settle up',
+                  icon: Icons.swap_horiz_rounded,
+                  tone: ButtonTone.soft,
+                  celebrate: false,
+                  onPressed: () => settleUp(context, person).ignore(),
+                ),
         ),
       ],
     );
   }
-
-  /// An amount that rolls when it changes, and gets smaller before it pushes the words beside
-  /// it off the screen. With very large letters it stands below them.
-  static Widget _sum(
-    BuildContext context,
-    IconData icon,
-    String title,
-    Money amount, [
-    String? note,
-  ]) => PanelRow(
-    icon: icon,
-    title: title,
-    subtitle: note,
-    value: context.roomy ? null : '$amount',
-    trailing: !context.roomy
-        ? null
-        : ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: RollingMoney(
-                value: amount,
-                style: numberStyle(18, weight: FontWeight.w700, color: context.pal.ink),
-              ),
-            ),
-          ),
-  );
 }

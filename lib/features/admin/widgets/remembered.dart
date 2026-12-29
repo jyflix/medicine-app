@@ -8,11 +8,6 @@ final seenRatingsProvider = NotifierProvider<RememberedIds, Set<String>>(
   () => RememberedIds('seen-ratings'),
 );
 
-/// People whose approval has to wait. They stay on the people screen, folded away.
-final setAsideProvider = NotifierProvider<RememberedIds, Set<String>>(
-  () => RememberedIds('set-aside'),
-);
-
 /// Records this phone remembers under [key], so that nobody has to deal with them twice.
 final class RememberedIds extends Notifier<Set<String>> {
   RememberedIds(this.key);
@@ -26,10 +21,6 @@ final class RememberedIds extends Notifier<Set<String>> {
   Set<String> build() => {...?ref.watch(myStoreProvider).read(key)?.split(' ')};
 
   void add(String id) => _keep({...state, id});
-
-  void remove(String id) => _keep({...state}..remove(id));
-
-  void clear() => _keep(const {});
 
   void _keep(Set<String> ids) {
     state = {...ids.skip(ids.length > _most ? ids.length - _most : 0)};

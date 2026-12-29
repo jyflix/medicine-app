@@ -1,21 +1,38 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../staff/day_bar.dart';
 import '../staff/month_bar.dart';
 import '../staff/older_orders.dart' show openedProvider;
+import '../staff/past_orders.dart' show firstDayProvider;
+import '../staff/report_link.dart';
 import '../staff/rx_register.dart';
+import '../staff/sales_parts.dart';
 import 'drawer.dart';
 import 'drawer_screen.dart';
 import 'report.dart';
 import 'widgets/adding_up.dart';
 import 'widgets/report_panels.dart';
 
-/// How the shop is doing over a week, thirty days or a month of the calendar, and the same as
-/// tables for whoever does the books.
+/// What a report can be about.
+enum _Span {
+  day('Day'),
+  week('7 days', 7),
+  days30('30 days', 30),
+  month('Month');
+
+  const _Span(this.label, [this.days]);
+
+  final String label;
+  final int? days;
+}
+
+/// How the shop is doing on a day, over a week, thirty days or a month of the calendar, and the
+/// same as tables for whoever does the books.
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
 
@@ -24,10 +41,17 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
-  /// How many days the report covers. Null shows a month of the calendar.
-  int? _days = 7;
+  /// What the page that led here asked for, see [reportPath].
+  late final ReportTime? _asked = reportTimeIn(GoRouterState.of(context).uri);
+  late _Span _span = _asked?.day != null
+      ? _Span.day
+      : _Span.values.where((s) => s.days != null && s.days == _asked?.days).firstOrNull ??
+            _Span.week;
 
-  /// The month on show when [_days] is null. Null until somebody has chosen one, see [_latest].
+  /// The day on show in [_Span.day]. Null is today.
+  late DateTime? _day = _asked?.day;
+
+  /// The month on show in [_Span.month]. Null until somebody has chosen one, see [_latest].
   DateTime? _month;
 
   /// The month to begin with. In the first days of a month people want to see the one before it.
@@ -39,9 +63,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = ref.watch(clockProvider)();
-    final month = _days == null ? _month ?? _latest(now) : null;
-    final answer = ref.watch(reportProvider((days: _days, month: month)));
+    final now = ref.watch(clockProvider)(), first = ref.watch(firstDayProvider);
+    final day = _day ?? dayOf(now), month = _month ?? _latest(now);
+    final ReportTime time = switch (_span) {
+      _Span.day => (day: day, days: null, month: null),
+      _Span.month => (day: null, days: null, month: month),
+      final span => (day: null, days: span.days, month: null),
+    };
+    final answer = ref.watch(reportProvider(time));
     // Half the figures must not pass for all of them, so a failure hides what was there.
     final report = answer.hasError ? null : answer.value;
     return AppPage(
@@ -49,10 +78,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       actions: [
         RoundButton(
           icon: Icons.ios_share_rounded,
-          label: 'Share as a table',
+          label: 'Export',
           onTap: report == null
               ? null
-              : () => _share(context, report, now, [
+              : () => _export(context, report, [
                   for (final c in ref.read(dayClosesProvider))
                     if (!c.day.isBefore(report.from) && !c.day.isAfter(report.to)) c,
                 ]).ignore(),
@@ -60,52 +89,46 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ],
       children: [
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ChoiceChips(
-              options: const [Choice(7, '7 days'), Choice(30, '30 days'), Choice(null, 'Month')],
-              value: _days,
-              onChanged: (days) => setState(() => _days = days),
+            CapsuleTabs(
+              options: [for (final span in _Span.values) Choice(span, span.label)],
+              value: _span,
+              onChanged: (span) => setState(() => _span = span),
             ),
             Unfold(
-              child: month == null
-                  ? null
-                  : Padding(
-                      key: const ValueKey('months'),
-                      padding: const EdgeInsets.only(top: Gap.m),
-                      child: MonthBar(
-                        month: month,
-                        latest: DateTime(now.year, now.month),
-                        note: report == null
-                            ? null
-                            : '${count(report.sales.orders, 'order')}${report.runs ? ' so far' : ''}',
-                        onChanged: (to) => setState(() => _month = to),
-                      ),
-                    ),
-            ),
-            Unfold(
-              alignment: Alignment.topLeft,
-              child: switch (report == null ? '' : _aside(report, now)) {
-                '' => null,
-                final words => Padding(
-                  key: ValueKey(words),
-                  padding: const EdgeInsets.only(top: Gap.s),
-                  child: Text(words, style: context.text.bodySmall),
+              child: switch (_span) {
+                _Span.day => Padding(
+                  key: const ValueKey('day'),
+                  padding: const EdgeInsets.only(top: Gap.m),
+                  child: DayBar(
+                    day: day,
+                    onChanged: (to) => setState(() => _day = to == dayOf(now) ? null : to),
+                  ),
                 ),
+                _Span.month => Padding(
+                  key: const ValueKey('month'),
+                  padding: const EdgeInsets.only(top: Gap.m),
+                  child: MonthBar(
+                    month: month,
+                    latest: DateTime(now.year, now.month),
+                    earliest: first == null ? null : DateTime(first.year, first.month),
+                    note: '',
+                    onChanged: (to) => setState(() => _month = to),
+                  ),
+                ),
+                _ => null,
               },
             ),
           ],
         ),
         ...switch (answer) {
           AsyncValue(hasError: true, isLoading: false, :final error?) => [
-            ErrorState(error: error, onRetry: () => askAgain(ref, month!)),
+            ErrorState(error: error, onRetry: () => askAgain(ref, time)),
           ],
           _ when report == null => const [SkeletonList(5)],
-          _ when report.sales.orders == 0 => [
-            EmptyState(
-              title: month == null ? 'No sales in these days' : 'No sales in ${monthLabel(month)}',
-              body: 'Orders from the app and sales over the counter are counted here.',
-            ),
+          _ when report.sales.orders == 0 => const [
+            EmptyState(title: 'No sales', body: 'Try another date'),
           ],
           _ => _parts(report, now),
         },
@@ -116,107 +139,53 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   List<Widget> _parts(Report report, DateTime now) => [
     Arrive(
-      child: SalesTiles(
+      child: SalesCard(
         report,
         now: now,
-        onExplain: () => showAddingUp(context, report, when: _spanWords(report, now)).ignore(),
+        onExplain: () => showAddingUp(context, report, when: report.when(now)).ignore(),
       ),
     ),
-    Arrive(index: 1, child: SalesLine(report, now: now)),
-    Arrive(
-      index: 2,
-      child: ReportPanel(
-        'What sells',
-        note: 'Goods only, before offers and delivery',
-        child: RingChart(
-          label: 'Sales by category',
-          format: ChartFormat.money,
-          slices: [for (final c in report.categories) RingSlice(c.name, c.total.minor)],
-        ),
-      ),
-    ),
-    const SectionTitle('Best sellers'),
-    BestSellers(report.sellers),
+    Arrive(index: 1, child: MainTiles(report)),
+    if (report.categories.isNotEmpty) Arrive(index: 2, child: CategoryPanel(report.categories)),
+    const SectionTitle('Top products'),
+    TopProducts(report.sellers),
     ChannelsPanel(report),
     PaymentsPanel(report.payments),
     if (report.delivery case final cost? when ref.watch(roleProvider) == Role.admin)
       DeliveryPanel(cost),
-    BusyHours(report.hours),
-    const SectionTitle('GST in these prices'),
+    // For a single day the chart of the sales says it already.
+    if (!report.isDay) BusyHours(report.hours),
+    const SectionTitle('GST'),
     GstRows(report.gst),
   ];
-
-  /// Which days these are, and from when on they can be compared with others.
-  static String _aside(Report report, DateTime now) => [
-    if (report.month == null) _spanWords(report, now),
-    if (report.comparesFrom case final from?)
-      report.month == null
-          ? 'Comparisons start on ${dateLabel(from, now)}'
-          : 'Comparisons start with ${monthLabel(from)}',
-  ].join('. ');
 }
 
-/// "20 May to 18 Jun".
-String _spanWords(Report report, DateTime now) =>
-    '${dateLabel(report.from, now)} to ${dateLabel(report.to, now)}';
-
 /// Offers the tables behind the figures.
-Future<void> _share(BuildContext context, Report report, DateTime now, List<DayClose> counts) =>
+Future<void> _export(BuildContext context, Report report, List<DayClose> counts) =>
     showAppSheet<void>(
       context,
-      title: 'Share as a table',
+      title: 'Export',
       builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('${_spanWords(report, now)}, for Excel or Google Sheets.'),
+          Text('For Excel or Google Sheets', style: context.text.bodySmall),
           const SizedBox(height: Gap.l),
           PanelGroup(
             children: [
-              for (final (icon, title, text, file, rows) in [
-                (
-                  Icons.calendar_month_rounded,
-                  'Day by day',
-                  'Orders and sales of each day',
-                  'Sales by day',
-                  () => report.dayTable,
-                ),
-                (
-                  Icons.medication_rounded,
-                  'By medicine',
-                  'How many were sold, and for how much',
-                  'Sales by medicine',
-                  () => report.medicineTable,
-                ),
-                (
-                  Icons.receipt_long_rounded,
-                  'Every bill',
-                  'With every number, and without names',
-                  'Bills',
-                  () => report.billTable,
-                ),
-                (
-                  Icons.account_balance_rounded,
-                  'GST by rate',
-                  'For the tax return',
-                  'GST',
-                  () => report.gstTable,
-                ),
+              for (final (icon, name, rows) in [
+                (Icons.calendar_month_rounded, 'Daily sales', () => report.dayTable),
+                (Icons.medication_rounded, 'Products', () => report.medicineTable),
+                (Icons.receipt_long_rounded, 'Bills', () => report.billTable),
+                (Icons.account_balance_rounded, 'GST by rate', () => report.gstTable),
                 if (counts.isNotEmpty)
-                  (
-                    Icons.point_of_sale_rounded,
-                    'The drawer',
-                    'What was counted in the evenings',
-                    'Cash counted',
-                    () => drawerTable(counts),
-                  ),
+                  (Icons.point_of_sale_rounded, 'Cash drawer', () => drawerTable(counts)),
               ])
                 Builder(
                   builder: (context) => PanelRow(
                     icon: icon,
-                    title: title,
-                    subtitle: text,
+                    title: name,
                     onTap: () =>
-                        Share.csv(context, name: '$file ${report.span}', rows: rows()).ignore(),
+                        Share.csv(context, name: '$name ${report.span}', rows: rows()).ignore(),
                   ),
                 ),
             ],

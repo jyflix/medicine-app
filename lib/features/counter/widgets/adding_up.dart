@@ -10,7 +10,7 @@ import '../report.dart';
 Future<void> showAddingUp(BuildContext context, Report report, {required String when}) =>
     showAppSheet<void>(
       context,
-      title: 'How it adds up',
+      title: 'Sales breakdown',
       builder: (context) => _AddingUp(report, when: when),
     );
 
@@ -27,32 +27,23 @@ class _AddingUp extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(when),
+        Text(when, style: context.text.bodySmall),
         const SizedBox(height: Gap.m),
         Staircase([
-          (label: 'Goods at your prices', amount: goods, sum: true),
-          if (!off.isZero) (label: 'Coupons and points', amount: -off, sum: false),
-          if (!fees.isZero) (label: 'Delivery and packing', amount: fees, sum: false),
+          (label: 'Products', amount: goods, sum: true),
+          if (!off.isZero) (label: 'Discounts', amount: -off, sum: false),
+          if (!fees.isZero) (label: 'Fees', amount: fees, sum: false),
           if (!rounded.isZero) (label: 'Round off', amount: rounded, sum: false),
           if (!refunds.isZero) (label: 'Refunds', amount: -refunds, sum: false),
           (label: 'Sales', amount: report.sales.total, sum: true),
         ]),
         const SizedBox(height: Gap.l),
-        Panel(
-          color: context.pal.sunken,
-          radius: Corner.m,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Gap.xs,
-            children: [
-              Text(
-                'There is $tax of GST in the goods. Without it, and after coupons and points, '
-                'they were worth ${goods - off - tax}.',
-              ),
-              if (tips.isPositive)
-                Text('Tips of $tips belong to the riders, so they are not counted.'),
-            ],
-          ),
+        PanelGroup(
+          children: [
+            PanelRow(title: 'GST in products', value: '$tax'),
+            PanelRow(title: 'Products without GST', value: '${goods - off - tax}'),
+            if (tips.isPositive) PanelRow(title: 'Rider tips, not in sales', value: '$tips'),
+          ],
         ),
       ],
     );

@@ -10,6 +10,7 @@ import '../../../core/state/reads.dart';
 import '../../common/button_row.dart';
 import '../../common/every_minute.dart';
 import '../../common/tube_steps.dart';
+import '../../staff/even_lines.dart';
 import '../../staff/people_views.dart';
 import '../../staff/when_seen.dart';
 import '../admin_paths.dart';
@@ -106,12 +107,12 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
     final shop = ref.watch(shopProvider), me = ref.watch(meProvider);
     final steps = ref.watch(firstStepsProvider), height = MapHero.heightOn(context);
     return AppPage(
-      title: 'Welcome',
+      title: 'Shop setup',
       subtitle: steps.words,
       actions: [
         RoundButton(
           icon: Icons.notifications_none_rounded,
-          label: 'Notices',
+          label: 'Notifications',
           badge: ref.watch(unreadNoticesProvider),
           onTap: () => _push(Paths.notices),
         ),
@@ -143,8 +144,7 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
             children: [
               PanelRow(
                 icon: Icons.badge_outlined,
-                title: 'Add your own name',
-                subtitle: 'For now everybody knows you as Admin',
+                title: 'Add your name',
                 onTap: () => _push(Paths.profile),
               ),
             ],
@@ -173,7 +173,7 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
               curve: Motion.travel,
               builder: (context, fill, _) => TubeStep(
                 mark: _Mark(done: steps.has(step), due: step == due),
-                title: steps.titleOf(step),
+                title: FirstSteps.titleOf(step),
                 body: open == step ? '' : steps.noteOf(step),
                 fill: fill,
                 last: step == FirstStep.values.last,
@@ -203,72 +203,69 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
 
     return switch (step) {
       FirstStep.place => _Todo(
-        'Customers see whether you deliver to them, and riders start from there.',
+        'Customers see if you deliver to them.',
         button: main(
-          done ? 'Move it' : 'Put it on the map',
+          done ? 'Change location' : 'Set location',
           () => _place().ignore(),
           icon: done ? null : Icons.add_location_alt_rounded,
         ),
       ),
       FirstStep.details => _Todo(
-        'This stands on every bill.',
+        'Shown on every bill.',
         above: BillHead(shop),
         button: done
-            ? main('Change it', () => _settings(SettingsGroup.shop))
+            ? main('Edit details', () => _settings(SettingsGroup.shop))
             : ButtonRow(
                 least: 230,
                 buttons: [
-                  (1, other('Not now', settle)),
-                  (1, main('Fill it in', () => _settings(SettingsGroup.shop))),
+                  (2, other('Skip', settle)),
+                  (3, main('Add details', () => _settings(SettingsGroup.shop))),
                 ],
               ),
       ),
       FirstStep.hours => _Todo(
-        'When you are closed, customers can still order for later.',
+        'When closed, customers can order ahead.',
         above: HoursStrip(shop: shop, now: ref.watch(minuteProvider)),
         button: done
-            ? main('Change it', () => _settings(SettingsGroup.hours))
+            ? main('Change hours', () => _settings(SettingsGroup.hours))
             : ButtonRow(
                 least: 230,
                 buttons: [
-                  (1, other('Change it', () => _settings(SettingsGroup.hours))),
-                  (1, main('Yes', settle)),
+                  (1, other('Change', () => _settings(SettingsGroup.hours))),
+                  (1, main('Confirm', settle)),
                 ],
               ),
       ),
       FirstStep.medicines => _Todo(
         steps.products > steps.sellable
-            ? 'What has no pack yet cannot be ordered.'
-            : done
-            ? 'The more you add, the more people find.'
-            : 'Begin with what people ask for most. You can always add more.',
+            ? 'Without stock they cannot be ordered.'
+            : 'Start with what sells most.',
         above: done ? null : const Center(child: Spot(SpotKind.stock, size: 120)),
         button: steps.products > steps.sellable
-            ? main('Go to the stock', () => _push(Paths.shopStock))
-            : main('Add a medicine', () => _push(Paths.newProduct), icon: Icons.add_rounded),
+            ? main('Open stock', () => _push(Paths.shopStock))
+            : main('Add medicine', () => _push(Paths.newProduct), icon: Icons.add_rounded),
       ),
       FirstStep.pharmacist => _hiring(
         step,
         steps,
         Role.shopkeeper,
-        'They accept orders, check prescriptions and pack.',
+        'Checks prescriptions and packs orders.',
         add: main,
-        myself: done ? null : other('I do it myself', settle),
+        skip: done ? null : other('Skip', settle),
       ),
       FirstStep.rider => _hiring(
         step,
         steps,
         Role.rider,
-        'They see the next stop, the way there and what to collect.',
+        'Delivers orders to the door.',
         add: main,
       ),
       FirstStep.open => _Todo(
         shop.open
-            ? 'Pull the shutter down whenever you need a break.'
+            ? 'Pull the shutter down to close.'
             : steps.has(FirstStep.place) && steps.has(FirstStep.medicines)
-            ? 'Pull the shutter up, and customers can order.'
-            : 'Pull the shutter up when you are ready. Nobody can order before the shop is on the '
-                  'map and has something to sell.',
+            ? 'Pull the shutter up to take orders.'
+            : 'Set the location and add medicines first.',
         above: ShopShutter(
           key: _shutter,
           open: shop.open,
@@ -286,21 +283,21 @@ class _FirstDaysState extends ConsumerState<FirstDays> {
     Role role,
     String work, {
     required CapsuleButton Function(String label, VoidCallback onTap) add,
-    Widget? myself,
+    Widget? skip,
   }) {
     final asking = steps.asking[role]!.firstOrNull;
     final button = add(
       asking != null
-          ? 'Meet ${asking.firstName}'
+          ? 'View request'
           : steps.has(step)
           ? 'Add another'
-          : 'Add one',
+          : 'Add ${role == Role.rider ? 'rider' : 'pharmacist'}',
       () => _hire(role, steps),
     );
     return _Todo(
-      asking == null ? work : '${asking.firstName} would like to join. $work',
+      asking == null ? work : '${asking.firstName} wants to join.',
       beside: RoleEmblem(role, size: 76),
-      button: myself == null ? button : ButtonRow(least: 262, buttons: [(4, myself), (3, button)]),
+      button: skip == null ? button : ButtonRow(least: 230, buttons: [(2, skip), (3, button)]),
     );
   }
 }
@@ -343,7 +340,13 @@ class _Todo extends StatelessWidget {
       Row(
         spacing: Gap.m,
         children: [
-          Expanded(child: Text(words)),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
+              child: EvenLines(child: Text(words)),
+            ),
+          ),
           if (context.roomy) ?beside,
         ],
       ),
@@ -364,20 +367,20 @@ class _Ready extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('The first order drops in here', style: context.text.headlineSmall),
+          Text('Ready for orders', style: context.text.headlineSmall),
           const SizedBox(height: Gap.xs),
-          const Text('Until then, let people know that you bring medicines to the door.'),
+          const Text('Tell your customers that you deliver.'),
           const SizedBox(height: Gap.l),
           Builder(
             builder: (context) => CapsuleButton(
-              label: 'Tell your customers',
+              label: 'Invite customers',
               icon: Icons.ios_share_rounded,
               celebrate: false,
               onPressed: () => Share.text(
                 context,
                 [
-                  '$shop brings medicines to your door now.',
-                  way ?? 'Look for us in the app.',
+                  '$shop now delivers medicines to your door.',
+                  way ?? 'Find us in the app.',
                 ].join('\n\n'),
                 subject: shop,
               ).ignore(),

@@ -497,10 +497,7 @@ void main() {
     expect(all, hasLength(4));
     final phone = follow('shop1'), customer = follow('cust');
     await w.as('boss').setUserStatus('shop1', UserStatus.blocked);
-    expect(
-      {for (final n in phone.all(Col.notices)) n.title},
-      {'We close early', 'Your password was reset'},
-    );
+    expect({for (final n in phone.all(Col.notices)) n.title}, {'We close early', 'Password reset'});
     await w.as('boss').setUserStatus('shop1', UserStatus.active);
     expect({for (final n in phone.all(Col.notices)) n.title}, all);
     await w.as('boss').setUserStatus('cust', UserStatus.blocked);

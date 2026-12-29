@@ -16,7 +16,7 @@ class TileGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final large = math.max(1, MediaQuery.textScalerOf(context).scale(1) * 0.75);
+      final large = math.max(1, context.letters * 0.75);
       final columns = ((box.maxWidth + Gap.m) / (least * large + Gap.m)).floor().clamp(1, 3);
       return Column(
         spacing: Gap.m,

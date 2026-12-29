@@ -51,9 +51,11 @@ void main() {
         prepare: _longBooks,
       );
       await shot(tester, 'office_reports_$look');
+      await app.say('Day');
+      await shot(tester, 'office_reports_day_$look');
       await app.say('Month');
       await shot(tester, 'office_reports_month_$look');
-      await tester.tap(find.bySemanticsLabel('Share as a table'));
+      await tester.tap(find.bySemanticsLabel('Export'));
       await app.settle();
       await shot(tester, 'office_reports_share_$look');
     });
@@ -66,6 +68,8 @@ void main() {
       path: Paths.shopReports,
       size: const Size(390, 3700),
     );
+    await app.say('Day');
+    await shot(tester, 'office_reports_whole_day_light');
     await app.say('Month');
     await shot(tester, 'office_reports_whole_light');
   });
@@ -87,7 +91,7 @@ void main() {
         },
       );
       await app.say('30 days');
-      await app.say('Sales', settled: false);
+      await app.say('Breakdown', settled: false);
       if (look == 'light') {
         await filmstrip(tester, 'office_adding_film', const [
           160, 280, 400, 520, 640, 760, 900, 1200, //

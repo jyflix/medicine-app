@@ -148,7 +148,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
     final style = context.text.labelSmall!.copyWith(fontWeight: FontWeight.w500);
     final nothing = _points.every((p) => p.value == 0) && _before.every((v) => v == 0);
     final names = widget.before == null ? null : widget.series;
-    final double lane = nothing ? 0 : Callout.height(context, rows: names == null ? 0 : 1) + 6;
+    final double lane = nothing ? 0 : Callout.height(context, parts: names != null) + 6;
     final moves = Listenable.merge([_shift, shown, at]);
     final marks = names == null
         ? const <SeriesKey>[]
@@ -158,7 +158,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
           ];
 
     final chart = SizedBox(
-      height: chartHeight(context, widget.height, rows: names == null ? 0 : 1),
+      height: chartHeight(context, widget.height, parts: names != null),
       child: LayoutBuilder(
         builder: (context, box) {
           final axis = ChartAxis.fit(
@@ -206,7 +206,7 @@ class _LineChartState extends State<LineChart> with TickerProviderStateMixin, Sc
                     child: Callout(
                       title: _points[i].fullName,
                       value: widget.format(_points[i].value),
-                      rows: [if (_earlier(i) case final value?) (key: marks.last, value: value)],
+                      parts: [if (_earlier(i) case final value?) (key: marks.last, value: value)],
                     ),
                   );
                 },

@@ -7,67 +7,57 @@ import '../../core/format.dart';
 import '../../core/kit.dart' show OrderStatusLook;
 import '../../core/state/reads.dart';
 import '../common/sales.dart';
+import '../staff/past_orders.dart';
+import '../staff/report_link.dart';
 import '../staff/sales_figures.dart';
 
 // The figures of a report, worked out from the orders and kept away from the screens. Orders that
 // are too old to be on phones come from the pharmacy's records.
 
-/// What a report is about: the last `days`, today included, or a `month` of the calendar, given by
-/// its first day. One of the two is null.
-typedef ReportTime = ({int? days, DateTime? month});
-
 /// How the shop did in that time, worked out once and kept until something is sold.
 final reportProvider = Provider.autoDispose.family<AsyncValue<Report>, ReportTime>((ref, time) {
   final now = ref.watch(clockProvider)(), live = ref.watch(salesProvider);
   final products = ref.rows(Col.products), categories = ref.rows(Col.categories);
-  final month = time.month;
-  if (month == null) {
-    return AsyncData(
-      Report.over(time.days!, now, orders: live, products: products, categories: categories),
-    );
+  Report of(List<Order> past) {
+    final orders = withPast(live, past);
+    return switch (time) {
+      (:final day?, days: _, month: _) => Report.day(
+        day,
+        now,
+        orders: orders,
+        products: products,
+        categories: categories,
+      ),
+      (:final month?, day: _, days: _) => Report.month(
+        month,
+        now,
+        orders: orders,
+        products: products,
+        categories: categories,
+      ),
+      _ => Report.over(time.days!, now, orders: orders, products: products, categories: categories),
+    };
   }
-  Report of(List<Order> orders) =>
-      Report.month(month, now, orders: orders, products: products, categories: categories);
-  if (_missing(month, now).isEmpty) return AsyncData(of(live));
-  return ref.watch(_recordsProvider(month)).whenData((past) {
-    // One that was changed lately is on the phone again, and that is the one to go by.
-    final known = {for (final o in live) o.id};
-    return of(
-      [...live, ...past.where((o) => !known.contains(o.id))]
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
-    );
-  });
+
+  // The last days are always on the phone.
+  final days = _recordsFor(time);
+  return days == null ? AsyncData(of(const [])) : ref.watch(pastOrdersProvider(days)).whenData(of);
 });
 
-/// Asks for the records of a month again after they could not be had.
-void askAgain(WidgetRef ref, DateTime month) => ref.invalidate(_recordsProvider(month));
-
-/// The stretches of a month, and of the one before it, that are too old to be on phones.
-List<(DateTime from, DateTime to)> _missing(DateTime month, DateTime now) {
-  final next = DateTime(month.year, month.month + 1);
-  final onPhones = daysAfter(dayOf(now), 1 - Engine.daysOnPhones);
-  return [
-    for (final (from, to) in [
-      (DateTime(month.year, month.month - 1), month),
-      (month, next),
-      // What was ordered on the last evening came to the door in the month after.
-      (next, daysAfter(next, 7)),
-    ])
-      if (from.isBefore(onPhones)) (from, to),
-  ];
+/// Asks for the records behind a report again after they could not be had.
+void askAgain(WidgetRef ref, ReportTime time) {
+  if (_recordsFor(time) case final days?) askForPastOrders(ref, days);
 }
 
-/// The finished orders of those stretches, from the shop's records.
-final _recordsProvider = FutureProvider.autoDispose.family<List<Order>, DateTime>((
-  ref,
-  month,
-) async {
-  final api = ref.watch(apiProvider), now = ref.read(clockProvider)();
-  final found = await Future.wait([
-    for (final (from, to) in _missing(month, now)) api.pastOrders(from: from, to: to),
-  ]);
-  return [for (final orders in found) ...orders];
-}, retry: (_, _) => null);
+/// The days that a report is about and those it compares them with.
+Days? _recordsFor(ReportTime time) => switch (time) {
+  (:final day?, days: _, month: _) => daysAround(day),
+  (:final month?, day: _, days: _) => (
+    from: DateTime(month.year, month.month - 1),
+    to: DateTime(month.year, month.month + 1),
+  ),
+  _ => null,
+};
 
 /// One step along the sales chart. `before` is null when the time before had no such day.
 typedef SalesDay = ({DateTime day, Money sales, Money? before});
@@ -101,7 +91,7 @@ typedef AddingUp = ({
   Money tips,
 });
 
-/// The figures of some days beside those of as many days before them.
+/// The figures of one day or more beside those of as many days before them.
 final class Report {
   Report._({
     required this.from,
@@ -153,6 +143,33 @@ final class Report {
     );
   }
 
+  /// One [day], or what there is of today so far, beside the same weekday a week before.
+  factory Report.day(
+    DateTime day,
+    DateTime now, {
+    required Iterable<Order> orders,
+    required Iterable<Product> products,
+    required Iterable<Category> categories,
+  }) {
+    final earlier = daysAfter(day, -7), runs = !day.isBefore(dayOf(now));
+    return Report._(
+      from: day,
+      to: day,
+      month: null,
+      runs: runs,
+      earlier: earlier,
+      // Today counts up to the time it is, and so does the day beside it.
+      until: runs
+          ? DateTime(now.year, now.month, now.day - 7, now.hour, now.minute, now.second)
+          : daysAfter(earlier, 1),
+      compares: (first) => covers(first, earlier),
+      comparesFrom: (first) => daysAfter(dayOf(first), 8),
+      orders: orders,
+      products: products,
+      categories: categories,
+    );
+  }
+
   /// A whole [month], or what there is of it so far, beside the one before.
   factory Report.month(
     DateTime month,
@@ -188,7 +205,7 @@ final class Report {
   /// First and last day.
   final DateTime from, to;
 
-  /// Null when it is about the last days.
+  /// Null when it is about a day or the last days.
   final DateTime? month;
 
   /// Whether the last day is today, and more may still come in.
@@ -204,6 +221,9 @@ final class Report {
   /// The day, or the first day of the month, from which on there will be something to compare
   /// with. Null when there is already, and when nothing was ever sold.
   DateTime? comparesFrom;
+
+  /// Whether it is about a single day, and not about a month that has only just begun.
+  bool get isDay => month == null && from == to;
 
   /// How many days it is about.
   late final int days =
@@ -259,6 +279,9 @@ final class Report {
     );
   }();
 
+  /// Hour by hour, for a single day.
+  late final List<HourSales> byHour = hourlySales(bills, from);
+
   /// Orders for each hour of each weekday, Monday first.
   late final List<List<int>> hours = busyHours(bills);
 
@@ -283,10 +306,13 @@ final class Report {
 
   // ── Tables for a spreadsheet ──────────────────────────────────────────────
 
-  /// Goes into the name of a file: "2026-05-20 to 2026-06-18", or "2026-05" for a month that
-  /// is over.
-  String get span =>
-      month != null && !runs ? _date(from).substring(0, 7) : '${_date(from)} to ${_date(to)}';
+  /// Goes into the name of a file: "2026-05-20 to 2026-06-18", "2026-06-10" for a day, or "2026-05"
+  /// for a month that is over.
+  String get span => isDay
+      ? _date(from)
+      : month != null && !runs
+      ? _date(from).substring(0, 7)
+      : '${_date(from)} to ${_date(to)}';
 
   static String _date(DateTime t) => t.toIso8601String().substring(0, 10);
 

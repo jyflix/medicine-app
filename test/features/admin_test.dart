@@ -1,7 +1,9 @@
 import 'dart:math';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/features/admin/widgets/activity.dart';
@@ -9,17 +11,20 @@ import 'package:pharmacy/features/admin/widgets/log_entry.dart';
 import 'package:pharmacy/features/admin/widgets/needs.dart';
 import 'package:pharmacy/features/admin/widgets/needs_panel.dart';
 import 'package:pharmacy/features/admin/widgets/new_password.dart';
-import 'package:pharmacy/features/admin/widgets/next_need.dart';
 import 'package:pharmacy/features/admin/widgets/order_views.dart';
 import 'package:pharmacy/features/admin/widgets/person_access.dart';
 import 'package:pharmacy/features/admin/widgets/sales_panels.dart';
 import 'package:pharmacy/features/common/ledger.dart';
 import 'package:pharmacy/features/common/order_parts.dart';
 import 'package:pharmacy/features/common/sales.dart';
+import 'package:pharmacy/features/counter/widgets/report_panels.dart';
+import 'package:pharmacy/features/staff/day_calendar.dart';
 import 'package:pharmacy/features/staff/figures.dart';
 import 'package:pharmacy/features/staff/people_facts.dart';
 import 'package:pharmacy/features/staff/people_views.dart';
 import 'package:pharmacy/features/staff/refunds.dart';
+import 'package:pharmacy/features/staff/report_link.dart';
+import 'package:pharmacy/features/staff/sales_figures.dart' show daysAfter;
 import 'package:pharmacy/features/staff/unpack_bag.dart';
 import 'package:pharmacy/features/staff/words.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -120,8 +125,12 @@ AppUser person(
   createdAt: joined ?? ago(60),
 );
 
-Figures figures(Iterable<Order> orders, {Period period = Period.today, List<AppUser>? people}) =>
-    Figures.of(period: period, now: now, orders: orders, people: people ?? const []);
+Figures figures(
+  Iterable<Order> orders, {
+  Period period = Period.today,
+  DateTime? day,
+  List<AppUser>? people,
+}) => Figures.of(period: period, now: now, day: day, orders: orders, people: people ?? const []);
 
 // ── Playing along in the app ────────────────────────────────────────────────
 
@@ -209,14 +218,40 @@ extension on TestApp {
       if (DateUtils.isSameDay(o.createdAt, time)) o.sale,
   ]);
 
+  /// The orders that stood on a [day] and what they brought in, counted without any of the app's own
+  /// sums.
+  ({int orders, Money sales}) countedOn(DateTime day) {
+    var orders = 0, sales = 0;
+    for (final o in all.all(Col.orders)) {
+      if (!DateUtils.isSameDay(o.createdAt, day)) continue;
+      if (o.status == OrderStatus.cancelled || o.status == OrderStatus.returned) continue;
+      if (o.payStatus == PayStatus.refunded) continue;
+      orders++;
+      sales += o.bill.total.minor - o.bill.tip.minor - o.refunded.minor;
+    }
+    return (orders: orders, sales: Money(sales));
+  }
+
+  /// The scooters on the map of the overview.
+  List<MapPerson> get onMap => tester.widget<LiveMap>(find.byType(LiveMap)).others;
+
+  /// Plays a rider who is this far south of the shop.
+  void ride(String rider, {required double km}) {
+    final shop = container.read(shopProvider).at;
+    as(rider, 'moveRider', {
+      'at': GeoPoint(shop.lat - km / 111.2, shop.lng).toJson(),
+      'heading': 0,
+    });
+  }
+
   Money _amountIn(Type panel) => tester
       .widget<RollingMoney>(
         find.descendant(of: find.byType(panel), matching: find.byType(RollingMoney)).first,
       )
       .value;
 
-  /// Today's sales as the overview shows them.
-  Money get total => _amountIn(TodayTotal);
+  /// What was sold on the day that the overview is about.
+  Money get total => _amountIn(DayTotal);
 
   /// The orders in the part of a list that is built.
   List<Order> get listed => [
@@ -272,6 +307,23 @@ extension on TestApp {
     );
     await settle();
   }
+}
+
+DateTime _earlier(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
+
+/// The same order at ten in the morning of another [day], and at the door an hour later.
+Order _moved(Order order, String id, DateTime day) {
+  final at = DateTime(day.year, day.month, day.day, 10), door = at.add(const Duration(hours: 1));
+  return order.copyWith(
+    id: id,
+    number: 'P-0007',
+    createdAt: at,
+    updatedAt: door,
+    events: [
+      OrderEvent(status: OrderStatus.placed, at: at),
+      OrderEvent(status: OrderStatus.delivered, at: door),
+    ],
+  );
 }
 
 /// Names and amounts as long as they get in life.
@@ -369,8 +421,8 @@ void main() {
       expect(f.running.last, f.total.sales);
       expect(f.runningBefore!.last, f.before!.sales);
       expect(f.running, hasLength(f.runningBefore!.length));
-      expect(f.slices[f.current].start.hour, 11);
-      expect(f.compared, '₹300 more than by this time last Thursday');
+      expect(f.slices[f.current!].start.hour, 11);
+      expect(f.then, 'last Thursday');
     });
 
     test('a pharmacy in its first week has nothing to compare with', () {
@@ -379,7 +431,6 @@ void main() {
       expect(f.runningBefore, null);
       // The small lines go back as far as there is something to show.
       expect(f.trail, hasLength(6));
-      expect(f.compared, 'Comparisons start after the first 7 days');
     });
 
     test('7 days are today until now and the six days before', () {
@@ -397,10 +448,10 @@ void main() {
       expect(f.current, 6);
       expect(f.running.last, f.total.sales);
       expect(f.runningBefore!.last, f.before!.sales);
-      expect(f.compared, '₹17 less than the week before');
+      expect(f.then, 'previous 7 days');
     });
 
-    test('30 days say what a day brings until there are 30 more to compare with', () {
+    test('30 days stand alone until there are 30 more to compare them with', () {
       final f = figures([
         order(ago(0), rupees: 1000),
         order(ago(29), rupees: 2000),
@@ -409,16 +460,75 @@ void main() {
       expect(f.total.sales, rs(3000));
       expect(f.before, null);
       expect(f.slices, hasLength(30));
-      expect(f.compared, '₹100 a day on average');
     });
 
-    test('equal and empty days are said in words', () {
-      final old = order(ago(20));
-      expect(
-        figures([old, order(ago(0)), order(ago(7))]).compared,
-        'As much as by this time last Thursday',
+    test('a day that is over is all of that day, beside the same weekday before', () {
+      // Wednesday the 10th of June, and Wednesday the 3rd.
+      final day = DateTime(2026, 6, 10),
+          f = figures(
+            [
+              order(DateTime(2026, 6, 10), rupees: 100),
+              order(DateTime(2026, 6, 10, 9, 30), rupees: 250, tip: 20),
+              order(DateTime(2026, 6, 10, 23, 59), rupees: 60, counter: true),
+              order(DateTime(2026, 6, 10, 12), rupees: 90, refunded: 30),
+              order(DateTime(2026, 6, 10, 13), rupees: 500, status: OrderStatus.cancelled),
+              // The evening counts as well, although it is only morning now.
+              order(DateTime(2026, 6, 3, 21), rupees: 200),
+              order(DateTime(2026, 6, 3, 8), rupees: 80),
+              // Neither what came before nor what came after has anything to do with it.
+              order(DateTime(2026, 6, 2, 23, 59), rupees: 7000),
+              order(DateTime(2026, 6, 9, 23, 59), rupees: 7000),
+              order(DateTime(2026, 6, 11), rupees: 7000),
+              order(ago(0, 9), rupees: 7000),
+              order(DateTime(2026, 5, 20), rupees: 7000),
+            ],
+            day: day,
+            people: [
+              person('Asha', joined: DateTime(2026, 6, 10, 22)),
+              person('Old', joined: DateTime(2026, 6, 9, 22)),
+              person('New', joined: DateTime(2026, 6, 11)),
+            ],
+          );
+      expect(f.total.sales, rs(100 + 230 + 60 + 60));
+      expect((f.total.orders, f.total.cancelled, f.total.newcomers), (4, 1, 1));
+      expect(f.total.basket, const Money(11250));
+      expect(f.before!.sales, rs(280));
+      expect(f.before!.orders, 2);
+      expect(f.orders, hasLength(5));
+      expect(f.then, 'Wed, 3 Jun');
+      // Every bar is over, and all of them add up to the day.
+      expect(f.current, null);
+      expect(Money.sum([for (final s in f.slices) s.app + s.counter]), f.total.sales);
+      expect((f.slices.first.start.hour, f.slices.last.start.hour), (0, 23));
+      expect(f.running.last, f.total.sales);
+      expect(f.runningBefore!.last, f.before!.sales);
+    });
+
+    test('a day in the first week of the pharmacy has nothing beside it', () {
+      final f = figures([order(ago(10)), order(ago(6))], day: dayOf(ago(6)));
+      expect(f.total.orders, 1);
+      expect(f.before, null);
+      expect(figures([order(ago(14)), order(ago(6))], day: dayOf(ago(6))).before, isNotNull);
+    });
+
+    test('profit is what the goods bring in above their buying prices, without GST', () {
+      final bought = BatchUse(batchNo: 'A1', expiry: DateTime(2027), qty: 1, cost: rs(56));
+      final sold = order(
+        ago(0),
+        rupees: 112,
+        lines: [
+          line('Vitamin C', price: 112).copyWith(batches: [bought]),
+        ],
       );
-      expect(figures([old, order(ago(0))]).compared, 'Nothing was sold by this time last Thursday');
+      final f = figures([
+        sold.copyWith(bill: sold.bill.copyWith(gstIncluded: rs(12))),
+        // Nobody wrote down what this one cost, and the last one is not at the door yet.
+        order(ago(0)),
+        order(ago(0), status: OrderStatus.packed),
+      ]);
+      expect(f.total.profit, rs(112 - 12 - 56));
+      expect((f.total.priced, f.total.finished), (1, 2));
+      expect(figures([order(ago(0))]).total.profit, null);
     });
 
     test('a percentage needs something to stand on', () {
@@ -536,8 +646,7 @@ void main() {
       List<ChatThread> threads = const [],
       List<AppUser> people = const [],
       Set<String> seen = const {},
-      Set<String> aside = const {},
-    }) => needsAt(now, orders: orders, threads: threads, people: people, seen: seen, aside: aside);
+    }) => needsAt(now, orders: orders, threads: threads, people: people, seen: seen);
 
     ChatThread ticket(String subject, {bool urgent = false, int minutes = 10}) => ChatThread(
       id: subject,
@@ -586,16 +695,17 @@ void main() {
           NeedKind.rating,
         ],
       );
-      expect(list[0].title, endsWith('is 50 min late'));
-      expect(list[0].note, 'Zoya Khan, packed, Kiran collects it');
-      expect(list[1].note, 'Zoya Khan, waiting for 20 min');
-      expect(list[1].brief, 'Zoya, 20 min');
-      expect(list[2].note, 'Urgent. Zoya Khan, waiting for 10 min');
+      expect(list[0].title, endsWith(' is late'));
+      expect((list[0].since, list[0].urgent), ('50 min', true));
+      expect(list[1].title, endsWith(' not accepted'));
+      expect((list[1].since, list[1].urgent), ('20 min', false));
       expect([for (final n in list.sublist(2, 5)) n.title], ['Pressing', 'Old', 'New']);
-      expect(list[3].brief, 'Zoya, 1 h 30 min');
-      expect(list[5].title, 'Mohit Verma wants to join');
-      expect(list[6].note, 'Zoya Khan: Wrong box');
-      expect(list[6].brief, 'Wrong box');
+      expect((list[2].since, list[2].urgent), ('10 min', true));
+      expect((list[3].since, list[3].urgent), ('1 h', false));
+      expect(list[5].title, 'Approve Mohit Verma');
+      expect(list[6].title, startsWith('1 star for P-'));
+      expect(list[6].since, '1 day');
+      expect({for (final n in list) n.who}, {'Zoya Khan', 'Rider'});
     });
 
     test('nobody is bothered before it is time', () {
@@ -610,7 +720,7 @@ void main() {
         rider: rider,
       );
       expect(needs([packed(9)]), isEmpty);
-      expect(needs([packed(10)]).single.title, contains('has no rider yet'));
+      expect(needs([packed(10)]).single.title, endsWith(' needs a rider'));
       expect(needs([packed(10, rider: kiran)]), isEmpty);
     });
 
@@ -632,13 +742,13 @@ void main() {
         rider: kiran,
         rating: OrderRating(shopStars: 5, riderStars: 2, at: ago(1)),
       );
-      expect(needs([bad]).single.title, '2 stars for the rider of ${bad.number}');
+      expect(needs([bad]).single.title, '2 stars for Kiran');
       expect(needs([bad], seen: {bad.id}), isEmpty);
       final old = order(ago(9), rating: OrderRating(shopStars: 1, riderStars: 1, at: ago(8)));
       expect(needs([old]), isEmpty);
       final mohit = person('Mohit Verma', status: UserStatus.pending);
       expect(needs(const [], people: [mohit]), hasLength(1));
-      expect(needs(const [], people: [mohit], aside: {mohit.id}), isEmpty);
+      expect(needs(const [], people: [mohit.copyWith(status: UserStatus.blocked)]), isEmpty);
     });
   });
 
@@ -722,34 +832,28 @@ void main() {
       expect(consequencesOfBlocking(rider, const []), isNot(contains('order')));
       expect(
         consequencesOfBlocking(rider, [waiting]),
-        contains('1 order not collected yet is offered to the other riders.'),
+        contains('1 order not picked up goes to other riders.'),
       );
       final both = consequencesOfBlocking(rider, [waiting, waiting, riding]);
-      expect(both, contains('2 orders not collected yet are offered to the other riders.'));
+      expect(both, contains('2 orders not picked up go to other riders.'));
       for (final (orders, words) in [
-        ([riding], '1 delivery on the way is closed. The customer gets the money back, and Kiran'),
+        ([riding], '1 delivery on the way is closed. The customer gets a refund. Kiran returns'),
         // Nobody hears of money that never changed hands.
-        (
-          [unpaid],
-          '1 delivery on the way is closed. Nothing was paid yet, and Kiran brings the bag',
-        ),
-        ([riding, unpaid], '2 deliveries on the way are closed. Whoever has paid gets the money'),
-        ([riding, riding], 'The customers get the money back, and Kiran brings the bags'),
+        ([unpaid], '1 delivery on the way is closed. Nothing was paid yet. Kiran returns the bag'),
+        ([riding, unpaid], '2 deliveries on the way are closed. Those who paid get a refund.'),
+        ([riding, riding], 'The customers get a refund. Kiran returns the bags'),
       ]) {
         expect(consequencesOfBlocking(rider, orders), contains(words));
       }
-      expect(both, endsWith('Kiran brings the bag to the shop and is still paid for the trip.'));
+      expect(both, endsWith('Kiran returns the bag and is paid for the trip.'));
 
       final zoya = person('Zoya Khan');
-      expect(consequencesOfBlocking(zoya, const []), endsWith('\n\nThe wallet keeps its money.'));
+      expect(consequencesOfBlocking(zoya, const []), endsWith('\n\nThe wallet keeps its balance.'));
       final customer = consequencesOfBlocking(zoya, [waiting, waiting, riding]);
-      expect(customer, contains('2 orders in the shop are cancelled.'));
-      expect(customer, contains('1 delivery on the way is closed.'));
-      expect(customer, contains('goes back into the wallet'));
-      expect(
-        consequencesOfBlocking(zoya, [unpaid]),
-        endsWith('Nothing was paid yet. The wallet keeps its money.'),
-      );
+      expect(customer, contains('2 orders not picked up are cancelled.'));
+      expect(customer, contains('1 delivery on the way is closed. The rider returns the bag'));
+      expect(customer, endsWith('Payments are refunded to the wallet, which keeps its balance.'));
+      expect(consequencesOfBlocking(zoya, [unpaid]), isNot(contains('refund')));
     });
 
     test('what somebody bought or brought', () {
@@ -812,7 +916,6 @@ void main() {
       expect(before, whole(app.sold));
       app.place();
       await app.settle(400);
-      expect(find.textContaining('7 open orders'), findsOne);
       expect(app.total, before, reason: 'it is still falling');
       await app.settle(2000);
       expect(app.total, whole(app.sold));
@@ -860,62 +963,232 @@ void main() {
           people: app.all.all(Col.users),
         );
         expect(app._amountIn(SalesPanel), whole(f.total.sales));
-        expect(find.text(f.compared), findsOne);
-        expect(find.text('${f.total.kept} of ${f.total.promises} deliveries'), findsOne);
+        // There is no such time before the 30 days yet.
+        expect(find.textContaining('vs previous'), f.before == null ? findsNothing : findsOne);
+        expect(find.text('${f.total.kept} of ${f.total.promises}'), findsOne);
       }
       expect(app.total, whole(app.sold), reason: 'the large number is always about today');
-      await app.say('Best sellers and busy hours');
-      expect(app.path, Paths.shopReports);
+      // The report goes on with the days that were chosen here.
+      final sold = app._amountIn(SalesPanel);
+      await app.say('Full report');
+      expect(app.path, reportPath(days: 30));
+      expect(app._amountIn(SalesCard), sold);
+    });
+
+    testWidgets('a day of the calendar changes everything on the page', (tester) async {
+      final app = await admin(tester, size: const Size(390, 3500));
+      final day = DateTime(2026, 6, 10);
+      await app.press(find.text('Today').first);
+      await app.press(find.descendant(of: find.byType(SalesMonth), matching: find.text('10')));
+
+      final (:orders, :sales) = app.countedOn(day);
+      expect(orders, greaterThan(5));
+      expect(app.total, whole(sales));
+      expect(find.text('Wed, 10 Jun'), findsOne);
+      expect(find.text('vs Wed, 3 Jun'), findsOne);
+      Object figure(String label) {
+        final tile = tester
+            .widgetList<StatTile>(find.byType(StatTile))
+            .firstWhere((t) => t.label == label);
+        return switch (tile.figure) {
+          final RollingNumber number => number.value,
+          final RollingMoney money => money.value,
+          _ => tile.value!,
+        };
+      }
+
+      final before = app.countedOn(DateTime(2026, 6, 3));
+      expect(figure('Orders'), orders);
+      expect(find.text('vs ${before.orders}'), findsWidgets);
+      expect(figure('Average order'), whole(Money((sales.minor / orders).round())));
+      final placed = [
+        for (final o in app.all.all(Col.orders))
+          if (DateUtils.isSameDay(o.createdAt, day)) o,
+      ];
+      expect(figure('Cancelled'), placed.where((o) => o.status.isFailed).length);
+      expect(
+        figure('New customers'),
+        app.all
+            .all(Col.users)
+            .where((u) => u.role == Role.customer && DateUtils.isSameDay(u.createdAt, day))
+            .length,
+      );
+      final promised = [...placed.where((o) => o.reachedDoorAt != null && o.slot != null)];
+      final kept = promised.where((o) => !o.reachedDoorAt!.isAfter(o.slot!.end)).length;
+      expect(find.text('$kept of ${promised.length}'), findsOne);
+      // The map shows where the orders of that day went, and nobody who is out there now.
+      final went = placed.where((o) => o.address != null && !o.status.isFailed).length;
+      expect(find.text('$went deliveries'), findsOne);
+      expect(app.onMap, isEmpty);
+      expect(find.byType(AvatarStack), findsNothing);
+      // What waits now has nothing to do with that day, and neither have 30 days.
+      expect(find.byType(ToDoPanel), findsNothing);
+      expect(find.byType(CapsuleTabs<Period>), findsNothing);
+
+      // The day before it, by the arrow, and back to today.
+      await app.press(round('Tue, 9 Jun'));
+      expect(app.total, whole(app.countedOn(DateTime(2026, 6, 9)).sales));
+      await app.press(find.widgetWithText(CapsuleButton, 'Today'));
+      expect(app.total, whole(app.sold));
+      expect(find.byType(ToDoPanel), findsOne);
+      expect(find.widgetWithText(CapsuleButton, 'Today'), findsNothing);
+    });
+
+    testWidgets('a figure of a past day opens the orders of that day', (tester) async {
+      final app = await admin(tester, size: const Size(390, 3500));
+      await app.press(round('Yesterday'));
+      await app.press(find.widgetWithText(StatTile, 'Orders'));
+      expect(app.path, Paths.adminOrders);
+      final day = DateTime(2026, 6, 17);
+      expect(app.listed, isNotEmpty);
+      expect(app.listed.where((o) => !DateUtils.isSameDay(o.createdAt, day)), isEmpty);
+      // The report too is about the day on show.
+      await app.go(Paths.adminHome);
+      await app.say('Full report');
+      expect(app._amountIn(SalesCard), whole(app.countedOn(day).sales));
+      expect(find.text('Yesterday'), findsOne);
+    });
+
+    testWidgets('the calendar has the days with something to see', (tester) async {
+      final app = await admin(tester);
+      await app.press(find.text('Today').first);
+      SalesMonth month() => tester.widget<SalesMonth>(find.byType(SalesMonth));
+      Finder day(int day) =>
+          find.descendant(of: find.byType(SalesMonth), matching: find.text('$day'));
+      // It has not been the 19th yet.
+      expect(month().selected, DateTime(2026, 6, 18));
+      expect(month().today, DateTime(2026, 6, 18));
+      await tester.tap(day(19), warnIfMissed: false);
+      await app.settle();
+      expect(find.byType(SalesMonth), findsOne, reason: 'nothing happens on a day to come');
+      // Every day has what was sold on it.
+      for (final (i, sold) in month().sales!.indexed) {
+        expect(sold, app.countedOn(DateTime(2026, 6, i + 1)).sales, reason: '${i + 1} June');
+      }
+
+      // The first order came in on the 4th of May. Nothing is there to see before that.
+      final first = app.all.all(Col.orders).map((o) => o.createdAt).reduce(_earlier);
+      expect(dayOf(first), DateTime(2026, 5, 4));
+      await app.press(round('May 2026'));
+      expect(month().month, DateTime(2026, 5));
+      expect(round('Apr 2026'), findsNothing);
+      await tester.tap(day(3), warnIfMissed: false);
+      await app.settle();
+      expect(find.byType(SalesMonth), findsOne);
+      await app.press(day(4));
+      expect(find.byType(SalesMonth), findsNothing);
+      expect(app.total, whole(app.countedOn(DateTime(2026, 5, 4)).sales));
+      expect(round('Sun, 3 May'), findsNothing);
+      expect(find.textContaining('vs Mon'), findsNothing, reason: 'there was no week before');
+      // Straight back from the calendar as well.
+      await app.press(find.text('Mon, 4 May'));
+      await app.press(find.widgetWithText(CapsuleButton, 'Today').last);
+      expect(app.total, whole(app.sold));
+    });
+
+    testWidgets('a day that is no longer on the phone comes from the records', (tester) async {
+      final day = DateTime(2026, 1, 20);
+      final app = await admin(
+        tester,
+        size: const Size(390, 3500),
+        prepare: (db) {
+          db.put(Col.users, db.get(Col.users, 'usr_nandini').copyWith(createdAt: DateTime(2025)));
+          final some = db
+              .all(Col.orders)
+              .firstWhere((o) => o.status == OrderStatus.delivered && !o.isCounter);
+          for (final (i, ago) in [0, 7, 7, 12].indexed) {
+            db.put(Col.orders, _moved(some, 'ord_old$i', daysAfter(day, -ago)));
+          }
+        },
+      );
+      final sold = app.at('ord_old0').sale;
+      await app.press(find.text('Today').first);
+      for (final month in ['May', 'Apr', 'Mar', 'Feb', 'Jan']) {
+        await app.press(round('$month 2026'));
+      }
+      await app.press(find.descendant(of: find.byType(SalesMonth), matching: find.text('20')));
+      expect(app.total, whole(sold));
+      expect(find.text('vs Tue, 13 Jan'), findsOne);
+      expect(find.text('vs 2'), findsOne, reason: 'two orders on the 13th');
+      await app.press(find.widgetWithText(StatTile, 'Orders'));
+      expect(app.listed.single.id, 'ord_old0');
+      await app.press(find.byType(OrderTile));
+      expect(app.path, Paths.adminOrder('ord_old0'));
+      expect(find.text('Order not found'), findsNothing);
     });
 
     testWidgets('what needs somebody opens where it can be dealt with', (tester) async {
       final app = await admin(tester);
       const subject = 'Wrong item in my bag';
       final ticket = app.all.all(Col.threads).firstWhere((t) => t.subject == subject);
-      await app.press(find.descendant(of: find.byType(NeedsPanel), matching: find.text(subject)));
+      await app.press(find.descendant(of: find.byType(ToDoPanel), matching: find.text(subject)));
       expect(app.path, Paths.chat(ticket.id));
     });
 
-    testWidgets('the most pressing thing is right below the total', (tester) async {
+    testWidgets('the most pressing things are right below the total', (tester) async {
       final app = await admin(tester);
-      final first = find.byType(NextNeed);
-      List<Need> needs() => tester.widget<NextNeed>(first).needs;
-      final all = needs().length;
-      expect(tester.getRect(first).bottom, lessThan(tester.getRect(find.byType(HoursPanel)).top));
-      expect(find.descendant(of: first, matching: find.text(needs().first.title)), findsOne);
+      final panel = find.byType(ToDoPanel);
+      List<Need> needs() => tester.widget<ToDoPanel>(panel).needs;
+      Finder row(Need need) => find.descendant(of: panel, matching: find.text(need.title));
+      final all = needs();
+      expect(tester.getTopLeft(panel).dy, lessThan(tester.view.physicalSize.height * 0.75));
+      for (final (i, need) in all.indexed) {
+        expect(row(need), i < 3 ? findsOne : findsNothing);
+      }
+      await app.say('See all ${all.length}');
+      for (final need in all) {
+        expect(row(need), findsOne);
+      }
+      await app.say('Show less');
+      expect(row(all[3]), findsNothing);
 
-      // The capsule at its end goes to the list with all of them.
-      await app.press(find.descendant(of: first, matching: find.byType(RollingNumber)));
-      expect(
-        tester.getTopLeft(find.byType(NeedsPanel)).dy,
-        lessThan(844 / 2),
-        reason: 'the page went there',
-      );
-      await app.top();
-
-      // Dealt with somewhere else, and the next one is there.
-      final done = needs().first, next = needs()[1];
-      expect(done.kind, NeedKind.ticket);
+      // Dealt with somewhere else, and the next one moves up.
+      expect(all.first.kind, NeedKind.ticket);
       app.as('usr_farah', 'updateTicket', {
-        'id': done.id,
+        'id': all.first.id,
         'status': 'resolved',
         'assignToMe': true,
       });
       await app.settle();
-      expect(needs().first.key, next.key);
-      expect(needs(), hasLength(all - 1));
-      expect(find.descendant(of: first, matching: find.text(done.title)), findsNothing);
-      await app.press(find.descendant(of: first, matching: find.text(next.title)));
-      expect(app.path, next.path);
+      expect([for (final need in needs()) need.key], [for (final need in all.skip(1)) need.key]);
+      expect(row(all.first), findsNothing);
+      expect(row(all[3]), findsOne);
+      await app.press(row(all[1]));
+      expect(app.path, all[1].path);
     });
+
+    for (final text in const [0.92, 1.0, 1.3, 1.4]) {
+      testWidgets('what there is to do can be read in full, letters x$text', (tester) async {
+        final app = await startApp(
+          tester,
+          role: Role.admin,
+          path: Paths.adminHome,
+          size: const Size(360, 844),
+          text: text,
+        );
+        final panel = find.byType(ToDoPanel), needs = tester.widget<ToDoPanel>(panel).needs;
+        await app.say('See all ${needs.length}');
+        final waits = <double>{};
+        for (final need in needs) {
+          final title = find.descendant(of: panel, matching: find.text(need.title));
+          expect(tester.renderObject<RenderParagraph>(title).didExceedMaxLines, false);
+          final row = find.ancestor(of: title, matching: find.byType(Pressable)).first;
+          final since = find.descendant(of: row, matching: find.text(need.since));
+          expect(tester.getCenter(since).dy, closeTo(tester.getCenter(title).dy, 1));
+          expect(tester.getTopLeft(since).dx, greaterThan(tester.getTopRight(title).dx));
+          waits.add(tester.getTopRight(since).dx);
+        }
+        expect(waits, hasLength(1), reason: 'the times stand below each other');
+      });
+    }
 
     testWidgets('the owner answers a ticket and closes it', (tester) async {
       final app = await admin(tester);
       ChatThread ticket() =>
           app.all.all(Col.threads).firstWhere((t) => t.subject == 'Wrong item in my bag');
-      int needs() => tester.widget<NeedsPanel>(find.byType(NeedsPanel)).needs.length;
+      int needs() => tester.widget<ToDoPanel>(find.byType(ToDoPanel)).needs.length;
       final before = needs(), who = ticket().customerId;
-      await app.press(find.byType(NextNeed));
+      await app.say('Wrong item in my bag');
       expect(app.path, Paths.chat(ticket().id));
 
       app.as(app.me.id, 'sendMessage', {'id': ticket().id, 'text': 'I am sorry about that.'});
@@ -937,9 +1210,9 @@ void main() {
 
     testWidgets('a ticket that was closed by mistake is back on the list', (tester) async {
       final app = await admin(tester);
-      int needs() => tester.widget<NeedsPanel>(find.byType(NeedsPanel)).needs.length;
+      int needs() => tester.widget<ToDoPanel>(find.byType(ToDoPanel)).needs.length;
       final before = needs();
-      await app.press(find.byType(NextNeed));
+      await app.say('Wrong item in my bag');
       await app.press(round('Mark as solved'));
       await app.say('Undo');
       app.router.pop();
@@ -955,10 +1228,10 @@ void main() {
       final review = app.all.all(Col.reviews).firstWhere((r) => r.userId == 'usr_lalitha');
       final product = app.all.get(Col.products, review.productId).name;
       Future<void> look(String title) async {
-        if (find.textContaining('Show all').evaluate().isNotEmpty) {
-          await app.press(find.textContaining('Show all'));
+        if (find.textContaining('See all').evaluate().isNotEmpty) {
+          await app.press(find.textContaining('See all'));
         }
-        await app.press(find.descendant(of: find.byType(NeedsPanel), matching: find.text(title)));
+        await app.press(find.descendant(of: find.byType(ToDoPanel), matching: find.text(title)));
       }
 
       app
@@ -980,7 +1253,7 @@ void main() {
       await app.say('Lalitha Subramaniam');
       expect(app.path, Paths.adminPerson('usr_lalitha'));
       await app.say('Block Lalitha');
-      await app.say('Block Lalitha');
+      await app.say('Block');
       app.router.pop();
       await app.settle();
       expect(find.text('Wrote it, and is blocked'), findsOne);
@@ -1039,7 +1312,7 @@ void main() {
         'comment': 'Not what I ordered',
       });
       await app.settle();
-      await app.press(find.textContaining('Show all'));
+      await app.press(find.textContaining('See all'));
       await app.say('1 star for ${o.number}');
       expect(app.path, Paths.adminOrder(o.id));
       expect(find.textContaining('Not what I ordered'), findsOne);
@@ -1059,33 +1332,53 @@ void main() {
       expect(app.path, Paths.adminPeople);
     });
 
-    testWidgets('a rider on the map says what they carry', (tester) async {
+    testWidgets('riders say what they carry', (tester) async {
       final app = await admin(tester);
-      final kiran = tester
-          .widget<LiveMap>(find.byType(LiveMap))
-          .others
-          .firstWhere((p) => p.id == 'usr_kiran');
-      kiran.onTap!();
-      await app.settle();
+      // All of them are in the list, wherever they are.
+      await app.press(find.byType(AvatarStack));
+      for (final name in ['Faizan Ahmed', 'Kiran Gowda', 'Santhosh Naik']) {
+        expect(find.text(name), findsOne);
+      }
+      expect(find.text('Free'), findsOne);
+      await app.say('Kiran Gowda');
       final carried = app.one((o) => o.status.isOpen && o.rider?.id == 'usr_kiran');
-      expect(find.text('${carried.number}, ${carried.customer.name}'), findsOne);
-      await app.say('Open their page');
-      expect(app.path, Paths.adminPerson('usr_kiran'));
+      await app.say(carried.customer.name);
+      expect(app.path, Paths.adminOrder(carried.id));
+      app.router.pop();
+      await app.settle();
+
+      app.ride('usr_faizan', km: 3);
+      await app.settle();
+      app.onMap.firstWhere((p) => p.id == 'usr_faizan').onTap!();
+      await app.settle();
+      await app.say('View profile');
+      expect(app.path, Paths.adminPerson('usr_faizan'));
+    });
+
+    testWidgets('nobody on the map covers the pharmacy', (tester) async {
+      final app = await admin(tester);
+      Set<String> shown() => {for (final p in app.onMap) p.id};
+      for (final id in ['usr_faizan', 'usr_kiran', 'usr_santhosh']) {
+        app.ride(id, km: 0.02);
+      }
+      await app.settle();
+      expect(shown(), isEmpty, reason: 'all of them are at the door of the shop');
+      app.ride('usr_faizan', km: 3);
+      await app.settle();
+      expect(shown(), {'usr_faizan'});
+      app.ride('usr_faizan', km: 0.02);
+      await app.settle();
+      expect(shown(), isEmpty);
     });
 
     testWidgets('riders move on the map without everything being added up again', (tester) async {
-      final app = await admin(tester);
-      Figures shown() => tester.widget<HoursPanel>(find.byType(HoursPanel)).today;
-      GeoPoint faizan() => tester
-          .widget<LiveMap>(find.byType(LiveMap))
-          .others
-          .firstWhere((p) => p.id == 'usr_faizan')
-          .at;
+      final app = await admin(tester, size: const Size(390, 1500));
+      Figures shown() => tester.widget<SalesBars>(find.byType(SalesBars)).figures;
+      GeoPoint faizan() => app.onMap.firstWhere((p) => p.id == 'usr_faizan').at;
+      app.ride('usr_faizan', km: 3);
+      await app.settle(300);
       final before = shown(), at = faizan();
-      app.as('usr_faizan', 'moveRider', {
-        'at': GeoPoint(at.lat + 0.001, at.lng).toJson(),
-        'heading': 0,
-      });
+      app.ride('usr_faizan', km: 3.2);
       await app.settle(300);
       expect(faizan(), isNot(at));
       expect(shown(), same(before));
@@ -1098,10 +1391,10 @@ void main() {
     testWidgets('every figure is explained', (tester) async {
       final app = await admin(tester, size: const Size(390, 3500));
       final tiles = tester.widgetList<StatTile>(find.byType(StatTile));
-      expect(tiles, hasLength(6));
+      expect(tiles, hasLength(7));
       expect([for (final n in figureNotes) n.name], containsAll([for (final t in tiles) t.label]));
-      await app.press(round('What the figures mean'));
-      expect(find.textContaining('Tips are left out'), findsOne);
+      await app.press(round('Definitions'));
+      expect(find.textContaining('Tips go to the rider'), findsOne);
     });
 
     testWidgets('a quiet day in a new pharmacy', (tester) async {
@@ -1126,17 +1419,17 @@ void main() {
         },
       );
       expect(app.total, Money.zero);
-      expect(find.text('No open orders'), findsOne);
-      expect(find.text('Nothing right now'), findsOne);
+      expect(find.text('All done'), findsOne);
       expect(find.textContaining('last Thursday'), findsNothing);
       await app.say('30 days');
-      expect(find.textContaining('a day on average'), findsOne);
+      expect(find.textContaining('vs previous'), findsNothing);
       await app.go(Paths.adminOrders);
-      expect(find.text('Nothing open right now'), findsOne);
+      await app.say('Open');
+      expect(find.text('No open orders'), findsOne);
       await app.go(Paths.adminPeople);
       expect(find.text('No customers yet'), findsOne);
       await app.say('Riders');
-      await app.say('Add a rider');
+      await app.say('Add rider');
       expect(app.path, Paths.newStaff);
     });
   });
@@ -1165,7 +1458,7 @@ void main() {
       await app.say('Cancelled');
       await app.search(o.number);
       expect(app.listed, isEmpty);
-      expect(find.text('Only cancelled orders were searched.'), findsOne);
+      expect(find.text('Searched cancelled orders only'), findsOne);
       await app.say('Search all orders');
       expect(app.listed.single.id, o.id);
     });
@@ -1173,7 +1466,7 @@ void main() {
     testWidgets('views show what they say', (tester) async {
       final app = await admin(tester, path: Paths.adminOrders);
       await app.say('Late');
-      expect(find.text('Nothing is late'), findsOne);
+      expect(find.text('No late orders'), findsOne);
       // Two deliveries are past their time by then.
       await tester.pump(const Duration(minutes: 12));
       await app.settle();
@@ -1188,6 +1481,31 @@ void main() {
       expect(app.listed, isNotEmpty);
       expect(app.listed.where((o) => !o.refunded.isPositive), isEmpty);
       expect(find.textContaining('refunded'), findsWidgets);
+    });
+
+    testWidgets('a day of the calendar has its own list', (tester) async {
+      final app = await admin(tester, path: Paths.adminOrders);
+      await app.press(round('Select date'));
+      await app.press(find.descendant(of: find.byType(SalesMonth), matching: find.text('10')));
+      final day = DateTime(2026, 6, 10);
+      final (:orders, :sales) = app.countedOn(day);
+      expect(app.listed, isNotEmpty);
+      expect(app.listed.where((o) => !DateUtils.isSameDay(o.createdAt, day)), isEmpty);
+      expect(find.text('Wed, 10 Jun'), findsOne);
+      expect(find.text('$orders orders'), findsOne);
+      expect(tester.widget<RollingMoney>(find.byType(RollingMoney).first).value, whole(sales));
+
+      // The words and the views go on working within the day.
+      final one = app.listed.last;
+      await app.search(one.number);
+      expect(app.listed.single.id, one.id);
+      await app.press(round('Tue, 9 Jun'));
+      expect(app.listed, isEmpty);
+      await app.say('Clear search');
+      expect({for (final o in app.listed) dayOf(o.createdAt)}, {DateTime(2026, 6, 9)});
+      await app.press(round('All days'));
+      expect(dayOf(app.listed.first.createdAt), DateTime(2026, 6, 18));
+      expect(round('All days'), findsNothing);
     });
 
     testWidgets('a new one comes in on top, and the day adds up', (tester) async {
@@ -1211,19 +1529,7 @@ void main() {
           final some = db
               .all(Col.orders)
               .firstWhere((o) => o.status == OrderStatus.delivered && !o.isCounter);
-          db.put(
-            Col.orders,
-            some.copyWith(
-              id: 'ord_old',
-              number: 'P-0007',
-              createdAt: DateTime(2026, 1, 20, 10),
-              updatedAt: DateTime(2026, 1, 20, 11),
-              events: [
-                OrderEvent(status: OrderStatus.placed, at: DateTime(2026, 1, 20, 10)),
-                OrderEvent(status: OrderStatus.delivered, at: DateTime(2026, 1, 20, 11)),
-              ],
-            ),
-          );
+          db.put(Col.orders, _moved(some, 'ord_old', DateTime(2026, 1, 20)));
         },
       );
       await app.search('P-0007');
@@ -1490,7 +1796,7 @@ void main() {
       final app = await open(tester, (o) => o.status == OrderStatus.packed && o.rider == null);
       final id = app.path.split('/').last;
       expect(find.text('Packed, no rider yet'), findsOne);
-      await app.say('Choose a rider');
+      await app.say('Assign rider');
       await app.say('Santhosh Naik');
       expect(app.at(id).rider!.id, 'usr_santhosh');
       expect(find.text('Packed, Santhosh collects it'), findsOne);
@@ -1516,11 +1822,11 @@ void main() {
     testWidgets('is cancelled with a reason', (tester) async {
       final app = await open(tester, (o) => o.status == OrderStatus.accepted);
       final id = app.path.split('/').last;
-      await app.say('Cancel this order');
+      await app.say('Cancel order');
       await app.say('Out of stock');
       await app.say('Cancel order');
       expect(app.at(id).status, OrderStatus.cancelled);
-      expect(find.text('Cancel this order'), findsNothing);
+      expect(find.text('Cancel order'), findsNothing);
       await app.top();
       expect(find.text('Cancelled'), findsWidgets);
       expect(find.text('Out of stock'), findsWidgets);
@@ -1529,7 +1835,7 @@ void main() {
     testWidgets('a delivery is closed when the rider cannot be reached', (tester) async {
       final app = await open(tester, (o) => o.status == OrderStatus.pickedUp);
       final id = app.path.split('/').last;
-      await app.say('Close this delivery');
+      await app.say('Close delivery');
       await app.say('Rider cannot be reached');
       await app.say('Close delivery');
       expect(app.at(id).status, OrderStatus.returned);
@@ -1545,8 +1851,8 @@ void main() {
 
     testWidgets('carries a note to the customer', (tester) async {
       final app = await open(tester, (o) => o.status == OrderStatus.pickedUp);
-      final id = app.path.split('/').last, who = app.at(id).customer.name.split(' ').first;
-      await app.say('Note to $who');
+      final id = app.path.split('/').last;
+      await app.say('Note to customer');
       await tester.enterText(find.byType(EditableText).last, 'Your syrup has a new box');
       await app.settle();
       await app.say('Send note');
@@ -1574,11 +1880,11 @@ void main() {
       await app.push(Paths.adminOrder(sale.id));
       expect(find.text('Sold at the counter'), findsWidgets);
       expect(find.text('Refund'), findsOne);
-      await app.say('Undo this sale');
+      await app.say('Undo sale');
       await app.say('Wrong item');
       await app.say('Undo this sale');
       expect(app.at(sale.id).status, OrderStatus.cancelled);
-      expect(find.text('Undo this sale'), findsNothing);
+      expect(find.text('Undo sale'), findsNothing);
       // All of the money is back already.
       expect(find.text('Refund'), findsNothing);
       final money = '${sale.bill.total} went back ${RefundWay.of(sale.payMethod).phrase}';
@@ -1623,8 +1929,8 @@ void main() {
     testWidgets('one that is gone', (tester) async {
       final app = await admin(tester);
       await app.push(Paths.adminOrder('gone'));
-      expect(find.text('This order is not here'), findsOne);
-      await app.say('See all orders');
+      expect(find.text('Order not found'), findsOne);
+      await app.say('All orders');
       expect(app.path, Paths.adminOrders);
     });
   });
@@ -1632,38 +1938,57 @@ void main() {
   group('people', () {
     testWidgets('who asks to join is let in right there', (tester) async {
       final app = await admin(tester, path: Paths.adminPeople);
-      expect(find.text('2 people wait for your yes'), findsOne);
+      expect(find.text('Approvals'), findsOne);
       await app.press(find.text('Approve').first);
       expect(app.who('usr_divya').status, UserStatus.active);
-      expect(find.text('Divya can start now'), findsOne);
-      expect(find.text('1 person waits for your yes'), findsOne);
+      expect(find.text('Divya approved'), findsOne);
+      expect(find.text('Approve'), findsOne);
       await app.settle(5000);
       await app.say('Staff');
       expect(find.text('Divya Kulkarni'), findsOne);
     });
 
-    testWidgets('a decision can wait without being forgotten', (tester) async {
+    testWidgets('who is rejected is asked about first, and can still be let in', (tester) async {
       final app = await admin(tester, path: Paths.adminPeople);
-      await app.press(find.text('Not now').first);
+      await app.press(find.text('Reject').first);
+      await app.say('Cancel');
       expect(app.who('usr_divya').status, UserStatus.pending);
+      await app.press(find.text('Reject').first);
+      await app.press(find.widgetWithText(CapsuleButton, 'Reject'));
+      expect(app.who('usr_divya').status, UserStatus.blocked);
+      expect(find.text('Divya rejected'), findsOne);
       expect(find.text('Divya Kulkarni'), findsNothing);
+      await app.settle(5000);
+
+      // It is off the list of things to do.
       await app.go(Paths.adminHome);
-      await app.press(find.textContaining('Show all'));
-      expect(find.text('Divya Kulkarni wants to join'), findsNothing);
-      expect(find.text('Mohit Verma wants to join'), findsOne);
+      await app.press(find.textContaining('See all'));
+      expect(find.text('Approve Divya Kulkarni'), findsNothing);
+      expect(find.text('Approve Mohit Verma'), findsOne);
+
       await app.go(Paths.adminPeople);
-      await app.say('1 person is put aside');
-      expect(find.text('Divya Kulkarni'), findsOne);
+      await app.say('Staff');
+      expect(find.text('Rejected'), findsOne);
+      await app.say('Divya Kulkarni');
+      await app.say('Approve');
+      expect(app.who('usr_divya').status, UserStatus.active);
     });
 
     testWidgets('are found among everybody', (tester) async {
       final app = await admin(tester, path: Paths.adminPeople);
       await app.search('ravi');
       expect(find.text('Ravi Shenoy'), findsOne);
-      expect(find.textContaining('Shopkeeper'), findsOne);
+      expect(find.text('Shopkeeper'), findsOne);
+      expect(find.text('1 result'), findsOne);
       expect(find.text('Customers'), findsNothing, reason: 'the search looks everywhere');
       final zoya = app.who('usr_zoya');
       await app.search(zoya.phone);
+      final row = find.widgetWithText(PanelRow, zoya.name);
+      expect(
+        find.descendant(of: row, matching: find.text(phoneLabel(zoya.phone))),
+        findsOne,
+        reason: 'that is what matched',
+      );
       await app.say(zoya.name);
       expect(app.path, Paths.adminPerson('usr_zoya'));
       app.router.pop();
@@ -1676,9 +2001,10 @@ void main() {
     testWidgets('riders say what they are doing', (tester) async {
       final app = await admin(tester, path: Paths.adminPeople);
       await app.say('Riders');
-      expect(find.textContaining('Has 1 order'), findsNWidgets(2));
-      expect(find.textContaining('Free'), findsOne);
-      await app.say('Add a rider');
+      expect(find.text('1 order'), findsNWidgets(2));
+      expect(find.text('Free'), findsOne);
+      expect(find.text('3 on duty'), findsOne);
+      await app.say('Add rider');
       expect(app.path, Paths.newStaff);
     });
   });
@@ -1693,7 +2019,7 @@ void main() {
     testWidgets('a wallet is credited with a reason', (tester) async {
       final app = await open(tester, 'usr_zoya');
       final before = app.wallet('usr_zoya');
-      await app.say('Credit the wallet');
+      await app.say('Add credit');
       await app.say('Credit wallet');
       expect(find.text('How much should go in?'), findsOne);
       expect(find.text('Please give a reason.'), findsOne);
@@ -1715,14 +2041,14 @@ void main() {
       String shown() => tester.widget<PasswordWords>(find.byType(PasswordWords)).password;
       await app.say('Reset password');
       final first = shown();
-      await app.press(round('Suggest another one'));
+      await app.press(round('Another password'));
       final password = shown();
       expect(password, isNot(first));
-      await app.say('Set this password');
+      await app.say('Set password');
       expect(shown(), password);
-      expect(round('Suggest another one'), findsNothing);
+      expect(round('Another password'), findsNothing);
       expect(app.backend.engine.signIn(app.who('usr_zoya').phone, password).id, 'usr_zoya');
-      await app.say('Share with Zoya');
+      await app.say('Share');
       expect(shared.single.text, contains(password));
       await app.say('Done');
       expect(find.byType(PasswordWords), findsNothing);
@@ -1731,11 +2057,11 @@ void main() {
     testWidgets('is blocked after a warning, and let in again', (tester) async {
       final app = await open(tester, 'usr_zoya');
       await app.say('Block Zoya');
-      expect(find.textContaining('can no longer use the app'), findsOne);
-      await app.say('Keep access');
+      expect(find.textContaining('cannot use the app until you unblock them'), findsOne);
+      await app.say('Cancel');
       expect(app.who('usr_zoya').status, UserStatus.active);
       await app.say('Block Zoya');
-      await app.say('Block Zoya');
+      await app.say('Block');
       expect(app.who('usr_zoya').status, UserStatus.blocked);
       await app.settle(5000);
       await app.top();
@@ -1747,12 +2073,12 @@ void main() {
     testWidgets('blocking a rider says what becomes of the delivery', (tester) async {
       final app = await open(tester, 'usr_faizan');
       final carried = app.one((o) => o.status.isOpen && o.rider?.id == 'usr_faizan');
-      expect(find.text('With Faizan now'), findsOne);
+      expect(find.text('Current orders'), findsOne);
       await app.say('Block Faizan');
       expect(find.textContaining('1 delivery on the way is closed'), findsOne);
-      await app.say('Block without settling');
+      await app.say('Block anyway');
       expect(app.at(carried.id).status, OrderStatus.returned);
-      expect(find.text('With Faizan now'), findsNothing);
+      expect(find.text('Current orders'), findsNothing);
       // What is open comes before letting him in again.
       expect(app.who('usr_faizan').status, UserStatus.blocked);
       await app.settle(5000);
@@ -1765,27 +2091,29 @@ void main() {
       Money due(LedgerKind kind) => Money(balanceOf(app.all, 'usr_faizan', kind));
       final cash = due(LedgerKind.cash), pay = due(LedgerKind.earning);
       await app.say('Block Faizan');
-      expect(find.textContaining('Faizan still has $cash from the doors.'), findsOne);
-      expect(find.textContaining('You owe Faizan $pay for the trips.'), findsOne);
+      for (final (what, amount) in [('To collect', cash), ('To pay', pay)]) {
+        expect(find.text(what), findsNWidgets(2), reason: 'on the page and in the question');
+        expect(find.text('$amount'), findsWidgets);
+      }
       await app.say('Settle up first');
       expect(find.text('Settle up with Faizan'), findsWidgets);
       await app.say('We are even');
       expect((due(LedgerKind.cash), due(LedgerKind.earning)), (Money.zero, Money.zero));
       // It goes on with the question, and the money is no longer part of it.
       expect(app.who('usr_faizan').status, UserStatus.active);
-      expect(find.textContaining('from the doors'), findsNothing);
-      await app.say('Block Faizan');
+      expect(find.text('Block anyway'), findsNothing);
+      await app.say('Block');
       expect(app.who('usr_faizan').status, UserStatus.blocked);
     });
 
-    testWidgets('who asked to join is approved or turned down', (tester) async {
+    testWidgets('who asked to join is approved or rejected', (tester) async {
       final app = await open(tester, 'usr_mohit');
-      expect(find.textContaining('Approve only people you know'), findsOne);
-      await app.say('Turn down');
-      await app.say('Keep waiting');
+      expect(find.text('Approve only people you know'), findsOne);
+      await app.say('Reject');
+      await app.say('Cancel');
       expect(app.who('usr_mohit').status, UserStatus.pending);
-      await app.say('Turn down');
-      await app.say('Turn down');
+      await app.say('Reject');
+      await app.say('Reject');
       expect(app.who('usr_mohit').status, UserStatus.blocked);
       app.router.pop();
       await app.settle(5000);
@@ -1819,19 +2147,19 @@ void main() {
         ]),
       );
       // Both in one go, right here.
-      await app.say('Settle up with Faizan');
+      await app.say('Settle up');
       await app.say('We are even');
       expect(balanceOf(app.all, 'usr_faizan', LedgerKind.cash), 0);
       expect(balanceOf(app.all, 'usr_faizan', LedgerKind.earning), 0);
-      expect(find.text('Nothing to settle'), findsOne);
-      expect(find.text('Last paid today, in cash'), findsOne);
+      expect(find.text('Settle up'), findsNothing);
+      expect(find.text('Paid today'), findsOne);
     });
 
     testWidgets('a customer with orders and points', (tester) async {
       final app = await open(tester, 'usr_ananya');
       final orders = app.all.all(Col.orders).where((o) => o.customer.id == 'usr_ananya');
       expect(app.listed, hasLength(3));
-      await app.say('Show more orders');
+      await app.press(find.text('Show more').first);
       await app.press(find.byType(OrderTile).first);
       expect(
         app.path,
@@ -1910,8 +2238,8 @@ void main() {
     testWidgets('one that is gone', (tester) async {
       final app = await admin(tester);
       await app.push(Paths.adminPerson('gone'));
-      expect(find.text('This account is gone'), findsOne);
-      await app.say('See all people');
+      expect(find.text('Account not found'), findsOne);
+      await app.say('All people');
       expect(app.path, Paths.adminPeople);
     });
   });
@@ -1919,7 +2247,7 @@ void main() {
   group('a new team member', () {
     Future<TestApp> open(WidgetTester tester) async {
       final app = await admin(tester, path: Paths.adminPeople);
-      await app.press(round('Add a team member'));
+      await app.press(round('Add staff'));
       return app;
     }
 

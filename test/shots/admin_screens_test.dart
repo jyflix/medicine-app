@@ -178,9 +178,9 @@ void main() {
     ], columns: 8);
   });
 
-  testWidgets('a ticket is dealt with, and the next one rolls up', (tester) async {
+  testWidgets('a ticket is dealt with, and the next one moves up', (tester) async {
     await admin(tester);
-    await tester.tap(find.text('Harish, 48 min'));
+    await tester.tap(find.text('Wrong item in my bag'));
     await filmstrip(tester, 'admin_need_open_film', const [
       16, 80, 144, 208, 272, 336, 400, 500, //
     ], columns: 8);
@@ -193,6 +193,41 @@ void main() {
     await filmstrip(tester, 'admin_need_next_film', const [
       16, 100, 200, 300, 380, 440, 500, 560, 640, 720, 800, 1000, //
     ], columns: 12);
+  });
+
+  for (final (look, size, dark, text) in looks) {
+    testWidgets('another day, $look', (tester) async {
+      final app = await admin(tester, dark: dark, text: text, size: size);
+      await app.say('Today');
+      await shot(tester, 'admin_calendar_$look');
+      await tester.tap(find.bySemanticsLabel(RegExp('^Wednesday 10 Jun 2026')));
+      await app.settle();
+      await shot(tester, 'admin_day_$look');
+      await app.go(Paths.adminOrders);
+      await tester.tap(find.bySemanticsLabel('Select date'));
+      await app.settle();
+      await tester.tap(find.bySemanticsLabel(RegExp('^Wednesday 10 Jun 2026')));
+      await app.settle();
+      await shot(tester, 'admin_orders_day_$look');
+    });
+  }
+
+  testWidgets('from today to another day and back', (tester) async {
+    final app = await admin(tester);
+    await tester.tap(find.bySemanticsLabel('Yesterday'));
+    await filmstrip(tester, 'admin_day_film', const [
+      16, 80, 160, 260, 380, 520, 700, 1000, //
+    ], columns: 8);
+    await app.settle();
+    await tester.tap(find.widgetWithText(CapsuleButton, 'Today'));
+    await filmstrip(tester, 'admin_day_back_film', const [
+      16, 80, 160, 260, 380, 520, 700, 1000, //
+    ], columns: 8);
+    await app.settle();
+    await tester.tap(find.text('Today'));
+    await filmstrip(tester, 'admin_calendar_film', const [
+      60, 160, 260, 380, 500, 640, 800, 1000, //
+    ], columns: 8);
   });
 
   testWidgets('orders that stand out', (tester) async {
@@ -270,11 +305,14 @@ void main() {
     });
   }
 
-  testWidgets('people, found and put aside', (tester) async {
+  testWidgets('people, found and rejected', (tester) async {
     final app = await admin(tester, path: Paths.adminPeople);
-    await tester.tap(find.text('Not now').first);
+    await tester.tap(find.text('Reject').first);
     await app.settle();
-    await shot(tester, 'admin_people_aside_light');
+    await shot(tester, 'admin_people_reject_light');
+    await tester.tap(find.widgetWithText(CapsuleButton, 'Reject').last);
+    await app.settle();
+    await shot(tester, 'admin_people_rejected_light');
     await tester.enterText(find.byType(EditableText).first, 'sh');
     await app.settle();
     await shot(tester, 'admin_people_found_light');
@@ -308,22 +346,22 @@ void main() {
     testWidgets('what an admin does for somebody, $look', (tester) async {
       final app = await admin(tester, size: size, text: text, dark: dark);
       await app.push(Paths.adminPerson('usr_zoya'));
-      await app.say('Credit the wallet');
+      await app.say('Add credit');
       await app.say('₹100');
       await shot(tester, 'admin_credit_$look');
       await app.back();
       await app.say('Reset password');
       await shot(tester, 'admin_password_$look');
-      await app.say('Set this password');
+      await app.say('Set password');
       await shot(tester, 'admin_password_set_$look');
       await app.back();
       await app.back();
       await app.push(Paths.adminPerson('usr_faizan'));
       await app.say('Block Faizan');
       await shot(tester, 'admin_block_$look');
-      await app.say('Block without settling');
+      await app.say('Block anyway');
       await shot(tester, 'admin_blocked_$look');
-      await app.say('Settle up with Faizan');
+      await app.say('Settle up');
       await shot(tester, 'admin_settle_$look');
     });
   }
