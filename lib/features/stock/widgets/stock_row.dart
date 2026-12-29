@@ -162,6 +162,7 @@ class ExpiredStrip extends StatelessWidget {
             ),
             const SizedBox(width: Gap.m),
             Semantics(
+              container: true,
               button: true,
               label: 'Remove $units expired $name',
               onTap: onClear,

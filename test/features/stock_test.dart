@@ -8,6 +8,7 @@ import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/mine.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/common/layout.dart';
 import 'package:pharmacy/features/staff/shelves.dart';
 import 'package:pharmacy/features/staff/step_button.dart';
 import 'package:pharmacy/features/stock/bill.dart';
@@ -797,15 +798,15 @@ void main() {
       await app.bring(find.text('$stars (${all.length})'));
       await app.pressText('Reviews');
       expect(find.text('All reviews'), findsOne);
-      expect(find.text(all.first.text), findsOne);
       for (final review in all) {
-        expect(find.text(review.text), findsOne);
+        final words = find.text(paired(review.text));
+        expect(words, findsOne);
         await app.press(find.bySemanticsLabel('Report the review of ${review.userName}'));
         await app.pressText('Private details');
         await app.pressText('Send report');
-        expect(find.text(review.text), findsNothing);
+        expect(words, findsNothing);
       }
-      expect(find.text('Nothing else to read here').hitTestable(), findsOne);
+      expect(find.text('No reviews yet').hitTestable(), findsOne);
       expect(app.all.all(Col.threads).where((t) => t.isReport), hasLength(all.length));
       app.router.pop();
       await app.settle();
@@ -1805,7 +1806,7 @@ void main() {
       final sale = app.sales.first, left = app.stock(_para);
       await app.pressText('Undo sale');
       await app.pressText('Wrong item');
-      await app.press(find.widgetWithText(CapsuleButton, 'Undo this sale'));
+      await app.press(find.widgetWithText(CapsuleButton, 'Undo sale').last);
       expect(app.all.get(Col.orders, sale.id).status, OrderStatus.cancelled);
       expect(app.stock(_para), left + 3);
       expect(find.text('Sale undone'), findsOne);
