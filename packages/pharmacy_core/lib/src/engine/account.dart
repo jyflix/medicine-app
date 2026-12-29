@@ -792,12 +792,15 @@ final class _Eraser {
   void _reviews() {
     for (final r in _db.all(Col.reviews).toList()) {
       if (r.userId == _me.id) {
+        _gone.add(r.id);
         _engine._remove(Col.reviews, r.id);
         _engine._refreshRating(r.productId);
         continue;
       }
       final text = _hideContact(r.text);
-      if (text != r.text) _engine._put(Col.reviews, r.copyWith(text: text));
+      final reportedBy = [...r.reportedBy.where((id) => id != _me.id)];
+      if (text == r.text && reportedBy.length == r.reportedBy.length) continue;
+      _engine._put(Col.reviews, r.copyWith(text: text, reportedBy: reportedBy));
     }
   }
 
@@ -807,7 +810,9 @@ final class _Eraser {
       final people = {...t.members, ...t.readAt.keys, for (final m in t.messages) m.senderId};
       final tookPart = isAgent || people.contains(_me.id);
       final isTheirs = _gone.contains(t.orderId);
-      final isAbout = tookPart || isTheirs || _shared.contains(t.orderId);
+      // The report of something they wrote belongs to somebody else, who may have named them in it.
+      final about = [t.orderId, t.reportedId, t.reportedIn];
+      final isAbout = tookPart || about.any(_gone.contains) || about.any(_shared.contains);
       if (isAbout) _shared.add(t.id);
       if (t.kind == ThreadKind.order || t.isForPharmacist) {
         for (final m in t.messages) {

@@ -453,6 +453,220 @@ void main() {
     });
   });
 
+  group('a report', () {
+    late Review review;
+    setUp(() async {
+      final o = await order();
+      await w.advance(o.id, OrderStatus.delivered);
+      await cust.reviewProduct('para', stars: 1, text: 'Only fools buy this');
+      review = w.db.all(Col.reviews).single;
+      news();
+    });
+    ChatThread last() => w.db.all(Col.threads).last;
+    Db phone(String user) => Db()..apply(w.engine.snapshot((id: user, role: w.user(user).role)));
+    bool reads(String user) => phone(user).find(Col.reviews, review.id) != null;
+
+    test(
+      'about a review goes to the admins, and whoever sent it reads the review no more',
+      () async {
+        final heard = w.engine.changes.first;
+        await other.report(review.id, reason: ReportReason.rude);
+        final t = last();
+        expect(
+          (t.kind, t.isReport, t.reportedId, t.reportedIn),
+          (ThreadKind.support, true, review.id, null),
+        );
+        expect((t.subject, t.topic, t.customerId), ('Reported review: para', 'Report', 'other'));
+        expect((t.last!.senderId, t.last!.text), ('other', 'Rude or hurtful'));
+        expect(news(), [('boss', 'Reported review: para', 'From Person other.', Paths.chat(t.id))]);
+
+        expect(reads('other'), isFalse);
+        final change = w.engine.delta((id: 'other', role: Role.customer), await heard);
+        expect(change.removes[Col.reviews], [review.id], reason: 'it leaves their phone at once');
+        for (final user in ['cust', 'shop1', 'ride1', 'help', 'boss']) {
+          expect(reads(user), isTrue, reason: user);
+          final names = phone(user).get(Col.reviews, review.id).reportedBy;
+          expect(names, user == 'boss' ? ['other'] : isEmpty, reason: 'who it was, for $user');
+        }
+        expect((w.product('para').rating, w.product('para').ratingCount), (1, 1));
+      },
+    );
+
+    test('counts for the review however often it is written again', () async {
+      await other.report(review.id, reason: ReportReason.other, text: ' Not true ');
+      expect(last().last!.text, 'Not true');
+      await cust.reviewProduct('para', stars: 1, text: 'Only fools buy this!');
+      expect(reads('other'), isFalse);
+      await boss.setReviewHidden(last().reportedId!, true);
+      expect([reads('ride1'), reads('cust')], [false, true]);
+    });
+
+    test('about a message says which order it was, and not what was written', () async {
+      final o = await order(takenBy: 'ride1');
+      final chat = await cust.orderChat(o.id);
+      await cust.sendMessage(chat.id, text: 'You are a fool');
+      final rude = thread(chat.id).last!;
+      news();
+      await rider.report(
+        rude.id,
+        threadId: chat.id,
+        reason: ReportReason.rude,
+        text: 'I only rang the bell',
+      );
+      final t = last();
+      expect((t.reportedId, t.reportedIn), (rude.id, chat.id));
+      expect((t.subject, t.orderId), ('Reported message: order ${o.number}', null));
+      expect(t.last!.text, 'Rude or hurtful\nI only rang the bell');
+      expect({for (final n in news()) n.$1}, {'boss'});
+      expect(thread(chat.id).last!.text, 'You are a fool', reason: 'the chat goes on as it was');
+
+      final question = await other.openTicket(subject: 'My secret', text: 'Is it private?');
+      await help.sendMessage(question.id, text: 'Go away');
+      await other.report(
+        thread(question.id).last!.id,
+        threadId: question.id,
+        reason: ReportReason.rude,
+      );
+      expect(last().subject, 'Reported message');
+    });
+
+    test('can come from everybody who sees the thing, once from each', () async {
+      final chat = await cust.orderChat((await order(takenBy: 'ride1')).id);
+      await cust.sendMessage(chat.id, text: 'Buy from me instead');
+      final (inChat, before) = (thread(chat.id).last!.id, w.db.all(Col.threads).length);
+      for (final user in ['ride1', 'shop1', 'help', 'boss']) {
+        for (final (id, threadId) in [(inChat, chat.id), (review.id, null)]) {
+          Future<void> report() =>
+              w.as(user).report(id, threadId: threadId, reason: ReportReason.advertising);
+          await report();
+          final again = await w.refuses('done', report);
+          expect(again.message, 'You already reported this.');
+        }
+      }
+      expect(w.db.all(Col.threads), hasLength(before + 8));
+      expect(w.db.get(Col.reviews, review.id).reportedBy, ['ride1', 'shop1', 'help', 'boss']);
+      expect(reads('shop1'), isFalse);
+      expect(reads('boss'), isTrue, reason: 'nobody else could hide it from everybody');
+    });
+
+    test('is not possible about something that they cannot see', () async {
+      final o = await order(accepted: true);
+      final chat = await cust.orderChat(o.id);
+      await cust.sendMessage(chat.id, text: 'It is for my heart');
+      final early = thread(chat.id).last!.id;
+      Future<void> report(Rpc by, String id, [String? threadId]) =>
+          by.report(id, threadId: threadId, reason: ReportReason.privateDetails);
+      await w.refuses('not-found', () => report(other, early, chat.id));
+      w.time = w.time.add(const Duration(minutes: 1));
+      await rider.takeJob(o.id);
+      await w.refuses('not-found', () => report(rider, early, chat.id));
+      await w.refuses('not-found', () => report(shop, early));
+      await w.refuses('not-found', () => report(shop, 'made-up', chat.id));
+      await w.refuses('not-found', () => report(shop, review.id, chat.id));
+      await w.refuses('not-found', () => report(other, 'made-up'));
+      await boss.setReviewHidden(review.id, true);
+      await w.refuses('not-found', () => report(other, review.id));
+      await report(shop, review.id);
+    });
+
+    test('is about somebody else, and has a reason', () async {
+      final fault = await w.refuses(
+        'bad-input',
+        () => cust.report(review.id, reason: ReportReason.rude),
+      );
+      expect(fault.message, 'You can only report what somebody else wrote.');
+      final t = await cust.openTicket(subject: 'Late', text: 'Where is it?');
+      await w.refuses(
+        'bad-input',
+        () => cust.report(t.messages.single.id, threadId: t.id, reason: ReportReason.rude),
+      );
+      for (final text in ['', ' \n ', 'x' * 501]) {
+        await w.refuses(
+          'bad-input',
+          () => other.report(review.id, reason: ReportReason.other, text: text),
+        );
+      }
+      await w.refuses('bad-input', () => other.call('report', {'id': review.id}));
+      await w.refuses('bad-input', () => other.call('report', {'id': review.id, 'reason': 'fun'}));
+      expect(reads('other'), isTrue);
+    });
+
+    test('is read, answered and solved by the admins alone', () async {
+      await other.report(review.id, reason: ReportReason.medicine);
+      final t = last();
+      for (final user in ['cust', 'shop1', 'ride1', 'help']) {
+        expect(sees(user, t.id), isFalse, reason: user);
+        await w.refuses('not-found', () => w.as(user).sendMessage(t.id, text: 'Hello'));
+      }
+      for (final helper in [help, shop]) {
+        await w.refuses('not-found', () => helper.updateTicket(t.id, assignToMe: true));
+      }
+      news();
+      await boss.sendMessage(t.id, text: 'Thank you. It is gone now.');
+      expect((thread(t.id).agentId, thread(t.id).status), ('boss', TicketStatus.waiting));
+      expect(news(), [('other', 'Person boss', 'Thank you. It is gone now.', Paths.chat(t.id))]);
+      await other.sendMessage(t.id, text: 'Thanks');
+      expect(news(), [('boss', 'Person other', 'Thanks', Paths.chat(t.id))]);
+
+      // An app from before reports were known offers to pass a ticket on.
+      await boss.updateTicket(t.id, topic: pharmacistTopic);
+      expect((thread(t.id).isForPharmacist, sees('shop1', t.id)), (false, false));
+      expect(news(), isEmpty);
+      await boss.updateTicket(t.id, status: TicketStatus.resolved);
+      expect(news().single.$2, 'We marked "Reported review: para" as solved');
+      await w.refuses('done', () => other.report(review.id, reason: ReportReason.medicine));
+    });
+
+    test('of somebody in support is a chat with the owner for them, and no work', () async {
+      final t = await cust.openTicket(subject: 'Late', text: 'You fools');
+      await help.report(t.messages.single.id, threadId: t.id, reason: ReportReason.rude);
+      final own = last();
+      await boss.updateTicket(own.id, priority: TicketPriority.high);
+      final seen = viewOf((id: 'help', role: Role.support), Col.threads, thread(own.id));
+      expect((seen! as ChatThread).priority, TicketPriority.normal);
+      news();
+      await boss.sendMessage(own.id, text: 'I will call them');
+      expect(news(), [('help', 'Person boss', 'I will call them', Paths.chat(own.id))]);
+      await w.refuses('not-found', () => help.updateTicket(own.id, status: TicketStatus.resolved));
+      await help.sendMessage(own.id, text: 'Thank you');
+      expect((thread(own.id).agentId, thread(own.id).status), ('boss', TicketStatus.open));
+    });
+
+    test('does not use up the questions somebody can ask, and there are ten at a time', () async {
+      final chat = await cust.orderChat((await order()).id);
+      final ids = <String>[];
+      for (var i = 0; i < 11; i++) {
+        await cust.sendMessage(chat.id, text: 'Fool number $i');
+        ids.add(thread(chat.id).last!.id);
+      }
+      Future<void> report(String id) =>
+          shop.report(id, threadId: chat.id, reason: ReportReason.rude);
+      for (final id in ids.take(10)) {
+        await report(id);
+      }
+      await w.refuses('too-many', () => report(ids.last));
+      for (var i = 0; i < 10; i++) {
+        await shop.openTicket(subject: 'Question $i', text: 'Hello');
+      }
+      final first = w.db.all(Col.threads).firstWhere((t) => t.isReport);
+      await boss.updateTicket(first.id, status: TicketStatus.resolved);
+      await report(ids.last);
+    });
+
+    test('brings an old chat back to the phone of the owner', () async {
+      final o = await order();
+      final chat = await cust.orderChat(o.id);
+      await shop.sendMessage(chat.id, text: 'Go somewhere else');
+      await w.advance(o.id, OrderStatus.delivered);
+      w.time = w.time.add(const Duration(days: Engine.daysOnPhones + 1));
+      expect(sees('boss', chat.id), isFalse);
+      final change = w.engine.changes.first;
+      await cust.report(thread(chat.id).last!.id, threadId: chat.id, reason: ReportReason.rude);
+      final delta = w.engine.delta((id: 'boss', role: Role.admin), await change);
+      expect({for (final t in delta.puts[Col.threads]!) t['id']}, {chat.id, last().id});
+    });
+  });
+
   group('a message', () {
     late ChatThread t;
     setUp(() async {

@@ -17,10 +17,12 @@ import '../chats.dart';
 import '../tickets.dart';
 import 'order_strip.dart';
 import 'product_card.dart';
+import 'reported.dart';
 import 'saved_replies.dart';
 
 /// A strip above a conversation that can be pulled down. Below it is everything needed to
-/// help somebody without leaving: their orders, the money, and what to do with the ticket.
+/// help somebody without leaving: their orders, the money, and what to do with the ticket. For a
+/// report it is what was reported.
 class HelpPanel extends ConsumerStatefulWidget {
   const HelpPanel(this.ticket, {super.key, required this.suggest});
 
@@ -35,9 +37,11 @@ class HelpPanel extends ConsumerStatefulWidget {
 
 class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProviderStateMixin {
   /// 0 is closed, 1 open.
-  late final _open = AnimationController.unbounded(vsync: this, value: 0);
+  late final _open = AnimationController.unbounded(vsync: this, value: _isOpen ? 1 : 0);
   final _inside = GlobalKey();
-  bool _isOpen = false;
+
+  /// Nobody understands a report before they have seen what it is about.
+  late bool _isOpen = widget.ticket.isReport && widget.ticket.status != TicketStatus.resolved;
 
   /// The item of the order that is being given back.
   int? _item;
@@ -128,7 +132,7 @@ class _HelpPanelState extends ConsumerState<HelpPanel> with SingleTickerProvider
                   child: SingleChildScrollView(
                     key: _inside,
                     padding: EdgeInsets.fromLTRB(side, Gap.xs, side, Gap.s),
-                    child: _Inside(t, item: _item, onRefund: _refund),
+                    child: t.isReport ? Reported(t) : _Inside(t, item: _item, onRefund: _refund),
                   ),
                 ),
               ),

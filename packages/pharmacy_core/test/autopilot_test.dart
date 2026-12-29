@@ -1088,6 +1088,52 @@ void main() {
       expect(s.db.get(Col.threads, ticket).status, TicketStatus.resolved);
     });
 
+    test('the owner answers a report, and leaves it to the person what becomes of it', () {
+      final s = Stage(Role.customer)..play(1);
+      final review = s.db.all(Col.reviews).firstWhere((r) => r.userId != demoCustomerId);
+      s.run(demoCustomerId, 'report', {'id': review.id, 'reason': 'rude'});
+      final report = s.db.all(Col.threads).last;
+      final answers = [s.answerIn(report.id)];
+      s.run(demoCustomerId, 'sendMessage', {'id': report.id, 'text': 'They wrote it twice'});
+      answers.add(s.answerIn(report.id));
+      expect(
+        {for (final m in answers) (m.senderId, m.text)},
+        {
+          (demoAdminId, 'Thank you for telling us. I will look at it today.'),
+          (demoAdminId, 'Thank you. That helps me to decide what to do.'),
+        },
+      );
+      s.run(demoCustomerId, 'sendMessage', {'id': report.id, 'text': 'Thanks'});
+      expect(s.answerIn(report.id).senderId, demoAdminId);
+      s.play(60);
+      expect(s.db.get(Col.threads, report.id).status, isNot(TicketStatus.resolved));
+      expect(s.db.get(Col.reviews, review.id).hidden, isFalse);
+      expect(s.db.get(Col.users, review.userId).status, UserStatus.active);
+    });
+
+    test('a report waits for the person who is the owner', () {
+      final s = Stage(Role.admin)..play(1);
+      final review = s.db.all(Col.reviews).firstWhere((r) => r.userId == demoCustomerId);
+      s.run('usr_harish', 'report', {'id': review.id, 'reason': 'rude'});
+      final report = s.db.all(Col.threads).last;
+      s.play(120);
+      expect(s.messages(report.id), hasLength(1));
+      s
+        ..run(demoAdminId, 'setReviewHidden', {'id': review.id, 'hidden': true})
+        ..run(demoAdminId, 'sendMessage', {'id': report.id, 'text': 'It is hidden now.'});
+      expect(s.answerIn(report.id).senderId, 'usr_harish');
+    });
+
+    test('nobody in support is shown a report, or waits for its answer', () {
+      final s = Stage(Role.support)..play(1);
+      final chat = s.db.all(Col.threads).firstWhere((t) => t.last?.senderRole == Role.customer);
+      s.run(demoSupportId, 'report', {'id': chat.last!.id, 'threadId': chat.id, 'reason': 'rude'});
+      final report = s.db.all(Col.threads).last;
+      expect(s.answerIn(report.id).senderId, demoAdminId);
+      s.play(400);
+      expect(s.messages(report.id), hasLength(2), reason: 'they do not talk to themselves');
+    });
+
     test('two quick messages get one answer, and nobody repeats himself', () {
       final s = Stage(Role.customer)..play(1);
       final id = s.place({'ors-orange': 1, 'zinc-20': 1});

@@ -415,9 +415,12 @@ extension StaffWork on Engine {
   /// pass it on from support to the pharmacist, or back.
   Object? _updateTicket(AppUser me, Json args) {
     final t = db.get(Col.threads, args.str('id'));
-    if (t.kind != ThreadKind.support || me.role == Role.shopkeeper && !t.isForPharmacist) {
-      throw const AppFault.notFound();
-    }
+    final isTheirs = switch (me.role) {
+      Role.shopkeeper => t.isForPharmacist,
+      Role.support => !t.isReport,
+      _ => true,
+    };
+    if (t.kind != ThreadKind.support || !isTheirs) throw const AppFault.notFound();
     final topic = args.containsKey('topic') ? Engine._text(args, 'topic', or: '', max: 40) : null;
     // The other team starts anew, and so does the same one when somebody gives a ticket back.
     final passesOn = t.copyWith(topic: topic).isForPharmacist != t.isForPharmacist;

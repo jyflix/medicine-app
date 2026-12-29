@@ -144,6 +144,10 @@ There is no tracking, no advertising and nothing that counts visitors.
   time you pick an account at the till or for an order by phone, the app asks whether it is really them.
   Before you say yes, ask whether they signed up themselves, and call the number: from then on the account
   shows what you sell to it and where it goes. Until then a sale only gets their name and number.
+- **Look at what people report.** On your overview, "Needs you" shows every review and message that somebody
+  has reported. Hide the review or block whoever wrote it, and answer soon, because the app stores expect
+  that. The app itself only turns away reviews with plainly rude words. That list is short, in English and
+  Hindi, and stands in `packages/pharmacy_core/lib/src/manners.dart`.
 - **Keep the reward for invitations small,** or leave it at nothing. With made-up numbers somebody can
   collect it again and again. Confirming numbers by SMS would need work from a programmer.
 - **A customer whom you block** keeps the medicine reminders and can still delete the account. Whoever signs up

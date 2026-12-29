@@ -749,6 +749,19 @@ final class Crowd {
     await (chance(60) ? who.sendMessage(t.id, text: 'Hi', productId: shown) : who.readThread(t.id));
   }
 
+  /// Somebody finds a review or a message out of place, mostly one that they can see.
+  Future<void> _report() async {
+    final chat = chance(60) ? pickOrNull(_db.all(Col.threads)) : null;
+    final id = chat == null ? pickOrNull(_db.all(Col.reviews))?.id : pickOrNull(chat.messages)?.id;
+    final near = chat != null && chance(70) ? pick([...chat.members, 'shop1', 'help']) : null;
+    await _as(near ?? pick(_db.all(Col.users)).id).report(
+      id ?? '',
+      threadId: chat?.id,
+      reason: pick(ReportReason.values),
+      text: chance(60) ? 'Not nice' : '',
+    );
+  }
+
   List<Future<void> Function()> _customerActions() {
     Rpc me() => _any(Role.customer);
     // Usually the owner, now and then a stranger.
@@ -776,6 +789,7 @@ final class Crowd {
           text: 'Fine',
         );
       },
+      _report,
       () => me().addTestMoney(Money.of(1 + random.nextInt(900))),
       () => me().addPrescription(patientName: 'Asha', photos: ['photo-1']),
       () async {

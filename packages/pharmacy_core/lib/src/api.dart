@@ -701,4 +701,14 @@ extension PharmacyApi on Rpc {
 
   /// Marks everything in a conversation as read, and the notice about it too.
   Future<void> readThread(String threadId) => call('readThread', {'id': threadId});
+
+  /// Tells the admins that a review does not belong here, or with [threadId] a message in that
+  /// conversation. Everybody can do this once for each thing that somebody else wrote. The review is
+  /// gone for them at once. [ReportReason.other] needs a [text].
+  Future<void> report(
+    String id, {
+    String? threadId,
+    required ReportReason reason,
+    String text = '',
+  }) => call('report', {'id': id, 'threadId': ?threadId, 'reason': reason.name, 'text': text});
 }

@@ -24,8 +24,9 @@ class ChatScreen extends ConsumerWidget {
     final thread = ref.row(Col.threads, id), me = ref.watch(meProvider);
     if (me == null) return Scaffold(backgroundColor: context.pal.bg);
     if (thread == null) return _Closed(me.role);
-    // Whoever helps with it has more to do there than to write.
-    final helps = me.role == Role.support || thread.isFor(me);
+    // Whoever helps with it has more to do there than to write. Support reads along when the
+    // pharmacist answers.
+    final helps = thread.isFor(me) || me.role == Role.support && thread.customerId != me.id;
     if (helps && thread.kind == ThreadKind.support) return TicketScreen(id: id);
     final order = ref.row(Col.orders, thread.orderId);
     final customer = ref.row(Col.users, thread.customerId);
@@ -115,7 +116,10 @@ class _Face extends StatelessWidget {
           : const RoleIcon(Role.shopkeeper, size: _size);
     }
     return thread.agentName == null
-        ? RoleIcon(thread.isForPharmacist ? Role.shopkeeper : Role.support, size: _size)
+        ? RoleIcon(
+            thread.isForPharmacist || thread.isReport ? Role.shopkeeper : Role.support,
+            size: _size,
+          )
         : Avatar(name: thread.agentName!, tint: tintOf(thread.agentId!), size: _size);
   }
 }

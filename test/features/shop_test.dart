@@ -1051,6 +1051,63 @@ void main() {
       expect(mine(), ['What a bad strip.']);
     });
 
+    testWidgets('a reported review is gone at once, wherever it was reported', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      List<ChatThread> reports() => app.all.all(Col.threads).where((t) => t.isReport).toList();
+      List<Review> shown() => app.container.read(reviewsProvider(_parol));
+      Finder report(Review r) => find.bySemanticsLabel('Report the review of ${r.userName}');
+      final all = shown();
+      expect(all.length, greaterThan(2));
+      await app.see(find.text('See all'));
+      expect(report(all.first), findsOneWidget);
+      expect(tester.getSize(report(all.first)).shortestSide, greaterThanOrEqualTo(48));
+
+      await app.tap(find.text('See all').hitTestable());
+      expect(find.text('All reviews'), findsOneWidget);
+      await app.tap(report(all.last).last);
+      expect(find.text('Report this review'), findsOneWidget);
+      final send = find.widgetWithText(CapsuleButton, 'Send report');
+      expect(tester.widget<CapsuleButton>(send).onPressed, isNull, reason: 'no reason yet');
+      await app.tap(find.text('Something else'));
+      await app.tap(send);
+      expect(find.text('Say in a few words what is wrong.'), findsOneWidget);
+      expect(reports(), isEmpty);
+      await app.type('It is about another shop.');
+      await app.tap(send);
+      expect(find.text('Thank you. The pharmacy looks at it.'), findsOneWidget);
+      expect(reports().single.reportedId, all.last.id);
+      expect(reports().single.last!.text, 'It is about another shop.');
+      expect(report(all.last), findsNothing);
+      expect(find.text('All reviews'), findsOneWidget, reason: 'only the question has closed');
+      expect(shown(), hasLength(all.length - 1));
+
+      await app.tap(find.bySemanticsLabel('Close').last);
+      await app.see(report(all.first));
+      await app.tap(report(all.first));
+      await app.tap(find.text('Wrong about a medicine'));
+      await app.tap(find.text('Send report'));
+      expect(reports().last.last!.text, 'Wrong about a medicine');
+      expect(report(all.first), findsNothing);
+    });
+
+    testWidgets('nobody reports what they wrote themselves', (tester) async {
+      final app = await open(tester, Paths.product(_parol));
+      app.as(app.me.id, 'reviewProduct', {'id': _parol, 'stars': 4, 'text': 'Fresh stock.'});
+      await app.settle();
+      await app.see(find.text('See all'));
+      await app.tap(find.text('See all').hitTestable());
+      final all = app.container.read(reviewsProvider(_parol));
+      final sheet = find.ancestor(of: find.text('All reviews'), matching: find.byType(Navigator));
+      expect(find.descendant(of: sheet.first, matching: find.text('You')), findsWidgets);
+      for (final r in all) {
+        final isMine = r.userId == app.me.id;
+        expect(
+          find.bySemanticsLabel('Report the review of ${r.userName}'),
+          isMine ? findsNothing : findsWidgets,
+        );
+      }
+    });
+
     testWidgets('that never came cannot be reviewed', (tester) async {
       final app = await open(tester, Paths.product('pulse-oximeter'));
       expect(app.container.read(hadDeliveredProvider('pulse-oximeter')), isFalse);

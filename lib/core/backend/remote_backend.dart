@@ -1007,6 +1007,11 @@ final class _Answer {
   bool get isUnavailable => !isClear && status >= 502 && status <= 504;
 
   AppFault get fault => switch (json) {
+    // The app can do more than a server from before it, and has to say so in its own words.
+    {'code': 'unknown'} => const AppFault(
+      'older-server',
+      "Sorry, this pharmacy's server is too old for that. Please ask the pharmacy to update it.",
+    ),
     {'code': final String code, 'message': final String message} => AppFault(code, message),
     _ when isUnavailable => const AppFault(
       'server-down',

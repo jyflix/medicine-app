@@ -949,6 +949,52 @@ void main() {
       expect(needs(), before);
     });
 
+    testWidgets('a report shows what it is about, and leads to whoever wrote it', (tester) async {
+      final app = await admin(tester);
+      final chat = app.all.all(Col.threads).firstWhere((t) => t.kind == ThreadKind.order);
+      final review = app.all.all(Col.reviews).firstWhere((r) => r.userId == 'usr_lalitha');
+      final product = app.all.get(Col.products, review.productId).name;
+      Future<void> look(String title) async {
+        if (find.textContaining('Show all').evaluate().isNotEmpty) {
+          await app.press(find.textContaining('Show all'));
+        }
+        await app.press(find.descendant(of: find.byType(NeedsPanel), matching: find.text(title)));
+      }
+
+      app
+        ..as('usr_harish', 'report', {'id': review.id, 'reason': 'rude'})
+        ..as(chat.customerId, 'report', {
+          'id': chat.last!.id,
+          'threadId': chat.id,
+          'reason': 'privateDetails',
+        });
+      await app.settle();
+      await look('Reported review: $product');
+      expect(find.text(review.text), findsOne);
+      expect(find.text('Rude or hurtful'), findsOne);
+      for (final other in ['Credit the wallet', 'Hand to the pharmacist', 'Take it']) {
+        expect(find.text(other), findsNothing);
+      }
+      await app.say('Hide');
+      expect(app.all.get(Col.reviews, review.id).hidden, isTrue);
+      await app.say('Lalitha Subramaniam');
+      expect(app.path, Paths.adminPerson('usr_lalitha'));
+      await app.say('Block Lalitha');
+      await app.say('Block Lalitha');
+      app.router.pop();
+      await app.settle();
+      expect(find.text('Wrote it, and is blocked'), findsOne);
+      await app.press(round('Mark as solved'));
+      app.router.pop();
+      await app.settle();
+
+      await look('Reported message: order ${chat.orderNumber}');
+      expect(find.text(chat.last!.text), findsOne);
+      await app.say('Read the conversation');
+      expect(app.path, Paths.chat(chat.id));
+      expect(find.text(chat.messages.first.text), findsOne);
+    });
+
     testWidgets('a low rating leaves the list once somebody has looked', (tester) async {
       final app = await admin(tester);
       final o = app.all

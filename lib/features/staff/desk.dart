@@ -268,12 +268,13 @@ final class TicketHand {
 
 // ── The desk ────────────────────────────────────────────────────────────────
 
-/// Every request for help, with what was done a moment ago already in it.
+/// Every request for help, with what was done a moment ago already in it. What support reports is
+/// for the owner to answer, and no work of theirs.
 final deskProvider = Provider<List<ChatThread>>((ref) {
   final held = ref.watch(heldChangesProvider), me = ref.watch(meProvider);
   return [
     for (final t in ref.watch(threadsProvider))
-      if (t.kind == ThreadKind.support)
+      if (t.kind == ThreadKind.support && !(t.isReport && t.customerId == me?.id))
         me == null || !held.containsKey(t.id) ? t : held[t.id]!.on(t, me),
   ];
 });
@@ -337,12 +338,12 @@ extension TicketStatusWords on TicketStatus {
 /// Who answers a ticket, and how long its customer has been waiting.
 extension TicketFacts on ChatThread {
   /// Whether [who] is one of those who answer it: the shop when it is about a medicine, support
-  /// everything else, and an admin both.
+  /// everything else but reports, and an admin all of them.
   bool isFor(AppUser who) =>
       customerId != who.id &&
       switch (who.role) {
         Role.admin => true,
-        Role.support => !isForPharmacist,
+        Role.support => !isForPharmacist && !isReport,
         Role.shopkeeper => isForPharmacist,
         Role.customer || Role.rider => false,
       };

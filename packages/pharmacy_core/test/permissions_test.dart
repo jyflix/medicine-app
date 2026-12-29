@@ -69,6 +69,7 @@ const Map<String, Set<Role>> allowed = {
   'openTicket': {Role.customer, Role.rider, Role.shopkeeper},
   'sendMessage': everyone,
   'readThread': everyone,
+  'report': everyone,
 };
 
 /// What someone may do about their own account before an admin has approved it.
@@ -149,6 +150,7 @@ const longest = <String, Map<String, int>>{
   'updateTicket': {'topic': 40},
   'openTicket': {'subject': 80, 'topic': 40, 'text': 10000, 'photo': 100},
   'sendMessage': {'text': 1000, 'photo': 100},
+  'report': {'text': 500},
 };
 
 /// The smallest and largest number each field takes. Money is in paise, times in minutes.
@@ -550,6 +552,15 @@ Future<Map<String, (String, Json)>> everyRequest(World w) async {
       {'id': it.chat, 'text': 'Hello', 'photo': 'pic_1', 'productId': 'para'},
     ),
     'readThread': ('shop1', {'id': it.chat}),
+    'report': (
+      'shop1',
+      {
+        'id': w.db.get(Col.threads, it.chat).messages.first.id,
+        'threadId': it.chat,
+        'reason': 'other',
+        'text': 'This is not for us',
+      },
+    ),
   };
 }
 
@@ -745,6 +756,8 @@ void main() {
       for (final thread in [it.chat, it.ticket]) {
         untouched('other', 'sendMessage', {'id': thread, 'text': 'Hi'});
         untouched('other', 'readThread', {'id': thread});
+        final said = w.db.get(Col.threads, thread).messages.first.id;
+        untouched('other', 'report', {'id': said, 'threadId': thread, 'reason': 'rude'});
       }
       // Not refused, because the list may be out of date, but nothing happens either.
       untouched('other', 'readNotices', {
@@ -1053,8 +1066,15 @@ void _checkEveryone(World w, String when) {
     if (o == null) expect(people, contains(t.customerId), reason: 'owner of ${t.subject}, $when');
     if (t.agentId case final id?) expect(people, contains(id), reason: 'agent, $when');
   }
+  final reports = {
+    for (final t in db.all(Col.threads))
+      if (t.isReport) (t.reportedId, t.customerId),
+  };
   for (final r in db.all(Col.reviews)) {
     expect(people, contains(r.userId), reason: 'a review has a writer, $when');
+    for (final id in r.reportedBy) {
+      expect(reports, contains((r.id, id)), reason: 'the report of a hidden review, $when');
+    }
   }
   for (final p in db.all(Col.products)) {
     final shown = db.all(Col.reviews).where((r) => r.productId == p.id && !r.hidden);

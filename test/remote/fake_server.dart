@@ -87,6 +87,9 @@ final class FakeServer {
   /// Above 1 it is too new for this app.
   int protocol = 1;
 
+  /// Commands that it has never heard of, because it is from before them.
+  final Set<String> unheard = {};
+
   /// Made up anew at every start. The same numbers may stand for other changes then.
   String run = '';
   int _starts = 0;
@@ -251,6 +254,7 @@ final class FakeServer {
       () async {
         if (work > Duration.zero) await Future<void>.delayed(work);
         try {
+          if (unheard.contains(method)) throw const AppFault('unknown', 'Unknown request.');
           ran.add(method);
           final result = engine.run(me, method, args);
           final seq = _seq;

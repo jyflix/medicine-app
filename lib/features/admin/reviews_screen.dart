@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/kit.dart';
 import '../staff/moving_list.dart';
 import '../staff/pulse.dart';
+import '../staff/review_card.dart';
 import 'manage/review_facts.dart';
 import 'manage/review_views.dart';
 

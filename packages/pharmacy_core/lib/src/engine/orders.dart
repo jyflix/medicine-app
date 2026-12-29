@@ -1830,6 +1830,7 @@ extension Orders on Engine {
         text: text,
         // Writing it again must not undo a moderator's decision.
         hidden: old?.hidden ?? false,
+        reportedBy: old?.reportedBy ?? const [],
         createdAt: now,
       ),
     );

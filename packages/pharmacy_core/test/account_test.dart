@@ -1054,6 +1054,36 @@ void main() {
       expect(change.puts[Col.products]!.single['ratingCount'], 0);
     });
 
+    test('takes their own reports along, and their name out of those about them', () async {
+      final me = join(w).id;
+      final home = await w.as(me).saveAddress(place());
+      for (final (user, address) in [(me, home.id), ('cust', 'home')]) {
+        await w.orderAt(
+          OrderStatus.delivered,
+          of: w.draft({'para': 1}, address: address),
+          by: user,
+        );
+        await w.as(user).reviewProduct('para', stars: 1, text: 'Only fools buy this');
+      }
+      final [hers, his] = [...w.db.all(Col.reviews)];
+      await w.as(me).report(his.id, reason: ReportReason.rude);
+      await w.as('other').report(his.id, reason: ReportReason.rude);
+      await w
+          .as('other')
+          .report(hers.id, reason: ReportReason.other, text: 'Asha Rao from 55501 12345 again');
+      await leave(me, 'mango tree');
+
+      expect(w.db.all(Col.reviews).single.reportedBy, ['other']);
+      final reports = [...w.db.all(Col.threads).where((t) => t.isReport)];
+      expect(
+        [for (final t in reports) (t.customerId, t.reportedId, t.last!.text)],
+        [
+          ('other', his.id, 'Rude or hurtful'),
+          ('other', hers.id, 'Former customer from Former customer again'),
+        ],
+      );
+    });
+
     test("cannot be used to spoil other people's records", () async {
       await w.as('shop1').adjustStock('para', 'B1', 12, 'Counted the shelf');
       await w.as('help').creditWallet('other', Money.of(20), 'Late order');

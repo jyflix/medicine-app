@@ -99,6 +99,16 @@ void main() {
       await tester.tap(find.text('KVP8804'));
       await app.settle();
       await shot(tester, 'stock_count_$tail');
+      app.router.pop();
+      await app.settle();
+      await press(app, find.text('Reviews'));
+      await shot(tester, 'stock_reviews_$tail');
+      while (find.text('Report').evaluate().isNotEmpty) {
+        await press(app, find.text('Report'));
+        await press(app, find.text('Wrong about a medicine'));
+        await press(app, find.text('Send report'), 5200);
+      }
+      await shot(tester, 'stock_reviews_none_$tail');
     });
     testWidgets('buying $tail', (tester) async {
       final app = await startApp(tester, role: Role.shopkeeper, path: Paths.shopStock, dark: dark);

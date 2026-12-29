@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/admin/admin_paths.dart';
 import 'package:pharmacy/features/support/widgets/bubble.dart';
 import 'package:pharmacy/features/support/widgets/ticket_card.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -345,6 +346,95 @@ void main() {
       await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -900));
       await app.settle();
       await shot(tester, 'support_inbox_pharmacist_$look');
+    });
+  }
+
+  /// Something that does not belong there: how it is reported, what the owner gets to see of it,
+  /// and what becomes of it for whoever reported it.
+  for (final (look, dark, text, size) in [
+    ('light', false, 1.0, phone),
+    ('dark', true, 1.0, phone),
+    ('large', false, 2.0, const Size(320, 640)),
+    ('tablet', false, 1.0, const Size(834, 1112)),
+  ]) {
+    Future<TestApp> begin(WidgetTester tester, Role role) =>
+        startApp(tester, role: role, path: Paths.homeOf(role), dark: dark, text: text, size: size);
+
+    ChatThread report(TestApp app) => app.all.all(Col.threads).lastWhere((t) => t.isReport);
+
+    /// Large letters leave little room for the conversation, so the message may be out of sight.
+    Future<void> menu(TestApp app) async {
+      final more = find.bySemanticsLabel('Copy or report').first;
+      Scrollable.ensureVisible(app.tester.element(more), alignment: 0.5).ignore();
+      await app.settle();
+      await app.tester.tap(more);
+      await app.settle();
+    }
+
+    testWidgets('a message is reported, $look', (tester) async {
+      final app = await begin(tester, Role.customer);
+      await app.push(Paths.chat(orderChat(app).id));
+      await menu(app);
+      await shot(tester, 'support_message_menu_$look');
+      await tester.tap(find.text('Report'));
+      await app.settle();
+      await shot(tester, 'support_message_report_$look');
+      await tester.ensureVisible(find.text('Private details'));
+      await app.settle();
+      await tester.tap(find.text('Private details'));
+      await tester.ensureVisible(find.text('Send report'));
+      await app.settle();
+      await tester.tap(find.text('Send report'));
+      await app.settle();
+      await shot(tester, 'support_message_reported_$look');
+      app.as(demoIds[Role.admin]!, 'sendMessage', {
+        'id': report(app).id,
+        'text': 'Thank you for telling us. I have talked to him.',
+      });
+      await app.settle(5000);
+      await menu(app);
+      await shot(tester, 'support_message_known_$look');
+      await tester.tap(find.text('You reported it'));
+      await app.settle();
+      await shot(tester, 'support_report_mine_$look');
+    });
+
+    testWidgets('the owner looks at a report, $look', (tester) async {
+      final app = await begin(tester, Role.admin);
+      final review = app.all.all(Col.reviews).firstWhere((r) => r.userId == 'usr_lalitha');
+      final chat = orderChat(app);
+      app
+        ..as('usr_harish', 'report', {'id': review.id, 'reason': 'medicine'})
+        ..as(chat.customerId, 'report', {
+          'id': chat.messages.lastWhere((m) => m.senderRole == Role.rider).id,
+          'threadId': chat.id,
+          'reason': 'other',
+          'text': 'He asks for my number, and I do not want to give it to him.',
+        });
+      await app.settle(6000);
+      await shot(tester, 'support_report_overview_$look');
+      await app.push(AdminPaths.tickets);
+      await shot(tester, 'support_report_inbox_$look');
+      await app.push(Paths.chat(report(app).id));
+      await shot(tester, 'support_report_message_$look');
+      app.router.pop();
+      await app.settle();
+      await app.push(
+        Paths.chat(app.all.all(Col.threads).firstWhere((t) => t.reportedId == review.id).id),
+      );
+      await shot(tester, 'support_report_review_$look');
+      app
+        ..as(app.me.id, 'setReviewHidden', {'id': review.id, 'hidden': true})
+        ..as(app.me.id, 'setUserStatus', {'id': review.userId, 'status': 'blocked'});
+      await app.settle();
+      await shot(tester, 'support_report_dealt_with_$look');
+      app.as(app.me.id, 'setUserStatus', {'id': review.userId, 'status': 'active'});
+      await tap(app, 'Close the details');
+      await shot(tester, 'support_report_closed_$look');
+      app.as(review.userId, 'deleteAccount', {'password': demoPassword});
+      await app.settle();
+      await tap(app, RegExp('^Details'));
+      await shot(tester, 'support_report_gone_$look');
     });
   }
 

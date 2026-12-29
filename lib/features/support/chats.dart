@@ -198,6 +198,7 @@ ChatFace faceOf(
 
 /// Who answers a question, by name once somebody has. Behind the counter that is the pharmacist.
 String _helperOf(ChatThread t) => switch (t.agentName) {
+  null when t.isReport => 'Pharmacy',
   null => t.isForPharmacist ? 'Pharmacist' : 'Support',
   final name when t.isForPharmacist && _roleOf(t, t.agentId) == Role.shopkeeper =>
     '${firstNameOf(name)}, pharmacist',
@@ -245,7 +246,7 @@ Role writerOf(ChatThread t, {required AppUser me, Order? order}) {
     if (t.isForPharmacist && (t.customerId == me.id || me.role == Role.support && open)) {
       return Role.shopkeeper;
     }
-    if (t.customerId == me.id) return Role.support;
+    if (t.customerId == me.id) return t.isReport ? Role.admin : Role.support;
     return _roleOf(t, t.customerId) ?? Role.customer;
   }
   final onRoad = order?.status == OrderStatus.pickedUp || order?.status == OrderStatus.arrived;
@@ -286,6 +287,15 @@ List<String> quickReplies(ChatThread t, {required AppUser me, Order? order}) {
         answered
             ? 'Is there anything else you would like to know?'
             : 'Hello $name, let me check that for you.',
+      ];
+    }
+    if (t.isReport) {
+      return [
+        if (!answered) 'Thank you for telling us, $name.',
+        // Only a review can be hidden.
+        if (t.reportedIn == null) 'It is hidden now.',
+        'I will talk to whoever wrote it.',
+        'Could you tell me a little more?',
       ];
     }
     final aboutBag = t.topic == 'Order' || t.orderId != null;

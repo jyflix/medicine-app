@@ -281,6 +281,63 @@ void main() {
     });
   }
 
+  for (final (look, dark, text, size) in [
+    ('light', false, 1.0, phone),
+    ('dark', true, 1.0, phone),
+    ('large', false, 2.0, const Size(320, 640)),
+  ]) {
+    testWidgets('a review is reported, $look', (tester) async {
+      final app = await open(
+        tester,
+        Paths.product('paracetamol-650'),
+        dark: dark,
+        text: text,
+        size: size,
+      );
+      Future<void> tap(Finder what) async {
+        Scrollable.ensureVisible(tester.element(what), alignment: 0.5).ignore();
+        await app.settle(500);
+        await tester.tap(what);
+        await app.settle();
+      }
+
+      for (var i = 0; i < 20 && find.text('Report').evaluate().isEmpty; i++) {
+        await scroll(tester, app, 300);
+      }
+      Scrollable.ensureVisible(tester.element(find.text('Reviews')), alignment: 0.1).ignore();
+      await app.settle();
+      await shot(tester, 'shop_reviews_$look');
+      await tap(find.text('Reviews'));
+      final all = find.text('See all').last;
+      if (all.evaluate().isNotEmpty) {
+        await tap(all);
+        await shot(tester, 'shop_reviews_all_$look');
+      }
+      await tap(find.text('Report').hitTestable().first);
+      await shot(tester, 'shop_report_$look');
+      await tap(find.text('Something else'));
+      await shot(tester, 'shop_report_words_$look');
+      await tap(find.text('Send report'));
+      await shot(tester, 'shop_report_missing_$look');
+      await tap(find.text('Advertising'));
+      await tap(find.text('Send report'));
+      await shot(tester, 'shop_report_sent_$look');
+
+      // Whoever writes a review is told when one of its words has no place there.
+      app.router.go(Paths.product('paracetamol-650'));
+      await app.settle();
+      for (var i = 0; i < 20 && find.text('Write a review').evaluate().isEmpty; i++) {
+        await scroll(tester, app, 300);
+      }
+      await tap(find.text('Write a review').last);
+      await tester.tapAt(tester.getRect(find.byType(StarPicker)).centerLeft + const Offset(20, 0));
+      await app.settle();
+      await tester.enterText(find.byType(EditableText).last, 'What a sh1t strip. Two were broken.');
+      await tap(find.text('Send review'));
+      await shot(tester, 'shop_review_refused_$look');
+    });
+  }
+
   testWidgets('the search box flies up', (tester) async {
     final app = await open(tester, Paths.customerHome);
     await tester.tap(find.byType(SearchPill));

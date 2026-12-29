@@ -699,14 +699,23 @@ void main() {
       expect(app.path, Paths.customerOrder(app.orderChat.orderId!));
     });
 
-    testWidgets('copies on a long press', (tester) async {
+    testWidgets('copies on a long press, and asks first when there is more to do', (tester) async {
       final copied = _watchClipboard(tester);
       final app = await _support(tester);
+      app.write(_farah, app.wrongItem, 'Which item was it?');
       await app.push(Paths.supportTicket(app.wrongItem.id));
-      await tester.longPress(find.byType(MessageBubble));
+      await tester.longPress(find.text('Which item was it?'));
       await app.settle();
-      expect(copied, [app.wrongItem.messages.first.text]);
+      expect(copied, ['Which item was it?']);
       expect(app.shows('Message copied'), isTrue);
+
+      final theirs = app.wrongItem.messages.first.text;
+      await tester.longPress(find.text(theirs));
+      await app.settle();
+      expect(app.shows('Message from Harish'), isTrue);
+      await app.press(row('Copy'));
+      expect(copied.last, theirs);
+      expect(row('Copy'), findsNothing);
     });
 
     testWidgets('links lead where they say', (tester) async {
@@ -1332,6 +1341,103 @@ void main() {
       expect(app.shows('This ticket is gone'), isTrue);
       await app.press(find.text('See all tickets'));
       expect(app.path, Paths.supportHome);
+    });
+  });
+
+  group('a report', () {
+    /// The way to report a message for whoever does not press long.
+    Finder more(String said) => find.descendant(
+      of: find.ancestor(of: find.text(said), matching: find.byType(MessageBubble)),
+      matching: named('Copy or report'),
+    );
+
+    ChatThread report(TestApp app) => app.all.all(Col.threads).lastWhere((t) => t.isReport);
+
+    testWidgets('of a message goes to the owner, whose answer is found there too', (tester) async {
+      final app = await _customer(tester);
+      await app.push(Paths.chat(app.orderChat.id));
+      final said = app.orderChat.last!;
+      expect(tester.getSize(more(said.text)), const Size(48, 48));
+      await app.press(more(said.text));
+      expect(app.shows('Message from Kiran'), isTrue);
+      await app.press(row('Report'));
+      expect(app.shows('Only the owner of the pharmacy sees your report.'), isTrue);
+      await app.press(find.text('Rude or hurtful'));
+      await app.press(find.text('Send report'));
+      expect(app.shows('Thank you. The pharmacy looks at it.'), isTrue);
+      expect(report(app).reportedId, said.id);
+      expect(report(app).reportedIn, app.orderChat.id);
+      expect(report(app).last!.text, 'Rude or hurtful');
+      expect(find.text(said.text), findsOne, reason: 'a conversation keeps what was said');
+
+      // Nobody reports the same thing twice. There is a way to what became of it instead.
+      await app.settle(5000);
+      await app.press(more(said.text));
+      expect(row('Report'), findsNothing);
+      expect(app.shows('We have it'), isTrue);
+      await app.press(row('You reported it'));
+      expect(app.path, Paths.chat(report(app).id));
+      expect(app.shows('The owner of the pharmacy looks at it and answers here.'), isTrue);
+      app.write('usr_nandini', report(app), 'Thank you. I have talked to him.');
+      await app.settle();
+      expect(app.shows('I have talked to him.'), isTrue);
+      expect(app.shows('looks at it and answers here'), isFalse);
+      app.router.pop();
+      await app.settle();
+      await app.press(more(said.text));
+      expect(app.shows('Nandini answered'), isTrue);
+    });
+
+    testWidgets('is offered to everybody but the owner, and never for their own words', (
+      tester,
+    ) async {
+      for (final role in [Role.customer, Role.shopkeeper, Role.support, Role.admin]) {
+        final app = await startApp(tester, role: role, path: Paths.homeOf(role), lessMotion: true);
+        await app.push(Paths.chat(app.orderChat.id));
+        final bubbles = tester.widgetList<MessageBubble>(find.byType(MessageBubble));
+        expect(bubbles, isNotEmpty);
+        for (final bubble in bubbles) {
+          final isMine = bubble.line.message.senderId == app.me.id;
+          expect(bubble.onMore == null, isMine || role == Role.admin, reason: role.name);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('of support is answered in a chat, and is no ticket of theirs', (tester) async {
+      final app = await _support(tester);
+      final waiting = app.container.read(ticketsByStatusProvider)[TicketStatus.open]!.length;
+      await app.push(Paths.supportTicket(app.wrongItem.id));
+      await app.press(more(app.wrongItem.messages.first.text));
+      await app.press(row('Report'));
+      await app.press(find.text('Something else'));
+      await tester.enterText(find.byType(EditableText).last, 'He writes this every day.');
+      await app.press(find.text('Send report'));
+      expect(app.container.read(ticketsByStatusProvider)[TicketStatus.open], hasLength(waiting));
+      app.write('usr_nandini', report(app), 'Thank you, I will call him.');
+      await app.push(Paths.notices);
+      await app.press(find.textContaining('Nandini'));
+      expect(app.path, Paths.chat(report(app).id));
+      expect(app.shows('Thank you, I will call him.'), isTrue);
+      expect(named('Mark as solved'), findsNothing);
+      expect(named(RegExp('^Details')), findsNothing);
+    });
+
+    testWidgets('that did not get through can be sent again', (tester) async {
+      final app = await _support(tester);
+      final server = await app.connect(Role.support);
+      await app.push(Paths.supportTicket(app.wrongItem.id));
+      await app.press(more(app.wrongItem.messages.first.text));
+      await app.press(row('Report'));
+      await app.press(find.text('Advertising'));
+      server.offline = true;
+      await app.press(find.text('Send report'));
+      expect(app.shows(const AppFault.offline().message), isTrue);
+      server.offline = false;
+      await app.settle(5000);
+      await app.press(find.text('Send report'));
+      expect(app.shows('Thank you. The pharmacy looks at it.'), isTrue);
+      expect(report(app).last!.text, 'Advertising');
     });
   });
 

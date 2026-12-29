@@ -293,6 +293,20 @@ enum TicketPriority {
   final String label;
 }
 
+/// Why somebody reports what another person wrote.
+enum ReportReason {
+  rude('Rude or hurtful'),
+  medicine('Wrong about a medicine'),
+  advertising('Advertising'),
+  privateDetails('Private details'),
+
+  /// Whoever chooses this has to say in their own words what it is.
+  other('Something else');
+
+  const ReportReason(this.label);
+  final String label;
+}
+
 /// What somebody answered about a dose. A dose without an answer has no `DoseLog`.
 enum DoseState {
   taken('Taken'),

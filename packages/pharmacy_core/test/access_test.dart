@@ -120,6 +120,12 @@ void main() {
         ..put(Col.threads, thread('ticket', ThreadKind.support, 'cust', ['cust']))
         ..put(Col.threads, thread('riders', ThreadKind.support, 'ride2', ['ride2']))
         ..put(
+          Col.threads,
+          thread('report', ThreadKind.support, 'ride2', [
+            'ride2',
+          ]).copyWith(reportedId: () => 'rev-cust', topic: pharmacistTopic),
+        )
+        ..put(
           Col.audit,
           AuditEntry(
             id: 'log',
@@ -240,7 +246,7 @@ void main() {
           Col.promos: {'promo-on', 'promo-off'},
           Col.reviews: {'rev-cust', 'rev-other'},
           Col.notices: {'ntc-boss'},
-          Col.threads: {'chat', 'ticket', 'riders'},
+          Col.threads: {'chat', 'ticket', 'riders', 'report'},
           Col.ledger: {'cust-wallet', 'cust-points', 'ride1-earning', 'ride1-cash'},
           Col.audit: {'log'},
           Col.purchases: {'awaited'},
@@ -874,6 +880,13 @@ void _private(World w, String id, Db phone, String when) {
   if (role != Role.shopkeeper && role != Role.admin) {
     final recalled = phone.all(Col.products).where((p) => p.batches.any((b) => b.recalled != null));
     expect(recalled, isEmpty, reason: 'Whom the shop rang about a recall, for $id, $when');
+  }
+  for (final r in phone.all(Col.reviews).where((_) => role != Role.admin)) {
+    expect(r.reportedBy, isEmpty, reason: 'Who reported ${r.id}, for $id, $when');
+    expect(w.db.get(Col.reviews, r.id).reportedBy, isNot(contains(id)), reason: '$id, $when');
+  }
+  for (final t in phone.all(Col.threads).where((t) => t.isReport && role != Role.admin)) {
+    expect(t.customerId, id, reason: 'A report of somebody else, for $id, $when');
   }
   for (final n in phone.all(Col.notices)) {
     expect(n.userId, id, reason: when);

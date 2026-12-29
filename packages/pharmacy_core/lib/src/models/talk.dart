@@ -86,6 +86,8 @@ final class ChatThread implements Entity {
     this.orderId,
     this.orderNumber,
     this.productId,
+    this.reportedId,
+    this.reportedIn,
     required this.subject,
     this.topic = '',
     this.status = TicketStatus.open,
@@ -108,6 +110,8 @@ final class ChatThread implements Entity {
     orderId: j.strOrNull('orderId'),
     orderNumber: j.strOrNull('orderNumber'),
     productId: j.strOrNull('productId'),
+    reportedId: j.strOrNull('reportedId'),
+    reportedIn: j.strOrNull('reportedIn'),
     subject: j.str('subject'),
     topic: j.str('topic', or: ''),
     status: j.pick('status', TicketStatus.values, or: TicketStatus.open),
@@ -140,6 +144,12 @@ final class ChatThread implements Entity {
 
   /// The product that a question was asked about.
   final String? productId;
+
+  /// The review or the message that a ticket reports. All other conversations have none.
+  final String? reportedId;
+
+  /// The conversation that the reported message is in. Null when it is a review.
+  final String? reportedIn;
   final String subject;
 
   /// What kind of question it is, such as "Payment". `pharmacistTopic` sends a ticket to the shop
@@ -179,6 +189,8 @@ final class ChatThread implements Entity {
     if (orderId != null) 'orderId': orderId,
     if (orderNumber != null) 'orderNumber': orderNumber,
     if (productId != null) 'productId': productId,
+    if (reportedId != null) 'reportedId': reportedId,
+    if (reportedIn != null) 'reportedIn': reportedIn,
     'subject': subject,
     'topic': topic,
     'status': status.name,
@@ -202,6 +214,8 @@ final class ChatThread implements Entity {
     String? Function()? orderId,
     String? Function()? orderNumber,
     String? Function()? productId,
+    String? Function()? reportedId,
+    String? Function()? reportedIn,
     String? subject,
     String? topic,
     TicketStatus? status,
@@ -222,6 +236,8 @@ final class ChatThread implements Entity {
     orderId: orderId == null ? this.orderId : orderId(),
     orderNumber: orderNumber == null ? this.orderNumber : orderNumber(),
     productId: productId == null ? this.productId : productId(),
+    reportedId: reportedId == null ? this.reportedId : reportedId(),
+    reportedIn: reportedIn == null ? this.reportedIn : reportedIn(),
     subject: subject ?? this.subject,
     topic: topic ?? this.topic,
     status: status ?? this.status,

@@ -1,4 +1,5 @@
-// Conversations: the chat of an order, and questions to support or to the pharmacist.
+// Conversations: the chat of an order, questions to support or to the pharmacist, and reports about
+// what somebody else wrote.
 
 part of 'engine.dart';
 
@@ -10,6 +11,7 @@ extension Talk on Engine {
     'openTicket': _Command(const {Role.customer, Role.rider, Role.shopkeeper}, _openTicket),
     'sendMessage': _Command(_everyone, _sendMessage),
     'readThread': _Command(_everyone, _readThread),
+    'report': _Command(_everyone, _report),
   };
 
   /// The conversation a request is about, if [me] may see it.
@@ -133,6 +135,7 @@ extension Talk on Engine {
         .where(
           (t) =>
               t.kind == ThreadKind.support &&
+              !t.isReport &&
               t.customerId == me.id &&
               t.status != TicketStatus.resolved,
         );
@@ -163,12 +166,89 @@ extension Talk on Engine {
     return thread.toJson();
   }
 
+  /// Tells the admins about a review or a message that does not belong here. They get a ticket for
+  /// it, so they can ask back and say what they did.
+  Object? _report(AppUser me, Json args) {
+    final id = args.str('id');
+    final reports = [
+      for (final t in db.all(Col.threads))
+        if (t.isReport && t.customerId == me.id) t,
+    ];
+    if (reports.any((t) => t.reportedId == id)) {
+      Engine._refuse('done', 'You already reported this.');
+    }
+    if (reports.where((t) => t.status != TicketStatus.resolved).length >= 10) {
+      Engine._refuse(
+        'too-many',
+        'You already reported 10 things. Please wait until the pharmacy has looked at them.',
+      );
+    }
+
+    final Actor who = (id: me.id, role: me.role);
+    final chatId = args.strOrNull('threadId');
+    final String writer, what;
+    if (chatId == null) {
+      final review = db.get(Col.reviews, id);
+      if (viewOf(who, Col.reviews, review) == null) throw const AppFault.notFound();
+      _put(Col.reviews, review.copyWith(reportedBy: [...review.reportedBy, me.id]));
+      writer = review.userId;
+      what = 'Reported review: ${_product(review.productId)?.name ?? 'a product'}';
+    } else {
+      final chat = db.get(Col.threads, chatId);
+      final seen = viewOf(who, Col.threads, chat) as ChatThread?;
+      final message = seen?.messages.where((m) => m.id == id).firstOrNull;
+      if (message == null) throw const AppFault.notFound();
+      // One that rested for months is not on the admins' phones any more. This sends it there.
+      _put(Col.threads, chat);
+      writer = message.senderId;
+      what = ['Reported message', if (chat.orderNumber case final n?) 'order $n'].join(': ');
+    }
+    if (writer == me.id) {
+      Engine._refuse('bad-input', 'You can only report what somebody else wrote.');
+    }
+
+    final reason = args.pick('reason', ReportReason.values);
+    final isOther = reason == ReportReason.other;
+    final words = Engine._text(
+      args,
+      'text',
+      or: '',
+      need: isOther ? 'Say in a few words what is wrong with it.' : null,
+      lines: true,
+    );
+    final report = _put(
+      Col.threads,
+      ChatThread(
+        id: _newId('thr'),
+        kind: ThreadKind.support,
+        customerId: me.id,
+        customerName: me.name,
+        members: [me.id],
+        reportedId: id,
+        reportedIn: chatId,
+        subject: what,
+        topic: 'Report',
+        messages: [
+          _message(me, {
+            'text': [if (!isOther) reason.label, if (words.isNotEmpty) words].join('\n'),
+          }),
+        ],
+        readAt: {me.id: now.millisecondsSinceEpoch},
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    _callTeam(report, me);
+    return null;
+  }
+
   /// Tells everybody who could answer [t] that it waits for one of them.
   void _callTeam(ChatThread t, AppUser me) {
     final what = t.isForPharmacist ? 'Question' : 'New ticket';
     for (final u in _answering(t)) {
       if (u.id == me.id) continue;
-      _notifyChat(u, t, '$what: ${t.subject}', 'From ${t.customerName}.');
+      final title = t.isReport ? t.subject : '$what: ${t.subject}';
+      _notifyChat(u, t, title, 'From ${t.customerName}.');
     }
   }
 
@@ -177,20 +257,23 @@ extension Talk on Engine {
   Iterable<AppUser> _answering(ChatThread t) {
     final agent = db.find(Col.users, t.agentId);
     if (agent != null && agent.isActive) return [agent];
+    if (t.isReport) return _activeUsers(Role.admin);
     final isForShop = t.kind == ThreadKind.order || t.isForPharmacist;
     final team = _activeUsers(isForShop ? Role.shopkeeper : Role.support);
     return team.isEmpty ? _activeUsers(Role.admin) : team;
   }
 
   /// Tells [to] that something happened in [t]. There is one notice for each conversation, or a
-  /// long talk would bury all their other news. Support staff open it in their ticket desk, and
-  /// everyone else in the chat.
+  /// long talk would bury all their other news. Support staff open it in their ticket desk, unless
+  /// it is their own report, and everyone else in the chat.
   void _notifyChat(AppUser to, ChatThread t, String title, String body) => _notify(
     to.id,
     NoticeKind.chat,
     title,
     body: body,
-    route: to.role == Role.support ? Paths.supportTicket(t.id) : Paths.chat(t.id),
+    route: to.role == Role.support && to.id != t.customerId
+        ? Paths.supportTicket(t.id)
+        : Paths.chat(t.id),
     instead: t.id,
   );
 

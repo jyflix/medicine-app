@@ -54,6 +54,7 @@ String? whatComesNext(ChatThread thread, ShopSettings shop, DateTime now) {
     return moment == null ? 'Answers when we are open again.' : 'Answers $moment.';
   }
   if (thread.messages.any((m) => m.senderId != thread.customerId)) return null;
+  if (thread.isReport) return 'The owner of the pharmacy looks at it and answers here.';
   return [
     lookedAtWhen(shop, now),
     if (isAboutBag(thread)) 'You get the right one or your money back.',

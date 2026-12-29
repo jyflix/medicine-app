@@ -196,6 +196,8 @@ Support does not see prescriptions, allergies or the codes of an order.
 - **Less motion:** follows the phone, or a switch in the settings.
 - **Chat** with a mark that clicks shut when the message has been read. A message that did not get through
   stays in the chat, and one tap sends it again.
+- **Report** a review or a message that does not belong here. The owner sees it at once, can hide the
+  review or block whoever wrote it, and answers you.
 - **Undo** instead of "Are you sure?" wherever that is possible.
 - **A map without the internet:** if the streets cannot be loaded, the app draws a simple map itself.
 - **Privacy policy and terms of use** to read before anybody signs in. A new account takes a yes to both.

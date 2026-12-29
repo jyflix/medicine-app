@@ -111,6 +111,7 @@ final class _Weeks {
       10 => boss.setUserStatus(watched, UserStatus.blocked),
       11 || 12 => boss.setUserStatus(watched, UserStatus.active),
       13 when _chance(0.3) => server.as(buyer).deleteAccount(demoPassword),
+      14 => server.as(watched).report(_any(db.all(Col.reviews)).id, reason: ReportReason.rude),
       _ => cust.toggleFavourite(product.id),
     };
   }

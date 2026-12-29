@@ -24,10 +24,10 @@ import 'package:pharmacy/features/admin/manage/phones.dart';
 import 'package:pharmacy/features/admin/manage/pin_map.dart';
 import 'package:pharmacy/features/admin/manage/places.dart';
 import 'package:pharmacy/features/admin/manage/review_facts.dart';
-import 'package:pharmacy/features/admin/manage/review_views.dart';
 import 'package:pharmacy/features/admin/manage/settings_draft.dart';
 import 'package:pharmacy/features/admin/manage/ticket_printer.dart';
 import 'package:pharmacy/features/staff/coupon_words.dart';
+import 'package:pharmacy/features/staff/review_card.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';

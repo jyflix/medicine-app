@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -13,6 +11,7 @@ import '../../../core/state/reads.dart';
 import '../chats.dart';
 import 'landing.dart';
 import 'linked_text.dart';
+import 'message_menu.dart';
 import 'product_card.dart';
 import 'read_mark.dart';
 
@@ -21,7 +20,7 @@ import 'read_mark.dart';
 const kWordsPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
 
 /// One message with its photo, and under the last one of a group the time and how far it
-/// has come. Press long to copy it.
+/// has come. Press long to copy it, or to see what else can be done with it.
 class MessageBubble extends StatelessWidget {
   const MessageBubble(
     this.line, {
@@ -33,6 +32,7 @@ class MessageBubble extends StatelessWidget {
     required this.onPhoto,
     required this.orderOf,
     required this.onOrder,
+    this.onMore,
     this.onRetry,
     this.onDrop,
   });
@@ -53,11 +53,14 @@ class MessageBubble extends StatelessWidget {
   /// The id of the order with this number, when whoever reads this may open it.
   final String? Function(String number) orderOf;
   final ValueChanged<String> onOrder;
+
+  /// Shows what can be done with it. Null when it can only be copied.
+  final VoidCallback? onMore;
   final VoidCallback? onRetry, onDrop;
 
   @override
   Widget build(BuildContext context) {
-    final m = line.message, mine = line.mine, pal = context.pal;
+    final m = line.message, mine = line.mine, more = onMore, pal = context.pal;
     final theirs = Pal.of(m.senderRole, pal.brightness);
     final color = mine ? pal.primary : theirs.soft;
     final ink = mine ? pal.onPrimary : pal.ink;
@@ -75,37 +78,58 @@ class MessageBubble extends StatelessWidget {
                 child: _Name(m, color: theirs.primaryText),
               ),
             LayoutBuilder(
-              builder: (context, box) => ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: math.min(box.maxWidth * 0.84, 460)),
-                child: Semantics(
-                  container: true,
-                  label: '$who, ${clockLabel(m.at)}',
-                  customSemanticsActions: {
-                    if (m.text.isNotEmpty)
-                      const CustomSemanticsAction(label: 'Copy'): () => _copy(context),
-                  },
-                  child: GestureDetector(
-                    excludeFromSemantics: true,
-                    onLongPress: m.text.isEmpty ? null : () => _copy(context),
-                    child: BubbleShape(
-                      way: way,
-                      arrival: arrival,
-                      color: color,
-                      corners: _corners,
-                      fromRight: mine,
-                      child: _Content(
-                        message: m,
-                        ink: ink,
-                        mine: mine,
-                        way: way,
-                        onPhoto: onPhoto,
-                        orderOf: orderOf,
-                        onOrder: onOrder,
+              builder: (context, box) {
+                final room = math.min(box.maxWidth * 0.84, box.maxWidth - _More.size);
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: math.min(room, 460)),
+                      child: Semantics(
+                        container: true,
+                        label: '$who, ${clockLabel(m.at)}',
+                        customSemanticsActions: {
+                          if (m.text.isNotEmpty)
+                            const CustomSemanticsAction(label: 'Copy'): () =>
+                                copyMessage(context, m),
+                        },
+                        child: GestureDetector(
+                          excludeFromSemantics: true,
+                          onLongPress: more != null
+                              ? () {
+                                  Haptics.tick();
+                                  more();
+                                }
+                              : m.text.isEmpty
+                              ? null
+                              : () => copyMessage(context, m),
+                          child: BubbleShape(
+                            way: way,
+                            arrival: arrival,
+                            color: color,
+                            corners: _corners,
+                            fromRight: mine,
+                            child: _Content(
+                              message: m,
+                              ink: ink,
+                              mine: mine,
+                              way: way,
+                              onPhoto: onPhoto,
+                              orderOf: orderOf,
+                              onOrder: onOrder,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
+                    if (more != null)
+                      FadeTransition(
+                        opacity: after,
+                        child: _More(canCopy: m.text.isNotEmpty, onTap: more),
+                      ),
+                  ],
+                );
+              },
             ),
             Unfold(
               alignment: mine ? Alignment.topRight : Alignment.topLeft,
@@ -137,12 +161,28 @@ class MessageBubble extends StatelessWidget {
         ? BorderRadius.only(topLeft: round, bottomLeft: round, topRight: top, bottomRight: bottom)
         : BorderRadius.only(topLeft: top, bottomLeft: bottom, topRight: round, bottomRight: round);
   }
+}
 
-  void _copy(BuildContext context) {
-    Haptics.tick();
-    unawaited(Clipboard.setData(ClipboardData(text: line.message.text)));
-    Toast.show(context, 'Message copied', icon: Icons.copy_rounded);
-  }
+/// The same as a long press on the bubble, for everybody who does not know of that or cannot do it.
+class _More extends StatelessWidget {
+  const _More({required this.canCopy, required this.onTap});
+
+  static const size = 48.0;
+
+  final bool canCopy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    depth: 0.9,
+    shape: const CircleBorder(),
+    label: canCopy ? 'Copy or report' : 'Report',
+    child: SizedBox.square(
+      dimension: size,
+      child: Icon(Icons.more_horiz_rounded, size: 20, color: context.pal.muted),
+    ),
+  );
 }
 
 /// Who wrote it and what they do here.

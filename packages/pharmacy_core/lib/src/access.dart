@@ -56,8 +56,12 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
       return c.active ? c.copyWith(used: 0) : null;
     case final Promo p:
       return p.active || isAdmin ? p : null;
-    case final Review r:
-      if (r.userId == me || isAdmin || isShop) return r;
+    case Review():
+      if (isAdmin) return row;
+      // Whoever reported it has read enough of it, and nobody else has to know that they did.
+      if (row.reportedBy.contains(me)) return null;
+      final r = row.copyWith(reportedBy: const []);
+      if (r.userId == me || isShop) return r;
       if (r.hidden) return null;
       // In a neighbourhood shop a full name beside a medicine says too much, and the id
       // would let anyone gather everything one person has reviewed.
@@ -70,10 +74,11 @@ Entity? viewOf(Actor who, Col<Entity> col, Entity row) {
       return p.userId == me || isShop ? p : null;
 
     case final ChatThread t:
-      final isForShop = t.kind == ThreadKind.order || t.isForPharmacist;
-      if (!t.members.contains(me) && !isSupport && !isAdmin && !(isShop && isForShop)) return null;
+      final isForTeam =
+          isSupport && !t.isReport || isShop && (t.kind == ThreadKind.order || t.isForPharmacist);
+      if (!t.members.contains(me) && !isAdmin && !isForTeam) return null;
       // How urgent the team finds a question is for the team.
-      final answers = isSupport || isAdmin || isShop && t.customerId != me;
+      final answers = isAdmin || isForTeam && t.customerId != me;
       final priority = answers ? null : TicketPriority.normal;
       final since = t.joinedAt[me];
       if (since == null) return t.copyWith(priority: priority);

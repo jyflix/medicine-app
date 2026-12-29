@@ -666,6 +666,7 @@ final class Review implements Entity {
     required this.stars,
     this.text = '',
     this.hidden = false,
+    this.reportedBy = const [],
     required this.createdAt,
   });
 
@@ -677,6 +678,7 @@ final class Review implements Entity {
     stars: j.integer('stars'),
     text: j.str('text', or: ''),
     hidden: j.flag('hidden', or: false),
+    reportedBy: j.strings('reportedBy'),
     createdAt: j.date('createdAt'),
   );
 
@@ -698,6 +700,10 @@ final class Review implements Entity {
   /// engine does so when the product comes to need a prescription.
   final bool hidden;
 
+  /// Ids of the people who reported it, who do not see it any more. Empty for everybody but the
+  /// admins.
+  final List<String> reportedBy;
+
   /// When it was written the last time.
   final DateTime createdAt;
 
@@ -710,6 +716,7 @@ final class Review implements Entity {
     'stars': stars,
     'text': text,
     'hidden': hidden,
+    if (reportedBy.isNotEmpty) 'reportedBy': reportedBy,
     'createdAt': createdAt.millisecondsSinceEpoch,
   };
 
@@ -721,6 +728,7 @@ final class Review implements Entity {
     int? stars,
     String? text,
     bool? hidden,
+    List<String>? reportedBy,
     DateTime? createdAt,
   }) => Review(
     id: id ?? this.id,
@@ -730,6 +738,7 @@ final class Review implements Entity {
     stars: stars ?? this.stars,
     text: text ?? this.text,
     hidden: hidden ?? this.hidden,
+    reportedBy: reportedBy ?? this.reportedBy,
     createdAt: createdAt ?? this.createdAt,
   );
 }

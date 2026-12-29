@@ -823,8 +823,12 @@ const pharmacistTopic = 'Medicine';
 extension ChatThreadRules on ChatThread {
   ChatMessage? get last => messages.isEmpty ? null : messages.last;
 
+  /// Whether it is a ticket about something that somebody else wrote. It is for the admins alone:
+  /// only they can hide a review or block a person, and it can be about anybody else of the team.
+  bool get isReport => reportedId != null;
+
   /// Whether it is a ticket that the shop answers and not support.
-  bool get isForPharmacist => kind == ThreadKind.support && topic == pharmacistTopic;
+  bool get isForPharmacist => kind == ThreadKind.support && topic == pharmacistTopic && !isReport;
 
   /// How many messages of others came after [userId] looked at it last.
   int unreadFor(String userId) {

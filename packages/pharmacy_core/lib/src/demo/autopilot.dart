@@ -743,6 +743,7 @@ final class DemoAutopilot {
     final tickets = [
       for (final t in _db.all(Col.threads))
         if (t.kind == ThreadKind.support &&
+            !t.isReport &&
             t.isForPharmacist == forShop &&
             t.status != TicketStatus.resolved)
           t,
@@ -806,12 +807,17 @@ final class DemoAutopilot {
     } else if (t.kind == ThreadKind.support) {
       final helping = last.senderId != t.customerId;
       final agent = _db.find(Col.users, t.agentId);
+      final (team, first) = t.isReport ? (Role.admin, demoAdminId) : (Role.support, demoSupportId);
       who = helping
           ? _db.find(Col.users, t.customerId)
           : agent?.isActive ?? false
           ? agent
-          : _db.find(Col.users, _someone(Role.support, demoSupportId));
-      options = helping ? talk.asAsker() : talk.asSupport();
+          : _db.find(Col.users, _someone(team, first));
+      options = helping
+          ? talk.asAsker()
+          : t.isReport
+          ? talk.asOwner()
+          : talk.asSupport();
     } else if (o != null) {
       final onTheRoad = o.status == OrderStatus.pickedUp || o.status == OrderStatus.arrived;
       final forShop = talk.about.isForShop || talk.about == _About.other && talk.isQuestion;
@@ -1488,6 +1494,18 @@ final class _Talk {
       ],
     };
   }
+
+  /// The owner, to somebody who reported what another person wrote. What to do about it is left to
+  /// the person with the phone, who can sign in as the owner next.
+  List<String> asOwner() => switch (about) {
+    _About.emergency => const [_emergency],
+    _About.demo => const [_demo],
+    _About.thanks || _About.okay => const ['You are welcome.', 'Thank you for telling us.'],
+    _ => const [
+      'Thank you for telling us. I will look at it today.',
+      'Thank you. That helps me to decide what to do.',
+    ],
+  };
 
   /// Whoever opened the ticket, to support.
   List<String> asAsker() {

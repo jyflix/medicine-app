@@ -12,6 +12,7 @@ import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/help_bag.dart' show whatComesNext;
 import '../common/pickers.dart' show pickProduct;
+import '../common/report.dart' show mayReport;
 import 'chats.dart';
 import 'outbox.dart';
 import 'tickets.dart';
@@ -22,6 +23,7 @@ import 'widgets/chat_marks.dart';
 import 'widgets/chat_scroll.dart';
 import 'widgets/composer.dart';
 import 'widgets/landing.dart';
+import 'widgets/message_menu.dart';
 import 'widgets/quick_replies.dart';
 import 'widgets/read_mark.dart';
 import 'widgets/saved_replies.dart';
@@ -419,6 +421,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
       orderOf: (number) =>
           ref.read(ordersProvider).where((o) => o.number == number).firstOrNull?.id,
       onOrder: (id) => context.push<void>(Paths.orderFor(me.role, id)).ignore(),
+      onMore: !mayReport(me, line.message.senderId)
+          ? null
+          : () => showMessageMenu(context, ref, line.message, threadId: thread.id).ignore(),
     );
   }
 

@@ -128,6 +128,14 @@ void main() {
       await cust.rateOrder(order, shopStars: 5, riderStars: 4, comment: 'Quick');
       await cust.reviewProduct('para', stars: 4, text: 'Works');
       await cust.openTicket(subject: 'Hello', text: 'A question', orderId: order);
+      final chat = await cust.orderChat(order);
+      await cust.sendMessage(chat.id, text: 'Hello?');
+      final (said, review) = (
+        w.db.get(Col.threads, chat.id).last!.id,
+        w.db.all(Col.reviews).single.id,
+      );
+      await w.as('shop1').report(said, threadId: chat.id, reason: ReportReason.rude);
+      await w.as('shop1').report(review, reason: ReportReason.advertising);
       await w.prescription();
       final late = await w.orderAt(OrderStatus.placed);
       await w.as('shop1').markPaid(late.id, PayMethod.upi);

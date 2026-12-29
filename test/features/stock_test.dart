@@ -681,12 +681,22 @@ void main() {
       expect(find.text('Prescription medicines are never recommended'), findsOne);
     });
 
-    testWidgets('shows what customers wrote', (tester) async {
+    testWidgets('shows what customers wrote, without what was reported', (tester) async {
       final app = await open(tester, _para);
-      final all = app.all.all(Col.reviews).where((r) => r.productId == _para && !r.hidden);
+      final all = app.all.all(Col.reviews).where((r) => r.productId == _para && !r.hidden).toList();
+      await app.bring(find.text('${all.length} reviews'));
       await app.pressText('Reviews');
-      expect(find.text('${all.length} reviews'), findsWidgets);
+      expect(find.text('All reviews'), findsOne);
       expect(find.text(all.first.text), findsOne);
+      for (final review in all) {
+        expect(find.text(review.text), findsOne);
+        await app.press(find.bySemanticsLabel('Report the review of ${review.userName}'));
+        await app.pressText('Private details');
+        await app.pressText('Send report');
+        expect(find.text(review.text), findsNothing);
+      }
+      expect(find.text('Nothing else to read here'), findsOne);
+      expect(app.all.all(Col.threads).where((t) => t.isReport), hasLength(all.length));
     });
 
     testWidgets('says so when it is gone', (tester) async {

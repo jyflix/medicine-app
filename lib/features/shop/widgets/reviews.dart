@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
-import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/reviews.dart';
 import '../../common/shelf.dart';
 
 /// What others said about a product, and a way to add to it once it was delivered. Takes no
@@ -31,22 +31,12 @@ class Reviews extends ConsumerWidget {
           SectionTitle(
             'Reviews',
             action: all.length > _few ? 'See all' : null,
-            onAction: () => showAppSheet<void>(
-              context,
-              title: count(all.length, 'review'),
-              tall: true,
-              padding: EdgeInsets.zero,
-              builder: (_) => ListView.separated(
-                padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, Gap.xl),
-                itemCount: all.length,
-                separatorBuilder: (_, _) =>
-                    const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
-                itemBuilder: (_, i) => _Review(all[i], isMine: all[i] == mine),
-              ),
-            ).ignore(),
+            onAction: () => showAllReviews(context, product.id).ignore(),
           ),
           const SizedBox(height: Gap.s),
           Panel(
+            // The last review brings most of the room below it along.
+            padding: EdgeInsets.fromLTRB(18, 18, 18, mayWrite ? 18 : 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -54,12 +44,13 @@ class Reviews extends ConsumerWidget {
                   StarRating(value: product.rating, size: 22, count: product.ratingCount)
                 else
                   Text('Nobody has reviewed it yet', style: context.text.bodyMedium),
+                if (all.isNotEmpty) const SizedBox(height: 14),
                 for (final r in all.take(_few)) ...[
-                  const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
-                  _Review(r, isMine: r == mine),
+                  const Padding(padding: EdgeInsets.only(bottom: 14), child: Divider()),
+                  ReviewLines(r),
                 ],
                 if (mayWrite) ...[
-                  const SizedBox(height: Gap.l),
+                  SizedBox(height: all.isEmpty ? Gap.l : 2),
                   CapsuleButton(
                     label: mine == null ? 'Write a review' : 'Change your review',
                     icon: Icons.edit_rounded,
@@ -75,37 +66,6 @@ class Reviews extends ConsumerWidget {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Review extends ConsumerWidget {
-  const _Review(this.review, {required this.isMine});
-
-  final Review review;
-  final bool isMine;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final when = dayLabel(review.createdAt, ref.watch(clockProvider)());
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(isMine ? 'You' : review.userName, style: context.text.titleSmall),
-              ),
-              const SizedBox(width: Gap.s),
-              Text(when, style: context.text.bodySmall),
-            ],
-          ),
-          StarRating(value: review.stars.toDouble(), size: 14),
-          if (review.text.isNotEmpty) Text(review.text, style: context.text.bodyMedium),
         ],
       ),
     );

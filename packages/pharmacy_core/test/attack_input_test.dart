@@ -504,6 +504,7 @@ void main() {
         'setShopNote': (one: [], more: ['note']),
         'rateOrder': (one: [], more: ['comment']),
         'reviewProduct': (one: [], more: ['text']),
+        'report': (one: [], more: ['text']),
         'counterSale': (one: ['customerName', 'doctorName', 'doctorAddress'], more: []),
         'phoneOrder': (one: ['patientName', 'doctorName'], more: ['note']),
         'saveProduct': (one: ['name', 'pack'], more: ['about', 'howToUse', 'storage']),
