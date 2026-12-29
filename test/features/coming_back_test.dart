@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/features/counter/widgets/order_top.dart';
 import 'package:pharmacy/features/staff/unpack_bag.dart';
 import 'package:pharmacy/features/staff/unpack_scene.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -29,7 +30,7 @@ Finder _button(String label) => find.widgetWithText(CapsuleButton, label);
 
 /// The row of an item in the sheet.
 Finder _row(OrderLine line) =>
-    find.bySemanticsLabel(RegExp('${RegExp.escape(line.name)}, (Back on the shelf|Throw away)'));
+    find.bySemanticsLabel(RegExp('${RegExp.escape(line.name)}, (Back in stock|Discard)'));
 
 extension on TestApp {
   Order order(String id) => all.get(Col.orders, id);
@@ -90,32 +91,37 @@ void main() {
       final cold = order.lines.first, good = order.lines[1];
       final before = {for (final l in order.lines) l.productId: app.inStock(l)};
 
-      await app.press(find.text('${bringsBackWords(order)}, ${order.number}'));
-      expect(app.path, Paths.shopOrder(order.id));
+      // Another bag was on its way before. The tile opens the one that has waited longest.
+      expect(find.bySemanticsLabel('Returns, 2'), findsOne);
+      await app.push(Paths.shopOrder(order.id));
       expect(find.text(bringsBackWords(order)), findsOne);
       expect(find.text('Nobody was home'), findsWidgets);
-      expect(find.text('Brought back'), findsNothing, reason: 'It is not here yet');
+      expect(
+        find.widgetWithText(OverPanel, 'Returned'),
+        findsNothing,
+        reason: 'It is not here yet',
+      );
 
-      await app.press(_button('Unpack the bag'));
-      expect(find.text('Throw away, it was out of the fridge'), findsOne);
-      expect(find.text('Back on the shelf'), findsNWidgets(order.lines.length - 1));
+      await app.press(_button('Unpack bag'));
+      expect(find.text('Discard, was out of the fridge'), findsOne);
+      expect(find.text('Back in stock'), findsNWidgets(order.lines.length - 1));
 
       // One tap sends a torn pack after it, another one takes it back.
       await app.press(_row(good));
-      expect(find.text('Throw away'), findsOne);
+      expect(find.text('Discard'), findsOne);
       await app.press(_row(good));
-      expect(find.text('Throw away'), findsNothing);
+      expect(find.text('Discard'), findsNothing);
 
-      await app.press(_button('Put it away'));
+      await app.press(_button('Done'));
       await app.settle();
       expect(find.byType(UnpackScene), findsNothing);
       expect(app.order(order.id).comingBack, isFalse);
       expect(app.inStock(cold), before[cold.productId]);
       expect(app.inStock(good), before[good.productId]! + good.qty);
-      expect(find.text('Brought back'), findsOne);
-      expect(_button('Unpack the bag'), findsNothing);
+      expect(find.widgetWithText(OverPanel, 'Returned'), findsOne);
+      expect(_button('Unpack bag'), findsNothing);
       await app.go(Paths.shopHome);
-      expect(find.textContaining(order.number), findsNothing, reason: 'Nothing waits any more');
+      expect(find.bySemanticsLabel('Returns, 1'), findsOne, reason: 'This one waits no more');
     });
 
     for (final (how, close) in [
@@ -125,10 +131,10 @@ void main() {
       testWidgets('leaves the order open when a tap $how is faster', (tester) async {
         final (app, order) = await _comesBack(tester);
         await app.push(Paths.shopOrder(order.id));
-        await app.press(_button('Unpack the bag'));
-        await tester.ensureVisible(_button('Put it away'));
+        await app.press(_button('Unpack bag'));
+        await tester.ensureVisible(_button('Done'));
         await app.settle(200);
-        await tester.tap(_button('Put it away'));
+        await tester.tap(_button('Done'));
         // Everything is in its place, and the sheet is about to close by itself.
         await app.settle(650);
         expect(find.byType(UnpackScene), findsOne);
@@ -143,22 +149,22 @@ void main() {
       final (app, order) = await _comesBack(tester, lessMotion: true);
       final before = {for (final l in order.lines) l.productId: app.inStock(l)};
       await app.push(Paths.shopOrder(order.id));
-      await app.press(_button('Unpack the bag'));
+      await app.press(_button('Unpack bag'));
       for (final line in order.lines.skip(1)) {
         await app.press(_row(line));
       }
-      await app.press(_button('Put it away'));
-      expect(find.text('${order.number} is thrown away'), findsOne);
+      await app.press(_button('Done'));
+      expect(find.text('Discarded'), findsOne);
       expect({for (final l in order.lines) l.productId: app.inStock(l)}, before);
     });
 
     testWidgets('that somebody else has unpacked says so', (tester) async {
       final (app, order) = await _comesBack(tester);
       await app.push(Paths.shopOrder(order.id));
-      await app.press(_button('Unpack the bag'));
+      await app.press(_button('Unpack bag'));
       app.as(_shop, 'bagIsBack', {'id': order.id, 'waste': <String>[]});
       await app.settle(300);
-      await app.press(_button('Put it away'));
+      await app.press(_button('Done'));
       expect(find.text('${order.number} is already unpacked.'), findsOne);
       expect(find.byType(UnpackScene), findsOne, reason: 'Nothing was put away here');
     });
@@ -166,8 +172,8 @@ void main() {
     testWidgets('waits for the owner as well', (tester) async {
       final (app, order) = await _comesBack(tester, role: Role.admin);
       await app.push(Paths.adminOrder(order.id));
-      await app.press(_button('Unpack the bag'));
-      await app.press(_button('Put it away'));
+      await app.press(_button('Unpack bag'));
+      await app.press(_button('Done'));
       await app.settle();
       expect(app.order(order.id).comingBack, isFalse);
     });
@@ -180,7 +186,7 @@ void main() {
       testWidgets('fits $name', (tester) async {
         final (app, order) = await _comesBack(tester, dark: dark, text: text, size: size);
         await app.push(Paths.shopOrder(order.id));
-        await app.press(_button('Unpack the bag'));
+        await app.press(_button('Unpack bag'));
         await app.press(_row(order.lines[1]));
         expect(tester.takeException(), isNull);
       });
