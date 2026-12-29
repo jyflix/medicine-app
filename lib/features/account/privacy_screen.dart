@@ -77,8 +77,9 @@ class PrivacyScreen extends ConsumerWidget {
           (
             'What you write and send',
             'Messages and photos, so that the pharmacy can answer you. Reviews and stars, which '
-                'help other customers. Also your hearts, and which messages and news you have '
-                'read. The app takes the place and the time out of a photo before it sends it.',
+                'help other customers. What you report about a review or a message, which only the '
+                'owner reads. Also your hearts, and which messages and news you have read. The app '
+                'takes the place and the time out of a photo before it sends it.',
           ),
           (
             'If you work for the pharmacy',
@@ -205,9 +206,9 @@ class PrivacyScreen extends ConsumerWidget {
           (
             'What goes',
             'Your name, number, email address and password, your addresses and family, '
-                'prescriptions and messages with their photos, reminders, doses, refills, '
-                'notifications and hearts. Nothing that other customers can read has your name on '
-                'it any more. What is left in your wallet and your points are lost too.',
+                'prescriptions and messages with their photos, reviews and stars, reminders, '
+                'doses, refills, notifications and hearts. What is left in your wallet and your '
+                'points are lost too.',
           ),
           (
             'What stays',
