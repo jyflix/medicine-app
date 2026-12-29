@@ -92,8 +92,8 @@ class TermsScreen extends ConsumerWidget {
           ),
           (
             'What happens to it',
-            'None of that is tolerated. It can be reported, and the pharmacy takes it away. '
-                'Whoever does it again is blocked.',
+            'None of that is tolerated, and you can report it. The pharmacy takes such reviews '
+                'away and blocks whoever does it again.',
           ),
         ]),
         const Topic('Your health', [
