@@ -9,6 +9,7 @@ import 'app/backends.dart';
 import 'app/boot.dart';
 import 'core/backend/files.dart';
 import 'core/backend/secrets.dart';
+import 'core/edition.dart';
 import 'core/services/haptics.dart';
 import 'core/state/reads.dart';
 import 'core/state/settings.dart';
@@ -28,7 +29,7 @@ Future<Widget> _start() async {
   // A browser gives the app no folder, so everything there lasts until the page is closed.
   final files = kIsWeb ? MemoryFiles() : DiskFiles((await getApplicationSupportDirectory()).path);
   final store = await FileStore.open(files);
-  final settings = AppSettings.read(store);
+  final settings = AppSettings.read(store, Edition.built);
   // The opening runs before the app is there to follow its settings.
   Boot.calm = settings.lessMotion;
   Haptics.enabled = settings.haptics;

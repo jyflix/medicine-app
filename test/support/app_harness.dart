@@ -8,6 +8,7 @@ import 'package:pharmacy/app/router.dart';
 import 'package:pharmacy/core/backend/files.dart';
 import 'package:pharmacy/core/backend/local_backend.dart';
 import 'package:pharmacy/core/backend/secrets.dart';
+import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/services/alerts.dart';
 import 'package:pharmacy/core/services/bell.dart';
 import 'package:pharmacy/core/state/reads.dart';
@@ -119,6 +120,9 @@ final class TestApp {
 ///
 /// The demo data is the same every time for the same [now]. The demo helpers are off;
 /// play other people's parts with [TestApp.as].
+///
+/// [edition] is the way the app was built. It starts in the demo all the same, also when it belongs
+/// to a pharmacy: [TestApp.connectTo] leads there.
 Future<TestApp> startApp(
   WidgetTester tester, {
   Role? role,
@@ -132,6 +136,7 @@ Future<TestApp> startApp(
   bool buttons = false,
   DateTime? now,
   void Function(Db db)? prepare,
+  Edition? edition,
 }) async {
   usePhone(tester, size: size, scale: scale, text: text, buttons: buttons);
   final started = now ?? DateTime(2026, 6, 18, 11, 20); // A Thursday, late in the morning.
@@ -156,6 +161,7 @@ Future<TestApp> startApp(
       ),
       alertsProvider.overrideWithValue(alerts),
       bellProvider.overrideWithValue(bell),
+      if (edition != null) editionProvider.overrideWithValue(edition),
     ],
   );
   container
@@ -167,6 +173,8 @@ Future<TestApp> startApp(
           welcomed: welcomed,
           lively: false,
           streetMap: false,
+          server: '',
+          serverName: '',
         ),
       );
   // The test's pretend time has stopped by then, so nothing here may be awaited.

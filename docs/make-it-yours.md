@@ -11,6 +11,7 @@ app of your own.
 - [Colours](#colours)
 - [The bell](#the-bell)
 - [The map](#the-map)
+- [One pharmacy, or a store](#one-pharmacy-or-a-store)
 - [Languages](#languages)
 - [Another country](#another-country)
 
@@ -100,6 +101,30 @@ With an empty `MAP_TILES` the app never loads any streets and draws a simple map
 
 Give the same settings to `flutter build apk` and `flutter build appbundle` in `.github/workflows/ci.yml`, which
 builds the app for the releases, and to `flutter build ipa` in `tool/iphone.sh`.
+
+## One pharmacy, or a store
+
+The app opens with the demo, and people type in where their pharmacy is. These settings change that, for an app
+that belongs to your pharmacy or goes into a store. Like those of the map, they are told to the build, and each of
+them may be left out:
+
+| Setting | What it does | Without it |
+| --- | --- | --- |
+| `PHARMACY_SERVER` | The address of your server. A new phone opens there after the first pages, and nobody has to type anything. "Look around without an account" leads to the demo | The app opens with the demo |
+| `PHARMACY_NAME` | What your pharmacy is called, for people who have not signed in yet | It goes by its address |
+| `STORE` | With `true` the app only connects to addresses with https, also inside the shop. If it has no `PHARMACY_SERVER`, "Connect to your pharmacy" is the first thing it offers | Inside the shop an address may do without https |
+
+```sh
+flutter build apk --release \
+  --dart-define=PHARMACY_SERVER=https://shop.example.com \
+  --dart-define=PHARMACY_NAME='Asha Medicals'
+```
+
+`flutter build appbundle` and `flutter build ipa` take the same settings, and `--dart-define=STORE=true` as well.
+
+- **An address needs https and a name,** such as `https://shop.example.com`. One that begins with `http://` or is
+  made of numbers counts as left out, so open the finished app once and look.
+- **A phone that has the app keeps its pharmacy,** also when the next version is built for another one.
 
 ## Languages
 

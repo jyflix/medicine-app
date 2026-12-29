@@ -39,7 +39,8 @@ repairs for older versions, because every version reads the data of all earlier 
 - **On the phone** lies a copy of what the person may see, so that the app works without a connection.
   It goes when they sign out, together with their basket and the copies of photos and invoices that the
   camera and the share menu leave behind. Backups of the phone do not contain it.
-- **On the way**, the app insists on HTTPS. It only does without inside a private network.
+- **On the way**, the app insists on HTTPS. It only does without inside a private network, and an app that
+  was built for a store not even there.
 - **In the log** of the server stands nothing about customers.
 - **Nobody else gets the data of the shop.** There is no tracking, no advertising and no counting of visitors.
   Only the streets on a map come from outside, from OpenStreetMap unless the shop changes that. Its servers

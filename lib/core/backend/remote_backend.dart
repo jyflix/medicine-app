@@ -809,31 +809,36 @@ final class RemoteBackend implements Backend {
   /// `192.168.1.10:8080` or a full link, and returns the address to use and the shop's name.
   ///
   /// It has to be https, except inside the shop's own network or on this phone. There a
-  /// certificate is hard to come by, and what is sent does not cross the internet.
+  /// certificate is hard to come by, and what is sent does not cross the internet. With
+  /// [onlySecure] it has to be https there too.
   static Future<({Uri address, String name})> checkServer(
     String typed, {
+    bool onlySecure = false,
     http.Client? client,
     Duration limit = const Duration(seconds: 6),
   }) async {
-    final (:address, :scheme) = _addressIn(typed);
-    final isLocal = _isLocal(address.host);
+    final (:address, :scheme) = _addressIn(typed, onlySecure: onlySecure);
+    final isLocal = _isLocal(address.host), mayBePlain = isLocal && !onlySecure;
     final asker = client ?? IOClient(HttpClient()..connectionTimeout = limit);
+    Future<({Uri address, String name})> hello(String scheme) => _hello(
+      asker,
+      address.replace(scheme: scheme),
+      limit,
+      isLocal: isLocal,
+      onlySecure: onlySecure,
+    );
     // Both at once saves a wait. Asking for the name gives nothing away, so plain http is tried
     // even where it may not be used, to tell "not secure" from "not there".
-    final secure = scheme == 'http' && isLocal
-        ? null
-        : _hello(asker, address.replace(scheme: 'https'), limit, isLocal: isLocal);
-    final plain = scheme == 'https'
-        ? null
-        : _hello(asker, address.replace(scheme: 'http'), limit, isLocal: isLocal);
+    final secure = scheme == 'http' && mayBePlain ? null : hello('https');
+    final plain = scheme == 'https' ? null : hello('http');
     plain?.ignore();
     final faults = <AppFault>[];
     try {
       for (final asked in [secure, plain].nonNulls) {
         try {
           final found = await asked;
-          if (found.address.isScheme('https') || isLocal) return found;
-          faults.add(_notSecure(found.address, isLocal: false));
+          if (found.address.isScheme('https') || mayBePlain) return found;
+          faults.add(_notSecure(found.address, isLocal: false, onlySecure: onlySecure));
         } on AppFault catch (e) {
           faults.add(e);
         }
@@ -855,7 +860,7 @@ final class RemoteBackend implements Backend {
   }
 
   /// Reads what was typed. People paste what their browser shows, so the rest is dropped.
-  static ({Uri address, String? scheme}) _addressIn(String typed) {
+  static ({Uri address, String? scheme}) _addressIn(String typed, {required bool onlySecure}) {
     final text = typed.trim();
     if (text.isEmpty) throw const AppFault('bad-input', 'Enter the address of the shop.');
     final link = Uri.tryParse(text.contains('://') ? text : 'https://$text');
@@ -868,10 +873,10 @@ final class RemoteBackend implements Backend {
         (RegExp(r'^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$').hasMatch(link.host) ||
             InternetAddress.tryParse(link.host) != null);
     if (!isUsable) {
-      throw const AppFault(
+      throw AppFault(
         'bad-input',
-        'That does not look like an address. Try something like shop.example.com '
-            'or 192.168.1.10:8080.',
+        'That does not look like an address. Try something like shop.example.com'
+            '${onlySecure ? '' : ' or 192.168.1.10:8080'}.',
       );
     }
     return (
@@ -890,6 +895,7 @@ final class RemoteBackend implements Backend {
     Uri address,
     Duration limit, {
     required bool isLocal,
+    required bool onlySecure,
   }) async {
     final where = address.authority;
     final stop = Completer<void>();
@@ -908,7 +914,9 @@ final class RemoteBackend implements Backend {
           );
       }
     } on TlsException catch (e) {
-      if (!_isBadCertificate(e)) throw _notSecure(address, isLocal: isLocal);
+      if (!_isBadCertificate(e)) {
+        throw _notSecure(address, isLocal: isLocal, onlySecure: onlySecure);
+      }
       throw AppFault(
         'bad-certificate',
         'The security certificate of $where is not valid, so the app did not connect. '
@@ -931,14 +939,19 @@ final class RemoteBackend implements Backend {
     }
   }
 
-  static AppFault _notSecure(Uri address, {required bool isLocal}) => AppFault(
-    'not-secure',
-    isLocal
-        ? '${address.authority} does not offer a secure connection. Try it without https:// in '
-              'front.'
-        : '${address.authority} does not offer a secure connection, so others could read what '
-              'you send. That is only allowed inside the shop, on its own Wi-Fi.',
-  );
+  static AppFault _notSecure(Uri address, {required bool isLocal, required bool onlySecure}) =>
+      AppFault(
+        'not-secure',
+        onlySecure
+            ? '${address.authority} does not offer a secure connection, so others could read what '
+                  'you send. To keep you safe, the app did not connect. Ask the pharmacy for an '
+                  'address that begins with https.'
+            : isLocal
+            ? '${address.authority} does not offer a secure connection. Try it without https:// in '
+                  'front.'
+            : '${address.authority} does not offer a secure connection, so others could read what '
+                  'you send. That is only allowed inside the shop, on its own Wi-Fi.',
+      );
 
   /// Whether [host] can only be on this phone or in the same building.
   static bool _isLocal(String host) {

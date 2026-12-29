@@ -10,10 +10,12 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../app/backends.dart';
 import '../../app/reveal.dart';
 import '../../core/backend/local_backend.dart';
+import '../../core/edition.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/account_rules.dart';
+import '../common/ask.dart' show AskLine;
 import '../common/connect_sheet.dart';
 import '../common/demo_restart.dart';
 import '../common/opening_shop.dart';
@@ -107,76 +109,102 @@ class _LookAroundState extends ConsumerState<_LookAround> {
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
-    title: 'Look around',
-    children: [
-      Text(
-        'One demo pharmacy, five people in it. Step in as any of them.',
-        style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
-      ),
-      for (final (i, MapEntry(key: role, value: (title, does))) in _roles.entries.indexed)
-        Arrive(
-          index: i,
-          child: _SteppingBack(
-            back: _chosen != null && _chosen != role,
-            child: RoleDoor(
-              role: role,
-              title: title,
-              subtitle: does,
-              melting: _melting && _chosen == role,
-              onTap: (capsule) => unawaited(_enter(role, capsule)),
+  Widget build(BuildContext context) {
+    final own = ref.watch(backendsProvider).own;
+    // Whoever has the app from a store or from their pharmacy wants a real one. The demo is only
+    // for a look around.
+    final realFirst = Backends.canConnect && (own != null || ref.watch(editionProvider).forStore);
+    return AppPage(
+      title: 'Look around',
+      children: [
+        if (realFirst)
+          _SteppingBack(
+            back: _chosen != null,
+            child: CapsuleButton(
+              label: own == null ? 'Connect to your pharmacy' : 'Go back to ${own.name}',
+              // Very large words need all the room there is.
+              icon: context.roomy ? Icons.storefront_rounded : null,
+              small: !context.roomy,
+              celebrate: false,
+              onPressed: () => own == null
+                  ? openConnectSheet(context, ref).ignore()
+                  : moveTo(context, ref, own).ignore(),
+            ),
+          ),
+        Text(
+          realFirst && own == null
+              ? 'Or look around first: one demo pharmacy, five people in it. Step in as any of them.'
+              : 'One demo pharmacy, five people in it. Step in as any of them.',
+          style: context.text.bodyMedium!.copyWith(color: context.pal.muted),
+        ),
+        for (final (i, MapEntry(key: role, value: (title, does))) in _roles.entries.indexed)
+          Arrive(
+            index: i,
+            child: _SteppingBack(
+              back: _chosen != null && _chosen != role,
+              child: RoleDoor(
+                role: role,
+                title: title,
+                subtitle: does,
+                melting: _melting && _chosen == role,
+                onTap: (capsule) => unawaited(_enter(role, capsule)),
+              ),
+            ),
+          ),
+        _SteppingBack(
+          back: _chosen != null,
+          child: Padding(
+            padding: const EdgeInsets.only(top: Gap.s),
+            child: PanelGroup(
+              children: [
+                KeepInView(
+                  child: Column(
+                    children: [
+                      PanelRow(
+                        title: 'Sign in with a phone\u00A0number',
+                        icon: Icons.phone_rounded,
+                        onTap: () => setState(() => _typing = !_typing),
+                        trailing: Springy(
+                          target: _typing ? 0.5 : 0,
+                          builder: (context, turn, child) =>
+                              Transform.rotate(angle: turn * math.pi * 2, child: child),
+                          child: Icon(Icons.expand_more_rounded, color: context.pal.muted),
+                        ),
+                      ),
+                      Unfold(
+                        child: _typing
+                            ? const Padding(
+                                key: ValueKey('form'),
+                                padding: EdgeInsets.fromLTRB(18, Gap.xs, 18, 18),
+                                child: _SignInForm(
+                                  help: 'People who came with the demo use demo123',
+                                ),
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+                PanelRow(
+                  title: 'Create an account',
+                  // Nobody should wait for medicines that they ordered in the demo.
+                  subtitle: realFirst ? 'For the demo on this phone only' : null,
+                  icon: Icons.person_add_rounded,
+                  onTap: () => context.push(Paths.signUp),
+                ),
+                if (Backends.canConnect && !realFirst)
+                  PanelRow(
+                    title: 'Connect to your pharmacy',
+                    icon: Icons.storefront_rounded,
+                    onTap: () => openConnectSheet(context, ref),
+                  ),
+              ],
             ),
           ),
         ),
-      _SteppingBack(
-        back: _chosen != null,
-        child: Padding(
-          padding: const EdgeInsets.only(top: Gap.s),
-          child: PanelGroup(
-            children: [
-              KeepInView(
-                child: Column(
-                  children: [
-                    PanelRow(
-                      title: 'Sign in with a phone\u00A0number',
-                      icon: Icons.phone_rounded,
-                      onTap: () => setState(() => _typing = !_typing),
-                      trailing: Springy(
-                        target: _typing ? 0.5 : 0,
-                        builder: (context, turn, child) =>
-                            Transform.rotate(angle: turn * math.pi * 2, child: child),
-                        child: Icon(Icons.expand_more_rounded, color: context.pal.muted),
-                      ),
-                    ),
-                    Unfold(
-                      child: _typing
-                          ? const Padding(
-                              key: ValueKey('form'),
-                              padding: EdgeInsets.fromLTRB(18, Gap.xs, 18, 18),
-                              child: _SignInForm(help: 'People who came with the demo use demo123'),
-                            )
-                          : null,
-                    ),
-                  ],
-                ),
-              ),
-              PanelRow(
-                title: 'Create an account',
-                icon: Icons.person_add_rounded,
-                onTap: () => context.push(Paths.signUp),
-              ),
-              if (Backends.canConnect)
-                PanelRow(
-                  title: 'Connect to your pharmacy',
-                  icon: Icons.storefront_rounded,
-                  onTap: () => openConnectSheet(context, ref),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// What was not chosen makes room for what was.
@@ -208,6 +236,7 @@ class _AtThePharmacy extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final name = ref.watch(settingsProvider.select((s) => s.serverName));
+    final hasOwn = ref.watch(backendsProvider).own != null;
     // On a small phone, or with large words, the form needs the room.
     final roomy = context.roomy && MediaQuery.sizeOf(context).height > 700;
     return AppPage(
@@ -233,13 +262,20 @@ class _AtThePharmacy extends ConsumerWidget {
               if (Backends.canConnect)
                 PanelRow(
                   title: name,
-                  subtitle: 'Change the pharmacy, or go back to the demo',
+                  subtitle: hasOwn
+                      ? 'Change the pharmacy'
+                      : 'Change the pharmacy, or go back to the demo',
                   icon: Icons.storefront_rounded,
                   onTap: () => openConnectSheet(context, ref),
                 ),
             ],
           ),
         ),
+        if (hasOwn)
+          AskLine(
+            'Look around without an account',
+            onTap: () => moveTo(context, ref, null).ignore(),
+          ),
       ],
     );
   }

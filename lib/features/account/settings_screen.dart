@@ -13,6 +13,7 @@ import '../common/delete_account.dart';
 import '../common/demo_restart.dart';
 import '../common/look_picker.dart';
 import '../common/privacy_row.dart';
+import '../common/role_switch.dart';
 import '../common/sign_out.dart';
 import '../common/text_size_panel.dart';
 import 'widgets/language_row.dart';
@@ -29,6 +30,7 @@ class SettingsScreen extends ConsumerWidget {
     final isDemo = ref.watch(backendProvider).isDemo;
     final isCustomer = ref.watch(roleProvider) == Role.customer;
     final policy = ref.watch(privacyUrlProvider).value ?? '';
+    final own = ref.watch(backendsProvider).own;
     // Somebody who asked their phone for less motion has already asked this app too.
     final phoneIsCalm = MediaQuery.disableAnimationsOf(context) && !settings.lessMotion;
     return AppPage(
@@ -100,12 +102,21 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () => restartDemo(context, ref),
               ),
             ],
-            if (Backends.canConnect)
+            if (isDemo && own != null)
+              PanelRow(
+                title: 'Go back to ${own.name}',
+                subtitle: 'Leave the demo',
+                icon: Icons.storefront_rounded,
+                onTap: () => moveTo(context, ref, own),
+              )
+            else if (Backends.canConnect)
               PanelRow(
                 title: isDemo ? 'Connect to your pharmacy' : settings.serverName,
                 subtitle: isDemo
                     ? 'If it runs its own server'
-                    : 'Change the pharmacy, or go back to the demo',
+                    : own == null
+                    ? 'Change the pharmacy, or go back to the demo'
+                    : 'Change the pharmacy, or go to the demo',
                 icon: Icons.storefront_rounded,
                 onTap: () => openConnectSheet(context, ref),
               ),

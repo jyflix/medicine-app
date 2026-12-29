@@ -3,12 +3,22 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy/core/edition.dart';
+import 'package:pharmacy/core/state/settings.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
+import '../support/pharmacy_server.dart';
 
 const _small = Size(320, 640);
 const _tablet = Size(834, 1112);
+
+/// The app of one pharmacy, as it comes from a store.
+final _own = Edition(
+  forStore: true,
+  server: 'https://shop.example.com',
+  serverName: 'Asha Medicals',
+);
 
 /// Every screen before the shop itself, and the ones about you and your phone.
 void main() {
@@ -27,6 +37,28 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump(const Duration(milliseconds: 20));
     }
+  }
+
+  /// The sign-in page of the pharmacy that the app belongs to.
+  Future<TestApp> atTheirOwn(
+    WidgetTester tester, {
+    bool dark = false,
+    double text = 1,
+    Size size = phone,
+  }) async {
+    final app = await startApp(
+      tester,
+      path: Paths.signIn,
+      dark: dark,
+      text: text,
+      size: size,
+      edition: _own,
+    );
+    app.container
+        .read(settingsProvider.notifier)
+        .change((s) => s.copyWith(server: _own.server, serverName: _own.serverName));
+    await app.connectTo(PharmacyServer.new, null);
+    return app;
   }
 
   /// Signs up as a rider and waits for the admin.
@@ -90,6 +122,35 @@ void main() {
       await shot(tester, 'welcome_blocked_end_$look');
     });
 
+    testWidgets('an app from a store, $look', (tester) async {
+      await startApp(tester, path: Paths.signIn, dark: dark, edition: Edition(forStore: true));
+      await shot(tester, 'welcome_store_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_store_end_$look');
+    });
+
+    testWidgets('the app of one pharmacy, $look', (tester) async {
+      final app = await atTheirOwn(tester, dark: dark);
+      await shot(tester, 'welcome_own_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_own_end_$look');
+      await tester.tap(find.text('Asha Medicals').last);
+      await app.settle();
+      await shot(tester, 'welcome_own_connected_$look');
+    });
+
+    testWidgets('its demo, $look', (tester) async {
+      final app = await startApp(tester, path: Paths.signIn, dark: dark, edition: _own);
+      await shot(tester, 'welcome_own_demo_$look');
+      await app.backend.signIn(demoLogins[Role.customer]!, demoPassword);
+      await app.go(Paths.settings);
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_own_demo_settings_$look');
+      await app.go(Paths.customerAccount);
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_own_demo_account_$look');
+    });
+
     testWidgets('a blocked customer, $look', (tester) async {
       final app = await startApp(tester, role: Role.customer, dark: dark);
       app.as(app.person(Role.admin).id, 'setUserStatus', {'id': app.me.id, 'status': 'blocked'});
@@ -132,6 +193,7 @@ void main() {
         server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         server.listen((request) {
           request.response
+            ..persistentConnection = false
             ..headers.contentType = ContentType.json
             ..write('{"app": "medicine-app", "protocol": 1, "name": "Asha Medicals"}')
             ..close();
@@ -172,6 +234,21 @@ void main() {
       await shot(tester, 'welcome_sign_in_$name');
       await app.go(Paths.signUp);
       await shot(tester, 'welcome_sign_up_$name');
+    });
+
+    testWidgets('$name: the app of one pharmacy, and one from a store', (tester) async {
+      await atTheirOwn(tester, size: size, text: text);
+      await shot(tester, 'welcome_own_$name');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_own_end_$name');
+      await startApp(
+        tester,
+        path: Paths.signIn,
+        size: size,
+        text: text,
+        edition: Edition(forStore: true),
+      );
+      await shot(tester, 'welcome_store_$name');
     });
 
     testWidgets('$name: waiting', (tester) async {

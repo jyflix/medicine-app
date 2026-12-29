@@ -1,0 +1,100 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmacy/core/edition.dart';
+import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/core/state/store.dart';
+
+/// What the app is told when it is built, and how it opens because of that.
+void main() {
+  final own = Edition(server: 'https://shop.example.com', serverName: 'Asha Medicals');
+
+  group('the settings of a build', () {
+    test('are empty unless the build is told something', () {
+      // These tests are built without any.
+      for (final edition in [Edition(), Edition.built]) {
+        expect(edition.forStore, isFalse);
+        expect([edition.server, edition.serverName], everyElement(''));
+      }
+    });
+
+    test('take https addresses the way people write them', () {
+      final edition = Edition(
+        server: ' https://shop.example.com/pharmacy/ ',
+        serverName: ' Asha Medicals ',
+      );
+      expect(edition.server, 'https://shop.example.com/pharmacy');
+      expect(edition.serverName, 'Asha Medicals');
+    });
+
+    test('do without an address that is not https, or none at all', () {
+      for (final address in ['http://example.com', 'ftp://example.com', 'to do', 'privacy']) {
+        final edition = Edition(server: address, serverName: 'Asha Medicals');
+        expect(
+          [
+            edition.server,
+            // Without a server there is no pharmacy to name.
+            edition.serverName,
+          ],
+          everyElement(''),
+          reason: address,
+        );
+      }
+    });
+
+    test('call a pharmacy without a name by its address', () {
+      expect(Edition(server: 'https://shop.example.com:8443').serverName, 'shop.example.com');
+      expect(Edition(server: 'https://shop.example.com', serverName: '  ').serverName, isNotEmpty);
+    });
+  });
+
+  group('the first start', () {
+    test('is in the demo when the app belongs to no pharmacy', () {
+      for (final edition in [Edition(), Edition(forStore: true)]) {
+        expect(AppSettings.read(MemoryStore(), edition).server, isEmpty);
+      }
+    });
+
+    test('is at the pharmacy that the app belongs to, right after the tour', () {
+      final settings = AppSettings.read(MemoryStore(), own);
+      expect(settings.server, 'https://shop.example.com');
+      expect(settings.serverName, 'Asha Medicals');
+      expect(settings.welcomed, isFalse);
+    });
+
+    test('is there too when what was saved cannot be read', () {
+      final store = MemoryStore()..write('settings', '{"server":');
+      expect(AppSettings.read(store, own).server, 'https://shop.example.com');
+    });
+  });
+
+  group('a phone with settings of its own', () {
+    AppSettings after(String saved, Edition edition) =>
+        AppSettings.read(MemoryStore()..write('settings', saved), edition);
+
+    test('keeps them', () {
+      for (final edition in [own, Edition(forStore: true, server: own.server)]) {
+        final demo = after('{"server": "", "serverName": "", "welcomed": true}', edition);
+        expect(demo.server, isEmpty);
+        expect(demo.welcomed, isTrue);
+        final other = after(
+          '{"server": "https://other.example.com", "serverName": "Corner Pharmacy"}',
+          edition,
+        );
+        expect(other.server, 'https://other.example.com');
+        expect(other.serverName, 'Corner Pharmacy');
+      }
+    });
+
+    const plain = '{"server": "http://192.168.1.10:8080", "serverName": "Shop", "welcomed": true}';
+
+    test('stays connected inside the shop, unless the app comes from a store', () {
+      expect(after(plain, own).server, 'http://192.168.1.10:8080');
+      expect(after(plain, Edition()).server, 'http://192.168.1.10:8080');
+
+      final demo = after(plain, Edition(forStore: true));
+      expect((demo.server, demo.serverName), ('', ''));
+      expect(demo.welcomed, isTrue, reason: 'the rest stays as it was');
+      final there = after(plain, Edition(forStore: true, server: own.server, serverName: 'Asha'));
+      expect((there.server, there.serverName), (own.server, 'Asha'));
+    });
+  });
+}

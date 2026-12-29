@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
+import '../../app/backends.dart';
 import '../../app/reveal.dart';
 import '../../core/art/role_emblem.dart';
 import '../../core/backend/local_backend.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/unsent.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/capsule_button.dart';
 import '../../core/widgets/panel.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/toast.dart';
@@ -47,6 +49,19 @@ Future<void> leaveRole(BuildContext context, WidgetRef ref) async {
   }
 }
 
+/// Moves the app to [shop], or to the demo when that is null. Everything changes behind closed
+/// doors.
+Future<void> moveTo(BuildContext context, WidgetRef ref, Pharmacy? shop) async {
+  final pal = context.pal, backends = ref.read(backendsProvider);
+  Future<void> move() => shop == null ? backends.useDemo() : backends.connect(shop);
+  await attempt(
+    context,
+    () =>
+        RevealHost.of(context)
+            .doors(a: pal.primary, b: pal.accent, work: () => _finishFirst(ref, move)),
+  );
+}
+
 /// What was done a moment ago still waits for an "Undo". It has to go before the account is
 /// gone, but nobody waits long for that without a connection.
 Future<void> _finishFirst(WidgetRef ref, Future<void> Function() leave) async {
@@ -57,15 +72,16 @@ Future<void> _finishFirst(WidgetRef ref, Future<void> Function() leave) async {
   await leave();
 }
 
-/// Lets people look at the demo pharmacy through everyone's eyes. Goes on each role's
-/// account page, and shows nothing once the app is connected to a real pharmacy.
+/// Lets people look at the demo pharmacy through everyone's eyes, and leads back to the pharmacy
+/// that the app belongs to. Goes on each role's account page, and shows nothing once the app is
+/// connected to a real pharmacy.
 class RoleStrip extends ConsumerWidget {
   const RoleStrip({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(backendProvider).isDemo) return const SizedBox.shrink();
-    final now = ref.watch(roleProvider);
+    final now = ref.watch(roleProvider), own = ref.watch(backendsProvider).own;
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,6 +101,17 @@ class RoleStrip extends ConsumerWidget {
                 ),
             ],
           ),
+          if (own != null) ...[
+            const SizedBox(height: 14),
+            CapsuleButton(
+              label: 'Go back to ${own.name}',
+              icon: context.roomy ? Icons.storefront_rounded : null,
+              tone: ButtonTone.soft,
+              small: true,
+              celebrate: false,
+              onPressed: () => moveTo(context, ref, own).ignore(),
+            ),
+          ],
         ],
       ),
     );

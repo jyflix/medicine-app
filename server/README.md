@@ -14,7 +14,8 @@ One server is for one pharmacy. How the app talks to it is written down in
   computer in the shop works too, if your router can pass the ports 80 and 443 on to it.
 - **A name for it**, such as `shop.example.com`, that leads to the machine. Customers and riders
   come in over the internet, and there the app insists on a secure connection. Only inside the
-  shop's own Wi-Fi may the address be a plain one, such as `192.168.1.10:8080`.
+  shop's own Wi-Fi may the address be a plain one, such as `192.168.1.10:8080`, and an app from
+  a store insists there too.
 - **Nothing else.** The program is ready to download, and needs no other one. You can also build it
   yourself, with [Dart](https://dart.dev/get-dart) 3.13 or later or with [Docker](#with-docker).
 

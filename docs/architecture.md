@@ -99,6 +99,7 @@ together. An area never uses files of another one. What several need is in `lib/
 | `lib/main.dart`, `lib/app/boot.dart` | the opening. The app is built behind the closed capsule |
 | `lib/app/router.dart` | every page and who may open it. The addresses are in `paths.dart` of the core, because notices lead to them as well |
 | `lib/app/` | tabs, the big transitions, notices, the bell, cards for new work |
+| `lib/core/edition.dart` | what was settled when the app was built: for which pharmacy, and whether for a store |
 | `lib/core/state/` | Riverpod providers for what is on the phone. `reads.dart` is the place to start |
 | `lib/core/backend/` | `Backend` and its two versions, `LocalBackend` and `RemoteBackend` |
 | `lib/core/theme/` | the colours of each role (`Pal`), sizes and spaces (`Gap`), speeds and curves |

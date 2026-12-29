@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/app/reveal.dart';
 import 'package:pharmacy/core/backend/local_backend.dart';
 import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
@@ -175,6 +176,137 @@ void main() {
       await tap(app, find.text('Support'), 400);
       expect(app.path, Paths.signIn);
       expect(find.textContaining('An admin blocked the demo support'), findsOneWidget);
+    });
+  });
+
+  group('the first thing on offer', () {
+    const connect = 'Connect to your pharmacy', back = 'Go back to Asha Medicals';
+    const leave = 'Look around without an account';
+    const shop = 'https://shop.example.com';
+
+    Future<void> toTheEnd(TestApp app) async {
+      final end = find.text('Create an account');
+      await app.tester.dragUntilVisible(
+        end,
+        find.byType(CustomScrollView).last,
+        const Offset(0, -200),
+      );
+      await app.settle(600);
+    }
+
+    for (final (built, forStore, server, first) in const [
+      ('without any settings', false, '', null),
+      ('for a store', true, '', connect),
+      ('for a pharmacy', false, shop, back),
+      ('for a pharmacy and a store', true, shop, back),
+    ]) {
+      final edition = Edition(forStore: forStore, server: server, serverName: 'Asha Medicals');
+
+      testWidgets('in the demo of an app that was built $built', (tester) async {
+        final app = await startApp(tester, path: Paths.signIn, edition: edition);
+        expect(find.byType(RoleDoor), findsWidgets);
+        if (first == null) {
+          expect(find.byType(CapsuleButton), findsNothing);
+        } else {
+          final button = find.widgetWithText(CapsuleButton, first);
+          final doors = find.byType(RoleDoor).first;
+          expect(tester.getBottomLeft(button).dy, lessThan(tester.getTopLeft(doors).dy));
+        }
+        await toTheEnd(app);
+        // Said once. Nobody mistakes the account here for one at a pharmacy.
+        final quiet = first == null ? findsOneWidget : findsNothing;
+        final warned = first == null ? findsNothing : findsOneWidget;
+        expect(find.widgetWithText(PanelRow, connect), quiet);
+        expect(find.text('For the demo on this phone only'), warned);
+        expect(find.text(leave), findsNothing);
+      });
+
+      testWidgets('at the pharmacy in an app that was built $built', (tester) async {
+        final app = await startApp(tester, path: Paths.signIn, edition: edition);
+        await app.connect();
+        expect(find.byType(RoleDoor), findsNothing);
+        expect(find.widgetWithText(CapsuleButton, 'Sign in'), findsOneWidget);
+        await toTheEnd(app);
+        final belongs = server.isNotEmpty;
+        expect(find.text(leave), belongs ? findsOneWidget : findsNothing);
+        expect(
+          find.text(
+            belongs ? 'Change the pharmacy' : 'Change the pharmacy, or go back to the demo',
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('comes after the tour, which leads to the pharmacy of the app', (tester) async {
+      final app = await startApp(
+        tester,
+        welcomed: false,
+        edition: Edition(server: shop, serverName: 'Asha Medicals'),
+      );
+      await app.connect();
+      expect(app.path, Paths.welcome);
+      await tap(app, find.text('Skip'));
+      expect(app.path, Paths.signIn);
+      expect(find.byType(RoleDoor), findsNothing);
+      expect(field('Phone number or email'), findsOneWidget);
+    });
+
+    testWidgets('is a connection, in an app from a store', (tester) async {
+      final app = await startApp(tester, path: Paths.signIn, edition: Edition(forStore: true));
+      await tap(app, find.widgetWithText(CapsuleButton, connect));
+      expect(find.text('Find the pharmacy'), findsOneWidget);
+      // An address on the shop's own Wi-Fi hardly ever has https, and nothing else would do.
+      expect(find.textContaining('192.168'), findsNothing);
+      await type(tester, 'Address', 'my pharmacy');
+      await tap(app, find.text('Find the pharmacy'));
+      expect(
+        find.text('That does not look like an address. Try something like shop.example.com.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('leads from the pharmacy to the demo, and from everywhere in it back', (
+      tester,
+    ) async {
+      final app = await startApp(
+        tester,
+        path: Paths.signIn,
+        lessMotion: true,
+        edition: Edition(server: shop, serverName: 'Asha Medicals'),
+      );
+
+      Future<void> move(Finder what, {required bool toDemo}) async {
+        await tap(app, what, 100);
+        await outside(tester, () => settings(app).server.isEmpty == toDemo);
+        await app.settle(2400);
+        expect(app.container.read(backendProvider).isDemo, toDemo);
+      }
+
+      Future<void> goBack(Finder what) async {
+        await move(what, toDemo: false);
+        expect(app.path, Paths.signIn);
+        expect(find.byType(RoleDoor), findsNothing);
+        expect(settings(app).server, shop);
+        expect(settings(app).serverName, 'Asha Medicals');
+      }
+
+      await goBack(find.widgetWithText(CapsuleButton, back));
+      await move(find.text(leave), toDemo: true);
+      expect(find.byType(RoleDoor), findsWidgets);
+      await tap(app, find.text('Customer'), 2600);
+      await app.go(Paths.settings);
+      await goBack(find.widgetWithText(PanelRow, back));
+      // The sheet behind the name of the pharmacy says what the demo is.
+      await tap(app, find.text('Asha Medicals'));
+      expect(find.textContaining('a made-up pharmacy on this phone'), findsOneWidget);
+      await move(find.text('Go to the demo'), toDemo: true);
+      expect(app.path, Paths.customerHome, reason: 'the demo is the way they left it');
+      await app.go(Paths.customerAccount);
+      await goBack(find.widgetWithText(CapsuleButton, back));
+      // The harness only knows the demo it started with.
+      await tester.pumpWidget(const SizedBox());
+      app.container.read(backendProvider).dispose().ignore();
     });
   });
 
@@ -860,7 +992,12 @@ void main() {
   group('a real pharmacy', () {
     late HttpServer server;
 
-    Future<TestApp> open(WidgetTester tester, {Role? role, String path = Paths.signIn}) async {
+    Future<TestApp> open(
+      WidgetTester tester, {
+      Role? role,
+      String path = Paths.signIn,
+      Edition? edition,
+    }) async {
       // The test binding answers every request itself unless it is told not to.
       HttpOverrides.global = null;
       await tester.runAsync(() async {
@@ -873,7 +1010,7 @@ void main() {
         });
       });
       addTearDown(() => server.close(force: true));
-      return startApp(tester, role: role, path: path);
+      return startApp(tester, role: role, path: path, edition: edition);
     }
 
     testWidgets('is found, joined and left again', (tester) async {
@@ -907,6 +1044,21 @@ void main() {
       // The harness only knows the demo it started with.
       await tester.pumpWidget(const SizedBox());
       app.container.read(backendProvider).dispose().ignore();
+    });
+
+    testWidgets('without https is explained by an app from a store, and not joined', (
+      tester,
+    ) async {
+      final app = await open(tester, edition: Edition(forStore: true));
+      await tap(app, find.text('Connect to your pharmacy'));
+      await type(tester, 'Address', '127.0.0.1:${server.port}');
+      await tester.tap(find.text('Find the pharmacy'));
+      final why = find.textContaining('To keep you safe, the app did not connect.');
+      await outside(tester, () => why.evaluate().isNotEmpty);
+      await app.settle();
+      expect(find.text('Find the pharmacy'), findsOneWidget);
+      expect(find.text('Connect to Asha Medicals'), findsNothing);
+      expect(settings(app).server, isEmpty);
     });
 
     testWidgets('that does not answer is explained under the address', (tester) async {

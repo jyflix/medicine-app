@@ -1,8 +1,13 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy/core/brand.dart';
+import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
+import 'package:pharmacy/core/state/store.dart';
 import 'package:pharmacy/features/admin/widgets/first_days.dart';
+import 'package:pharmacy/features/admin/widgets/joining.dart';
 import 'package:pharmacy/features/common/tube_steps.dart';
 import 'package:pharmacy/features/staff/pulse.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
@@ -154,6 +159,39 @@ void main() {
     await app.say('Tell your customers');
     expect(shared.single.text, contains('Corner Pharmacy'));
     expect(tester.takeException(), isNull);
+  });
+
+  test('an invitation says how a new phone gets to this pharmacy', () {
+    String? way({required String to, Edition? edition}) {
+      final app = ProviderContainer(
+        overrides: [
+          storeProvider.overrideWithValue(MemoryStore()..write('settings', '{"server": "$to"}')),
+          editionProvider.overrideWithValue(edition ?? Edition()),
+        ],
+      );
+      addTearDown(app.dispose);
+      return app.read(wayInProvider);
+    }
+
+    const shop = 'https://shop.example.com', other = 'https://other.example.com';
+    const type = 'Get the $appName app, tap "Connect to your pharmacy" and type';
+    expect(way(to: ''), isNull);
+    expect(way(to: shop), '$type shop.example.com.');
+    // The app of one pharmacy opens there, so there is nothing to type.
+    expect(
+      way(
+        to: shop,
+        edition: Edition(server: shop),
+      ),
+      'Get the $appName app.',
+    );
+    expect(
+      way(
+        to: other,
+        edition: Edition(server: shop),
+      ),
+      '$type other.example.com.',
+    );
   });
 
   testWidgets('any step can be done first, and changed later', (tester) async {

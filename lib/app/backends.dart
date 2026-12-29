@@ -6,6 +6,7 @@ import '../core/backend/files.dart';
 import '../core/backend/local_backend.dart';
 import '../core/backend/remote_backend.dart';
 import '../core/backend/secrets.dart';
+import '../core/edition.dart';
 import '../core/state/reads.dart';
 import '../core/state/settings.dart';
 
@@ -37,12 +38,19 @@ final class Backends {
   /// Browsers cannot reach a server on the shop's own network, so there is only the demo.
   static const canConnect = !kIsWeb;
 
+  /// The pharmacy that the app belongs to, see [Edition.server]. Null when it belongs to none.
+  Pharmacy? get own {
+    final Edition(:server, :serverName) = _ref.read(editionProvider);
+    return server.isEmpty ? null : (address: Uri.parse(server), name: serverName);
+  }
+
   /// Looks for a pharmacy at the address someone typed. When there is none, throws an
   /// `AppFault` that says what is wrong.
-  Future<Pharmacy> find(String typed) => RemoteBackend.checkServer(typed);
+  Future<Pharmacy> find(String typed) =>
+      RemoteBackend.checkServer(typed, onlySecure: _ref.read(editionProvider).forStore);
 
-  /// Connects to a pharmacy that [find] returned, signed out. The demo and everything in it
-  /// stay on this phone for later.
+  /// Connects to a pharmacy that [find] returned, or to the app's [own], signed out. The demo and
+  /// everything in it stay on this phone for later.
   Future<void> connect(Pharmacy shop) => _use('${shop.address}', shop.name);
 
   /// Goes back to the demo. The session at the pharmacy ends, and the copy of its data and its

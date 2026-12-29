@@ -35,8 +35,9 @@ small, with a few customers you know, and keep your old way of taking orders nex
 
 ## Get the shop ready
 
-Connect the app to your server: on the sign-in page, "Connect to your pharmacy". Sign in as the admin with
-the password that the server showed at its first start, and change it.
+Connect the app to your server: on the sign-in page, "Connect to your pharmacy". An app that was
+[built for your pharmacy](make-it-yours.md#one-pharmacy-or-a-store) is there already. Sign in as the admin
+with the password that the server showed at its first start, and change it.
 
 The app then leads you through seven steps: put the shop on the map, fill in who you are, check the hours,
 fill the shelves, add a pharmacist, add a rider, open the shop. This is what a new shop starts with, so

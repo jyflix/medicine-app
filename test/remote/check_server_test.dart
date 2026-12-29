@@ -16,9 +16,11 @@ import 'support.dart';
 Future<({Uri address, String name})> find(
   String typed,
   FutureOr<http.Response> Function(Uri address) answers, {
+  bool onlySecure = false,
   Duration limit = const Duration(seconds: 6),
 }) => RemoteBackend.checkServer(
   typed,
+  onlySecure: onlySecure,
   client: MockClient((request) async {
     expect(
       request.headers.keys.map((name) => name.toLowerCase()),
@@ -42,7 +44,7 @@ http.Response hello([Json more = const {}]) => http.Response(
 
 Never nobody() => throw const SocketException('Connection refused');
 
-Matcher says(String code, String words) =>
+Matcher says(String code, Pattern words) =>
     throwsA(isFault(code).having((f) => f.message, 'message', contains(words)));
 
 void main() {
@@ -162,6 +164,70 @@ void main() {
           reason: typed,
         );
       }
+    });
+  });
+
+  group('in an app from a store', () {
+    test('a secure address will do anywhere', () async {
+      for (final host in ['shop.example.com', '192.168.1.10:8443', 'shop-pc.local', '[::1]:8443']) {
+        for (final typed in [host, 'https://$host', 'http://$host']) {
+          final shop = await find(
+            typed,
+            (address) => address.scheme == 'https' ? hello() : nobody(),
+            onlySecure: true,
+          );
+          expect('${shop.address}', 'https://$host', reason: typed);
+          expect(shop.name, 'Asha Pharmacy');
+        }
+      }
+    });
+
+    test('another one will not, also inside the shop', () async {
+      for (final host in ['shop.example.com', '192.168.1.10:8080', '127.0.0.1:8080', 'localhost']) {
+        for (final typed in [host, 'http://$host']) {
+          await expectLater(
+            find(
+              typed,
+              (address) => address.scheme == 'http' ? hello() : nobody(),
+              onlySecure: true,
+            ),
+            says(
+              'not-secure',
+              '$host does not offer a secure connection, so others could read what you send. To '
+                  'keep you safe, the app did not connect.',
+            ),
+            reason: typed,
+          );
+        }
+      }
+    });
+
+    test('says so at a real server that has no secure connection', () async {
+      final server = await openShop();
+      for (final typed in ['127.0.0.1:${server.port}', 'https://localhost:${server.port}']) {
+        await expectLater(
+          RemoteBackend.checkServer(typed, onlySecure: true),
+          says('not-secure', 'Ask the pharmacy for an address that begins with https.'),
+        );
+      }
+    });
+
+    test('nobody is told to try numbers', () async {
+      await expectLater(
+        find('my pharmacy', (_) => hello(), onlySecure: true),
+        says('bad-input', RegExp(r'Try something like shop\.example\.com\.$')),
+      );
+      await expectLater(
+        find('my pharmacy', (_) => hello()),
+        says('bad-input', 'shop.example.com or 192.168.1.10:8080.'),
+      );
+    });
+
+    test('what is not there is still not there', () async {
+      await expectLater(
+        find('192.168.1.10:8080', (_) => nobody(), onlySecure: true),
+        says('not-found', 'Nothing answered at 192.168.1.10:8080.'),
+      );
     });
   });
 

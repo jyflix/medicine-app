@@ -5,38 +5,26 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../app/backends.dart';
-import '../../app/reveal.dart';
+import '../../core/edition.dart';
 import '../../core/kit.dart';
 import '../../core/state/settings.dart';
 import 'opening_shop.dart';
+import 'role_switch.dart';
 import 'sign_out.dart';
 
 /// Where to go: a pharmacy that answered, or null for the demo.
 typedef _Move = ({Pharmacy? to});
 
-/// Lets people move the app to their own pharmacy's server, and back to the demo. Everything
-/// changes behind closed doors. Offer it only where [Backends.canConnect].
+/// Lets people move the app to their own pharmacy's server, and back to the demo. Offer it only
+/// where [Backends.canConnect].
 Future<void> openConnectSheet(BuildContext context, WidgetRef ref) async {
-  final backends = ref.read(backendsProvider);
   final isDemo = ref.read(settingsProvider).server.isEmpty;
   final move = await showAppSheet<_Move>(
     context,
     title: isDemo ? 'Connect to your pharmacy' : 'Your pharmacy',
     builder: (_) => const _ConnectSheet(),
   );
-  if (move == null || !context.mounted) return;
-  final pal = context.pal;
-  await attempt(
-    context,
-    () => RevealHost.of(context).doors(
-      a: pal.primary,
-      b: pal.accent,
-      work: () => switch (move.to) {
-        final shop? => backends.connect(shop),
-        null => backends.useDemo(),
-      },
-    ),
-  );
+  if (move != null && context.mounted) await moveTo(context, ref, move.to);
 }
 
 class _ConnectSheet extends ConsumerStatefulWidget {
@@ -105,8 +93,11 @@ class _ConnectSheetState extends ConsumerState<_ConnectSheet> {
   @override
   Widget build(BuildContext context) {
     final AppSettings(:server, :serverName) = ref.watch(settingsProvider);
+    final edition = ref.watch(editionProvider);
     final quiet = context.text.bodyMedium!.copyWith(color: context.pal.muted);
     if (!_asking) {
+      // Where the app opens at a pharmacy, few people have ever seen the demo.
+      final knowsDemo = edition.server.isEmpty;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -118,13 +109,19 @@ class _ConnectSheetState extends ConsumerState<_ConnectSheet> {
           const SizedBox(height: Gap.m),
           Text(
             [
-              'Going back signs you out here. The demo is still on this phone, the way you left it.',
+              knowsDemo
+                  ? 'Going back signs you out here. The demo is still on this phone, the way you '
+                        'left it.'
+                  : 'The demo is a made-up pharmacy on this phone. Going there signs you out here.',
               ?silencedReminders(ref),
             ].join(' '),
             style: quiet,
           ),
           const SizedBox(height: Gap.xl),
-          CapsuleButton(label: 'Go back to the demo', onPressed: () => _go(null)),
+          CapsuleButton(
+            label: knowsDemo ? 'Go back to the demo' : 'Go to the demo',
+            onPressed: () => _go(null),
+          ),
           const SizedBox(height: 10),
           CapsuleButton(
             label: 'Connect to another pharmacy',
@@ -163,7 +160,8 @@ class _ConnectSheetState extends ConsumerState<_ConnectSheet> {
         AppField(
           label: 'Address',
           hint: 'shop.example.com',
-          helper: found == null
+          // On the shop's own Wi-Fi there is hardly ever https, and a store build needs that.
+          helper: found == null && !edition.forStore
               ? 'On its own Wi-Fi it can be numbers, like 192.168.1.10:8080'
               : null,
           icon: Icons.storefront_rounded,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
+import '../edition.dart';
 import 'store.dart';
 
 /// Choices that belong to this phone rather than to an account.
@@ -23,14 +24,21 @@ final class AppSettings {
     this.serverName = '',
   });
 
-  /// What was saved on this phone, or the defaults.
-  factory AppSettings.read(Store store) {
+  /// What was saved on this phone. A new one opens at the pharmacy that the app belongs to, or in
+  /// the demo when it belongs to none.
+  factory AppSettings.read(Store store, Edition edition) {
+    final Edition(:server, :serverName) = edition;
+    final fresh = AppSettings(server: server, serverName: serverName);
     final saved = store.read(_key);
-    if (saved == null) return const AppSettings();
+    if (saved == null) return fresh;
     try {
-      return AppSettings.fromJson(asJson(jsonDecode(saved)));
+      final own = AppSettings.fromJson(asJson(jsonDecode(saved)));
+      // Another build may have connected this phone to a shop without https.
+      return edition.forStore && own.server.startsWith('http:')
+          ? own.copyWith(server: server, serverName: serverName)
+          : own;
     } on FormatException {
-      return const AppSettings();
+      return fresh;
     }
   }
 
@@ -130,7 +138,7 @@ final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(Setting
 /// Changes the settings and saves them right away.
 final class SettingsNotifier extends Notifier<AppSettings> {
   @override
-  AppSettings build() => AppSettings.read(ref.watch(storeProvider));
+  AppSettings build() => AppSettings.read(ref.watch(storeProvider), ref.watch(editionProvider));
 
   void change(AppSettings Function(AppSettings now) edit) {
     state = edit(state);
