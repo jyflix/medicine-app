@@ -40,10 +40,9 @@ class _IsItThem extends ConsumerWidget {
       children: [
         Text(
           onThePhone
-              ? 'This account is not confirmed yet, and it will show what they order. Ask if they '
-                    'signed up themselves, or call the number back.'
-              : 'This account is not confirmed yet, and it will show what they buy. Call the '
-                    'number and check that their phone rings.',
+              ? 'This account will show what they order. Ask if they signed up, or call them back.'
+              : 'This account will show what they buy. Call the number and check that their phone '
+                    'rings.',
           style: context.text.bodyLarge!.copyWith(color: context.pal.muted),
         ),
         const SizedBox(height: Gap.m),

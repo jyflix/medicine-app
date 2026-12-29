@@ -20,6 +20,12 @@ Finder _field(String label) => find.descendant(
 
 Finder _button(String label) => find.widgetWithText(CapsuleButton, label);
 
+/// The row of a saved address. Its parts are tied together, so that they break at a comma.
+Finder _place(Address address) => find.byWidgetPredicate(
+  (w) => w is PanelRow && w.subtitle?.replaceAll('\u00A0', ' ') == address.line1,
+  description: 'address ${address.line1}',
+);
+
 /// Takes its time to answer an order by phone.
 final class _SlowServer extends PharmacyServer {
   _SlowServer(super.inner);
@@ -105,7 +111,7 @@ void main() {
       expect(app.bill.customerId, _ananya);
       expect(_field('Name'), findsNothing);
       final home = app.all.all(Col.addresses).firstWhere((a) => a.userId == _ananya && a.isDefault);
-      expect(find.textContaining(home.line1, findRichText: true), findsWidgets);
+      expect(_place(home), findsWidgets);
       // Nothing else has to be said.
       await app.send();
       expect(app.byPhone, hasLength(before + 1));
@@ -139,7 +145,7 @@ void main() {
 
       await pick();
       expect(find.text('Confirm Aditya'), findsOne);
-      expect(find.textContaining('not confirmed yet'), findsOne);
+      expect(find.textContaining('Ask if they signed up'), findsOne);
       await tester.tap(_button('Continue without account'));
       await app.settle();
       // The door that somebody has saved with this number may not be theirs.
@@ -147,14 +153,14 @@ void main() {
       expect(app.bill.customerId, isEmpty);
       expect(app.bill.customer, 'Aditya Bose');
       expect(tester.widget<EditableText>(_field('Name')).controller.text, 'Aditya Bose');
-      expect(find.textContaining(home.line1, findRichText: true), findsNothing);
+      expect(_place(home), findsNothing);
 
       await pick();
       await tester.tap(_button('Confirm'));
       await app.settle();
       expect(app.all.get(Col.users, newcomer).isConfirmed, isTrue);
       expect(app.bill.customerId, newcomer);
-      await app.reach(find.textContaining(home.line1, findRichText: true));
+      await app.reach(_place(home));
       await app.send();
       expect(app.byPhone.first.customer.id, newcomer);
       expect(app.byPhone.first.address!.id, home.id);
