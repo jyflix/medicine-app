@@ -125,7 +125,7 @@ List<Promo> demoPromos() => [
   Promo(
     id: 'prm_delivery',
     title: 'Free delivery',
-    body: 'On orders from ${Money.of(149)}',
+    body: 'From ${Money.of(149)} with FREERIDE',
     cta: 'View offer',
     target: 'coupon:FREERIDE',
     art: 'scooter',
