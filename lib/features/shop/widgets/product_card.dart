@@ -206,8 +206,8 @@ class _ProductRowState extends State<ProductRow> {
     final p = widget.product;
     final foot = math.max(48.0, PriceTag.heightOf(context) + 6);
     final why = widget.query.isEmpty ? null : whyFound(p, widget.query);
-    // Whoever looks for "fever" knows what all of these are for.
-    final reason = isForUse(p, widget.query) ? null : why;
+    // Whoever looks for "fever" knows what all of these are for. "Bukhar" has to be explained.
+    final reason = saysUse(p, widget.query) ? null : why;
     return LayoutBuilder(
       builder: (context, box) {
         final tile = box.maxWidth < 300 ? 72.0 : 88.0;

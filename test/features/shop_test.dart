@@ -6,7 +6,7 @@ import 'package:pharmacy/core/state/cart.dart';
 import 'package:pharmacy/core/state/mine.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/features/common/open_hours.dart';
-import 'package:pharmacy/features/common/order_words.dart' show StoryWords, storyOf;
+import 'package:pharmacy/features/common/order_words.dart' show StoryWords, arrivalWords, storyOf;
 import 'package:pharmacy/features/common/pack_photo.dart';
 import 'package:pharmacy/features/common/promo_pager.dart';
 import 'package:pharmacy/features/common/shelf.dart';
@@ -19,8 +19,10 @@ import 'package:pharmacy/features/shop/widgets/heart.dart';
 import 'package:pharmacy/features/shop/widgets/home_header.dart';
 import 'package:pharmacy/features/shop/widgets/live_order.dart';
 import 'package:pharmacy/features/shop/widgets/product_card.dart';
+import 'package:pharmacy/features/shop/widgets/quick_card.dart';
 import 'package:pharmacy/features/shop/widgets/shelf_grid.dart';
 import 'package:pharmacy/features/shop/widgets/shelf_parts.dart';
+import 'package:pharmacy/features/shop/widgets/shop_note.dart';
 import 'package:pharmacy/features/shop/widgets/ticket.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -31,16 +33,26 @@ import '../support/words.dart';
 const _parol = 'paracetamol-650';
 const _cheapParol = 'paracetamol-650-suryanil';
 
-Finder _stepper(String name) => find.byWidgetPredicate(
-  (w) => w is QuantityStepper && w.name == name,
-  description: 'stepper of $name',
-);
-
 /// The basket stepper of one product, whatever it is called.
 Finder _stepperOf(String id) => find.descendant(
   of: find.byWidgetPredicate((w) => w is BasketStepper && w.product.id == id),
   matching: find.byType(QuantityStepper),
 );
+
+/// The card of one product on a shelf.
+Finder _cardOf(String id) => find.byWidgetPredicate(
+  (w) => w is ProductCard && w.product.id == id,
+  description: 'card of $id',
+);
+
+/// [words] on the page, whichever of them are held together where a line breaks.
+Finder _words(String words) => find.byWidgetPredicate(
+  (w) => w is Text && (w.data ?? w.textSpan!.toPlainText()).replaceAll('\u00a0', ' ') == words,
+  description: 'the words "$words"',
+);
+
+/// The top of the home page, as a screen reader says it.
+Finder _deliveryIn(int minutes) => find.bySemanticsLabel(RegExp('^Delivery in\\s+$minutes\\s+min'));
 
 /// The words a screen reader gets for the basket bar, or null when it is away.
 String? _bar(WidgetTester tester) {
@@ -98,12 +110,10 @@ void main() {
     testWidgets('greets, shows the order on its way first and opens it', (tester) async {
       final app = await open(tester, Paths.customerHome);
       expect(find.text('Good morning, Ananya'), findsOneWidget);
-      expect(find.text('Kiran has your bag'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Kiran has your bag')).dy,
-        lessThan(tester.getTopLeft(find.text('Buy again')).dy),
-      );
-      await app.tap(find.text('Kiran has your bag'));
+      final order = _words('Kiran picked up your order');
+      expect(order, findsOneWidget);
+      expect(tester.getTopLeft(order).dy, lessThan(tester.getTopLeft(find.text('Buy again')).dy));
+      await app.tap(order);
       expect(app.path, Paths.customerOrder(app.container.read(openOrdersProvider).first.id));
     });
 
@@ -115,12 +125,12 @@ void main() {
       expect(find.text('Good evening, Ananya'), findsOneWidget);
     });
 
-    testWidgets('the minutes count down, and the card goes when the order arrives', (tester) async {
+    testWidgets('the minutes count down, and at the door it shows the code', (tester) async {
       final app = await open(tester, Paths.customerHome);
       final order = app.container.read(openOrdersProvider).first;
-      expect(find.bySemanticsLabel(RegExp('On the way, about 7 min')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Arriving in 7 min')), findsOneWidget);
       await app.settle(61000);
-      expect(find.bySemanticsLabel(RegExp('On the way, about 6 min')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Arriving in 6 min')), findsOneWidget);
 
       double ridden() => tester.widget<OrderTrack>(find.byType(OrderTrack)).ride;
       final before = ridden();
@@ -130,7 +140,9 @@ void main() {
 
       app.as(order.rider!.id, 'arrive', {'id': order.id});
       await app.settle();
-      expect(find.textContaining('Your code for Kiran is'), findsOneWidget);
+      final code = order.deliveryCode!;
+      expect(find.text(code), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Share the code .* The code is $code')), findsOneWidget);
     });
 
     testWidgets('of many orders, the one that waits for the customer comes first', (tester) async {
@@ -156,15 +168,15 @@ void main() {
             );
         },
       );
-      final waiting = find.bySemanticsLabel(RegExp('^We need another prescription'));
+      final waiting = find.bySemanticsLabel(RegExp('^New prescription needed'));
       expect(
         tester.getTopLeft(waiting).dy,
-        lessThan(tester.getTopLeft(find.bySemanticsLabel(RegExp('^On the way, about 7 min'))).dy),
+        lessThan(tester.getTopLeft(find.bySemanticsLabel(RegExp('^Arriving in 7 min'))).dy),
       );
       await app.tap(waiting);
       expect(app.path, Paths.customerOrder('waiting'));
       await app.back();
-      await app.tap(find.text('1 more open order'));
+      await app.tap(find.text('1 more order'));
       expect(app.path, Paths.customerOrders);
     });
 
@@ -175,7 +187,7 @@ void main() {
         prepare: (db) => db.all(Col.orders).toList().forEach((o) => db.remove(Col.orders, o.id)),
       );
       expect(find.text('Buy again'), findsNothing);
-      expect(find.text('Kiran has your bag'), findsNothing);
+      expect(_words('Kiran picked up your order'), findsNothing);
       await app.see(find.text('Popular'));
       expect(find.byType(ShelfGrid), findsOne);
       final shown = tester.widget<ShelfGrid>(find.byType(ShelfGrid));
@@ -222,24 +234,26 @@ void main() {
     testWidgets('the prescription card is there once, before the posters', (tester) async {
       final app = await open(tester, Paths.customerHome);
       expect(find.text('Buy again'), findsOne);
-      final card = find.text('Have a prescription?');
+      final card = find.text('Upload prescription');
       expect(
         tester.getTopLeft(card).dy,
         lessThan(tester.getTopLeft(find.byType(PromoPager, skipOffstage: false)).dy),
       );
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -200));
       await app.settle();
-      await app.tap(card);
-      expect(app.path, Paths.newPrescription);
-      await app.back();
+      for (final part in [card, find.text('Upload')]) {
+        await app.tap(part);
+        expect(app.path, Paths.newPrescription);
+        await app.back();
+      }
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -3000));
       await app.settle();
       expect(find.text('Popular'), findsNothing, reason: 'they have their own list');
       expect(card, findsNothing);
-      expect(find.text('Good prices today').hitTestable(), findsOne, reason: 'the page ends here');
+      expect(find.text("Today's deals").hitTestable(), findsOne, reason: 'the page ends here');
     });
 
-    testWidgets('what has to be taken now stands above the order on its way', (tester) async {
+    testWidgets('what has to be taken now stands right below the order on its way', (tester) async {
       final app = await open(
         tester,
         Paths.customerHome,
@@ -255,9 +269,11 @@ void main() {
           ),
         ),
       );
-      final due = find.textContaining('Vitamin C 500, now');
+      final due = find.bySemanticsLabel(RegExp('^Vitamin C 500, now'));
       expect(due, findsOne);
-      expect(tester.getTopLeft(due).dy, lessThan(tester.getTopLeft(find.byType(OrderTrack)).dy));
+      final top = tester.getTopLeft(due).dy;
+      expect(top, greaterThan(tester.getBottomLeft(find.byType(OrderTrack)).dy));
+      expect(top, lessThan(tester.getTopLeft(find.text('Buy again')).dy));
       await app.tap(find.text('Take'));
       await app.settle(1500);
       expect(due, findsNothing);
@@ -268,26 +284,35 @@ void main() {
       await app.settle(5000);
     });
 
-    testWidgets('buying again is one tap, and the rest of the list unfolds', (tester) async {
+    testWidgets('buying again is one tap, and the rest of the shelf slides in', (tester) async {
       final app = await open(tester, Paths.customerHome);
-      await app.tap(_stepper('Metformin 500').first);
-      expect(app.basket, {'metformin-500': 1});
-      expect(find.byType(ProductRow), findsNWidgets(2));
-      await app.tap(find.text('Show all'));
-      expect(find.byType(ProductRow).evaluate().length, greaterThan(4));
-      await app.tap(find.text('Show less'));
-      expect(find.byType(ProductRow), findsNWidgets(2));
+      await app.tap(_stepperOf(_parol));
+      expect(app.basket, {_parol: 1});
+      final shelf = find.byType(QuickShelf);
+      final all = [for (final bought in app.container.read(buyAgainProvider)) bought.product.id];
+      expect(tester.widget<QuickShelf>(shelf).products.map((p) => p.id), all);
+      expect(all.length, greaterThan(4));
+      expect(_stepperOf(all.last), findsNothing);
+      // Further than all the cards are wide.
+      await tester.drag(shelf, Offset(-400.0 * all.length, 0));
+      await app.settle();
+      await app.tap(_stepperOf(all.last));
+      expect(app.basket, {_parol: 1, all.last: 1});
     });
 
     testWidgets('a closed shop says so and what still works', (tester) async {
       final app = await open(tester, Paths.customerHome);
-      expect(find.text('Closed for the moment'), findsNothing);
-      expect(find.bySemanticsLabel(RegExp('Open now')), findsOne);
+      expect(find.text('Closed for now'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Delivery in')), findsOne);
       app.as(app.person(Role.shopkeeper).id, 'setShopOpen', {'open': false});
       await app.settle();
-      expect(find.text('Closed for the moment'), findsOneWidget);
-      expect(find.text('You can still order and choose a time.'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Open now')), findsNothing, reason: 'said once');
+      expect(find.text('Closed for now'), findsOneWidget);
+      expect(find.text('Order now, we deliver later'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Delivery in')),
+        findsNothing,
+        reason: 'nobody can say how soon',
+      );
     });
 
     testWidgets('a shop that nobody can order from yet says so', (tester) async {
@@ -296,9 +321,9 @@ void main() {
         Paths.customerHome,
         prepare: (db) => db.put(Col.settings, db.shop.copyWith(at: const GeoPoint(0, 0))),
       );
-      expect(find.text(notReadyTitle), findsOne);
-      expect(find.text(notReadyBody), findsOne);
-      expect(find.bySemanticsLabel(RegExp('Open now|outside our')), findsNothing);
+      expect(find.text('Opening soon'), findsOne);
+      expect(find.text('You can order in a few days'), findsOne);
+      expect(find.bySemanticsLabel(RegExp('Delivery in|outside our')), findsNothing);
     });
 
     testWidgets('says how soon a bag would be at this door', (tester) async {
@@ -307,13 +332,12 @@ void main() {
       final [first, second, ...] = addresses;
       final near = aboutMinutesTo(shop, first), far = aboutMinutesTo(shop, second);
       expect(near, isNot(far));
-      Finder says(int minutes) => find.bySemanticsLabel(RegExp('Open now, about $minutes min'));
-      expect(says(near), findsOne);
+      expect(_deliveryIn(near), findsOne);
       app.container
           .read(cartProvider.notifier)
           .change((c) => c.copyWith(addressId: () => second.id));
       await app.settle();
-      expect(says(far), findsOne);
+      expect(_deliveryIn(far), findsOne);
       expect(
         tester
             .widget<RollingNumber>(
@@ -327,14 +351,16 @@ void main() {
       // It is what checkout says too.
       app.cart.setQty(app.all.get(Col.products, 'metformin-500'), 1);
       await app.push(Paths.checkout);
-      expect(find.textContaining('About $far min'), findsOne);
+      final there = app.container.read(clockProvider)().add(Duration(minutes: far));
+      expect(find.text('Arriving by ${clockLabel(there)}'), findsOne);
     });
 
     testWidgets('without an address it says how long the shop is open', (tester) async {
       void none(Db db) =>
           db.all(Col.addresses).toList().forEach((a) => db.remove(Col.addresses, a.id));
       final app = await open(tester, Paths.customerHome, prepare: none);
-      expect(find.bySemanticsLabel('Add your address. Open day and night'), findsOne);
+      expect(find.bySemanticsLabel('Add your address'), findsOne);
+      expect(find.text('Open day and night'), findsOne);
       final shop = app.all.shop;
       app.as(
         app.person(Role.admin).id,
@@ -342,7 +368,7 @@ void main() {
         shop.copyWith(opensAt: 8 * 60, closesAt: 22 * 60).toJson(),
       );
       await app.settle();
-      expect(find.bySemanticsLabel('Add your address. Open until 10 pm'), findsOne);
+      expect(find.text('Open until 10 pm'), findsOne);
     });
 
     testWidgets('from noon it says that the shop is closed tomorrow', (tester) async {
@@ -353,13 +379,13 @@ void main() {
       );
       final early = await open(tester, Paths.customerHome, prepare: off);
       final minutes = aboutMinutesTo(early.all.shop, early.all.get(Col.addresses, 'adr_home'));
-      expect(find.bySemanticsLabel(RegExp('Open now, about $minutes min. Change')), findsOne);
+      final tomorrow = find.text('Closed tomorrow, order today');
+      expect(_deliveryIn(minutes), findsOne);
+      expect(tomorrow, findsNothing);
       final noon = DateTime(2026, 6, 18, 12, 30);
       await open(tester, Paths.customerHome, prepare: off, now: noon);
-      expect(
-        find.bySemanticsLabel(RegExp('About $minutes min, closed tomorrow. Change')),
-        findsOne,
-      );
+      expect(_deliveryIn(minutes), findsOne);
+      expect(tomorrow, findsOne);
     });
 
     testWidgets('an address too far away is only that', (tester) async {
@@ -373,6 +399,8 @@ void main() {
         },
       );
       expect(find.bySemanticsLabel(RegExp('outside our delivery area. Change')), findsOne);
+      expect(find.text('Not in your area yet'), findsOne);
+      expect(find.bySemanticsLabel(RegExp('Delivery in')), findsNothing);
     });
 
     testWidgets('its shelves are those anybody can buy from', (tester) async {
@@ -431,7 +459,7 @@ void main() {
     testWidgets('a saved item that is back comes first, until it is hidden', (tester) async {
       const id = 'diaper-rash-cream-50';
       final app = await open(tester, Paths.product(id));
-      await app.tap(find.text('Tell me'));
+      await app.tap(find.text('Notify me'));
       expect(app.me.favourites, contains(id));
       expect(find.text('Saved'), findsWidgets);
       app.as(app.person(Role.shopkeeper).id, 'addStock', {
@@ -469,22 +497,22 @@ void main() {
     testWidgets('comes with the first item, counts, and goes with the last', (tester) async {
       final app = await open(tester, Paths.customerHome);
       expect(_bar(tester), isNull);
-      await app.tap(_stepper('Metformin 500').first);
-      expect(_bar(tester), 'View basket, 1 pack, ₹25.70, ₹274 more for free delivery');
-      app.cart.setQty(app.all.get(Col.products, 'metformin-500'), 0);
+      await app.tap(_stepperOf(_parol));
+      expect(_bar(tester), 'View basket, 1 item, ₹28.80, ₹271 more for free delivery');
+      app.cart.setQty(app.all.get(Col.products, _parol), 0);
       await app.settle();
       expect(_bar(tester), isNull);
     });
 
-    testWidgets('leaves as it was, and starts from nothing the next time', (tester) async {
+    testWidgets('leaves as it was, and comes back with the right price', (tester) async {
       final app = await open(tester, Paths.customerHome);
       Iterable<Money> shown() => tester
           .widgetList<RollingMoney>(
             find.descendant(of: find.byType(BasketBar), matching: find.byType(RollingMoney)),
           )
           .map((r) => r.value);
-      final product = app.all.get(Col.products, 'metformin-500');
-      await app.tap(_stepper(product.name).first);
+      final product = app.all.get(Col.products, _parol);
+      await app.tap(_stepperOf(_parol));
       expect(shown(), contains(product.price));
       app.cart.setQty(product, 0);
       await tester.pump(const Duration(milliseconds: 20));
@@ -492,36 +520,33 @@ void main() {
       expect(shown(), contains(product.price));
       await app.settle();
       expect(shown(), isEmpty);
-      await tester.tap(_stepper(product.name).first);
+      await tester.tap(_stepperOf(_parol));
       await tester.pump(const Duration(milliseconds: 60));
       await tester.pump(const Duration(milliseconds: 240));
-      expect(shown(), contains(Money.zero));
+      // The pack is still in the air, and it never says that nothing costs nothing.
+      expect(shown(), contains(product.price));
+      expect(shown(), isNot(contains(Money.zero)));
       await app.settle(700);
       expect(shown(), contains(product.price));
     });
 
     testWidgets('holds back the news until the pack has landed', (tester) async {
       final app = await open(tester, Paths.customerHome);
-      Finder shown(String words) =>
-          find.descendant(of: find.byType(BasketBar), matching: find.bySemanticsLabel(words));
-      await tester.tap(_stepper('Metformin 500').first);
+      Iterable<Money> shown() => tester
+          .widgetList<RollingMoney>(
+            find.descendant(of: find.byType(BasketBar), matching: find.byType(RollingMoney)),
+          )
+          .map((r) => r.value);
+      final price = app.all.get(Col.products, _parol).price;
+      await app.tap(_stepperOf(_parol));
+      await tester.tap(find.bySemanticsLabel(RegExp('^One more Paracetamol 650')).first);
       await tester.pump(const Duration(milliseconds: 60));
       await tester.pump(const Duration(milliseconds: 240));
-      // It is up already and still says that nothing is in it.
-      final rolling = tester.widgetList<RollingMoney>(
-        find.descendant(of: find.byType(BasketBar), matching: find.byType(RollingMoney)),
-      );
-      expect(rolling.map((r) => r.value), contains(Money.zero));
+      // The second one is still on its way.
+      expect(shown(), contains(price));
+      expect(shown(), isNot(contains(price * 2)));
       await app.settle(700);
-      expect(
-        tester
-            .widgetList<RollingMoney>(
-              find.descendant(of: find.byType(BasketBar), matching: find.byType(RollingMoney)),
-            )
-            .map((r) => r.value),
-        contains(app.all.get(Col.products, 'metformin-500').price),
-      );
-      expect(shown('nothing'), findsNothing);
+      expect(shown(), contains(price * 2));
     });
 
     testWidgets('says when delivery is free and opens the basket', (tester) async {
@@ -529,17 +554,20 @@ void main() {
       app.cart.setQty(app.all.get(Col.products, 'bp-monitor'), 1);
       await app.settle();
       expect(_bar(tester), endsWith('Free delivery'));
-      expect(find.text('Free delivery'), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(BasketBar), matching: find.text('Free delivery')),
+        findsOneWidget,
+      );
       await app.tap(find.byType(BasketBar).hitTestable());
       expect(app.path, Paths.cart);
     });
 
     testWidgets('stays the same with less movement', (tester) async {
       final app = await open(tester, Paths.customerHome, lessMotion: true);
-      await tester.tap(_stepper('Metformin 500').first);
+      await tester.tap(_stepperOf(_parol));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(_bar(tester), 'View basket, 1 pack, ₹25.70, ₹274 more for free delivery');
+      expect(_bar(tester), 'View basket, 1 item, ₹28.80, ₹271 more for free delivery');
       await app.settle();
     });
 
@@ -547,13 +575,16 @@ void main() {
       final app = await open(tester, Paths.search);
       await app.type('paracetamol');
       final product = app.all.get(Col.products, _parol);
-      for (var i = 0; i < 2; i++) {
-        await tester.tapAt(tester.getCenter(_stepperOf(_parol)) + const Offset(36, 0));
+      Future<void> add() async {
+        // The plus is a circle first, and the right half of the capsule it opens to.
+        await tester.tapAt(tester.getRect(_stepperOf(_parol)).centerRight - const Offset(12, 0));
         await app.settle(500);
       }
+
+      await add();
+      await add();
       expect(app.basket, {_parol: 2});
-      await tester.tapAt(tester.getCenter(_stepperOf(_parol)) + const Offset(36, 0));
-      await app.settle(500);
+      await add();
       expect(app.basket, {_parol: 2});
       expect(find.text(app.cart.whyNoMore(product)), findsOneWidget);
     });
@@ -567,7 +598,7 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
       await app.type('metf');
       final found = app.container.read(foundProvider('metf'));
-      expect(find.bySemanticsLabel('${found.length} products'), findsOneWidget);
+      expect(find.bySemanticsLabel('${found.length} results'), findsOneWidget);
       expect(find.byType(ProductRow).evaluate().length, found.length);
     });
 
@@ -578,11 +609,11 @@ void main() {
       final free = arrange(all, only: {ShelfFilter.noRx});
       expect(free.length, lessThan(all.length));
       await app.tap(find.text('No prescription'));
-      expect(find.bySemanticsLabel('${free.length} products'), findsOneWidget);
+      expect(find.bySemanticsLabel('${free.length} results'), findsOneWidget);
       await app.type('metformin');
-      expect(find.text('None of them fit'), findsOneWidget);
-      await app.tap(find.textContaining('Show all'));
-      expect(find.text('None of them fit'), findsNothing);
+      expect(find.text('No matches'), findsOneWidget);
+      await app.tap(find.text('Clear filters'));
+      expect(find.text('No matches'), findsNothing);
       expect(find.byType(ProductRow), findsWidgets);
     });
 
@@ -595,7 +626,7 @@ void main() {
     testWidgets('a whole shelf turns up under its name', (tester) async {
       final app = await open(tester, Paths.search);
       await app.type('first aid');
-      await app.tap(find.textContaining('See all'));
+      await app.tap(find.bySemanticsLabel(RegExp('^Everything in First aid, ')));
       expect(app.path, Paths.category('first-aid'));
     });
 
@@ -618,11 +649,12 @@ void main() {
       await app.settle(300);
       expect(recent(), ['Cough', 'metformin']);
       await app.type('');
+      expect(find.text('Recent searches'), findsOne);
       await app.tap(find.bySemanticsLabel('Forget metformin'));
       expect(recent(), ['Cough']);
       await app.tap(find.text('Clear'));
       expect(recent(), isEmpty);
-      expect(find.text('Searched before'), findsNothing);
+      expect(find.text('Recent searches'), findsNothing);
     });
 
     testWidgets('keeps only the last eight', (tester) async {
@@ -644,30 +676,34 @@ void main() {
       final found = app.container.read(foundProvider('crocin'));
       final why = whyThese('crocin', found)!;
       expect(why, startsWith('Crocin has paracetamol in it. So do these '));
-      expect(find.text(why), findsOne);
-      expect(find.bySemanticsLabel(RegExp(r'^\d+ (product|close)')), findsNothing);
+      expect(_words(why), findsOne);
+      expect(find.bySemanticsLabel(RegExp(r'^\d+ (result|close)')), findsNothing);
       // The filters leave fewer, and the sentence counts those.
-      await app.tap(find.text('For a child'));
+      await app.tap(find.text('For children'));
       final kids = arrange(found, only: {ShelfFilter.forChild});
       expect(kids, isNotEmpty);
-      expect(find.text(whyThese('crocin', kids)!), findsOne);
+      expect(_words(whyThese('crocin', kids)!), findsOne);
     });
 
     testWidgets('understands words from home and shows what they stand for', (tester) async {
       final app = await open(tester, Paths.search);
       await app.type('bukhar');
       expect(find.text('For fever'), findsWidgets);
-      expect(find.bySemanticsLabel(RegExp(r'^\d+ products?$')), findsOne);
+      expect(find.bySemanticsLabel(RegExp(r'^\d+ results?$')), findsOne);
+      // Whoever says it in the same words knows.
+      await app.type('fever');
+      expect(find.byType(ProductRow), findsWidgets);
+      expect(find.text('For fever'), findsNothing);
     });
 
     testWidgets('waits while the words say nothing yet', (tester) async {
       final app = await open(tester, Paths.search);
       await app.type('medicine for');
-      expect(find.text('What is it for?'), findsOne);
+      expect(find.text('Popular searches'), findsOne);
       expect(find.byType(EmptyState), findsNothing);
       await app.type('medicine for fever');
       expect(find.byType(ProductRow), findsWidgets);
-      expect(find.text('What is it for?'), findsNothing);
+      expect(find.text('Popular searches'), findsNothing);
     });
 
     testWidgets('in an emergency it says who to call, before anything else', (tester) async {
@@ -691,10 +727,10 @@ void main() {
       expect(find.byType(ProductRow), findsWidgets);
     });
 
-    testWidgets('offers "For a child" only where it tells some from others', (tester) async {
+    testWidgets('offers "For children" only where it tells some from others', (tester) async {
       final app = await open(tester, Paths.search);
       await app.type('fever');
-      await app.tap(find.text('For a child'));
+      await app.tap(find.text('For children'));
       final kids = arrange(
         app.container.read(foundProvider('fever')),
         only: {ShelfFilter.forChild},
@@ -703,7 +739,7 @@ void main() {
       expect(find.byType(ProductRow).evaluate().length, kids.length);
       // Where there is no such choice it does not go on hiding things either.
       await app.type('bandage');
-      expect(find.text('For a child'), findsNothing);
+      expect(find.text('For children'), findsNothing);
       expect(find.byType(ProductRow), findsWidgets);
     });
 
@@ -711,27 +747,32 @@ void main() {
       tester,
     ) async {
       final app = await open(tester, Paths.search);
-      const line = 'These need a prescription. Not sure what helps? Ask the pharmacist.';
       final onlyRx = [
         for (final p in app.container.read(productsProvider))
           if (p.needsRx)
             for (final use in p.uses)
               if (app.container.read(foundProvider(use)).every((other) => other.needsRx)) use,
       ];
+      final note = find.ancestor(
+        of: find.text('Prescription required'),
+        matching: find.byType(ShopNote),
+      );
       await app.type(onlyRx.first);
-      expect(find.text(line, findRichText: true), findsOne);
-      await app.tap(find.text(line, findRichText: true));
-      expect(find.text('Ask the pharmacist'), findsWidgets);
+      expect(note, findsOne);
+      expect(find.text('A doctor decides what is right for you.'), findsOne);
+      await app.tap(find.descendant(of: note, matching: find.text('Ask the pharmacist')));
+      expect(find.text('Do you have ${onlyRx.first}?'), findsOne);
       await app.tap(find.bySemanticsLabel(RegExp('^Close')).first);
       // Whoever asks for it by name knows what they need.
       await app.type('metformin');
-      expect(find.text(line, findRichText: true), findsNothing);
+      expect(find.byType(ProductRow), findsWidgets);
+      expect(note, findsNothing);
     });
 
     testWidgets('nothing found leads to the pharmacist', (tester) async {
       final app = await open(tester, Paths.search);
       await app.type('zzzzzz');
-      expect(find.text('Nothing here under “zzzzzz”'), findsOneWidget);
+      expect(find.text('No results for “zzzzzz”'), findsOneWidget);
       await app.tap(find.text('Ask the pharmacist'));
       await app.tap(find.text('Send'));
       final ticket = app.all
@@ -774,8 +815,8 @@ void main() {
       ];
       final all = app.container.read(inCategoryProvider('pain-fever'));
       expect(cards().first, arrange(all, by: ShelfSort.popular).first.id);
-      await app.tap(find.text('Most bought'));
-      await app.tap(find.text('Lowest price'));
+      await app.tap(find.text('Popular'));
+      await app.tap(find.text('Price: low to high'));
       expect(cards().first, arrange(all, by: ShelfSort.cheapest).first.id);
       await app.tap(find.text('No prescription'));
       expect(cards(), isNot(contains('ibuprofen-400')));
@@ -806,8 +847,8 @@ void main() {
 
     testWidgets('that is gone says so', (tester) async {
       final app = await open(tester, Paths.category('no-such-id'));
-      expect(find.text('This shelf is no longer here'), findsOneWidget);
-      await app.tap(find.text('Search the shop'));
+      expect(_words('Category not found'), findsOneWidget);
+      await app.tap(find.text('Search products'));
       expect(app.path, Paths.search);
     });
   });
@@ -835,9 +876,9 @@ void main() {
         return true;
       };
       addTearDown(() => Launch.opener = real);
-      await app.see(find.text('Read about paracetamol'));
-      expect(find.text('MedlinePlus calls it acetaminophen'), findsOne);
-      await app.tap(find.text('Read about paracetamol'));
+      await app.see(find.text('About paracetamol'));
+      expect(_words('MedlinePlus, as acetaminophen'), findsOne);
+      await app.tap(find.text('About paracetamol'));
       expect(opened, ['https://medlineplus.gov/druginfo/meds/a681004.html']);
     });
 
@@ -849,7 +890,7 @@ void main() {
       await app.settle();
       expect(app.basket, {_parol: 2});
       final price = app.all.get(Col.products, _parol).price;
-      expect(find.text('2 at $price each'), findsOneWidget);
+      expect(find.text('2 × $price'), findsOneWidget);
     });
 
     testWidgets('can be swapped for the same medicine at a better price, and back', (tester) async {
@@ -874,32 +915,37 @@ void main() {
         prepare: (db) =>
             db.put(Col.products, db.get(Col.products, _cheapParol).copyWith(batches: const [])),
       );
-      expect(find.text('Same medicine, in stock'), findsOneWidget);
+      expect(find.text('Alternatives in stock'), findsOneWidget);
       final more =
           app.all.get(Col.products, _parol).price - app.all.get(Col.products, _cheapParol).price;
-      await app.see(find.textContaining('$more more'));
       await app.see(_stepperOf(_parol));
+      expect(find.text('$more more'), findsOneWidget);
       await app.tap(_stepperOf(_parol));
       expect(app.basket, {_parol: 1});
     });
 
-    testWidgets('a prescription swap says that the pharmacist checks it', (tester) async {
+    testWidgets('a prescription swap says that the pharmacist confirms it', (tester) async {
       final app = await open(tester, Paths.product('metformin-500'));
-      await app.see(find.textContaining('checks the change against your prescription'));
+      final confirms = find.text('The pharmacist confirms the change').hitTestable();
+      await app.see(confirms);
+      expect(confirms, findsOne);
       app.cart.setQty(app.all.get(Col.products, 'metformin-500'), 2);
       await app.settle();
       await app.see(find.text('Swap').first);
+      expect(confirms, findsOne, reason: 'right above the button');
       await app.tap(find.text('Swap').first);
       expect(app.basket.keys.single, startsWith('metformin-500-'));
-      expect(find.textContaining('The pharmacist checks it against'), findsOneWidget);
+      expect(confirms, findsOne, reason: 'and it stays');
     });
 
     testWidgets('that needs a prescription says so and leads there', (tester) async {
       final app = await open(tester, Paths.product('amoxicillin-500'));
-      await app.see(find.text('Needs a prescription'));
+      await app.see(find.text('Prescription required'));
+      expect(find.text('Prescription required'), findsOneWidget);
       // Lakshmi in this family must not have penicillin.
+      expect(find.text('Penicillin allergy'), findsOneWidget);
       expect(find.textContaining('Lakshmi'), findsOneWidget);
-      await app.tap(find.text('Needs a prescription'));
+      await app.tap(find.text('Upload prescription'));
       expect(app.path, Paths.newPrescription);
     });
 
@@ -912,9 +958,9 @@ void main() {
         'found': {'azithromycin-500': true},
       });
       await app.push(Paths.product('azithromycin-500'));
-      await app.see(find.text('Needs a new prescription'));
-      expect(find.textContaining('was good for one order'), findsOneWidget);
-      await app.tap(find.text('Needs a new prescription'));
+      await app.see(find.text('New prescription required'));
+      expect(find.text('Your last one is used up'), findsOneWidget);
+      await app.tap(find.text('Upload prescription'));
       expect(app.path, Paths.newPrescription);
     });
 
@@ -928,7 +974,10 @@ void main() {
       );
       final p = app.all.get(Col.products, id);
       expect(p.offPercent, greaterThan(0));
-      expect(find.text('MRP ${p.mrp}, you pay ${p.price}'), findsOne);
+      final printed = find.text('MRP ${p.mrp}');
+      bool struck() => tester.widget<Text>(printed).style?.decoration == TextDecoration.lineThrough;
+      expect(printed, findsOne);
+      expect(struck(), isFalse);
       expect(find.byType(StarRating), findsNothing);
       expect(find.textContaining('% off'), findsNothing);
       expect(spokenProduct(p), isNot(contains('% off')));
@@ -937,26 +986,34 @@ void main() {
       expect(find.text('Reviews', skipOffstage: false), findsNothing);
       // On its shelf the printed price is a fact too, and nothing is struck through.
       await app.push(Paths.category('antibiotics'));
-      expect(find.text('MRP ${p.mrp}'), findsOne);
+      expect(printed, findsOne);
+      expect(struck(), isFalse);
       expect(find.textContaining('% off'), findsNothing);
     });
 
     testWidgets('says from which age it is, on the pack and in words', (tester) async {
       final app = await open(tester, Paths.product(_parol));
       expect(app.all.get(Col.products, _parol).fromYears, 12);
-      expect(find.text('For people from 12 years'), findsOne);
-      expect(find.bySemanticsLabel('From 12 years'), findsOne);
+      expect(find.text('Age 12+'), findsOne);
       expect(spokenProduct(app.all.get(Col.products, _parol)), endsWith('from 12 years'));
       // The first warning can be read without opening the row.
       final first = app.all.get(Col.products, _parol).warnings.first;
       await app.see(find.text('Warnings'));
-      expect(find.text(first), findsOne);
+      expect(_words(first), findsOne);
       await app.tap(find.text('Warnings'));
-      expect(find.text(first), findsOne);
+      expect(_words(first), findsOne);
       // Where a doctor decides, the age is not said.
-      await app.push(Paths.product('ibuprofen-400'));
-      expect(find.bySemanticsLabel('Prescription needed'), findsWidgets);
-      expect(find.textContaining('For people from'), findsNothing);
+      const other = 'ibuprofen-400';
+      await app.push(Paths.product(other));
+      expect(find.text('Prescription required'), findsOne);
+      expect(find.textContaining(RegExp('^Age ')), findsNothing);
+      // On a shelf the packs wear it.
+      await app.push(Paths.category('pain-fever'));
+      Finder worn(String id, String mark) =>
+          find.descendant(of: _cardOf(id), matching: find.text(mark));
+      expect(worn(_parol, '12+'), findsOne);
+      expect(worn(other, 'Rx'), findsOne);
+      expect(spokenProduct(app.all.get(Col.products, other)), endsWith('needs a prescription'));
     });
 
     testWidgets('that no rider may carry is not for the basket', (tester) async {
@@ -969,12 +1026,17 @@ void main() {
       );
       final p = app.all.get(Col.products, id);
       expect(p.schedule.counterOnly, isTrue);
-      expect(find.text('Only in the shop'), findsWidgets);
-      expect(find.text('Needs a prescription'), findsNothing);
+      expect(find.text('Store only'), findsWidgets);
+      expect(find.text('Bring your paper prescription to the store.'), findsOne);
+      expect(find.text('Prescription required'), findsNothing);
       expect(_stepperOf(id), findsNothing);
-      await app.tap(find.text('In the shop'));
+      await app.tap(find.bySemanticsLabel('Only sold in the store'));
       expect(find.text(p.limitBeside(const [])), findsOne);
       expect(app.basket, isEmpty);
+      // On its shelf the picture says it, and there is nothing to add either.
+      await app.push(Paths.category('antibiotics'));
+      expect(find.descendant(of: _cardOf(id), matching: find.text('Store only')), findsOne);
+      expect(_stepperOf(id), findsNothing);
     });
 
     testWidgets('warns about the same ingredient in the basket', (tester) async {
@@ -1001,38 +1063,39 @@ void main() {
       final p = app.all.get(Col.products, _parol);
       await app.see(find.text('Storage'));
       expect(find.text(p.uses.first), findsOneWidget);
-      expect(find.text(p.storage), findsNothing);
+      expect(_words(p.storage), findsNothing);
       await app.tap(find.text('Storage'));
-      expect(find.text(p.storage), findsOneWidget);
+      expect(_words(p.storage), findsOneWidget);
       await app.tap(find.text('Storage'));
-      expect(find.text(p.storage), findsNothing);
+      expect(_words(p.storage), findsNothing);
     });
 
     testWidgets('can be reviewed once it was delivered', (tester) async {
       final app = await open(tester, Paths.product(_parol));
-      await app.see(find.text('Write a review'));
-      await app.tap(find.text('Write a review'));
+      await app.see(find.text('Rate this product'));
+      await app.tap(find.text('Rate this product'));
       expect(
-        tester.widget<CapsuleButton>(find.widgetWithText(CapsuleButton, 'Send review')).onPressed,
+        tester.widget<CapsuleButton>(find.widgetWithText(CapsuleButton, 'Post review')).onPressed,
         isNull,
       );
       final stars = tester.getRect(find.byType(StarPicker));
       await tester.tapAt(stars.centerRight - const Offset(20, 0));
       await app.settle(600);
       await tester.enterText(find.byType(TextField).last, 'Fresh stock.');
-      await app.tap(find.text('Send review'));
+      await app.tap(find.text('Post review'));
       final mine = app.all
           .all(Col.reviews)
           .firstWhere((r) => r.productId == _parol && r.userId == app.me.id);
       expect((mine.stars, mine.text), (5, 'Fresh stock.'));
-      await app.see(find.text('Change your review'));
+      await app.see(find.text('Edit your review'));
+      expect(find.text('Edit your review'), findsOneWidget);
       expect(find.text('You'), findsOneWidget);
     });
 
     testWidgets('a review with a rude word keeps all its other words', (tester) async {
       final app = await open(tester, Paths.product(_parol));
-      await app.see(find.text('Write a review'));
-      await app.tap(find.text('Write a review'));
+      await app.see(find.text('Rate this product'));
+      await app.tap(find.text('Rate this product'));
       final stars = tester.getRect(find.byType(StarPicker));
       await tester.tapAt(stars.centerLeft + const Offset(20, 0));
       await app.settle(600);
@@ -1041,13 +1104,13 @@ void main() {
           .where((r) => r.productId == _parol && r.userId == app.me.id)
           .map((r) => r.text);
       await app.type('What a sh1t strip.');
-      await app.tap(find.text('Send review'));
+      await app.tap(find.text('Post review'));
       expect(find.text('Please say it without that word.'), findsOneWidget);
       expect(mine(), isEmpty);
       expect(find.text('What a sh1t strip.'), findsOneWidget);
       await app.settle(5000);
       await app.type('What a bad strip.');
-      await app.tap(find.text('Send review'));
+      await app.tap(find.text('Post review'));
       expect(mine(), ['What a bad strip.']);
     });
 
@@ -1065,16 +1128,16 @@ void main() {
       await app.tap(find.text('See all').hitTestable());
       expect(find.text('All reviews'), findsOneWidget);
       await app.tap(report(all.last).last);
-      expect(find.text('Report this review'), findsOneWidget);
+      expect(find.text('Report review'), findsOneWidget);
       final send = find.widgetWithText(CapsuleButton, 'Send report');
       expect(tester.widget<CapsuleButton>(send).onPressed, isNull, reason: 'no reason yet');
       await app.tap(find.text('Something else'));
       await app.tap(send);
-      expect(find.text('Say in a few words what is wrong.'), findsOneWidget);
+      expect(find.text('Add a few words'), findsOneWidget);
       expect(reports(), isEmpty);
       await app.type('It is about another shop.');
       await app.tap(send);
-      expect(find.text('Thank you. The pharmacy looks at it.'), findsOneWidget);
+      expect(find.text('Report sent'), findsOneWidget);
       expect(reports().single.reportedId, all.last.id);
       expect(reports().single.last!.text, 'It is about another shop.');
       expect(report(all.last), findsNothing);
@@ -1102,7 +1165,7 @@ void main() {
       expect(title, findsOne);
       final stars = find.byType(StarRating).hitTestable();
       expect(tester.getCenter(stars).dy, greaterThan(tester.getCenter(title).dy));
-      expect(find.text('Nobody has reviewed it yet'), findsNothing);
+      expect(find.text('No reviews yet'), findsNothing);
       expect(find.text(only.text), findsNothing);
     });
 
@@ -1127,8 +1190,10 @@ void main() {
     testWidgets('that never came cannot be reviewed', (tester) async {
       final app = await open(tester, Paths.product('pulse-oximeter'));
       expect(app.container.read(hadDeliveredProvider('pulse-oximeter')), isFalse);
-      await app.see(find.textContaining('not medical advice'));
-      expect(find.text('Write a review'), findsNothing);
+      final end = _words('General information, not medical advice.');
+      await app.see(end);
+      expect(end, findsOne, reason: 'all of the page has gone by');
+      expect(find.text('Rate this product'), findsNothing);
     });
 
     testWidgets('is saved with the heart, and let go again', (tester) async {
@@ -1147,15 +1212,15 @@ void main() {
         'active': false,
       });
       await app.settle();
-      expect(find.text('We no longer sell this'), findsOneWidget);
+      expect(_words('Product not available'), findsOneWidget);
     });
 
     testWidgets('a question goes to the pharmacist', (tester) async {
       final app = await open(tester, Paths.product(_parol));
       // The demo has asked something about it before.
       final before = {for (final t in app.all.all(Col.threads)) t.id};
-      await app.see(find.text('Ask the pharmacist about this'));
-      await app.tap(find.text('Ask the pharmacist about this'));
+      await app.see(find.text('Ask the pharmacist'));
+      await app.tap(find.text('Ask the pharmacist'));
       await tester.enterText(find.byType(TextField).last, 'Can I take it with tea?');
       await app.tap(find.text('Send'));
       final ticket = app.all.all(Col.threads).firstWhere((t) => !before.contains(t.id));
@@ -1182,10 +1247,10 @@ void main() {
       await app.tap(find.text('SAVE50'));
       await app.settle();
       expect(code(app), 'SAVE50');
-      expect(find.bySemanticsLabel(RegExp('Use CARE15')), findsOneWidget);
-      await app.tap(find.text('Take out'));
+      expect(find.bySemanticsLabel(RegExp('Apply CARE15')), findsOneWidget);
+      await app.tap(find.text('Remove'));
       expect(code(app), isNull);
-      expect(find.bySemanticsLabel(RegExp('Use SAVE50')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Apply SAVE50')), findsOneWidget);
     });
 
     testWidgets('a ticket names what the order really costs less', (tester) async {
@@ -1215,7 +1280,7 @@ void main() {
       app.cart.setQty(lotion, 2);
       await app.settle();
       expect(find.text('Delivery is already free'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Use FREERIDE')), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Apply FREERIDE')), findsNothing);
       await tester.tap(ticket);
       await app.settle();
       expect(code(app), isNull);
@@ -1229,13 +1294,14 @@ void main() {
 
     testWidgets('each ticket says what it still needs', (tester) async {
       final app = await open(tester, Paths.offers);
-      expect(find.textContaining('For baskets from ₹149'), findsOneWidget);
+      expect(_words('Orders from ₹149'), findsOneWidget);
+      expect(_words('Valid twice, ends Sunday'), findsOneWidget);
       app.cart.setQty(app.all.get(Col.products, _parol), 1);
       await app.settle();
-      expect(find.textContaining('Add ₹120.20 more'), findsOneWidget);
-      expect(find.textContaining('Ends Sunday'), findsOneWidget);
+      expect(_words('Add ₹120.20 more'), findsOneWidget);
+      expect(_words('Add ₹270.20 more, ends Sunday'), findsOneWidget);
       await app.see(find.text('First order only'));
-      expect(find.bySemanticsLabel(RegExp('Use WELCOME20')), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Apply WELCOME20')), findsNothing);
       await tester.tap(
         find.ancestor(of: find.text('WELCOME20'), matching: find.byType(CouponTicket)),
       );
@@ -1249,7 +1315,9 @@ void main() {
       await app.settle();
       await app.tap(find.text('CARE15'));
       expect(code(app), 'CARE15');
-      expect(find.textContaining('more and it counts'), findsOneWidget);
+      expect(find.text('Remove'), findsOneWidget);
+      expect(_words('Add ₹270.20 more, ends Sunday'), findsOneWidget);
+      expect(app.container.read(cartViewProvider).bill.couponOff, Money.zero);
     });
   });
 
@@ -1267,9 +1335,9 @@ void main() {
 
   testWidgets('everything also works with less movement', (tester) async {
     final app = await open(tester, Paths.category('pain-fever'), lessMotion: true);
-    await app.tap(find.text('Most bought'));
-    await app.tap(find.text('Lowest price'));
-    expect(find.text('Lowest price'), findsOneWidget);
+    await app.tap(find.text('Popular'));
+    await app.tap(find.text('Price: low to high'));
+    expect(find.text('Price: low to high'), findsOneWidget);
 
     final recent = app.container.read(recentSearchesProvider.notifier);
     ['cough', 'fever', 'BP monitor', 'baby wipes', 'metformin'].forEach(recent.add);
@@ -1283,7 +1351,7 @@ void main() {
     await app.push(Paths.offers);
     await app.tap(find.text('CARE15'));
     expect(app.container.read(cartProvider).couponCode, 'CARE15');
-    await app.tap(find.text('Take out'));
+    await app.tap(find.text('Remove'));
     expect(app.container.read(cartProvider).couponCode, isNull);
 
     await app.push(Paths.product(_parol));
@@ -1295,7 +1363,7 @@ void main() {
     expect(app.basket, {_cheapParol: 2});
     await app.see(find.text('Storage'));
     await app.tap(find.text('Storage'));
-    expect(find.text(app.all.get(Col.products, _parol).storage), findsOneWidget);
+    expect(_words(app.all.get(Col.products, _parol).storage), findsOneWidget);
   });
 
   group('saved items', () {
@@ -1319,8 +1387,8 @@ void main() {
           db.put(Col.users, me.copyWith(favourites: const []));
         },
       );
-      expect(find.text('Nothing saved yet'), findsOneWidget);
-      await app.tap(find.text('Find something'));
+      expect(find.text('No saved items'), findsOneWidget);
+      await app.tap(find.text('Search products'));
       expect(app.path, Paths.search);
     });
   });
@@ -1344,6 +1412,9 @@ void main() {
       expect(isExact(product(_parol), 'paracetmol'), isFalse);
       expect(whyFound(product(_parol), 'para'), isNull);
       expect(whyFound(product(_parol), 'fever'), 'For fever');
+      expect(saysUse(product(_parol), 'fever'), isTrue);
+      expect(whyFound(product(_parol), 'bukhar'), 'For fever');
+      expect(saysUse(product(_parol), 'bukhar'), isFalse, reason: 'nothing on the row says it');
       expect(whyFound(product('ors-orange'), 'rehydration'), 'Contains oral rehydration salts');
     });
 
@@ -1475,16 +1546,18 @@ void main() {
     test('an order on its way, in a few words', () {
       final now = DateTime(2026, 6, 18, 11, 20);
       final order = world.all(Col.orders).firstWhere((o) => o.number == 'P-1440');
-      expect(homeStory(order, now: now).headline, 'On the way, about 7 min');
-      expect(homeStory(order, now: now).detail, 'Kiran has your bag');
+      expect(homeStory(order, now: now).headline, 'Arriving in 7 min');
+      expect(homeStory(order, now: now).detail, 'Kiran picked up your order');
       // Nobody can say how long it takes once the promised time has passed.
       final late = homeStory(order, now: now.add(const Duration(hours: 1)));
       expect(late.number, isNull);
-      expect(late.detail, 'Taking a little longer than planned');
-      expect(
-        homeStory(order.copyWith(status: OrderStatus.arrived), now: now).detail,
-        'Your code for Kiran is ${order.deliveryCode}',
-      );
+      expect(late.headline, 'Kiran picked up your order');
+      expect(late.detail, 'Running a little late');
+      final there = order.copyWith(status: OrderStatus.arrived);
+      expect(homeStory(there, now: now).headline, 'Kiran is at your door');
+      expect(homeStory(there, now: now).detail, 'Share the code and pay ${order.bill.payable}');
+      final paid = there.copyWith(payStatus: PayStatus.paid);
+      expect(homeStory(paid, now: now).detail, 'Share the code with Kiran');
     });
 
     test('a rider who is late is not nearly there', () {
@@ -1494,13 +1567,12 @@ void main() {
       final late = order.copyWith(eta: () => now, riderAt: () => start);
       final minutes = (rideTime(late.kmFrom(start)).inSeconds / 60).ceil() - 1;
       expect(minutes, greaterThan(5));
-      expect(homeStory(late, now: now).headline, 'On the way, about $minutes min');
-      final story = storyOf(late, now: now, me: order.customer.id);
-      expect(story.headline, 'Kiran is $minutes min away');
-      expect(story.detail, 'With you around ${clockLabel(late.arrivesAt(now)!)}');
+      expect(homeStory(late, now: now).headline, 'Arriving in $minutes min');
+      expect(storyOf(late, now: now, me: order.customer.id).headline, 'Arriving in $minutes min');
+      expect(arrivalWords(late, now), 'Arriving by ${clockLabel(late.arrivesAt(now)!)}');
       // At the last corner they are.
       final near = late.copyWith(riderAt: () => order.address!.at);
-      expect(storyOf(near, now: now, me: order.customer.id).headline, 'Kiran is nearly there');
+      expect(storyOf(near, now: now, me: order.customer.id).headline, 'Arriving now');
     });
   });
 }

@@ -119,6 +119,12 @@ String _askedIn(String salt, String query) => [
 /// Whether it is only here for what it helps with, and not because somebody asked for it.
 bool isForUse(Product p, String query) => whyFound(p, query) != null && _useFor(p, query) != null;
 
+/// Whether [query] itself says what [p] is for. "Fever" does, while "bukhar" only stands for it.
+bool saysUse(Product p, String query) {
+  final use = _useFor(p, query), typed = query.toLowerCase();
+  return use != null && _find(use, _wordsFor(query).where(typed.contains)).isNotEmpty;
+}
+
 /// What it is for that fits [query] best: "cough child" is the cough of children and not
 /// their fever.
 String? _useFor(Product p, String query) {

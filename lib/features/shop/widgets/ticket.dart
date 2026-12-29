@@ -238,8 +238,8 @@ class _Words extends ConsumerWidget {
     );
   }
 
-  /// Why it cannot be used, what it saves, what is still missing, or how [often] and how long it can
-  /// be used. Only the first of them that is true.
+  /// Why it cannot be used, what it saves, what is still missing, or how [often] it can be used. Only
+  /// the first of them that is true. The last two also name the last day once it is close.
   ({IconData icon, String words, Color tone})? _note(WidgetRef ref, String? often) {
     final pal = ref.context.pal;
     final c = offer.coupon;
@@ -267,19 +267,19 @@ class _Words extends ConsumerWidget {
         tone: pal.ink,
       );
     }
+    final now = ref.watch(clockProvider)();
+    // The last day only matters once it is close.
+    final day = c.endsAt.difference(now).inDays > 13 ? null : midSentence(dayLabel(c.endsAt, now));
     if (!empty && offer.short.isPositive) {
       return (
         icon: Icons.add_circle_outline_rounded,
-        words: 'Add ${offer.short} more',
+        words: ['Add ${offer.short} more', if (day != null) 'ends $day'].join(', '),
         tone: pal.ink,
       );
     }
-    final now = ref.watch(clockProvider)();
-    // The last day only matters once it is close.
-    if (c.endsAt.difference(now).inDays > 13) {
+    if (day == null) {
       return often == null ? null : (icon: Icons.repeat_rounded, words: often, tone: pal.muted);
     }
-    final day = midSentence(dayLabel(c.endsAt, now));
     return (
       icon: Icons.schedule_rounded,
       words: often == null ? 'Ends $day' : '$often, ends $day',

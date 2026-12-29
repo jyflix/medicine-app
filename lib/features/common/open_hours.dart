@@ -5,12 +5,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/format.dart';
 
-/// For a shop that does not say yet where it is. Nobody can order from it.
-const notReadyTitle = 'We are still setting up';
-
-/// The line below [notReadyTitle].
-const notReadyBody = 'Please order in a few days.';
-
 /// Whether the shop never closes.
 bool isAllDay(ShopSettings shop) => shop.opensAt == 0 && shop.closesAt == 24 * 60;
 
