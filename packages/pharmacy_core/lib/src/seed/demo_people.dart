@@ -202,8 +202,8 @@ const demoQuestions = <({String topic, String subject, String text, String then}
   ),
   (
     topic: 'Payment',
-    subject: 'Top-up not showing',
-    text: 'I added money to my wallet but I do not see it in the app.',
+    subject: 'Credit not showing',
+    text: 'You promised me ₹200 for the late delivery, but I do not see it in the app.',
     then: 'It is there now. Can I use it for half of an order?',
   ),
   (

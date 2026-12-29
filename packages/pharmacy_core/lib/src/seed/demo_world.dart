@@ -561,7 +561,7 @@ final class _Builder {
     _enter(demoCustomerId, LedgerKind.wallet, 50000, 'Demo money', _ago(43, 9, 40));
     _enter(demoCustomerId, LedgerKind.wallet, 30000, 'Demo money', _ago(12, 21, 5));
     final lately = now.subtract(const Duration(minutes: 196));
-    _enter('usr_sunita', LedgerKind.wallet, 20000, 'Demo money', lately);
+    _enter('usr_sunita', LedgerKind.wallet, 20000, 'Sorry for the delay', lately);
   }
 
   /// Every past order in the sequence it was placed, so the numbers run in order.
@@ -2020,18 +2020,18 @@ final class _Builder {
       'Yes. Please send me the exact name and I will ask the shop to print it on your next bill.',
     );
 
-    final topUp = ask(190, 'usr_sunita', 'Top-up not showing');
+    final credit = ask(190, 'usr_sunita', 'Credit not showing');
     say(
       150,
       demoSupportId,
-      topUp,
-      'I can see the top-up on your account. Please open Wallet once and tell me what it shows.',
+      credit,
+      'I can see it on your account. Please open Wallet once and tell me what it shows.',
     );
     say(
       26,
       'usr_sunita',
-      topUp,
-      demoQuestions.firstWhere((q) => q.subject == 'Top-up not showing').then,
+      credit,
+      demoQuestions.firstWhere((q) => q.subject == 'Credit not showing').then,
     );
 
     final wrong = open(

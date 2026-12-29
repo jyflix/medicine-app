@@ -78,7 +78,7 @@ extension on TestApp {
   /// Written about a wrong item, by Harish. Nobody has answered yet.
   ChatThread get wrongItem => ticket('Wrong item in my bag');
 
-  ChatThread get topUp => ticket('Top-up not showing');
+  ChatThread get credit => ticket('Credit not showing');
 
   /// Ananya, the pharmacy and a rider about an order on the road.
   ChatThread get orderChat => all.all(Col.threads).firstWhere((t) => t.kind == ThreadKind.order);
@@ -535,7 +535,7 @@ void main() {
       await app.push(Paths.supportTicket(app.wrongItem.id));
       await tester.enterText(find.byType(TextField), 'I will ask the shop about');
       await app.press(named('Back'));
-      await app.push(Paths.supportTicket(app.topUp.id));
+      await app.push(Paths.supportTicket(app.credit.id));
       expect(app.field.text, isEmpty);
       await app.press(named('Back'));
       await app.push(Paths.supportTicket(app.wrongItem.id));
@@ -1129,7 +1129,7 @@ void main() {
       expect(find.text('Undo').hitTestable(), findsOne);
       await tap(find.text('Next: Sunita'));
       expect(taps, 7);
-      expect(app.path, Paths.supportTicket(app.topUp.id));
+      expect(app.path, Paths.supportTicket(app.credit.id));
       await app.letGo();
       expect(app.wrongItem.status, TicketStatus.resolved);
       expect(app.wrongItem.agentId, app.me.id);
@@ -1198,8 +1198,8 @@ void main() {
     });
 
     testWidgets('puts something into the wallet, with a reason', (tester) async {
-      final app = await open(tester, 'Top-up not showing');
-      final who = app.topUp.customerId;
+      final app = await open(tester, 'Credit not showing');
+      final who = app.credit.customerId;
       final before = balanceOf(app.all, who, LedgerKind.wallet);
       await unfold(app);
       await app.press(row('Credit the wallet'));
@@ -1291,7 +1291,7 @@ void main() {
       expect(find.text('Next: Sunita'), findsNothing);
       await app.send('I will refund the zinc.');
       await app.press(find.text('Next: Sunita'));
-      expect(app.path, Paths.supportTicket(app.topUp.id));
+      expect(app.path, Paths.supportTicket(app.credit.id));
       expect(find.byType(ChatView), findsOne);
       await app.press(named('Back'));
       expect(app.path, Paths.supportHome);
@@ -1544,7 +1544,7 @@ void main() {
 
     testWidgets('support hands a ticket over, with a way back', (tester) async {
       final app = await _support(tester);
-      final id = app.topUp.id, before = app.topUp.topic;
+      final id = app.credit.id, before = app.credit.topic;
       await app.push(Paths.supportTicket(id));
       await app.press(named(RegExp('^Details: ')));
       await app.press(row('Hand to the pharmacist'));
@@ -1554,18 +1554,18 @@ void main() {
       await app.undo();
       expect(row('Hand to the pharmacist'), findsOne);
       await app.letGo();
-      expect(app.topUp.topic, before);
+      expect(app.credit.topic, before);
 
       await app.press(row('Hand to the pharmacist'));
       await app.letGo();
-      expect(app.topUp.isForPharmacist, isTrue);
-      expect((app.topUp.status, app.topUp.agentId), (TicketStatus.open, null));
+      expect(app.credit.isForPharmacist, isTrue);
+      expect((app.credit.status, app.credit.agentId), (TicketStatus.open, null));
       // Words of support do not change that, and there is nothing to solve for them.
       expect(find.text('Saved replies'), findsNothing);
       await app.press(find.textContaining('I have asked our pharmacist, Sunita'));
       expect(find.text('Send and solve'), findsNothing);
       await app.press(named('Send'));
-      expect((app.topUp.status, app.topUp.agentId), (TicketStatus.open, null));
+      expect((app.credit.status, app.credit.agentId), (TicketStatus.open, null));
       expect(find.text('Next: Harish'), findsOne);
     });
 

@@ -51,7 +51,7 @@ void main() {
     'inbox_lost': ((app) => search(app, 'xyzzy'), 1),
     'ticket': ((app) => app.push(Paths.supportTicket(wrongItem(app).id)), 1),
     'ticket_long': (
-      (app) => app.push(Paths.supportTicket(ticket(app, 'Top-up not showing').id)),
+      (app) => app.push(Paths.supportTicket(ticket(app, 'Credit not showing').id)),
       1,
     ),
     'ticket_solved': (
@@ -331,7 +331,7 @@ void main() {
 
     testWidgets('support hands a question over, $look', (tester) async {
       final app = await begin(tester, Role.support);
-      await app.push(Paths.supportTicket(ticket(app, 'Top-up not showing').id));
+      await app.push(Paths.supportTicket(ticket(app, 'Credit not showing').id));
       await tap(app, RegExp('^Details'));
       final way = find.text('Hand to the pharmacist');
       Scrollable.ensureVisible(tester.element(way), alignment: 0.5).ignore();
