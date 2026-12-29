@@ -149,8 +149,8 @@ One order on three phones at the same time:
 - **Overview:** a live map of the riders, sales against the same weekday last week, sales by the hour, and what there
   is to do. Choose any earlier day to see the same figures for it.
 - **Seven small steps** lead a new pharmacy from an empty shop to the first order.
-- **People:** approve or reject whoever wants to work here, add a team member with a password that can be read out over
-  the phone, block somebody. The app says before what that means for open orders and cash.
+- **People:** approve or reject whoever wants to work here, add staff with a password that can be read out over the
+  phone, block somebody. The app says before what that means for open orders and cash.
 - **Offers:** coupons with a preview of what people would pay, banners, and notifications to everyone or to one group.
 - **Shop settings:** opening hours, days off, holidays, the delivery area drawn on a map, fees, the riders' pay,
   points and rewards.

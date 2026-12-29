@@ -57,6 +57,7 @@ their layout at every text size. It is also ready for Google Play and the App St
 - Figures for any day: tap the date on the overview or in the reports, and choose it in the calendar
 - "Send notification" asks first who gets it: everyone, or only customers, shopkeepers, riders or support
 - Every group of the shop settings has a page of its own, with large fields
+- Support sees which orders are late, and an order has its people, items and bill on one page
 - The three dots in a chat only show while somebody is typing, and never stay behind
 - A version for the stores, which opens at your own pharmacy and only talks over encrypted connections
 - The release has an app bundle for Google Play, and one command builds the app for the App Store on a
