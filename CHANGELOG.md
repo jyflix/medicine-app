@@ -77,7 +77,7 @@ a small server that the pharmacy runs itself.
   languages
 - Order for themselves or the family, now or for a time that suits them, with a photo of the
   prescription
-- Follow the scooter on the map, hand over a code at the door, and pay in cash, by UPI, by card or from
+- Track the order on the map, hand over a code at the door, and pay in cash, by UPI, by card or from
   the wallet
 - Reminders for every dose, from the prescription with one tap, and a word when a pack runs out
 - What they need every month is remembered and one tap away
