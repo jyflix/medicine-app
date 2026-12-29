@@ -649,7 +649,7 @@ void main() {
       await shot(tester, 'order_help_form_$look');
       await tester.tap(find.byWidgetPredicate((w) => w is RoundButton && w.label == 'Back').last);
       await app.settle();
-      await tester.tap(find.text('Something is wrong or damaged'));
+      await tester.tap(find.text('Wrong or damaged item'));
       await app.settle();
       await tester.tap(lines.last);
       await app.settle();
@@ -757,7 +757,7 @@ void main() {
     await scrollTo(app, -1400);
     await tap(find.text('Report a problem'));
     await shot(tester, 'order_large_help');
-    await tap(find.text('Something is wrong or damaged'));
+    await tap(find.text('Wrong or damaged item'));
     await tap(find.descendant(of: find.byType(BagTicks), matching: find.byType(PanelRow)));
     await shot(tester, 'order_large_help_form');
     await app.go(Paths.customerOrders);
