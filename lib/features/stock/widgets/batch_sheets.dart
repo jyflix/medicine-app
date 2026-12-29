@@ -6,7 +6,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
-import '../../staff/leads.dart' show FaultNote;
+import '../../common/form_parts.dart' show FaultNote;
 import '../../staff/shelves.dart';
 import 'cost_field.dart';
 import 'count_field.dart';

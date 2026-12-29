@@ -112,12 +112,18 @@ them may be left out:
 | --- | --- | --- |
 | `PHARMACY_SERVER` | The address of your server. A new phone opens there after the first pages, and nobody has to type anything. "Look around without an account" leads to the demo | The app opens with the demo |
 | `PHARMACY_NAME` | What your pharmacy is called, for people who have not signed in yet | It goes by its address |
+| `PRIVACY_POLICY` | Your web page about privacy. If the pharmacy has one in its shop settings, that one comes first | The app shows a page of its own |
+| `TERMS_OF_USE` | Your web page with the terms of use | The app shows a page of its own |
+| `SUPPORT_PAGE` | Your web page with help for the app, which "Help on the web" in the settings opens | There is no such row |
 | `STORE` | With `true` the app only connects to addresses with https, also inside the shop. If it has no `PHARMACY_SERVER`, "Connect to your pharmacy" is the first thing it offers | Inside the shop an address may do without https |
 
 ```sh
 flutter build apk --release \
   --dart-define=PHARMACY_SERVER=https://shop.example.com \
-  --dart-define=PHARMACY_NAME='Asha Medicals'
+  --dart-define=PHARMACY_NAME='Asha Medicals' \
+  --dart-define=PRIVACY_POLICY=https://example.com/privacy \
+  --dart-define=TERMS_OF_USE=https://example.com/terms \
+  --dart-define=SUPPORT_PAGE=https://example.com/help
 ```
 
 `flutter build appbundle` and `flutter build ipa` take the same settings, and `--dart-define=STORE=true` as well.
@@ -125,6 +131,9 @@ flutter build apk --release \
 - **An address needs https and a name,** such as `https://shop.example.com`. One that begins with `http://` or is
   made of numbers counts as left out, so open the finished app once and look.
 - **A phone that has the app keeps its pharmacy,** also when the next version is built for another one.
+- **The app's own pages** are `lib/features/account/privacy_screen.dart` and
+  `lib/features/account/terms_screen.dart`. People rely on every sentence. Whoever changes what is kept, who sees
+  it or how long it stays, changes them too.
 
 ## Languages
 

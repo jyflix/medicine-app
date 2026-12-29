@@ -9,7 +9,7 @@ import '../../core/brand.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
-import '../common/privacy_row.dart';
+import '../common/policies.dart';
 
 /// What this app is, what it is not, and where it keeps things.
 class AboutScreen extends ConsumerWidget {
@@ -19,7 +19,6 @@ class AboutScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDemo = ref.watch(backendProvider).isDemo;
     final settings = ref.watch(settingsProvider);
-    final policy = ref.watch(privacyUrlProvider).value ?? '';
     return AppPage(
       title: 'About',
       children: [
@@ -45,7 +44,9 @@ class AboutScreen extends ConsumerWidget {
           child: Text(
             'This app gives information, not medical advice. Ask the pharmacist or your doctor '
             'before you start, stop or change a medicine. In an emergency, call your local '
-            'emergency number.',
+            'emergency number.\n\n'
+            '$appName is not a medical device and does not diagnose, treat, cure, or prevent any '
+            'medical condition.',
             style: context.text.bodyMedium!.copyWith(color: context.pal.onSoft),
           ),
         ),
@@ -76,7 +77,8 @@ class AboutScreen extends ConsumerWidget {
                         'town you look at. You can switch that off in Settings.'
                   : 'It is off, so the app draws its own map and asks nobody.',
             ),
-            if (policy.isNotEmpty) PrivacyRow(policy),
+            const PrivacyRow(),
+            const TermsRow(),
           ],
         ),
         const SectionTitle('Made with the work of others'),

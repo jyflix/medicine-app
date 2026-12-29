@@ -14,8 +14,10 @@ import '../features/account/help_screen.dart';
 import '../features/account/invite_screen.dart';
 import '../features/account/notices_screen.dart';
 import '../features/account/password_screen.dart';
+import '../features/account/privacy_screen.dart';
 import '../features/account/profile_screen.dart';
 import '../features/account/settings_screen.dart';
+import '../features/account/terms_screen.dart';
 import '../features/account/wallet_screen.dart';
 import '../features/admin/admin_home_screen.dart';
 import '../features/admin/admin_more_screen.dart';
@@ -113,7 +115,10 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 /// The pages for whoever is not signed in.
-const _public = {Paths.welcome, Paths.signIn, Paths.signUp};
+const _public = {Paths.welcome, Paths.signIn, Paths.signUp, ..._toRead};
+
+/// The pages that nobody is kept from.
+const _toRead = {Paths.privacy, Paths.terms};
 
 /// The first page for whoever is not signed in. Nobody has to take the tour twice.
 String _outside(Ref ref) => ref.read(settingsProvider).welcomed ? Paths.signIn : Paths.welcome;
@@ -135,6 +140,7 @@ const _ownersWay = {
 String? _guard(Ref ref, Uri to) {
   final session = ref.read(sessionProvider);
   if (session == null) return _public.contains(to.path) ? null : _outside(ref);
+  if (_toRead.contains(to.path)) return null;
   final status = ref.read(meProvider)?.status ?? UserStatus.active;
   if (status != UserStatus.active) return to.path == Paths.waiting ? null : Paths.waiting;
   if (!Paths.allowed(session.role, to.path)) return Paths.homeOf(session.role);
@@ -424,4 +430,6 @@ final List<RouteBase> _routes = [
   _page(Paths.password, (_, _) => const PasswordScreen()),
   _page(Paths.settings, (_, _) => const SettingsScreen()),
   _page(Paths.about, (_, _) => const AboutScreen()),
+  _page(Paths.privacy, (_, _) => const PrivacyScreen()),
+  _page(Paths.terms, (_, _) => const TermsScreen()),
 ];

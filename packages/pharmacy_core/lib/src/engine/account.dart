@@ -60,6 +60,9 @@ extension Accounts on Engine {
     if (!const {Role.customer, Role.shopkeeper, Role.rider}.contains(form.role)) {
       throw const AppFault.denied('Ask an admin to create this kind of account.');
     }
+    if (!form.acceptsTerms) {
+      Engine._refuse('bad-input', 'Please accept the terms of use and the privacy policy first.');
+    }
     return transact(() {
       final waits = form.role != Role.customer;
       // Invite rewards are for customers, so a code on a staff form means nothing.

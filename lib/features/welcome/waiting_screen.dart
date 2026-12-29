@@ -9,7 +9,9 @@ import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
 import '../common/delete_account.dart';
 import '../common/layout.dart' show wholeTimes;
+import '../common/policies.dart';
 import '../common/role_switch.dart';
+import '../common/shop_contacts.dart';
 import '../common/sign_out.dart';
 import '../common/tube_steps.dart';
 
@@ -69,7 +71,9 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
           const _Blocked()
         else if (me != null)
           _NextSteps(me, isDemo: isDemo),
-        if (shop != null) _Contacts(shop, withCall: status != UserStatus.blocked),
+        if (shop != null) ShopContacts(shop, withCall: status != UserStatus.blocked),
+        // Settings and About, where everybody else finds these, are closed to them.
+        const PanelGroup(children: [PrivacyRow(), TermsRow()]),
         PanelGroup(
           children: [
             PanelRow(
@@ -188,48 +192,4 @@ class _NextSteps extends ConsumerWidget {
   static Widget _said(String word, Widget step) => MergeSemantics(
     child: Semantics(label: word, child: step),
   );
-}
-
-/// Every way to reach the pharmacy. [withCall] is false where a button does that.
-class _Contacts extends StatelessWidget {
-  const _Contacts(this.shop, {required this.withCall});
-
-  final ShopSettings shop;
-  final bool withCall;
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = [
-      if (withCall)
-        PanelRow(
-          title: 'Call',
-          subtitle: phoneLabel(shop.phone),
-          icon: Icons.call_rounded,
-          onTap: () => Launch.call(context, shop.phone),
-        ),
-      if (shop.whatsapp.isNotEmpty)
-        PanelRow(
-          title: 'WhatsApp',
-          subtitle: phoneLabel(shop.whatsapp),
-          icon: Icons.chat_rounded,
-          onTap: () => Launch.whatsapp(context, shop.whatsapp),
-        ),
-      if (shop.email.isNotEmpty)
-        PanelRow(
-          title: 'Email',
-          subtitle: shop.email,
-          icon: Icons.mail_rounded,
-          onTap: () => Launch.email(context, shop.email),
-        ),
-    ];
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionTitle('Ask ${shop.name}'),
-        const SizedBox(height: Gap.m),
-        PanelGroup(children: rows),
-      ],
-    );
-  }
 }

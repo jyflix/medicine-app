@@ -4,6 +4,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
+import '../common/form_parts.dart' show FaultNote;
 import '../common/pickers.dart';
 import '../common/promo_pager.dart' show promoPath;
 import 'coupon_words.dart';
@@ -208,30 +209,4 @@ class LeadPicker extends ConsumerWidget {
         return null;
     }
   }
-}
-
-/// What is wrong with something that is not a text field, in the words and colours a text
-/// field would use.
-class FaultNote extends StatelessWidget {
-  const FaultNote(this.words, {super.key});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 7),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.error_rounded, size: 17, color: context.pal.bad),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Semantics(
-            liveRegion: true,
-            child: Text(words, style: context.text.bodySmall!.copyWith(color: context.pal.bad)),
-          ),
-        ),
-      ],
-    ),
-  );
 }

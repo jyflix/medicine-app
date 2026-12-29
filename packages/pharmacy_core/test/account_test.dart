@@ -223,6 +223,16 @@ void main() {
       }
     });
 
+    test('needs a yes to the terms, but lets in apps that never asked', () async {
+      const form = {'name': 'Asha Rao', 'phone': '5550112345', 'password': 'mango tree'};
+      for (final role in ['customer', 'shopkeeper', 'rider']) {
+        final no = SignUp.fromJson({...form, 'role': role, 'acceptsTerms': false});
+        final fault = await w.refuses('bad-input', () async => w.engine.signUp(no));
+        expect(fault.message, contains('accept the terms of use and the privacy policy'));
+      }
+      expect(w.engine.signUp(SignUp.fromJson(form)).status, UserStatus.active);
+    });
+
     test('refuses a phone number or email that is already used', () async {
       join(w, email: 'asha@example.com');
       await w.as('boss').setUserStatus('other', UserStatus.blocked);
@@ -1351,12 +1361,13 @@ void main() {
       plate: 'KA01',
       licenceNo: 'L1',
       referralCode: 'ASHA123',
+      acceptsTerms: false,
     );
     expect(SignUp.fromJson(asJson(jsonDecode(jsonEncode(form)))).toJson(), form.toJson());
     final least = SignUp.fromJson({'name': 'A B', 'phone': '1', 'password': 'p'});
     expect(
-      (least.role, least.vehicle, least.referralCode),
-      (Role.customer, VehicleType.scooter, ''),
+      (least.role, least.vehicle, least.referralCode, least.acceptsTerms),
+      (Role.customer, VehicleType.scooter, '', true),
     );
     expect(() => SignUp.fromJson({'name': 'A'}), throwsFormatException);
     expect(

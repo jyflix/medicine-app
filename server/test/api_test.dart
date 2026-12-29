@@ -86,6 +86,16 @@ void main() {
       expect((await phone.tryCall('updateProfile', {'name': 'Better Name'})).outcome, '200');
     });
 
+    test('needs a yes to the terms, about which older apps say nothing', () async {
+      Future<String> signUp(Json also) async => (await server.send(
+        'POST',
+        '/v1/signup',
+        body: {'name': 'New Person', 'phone': '9222222222', 'password': 'blue kite', ...also},
+      )).outcome;
+      expect(await signUp({'acceptsTerms': false}), '400 bad-input');
+      expect(await signUp({}), '200');
+    });
+
     test('is refused by the rules of the shop', () async {
       expect((await signUp(phone: '90000 00001')).outcome, '409 taken');
       expect((await signUp(phone: 'x')).outcome, '400 bad-input');

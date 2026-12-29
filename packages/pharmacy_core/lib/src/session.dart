@@ -32,6 +32,7 @@ final class SignUp {
     this.plate = '',
     this.licenceNo = '',
     this.referralCode = '',
+    this.acceptsTerms = true,
   });
 
   factory SignUp.fromJson(Json j) => SignUp(
@@ -44,6 +45,7 @@ final class SignUp {
     plate: j.str('plate', or: ''),
     licenceNo: j.str('licenceNo', or: ''),
     referralCode: j.str('referralCode', or: ''),
+    acceptsTerms: j.flag('acceptsTerms', or: true),
   );
 
   final String name;
@@ -64,6 +66,10 @@ final class SignUp {
   /// The code of the customer who invited them. It only counts for customers.
   final String referralCode;
 
+  /// Whether they accept the terms of use and the privacy policy. Without that there is no account.
+  /// Apps from before this was asked say nothing about it, and people can still sign up with them.
+  final bool acceptsTerms;
+
   Json toJson() => {
     'name': name,
     'phone': phone,
@@ -74,5 +80,6 @@ final class SignUp {
     'plate': plate,
     'licenceNo': licenceNo,
     'referralCode': referralCode,
+    'acceptsTerms': acceptsTerms,
   };
 }

@@ -115,6 +115,13 @@ abstract final class Paths {
   static const about = '/me/about';
   static String chat(String threadId) => '/chat/$threadId';
 
+  // Everyone, also without an account
+  /// What happens to the details of people, for a pharmacy that has no page about it on the web.
+  static const privacy = '/privacy';
+
+  /// What everybody agrees to who has an account.
+  static const terms = '/terms';
+
   /// Where somebody of this role starts.
   static String homeOf(Role role) => switch (role) {
     Role.customer => customerHome,
@@ -142,7 +149,7 @@ abstract final class Paths {
       'r' => role == Role.rider,
       'a' => role == Role.admin,
       'h' => role == Role.support,
-      'notices' || 'chat' || 'me' => true,
+      'notices' || 'chat' || 'me' || 'privacy' || 'terms' => true,
       _ => false,
     };
   }

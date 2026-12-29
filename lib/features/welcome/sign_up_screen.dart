@@ -9,8 +9,8 @@ import '../../app/reveal.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/account_rules.dart';
-import '../common/privacy_row.dart';
 import '../common/vehicle_fields.dart';
+import 'widgets/accept_terms.dart';
 
 /// Making an account. One page for everybody: the tab decides whose colours it wears, and
 /// what else it has to ask.
@@ -34,6 +34,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final _refused = Refusals();
   Role _role = Role.customer;
   VehicleType _vehicle = VehicleType.scooter;
+  bool _acceptsTerms = false;
 
   @override
   void dispose() {
@@ -60,6 +61,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       plate: rides ? _plate.text : '',
       licenceNo: rides ? _licence.text : '',
       referralCode: _role == Role.customer ? _invite.text : '',
+      acceptsTerms: _acceptsTerms,
     );
     try {
       await host.doors(
@@ -120,8 +122,6 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             // In one piece: a page only builds what is in sight, and a form only checks fields that
             // are there.
             _fields(),
-            if (ref.watch(privacyUrlProvider).value case final policy? when policy.isNotEmpty)
-              PanelGroup(children: [PrivacyRow(policy)]),
           ],
         ),
       ),
@@ -196,6 +196,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           _ => null,
         },
       ),
+      const SizedBox(height: Gap.xl),
+      AcceptTerms(onChanged: (accepts) => _acceptsTerms = accepts),
     ],
   );
 }

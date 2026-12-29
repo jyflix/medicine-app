@@ -19,6 +19,7 @@ import '../common/ask.dart' show AskLine;
 import '../common/connect_sheet.dart';
 import '../common/demo_restart.dart';
 import '../common/opening_shop.dart';
+import '../common/policies.dart';
 import '../common/role_switch.dart';
 import 'widgets/keep_in_view.dart';
 import 'widgets/role_door.dart';
@@ -202,6 +203,10 @@ class _LookAroundState extends ConsumerState<_LookAround> {
             ),
           ),
         ),
+        _SteppingBack(
+          back: _chosen != null,
+          child: const PanelGroup(children: [PrivacyRow(), TermsRow()]),
+        ),
       ],
     );
   }
@@ -271,6 +276,7 @@ class _AtThePharmacy extends ConsumerWidget {
             ],
           ),
         ),
+        const PanelGroup(children: [PrivacyRow(), TermsRow()]),
         if (hasOwn)
           AskLine(
             'Look around without an account',

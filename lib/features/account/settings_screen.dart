@@ -5,6 +5,7 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../app/backends.dart';
 import '../../core/brand.dart';
+import '../../core/edition.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../../core/state/settings.dart';
@@ -12,7 +13,7 @@ import '../common/connect_sheet.dart';
 import '../common/delete_account.dart';
 import '../common/demo_restart.dart';
 import '../common/look_picker.dart';
-import '../common/privacy_row.dart';
+import '../common/policies.dart';
 import '../common/role_switch.dart';
 import '../common/sign_out.dart';
 import '../common/text_size_panel.dart';
@@ -29,8 +30,8 @@ class SettingsScreen extends ConsumerWidget {
         ref.read(settingsProvider.notifier).change(edit);
     final isDemo = ref.watch(backendProvider).isDemo;
     final isCustomer = ref.watch(roleProvider) == Role.customer;
-    final policy = ref.watch(privacyUrlProvider).value ?? '';
     final own = ref.watch(backendsProvider).own;
+    final support = ref.watch(editionProvider).supportPage;
     // Somebody who asked their phone for less motion has already asked this app too.
     final phoneIsCalm = MediaQuery.disableAnimationsOf(context) && !settings.lessMotion;
     return AppPage(
@@ -81,7 +82,8 @@ class SettingsScreen extends ConsumerWidget {
                 value: settings.streetMap,
                 onChanged: (on) => change((s) => s.copyWith(streetMap: on)),
               ),
-            if (policy.isNotEmpty) PrivacyRow(policy),
+            const PrivacyRow(),
+            const TermsRow(),
           ],
         ),
         SectionTitle(isDemo ? 'Demo' : 'Pharmacy'),
@@ -148,6 +150,7 @@ class SettingsScreen extends ConsumerWidget {
         ),
         PanelGroup(
           children: [
+            if (support.isNotEmpty) SupportRow(support),
             PanelRow(
               title: 'About $appName',
               subtitle: 'Where your things are kept, and licences',

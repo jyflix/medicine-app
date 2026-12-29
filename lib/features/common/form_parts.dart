@@ -1,5 +1,5 @@
-// What forms share: the question over a field, the words after saving, the row that deletes, the
-// page for a record that is gone, and the photo that goes along.
+// What forms share: the question over a field, the words for what is wrong, the words after saving,
+// the row that deletes, the page for a record that is gone, and the photo that goes along.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +35,32 @@ class Ask extends StatelessWidget {
         ),
         const SizedBox(height: Gap.s),
         child,
+      ],
+    ),
+  );
+}
+
+/// What is wrong with something that is not a text field, in the words and colours a text
+/// field would use.
+class FaultNote extends StatelessWidget {
+  const FaultNote(this.words, {super.key});
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 7),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.error_rounded, size: 17, color: context.pal.bad),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(words, style: context.text.bodySmall!.copyWith(color: context.pal.bad)),
+          ),
+        ),
       ],
     ),
   );

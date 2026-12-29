@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show CheckedState;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/common/tick_mark.dart';
 import 'package:pharmacy/features/welcome/widgets/role_door.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -64,6 +66,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
     }
     expect(done(), isTrue);
+  }
+
+  /// The links that would have left the app from now on.
+  List<String> leaving() {
+    final links = <String>[], before = Launch.opener;
+    Launch.opener = (uri, _) async {
+      links.add('$uri');
+      return true;
+    };
+    addTearDown(() => Launch.opener = before);
+    return links;
   }
 
   group('the tour', () {
@@ -185,7 +198,7 @@ void main() {
     const shop = 'https://shop.example.com';
 
     Future<void> toTheEnd(TestApp app) async {
-      final end = find.text('Create an account');
+      final end = find.text('Terms of use');
       await app.tester.dragUntilVisible(
         end,
         find.byType(CustomScrollView).last,
@@ -398,22 +411,90 @@ void main() {
       await type(tester, 'Choose a password', password);
     }
 
-    testWidgets('says first what the pharmacy does with their details', (tester) async {
+    /// Says yes to the terms of use and the privacy policy.
+    Future<void> accept(TestApp app) => tap(app, find.byType(TickMark), 300);
+
+    /// The words that ask for this, as far as they can be seen.
+    final asksToAccept = find.text('Please accept both to go on.').hitTestable();
+
+    for (final (kind, button, next) in const [
+      ('Customer', 'Create account', Paths.customerHome),
+      ('Shop staff', 'Apply as shop staff', Paths.waiting),
+      ('Rider', 'Apply as a rider', Paths.waiting),
+    ]) {
+      testWidgets('takes no ${kind.toLowerCase()} who has not accepted the terms', (tester) async {
+        final app = await open(tester);
+        final people = app.all.all(Col.users).length;
+        await choose(app, kind);
+        if (kind == 'Rider') await tap(app, find.text('Bicycle'));
+        await fill(tester);
+        await app.settle(300);
+        expect(asksToAccept, findsNothing);
+        await tap(app, find.text(button));
+        expect(asksToAccept, findsOneWidget);
+        expect(app.path, Paths.signUp);
+        expect(app.all.all(Col.users), hasLength(people));
+        await accept(app);
+        expect(asksToAccept, findsNothing);
+        // Whoever changes their mind is asked again.
+        await accept(app);
+        await tap(app, find.text(button));
+        expect(app.path, Paths.signUp);
+        await accept(app);
+        await tap(app, find.text(button), 2400);
+        expect(app.path, next);
+        expect(app.all.all(Col.users), hasLength(people + 1));
+      });
+    }
+
+    testWidgets('says where to accept the terms on a small phone with large letters', (
+      tester,
+    ) async {
+      final app = await startApp(tester, path: Paths.signUp, size: const Size(320, 640), text: 2);
+      await fill(tester);
+      await app.settle(300);
+      await tap(app, find.text('Create account'));
+      expect(asksToAccept, findsOneWidget);
+      expect(find.byType(TickMark).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('never accepts the terms for them', (tester) async {
+      final semantics = tester.ensureSemantics();
       final app = await open(tester);
-      expect(find.text('Privacy policy'), findsNothing);
-      app.as(
-        'usr_nandini',
-        'saveSettings',
-        app.all.shop.copyWith(privacyUrl: 'shop.example/privacy').toJson(),
-      );
+      final tick = find.bySemanticsLabel('I accept the terms of use and the privacy policy');
+      CheckedState now() => tester.getSemantics(tick).getSemanticsData().flagsCollection.isChecked;
+      await tester.ensureVisible(find.byType(TickMark));
+      await app.settle(300);
+      expect(now(), CheckedState.isFalse);
+      await accept(app);
+      expect(now(), CheckedState.isTrue);
       await tap(app, find.bySemanticsLabel('Back'));
       await tap(app, find.text('Create an account'));
-      await tester.dragUntilVisible(
-        find.text('Privacy policy'),
-        find.byType(CustomScrollView).last,
-        const Offset(0, -200),
-      );
-      expect(find.text('What the pharmacy does with your details'), findsOneWidget);
+      await tester.ensureVisible(find.byType(TickMark));
+      await app.settle(300);
+      expect(now(), CheckedState.isFalse, reason: 'another account, another yes');
+      semantics.dispose();
+    });
+
+    testWidgets('lets them read both from the words beside the tick', (tester) async {
+      final app = await open(tester);
+      await type(tester, 'Full name', 'Meera Pillai');
+      await app.settle(300);
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -2000));
+      await app.settle();
+      for (final (words, page) in const [
+        ('terms of use', Paths.terms),
+        ('privacy policy', Paths.privacy),
+      ]) {
+        await tester.tapOnText(find.textRange.ofSubstring(words));
+        await app.settle();
+        expect(app.path, page);
+        await tap(app, find.bySemanticsLabel('Back'));
+        expect(app.path, Paths.signUp);
+      }
+      // Reading is not a yes, and what was typed is still there.
+      expect(tester.widget<TickMark>(find.byType(TickMark)).on, isFalse);
+      expect(find.text('Meera Pillai'), findsOneWidget);
     });
 
     testWidgets('lets a customer in at once, with the invite counted', (tester) async {
@@ -422,6 +503,7 @@ void main() {
       await fill(tester);
       await type(tester, 'Email, if you like', 'meera@example.com');
       await type(tester, 'Invite code, if you have one', code.toLowerCase());
+      await accept(app);
       await tap(app, find.text('Create account'), 2400);
       expect(app.path, Paths.customerHome);
       expect(app.me.name, 'Meera Pillai');
@@ -436,6 +518,7 @@ void main() {
       expect(find.text('Please enter a valid phone number.'), findsOneWidget);
       expect(find.text('Use at least 6 characters.'), findsOneWidget);
 
+      await accept(app);
       await fill(tester, phone: '55500 00001', password: '123456');
       await type(tester, 'Email, if you like', 'not an address');
       await tap(app, find.text('Create account'));
@@ -471,6 +554,7 @@ void main() {
       await tap(app, find.text('Motorbike'));
       await type(tester, 'Number plate', 'ka 05 mx 4821');
       await type(tester, 'Driving licence number', 'ka05 2019 0012345');
+      await accept(app);
       await tap(app, find.text('Apply as a rider'), 2400);
       expect(app.path, Paths.waiting);
       expect(app.me.status, UserStatus.pending);
@@ -486,6 +570,7 @@ void main() {
       await type(tester, 'Number plate', 'KA 05');
       await tap(app, find.text('Bicycle'));
       expect(find.text('Number plate'), findsNothing);
+      await accept(app);
       await tap(app, find.text('Apply as a rider'), 2400);
       expect(app.path, Paths.waiting);
       expect(app.me.rider!.vehicle, VehicleType.bicycle);
@@ -496,6 +581,7 @@ void main() {
       final app = await open(tester);
       await choose(app, 'Shop staff');
       await fill(tester);
+      await accept(app);
       await tap(app, find.text('Apply as shop staff'), 2400);
       expect(app.path, Paths.waiting);
       expect(app.me.role, Role.shopkeeper);
@@ -702,27 +788,21 @@ void main() {
       expect(app.all.find(Col.users, app.me.id), isNotNull);
     });
 
-    testWidgets('leads to what the pharmacy says about privacy, when it says something', (
+    testWidgets('leads to help on the web, when whoever publishes the app has some', (
       tester,
     ) async {
-      final app = await open(tester);
-      expect(find.text('Privacy policy'), findsNothing);
-      app.as(
-        'usr_nandini',
-        'saveSettings',
-        app.all.shop.copyWith(privacyUrl: 'shop.example/privacy').toJson(),
+      await open(tester);
+      expect(find.text('Help on the web', skipOffstage: false), findsNothing);
+      final app = await startApp(
+        tester,
+        role: Role.customer,
+        path: Paths.settings,
+        lessMotion: true,
+        edition: Edition(supportPage: 'https://example.com/help'),
       );
-      await app.settle(300);
-      final opened = <Uri>[], before = Launch.opener;
-      Launch.opener = (uri, _) async {
-        opened.add(uri);
-        return true;
-      };
-      addTearDown(() => Launch.opener = before);
-      await tap(app, find.text('Privacy policy'), 600);
-      await app.push(Paths.about);
-      await tap(app, find.text('Privacy policy').last, 600);
-      expect(opened.map((page) => '$page'), List.filled(2, 'https://shop.example/privacy'));
+      final links = leaving();
+      await tap(app, find.text('Help on the web'), 600);
+      expect(links, ['https://example.com/help']);
     });
 
     testWidgets('keeps an account that still has open orders', (tester) async {
@@ -773,6 +853,146 @@ void main() {
       await tap(app, find.bySemanticsLabel('Close').last);
       await tap(app, find.text('Change password'));
       expect(app.path, Paths.password);
+    });
+  });
+
+  group('the privacy policy and the terms of use', () {
+    /// Taps both rows on the page that is open. Each has to lead to a page of the app.
+    Future<void> readBoth(TestApp app) async {
+      final from = app.path;
+      for (final (row, page) in const [
+        ('Privacy policy', Paths.privacy),
+        ('Terms of use', Paths.terms),
+      ]) {
+        await tap(app, find.text(row));
+        expect(app.path, page, reason: '$row on $from');
+        await tap(app, find.bySemanticsLabel('Back'));
+        expect(app.path, from);
+      }
+    }
+
+    for (final real in [false, true]) {
+      testWidgets('can always be found ${real ? 'at a real pharmacy' : 'in the demo'}', (
+        tester,
+      ) async {
+        final app = await startApp(tester, path: Paths.signIn, lessMotion: true);
+        final shop = real ? await app.connect() : app.backend;
+        await readBoth(app);
+        await app.push(Paths.signUp);
+        await readBoth(app);
+        await shop.signIn(demoLogins[Role.customer]!, demoPassword);
+        await app.settle();
+        for (final page in [Paths.settings, Paths.about]) {
+          await app.go(page);
+          await readBoth(app);
+        }
+        // Whoever is blocked gets to neither of these pages.
+        shop.engine.run('usr_nandini', 'setUserStatus', {'id': ananya, 'status': 'blocked'});
+        await app.settle();
+        expect(app.path, Paths.waiting);
+        await readBoth(app);
+      });
+    }
+
+    testWidgets('lead to the page of the pharmacy as soon as it has one', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.customer,
+        path: Paths.settings,
+        lessMotion: true,
+      );
+      await readBoth(app);
+      app.as(
+        'usr_nandini',
+        'saveSettings',
+        app.all.shop.copyWith(privacyUrl: 'shop.example/privacy').toJson(),
+      );
+      await app.settle(300);
+      final links = leaving();
+      await tap(app, find.text('Privacy policy'), 600);
+      await app.push(Paths.about);
+      await tap(app, find.text('Privacy policy').last, 600);
+      expect(links, List.filled(2, 'https://shop.example/privacy'));
+    });
+
+    // The pharmacy knows best what it does. After that comes whoever publishes the app.
+    const theirs = 'https://shop.example/privacy';
+    final published = Edition(
+      privacyPolicy: 'https://example.com/privacy',
+      termsOfUse: 'https://example.com/terms',
+    );
+    for (final (who, page, edition, policy, terms) in [
+      ('nobody', '', Edition(), null, null),
+      ('the pharmacy', theirs, Edition(), theirs, null),
+      ('the publisher', '', published, published.privacyPolicy, published.termsOfUse),
+      ('either', theirs, published, theirs, published.termsOfUse),
+    ]) {
+      testWidgets('are those on the web when $who has some there', (tester) async {
+        final app = await startApp(
+          tester,
+          path: Paths.signUp,
+          edition: edition,
+          prepare: (db) => db.put(Col.settings, db.shop.copyWith(privacyUrl: page)),
+        );
+        final links = leaving();
+        for (final real in [false, true]) {
+          if (real) {
+            await app.connect();
+            await app.go(Paths.signUp);
+          }
+          for (final (row, words, web, inside) in [
+            ('Privacy policy', 'privacy policy', policy, Paths.privacy),
+            ('Terms of use', 'terms of use', terms, Paths.terms),
+          ]) {
+            for (final open in [
+              () => tap(app, find.text(row)),
+              () => tester.tapOnText(find.textRange.ofSubstring(words)),
+            ]) {
+              await tester.ensureVisible(find.byType(TickMark));
+              await app.settle(300);
+              await open();
+              await app.settle();
+              expect(links, [?web]);
+              links.clear();
+              expect(app.path, web == null ? inside : Paths.signUp);
+              if (web == null) await tap(app, find.bySemanticsLabel('Back'));
+            }
+          }
+        }
+      });
+    }
+
+    testWidgets('say in the demo that it is one, and name a real pharmacy', (tester) async {
+      final app = await startApp(tester);
+      await app.push(Paths.privacy);
+      expect(find.textContaining('nothing that you type or photograph leaves'), findsOneWidget);
+      await app.push(Paths.terms);
+      expect(find.textContaining('nothing is sold'), findsOneWidget);
+
+      Future<void> name(String pharmacy) async {
+        await app.go(Paths.terms);
+        expect(find.textContaining('$pharmacy is the seller.'), findsOneWidget);
+        await app.go(Paths.privacy);
+        expect(find.textContaining('$pharmacy, the pharmacy you are connected to'), findsOne);
+      }
+
+      final real = await app.connect();
+      await name('Asha Medicals');
+      // Whoever has signed in knows what it is called today, and how to reach it.
+      await real.signIn(demoLogins[Role.customer]!, demoPassword);
+      await app.settle();
+      final shop = app.all.shop;
+      expect(shop.name, isNot('Asha Medicals'));
+      await name(shop.name);
+      final end = find.text('This page belongs to version $appVersion of $appName.');
+      await tester.dragUntilVisible(
+        end,
+        find.byType(CustomScrollView).last,
+        const Offset(0, -400),
+        maxIteration: 60,
+      );
+      expect(find.text('Ask ${shop.name}'), findsOneWidget);
+      expect(find.text(shop.email), findsOneWidget);
     });
   });
 
@@ -976,6 +1196,13 @@ void main() {
     addTearDown(() => Launch.opener = before);
     final app = await startApp(tester, role: Role.rider, path: Paths.about);
     expect(find.textContaining('not medical advice'), findsOneWidget);
+    expect(
+      find.textContaining(
+        '$appName is not a medical device and does not diagnose, treat, cure, or prevent any '
+        'medical condition.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('None of it is sent anywhere'), findsOneWidget);
     // Tapped or dragged, the capsule comes together again and the page stays where it is.
     await tester.tap(find.bySemanticsLabel('The $appName capsule'));

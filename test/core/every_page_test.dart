@@ -15,6 +15,9 @@ import '../support/app_harness.dart';
 void main() {
   const gone = 'no-such-id';
 
+  /// What everybody can read, signed in or not.
+  const toRead = [Paths.privacy, Paths.terms];
+
   /// One order in each state that the signed-in person can see, newest first.
   List<String> orders(TestApp app) {
     final seen = <(OrderStatus, OrderChannel)>{};
@@ -49,6 +52,7 @@ void main() {
       Paths.password,
       Paths.settings,
       Paths.about,
+      ...toRead,
       for (final id in [...threads.take(2), gone]) Paths.chat(id),
     ];
     List<String> shop() => [
@@ -264,6 +268,7 @@ void main() {
         Paths.welcome,
         Paths.signIn,
         Paths.signUp,
+        ...toRead,
       ], buttons: look.buttons);
       expect(faults, isEmpty, reason: faults.join('\n'));
     });
@@ -286,7 +291,8 @@ void main() {
           await app.backend.signOut();
           // Long enough for it to be gone: nobody signs in again faster than that.
           await app.settle(900);
-          if (app.path != Paths.signIn) faults.add('$path: ended up at ${app.path}');
+          final next = toRead.contains(path) ? path : Paths.signIn;
+          if (app.path != next) faults.add('$path: ended up at ${app.path}');
           await app.backend.signIn(demoLogins[role]!, demoPassword);
         }
       } finally {

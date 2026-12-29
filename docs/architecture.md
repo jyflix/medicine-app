@@ -179,5 +179,6 @@ updated instead of doing something wrong. If only the server's number goes up, t
 Add its address to `paths.dart` in the core and its route to `lib/app/router.dart`. The beginning of the
 address says who may open the page: `/c` customers, `/s` the shop and admins, `/r` riders, `/a` admins, `/h`
 support, `/me` everybody. `Paths.allowed` decides that, and sends everybody away from an address that it does
-not know. Build it from what `lib/core/kit.dart` has. Then add it to a test in `test/shots`, so that somebody
-sees it in both colours and with large letters.
+not know. Only `/privacy` and `/terms` are open to people who have not signed in, too. Build it from what
+`lib/core/kit.dart` has. Then add it to a test in `test/shots`, so that somebody sees it in both colours and
+with large letters.

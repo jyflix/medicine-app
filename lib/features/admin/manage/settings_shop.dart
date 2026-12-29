@@ -6,8 +6,8 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/format.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
+import '../../common/form_parts.dart' show FaultNote;
 import '../../common/pickers.dart';
-import '../../staff/leads.dart' show FaultNote;
 import '../../staff/settings_parts.dart';
 import 'days_off.dart';
 import 'hours_strip.dart';
@@ -187,7 +187,7 @@ class _ShopFieldsState extends State<ShopFields> {
             hint: 'yourshop.com/privacy',
             helper:
                 'A web page that says what you do with people’s details. Both app stores ask '
-                'for one, and everybody can open it from the app.',
+                'for one. Without it, the app shows a page of its own.',
             icon: Icons.policy_rounded,
             controller: text,
             keyboardType: TextInputType.url,

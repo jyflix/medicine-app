@@ -11,9 +11,9 @@ since 1970 in UTC.
 
 | Request | Takes | Answers |
 |---|---|---|
-| `GET /v1/hello` | | `{"app": "medicine-app", "protocol": 1, "name": "My pharmacy", "open": true}`, and `"privacy": "https://…"` as well if the shop has a privacy policy, which the app shows on the page for signing up |
+| `GET /v1/hello` | | `{"app": "medicine-app", "protocol": 1, "name": "My pharmacy", "open": true}`, and `"privacy": "https://…"` as well if the shop has a privacy policy on the web, which the app then shows instead of its own |
 | `POST /v1/signin` | `{"login": …, "password": …}`, where the login is a phone number or an email address | `{"userId": …, "role": …, "token": …}` |
-| `POST /v1/signup` | A `SignUp`: `name`, `phone`, `password`, and if wanted `email`, `role`, `vehicle`, `plate`, `licenceNo`, `referralCode` | The same as signing in |
+| `POST /v1/signup` | A `SignUp`: `name`, `phone`, `password`, and if wanted `email`, `role`, `vehicle`, `plate`, `licenceNo`, `referralCode`, `acceptsTerms`. That last one is the yes to the terms of use and the privacy policy. With `false` nobody gets an account. Apps from before the question leave it out | The same as signing in |
 | `POST /v1/signout` | | `{}`, and the token stops working |
 | `POST /v1/call/<method>` | The arguments of the method | `{"result": …, "seq": 123}` |
 | `POST /v1/photos` | The bytes of a JPEG, PNG or WebP picture | `{"id": "pic_…"}` |

@@ -702,6 +702,14 @@ void main() {
     });
   });
 
+  test('the privacy policy and the terms of use are for everybody to read', () {
+    for (final role in Role.values) {
+      expect(Paths.allowed(role, Paths.privacy), isTrue, reason: role.name);
+      expect(Paths.allowed(role, Paths.terms), isTrue, reason: role.name);
+      expect(Paths.allowed(role, '/nowhere'), isFalse, reason: role.name);
+    }
+  });
+
   group('someone’s private records', () {
     late Lived it;
     setUp(() async => it = await Lived.of(w));

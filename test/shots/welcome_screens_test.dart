@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/brand.dart';
 import 'package:pharmacy/core/edition.dart';
 import 'package:pharmacy/core/state/settings.dart';
+import 'package:pharmacy/features/common/tick_mark.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../support/app_harness.dart';
@@ -18,6 +19,7 @@ final _own = Edition(
   forStore: true,
   server: 'https://shop.example.com',
   serverName: 'Asha Medicals',
+  supportPage: 'https://example.com/help',
 );
 
 /// Every screen before the shop itself, and the ones about you and your phone.
@@ -39,9 +41,11 @@ void main() {
     }
   }
 
-  /// The sign-in page of the pharmacy that the app belongs to.
+  /// The sign-in page of the pharmacy that the app belongs to, or that person's home there who works
+  /// or buys in it as [role].
   Future<TestApp> atTheirOwn(
     WidgetTester tester, {
+    Role? role,
     bool dark = false,
     double text = 1,
     Size size = phone,
@@ -57,8 +61,20 @@ void main() {
     app.container
         .read(settingsProvider.notifier)
         .change((s) => s.copyWith(server: _own.server, serverName: _own.serverName));
-    await app.connectTo(PharmacyServer.new, null);
+    await app.connectTo(PharmacyServer.new, role);
     return app;
+  }
+
+  /// Fills in the page for a new account, all but the tick at its end, and tries to send it.
+  Future<void> forgetTheTick(WidgetTester tester, TestApp app) async {
+    await app.go(Paths.signUp);
+    // The third box is for the email address, which nobody has to give.
+    for (final (i, words) in [(0, 'Meera Pillai'), (1, '55501 12345'), (3, 'three blue boats')]) {
+      await tester.enterText(find.byType(EditableText).at(i), words);
+    }
+    await app.settle();
+    await tester.tap(find.text('Create account'));
+    await app.settle();
   }
 
   /// Signs up as a rider and waits for the admin.
@@ -122,6 +138,15 @@ void main() {
       await shot(tester, 'welcome_blocked_end_$look');
     });
 
+    testWidgets('a new account without the tick, $look', (tester) async {
+      final app = await startApp(tester, dark: dark);
+      await forgetTheTick(tester, app);
+      await shot(tester, 'welcome_sign_up_no_tick_$look');
+      await tester.tap(find.byType(TickMark));
+      await app.settle();
+      await shot(tester, 'welcome_sign_up_tick_$look');
+    });
+
     testWidgets('an app from a store, $look', (tester) async {
       await startApp(tester, path: Paths.signIn, dark: dark, edition: Edition(forStore: true));
       await shot(tester, 'welcome_store_$look');
@@ -149,6 +174,20 @@ void main() {
       await app.go(Paths.customerAccount);
       await scrollToEnd(tester);
       await shot(tester, 'welcome_own_demo_account_$look');
+    });
+
+    // On a phone as long as the pages, so that all of them can be read.
+    testWidgets('the privacy policy and the terms, $look', (tester) async {
+      const long = Size(390, 6400);
+      final app = await atTheirOwn(tester, role: Role.customer, dark: dark, size: long);
+      await app.go(Paths.privacy);
+      await shot(tester, 'welcome_privacy_$look');
+      await app.go(Paths.terms);
+      await shot(tester, 'welcome_terms_$look');
+      final demo = await startApp(tester, path: Paths.privacy, dark: dark, size: long);
+      await shot(tester, 'welcome_privacy_demo_$look');
+      await demo.go(Paths.terms);
+      await shot(tester, 'welcome_terms_demo_$look');
     });
 
     testWidgets('a blocked customer, $look', (tester) async {
@@ -232,8 +271,16 @@ void main() {
       await shot(tester, 'welcome_tour_1_$name');
       await app.go(Paths.signIn);
       await shot(tester, 'welcome_sign_in_$name');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_sign_in_end_$name');
       await app.go(Paths.signUp);
       await shot(tester, 'welcome_sign_up_$name');
+      await forgetTheTick(tester, app);
+      await shot(tester, 'welcome_sign_up_no_tick_$name');
+      await app.go(Paths.privacy);
+      await shot(tester, 'welcome_privacy_$name');
+      await app.go(Paths.terms);
+      await shot(tester, 'welcome_terms_$name');
     });
 
     testWidgets('$name: the app of one pharmacy, and one from a store', (tester) async {

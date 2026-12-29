@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmacy_core/pharmacy_core.dart' show webAddress;
 
 /// What is settled when the app is built, and nobody can change on a phone: whether it goes into a
-/// store, and which pharmacy it belongs to.
+/// store, which pharmacy it belongs to, and which web pages of its publisher it shows.
 ///
 /// Nothing has to change here for that, the build is told:
 ///
@@ -18,7 +18,14 @@ import 'package:pharmacy_core/pharmacy_core.dart' show webAddress;
 @immutable
 final class Edition {
   /// An address that is not https, or not an address at all, counts as not given.
-  factory Edition({bool forStore = false, String server = '', String serverName = ''}) {
+  factory Edition({
+    bool forStore = false,
+    String server = '',
+    String serverName = '',
+    String privacyPolicy = '',
+    String termsOfUse = '',
+    String supportPage = '',
+  }) {
     // In a browser there is only the demo.
     final shop = kIsWeb ? '' : (webAddress(server) ?? '').replaceFirst(RegExp(r'/+$'), '');
     final name = serverName.trim();
@@ -26,16 +33,29 @@ final class Edition {
       forStore: forStore,
       server: shop,
       serverName: shop.isEmpty || name.isEmpty ? Uri.parse(shop).host : name,
+      privacyPolicy: webAddress(privacyPolicy) ?? '',
+      termsOfUse: webAddress(termsOfUse) ?? '',
+      supportPage: webAddress(supportPage) ?? '',
     );
   }
 
-  const Edition._({required this.forStore, required this.server, required this.serverName});
+  const Edition._({
+    required this.forStore,
+    required this.server,
+    required this.serverName,
+    required this.privacyPolicy,
+    required this.termsOfUse,
+    required this.supportPage,
+  });
 
   /// This app, the way it was built.
   static final built = Edition(
     forStore: const bool.fromEnvironment('STORE'),
     server: const String.fromEnvironment('PHARMACY_SERVER'),
     serverName: const String.fromEnvironment('PHARMACY_NAME'),
+    privacyPolicy: const String.fromEnvironment('PRIVACY_POLICY'),
+    termsOfUse: const String.fromEnvironment('TERMS_OF_USE'),
+    supportPage: const String.fromEnvironment('SUPPORT_PAGE'),
   );
 
   /// `STORE`: the app goes into a store. Then it connects to https addresses only, also inside a
@@ -49,6 +69,17 @@ final class Edition {
   /// `PHARMACY_NAME`: what that pharmacy is called, for before anyone has signed in. Without one
   /// it goes by its address.
   final String serverName;
+
+  /// `PRIVACY_POLICY`: the page about privacy of whoever publishes the app. A pharmacy with a page
+  /// of its own shows that instead. When both are missing, the app has one.
+  final String privacyPolicy;
+
+  /// `TERMS_OF_USE`: the publisher's terms. When they are missing, the app has some.
+  final String termsOfUse;
+
+  /// `SUPPORT_PAGE`: where the publisher answers questions about the app. When it is missing, the
+  /// app does not mention one.
+  final String supportPage;
 }
 
 /// The settings that the app was built with. Tests put others in their place.

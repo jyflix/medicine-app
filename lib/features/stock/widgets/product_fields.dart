@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
-import '../../staff/leads.dart' show FaultNote;
+import '../../common/form_parts.dart' show FaultNote;
 import '../product_draft.dart';
 import 'product_look.dart';
 

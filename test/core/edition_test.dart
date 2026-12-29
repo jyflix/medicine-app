@@ -12,7 +12,13 @@ void main() {
       // These tests are built without any.
       for (final edition in [Edition(), Edition.built]) {
         expect(edition.forStore, isFalse);
-        expect([edition.server, edition.serverName], everyElement(''));
+        expect([
+          edition.server,
+          edition.serverName,
+          edition.privacyPolicy,
+          edition.termsOfUse,
+          edition.supportPage,
+        ], everyElement(''));
       }
     });
 
@@ -20,19 +26,34 @@ void main() {
       final edition = Edition(
         server: ' https://shop.example.com/pharmacy/ ',
         serverName: ' Asha Medicals ',
+        privacyPolicy: 'example.com/privacy',
+        termsOfUse: 'https://example.com/terms?of=use',
+        supportPage: 'https://example.com/',
       );
       expect(edition.server, 'https://shop.example.com/pharmacy');
       expect(edition.serverName, 'Asha Medicals');
+      expect(edition.privacyPolicy, 'https://example.com/privacy');
+      expect(edition.termsOfUse, 'https://example.com/terms?of=use');
+      expect(edition.supportPage, 'https://example.com/');
     });
 
     test('do without an address that is not https, or none at all', () {
       for (final address in ['http://example.com', 'ftp://example.com', 'to do', 'privacy']) {
-        final edition = Edition(server: address, serverName: 'Asha Medicals');
+        final edition = Edition(
+          server: address,
+          serverName: 'Asha Medicals',
+          privacyPolicy: address,
+          termsOfUse: address,
+          supportPage: address,
+        );
         expect(
           [
             edition.server,
             // Without a server there is no pharmacy to name.
             edition.serverName,
+            edition.privacyPolicy,
+            edition.termsOfUse,
+            edition.supportPage,
           ],
           everyElement(''),
           reason: address,
