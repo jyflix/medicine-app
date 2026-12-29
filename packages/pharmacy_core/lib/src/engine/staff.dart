@@ -270,6 +270,8 @@ extension StaffWork on Engine {
     );
     if (offline) _releaseJobs(next, me);
     if (blocked) _stopOrders(user, me);
+    // A new account with their number starts like any other again.
+    if (!blocked) db.counters.remove(_markOf('blocked', user.phone));
     _markRead(user.id, (_) => true);
     if (approved) {
       _notify(user.id, NoticeKind.account, 'You are approved', body: 'Welcome to the team.');

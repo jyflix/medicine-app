@@ -24,7 +24,8 @@ extension Accounts on Engine {
   Map<String, _Command> get _accountCommands => {
     'updateProfile': _Command(_everyone, _updateProfile, whilePending: true),
     'changePassword': _Command(_everyone, _changePassword, whilePending: true),
-    'deleteAccount': _Command(_everyone, _deleteAccount, whilePending: true),
+    // Whoever is blocked may still have their details taken away.
+    'deleteAccount': _Command(_everyone, _deleteAccount, whilePending: true, whileBlocked: true),
     'readNotices': _Command(_everyone, _readNotices, whilePending: true),
     'clearNotices': _Command(_everyone, _clearNotices, whilePending: true),
     'saveAddress': _Command(const {Role.customer}, _saveAddress),
@@ -53,7 +54,8 @@ extension Accounts on Engine {
   /// approves them. Admins and support do not sign up: an admin adds them with `createStaff`.
   ///
   /// An invite code counts for customers only. It brings no reward when their number has ordered
-  /// here before.
+  /// here before. A customer whose last account was blocked when they deleted it starts blocked, or
+  /// anybody could shake that off by starting again.
   AppUser signUp(SignUp form) {
     if (!const {Role.customer, Role.shopkeeper, Role.rider}.contains(form.role)) {
       throw const AppFault.denied('Ask an admin to create this kind of account.');
@@ -74,7 +76,11 @@ extension Accounts on Engine {
         email: form.email,
         role: form.role,
         password: form.password,
-        status: waits ? UserStatus.pending : UserStatus.active,
+        status: waits
+            ? UserStatus.pending
+            : _wasBlocked(form.phone)
+            ? UserStatus.blocked
+            : UserStatus.active,
         referredBy: inviter?.id,
         rider: form.role == Role.rider
             ? RiderInfo(
@@ -137,21 +143,25 @@ extension Accounts on Engine {
   /// it up. As long as they have it, nobody else can sign up with it.
   void _markNumber(AppUser customer) {
     final mine = db.all(Col.orders).where((o) => o.customer.id == customer.id);
-    if (!couponHistory(mine, null).firstOrder) db.counters[_markOf(customer.phone)] = 1;
+    if (!couponHistory(mine, null).firstOrder) db.counters[_markOf('ordered', customer.phone)] = 1;
   }
 
-  bool _hasOrdered(String phone) => db.counters.containsKey(_markOf(phone));
+  bool _hasOrdered(String phone) => db.counters.containsKey(_markOf('ordered', phone));
 
-  /// The name of the counter that marks [phone] as a number that has ordered here. It does not
-  /// tell whose number that is without the secret of this shop, which is made when it is first
-  /// needed. The counters hold both: they are saved and never sent to a phone.
-  String _markOf(String phone) {
+  /// Whether the last account with this number was blocked when its owner deleted it.
+  bool _wasBlocked(String phone) => db.counters.containsKey(_markOf('blocked', phone));
+
+  /// The name of the counter that marks [phone] as a number that has 'ordered' here or was
+  /// 'blocked'. It does not tell whose number that is without the secret of this shop, which is
+  /// made when it is first needed. The counters hold both: they are saved and never sent to a
+  /// phone.
+  String _markOf(String what, String phone) {
     final secret = [
       for (var i = 0; i < 4; i++)
         db.counters.putIfAbsent('secret$i', () => _random.nextInt(0x100000000)),
     ];
     final hash = Hmac(sha256, utf8.encode(secret.join(' ')));
-    return 'ordered ${hash.convert(utf8.encode(phoneKey(phone)))}';
+    return '$what ${hash.convert(utf8.encode(phoneKey(phone)))}';
   }
 
   /// Whose phone number or email [login] is.
@@ -354,11 +364,16 @@ extension Accounts on Engine {
         Engine._refuse('busy', 'The shop still owes you $owed. Ask to be paid first.');
       }
     }
-    if (me.role == Role.admin && _activeUsers(Role.admin).length < 2) {
+    // Whoever blocked an admin is one too, and stays.
+    if (me.role == Role.admin && me.isActive && _activeUsers(Role.admin).length < 2) {
       Engine._refuse('last-admin', 'Add another admin before deleting this account.');
     }
 
     _markNumber(me);
+    // An applicant who was turned down can apply again, and an admin decides again.
+    if (me.status == UserStatus.blocked && !me.turnedDown) {
+      db.counters[_markOf('blocked', me.phone)] = 1;
+    }
     _Eraser(this, me).run();
     if (me.role == Role.customer) {
       // Closes the books, so the shop does not go on owing money to nobody.

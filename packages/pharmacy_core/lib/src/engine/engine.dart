@@ -52,12 +52,15 @@ typedef _Run = Object? Function(AppUser me, Json args);
 
 /// A command, and who may use it.
 final class _Command {
-  const _Command(this.roles, this.run, {this.whilePending = false});
+  const _Command(this.roles, this.run, {this.whilePending = false, this.whileBlocked = false});
   final Set<Role> roles;
   final _Run run;
 
   /// Allowed before an admin approves the account.
   final bool whilePending;
+
+  /// Allowed after an admin has blocked the account.
+  final bool whileBlocked;
 }
 
 const _everyone = {...Role.values};
@@ -156,7 +159,7 @@ final class Engine {
   Object? run(String userId, String method, [Json args = const {}]) {
     final command = _commands[method] ?? (throw const AppFault('unknown', 'Unknown request.'));
     final me = db.find(Col.users, userId) ?? (throw const AppFault.signedOut());
-    if (me.status == UserStatus.blocked) {
+    if (me.status == UserStatus.blocked && !command.whileBlocked) {
       throw const AppFault.blocked();
     }
     if (!command.roles.contains(me.role)) throw const AppFault.denied();

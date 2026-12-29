@@ -103,6 +103,19 @@ void main() {
     expect(server.links.where((l) => l.hello['token'] == session!.token), hasLength(1));
   });
 
+  test('a blocked account can still be deleted', () async {
+    final phone = await server.phoneOf('cust');
+    await server.block('cust');
+    await blocked(phone);
+    await expectLater(phone.app.deleteAccount('not it'), throwsFault('bad-login'));
+    expectBlocked(phone);
+
+    await phone.app.deleteAccount(password);
+    await until(() => phone.app.session.value == null);
+    expect(server.db.find(Col.users, 'cust'), isNull);
+    await until(() => phone.files.all.isEmpty && phone.secrets.all.isEmpty);
+  });
+
   test('a command may bring the news first', () async {
     final phone = await server.phoneOf('cust');
     await phone.saved();

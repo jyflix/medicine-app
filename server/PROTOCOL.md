@@ -30,7 +30,7 @@ details of the shop, their own profile, and their medicine reminders with the do
 nothing else. Customers keep their notices as well, everybody else only those about their account
 and those sent to a whole team. Whoever waits can change their profile, vehicle and password, tidy
 up their notices, delete the account, and send and open [photos](#photos). Whoever is blocked can
-only sign out, and not sign in again. Every other request is refused with 403.
+only sign out or delete the account, and not sign in again. Every other request is refused with 403.
 
 `protocol` goes up when an older app could no longer cope. That is also so when a field can have a
 value that is new, such as another way to pay, because an app cannot read a record with a name that

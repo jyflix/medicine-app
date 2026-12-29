@@ -238,7 +238,8 @@ final class FakeServer {
         return ok({'id': id});
     }
     if (!path.startsWith('/v1/call/')) throw const AppFault.notFound();
-    final me = _who(r).id;
+    // The engine knows what somebody who is blocked can still do.
+    final me = _who(r, evenBlocked: true).id;
     final method = path.split('/').last;
     final key = r.headers.value('idempotency-key');
     if (key == null) keyless.add(method);

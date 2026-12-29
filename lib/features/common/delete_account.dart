@@ -49,9 +49,12 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
 String _customerLoses(WidgetRef ref) {
   final money = Money(ref.read(balanceProvider(LedgerKind.wallet)));
   final points = ref.read(balanceProvider(LedgerKind.points));
+  // The phone of somebody who is blocked is not told any more how much that is.
+  final isBlocked = ref.read(meProvider)?.status == UserStatus.blocked;
   final lost = joinWords([
     if (money > Money.zero) '$money in your wallet',
     if (points > 0) count(points, 'point'),
+    if (isBlocked) ...['your points', 'what is in your wallet'],
   ]);
   return [
     'Your addresses, family, prescriptions, reminders and messages are erased for good. The '

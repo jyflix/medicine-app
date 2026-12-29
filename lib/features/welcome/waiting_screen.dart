@@ -78,14 +78,12 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
               tone: Tone.bad,
               onTap: () => signOut(context, ref),
             ),
-            // The shop answers nothing to somebody it has blocked, so they have to call.
-            if (status != UserStatus.blocked)
-              PanelRow(
-                title: 'Delete account',
-                icon: Icons.delete_forever_rounded,
-                tone: Tone.bad,
-                onTap: () => deleteAccount(context, ref),
-              ),
+            PanelRow(
+              title: 'Delete account',
+              icon: Icons.delete_forever_rounded,
+              tone: Tone.bad,
+              onTap: () => deleteAccount(context, ref),
+            ),
           ],
         ),
       ],

@@ -86,6 +86,8 @@ void main() {
       app.as(app.person(Role.admin).id, 'setUserStatus', {'id': app.me.id, 'status': 'blocked'});
       await app.settle();
       await shot(tester, 'welcome_blocked_$look');
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_blocked_end_$look');
     });
 
     testWidgets('a blocked customer, $look', (tester) async {
@@ -173,8 +175,12 @@ void main() {
     });
 
     testWidgets('$name: waiting', (tester) async {
-      await waiting(tester, size: size, text: text);
+      final app = await waiting(tester, size: size, text: text);
       await shot(tester, 'welcome_waiting_$name');
+      app.as(app.person(Role.admin).id, 'setUserStatus', {'id': app.me.id, 'status': 'blocked'});
+      await app.settle();
+      await scrollToEnd(tester);
+      await shot(tester, 'welcome_blocked_end_$name');
     });
 
     testWidgets('$name: about you and your phone', (tester) async {

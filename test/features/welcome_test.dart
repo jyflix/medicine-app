@@ -438,16 +438,22 @@ void main() {
       expect(app.container.read(sessionProvider), isNull);
     });
 
-    testWidgets('can be ended by deleting the account', (tester) async {
-      final app = await rider(tester);
-      final id = app.me.id;
-      await tap(app, find.text('Delete account'));
-      await tester.enterText(find.byType(EditableText).last, 'three blue boats');
-      await tester.pump();
-      await tap(app, find.text('Delete account').last, 2400);
-      expect(app.path, Paths.signIn);
-      expect(app.all.find(Col.users, id), isNull);
-    });
+    for (final blocked in [false, true]) {
+      testWidgets('can be ended by deleting the account${blocked ? ', also when blocked' : ''}', (
+        tester,
+      ) async {
+        final app = await rider(tester);
+        final id = app.me.id;
+        if (blocked) app.as('usr_nandini', 'setUserStatus', {'id': id, 'status': 'blocked'});
+        await app.settle();
+        await tap(app, find.text('Delete account'));
+        await tester.enterText(find.byType(EditableText).last, 'three blue boats');
+        await tester.pump();
+        await tap(app, find.text('Delete account').last, 2400);
+        expect(app.path, Paths.signIn);
+        expect(app.all.find(Col.users, id), isNull);
+      });
+    }
   });
 
   group('settings', () {
@@ -767,6 +773,22 @@ void main() {
       await tap(app, find.widgetWithText(CapsuleButton, 'Sign out'));
       expect(app.path, Paths.signIn);
       expect(app.alerts.planned, isEmpty);
+    });
+
+    testWidgets('a blocked customer can still delete the account', (tester) async {
+      final app = await startApp(tester, lessMotion: true);
+      final shop = await app.connect(Role.customer);
+      shop.engine.run('usr_nandini', 'setUserStatus', {'id': ananya, 'status': 'blocked'});
+      await app.settle();
+      await tap(app, find.text('Delete account'));
+      // This phone does not hear any more how much there is.
+      expect(find.textContaining('your points and what is in your wallet'), findsOneWidget);
+      await tester.enterText(find.byType(EditableText).last, demoPassword);
+      await tester.pump();
+      await tap(app, find.text('Delete account').last, 1600);
+      expect(app.path, Paths.signIn);
+      expect(find.text('Your account is deleted'), findsOneWidget);
+      expect(app.all.find(Col.users, ananya), isNull);
     });
 
     testWidgets('nobody is asked when nothing would ring', (tester) async {

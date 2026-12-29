@@ -560,6 +560,17 @@ void main() {
       expect((await cust.tryCall('clearNotices')).outcome, '401 signed-out');
     });
 
+    test('can delete the account all the same', () async {
+      await block();
+      final wrong = await cust.tryCall('deleteAccount', {'password': 'wrong'});
+      expect(wrong.outcome, '409 bad-login');
+
+      await cust.deleteAccount(secret);
+      expect(await live.closed, LiveClose.signedOut);
+      expect((await server.onDisk()).books.db.find(Col.users, 'cust'), isNull);
+      expect((await server.signInAs(phoneOf['cust']!)).outcome, '409 bad-login');
+    });
+
     test('has everything back on the same connection when it is over', () async {
       await block();
       await live.reach(boss.seq);

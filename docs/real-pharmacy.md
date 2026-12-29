@@ -141,6 +141,8 @@ There is no tracking, no advertising and nothing that counts visitors.
   shows what you sell to it and where it goes. Until then a sale only gets their name and number.
 - **Keep the reward for invitations small,** or leave it at nothing. With made-up numbers somebody can
   collect it again and again. Confirming numbers by SMS would need work from a programmer.
+- **A customer whom you block** keeps the medicine reminders and can still delete the account. Whoever signs up
+  again with the same number is blocked from the start, until you let them in.
 
 ## Good to know
 

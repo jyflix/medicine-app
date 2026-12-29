@@ -675,15 +675,16 @@ void main() {
       expect(stateOf(w), before);
     });
 
-    test('is refused for blocked people, whatever their role', () {
+    test('is refused for blocked people, whatever their role, unless it takes them away', () {
       for (final role in Role.values) {
         w.addUser('out-${role.name}', role, '55501000${role.index}0', status: UserStatus.blocked);
       }
       final before = stateOf(w);
       for (final method in w.engine.permissions.keys) {
         for (final role in Role.values) {
-          final code = refusal(() => w.engine.run('out-${role.name}', method));
-          expect(code, 'blocked', reason: '$method as ${role.name}');
+          final code = refusal(() => w.engine.run('out-${role.name}', method, {'password': ''}));
+          final leaves = method == 'deleteAccount';
+          expect(code, leaves ? 'bad-login' : 'blocked', reason: '$method as ${role.name}');
         }
       }
       expect(stateOf(w), before);

@@ -722,6 +722,8 @@ void main() {
     test('waits until a rider is square with the shop', () async {
       final o = await w.orderAt(OrderStatus.delivered);
       await w.refuses('busy', () => leave('ride1'));
+      await w.as('boss').setUserStatus('ride1', UserStatus.blocked);
+      await w.refuses('busy', () => leave('ride1'));
       await w.as('shop1').settleCash('ride1', o.bill.total);
       final fault = await w.refuses('busy', () => leave('ride1'));
       expect(fault.message, contains('${o.riderPay}'), reason: 'they would never get their pay');
@@ -737,6 +739,9 @@ void main() {
       await w.as('boss').setUserStatus('boss2', UserStatus.active);
       await leave('boss');
       await w.refuses('last-admin', () => leave('boss2'));
+      // Whoever is blocked runs nothing any more.
+      w.addUser('boss3', Role.admin, '9000000009', status: UserStatus.blocked);
+      await leave('boss3');
     });
 
     test('works while still waiting for approval, and clears the admin’s to-do', () async {
@@ -744,6 +749,31 @@ void main() {
       expect(w.db.all(Col.notices), hasLength(1));
       await leave(rider.id, 'mango tree');
       expect(w.db.all(Col.notices), isEmpty);
+    });
+
+    test('works for somebody who is blocked, and they stay blocked when they come back', () async {
+      final boss = w.as('boss');
+      await boss.setUserStatus('cust', UserStatus.blocked);
+      await w.refuses('bad-login', () => leave('cust', 'wrong one'));
+      await leave('cust');
+      expect(w.db.find(Col.users, 'cust'), isNull);
+      expect(w.engine.vault.containsKey('cust'), isFalse);
+      expect(found(w.db.counters, ['9000000001']), isEmpty, reason: 'nobody can read whose it is');
+
+      final again = join(w, phone: '+91 90000 00001');
+      expect(again.status, UserStatus.blocked);
+      expect(join(w, name: 'Vikram', phone: '5550167890').status, UserStatus.active);
+      // Once the owner has let them back in, all of that is forgotten.
+      await boss.setUserStatus(again.id, UserStatus.active);
+      await leave(again.id, 'mango tree');
+      expect(join(w, phone: '90000 00001').status, UserStatus.active);
+    });
+
+    test('lets an applicant who was turned down start again like anybody', () async {
+      final rider = join(w, name: 'Ravi Kumar', role: Role.rider);
+      await w.as('boss').setUserStatus(rider.id, UserStatus.blocked);
+      await leave(rider.id, 'mango tree');
+      expect(join(w, name: 'Ravi Kumar').status, UserStatus.active);
     });
 
     test('erases a customer from every record and keeps only the bills', () async {
