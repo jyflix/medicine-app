@@ -23,7 +23,9 @@ Future<void> _run(List<String> arguments) async {
                   '  THIS IS THE DEMO PHARMACY. EVERYBODY KNOWS ITS PASSWORDS.\n'
                   '  Do not put anything real into it, and do not let the internet reach it.\n'
             : '\n'
-                  '  THIS IS THE DEMO PHARMACY. Do not put anything real into it.\n',
+                  '  THIS IS THE DEMO PHARMACY. Do not put anything real into it.\n'
+                  '  A folder "demo" from before it had a password of its own still has the one that\n'
+                  '  everybody knows. Delete that folder, and the demo starts anew with yours.\n',
       );
     }
     server = await PharmacyServer.start(config, say: stdout.writeln);

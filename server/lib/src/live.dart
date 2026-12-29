@@ -156,7 +156,8 @@ final class Live {
   /// Writes everything that [who] may see, as `snapshotFor` in the core picks it.
   Future<void> _writeEverything(_Letter letter, AppUser who) async {
     final pace = Pace();
-    final first = FirstLoad(who.role, _shop.engine.phonesFrom);
+    final threads = _shop.db.all(Col.threads);
+    final first = FirstLoad(who.role, _shop.engine.phonesFrom, threads: threads);
     // Rows are replaced and never changed, so these stay as they are now, however long it takes.
     final tables = [for (final col in Col.values) (col, _shop.db.all<Entity>(col).toList())];
     for (final (col, rows) in tables) {

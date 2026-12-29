@@ -289,6 +289,34 @@ void main() {
       expect(ids('boss', Col.ledger), contains('led_before_ride1_cash'));
     });
 
+    test('brings an old chat back to the owner when a message in it is reported', () async {
+      final shop1 = await server.phone('shop1');
+      final order = await (await server.phone('cust')).order();
+      final chat = await shop1.orderChat(order.id);
+      await shop1.sendMessage(chat.id, text: 'Go somewhere else');
+
+      server.pass(const Duration(days: Engine.daysOnPhones + 1));
+      Future<LivePhone> fresh(String who) async {
+        final live = await (await server.phone(who)).live();
+        await live.opening;
+        return live;
+      }
+
+      final boss = await fresh('boss');
+      expect(boss.db.find(Col.threads, chat.id), isNull);
+      final said = (await fresh('cust')).db.find(Col.threads, chat.id)!.last!;
+      final cust = await server.phone('cust');
+      await cust.report(said.id, threadId: chat.id, reason: ReportReason.rude);
+      await boss.reach(cust.seq);
+      final report = boss.db.all(Col.threads).singleWhere((t) => t.isReport);
+      expect(report.reportedIn, chat.id);
+      expect(boss.db.find(Col.threads, chat.id)?.last?.text, 'Go somewhere else');
+
+      // It stays with the report, also on a phone that signs in later.
+      expect((await fresh('boss')).db.find(Col.threads, chat.id), isNotNull);
+      expect((await fresh('shop1')).db.find(Col.threads, chat.id), isNull);
+    });
+
     test('never counts old money twice when its entry changes', () async {
       final helper = await server.phone('help');
       await helper.creditWallet('cust', Money.of(70), 'For Person cust');

@@ -128,6 +128,7 @@ This is where data goes, so that you can write that page:
 | The place of a rider | to your server, only while a bag is on its way |
 | The part of the map that somebody looks at | to the map server, OpenStreetMap unless you change it |
 | An address or a phone number | to Google Maps, Apple Maps or WhatsApp, only when somebody taps the button for it |
+| The medicine that somebody wants to read more about | to MedlinePlus of the US National Library of Medicine, only when somebody taps the row for it |
 | A copy of what somebody may see | on their phone, until they sign out. Backups of the phone do not contain it |
 
 There is no tracking, no advertising and nothing that counts visitors.
@@ -149,8 +150,9 @@ There is no tracking, no advertising and nothing that counts visitors.
   Hindi, and stands in `packages/pharmacy_core/lib/src/manners.dart`.
 - **Keep the reward for invitations small,** or leave it at nothing. With made-up numbers somebody can
   collect it again and again. Confirming numbers by SMS would need work from a programmer.
-- **A customer whom you block** keeps the medicine reminders and can still delete the account. Whoever signs up
-  again with the same number is blocked from the start, until you let them in.
+- **A customer whom you block** keeps the medicine reminders and can still delete the account, as long as
+  they stay signed in. Whoever signs up again with the same number is blocked from the start, until you let
+  them in.
 
 ## Good to know
 

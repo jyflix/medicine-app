@@ -292,13 +292,28 @@ Entity? Function(Col<Entity> col, Entity row) _eyesOf(Actor who, Db db) {
 /// nothing: all but the work that was finished before a certain day. Years of that would not fit
 /// on the phones of a busy shop. Customers always get all of theirs, which is not much.
 final class FirstLoad {
-  FirstLoad(Role role, DateTime? from) : _from = role == Role.customer ? null : from;
+  /// Among [threads] are the reports. An admin also gets the chats that those are about.
+  FirstLoad(Role role, DateTime? from, {Iterable<ChatThread> threads = const []})
+    : _from = role == Role.customer ? null : from {
+    if (_from == null || role != Role.admin) return;
+    for (final t in threads) {
+      if (t.isReport && !_isOver(t, _from)) _reported.add(t.reportedIn);
+    }
+  }
 
   final DateTime? _from;
   final _before = <(String, LedgerKind), int>{};
 
   /// Ids of the prescriptions that the orders on the phone were filled with.
   final _needed = <String?>{};
+
+  /// Ids of the chats with a message that a report on the phone is about.
+  final _reported = <String?>{};
+
+  /// Whether nobody has written in [t] since [from], and nobody waits for an answer.
+  static bool _isOver(ChatThread t, DateTime from) =>
+      t.updatedAt.isBefore(from) &&
+      (t.kind == ThreadKind.order || t.status == TicketStatus.resolved);
 
   /// Ask this once about every record, in the order of [Col.values].
   bool takes(Entity row) {
@@ -310,9 +325,7 @@ final class FirstLoad {
       final AuditEntry a => a.at.isBefore(from),
       final Purchase p => p.arrivedAt?.isBefore(from) ?? false,
       final DayClose c => c.at.isBefore(from),
-      final ChatThread t =>
-        t.updatedAt.isBefore(from) &&
-            (t.kind == ThreadKind.order || t.status == TicketStatus.resolved),
+      final ChatThread t => _isOver(t, from) && !_reported.contains(t.id),
       final Prescription p =>
         p.status != RxStatus.pending &&
             (p.validUntil ?? p.createdAt).isBefore(from) &&
@@ -345,7 +358,8 @@ final class FirstLoad {
 /// Everything [who] may see, for a device that has just signed in, as [FirstLoad] picks it.
 Delta snapshotFor(Actor who, Db db, {DateTime? from}) {
   final view = _eyesOf(who, db);
-  final first = FirstLoad(db.find(Col.users, who.id)?.role ?? who.role, from);
+  final role = db.find(Col.users, who.id)?.role ?? who.role;
+  final first = FirstLoad(role, from, threads: db.all(Col.threads));
   final puts = <Col<Entity>, List<Json>>{};
   for (final col in Col.values) {
     final rows = [

@@ -198,8 +198,9 @@ extension Talk on Engine {
       final seen = viewOf(who, Col.threads, chat) as ChatThread?;
       final message = seen?.messages.where((m) => m.id == id).firstOrNull;
       if (message == null) throw const AppFault.notFound();
-      // One that rested for months is not on the admins' phones any more. This sends it there.
-      _put(Col.threads, chat);
+      // One that rested for months is not on the admins' phones any more. A copy counts as a
+      // change, which sends it there.
+      _put(Col.threads, chat.copyWith());
       writer = message.senderId;
       what = ['Reported message', if (chat.orderNumber case final n?) 'order $n'].join(': ');
     }

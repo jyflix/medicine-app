@@ -664,6 +664,19 @@ void main() {
       await cust.report(thread(chat.id).last!.id, threadId: chat.id, reason: ReportReason.rude);
       final delta = w.engine.delta((id: 'boss', role: Role.admin), await change);
       expect({for (final t in delta.puts[Col.threads]!) t['id']}, {chat.id, last().id});
+
+      // The same for a phone that signs in while the report is there, but only for the owner.
+      Set<Object?> threads(String id, Role role) => {
+        for (final t in w.engine.snapshot((id: id, role: role)).puts[Col.threads] ?? const <Json>[])
+          t['id'],
+      };
+      final report = last().id;
+      expect(threads('boss', Role.admin), {chat.id, report});
+      expect(threads('shop1', Role.shopkeeper), isEmpty);
+      await boss.updateTicket(report, status: TicketStatus.resolved);
+      expect(threads('boss', Role.admin), {chat.id, report});
+      w.time = w.time.add(const Duration(days: Engine.daysOnPhones + 1));
+      expect(threads('boss', Role.admin), isEmpty);
     });
   });
 

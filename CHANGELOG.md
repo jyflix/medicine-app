@@ -18,7 +18,8 @@ in a review or a message can be reported, and a pharmacy can have an app that op
 - The privacy policy and the terms of use can be read everywhere, also in the demo, and a new account
   needs a tick for them
 - Reviews and messages can be reported, and rude reviews are not accepted
-- Reviews go together with a deleted account
+- Reviews go together with a deleted account, and somebody whom the pharmacy has blocked can delete theirs
+  too
 - The app says more clearly when and why it uses the location
 - The page of a medicine leads to more about what is in it, at MedlinePlus of the US National Library of
   Medicine

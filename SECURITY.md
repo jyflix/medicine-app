@@ -46,7 +46,8 @@ repairs for older versions, because every version reads the data of all earlier 
   Only the streets on a map come from outside, from OpenStreetMap unless the shop changes that. Its servers
   can tell what part of town somebody looks at. "Street map" in the settings of the app switches it off. An
   address or a phone number goes to Google Maps, Apple Maps or WhatsApp only when somebody taps the button
-  for it.
+  for it, and MedlinePlus of the US National Library of Medicine only hears of a medicine when somebody
+  wants to read more about it there.
 
 [docs/architecture.md](docs/architecture.md) and [server/PROTOCOL.md](server/PROTOCOL.md) have the
 details.

@@ -102,7 +102,7 @@ class _FormState extends ConsumerState<_Form> {
         .reviewProduct(widget.product.id, stars: _stars, text: _text.text.trim());
     if (!mounted) return;
     popIfOnTop(context);
-    Toast.show(context, 'Thank you. Others can read it now');
+    Toast.show(context, 'Thank you for your review');
   }
 
   @override

@@ -51,7 +51,8 @@ The first two take the longest, so begin with them.
 | Help | How to reach you about the app ([Apple](https://developer.apple.com/app-store/review/guidelines/#1.5)) |
 
 When somebody asks you by email to delete their account, call their number first, to be sure that it is them. Then
-open them under People, tap "Reset password", sign in as them and delete it.
+open them under People, tap "Reset password", sign in as them and delete it. Nobody can sign in to an account
+that you have blocked, so unblock it first, on the same page.
 
 ## Five settings
 
