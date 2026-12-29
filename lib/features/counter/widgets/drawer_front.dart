@@ -49,7 +49,10 @@ class DrawerFront extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _Sum('Expected cash', close.expected, size: 46),
-            if (countedAt case final at?) ...[const SizedBox(height: 10), _Pill('Counted $at')],
+            if (countedAt case final at?) ...[
+              const SizedBox(height: 10),
+              FittedBox(fit: BoxFit.scaleDown, child: _Pill('Counted $at')),
+            ],
           ],
         ),
       ),

@@ -59,7 +59,7 @@ class CashTray extends StatelessWidget {
       Money.symbol == '₹' ? const [500, 200, 100, 50, 20, 10] : const [100, 50, 20, 10, 5, 1];
 
   /// The room for the picture of a tray, so that all rows line up.
-  static const _picture = Size(80, 54);
+  static const _picture = Size(74, 54);
 
   @override
   Widget build(BuildContext context) => Column(
@@ -203,24 +203,29 @@ class _NotesState extends State<_Notes> {
             alignment: AlignmentDirectional.centerStart,
             child: Text(
               many == 0 ? '' : '${note * many}',
-              style: numberStyle(15, weight: FontWeight.w600, color: pal.muted),
+              style: numberStyle(13.5, weight: FontWeight.w600, color: pal.muted),
             ),
           ),
         ),
         const SizedBox(width: Gap.xs),
-        RoundButton(
-          icon: Icons.remove_rounded,
-          label: 'One $note note less',
-          color: pal.sunken,
-          onTap: many == 0 ? null : () => _step(-1),
+        // "Next" on the keyboard leads from number to number, not to the buttons between them.
+        ExcludeFocusTraversal(
+          child: RoundButton(
+            icon: Icons.remove_rounded,
+            label: 'One $note note less',
+            color: pal.sunken,
+            onTap: many == 0 ? null : () => _step(-1),
+          ),
         ),
         _number(context, note),
-        RoundButton(
-          icon: Icons.add_rounded,
-          label: 'One $note note more',
-          color: pal.soft,
-          ink: pal.onSoft,
-          onTap: many >= _most ? null : () => _step(1),
+        ExcludeFocusTraversal(
+          child: RoundButton(
+            icon: Icons.add_rounded,
+            label: 'One $note note more',
+            color: pal.soft,
+            ink: pal.onSoft,
+            onTap: many >= _most ? null : () => _step(1),
+          ),
         ),
       ],
     );
@@ -229,7 +234,7 @@ class _NotesState extends State<_Notes> {
   Widget _number(BuildContext context, Money note) {
     final pal = context.pal, style = numberStyle(19, color: pal.ink);
     return SizedBox(
-      width: 48 * context.letters.clamp(1.0, 1.4),
+      width: 48 * context.letters.clamp(1.0, 1.12),
       child: MergeSemantics(
         child: Semantics(
           label: '$note notes',

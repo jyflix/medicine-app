@@ -2828,7 +2828,9 @@ void main() {
       await app.press(onCard('Kiran Gowda', 'Payments'));
       await tester.tap(find.bySemanticsLabel('Pay'));
       await app.settle();
-      expect(find.text('Paid by UPI'), findsOne);
+      // The latest payment is the first, and those of other weeks were by UPI as well.
+      expect(find.text('Paid by UPI'), findsWidgets);
+      expect(find.text('-$owed'), findsOne);
     });
 
     testWidgets('an answer that got lost is asked for again in the same words', (tester) async {
@@ -2859,7 +2861,12 @@ void main() {
         ..as(_shop, 'assignRider', {'id': app.from(_lalitha).id, 'riderId': _rider})
         ..as(_rider, 'atCounter');
       await app.settle();
-      expect(find.text('At the counter'), findsOne);
+      // The card is longer now, and the news about the rider stands above the page.
+      await tester.scrollUntilVisible(
+        find.text('At the counter'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Available'), findsNothing);
     });
 

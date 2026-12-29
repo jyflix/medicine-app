@@ -90,14 +90,12 @@ class _RiderCard extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (rider.phone.isNotEmpty) ...[
-                const SizedBox(width: Gap.s),
+              if (rider.phone.isNotEmpty)
                 RoundButton(
                   icon: Icons.call_outlined,
                   label: 'Call ${rider.firstName}',
                   onTap: () => Launch.call(context, rider.phone),
                 ),
-              ],
             ],
           ),
           for (final order in carrying)

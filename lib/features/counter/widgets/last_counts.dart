@@ -75,6 +75,8 @@ class _LastCountsState extends State<LastCounts> {
           : () => showAppSheet<void>(
               context,
               title: title,
+              // The rows bring their own margin, and stand below the title with it.
+              padding: const EdgeInsets.symmetric(horizontal: _DayCount.edge),
               builder: (_) => _DayCount(close),
             ).ignore(),
     );
@@ -87,27 +89,37 @@ class _DayCount extends StatelessWidget {
 
   final DayClose close;
 
+  static const edge = 2.0;
+
   @override
   Widget build(BuildContext context) {
     final fits = close.difference.isZero;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          close.verdict,
-          style: context.text.displayMedium!.copyWith(
-            color: fits ? context.pal.good : context.pal.warn,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.page - edge),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                close.verdict,
+                style: context.text.displayMedium!.copyWith(
+                  color: fits ? context.pal.good : context.pal.warn,
+                ),
+              ),
+              if (close.byName.isNotEmpty) ...[
+                const SizedBox(height: Gap.xs),
+                Text('${close.byName}, ${clockLabel(close.at)}', style: context.text.bodySmall),
+              ],
+              if (close.note.isNotEmpty) ...[
+                const SizedBox(height: Gap.l),
+                Text(close.note, style: context.text.bodyLarge),
+              ],
+            ],
           ),
         ),
-        if (close.byName.isNotEmpty) ...[
-          const SizedBox(height: Gap.xs),
-          Text('${close.byName}, ${clockLabel(close.at)}', style: context.text.bodySmall),
-        ],
-        if (close.note.isNotEmpty) ...[
-          const SizedBox(height: Gap.l),
-          Text(close.note, style: context.text.bodyLarge),
-        ],
-        const SizedBox(height: Gap.l),
+        const SizedBox(height: Gap.s),
         DrawerSums(close, isCounted: true),
       ],
     );

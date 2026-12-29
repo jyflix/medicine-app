@@ -64,6 +64,9 @@ void main() {
 
   Finder label(String words) => find.bySemanticsLabel(words);
 
+  /// The notes, when the drawer is open and they can be reached.
+  final tray = find.widgetWithIcon(RoundButton, Icons.add_rounded).hitTestable();
+
   /// What the front of the drawer says there is.
   Money sum(WidgetTester tester) =>
       tester.widget<RollingMoney>(find.byType(RollingMoney).hitTestable()).value;
@@ -184,10 +187,10 @@ void main() {
     expect(find.text('Matches'), findsOne);
     expect(today(app)!.counted, all);
     expect(today(app)!.byName, 'Ravi Shenoy');
-    expect(find.byType(CashTray).hitTestable(), findsNothing, reason: 'The drawer is shut.');
+    expect(tray, findsNothing, reason: 'The drawer is shut.');
 
     await tap(app, 'Count again');
-    expect(find.byType(CashTray).hitTestable(), findsOne);
+    expect(tray, findsNWidgets(CashTray.kinds.length));
     expect(find.text('Replaces the count of 9:40 pm'), findsOne);
     await put(tester, null, '${(all - Money.of(50)).major}');
     // It does not match, so somebody has to look at it before the day is closed.
@@ -195,7 +198,7 @@ void main() {
     expect(find.text('Expected $all'), findsOne);
     expect(today(app)!.counted, all);
     await tap(app, 'Check again');
-    expect(find.byType(CashTray).hitTestable(), findsOne);
+    expect(tray, findsNWidgets(CashTray.kinds.length));
     await tap(app, 'Close day');
     await tester.enterText(
       find.descendant(of: find.byType(AppField), matching: find.byType(EditableText)).last,
@@ -268,12 +271,12 @@ void main() {
 
   testWidgets('without motion it is open and shut at once', (tester) async {
     final app = await open(tester, lessMotion: true);
-    expect(find.byType(CashTray).hitTestable(), findsNothing);
+    expect(tray, findsNothing);
     await tap(app, 'Count cash');
-    expect(find.byType(CashTray).hitTestable(), findsOne);
+    expect(tray, findsNWidgets(CashTray.kinds.length));
     await put(tester, null, '${due(app).major}');
     await tap(app, 'Close day');
-    expect(find.byType(CashTray).hitTestable(), findsNothing);
+    expect(tray, findsNothing);
     expect(today(app)!.counted, due(app));
   });
 
@@ -314,7 +317,8 @@ void main() {
       tester,
       prepare: (db) {
         for (final c in [...db.all(Col.dayCloses)]) {
-          if (c.day.day < 14 || c.day.day == 16) db.remove(Col.dayCloses, c.id);
+          final gone = c.day.isBefore(DateTime(2026, 6, 14)) || c.day.day == 16;
+          if (gone) db.remove(Col.dayCloses, c.id);
         }
       },
     );

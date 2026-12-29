@@ -69,7 +69,7 @@ class _SettleUpState extends ConsumerState<_SettleUp> {
           _Choices(
             title: 'Settle',
             options: const [
-              Choice(null, 'Both'),
+              Choice(null, 'All'),
               Choice(LedgerKind.cash, 'Cash only'),
               Choice(LedgerKind.earning, 'Pay only'),
             ],

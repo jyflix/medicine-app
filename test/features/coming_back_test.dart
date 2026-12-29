@@ -200,7 +200,7 @@ void main() {
       expect(app.balance(_kiran, LedgerKind.cash), Money.zero);
       expect(app.balance(_kiran, LedgerKind.earning), Money.zero);
       expect(find.text('Settled with Kiran'), findsOne);
-      expect(find.text('Both'), findsNothing, reason: 'The sheet is gone.');
+      expect(find.text('Pay by'), findsNothing, reason: 'The sheet is gone.');
     });
 
     testWidgets('can pay by UPI, and then both sums move', (tester) async {

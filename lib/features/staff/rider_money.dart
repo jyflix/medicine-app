@@ -7,8 +7,13 @@ import '../../core/state/reads.dart';
 import '../common/ledger.dart';
 
 /// The cash a rider collected and the pay they earned lately, with every payment.
-Future<void> showRiderMoney(BuildContext context, AppUser rider) =>
-    showAppSheet<void>(context, title: 'Payments', builder: (_) => _RiderMoney(rider));
+Future<void> showRiderMoney(BuildContext context, AppUser rider) => showAppSheet<void>(
+  context,
+  title: 'Payments',
+  // The rows bring their own margin, and stand below the title with it.
+  padding: const EdgeInsets.symmetric(horizontal: _RiderMoney.edge),
+  builder: (_) => _RiderMoney(rider),
+);
 
 /// Who a sheet about money is about.
 class RiderHead extends StatelessWidget {
@@ -45,6 +50,8 @@ class _RiderMoney extends ConsumerStatefulWidget {
 
   final AppUser rider;
 
+  static const edge = 2.0;
+
   @override
   ConsumerState<_RiderMoney> createState() => _RiderMoneyState();
 }
@@ -76,12 +83,20 @@ class _RiderMoneyState extends ConsumerState<_RiderMoney> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RiderHead(widget.rider),
-        const SizedBox(height: Gap.l),
-        CapsuleTabs(
-          options: const [Choice(LedgerKind.cash, 'Cash'), Choice(LedgerKind.earning, 'Pay')],
-          value: _kind,
-          onChanged: (kind) => setState(() => _kind = kind),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gap.page - _RiderMoney.edge),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Gap.l,
+            children: [
+              RiderHead(widget.rider),
+              CapsuleTabs(
+                options: const [Choice(LedgerKind.cash, 'Cash'), Choice(LedgerKind.earning, 'Pay')],
+                value: _kind,
+                onChanged: (kind) => setState(() => _kind = kind),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: Gap.s),
         Swap(
