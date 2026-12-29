@@ -27,6 +27,10 @@ class TicketPrinter extends StatefulWidget {
   /// How far the paper stays away from the ends of the printer.
   static const double _inset = 16;
 
+  /// The ticket is a picture of what customers get, and everything on it is in the fields below.
+  /// So its words grow less than those of the page.
+  static const _largest = 1.15;
+
   @override
   State<TicketPrinter> createState() => _TicketPrinterState();
 }
@@ -70,7 +74,14 @@ class _TicketPrinterState extends State<TicketPrinter> with TickerProviderStateM
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => context.roomy
+      ? MediaQuery.withClampedTextScaling(
+          maxScaleFactor: TicketPrinter._largest,
+          child: Builder(builder: _sliver),
+        )
+      : _sliver(context);
+
+  Widget _sliver(BuildContext context) {
     final page = MediaQuery.sizeOf(context).width, side = pageInset(page);
     final paper = page - 2 * side - 2 * TicketPrinter._inset;
     if (TicketPaper.isTall(context, paper)) {
@@ -221,9 +232,6 @@ class _FoldingTicket extends StatelessWidget {
 
   static const double _side = 20, _pad = 16, _gap = 10;
 
-  static double _stub(BuildContext context) =>
-      108 * MediaQuery.textScalerOf(context).scale(10) / 10;
-
   static double _line(BuildContext context, TextStyle style) =>
       MediaQuery.textScalerOf(context).scale(style.fontSize!) * (style.height ?? 1.2);
 
@@ -235,7 +243,7 @@ class _FoldingTicket extends StatelessWidget {
       text: TextSpan(text: coupon.details, style: style),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
-    )..layout(maxWidth: width - _stub(context) - 2 * _side + 4);
+    )..layout(maxWidth: width - TicketPaper.stubOf(context) - 2 * _side + 4);
     final height = words.height;
     words.dispose();
     return math.max(height, 2 * _line(context, style));
@@ -310,7 +318,7 @@ class _FoldingTicket extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: _stub(context),
+            width: TicketPaper.stubOf(context),
             child: CustomPaint(
               painter: _PaperPainter(TicketEdge.left, pal.accent),
               child: Padding(

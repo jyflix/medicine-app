@@ -16,7 +16,6 @@ class ReviewSpread extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.textScalerOf(context).scale(16) < 23;
     final most = facts.spread.reduce((a, b) => a > b ? a : b);
     final figure = Semantics(
       container: true,
@@ -48,7 +47,7 @@ class ReviewSpread extends StatelessWidget {
     );
     return Panel(
       padding: const EdgeInsets.fromLTRB(18, 14, 8, 14),
-      child: wide
+      child: context.roomy
           ? Row(
               children: [
                 figure,
@@ -107,7 +106,7 @@ class _Bar extends StatelessWidget {
       label: '${count(stars, 'star')}, ${count(reviews, 'review')}',
       child: AnimatedContainer(
         duration: Motion.reduced(context) ? Duration.zero : Motion.quick,
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: ShapeDecoration(
           shape: const StadiumBorder(),

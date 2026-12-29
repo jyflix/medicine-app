@@ -9,6 +9,7 @@ import '../../core/state/reads.dart';
 import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
 import '../staff/coupon_words.dart';
+import '../staff/large_text.dart';
 import '../staff/pulse.dart';
 import 'manage/coupon_dates.dart';
 import 'manage/coupon_examples.dart';
@@ -149,11 +150,11 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
   }
 
   String _savedWords(Coupon c) => !c.active
-      ? '${c.code} is saved and switched off'
+      ? '${c.code} saved, switched off'
       : switch (c.stageOn(now)) {
           CouponStage.running => '${c.code} is running',
           CouponStage.scheduled => '${c.code} starts ${dayInside(c.startsAt, now)}',
-          CouponStage.ended => '${c.code} is saved. Its last day is over',
+          CouponStage.ended => '${c.code} saved, already ended',
         };
 
   Future<void> _delete(Coupon coupon) async {
@@ -162,11 +163,10 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
       context,
       title: 'Delete ${coupon.code}?',
       body: [
-        'Nobody can use it after this.',
-        if (coupon.used > 0) 'Orders that already used it keep their price.',
-        if (banners > 0) 'Banners that lead to it are taken down.',
+        'Customers can no longer use it.',
+        if (banners > 0) 'Its ${banners == 1 ? 'banner goes' : 'banners go'} too.',
       ].join(' '),
-      confirm: 'Delete coupon',
+      confirm: 'Delete',
       cancel: 'Keep it',
       danger: true,
     );
@@ -178,7 +178,7 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
     if (!mounted) return;
     if (!gone) return setState(() => _leaving = false);
     popIfOnTop(context);
-    Toast.show(context, '${coupon.code} is deleted');
+    Toast.show(context, '${coupon.code} deleted');
   }
 
   bool get _dirty =>
@@ -191,7 +191,7 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
       return GonePage(
         title: 'Coupon',
         what: 'This coupon',
-        back: 'See all coupons',
+        back: 'All coupons',
         onBack: () => context.canPop() ? context.pop() : context.go(Paths.adminCoupons),
       );
     }
@@ -202,7 +202,7 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
         key: _form,
         child: AppPage(
           title: _isNew ? 'New coupon' : 'Edit coupon',
-          bottom: CapsuleButton(label: 'Save coupon', celebrate: false, onPressed: _save),
+          bottom: CapsuleButton(label: 'Save', celebrate: false, onPressed: _save),
           slivers: [
             TicketPrinter(_draft, now: now, torn: _saved),
             PageSliver(top: 0, child: SliverToBoxAdapter(child: _fields(live))),
@@ -218,8 +218,20 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (used > 0) ...[
+          const SizedBox(height: Gap.s),
+          TileRow(
+            tiles: [
+              StatTile(label: 'Used', value: '$used'),
+              StatTile(
+                label: 'This week',
+                value: '${ref.watch(couponUsesProvider)[widget.id] ?? 0}',
+              ),
+            ],
+          ),
+        ],
         Ask(
-          'What does it give?',
+          'Discount',
           child: WorthFields(
             _draft,
             percent: _percent,
@@ -233,53 +245,43 @@ class _CouponEditScreenState extends ConsumerState<CouponEditScreen> with Minute
           ),
         ),
         Ask(
-          'What is it called?',
-          hint: used > 0 ? 'It was used ${timesWord(used)}, so its code has to stay.' : null,
-          child: NameFields(
+          'Details',
+          child: DetailFields(
             title: _title,
             code: _code,
+            terms: _details,
             locked: used > 0,
+            ownTerms: _draft.details.trim() != smallPrint(_draft),
             taken: _taken,
             onTitle: (title) => _edit((c) => c.copyWith(title: title)),
             onCode: (code) {
               _ownCode = code.isNotEmpty;
               setState(() => _draft = _draft.copyWith(code: code));
             },
+            onTerms: (words) {
+              _ownWords = true;
+              setState(() => _draft = _draft.copyWith(details: words));
+            },
             onSuggest: _suggest,
+            onWrite: _write,
           ),
         ),
-        Ask('Who can use it?', child: PeopleFields(_draft, _edit)),
+        Ask('Limits', child: LimitFields(_draft, _edit)),
         Ask(
-          'When does it run?',
+          'Dates',
           child: CouponDates(
             coupon: _draft,
             now: now,
             onChanged: (from, to) => _edit((c) => c.copyWith(startsAt: from, endsAt: to)),
           ),
         ),
-        Ask(
-          'Words on the ticket',
-          hint: _ownWords ? null : 'They follow what you choose above.',
-          child: SmallPrintField(
-            text: _details,
-            own: _draft.details.trim() != smallPrint(_draft),
-            onChanged: (words) {
-              _ownWords = true;
-              setState(() => _draft = _draft.copyWith(details: words));
-            },
-            onWrite: _write,
-          ),
-        ),
-        Ask('In short', child: CouponExamples(_draft, now: now)),
-        const SizedBox(height: Gap.l),
+        Ask('Examples', child: CouponExamples(_draft)),
+        const SizedBox(height: Gap.xl),
         PanelGroup(
           children: [
             SwitchRow(
               icon: Icons.power_settings_new_rounded,
-              title: 'Switched on',
-              subtitle: _draft.active
-                  ? 'Customers can use it on the days above'
-                  : 'Nobody can use it until you switch it on',
+              title: 'Active',
               value: _draft.active,
               onChanged: (on) => _edit((c) => c.copyWith(active: on)),
             ),

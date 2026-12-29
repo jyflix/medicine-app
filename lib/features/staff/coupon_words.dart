@@ -31,10 +31,10 @@ extension CouponWords on Coupon {
   /// The last day it works. A coupon that ends at midnight is good for the day before.
   DateTime get lastDay => endsAt.subtract(const Duration(minutes: 1));
 
-  /// "Until Sunday", "From 3 Jul to 9 Jul", "Ended 6 Jun".
+  /// "Until Sunday", "Starts 3 Jul", "Ended 6 Jun".
   String datesOn(DateTime now) => switch (stageOn(now)) {
     CouponStage.running => 'Until ${dayInside(lastDay, now)}',
-    CouponStage.scheduled => 'From ${dayInside(startsAt, now)} to ${dayInside(lastDay, now)}',
+    CouponStage.scheduled => 'Starts ${dayInside(startsAt, now)}',
     CouponStage.ended => 'Ended ${dayInside(lastDay, now)}',
   };
 }
@@ -64,23 +64,6 @@ String smallPrint(Coupon c) {
   final cap = c.kind == CouponKind.percent && c.maxOff != null ? ', up to ${c.maxOff} off' : '';
   final often = c.firstOrderOnly || c.perUser == 0 ? '' : '. Valid ${timesWord(c.perUser)}';
   return '$what$least$cap$often';
-}
-
-/// Who can use it, when and for what, in one plain sentence for the admin.
-String whoCanUse(Coupon c, DateTime now) {
-  final who = c.firstOrderOnly
-      ? 'Customers who have never ordered before can use it once'
-      : c.perUser == 0
-      ? 'Every customer can use it as often as they like'
-      : 'Every customer can use it ${timesWord(c.perUser)}';
-  final basket = c.minOrder.isPositive ? 'on baskets of ${c.minOrder} or more' : 'on any basket';
-  final from = dayInside(c.startsAt, now), to = dayInside(c.lastDay, now);
-  final when = switch (c.stageOn(now)) {
-    CouponStage.running => 'until $to',
-    CouponStage.scheduled => from == to ? 'only $from' : 'from $from to $to',
-    CouponStage.ended => 'but it ended $to',
-  };
-  return '$who, $basket, $when.';
 }
 
 /// What a coupon does to one basket.
@@ -210,8 +193,8 @@ final _codeShape = RegExp(r'^[A-Z0-9]{3,16}$');
 
 /// What is wrong with a code somebody typed, or null when it is fine.
 String? codeProblem(String code, {required Set<String> taken}) => switch (code) {
-  '' => 'Type a code, such as SAVE50.',
+  '' => 'Enter a code.',
   _ when !_codeShape.hasMatch(code) => 'Use 3 to 16 letters and numbers.',
-  _ when taken.contains(code) => 'There is already a coupon called $code.',
+  _ when taken.contains(code) => 'Another coupon has this code.',
   _ => null,
 };

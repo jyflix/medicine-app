@@ -15,7 +15,7 @@ extension RolePlural on Role {
   };
 }
 
-/// How many people of each role a message would reach: everybody who may use the app, except
+/// How many people of each role a notification would reach: everybody who may use the app, except
 /// the person who writes it. Roles with nobody in them are left out.
 final audienceProvider = Provider.autoDispose<Map<Role, int>>((ref) {
   final me = ref.watch(sessionProvider.select((s) => s?.userId));
@@ -26,24 +26,32 @@ final audienceProvider = Provider.autoDispose<Map<Role, int>>((ref) {
   };
 });
 
-/// A message that was sent, as far as the log remembers it.
-typedef SentMessage = ({String id, String title, String to, String by, DateTime at});
+/// A notification that was sent, as far as the log remembers it. `only` is the role that got it,
+/// or null when there was more than one.
+typedef SentMessage = ({String id, String title, String to, Role? only, DateTime at});
 
 const _sent = 'Sent a message to ';
 
-/// Messages that went out, newest first.
+/// Notifications that went out, newest first.
 final sentMessagesProvider = Provider.autoDispose<List<SentMessage>>((ref) {
-  final me = ref.watch(sessionProvider.select((s) => s?.userId));
+  final all = ref.watch(audienceProvider).keys;
+  SentMessage read(AuditEntry e) {
+    final logged = e.action.substring(_sent.length);
+    final roles = {for (final name in logged.split(', ')) ?roleCalled(name)};
+    // Everyone, when none of the roles that have people in them was left out.
+    final isAll = roles.length > 1 && roles.containsAll(all);
+    return (
+      id: e.id,
+      title: e.details,
+      to: isAll ? 'Everyone' : receivers(logged),
+      only: roles.length == 1 ? roles.single : null,
+      at: e.at,
+    );
+  }
+
   return [
     for (final e in ref.rows(Col.audit))
-      if (e.action.startsWith(_sent))
-        (
-          id: e.id,
-          title: e.details,
-          to: receivers(e.action.substring(_sent.length)),
-          by: e.actorId == me ? 'you' : e.actorName,
-          at: e.at,
-        ),
+      if (e.action.startsWith(_sent)) read(e),
   ]..sort((a, b) => b.at.compareTo(a.at));
 });
 

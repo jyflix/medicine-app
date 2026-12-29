@@ -6,7 +6,6 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/coupon_words.dart';
-import 'coupon_reads.dart';
 import 'ticket_paper.dart';
 
 /// One coupon in the list. A tap on the ticket opens it, and the stub has the switch.
@@ -22,29 +21,27 @@ class CouponCard extends ConsumerWidget {
     final stage = c.stageOn(now);
     final over = stage == CouponStage.ended;
     final quiet = over || !c.active;
-    final lately = ref.watch(couponUsesProvider.select((uses) => uses[c.id] ?? 0));
-    final used = usedWords(c.used, lately);
+    final used = c.used == 0 ? 'Not used yet' : 'Used ${timesWord(c.used)}';
     final dates = c.active || over ? c.datesOn(now) : 'Switched off';
     final ink = quiet ? pal.muted : pal.ink;
     return TicketPaper(
       quiet: quiet,
       onTap: () => context.push<void>(Paths.coupon(c.id)).ignore(),
-      label: '${c.code}, ${c.title}. ${c.worth}. $used. $dates. Change it',
+      label: '${c.code}, ${c.worth}. $used. $dates',
       words: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WholeWords(
+          FittedBox(
+            fit: BoxFit.scaleDown,
             child: Text(
               c.worth,
               style: context.text.headlineMedium!.copyWith(color: quiet ? pal.muted : null),
             ),
           ),
-          const SizedBox(height: 2),
-          Text(c.title, style: context.text.bodySmall),
-          const SizedBox(height: 10),
-          _Fact(Icons.shopping_basket_rounded, used, ink: ink),
-          const SizedBox(height: 4),
+          const SizedBox(height: Gap.m),
+          _Fact(Icons.shopping_bag_rounded, used, ink: ink),
+          const SizedBox(height: 6),
           Swap(
             alignment: Alignment.centerLeft,
             child: _Fact(
@@ -58,8 +55,9 @@ class CouponCard extends ConsumerWidget {
       ),
       stub: Column(
         mainAxisSize: MainAxisSize.min,
+        spacing: Gap.xs,
         children: [
-          TicketCode(c.code, size: 13.5, color: quiet ? pal.muted : pal.onAccent),
+          TicketCode(c.code, size: 14, color: quiet ? pal.muted : pal.onAccent),
           if (!over)
             CapsuleSwitch(
               value: c.active,
@@ -81,15 +79,11 @@ class _Fact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 7,
     children: [
-      Padding(
-        padding: const EdgeInsets.only(top: 1),
-        child: Icon(icon, size: 17, color: ink),
-      ),
-      const SizedBox(width: 6),
+      Icon(icon, size: 18, color: ink),
       Expanded(
-        child: Text(words, style: context.text.labelMedium!.copyWith(color: ink, height: 1.35)),
+        child: Text(words, style: context.text.labelMedium!.copyWith(color: ink)),
       ),
     ],
   );

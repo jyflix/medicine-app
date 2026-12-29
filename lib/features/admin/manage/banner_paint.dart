@@ -131,13 +131,15 @@ abstract final class BannerColors {
     (0xFFD9C6FF, 'Lilac'),
     (0xFFA3DCFF, 'Sky'),
     (0xFFB8F2D8, 'Mint'),
+    (0xFFD9EE6B, 'Lime'),
+    (0xFFFFFFFF, 'White'),
     (0xFF087F5B, 'Green'),
   ];
 }
 
-/// A row of colours to choose from. A colour that is not among [colors] stands in front.
-class ColorRow extends StatelessWidget {
-  const ColorRow({
+/// Colours to choose from, in two rows.
+class ColorGrid extends StatelessWidget {
+  const ColorGrid({
     super.key,
     required this.label,
     required this.colors,
@@ -145,33 +147,54 @@ class ColorRow extends StatelessWidget {
     required this.onChanged,
   });
 
+  /// What gets the colour, for a screen reader.
   final String label;
   final List<(int, String)> colors;
   final int value;
   final ValueChanged<int> onChanged;
 
+  /// How different two colours look, roughly.
+  static double _apart(int a, int b) {
+    final x = Color(a), y = Color(b);
+    return (x.r - y.r).abs() + (x.g - y.g).abs() + (x.b - y.b).abs();
+  }
+
+  /// The [colors]. A [value] that is not among them takes the place of the one it is most like.
+  List<(int, String)> get _shown {
+    if (colors.any((c) => c.$1 == value)) return colors;
+    final like = colors.reduce((a, b) => _apart(a.$1, value) <= _apart(b.$1, value) ? a : b);
+    return [for (final c in colors) c == like ? (value, c.$2) : c];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final all = [if (colors.every((c) => c.$1 != value)) (value, 'Own colour'), ...colors];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: context.text.titleSmall),
-        const SizedBox(height: Gap.xs),
-        Wrap(
+    final all = _shown, across = (all.length / 2).ceil();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
           children: [
-            for (final (color, name) in all)
-              Pressable(
-                onTap: () => onChanged(color),
-                label: '$label: $name',
-                selected: color == value,
-                shape: const CircleBorder(),
-                depth: 0.88,
-                child: _Dab(Color(color), chosen: color == value),
+            for (final row in [all.take(across), all.skip(across)])
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final (color, name) in row)
+                    Pressable(
+                      onTap: () => onChanged(color),
+                      label: '$label: $name',
+                      selected: color == value,
+                      shape: const CircleBorder(),
+                      depth: 0.88,
+                      child: _Dab(Color(color), chosen: color == value),
+                    ),
+                  // A shorter second row still stands right under the first one.
+                  for (var i = row.length; i < across; i++) const SizedBox(width: _Dab.size),
+                ],
               ),
           ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -183,12 +206,14 @@ class _Dab extends StatelessWidget {
   final Color color;
   final bool chosen;
 
+  static const double size = 54;
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     final light = color.computeLuminance() > 0.4;
     return SizedBox.square(
-      dimension: 50,
+      dimension: size,
       child: Springy(
         target: chosen ? 1 : 0,
         spring: Motion.bouncy,
@@ -204,7 +229,7 @@ class _Dab extends StatelessWidget {
                   ),
                 ),
               ),
-              child: SizedBox.square(dimension: 38 + 8 * t),
+              child: SizedBox.square(dimension: 42 + 8 * t),
             ),
             DecoratedBox(
               decoration: ShapeDecoration(
@@ -212,7 +237,7 @@ class _Dab extends StatelessWidget {
                 shape: CircleBorder(side: BorderSide(color: pal.line)),
               ),
               child: SizedBox.square(
-                dimension: 38 - 2 * t,
+                dimension: 42 - 2 * t,
                 child: Transform.scale(
                   scale: t.clamp(0, 1.2),
                   child: Icon(

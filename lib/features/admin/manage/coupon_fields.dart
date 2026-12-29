@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
-import '../../staff/coupon_words.dart';
+import '../../staff/coupon_words.dart' show codeProblem;
 
 // The parts of the form for a coupon. Each one shows the coupon as it stands and tells the page
 // about every change.
@@ -36,7 +36,15 @@ class WorthFields extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _Kinds(draft.kind, onKind),
+      CapsuleTabs(
+        options: const [
+          Choice(CouponKind.percent, 'Percent'),
+          Choice(CouponKind.flat, 'Amount'),
+          Choice(CouponKind.freeDelivery, 'Free delivery'),
+        ],
+        value: draft.kind,
+        onChanged: onKind,
+      ),
       Unfold(
         child: switch (draft.kind) {
           CouponKind.percent => Padding(
@@ -51,8 +59,7 @@ class WorthFields extends StatelessWidget {
               label: 'Amount off',
               value: flat,
               textInputAction: TextInputAction.next,
-              validator: (off) =>
-                  off == null || !off.isPositive ? 'Enter how much comes off.' : null,
+              validator: (off) => off == null || !off.isPositive ? 'Enter an amount.' : null,
               onChanged: (off) => onFlat(off ?? Money.zero),
             ),
           ),
@@ -77,7 +84,7 @@ class WorthFields extends StatelessWidget {
           LengthLimitingTextInputFormatter(3),
         ],
         validator: (text) => switch (int.tryParse(text ?? '')) {
-          null => 'Enter how much comes off.',
+          null => 'Enter a percentage.',
           < 1 || > 100 => 'Between 1 and 100.',
           _ => null,
         },
@@ -85,84 +92,74 @@ class WorthFields extends StatelessWidget {
       ),
       const SizedBox(height: Gap.m),
       MoneyField(
-        label: 'At most, if you like',
+        label: 'Maximum discount',
         value: draft.maxOff,
+        // Without one a large order may cost the shop more than it earns with it.
         helper: draft.maxOff == null
-            ? 'Without a limit, a ${Money.of(5000)} basket gets '
-                  '${percentOf(Money.of(5000), draft.value.clamp(0, 100))} off'
+            ? '${percentOf(_large, draft.value.clamp(0, 100))} off a $_large order'
             : null,
         validator: (most) =>
-            most != null && !most.isPositive ? 'Enter an amount, or leave it out.' : null,
+            most != null && !most.isPositive ? 'Enter an amount, or leave it empty.' : null,
         onChanged: (most) => edit((c) => c.copyWith(maxOff: () => most)),
       ),
     ],
   );
+
+  static final _large = Money.of(5000);
 }
 
-/// The kinds beside each other. Without enough room they take as many lines as they need,
-/// because nobody chooses what is out of sight.
-class _Kinds extends StatelessWidget {
-  const _Kinds(this.value, this.onChanged);
-
-  final CouponKind value;
-  final ValueChanged<CouponKind> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final options = [for (final kind in CouponKind.values) Choice(kind, kind.label)];
-    return LayoutBuilder(
-      builder: (context, box) => box.maxWidth >= 312 * MediaQuery.textScalerOf(context).scale(1)
-          ? CapsuleTabs(options: options, value: value, onChanged: onChanged)
-          : ChoiceChips(options: options, value: value, onChanged: onChanged, wraps: true),
-    );
-  }
-}
-
-/// The name for the team, and the code customers type.
-class NameFields extends StatelessWidget {
-  const NameFields({
+/// The name for the team, the code customers type and the terms they read.
+class DetailFields extends StatelessWidget {
+  const DetailFields({
     super.key,
     required this.title,
     required this.code,
+    required this.terms,
     required this.locked,
+    required this.ownTerms,
     required this.taken,
     required this.onTitle,
     required this.onCode,
+    required this.onTerms,
     required this.onSuggest,
+    required this.onWrite,
   });
 
-  final TextEditingController title, code;
+  final TextEditingController title, code, terms;
 
   /// Whether the code has been used, so it has to stay.
   final bool locked;
 
+  /// Whether the terms say something else than the rules would.
+  final bool ownTerms;
+
   /// The codes of the other coupons.
   final Set<String> taken;
-  final ValueChanged<String> onTitle, onCode;
-  final VoidCallback onSuggest;
+  final ValueChanged<String> onTitle, onCode, onTerms;
+
+  /// Go back to the code from the name, and to the terms from the rules.
+  final VoidCallback onSuggest, onWrite;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: Gap.m,
     children: [
       AppField(
         label: 'Name',
         hint: 'Monsoon offer',
         helper: 'Only your team sees it',
-        icon: Icons.label_rounded,
         controller: title,
         capitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
         maxLength: 60,
-        validator: (name) => name!.trim().isEmpty ? 'Give it a name.' : null,
+        validator: (name) => name!.trim().isEmpty ? 'Enter a name.' : null,
         onChanged: onTitle,
       ),
-      const SizedBox(height: Gap.m),
       AppField(
         label: 'Code',
         hint: 'MONSOON10',
-        helper: locked ? null : 'What customers type at the checkout',
-        icon: Icons.confirmation_number_rounded,
+        helper: locked ? 'Used already, so it stays' : null,
         controller: code,
         enabled: !locked,
         style: numberStyle(17, weight: FontWeight.w600).copyWith(letterSpacing: 0.6),
@@ -180,35 +177,45 @@ class NameFields extends StatelessWidget {
               ),
         onChanged: onCode,
       ),
+      AppField(
+        label: 'Terms',
+        controller: terms,
+        capitalization: TextCapitalization.sentences,
+        maxLines: 4,
+        maxLength: 300,
+        suffix: ownTerms
+            ? RoundButton(icon: Icons.auto_awesome_rounded, label: 'Suggest terms', onTap: onWrite)
+            : null,
+        onChanged: onTerms,
+      ),
     ],
   );
 }
 
-/// Whose orders it counts for, and how often.
-class PeopleFields extends StatelessWidget {
-  const PeopleFields(this.draft, this.edit, {super.key});
+/// Which orders it counts for, and how often for the same customer.
+class LimitFields extends StatelessWidget {
+  const LimitFields(this.draft, this.edit, {super.key});
 
   final Coupon draft;
   final EditCoupon edit;
 
   static const _often = [1, 2, 3, 5];
 
-  static String _label(int times) {
-    if (times == 0) return 'No limit';
-    final words = timesWord(times);
-    return words[0].toUpperCase() + words.substring(1);
-  }
-
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      MoneyField(
+        label: 'Minimum order',
+        value: draft.minOrder.isZero ? null : draft.minOrder,
+        onChanged: (least) => edit((c) => c.copyWith(minOrder: least ?? Money.zero)),
+      ),
+      const SizedBox(height: Gap.m),
       PanelGroup(
         children: [
           SwitchRow(
             icon: Icons.celebration_rounded,
             title: 'First order only',
-            subtitle: 'For customers who have never ordered before',
             value: draft.firstOrderOnly,
             onChanged: (on) => edit((c) => c.copyWith(firstOrderOnly: on)),
           ),
@@ -219,71 +226,24 @@ class PeopleFields extends StatelessWidget {
             ? null
             : Padding(
                 key: const ValueKey('often'),
-                padding: const EdgeInsets.only(top: Gap.s),
-                child: ChoiceChips<int>(
-                  wraps: true,
-                  options: [
-                    for (final n in {..._often, if (draft.perUser > 0) draft.perUser, 0})
-                      Choice(n, _label(n)),
+                padding: const EdgeInsets.only(top: Gap.l),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Gap.xs,
+                  children: [
+                    Text('Uses per customer', style: context.text.titleSmall),
+                    ChoiceChips<int>(
+                      // Digits, so that all of them are beside each other with every size of the
+                      // letters.
+                      options: [
+                        for (final n in {..._often, if (draft.perUser > 0) draft.perUser})
+                          Choice(n, '$n'),
+                        const Choice(0, 'No limit'),
+                      ],
+                      value: draft.perUser,
+                      onChanged: (n) => edit((c) => c.copyWith(perUser: n)),
+                    ),
                   ],
-                  value: draft.perUser,
-                  onChanged: (n) => edit((c) => c.copyWith(perUser: n)),
-                ),
-              ),
-      ),
-      const SizedBox(height: Gap.m),
-      MoneyField(
-        label: 'Smallest basket',
-        value: draft.minOrder.isZero ? null : draft.minOrder,
-        helper: draft.minOrder.isZero ? 'Empty for any basket' : null,
-        onChanged: (least) => edit((c) => c.copyWith(minOrder: least ?? Money.zero)),
-      ),
-    ],
-  );
-}
-
-/// The small print, and a way back to the words that follow the rules.
-class SmallPrintField extends StatelessWidget {
-  const SmallPrintField({
-    super.key,
-    required this.text,
-    required this.own,
-    required this.onChanged,
-    required this.onWrite,
-  });
-
-  final TextEditingController text;
-
-  /// Whether it says something else than the rules would.
-  final bool own;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onWrite;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      AppField(
-        label: 'What customers should know',
-        controller: text,
-        capitalization: TextCapitalization.sentences,
-        maxLines: 4,
-        maxLength: 300,
-        onChanged: onChanged,
-      ),
-      Unfold(
-        child: !own
-            ? null
-            : Padding(
-                key: const ValueKey('write'),
-                padding: const EdgeInsets.only(top: Gap.s),
-                child: CapsuleButton(
-                  label: 'Write it for me',
-                  icon: Icons.auto_awesome_rounded,
-                  tone: ButtonTone.soft,
-                  small: true,
-                  expand: false,
-                  onPressed: onWrite,
                 ),
               ),
       ),

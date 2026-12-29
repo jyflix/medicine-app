@@ -15,7 +15,7 @@ class CouponDates extends ConsumerWidget {
   final DateTime now;
   final void Function(DateTime from, DateTime to) onChanged;
 
-  static const _lengths = [(7, '1 week'), (14, '2 weeks'), (30, '30 days'), (90, '90 days')];
+  static const _lengths = [7, 14, 30, 90];
 
   /// The evening of a day. The date on the ticket is then a day on which it still works.
   static DateTime evening(DateTime day) => DateTime(day.year, day.month, day.day, 23, 59);
@@ -58,21 +58,20 @@ class CouponDates extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final days = _days;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PanelGroup(
           children: [
             PanelRow(
-              icon: Icons.play_arrow_rounded,
-              title: 'First day',
+              icon: Icons.event_available_rounded,
+              title: 'Starts',
               value: dayLabel(coupon.startsAt, now),
               onTap: () => _pickStart(context),
             ),
             PanelRow(
-              icon: Icons.stop_rounded,
-              title: 'Last day',
+              icon: Icons.event_busy_rounded,
+              title: 'Ends',
               value: dayLabel(coupon.lastDay, now),
               onTap: () => _pickEnd(context),
             ),
@@ -80,10 +79,9 @@ class CouponDates extends ConsumerWidget {
         ),
         const SizedBox(height: Gap.s),
         ChoiceChips<int>(
-          options: [for (final (days, label) in _lengths) Choice(days, label)],
-          value: days,
+          options: [for (final days in _lengths) Choice(days, '$days days')],
+          value: _days,
           onChanged: (days) => onChanged(coupon.startsAt, endAfter(coupon.startsAt, days)),
-          wraps: true,
         ),
       ],
     );

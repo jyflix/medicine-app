@@ -20,13 +20,16 @@ import 'package:pharmacy/features/admin/manage/coupon_card.dart';
 import 'package:pharmacy/features/admin/manage/delivery_area.dart';
 import 'package:pharmacy/features/admin/manage/live_ticket.dart';
 import 'package:pharmacy/features/admin/manage/message_card.dart';
+import 'package:pharmacy/features/admin/manage/money_card.dart';
 import 'package:pharmacy/features/admin/manage/phones.dart';
 import 'package:pharmacy/features/admin/manage/pin_map.dart';
 import 'package:pharmacy/features/admin/manage/places.dart';
 import 'package:pharmacy/features/admin/manage/review_facts.dart';
 import 'package:pharmacy/features/admin/manage/settings_draft.dart';
+import 'package:pharmacy/features/admin/manage/shop_card.dart';
 import 'package:pharmacy/features/admin/manage/ticket_printer.dart';
 import 'package:pharmacy/features/staff/coupon_words.dart';
+import 'package:pharmacy/features/staff/desk.dart' show ticketsByStatusProvider;
 import 'package:pharmacy/features/staff/review_card.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -139,6 +142,10 @@ final class _OwnersPhone extends GeolocatorPlatform {
     return true;
   }
 }
+
+/// How many banners customers can swipe through at the moment.
+int _showing(WidgetTester tester) =>
+    tester.widget<BannerCarousel>(find.byType(BannerCarousel)).promos.length;
 
 extension on TestApp {
   /// Lets [ms] pass in larger steps than [settle], which is enough for anything but a picture.
@@ -295,30 +302,35 @@ void main() {
       expect(make().stageOn(now), CouponStage.running);
       expect(make(from: _at(20)).stageOn(now), CouponStage.scheduled);
       expect(make(to: _at(17, 23, 59)).stageOn(now), CouponStage.ended);
-      expect(make(from: _at(20)).datesOn(now), contains('From'));
+      expect(make().datesOn(now), 'Until 30 Jun');
+      expect(make(from: _at(20)).datesOn(now), 'Starts Saturday');
       expect(make(to: _at(17, 23, 59)).datesOn(now), startsWith('Ended'));
-    });
-
-    test('says who can use it', () {
-      expect(whoCanUse(make(firstOrderOnly: true, minOrder: Money.of(199)), now), contains('₹199'));
-      expect(whoCanUse(make(perUser: 0), now), isNot(contains('once')));
     });
   });
 
   group('coupons', () {
     testWidgets('running and ended ones, with how often they were used', (tester) async {
-      final app = await _admin(tester, Paths.adminCoupons);
-      expect(app.page('4 running'), isTrue);
-      expect(find.text('WELCOME20'), findsOneWidget);
-      await app.reach(find.text('FESTIVE25'));
-      expect(app.page('Ended'), isTrue);
+      final app = await _admin(tester, Paths.adminCoupons, size: tall);
+      double top(String words) => tester.getTopLeft(find.text(words)).dy;
+      expect(find.byType(CouponCard), findsNWidgets(5));
+      expect(top('Running'), lessThan(top('WELCOME20')));
+      expect(top('WELCOME20'), lessThan(top('Ended')));
+      expect(top('Ended'), lessThan(top('FESTIVE25')));
+      for (final c in app.all.all(Col.coupons)) {
+        final card = find.ancestor(of: find.text(c.code), matching: find.byType(CouponCard));
+        final used = find.text(c.used == 0 ? 'Not used yet' : 'Used ${timesWord(c.used)}');
+        expect(
+          find.descendant(of: card, matching: used),
+          findsOneWidget,
+          reason: c.code,
+        );
+      }
     });
 
     testWidgets('one is switched off and on again', (tester) async {
       final app = await _admin(tester, Paths.adminCoupons);
       await app.press(named('SAVE50 on'));
       expect(app.coupon('SAVE50')!.active, isFalse);
-      expect(app.page('3 running'), isTrue);
       expect(app.page('Switched off'), isTrue);
       await app.press(named('SAVE50 on'));
       expect(app.coupon('SAVE50')!.active, isTrue);
@@ -331,8 +343,8 @@ void main() {
       expect(app.path, Paths.newCoupon);
 
       // Nothing is saved without a name.
-      await app.press(button('Save coupon'));
-      expect(app.page('Give it a name.'), isTrue);
+      await app.press(button('Save'));
+      expect(app.page('Enter a name.'), isTrue);
 
       await app.type('Name', 'Monsoon offer');
       expect(app.written('Code'), 'MONSOON10');
@@ -340,14 +352,14 @@ void main() {
       expect(app.written('Code'), 'MONSOON15');
       expect(tester.widget<TicketPrinter>(find.byType(TicketPrinter)).coupon.worth, '15% off');
 
-      await app.type('At most, if you like', '80');
-      await app.type('Smallest basket', '300');
-      await app.pressText('Twice');
-      await app.pressText('1 week');
-      await app.reach(find.textContaining('In short'));
+      await app.type('Maximum discount', '80');
+      await app.type('Minimum order', '300');
+      await app.pressText('2');
+      await app.pressText('7 days');
+      await app.reach(find.text('Examples'));
       expect(app.page('₹80 off'), isTrue);
 
-      await app.press(button('Save coupon'));
+      await app.press(button('Save'));
       final saved = app.coupon('MONSOON15')!;
       expect(saved.title, 'Monsoon offer');
       expect(saved.value, 15);
@@ -358,7 +370,7 @@ void main() {
       expect(saved.endsAt, _at(24, 23, 59));
       expect(saved.details, smallPrint(saved));
       expect(app.path, Paths.adminCoupons);
-      expect(app.page('5 running'), isTrue);
+      expect(app.page('MONSOON15'), isTrue);
 
       // It really works for a customer.
       final problem = couponProblem(
@@ -378,13 +390,15 @@ void main() {
       testWidgets('a new one is made $what', (tester) async {
         final app = await _admin(tester, Paths.newCoupon, size: size, text: text);
         expect(find.byType(TicketPrinter), findsOneWidget);
-        for (final kind in CouponKind.values) {
-          final right = tester.getRect(find.text(kind.label).first).right;
-          expect(right, lessThan(size.width - Gap.page), reason: '${kind.label} is cut off');
+        for (final kind in ['Percent', 'Amount', 'Free delivery']) {
+          await app.press(named(kind));
+          final tab = tester.getRect(named(kind));
+          expect(tab.right, lessThanOrEqualTo(size.width - Gap.page), reason: '$kind is cut off');
+          expect(tab.left, greaterThanOrEqualTo(Gap.page), reason: '$kind is cut off');
         }
         await app.type('Name', 'Rain offer');
         final code = app.written('Code');
-        await tester.tap(button('Save coupon'));
+        await tester.tap(button('Save'));
         await app.rest();
         expect(app.coupon(code)!.title, 'Rain offer');
         expect(app.path, isNot(Paths.newCoupon));
@@ -393,16 +407,16 @@ void main() {
 
     testWidgets('an amount off, and free delivery', (tester) async {
       final app = await _admin(tester, Paths.newCoupon);
-      await app.pressText('Amount off');
+      await app.press(named('Amount'));
       await app.type('Amount off', '75');
       await app.type('Name', 'Onam');
       expect(app.written('Code'), 'ONAM75');
-      await app.pressText('Free delivery');
+      await app.press(named('Free delivery'));
       expect(app.written('Code'), 'ONAM');
       // Going back finds the amount as it was.
-      await app.pressText('Amount off');
+      await app.press(named('Amount'));
       expect(app.written('Code'), 'ONAM75');
-      await app.press(button('Save coupon'));
+      await app.press(button('Save'));
       expect(app.coupon('ONAM75')!.kind, CouponKind.flat);
       expect(app.coupon('ONAM75')!.value, 7500);
       expect(app.coupon('ONAM75')!.maxOff, isNull);
@@ -417,43 +431,56 @@ void main() {
       await app.press(named('Suggest a code'));
       expect(app.written('Code'), 'MONSOON10');
 
-      await app.reach(find.text('Words on the ticket'));
-      final words = find.widgetWithText(AppField, '10% off any order.');
-      await tester.enterText(
-        find.descendant(of: words, matching: find.byType(EditableText)),
-        'Only this week',
-      );
-      await app.rest();
+      expect(app.written('Terms'), '10% off any order.');
+      expect(named('Suggest terms'), findsNothing);
+      await app.type('Terms', 'Only this week');
       await app.pressText('First order only');
-      expect(find.text('Only this week'), findsWidgets);
-      await app.press(button('Write it for me'));
-      expect(find.text('Only this week'), findsNothing);
+      expect(app.written('Terms'), 'Only this week');
+      await app.press(named('Suggest terms'));
+      expect(app.written('Terms'), '10% off your first order.');
     });
 
     testWidgets('values that make no sense are explained', (tester) async {
       final app = await _admin(tester, Paths.newCoupon);
       await app.type('Name', 'Too good');
       await app.type('Percent off', '150');
-      await app.press(button('Save coupon'));
+      await app.press(button('Save'));
       expect(app.page('Between 1 and 100.'), isTrue);
       await app.type('Percent off', '20');
       await app.type('Code', 'SAVE50');
-      await app.press(button('Save coupon'));
-      expect(app.page('There is already a coupon called SAVE50.'), isTrue);
-      await app.pressText('Amount off');
+      await app.press(button('Save'));
+      expect(app.page('Another coupon has this code.'), isTrue);
+      await app.press(named('Amount'));
       await app.type('Amount off', '0');
-      await app.press(button('Save coupon'));
-      expect(app.page('Enter how much comes off.'), isTrue);
+      await app.press(button('Save'));
+      expect(app.page('Enter an amount.'), isTrue);
       expect(app.all.all(Col.coupons), hasLength(5));
     });
 
-    testWidgets('a used one keeps its code', (tester) async {
+    testWidgets('a used one says how often, and keeps its code', (tester) async {
       final app = await _admin(tester, Paths.coupon('cpn_care15'));
-      expect(app.page('its code has to stay'), isTrue);
+      final week = app.all
+          .all(Col.orders)
+          .where(
+            (o) =>
+                o.bill.couponId == 'cpn_care15' &&
+                !o.status.isFailed &&
+                !o.createdAt.isBefore(_at(12)),
+          )
+          .length;
+      String? figure(String label) => tester
+          .widget<StatTile>(find.byWidgetPredicate((w) => w is StatTile && w.label == label))
+          .value;
+      expect(figure('Used'), '${app.coupon('CARE15')!.used}');
+      expect(figure('This week'), '$week');
+      expect(week, isPositive);
+
+      await app.reach(find.widgetWithText(AppField, 'Code'));
+      expect(app.page('Used already, so it stays'), isTrue);
       final code = tester.widget<AppField>(find.widgetWithText(AppField, 'Code'));
       expect(code.enabled, isFalse);
       await app.type('Percent off', '18');
-      await app.press(button('Save coupon'));
+      await app.press(button('Save'));
       expect(app.coupon('CARE15')!.value, 18);
       expect(app.coupon('CARE15')!.used, greaterThan(0));
     });
@@ -463,11 +490,11 @@ void main() {
       await app.press(find.text('Free delivery'));
       expect(app.path, Paths.coupon('cpn_freeride'));
       await app.pressText('Delete coupon');
-      expect(app.page('Banners that lead to it are taken down.'), isTrue);
+      expect(app.page('Its banner goes too.'), isTrue);
       await app.press(button('Keep it'));
       expect(app.coupon('FREERIDE'), isNotNull);
       await app.pressText('Delete coupon');
-      await app.press(button('Delete coupon'));
+      await app.press(button('Delete'));
       expect(app.coupon('FREERIDE'), isNull);
       expect(app.all.get(Col.promos, 'prm_delivery').active, isFalse);
       expect(app.path, Paths.adminCoupons);
@@ -494,7 +521,7 @@ void main() {
       app.as(app.me.id, 'deleteCoupon', {'id': 'cpn_save50'});
       await app.rest();
       expect(app.page('is not here any more'), isTrue);
-      await app.press(button('See all coupons'));
+      await app.press(button('All coupons'));
       expect(app.path, isNot(Paths.coupon('cpn_save50')));
       await app.push(Paths.coupon('nothing'));
       expect(app.page('is not here any more'), isTrue);
@@ -509,8 +536,8 @@ void main() {
           db.put(Col.coupons, c.copyWith(startsAt: _at(20), endsAt: _at(27, 23, 59)));
         },
       );
-      expect(app.page('3 running, 1 to come'), isTrue);
-      expect(find.byType(CouponCard), findsWidgets);
+      expect(find.text('Scheduled'), findsOneWidget);
+      expect(app.page('Starts Saturday'), isTrue);
       for (final c in app.all.all(Col.coupons).toList()) {
         app.as(app.me.id, 'deleteCoupon', {'id': c.id});
       }
@@ -526,11 +553,12 @@ void main() {
 
     testWidgets('are shown as customers see them, and all of them in a list', (tester) async {
       final app = await _admin(tester, Paths.adminPromos);
-      expect(app.page('3 showing'), isTrue);
       expect(find.byType(PromoCard), findsWidgets);
+      expect(_showing(tester), 3);
       expect(find.byType(BannerCard), findsNWidgets(3));
-      expect(app.page('Shows the coupon FREERIDE'), isTrue);
-      expect(app.page('Opens Vitamins'), isTrue);
+      for (final p in app.all.all(Col.promos)) {
+        expect(find.widgetWithText(BannerCard, p.title), findsOneWidget, reason: p.id);
+      }
     });
 
     testWidgets('one is dragged to another place', (tester) async {
@@ -588,28 +616,28 @@ void main() {
     testWidgets('a new one is made while it is painted', (tester) async {
       final app = await _admin(tester, Paths.adminPromos);
       await app.press(button('New banner'));
-      await tester.tap(button('Save banner'));
+      await tester.tap(button('Save'));
       await app.rest();
-      expect(app.page('Give the banner a title.'), isTrue);
+      expect(app.page('Write a title.'), isTrue);
 
       await app.type('Title', 'Monsoon care');
-      await app.type('Words under it', 'Umbrellas are at the counter.');
+      await app.type('Text', 'Umbrellas are at the counter.');
       Promo shown() => tester.widget<PaintedBanner>(find.byType(PaintedBanner)).promo;
       expect(shown().title, 'Monsoon care');
 
-      await app.press(find.text('Category'));
-      await tester.tap(button('Save banner'));
-      await app.rest();
-      expect(app.page('Choose which category.'), isTrue);
+      expect(app.written('Opens'), 'Offers');
+      await app.press(find.widgetWithText(AppField, 'Opens'));
+      await app.pressText('Category');
       final shelf = app.all.all(Col.categories).first;
-      await app.press(find.text(shelf.name));
+      await app.pressText(shelf.name);
+      expect(app.written('Opens'), shelf.name);
       await app.press(named('Heart'));
       expect(shown().art, 'heart');
       await app.press(named('Background: Blue'));
       expect(shown().colorA, 0xFF2358D6);
-      await app.press(named('Button and details: Mint'));
+      await app.press(named('Accent: Mint'));
 
-      await tester.tap(button('Save banner'));
+      await tester.tap(button('Save'));
       await app.rest();
       final saved = app.all.all(Col.promos).firstWhere((p) => p.title == 'Monsoon care');
       expect(saved.body, 'Umbrellas are at the counter.');
@@ -617,7 +645,7 @@ void main() {
       expect((saved.art, saved.colorA, saved.colorB), ('heart', 0xFF2358D6, 0xFFB8F2D8));
       expect(saved.cta, 'Shop now');
       expect(saved.sort, 4);
-      expect(app.page('4 showing'), isTrue);
+      expect(_showing(tester), 4);
     });
 
     testWidgets('keeps its size while the brush goes over it', (tester) async {
@@ -646,36 +674,37 @@ void main() {
       final app = await _admin(tester, Paths.adminPromos);
       await app.pressText('Vitamins for every day');
       expect(app.page('Edit banner'), isTrue);
-      await app.press(find.text('Product'));
-      expect(app.page('Which product?'), isTrue);
+      await app.press(find.widgetWithText(AppField, 'Opens'));
+      await app.pressText('Product');
       await tester.enterText(find.byType(EditableText).last, 'crepe');
       await app.rest();
       await tester.tap(find.text('Crepe bandage').last);
       await app.rest();
-      await tester.tap(button('Save banner'));
+      expect(app.written('Opens'), 'Crepe bandage');
+      await tester.tap(button('Save'));
       await app.rest();
       final product = app.all.all(Col.products).firstWhere((p) => p.name == 'Crepe bandage');
       expect(app.all.get(Col.promos, 'prm_vitamins').target, 'product:${product.id}');
 
       app.as(_shop, 'setProductActive', {'id': product.id, 'active': false});
       await app.rest();
-      expect(app.page('Not shown. Crepe bandage is off sale'), isTrue);
-      expect(app.page('2 showing'), isTrue);
+      expect(app.page('Not on sale'), isTrue);
+      expect(_showing(tester), 2);
     });
 
     testWidgets('one is switched off, and another deleted', (tester) async {
       final app = await _admin(tester, Paths.adminPromos);
       await app.pressText('Vitamins for every day');
-      await app.press(find.text('Switched on'));
-      await tester.tap(button('Save banner'));
+      await app.press(find.text('Active'));
+      await tester.tap(button('Save'));
       await app.rest();
       expect(app.all.get(Col.promos, 'prm_vitamins').active, isFalse);
-      expect(app.page('2 showing'), isTrue);
+      expect(_showing(tester), 2);
       expect(app.page('Switched off'), isTrue);
 
       await app.pressText('Vitamins for every day');
       await app.press(find.text('Delete banner'));
-      await tester.tap(button('Delete banner'));
+      await tester.tap(button('Delete'));
       await app.rest();
       expect(app.all.find(Col.promos, 'prm_vitamins'), isNull);
       expect(find.byType(BannerCard), findsNWidgets(2));
@@ -686,7 +715,8 @@ void main() {
       final free = app.coupon('FREERIDE')!;
       app.as(app.me.id, 'saveCoupon', free.copyWith(active: false).toJson());
       await app.rest();
-      expect(app.page('Not shown. FREERIDE is switched off'), isTrue);
+      expect(app.page('Coupon switched off'), isTrue);
+      expect(_showing(tester), 2);
       for (final p in app.all.all(Col.promos).toList()) {
         app.as(app.me.id, 'deletePromo', {'id': p.id});
       }
@@ -891,8 +921,8 @@ void main() {
 
       await app.press(find.text('Tell customers'));
       expect(app.path, startsWith(Paths.adminBroadcast));
-      expect(app.written('Title'), 'We are closed on Friday, 26 Jun');
-      expect(app.written('Message'), contains('a day earlier'));
+      expect(app.written('Title'), 'Closed on Fri, 26 Jun');
+      expect(app.written('Message'), contains('a day early'));
       // Nobody wrote anything, so nothing is asked on the way back.
       await app.back();
       expect(app.path, startsWith(Paths.adminSettings));
@@ -1037,7 +1067,7 @@ void main() {
 
     testWidgets('a new shop is put on the map on its first day', (tester) async {
       final app = await _admin(tester, Paths.adminMore, prepare: _firstDay);
-      expect(app.page('Not on the map yet'), isTrue);
+      expect(app.page('Add location'), isTrue);
       await app.pressText('Shop settings');
       // Its group is open already, and says nothing about an area around nowhere.
       expect(app.page('Nobody can order until it is on the map.'), isTrue);
@@ -1357,80 +1387,161 @@ void main() {
     });
   });
 
-  group('message everyone', () {
+  group('send notification', () {
     List<Notice> about(TestApp app, String title) => [
       ...app.all.all(Col.notices).where((n) => n.title == title),
     ];
 
-    testWidgets('counts who gets it, asks, and lands on every phone', (tester) async {
+    /// How many people may use the app besides the one who writes, all of them or of one role.
+    int people(TestApp app, [Role? role]) => app.all
+        .all(Col.users)
+        .where((u) => u.isActive && u.id != app.me.id && (role == null || u.role == role))
+        .length;
+
+    /// Presses the button of the page and says yes to the question.
+    Future<void> send(TestApp app, [int ms = 1000]) async {
+      await app.tester.tap(find.byType(CapsuleButton).last);
+      await app.rest();
+      await app.tester.tap(button('Send'));
+      await app.rest(ms);
+    }
+
+    Set<Role> phones(WidgetTester tester) =>
+        tester.widget<PhonesPreview>(find.byType(PhonesPreview)).roles;
+
+    testWidgets('goes to everyone, after a question, and lands on every phone', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast);
-      final customers = app.all
-          .all(Col.users)
-          .where((u) => u.role == Role.customer && u.isActive)
-          .length;
-      expect(button('Send to $customers people'), findsOneWidget);
+      final all = people(app);
+      expect(phones(tester), {Role.customer, Role.shopkeeper, Role.rider, Role.support});
       await app.type('Title', 'Closed on Sunday');
       await app.type('Message', 'We stay at home.');
-      final phones = tester.widget<PhonesPreview>(find.byType(PhonesPreview));
-      expect((phones.title, phones.body), ('Closed on Sunday', 'We stay at home.'));
+      final shown = tester.widget<PhonesPreview>(find.byType(PhonesPreview));
+      expect((shown.title, shown.body), ('Closed on Sunday', 'We stay at home.'));
 
-      await tester.tap(button('Send to $customers people'));
+      await tester.tap(button('Send to $all people'));
       await app.rest();
-      expect(app.page('Send this to $customers people?'), isTrue);
-      await tester.tap(button('Not yet'));
+      expect(app.page('Send to $all people?'), isTrue);
+      await tester.tap(button('Not now'));
       await app.rest();
       expect(about(app, 'Closed on Sunday'), isEmpty);
       expect(app.written('Title'), 'Closed on Sunday');
 
-      await tester.tap(button('Send to $customers people'));
-      await app.rest();
-      await tester.tap(button('Send it'));
-      await app.rest(500);
-      expect(app.page('Sent to $customers people'), isTrue);
+      await send(app, 500);
+      expect(app.page('Sent to $all people'), isTrue);
       final sent = about(app, 'Closed on Sunday');
-      expect(sent, hasLength(customers));
+      expect(sent, hasLength(all));
       expect(sent.every((n) => n.body == 'We stay at home.'), isTrue);
 
-      // Then the page is ready for the next one, and remembers this one.
+      // Then the page is empty and ready for the next one.
       await app.rest(2000);
       expect(app.written('Title'), isEmpty);
-      await app.reach(find.text('Sent before'));
-      expect(app.page('Customers, by you, just now'), isTrue);
+      expect(app.written('Message'), isEmpty);
+      expect(app.page('Closed on Sunday'), isFalse);
+    });
+
+    testWidgets('what was sent has a list of its own', (tester) async {
+      final app = await _admin(tester, Paths.adminBroadcast);
+      await tester.tap(named('Sent'));
+      await app.rest();
+      expect(app.page('Nothing sent yet'), isTrue);
+      await tester.tap(named('Close'));
+      await app.rest();
+
+      await app.type('Title', 'Closed on Sunday');
+      await send(app);
+      expect(app.page('Everyone, just now'), isFalse, reason: 'it is not below the form');
+      await tester.tap(find.text('View'));
+      await app.rest();
+      expect(app.page('Everyone, just now'), isTrue);
+      await tester.tap(named('Close'));
+      await app.rest();
+
+      await app.press(find.text('Riders'));
+      await app.type('Title', 'Rain is coming');
+      await send(app, 3000);
+      await tester.tap(named('Sent'));
+      await app.rest();
+      expect(app.page('Riders, just now'), isTrue);
+      expect(
+        tester.getTopLeft(find.text('Rain is coming')).dy,
+        lessThan(tester.getTopLeft(find.text('Closed on Sunday')).dy),
+        reason: 'the newest is on top',
+      );
+    });
+
+    testWidgets('everyone, or only some of them', (tester) async {
+      final app = await _admin(tester, Paths.adminBroadcast, size: tall);
+      final all = people(app), customers = people(app, Role.customer);
+      final riders = people(app, Role.rider);
+      Set<String> chosen() => {
+        for (final tile in tester.widgetList<Pressable>(
+          find.byWidgetPredicate((w) => w is Pressable && (w.selected ?? false)),
+        ))
+          tile.label!.split(',').first,
+      };
+      double left(String name) => tester.getTopLeft(find.text(name)).dx;
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+
+      // Everyone comes first.
+      expect(chosen(), {'Everyone'});
+      expect(top('Everyone'), top('Customers'));
+      expect(left('Everyone'), lessThan(left('Customers')));
+      for (final name in ['Shopkeepers', 'Riders', 'Support']) {
+        expect(top(name), greaterThan(top('Everyone')), reason: name);
+      }
+      expect(left('Shopkeepers'), lessThan(left('Riders')));
+      expect(left('Riders'), lessThan(left('Support')));
+
+      // The first tap means only them, the next ones add to it.
+      await app.pressText('Riders');
+      expect(chosen(), {'Riders'});
+      expect(phones(tester), {Role.rider});
+      expect(button('Send to $riders people'), findsOneWidget);
+      await app.pressText('Customers');
+      expect(chosen(), {'Riders', 'Customers'});
+      expect(button('Send to ${customers + riders} people'), findsOneWidget);
+
+      // All of them are everyone, and one tap goes back to that.
+      await app.pressText('Shopkeepers');
+      await app.pressText('Support');
+      expect(chosen(), {'Everyone'});
+      await app.pressText('Support');
+      expect(chosen(), {'Support'});
+      expect(button('Send to 1 person'), findsOneWidget);
+      await app.pressText('Everyone');
+      expect(button('Send to $all people'), findsOneWidget);
     });
 
     testWidgets('the button only says that it worked when it did', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast);
-      final send = find.descendant(
+      final words = find.descendant(
         of: find.byType(CapsuleButton).last,
         matching: find.textContaining('Send to'),
       );
-      bool ticked() => _ticked(tester, send);
+      bool ticked() => _ticked(tester, words);
 
-      await tester.tap(send);
+      await tester.tap(words);
       await app.rest(400);
       expect(app.page('Write a title.'), isTrue);
       expect(ticked(), isFalse, reason: 'nothing was sent without a title');
 
       await app.type('Title', 'Closed on Sunday');
-      await tester.tap(send);
+      await tester.tap(words);
       await app.rest();
-      await tester.tap(button('Not yet'));
+      await tester.tap(button('Not now'));
       await app.rest(700);
-      expect(ticked(), isFalse, reason: 'nothing was sent after "Not yet"');
+      expect(ticked(), isFalse, reason: 'nothing was sent after "Not now"');
 
-      await tester.tap(send);
-      await app.rest();
-      await tester.tap(button('Send it'));
-      await app.rest(700);
+      await send(app, 700);
       expect(ticked(), isTrue, reason: 'it is out, together with the words that say so');
       expect(app.page('Sent to'), isTrue);
       await app.rest(1200);
       expect(ticked(), isFalse);
 
       await app.type('Title', 'Open again');
-      await tester.tap(send);
+      await tester.tap(words);
       await app.rest();
-      await tester.tap(button('Not yet'));
+      await tester.tap(button('Not now'));
       await app.rest(700);
       expect(ticked(), isFalse, reason: 'the second one was not sent');
     });
@@ -1438,10 +1549,7 @@ void main() {
     testWidgets('the next one can be written at once', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast);
       await app.type('Title', 'Closed on Sunday');
-      await tester.tap(find.byType(CapsuleButton).last);
-      await app.rest();
-      await tester.tap(button('Send it'));
-      await app.rest(700);
+      await send(app, 700);
       expect(about(app, 'Closed on Sunday'), isNotEmpty);
       await app.type('Title', 'Open again');
       await app.rest(2000);
@@ -1454,10 +1562,7 @@ void main() {
     testWidgets('nothing is lost by leaving as soon as it is sent', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast);
       await app.type('Title', 'Closed on Sunday');
-      await tester.tap(find.byType(CapsuleButton).last);
-      await app.rest();
-      await tester.tap(button('Send it'));
-      await app.rest(700);
+      await send(app, 700);
       await app.back();
       expect(app.path, isNot(Paths.adminBroadcast));
       // The page would have been cleared by now, and nothing goes wrong without it.
@@ -1465,44 +1570,88 @@ void main() {
       expect(about(app, 'Closed on Sunday'), isNotEmpty);
     });
 
-    testWidgets('several roles, with a link that only customers get', (tester) async {
-      final app = await _admin(tester, Paths.adminBroadcast);
-      final counts = app.container.read(audienceProvider);
-      expect(counts.containsKey(Role.admin), isFalse);
-      final riders = counts[Role.rider]!, customers = counts[Role.customer]!;
+    testWidgets('only customers have a page to open', (tester) async {
+      final app = await _admin(tester, Paths.adminBroadcast, size: tall);
+      final opens = find.widgetWithText(AppField, 'Opens');
+      expect(opens, findsOneWidget, reason: 'customers are part of everyone');
+      await app.pressText('Riders');
+      expect(opens, findsNothing);
+      await app.pressText('Customers');
+      expect(app.written('Opens'), 'Nothing');
+
+      await app.press(opens);
+      expect(find.text('Coupon'), findsNothing, reason: 'a notification cannot lead to one');
+      await app.pressText('Offers');
+      expect(app.written('Opens'), 'Offers');
       await app.type('Title', 'Rain is coming');
-      await app.press(find.text('Riders'));
-      expect(app.page('For customers'), isTrue);
-      await app.press(find.text('Offers'));
-      await tester.tap(button('Send to ${customers + riders} people'));
-      await app.rest();
-      await tester.tap(button('Send it'));
-      await app.rest();
+      await send(app);
       final sent = about(app, 'Rain is coming');
-      expect(sent, hasLength(customers + riders));
+      expect(sent, hasLength(people(app, Role.customer) + people(app, Role.rider)));
       for (final n in sent) {
         final isCustomer = app.all.get(Col.users, n.userId).role == Role.customer;
         expect(n.route, isCustomer ? Paths.offers : '', reason: n.userId);
       }
       await app.rest(2000);
-      expect(app.page('Customers and riders, by you'), isTrue);
+      expect(app.written('Opens'), 'Nothing', reason: 'the next one starts empty');
+    });
+
+    testWidgets('opens a category or a product that was picked', (tester) async {
+      final app = await _admin(tester, Paths.adminBroadcast, size: tall);
+      final opens = find.widgetWithText(AppField, 'Opens');
+      final category = app.all.all(Col.categories).firstWhere((c) => c.name == 'Vitamins');
+      await app.press(opens);
+      await app.pressText('Category');
+      await app.pressText('Vitamins');
+      expect(app.written('Opens'), 'Vitamins');
+      await app.type('Title', 'New vitamins');
+      await send(app, 3000);
+      expect(about(app, 'New vitamins').map((n) => n.route), contains(Paths.category(category.id)));
+
+      final names = [for (final p in app.all.all(Col.products)) p.name];
+      final product = app.all
+          .all(Col.products)
+          .firstWhere(
+            (p) => p.active && p.mayPromote && names.where((n) => n == p.name).length == 1,
+          );
+      await app.press(opens);
+      await app.pressText('Product');
+      // Changing one's mind changes nothing.
+      await tester.tap(named('Close').last);
+      await app.rest();
+      expect(app.written('Opens'), 'Nothing');
+      await app.press(opens);
+      await app.pressText('Product');
+      await tester.enterText(find.byType(EditableText).last, product.name);
+      await app.rest();
+      await tester.tap(
+        find.descendant(of: find.byType(PanelRow), matching: find.text(product.name)).last,
+      );
+      await app.rest();
+      expect(app.written('Opens'), product.name);
+      await app.type('Title', 'New on the shelf');
+      await send(app, 3000);
+      expect(
+        about(app, 'New on the shelf').map((n) => n.route),
+        contains(Paths.product(product.id)),
+      );
     });
 
     testWidgets('needs a title and somebody to get it', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast);
       await app.press(find.text('Customers'));
-      expect(find.text('Where does it lead?'), findsNothing);
+      await app.press(find.text('Customers'));
       await tester.tap(button('Send'));
       await app.rest();
-      expect(app.page('Write a title.'), isTrue);
       expect(app.page('Choose who gets it.'), isTrue);
-      await app.type('Title', 'Only for one');
       await app.press(find.text('Support'));
       expect(app.page('Choose who gets it.'), isFalse);
+      await app.reach(find.widgetWithText(AppField, 'Title'));
+      expect(app.page('Write a title.'), isTrue);
+      await app.type('Title', 'Only for one');
       await tester.tap(button('Send to 1 person'));
       await app.rest();
-      expect(app.page('Send this to 1 person?'), isTrue);
-      await tester.tap(button('Send it'));
+      expect(app.page('Send to 1 person?'), isTrue);
+      await tester.tap(button('Send'));
       await app.rest();
       expect(about(app, 'Only for one'), hasLength(1));
       await app.rest(2000);
@@ -1510,9 +1659,9 @@ void main() {
 
     testWidgets('waits for somebody to write to', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast, prepare: _firstDay);
-      expect(app.page('Nobody to write to yet'), isTrue);
+      expect(app.page('Nobody to notify yet'), isTrue);
       expect(find.byType(AppField), findsNothing);
-      await app.press(button('Add a team member'));
+      await app.press(button('Add staff'));
       expect(app.path, Paths.newStaff);
       await app.back();
       // The first rider joins while the page is open.
@@ -1523,19 +1672,21 @@ void main() {
         'password': 'first-day-2026',
       });
       await app.rest();
-      expect(app.page('Nobody to write to yet'), isFalse);
+      expect(app.page('Nobody to notify yet'), isFalse);
+      // There is nobody to choose between.
+      expect(find.text('Everyone'), findsNothing);
+      expect(find.text('Riders'), findsOneWidget);
       await app.type('Title', 'Welcome to the team');
-      await app.pressText('Riders');
       await tester.tap(button('Send to 1 person'));
       await app.rest();
-      await tester.tap(button('Send it'));
+      await tester.tap(button('Send'));
       await app.rest(2000);
       expect(app.all.all(Col.notices).map((n) => n.title), contains('Welcome to the team'));
     });
 
     testWidgets('somebody who is blocked meanwhile is not counted', (tester) async {
       final app = await _admin(tester, Paths.adminBroadcast);
-      final before = app.container.read(audienceProvider)[Role.customer]!;
+      final before = people(app);
       app.as(app.me.id, 'setUserStatus', {'id': 'usr_zoya', 'status': 'blocked'});
       await app.rest();
       expect(button('Send to ${before - 1} people'), findsOneWidget);
@@ -1544,7 +1695,7 @@ void main() {
     test('says who got it in plain words', () {
       expect(receivers('customer'), 'Customers');
       expect(receivers('customer, rider'), 'Customers and riders');
-      expect(receivers('customer, rider'), 'Customers and riders');
+      expect(receivers('customer, shopkeeper, support'), 'Customers, shopkeepers and support');
       expect(receivers('something new'), 'Something new');
     });
   });
@@ -1559,13 +1710,16 @@ void main() {
       await app.press(button('Hide'));
       expect(app.all.get(Col.reviews, first.id).hidden, isTrue);
       expect(app.page('${before.shown - 1} reviews'), isTrue);
-      expect(app.page('Only ${first.userName.split(' ').first} still sees it'), isTrue);
+      expect(
+        find.descendant(of: find.byType(ReviewCard).first, matching: find.text('Hidden')),
+        findsOneWidget,
+      );
       expect(app.log.first.action, 'Hid a review');
 
       await app.press(find.text('Hidden'));
       expect(find.byType(ReviewCard), findsNWidgets(before.hidden + 1));
-      while (button('Show again').evaluate().isNotEmpty && !app.page('Show all')) {
-        await app.press(button('Show again'));
+      for (var left = before.hidden + 1; left > 0; left--) {
+        await app.press(button('Show'));
       }
       expect(app.all.all(Col.reviews).where((r) => r.hidden), isEmpty);
       // Nothing is hidden any more, so everything is back.
@@ -1583,9 +1737,9 @@ void main() {
       // The only one with a single star is hidden. It does not count, but it can be found.
       await app.press(named('1 star, 0 reviews'));
       expect(tester.widget<ReviewCard>(find.byType(ReviewCard)).review.hidden, isTrue);
-      await app.press(button('Show again'));
+      await app.press(button('Show'));
       expect(named('1 star, 1 review'), findsOneWidget);
-      await app.press(find.text('Show all'));
+      await app.press(find.text('All'));
       expect(tester.widgetList<ReviewCard>(find.byType(ReviewCard)).length, greaterThan(1));
     });
 
@@ -1600,7 +1754,7 @@ void main() {
         },
       );
       await app.press(named('1 star, 0 reviews'));
-      expect(app.page('No review has this many stars'), isTrue);
+      expect(app.page('No 1 star reviews'), isTrue);
       await app.press(named('1 star, 0 reviews'));
       expect(find.byType(ReviewCard), findsWidgets);
     });
@@ -1621,7 +1775,12 @@ void main() {
       expect(find.text('Not for me.'), findsOneWidget);
       final first = tester.widgetList<ReviewCard>(find.byType(ReviewCard)).first.review;
       expect(first.text, 'Not for me.');
-      await app.press(named('Open ${app.all.get(Col.products, id).name}'));
+      await app.press(
+        find.descendant(
+          of: find.byType(ReviewCard).first,
+          matching: find.text(app.all.get(Col.products, id).name),
+        ),
+      );
       expect(app.path, Paths.shopProduct(id));
     });
 
@@ -1655,8 +1814,8 @@ void main() {
         (
           'Changed a price',
           'Crepe bandage: ₹90 to ₹95',
-          'changed the price of Crepe bandage',
-          'From ₹90 to ₹95',
+          'changed the price of Crepe bandage to ₹95',
+          'Was ₹90',
         ),
         (
           'Received cash',
@@ -1679,18 +1838,18 @@ void main() {
         (
           'Sent a message to customer, rider',
           'Closed on Sunday',
-          'wrote to customers and riders',
+          'notified customers and riders',
           'Closed on Sunday',
         ),
         (
           'Took down a banner',
           'Free for all. The coupon was deleted',
-          'took down the banner "Free for all"',
+          'took down banner "Free for all"',
           'The coupon was deleted',
         ),
         ('Blocked an account', 'Zoya Khan, customer', 'blocked Zoya Khan, customer', ''),
         ('Approved an account', 'Kiran Gowda, rider', 'approved Kiran Gowda, rider', ''),
-        ('Opened a bag again', 'PL-1042', 'opened the bag of PL-1042 again', ''),
+        ('Opened a bag again', 'PL-1042', 'reopened the bag of PL-1042', ''),
         (
           'Recalled a batch',
           'Crocin 650, batch PC2611. Some strips have the wrong label',
@@ -1700,7 +1859,7 @@ void main() {
         (
           'Took back a recall',
           'Crocin 650, batch PC2611',
-          'took back the recall of batch PC2611 of Crocin 650',
+          'cancelled the recall of batch PC2611 of Crocin 650',
           '',
         ),
         (
@@ -1712,15 +1871,10 @@ void main() {
         (
           'Unpacked a bag that came back',
           'PL-1042. Thrown away: 1 × Insulin 30/70',
-          'unpacked the bag of PL-1042, which came back',
+          'unpacked the returned bag of PL-1042',
           'Thrown away: 1 × Insulin 30/70',
         ),
-        (
-          'Unpacked a bag that came back',
-          'PL-1042',
-          'unpacked the bag of PL-1042, which came back',
-          '',
-        ),
+        ('Unpacked a bag that came back', 'PL-1042', 'unpacked the returned bag of PL-1042', ''),
         (
           'Unpacked new stock',
           'S-117 from S. K. Traders, 3 products, 130 packs. Not in the box: 12 × Diaper rash cream',
@@ -1732,8 +1886,8 @@ void main() {
         (
           'Corrected what a pack cost',
           'Paracetamol 650, batch KVP9457: ₹20 to ₹22',
-          'corrected what a pack of Paracetamol 650 cost',
-          '₹20 to ₹22. Batch KVP9457',
+          'corrected the purchase price of Paracetamol 650 to ₹22',
+          'Was ₹20. Batch KVP9457',
         ),
         (
           'Counted the drawer',
@@ -1741,7 +1895,7 @@ void main() {
           'counted ₹600.50 in the drawer',
           '₹20 short. Wrong change',
         ),
-        ('Paid a rider', '₹120 by UPI to Faizan Ahmed', 'paid Faizan Ahmed ₹120 by UPI', ''),
+        ('Paid a rider', '₹120 by UPI to Faizan Ahmed', 'paid ₹120 by UPI to Faizan Ahmed', ''),
         (
           'Credited a wallet',
           '₹50 to S. Kumar: Sorry. It came late',
@@ -1771,18 +1925,18 @@ void main() {
           .fold(0, (n, day) => n + day.entries.length);
       expect(shown(), all);
       await app.press(find.text('Money'));
-      expect(app.page('received ₹'), isTrue);
-      expect(app.page('corrected the stock'), isFalse);
-      await app.press(find.text('Everything'));
+      expect(app.page('Received ₹'), isTrue);
+      expect(app.page('Corrected the stock'), isFalse);
+      await app.press(find.text('All'));
       await tester.enterText(find.byType(EditableText), 'ors orange');
       await app.rest();
-      expect(app.page('corrected the stock of ORS orange'), isTrue);
-      expect(app.page('received ₹'), isFalse);
+      expect(app.page('Corrected the stock of ORS orange'), isTrue);
+      expect(app.page('Received ₹'), isFalse);
       await tester.enterText(find.byType(EditableText), 'no such thing');
       await app.rest();
-      expect(app.page('Nothing in the log fits'), isTrue);
-      await app.press(find.text('Show everything'));
-      expect(app.page('received ₹'), isTrue);
+      expect(app.page('No activity found'), isTrue);
+      await app.press(find.text('Show all'));
+      expect(app.page('Received ₹'), isTrue);
       expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, isEmpty);
     });
 
@@ -1792,18 +1946,46 @@ void main() {
       app.as(_shop, 'setProductActive', {'id': product.id, 'active': false});
       await app.rest(1500);
       expect(app.page('Today'), isTrue);
-      expect(app.page('took Crepe bandage off sale'), isTrue);
-      await app.press(find.textContaining('took Crepe bandage off sale'));
+      expect(app.page('Took Crepe bandage off sale'), isTrue);
+      await app.press(find.textContaining('Took Crepe bandage off sale'));
+      await app.press(button('Open product'));
       expect(app.path, Paths.shopProduct(product.id));
     });
 
-    testWidgets('my own entries say so', (tester) async {
+    testWidgets('an entry tells the reason, and who it was', (tester) async {
+      final app = await _admin(tester, Paths.adminAudit);
+      app.as(app.me.id, 'creditWallet', {
+        'userId': 'usr_harish',
+        'amount': 5000,
+        'reason': 'It came two days late',
+      });
+      await app.rest(1500);
+      expect(app.page('It came two days late'), isFalse, reason: 'the list stays short');
+      await app.press(find.textContaining('₹50 in the wallet'));
+      for (final words in ['It came two days late', 'You']) {
+        expect(find.text(words), findsOneWidget, reason: words);
+      }
+      await app.press(button('Open profile'));
+      expect(app.path, Paths.adminPerson('usr_harish'));
+    });
+
+    testWidgets('one person can be picked, also me', (tester) async {
       final app = await _admin(tester, Paths.adminAudit);
       app.as(app.me.id, 'setShopOpen', {'open': false});
       await app.rest(1500);
-      expect(app.page('You closed the shop'), isTrue);
-      await app.press(find.text('You').first);
-      expect(app.page('received ₹'), isFalse);
+      expect(app.page('You, '), isTrue);
+      final ravi = app.log.firstWhere((e) => e.actorId == _shop).actorName;
+      await app.press(named('Filter by person, everyone'));
+      await app.press(find.text('You'));
+      expect(app.page('Closed the shop'), isTrue);
+      expect(app.page('Received ₹'), isFalse);
+      await app.press(named('Filter by person, You'));
+      await app.press(find.text(ravi).last);
+      expect(app.page('Closed the shop'), isFalse);
+      expect(app.page('Received ₹'), isTrue);
+      await app.press(named('Filter by person, $ravi'));
+      await app.press(find.text('Everyone'));
+      expect(app.page('Closed the shop'), isTrue);
     });
 
     testWidgets('nothing has happened yet', (tester) async {
@@ -1816,7 +1998,7 @@ void main() {
           }
         },
       );
-      expect(app.page('Nothing has happened yet'), isTrue);
+      expect(app.page('No activity yet'), isTrue);
     });
   });
 
@@ -1858,7 +2040,8 @@ void main() {
         await typeInSight(app, 'Percent off', '20');
         await typeInSight(app, 'Name', 'Monsoon offer');
         await typeInSight(app, 'Code', 'RAIN20');
-        await typeInSight(app, 'Smallest basket', '300');
+        await typeInSight(app, 'Terms', 'Only this week');
+        await typeInSight(app, 'Minimum order', '300');
       });
 
       testWidgets('what is typed into a banner stays in sight $what', (tester) async {
@@ -1899,8 +2082,6 @@ void main() {
   });
 
   group('for a screen reader', () {
-    /// Tall enough to have everything on it at once.
-
     for (final (page, path) in [
       ('manage', Paths.adminMore),
       ('coupons', Paths.adminCoupons),
@@ -1909,7 +2090,7 @@ void main() {
       ('banners', Paths.adminPromos),
       ('a banner', Paths.adminPromos),
       ('shop settings', Paths.adminSettings),
-      ('a message', Paths.adminBroadcast),
+      ('a notification', Paths.adminBroadcast),
       ('reviews', Paths.adminReviews),
       ('the activity log', Paths.adminAudit),
     ]) {
@@ -2086,7 +2267,7 @@ void main() {
       expect(tester.widgetList<Text>(letters).map((t) => t.data).join(), code);
       await app.rest(300);
       expect(tester.hasRunningAnimations, isFalse);
-      await tester.tap(button('Save coupon'));
+      await tester.tap(button('Save'));
       await app.rest(400);
       expect(app.coupon(code)!.title, 'Rain offer');
       expect(app.path, isNot(Paths.newCoupon));
@@ -2104,7 +2285,7 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
       await tester.tap(find.byType(CapsuleButton).last);
       await app.rest();
-      await tester.tap(button('Send it'));
+      await tester.tap(button('Send'));
       await app.rest(2000);
       expect(app.all.all(Col.notices).where((n) => n.title == 'Closed on Sunday'), isNotEmpty);
       expect(app.written('Title'), isEmpty);
@@ -2139,7 +2320,7 @@ void main() {
         matching: find.byType(PromoCard),
       );
       expect(cards, findsOneWidget);
-      await tester.tap(button('Save banner'));
+      await tester.tap(button('Save'));
       await app.rest();
 
       await app.push(Paths.adminSettings);
@@ -2154,68 +2335,83 @@ void main() {
   });
 
   group('manage', () {
-    testWidgets('every tool says what is going on in it, live', (tester) async {
+    testWidgets('a number only where something waits, live', (tester) async {
       final app = await _admin(tester, Paths.adminMore, size: tall);
-      expect(app.page('4 running'), isTrue);
-      expect(app.page('3 showing'), isTrue);
-      expect(app.page('Open day and night'), isTrue);
-      final since = _at(12);
-      final fresh = app.all.all(Col.reviews).where((r) => !r.createdAt.isBefore(since)).length;
-      expect(app.page('$fresh reviews this week'), isTrue);
+      final low = app.all.all(Col.products).where((p) => p.isLow).length;
+      final open = app.container.read(ticketsByStatusProvider)[TicketStatus.open]!;
+      expect(low, isPositive);
+      expect(named('Stock, $low running low'), findsOneWidget);
+      expect(named('Tickets, ${open.length} to answer'), findsOneWidget);
+      for (final quiet in ['Reports', 'Riders', 'Wallets', 'Reviews', 'Coupons', 'Banners']) {
+        expect(named(quiet), findsOneWidget, reason: quiet);
+      }
+      expect(named('Shop settings, open'), findsOneWidget);
+      expect(tester.widget<DoorSign>(find.byType(DoorSign)).open, isTrue);
 
       app
-        ..as(app.me.id, 'deleteCoupon', {'id': 'cpn_save50'})
-        ..as(app.me.id, 'deletePromo', {'id': 'prm_vitamins'})
+        ..as(app.me.id, 'updateTicket', {'id': open.first.id, 'status': 'resolved'})
         ..as(app.me.id, 'setShopOpen', {'open': false});
       await app.rest();
-      expect(app.page('3 running'), isTrue);
-      expect(app.page('2 showing'), isTrue);
-      expect(app.page('Closed for now'), isTrue);
-      expect(app.page('You, just now'), isTrue);
+      expect(named('Tickets, ${open.length - 1} to answer'), findsOneWidget);
+      expect(named('Shop settings, closed'), findsOneWidget);
+      expect(tester.widget<ShopFront>(find.byType(ShopFront)).open, 0);
+    });
+
+    testWidgets('what there is to collect and to pay leads to whom', (tester) async {
+      final app = await _admin(tester, Paths.adminMore);
+      final sums = app.container.read(openSumsProvider)!;
+      expect(named('To collect, ${sums.cash}'), findsOneWidget);
+      await tester.tap(named('To pay, ${sums.earned + sums.wallets}'));
+      await app.rest();
+      expect(find.text('${sums.earned}'), findsOneWidget);
+      await tester.tap(find.text('${sums.wallets}'));
+      await app.rest();
+      expect(app.path, AdminPaths.wallets);
+      await app.back();
+      await tester.tap(named('To collect, ${sums.cash}'));
+      await app.rest();
+      expect(app.path, Paths.shopRiders);
     });
 
     testWidgets('a shop on its first day says what is missing and what to do', (tester) async {
       final app = await _admin(tester, Paths.adminMore, prepare: _firstDay);
-      expect(app.page('No riders yet'), isTrue);
-      expect(app.page('Owed to you'), isFalse, reason: 'nobody can owe anything yet');
-      await app.press(find.text('Customer wallets'));
-      expect(app.page('Nothing in the wallets yet'), isTrue);
-      await app.back();
-      for (final (tool, fact, words) in [
-        ('Coupons', 'None yet', 'No coupons yet'),
-        ('Banners', 'None showing', 'No banners yet'),
-        ('Shop settings', 'Not on the map yet', 'Nobody can order until it is on the map.'),
-        ('Message everyone', 'No customers yet', 'Nobody to write to yet'),
-        ('Reviews', 'None yet', 'No reviews yet'),
-        ('Activity log', 'Nothing yet', 'Nothing has happened yet'),
-        ('Tickets', 'Nobody is waiting', 'Everybody has an answer'),
+      expect(app.page('Add location'), isTrue);
+      expect(app.page('To collect'), isFalse, reason: 'nobody can owe anything yet');
+      for (final (tool, words) in [
+        ('Shop settings, not on the map yet', 'Nobody can order until it is on the map.'),
+        ('Wallets', 'Wallets are empty'),
+        ('Tickets', 'Everybody has an answer'),
+        ('Reviews', 'No reviews yet'),
+        ('Coupons', 'No coupons yet'),
+        ('Banners', 'No banners yet'),
+        ('Send notification', 'Nobody to notify yet'),
+        ('Activity log', 'No activity yet'),
       ]) {
-        await app.press(named('$tool, $fact'));
+        await app.press(named(tool));
         expect(app.page(words), isTrue, reason: tool);
         await app.back();
       }
-      await app.reach(find.text('Categories'));
-      expect(app.page('No products yet'), isTrue);
     });
 
     testWidgets('every tool and every screen of the shop opens', (tester) async {
       final app = await _admin(tester, Paths.adminMore);
       for (final (title, path) in [
+        ('Shop settings', Paths.adminSettings),
         ('Reports', Paths.shopReports),
-        ('Riders and cash', Paths.shopRiders),
-        ('Customer wallets', AdminPaths.wallets),
+        ('Riders', Paths.shopRiders),
+        ('Wallets', AdminPaths.wallets),
         ('Tickets', AdminPaths.tickets),
+        ('Reviews', Paths.adminReviews),
         ('Coupons', Paths.adminCoupons),
         ('Banners', Paths.adminPromos),
-        ('Shop settings', Paths.adminSettings),
-        ('Message everyone', Paths.adminBroadcast),
-        ('Reviews', Paths.adminReviews),
-        ('Activity log', Paths.adminAudit),
+        ('Send notification', Paths.adminBroadcast),
         // The shop's own tabs would lead an owner out of their part of the app.
         ('Counter', '${Paths.adminMore}/counter'),
         ('Stock', '${Paths.adminMore}/stock'),
         ('Categories', Paths.shopCategories),
-        ('Your profile', Paths.profile),
+        ('Rx register', Paths.rxRegister),
+        ('Activity log', Paths.adminAudit),
+        (app.me.name, Paths.profile),
         ('Notifications', Paths.notices),
         ('Settings', Paths.settings),
       ]) {

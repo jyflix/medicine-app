@@ -8,13 +8,22 @@ import '../../../core/kit.dart';
 /// Keeps a preview in sight while somebody fills in the form under it, as a sliver. It folds
 /// up on the way, and what scrolls beneath it fades away.
 class FoldingHeader extends StatelessWidget {
-  const FoldingHeader({super.key, required this.full, required this.least, required this.builder});
+  const FoldingHeader({
+    super.key,
+    required this.full,
+    required this.least,
+    this.ground,
+    required this.builder,
+  });
 
   /// The height at the top of the page.
   final double full;
 
   /// The height once the page has scrolled.
   final double least;
+
+  /// The colour behind it. Null is the one of a page.
+  final Color? ground;
 
   /// Draws the preview at a height between the two. `fold` goes from 0, open, to 1.
   final Widget Function(BuildContext context, double height, double fold) builder;
@@ -23,7 +32,7 @@ class FoldingHeader extends StatelessWidget {
 
   /// Whether there is room for a preview that stays. Without it the preview scrolls away.
   static bool fits(BuildContext context) =>
-      MediaQuery.sizeOf(context).height >= 700 && MediaQuery.textScalerOf(context).scale(10) < 13.5;
+      MediaQuery.sizeOf(context).height >= 700 && context.roomy;
 
   @override
   Widget build(BuildContext context) => Springy(
@@ -46,7 +55,7 @@ class FoldingHeader extends StatelessWidget {
   );
 
   Widget _framed(BuildContext context, double height, double fold) {
-    final background = context.pal.bg;
+    final background = ground ?? context.pal.bg;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(

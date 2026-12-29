@@ -15,7 +15,7 @@ class LiveTicket extends StatelessWidget {
 
   /// Everything on it, to be read aloud.
   static String spoken(Coupon c, DateTime now) =>
-      'The ticket so far. ${c.worth}. ${c.details} ${c.datesOn(now)}. '
+      'Preview. ${c.worth}. ${c.details} ${c.datesOn(now)}. '
       '${c.code.isEmpty ? 'No code yet' : 'Code ${c.code}'}';
 
   @override

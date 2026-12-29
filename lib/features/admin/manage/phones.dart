@@ -45,12 +45,16 @@ class _PhonesPreviewState extends State<PhonesPreview> {
   /// Where the phones stand: the first in front, the others looking out from behind it.
   static const _places = [0, 1, -1, 2, -2];
 
+  /// The words on them are part of a picture, so they grow less than those of the page.
+  static const _largest = 1.12;
+
   @override
   Widget build(BuildContext context) {
-    final full = (MediaQuery.sizeOf(context).height * 0.31).clamp(190.0, 262.0);
+    // A message of three lines is always there to the end, also below the clock.
+    final words = 89 * context.letters.clamp(1.0, _largest);
     return FoldingHeader(
-      full: full,
-      least: math.min(162, full),
+      full: math.max(MediaQuery.sizeOf(context).height * 0.31, 147 + words).clamp(0, 262),
+      least: 75 + words,
       builder: (context, height, fold) => SizedBox(
         height: height,
         child: Semantics(
@@ -60,7 +64,7 @@ class _PhonesPreviewState extends State<PhonesPreview> {
               ? 'A phone without a message yet'
               : 'How it looks on a phone: ${[widget.title, widget.body].join('. ')}',
           child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
+            maxScaleFactor: _largest,
             child: Shaker(
               key: _shaker,
               child: LayoutBuilder(builder: (context, box) => _phones(box.maxWidth, fold)),
@@ -83,45 +87,56 @@ class _PhonesPreviewState extends State<PhonesPreview> {
       child: Stack(
         alignment: Alignment.topCenter,
         children: [
-          for (final role in order)
-            Springy(
-              key: ValueKey(role),
-              target: chosen.contains(role) ? _places[chosen.indexOf(role)].toDouble() : 0,
-              spring: Motion.bouncy,
-              builder: (context, at, child) => Springy(
-                target: chosen.contains(role) ? 1 : 0,
-                builder: (context, there, _) {
-                  final back = at.abs().clamp(0.0, 2.0);
-                  return Opacity(
-                    opacity: there.clamp(0, 1),
-                    child: Transform.translate(
-                      offset: Offset(at * step, 4 + back * 15 + 60 * (1 - there)),
-                      child: Transform.rotate(
-                        angle: at * 0.035,
-                        alignment: Alignment.bottomCenter,
-                        child: Transform.scale(
-                          scale: 1 - back * 0.05,
-                          alignment: Alignment.topCenter,
-                          child: child,
-                        ),
+          // With an even number of them one side has more, so they all move over a little.
+          Springy(
+            target: chosen.length.isEven ? -step / 2 : 0,
+            builder: (context, by, phones) =>
+                Transform.translate(offset: Offset(by, 0), child: phones),
+            child: Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                for (final role in order)
+                  Springy(
+                    key: ValueKey(role),
+                    target: chosen.contains(role) ? _places[chosen.indexOf(role)].toDouble() : 0,
+                    spring: Motion.bouncy,
+                    builder: (context, at, child) => Springy(
+                      target: chosen.contains(role) ? 1 : 0,
+                      builder: (context, there, _) {
+                        final back = at.abs().clamp(0.0, 2.0);
+                        return Opacity(
+                          opacity: there.clamp(0, 1),
+                          child: Transform.translate(
+                            offset: Offset(at * step, 4 + back * 15 + 60 * (1 - there)),
+                            child: Transform.rotate(
+                              angle: at * 0.035,
+                              alignment: Alignment.bottomCenter,
+                              child: Transform.scale(
+                                scale: 1 - back * 0.05,
+                                alignment: Alignment.topCenter,
+                                child: child,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    // Taller than the header, so that it runs off its lower edge.
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      maxHeight: _Phone.height,
+                      child: _Phone(
+                        role: role,
+                        width: wide,
+                        front: chosen.firstOrNull == role,
+                        fold: fold,
+                        preview: widget,
                       ),
                     ),
-                  );
-                },
-              ),
-              // Taller than the header, so that it runs off its lower edge.
-              child: OverflowBox(
-                alignment: Alignment.topCenter,
-                maxHeight: _Phone.height,
-                child: _Phone(
-                  role: role,
-                  width: wide,
-                  front: chosen.firstOrNull == role,
-                  fold: fold,
-                  preview: widget,
-                ),
-              ),
+                  ),
+              ],
             ),
+          ),
           Positioned(
             left: 0,
             right: 0,

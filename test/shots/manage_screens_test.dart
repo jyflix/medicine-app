@@ -381,7 +381,7 @@ void main() {
       final app = await _open(tester, Paths.adminCoupons);
       await app.push(Paths.newCoupon);
       await app.type('Name', 'Monsoon offer');
-      await app.start(find.widgetWithText(CapsuleButton, 'Save coupon'));
+      await app.start(find.widgetWithText(CapsuleButton, 'Save'));
       await filmstrip(tester, 'manage_ticket_film_tear', const [
         100, 200, 260, 320, 380, 440, 500, 560, 640, 760, 900, 1100, 1400, 1900, 2600, //
       ], columns: 5);
@@ -400,20 +400,22 @@ void main() {
       await app.type('Title', 'Closed on Sunday');
       await app.type('Message', 'We are back on Monday at eight.');
       await app.start(find.text('Riders'));
+      await filmstrip(tester, 'manage_message_film_out', const [
+        60, 140, 240, 400, 700, //
+      ], columns: 5);
+      await app.start(find.text('Customers'));
       await filmstrip(tester, 'manage_message_film_phones', const [
         60, 140, 240, 400, 700, //
       ], columns: 5);
-      await app.start(find.text('Shopkeepers'));
-      await app.settle();
-      await app.start(find.widgetWithText(CapsuleButton, 'Send to 17 people'));
+      await app.start(find.byType(CapsuleButton).last);
       await app.settle();
       await shot(tester, 'manage_message_ask');
-      await app.start(find.widgetWithText(CapsuleButton, 'Send it'));
+      await app.start(find.widgetWithText(CapsuleButton, 'Send'));
       await filmstrip(tester, 'manage_message_film_sent', const [
         100, 250, 400, 460, 520, 580, 700, 1000, 1400, 1900, 2400, 3200, //
       ], columns: 6);
-      await app.scroll(500);
-      await shot(tester, 'manage_message_after');
+      await app.tap(find.byIcon(Icons.history_rounded));
+      await shot(tester, 'manage_message_list');
     });
 
     testWidgets('the button to save comes and goes', (tester) async {

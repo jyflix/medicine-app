@@ -62,11 +62,6 @@ class _PromosScreenState extends ConsumerState<PromosScreen> with MinutePage {
     final showing = _order == null ? seen : _sorted([...seen]);
     return AppPage(
       title: 'Banners',
-      subtitle: all.isEmpty
-          ? null
-          : showing.isEmpty
-          ? 'None showing'
-          : '${showing.length} showing',
       bottom: CapsuleButton(
         label: 'New banner',
         icon: Icons.add_rounded,
@@ -89,23 +84,17 @@ class _PromosScreenState extends ConsumerState<PromosScreen> with MinutePage {
               child: EmptyState(
                 art: _Sample(),
                 title: 'No banners yet',
-                body: 'Banners are the first thing customers see when they open the shop.',
+                body: 'Customers see them first when they open the shop.',
               ),
             ),
           )
         else ...[
-          PageSliver(
-            top: Gap.l,
-            child: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SectionTitle('All banners'),
-                  Text('Hold a handle and drag to change the order', style: context.text.bodySmall),
-                ],
-              ),
+          // Without one that shows, the list is all there is.
+          if (showing.isNotEmpty)
+            const PageSliver(
+              top: Gap.l,
+              child: SliverToBoxAdapter(child: SectionTitle('All banners')),
             ),
-          ),
           PageSliver(
             top: Gap.m,
             child: SliverReorderableList(
@@ -175,8 +164,8 @@ class _Sample extends StatelessWidget {
   static const _banner = Promo(
     id: 'sample',
     title: 'Your first banner',
-    body: 'An offer, something new or a reminder',
-    cta: 'Look inside',
+    body: 'An offer or something new',
+    cta: 'Shop now',
     target: '',
     art: 'vitamins',
   );

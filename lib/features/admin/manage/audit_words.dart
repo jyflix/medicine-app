@@ -74,7 +74,7 @@ final Map<String, _Saying> _sayings = {
   'Opened a bag again': _saying(
     AuditKind.orders,
     r'([\w-]+)',
-    (p) => 'opened the bag of ${p[0]} again',
+    (p) => 'reopened the bag of ${p[0]}',
     about: (p) => (AuditSubject.order, p[0]),
   ),
   'Marked an order as paid': _saying(
@@ -93,7 +93,7 @@ final Map<String, _Saying> _sayings = {
   'Unpacked a bag that came back': _saying(
     AuditKind.orders,
     r'([\w-]+)(?:\. (.+))?',
-    (p) => 'unpacked the bag of ${p[0]}, which came back',
+    (p) => 'unpacked the returned bag of ${p[0]}',
     note: (p) => p[1],
     about: (p) => (AuditSubject.order, p[0]),
   ),
@@ -107,7 +107,7 @@ final Map<String, _Saying> _sayings = {
   'Undid a counter sale': _saying(
     AuditKind.money,
     r'([\w-]+), (\S+)\. (.+)',
-    (p) => 'undid the counter sale ${p[0]}, ${p[1]}',
+    (p) => 'undid counter sale ${p[0]}, ${p[1]}',
     note: (p) => p[2],
     about: (p) => (AuditSubject.order, p[0]),
   ),
@@ -134,7 +134,7 @@ final Map<String, _Saying> _sayings = {
   'Paid a rider': _saying(
     AuditKind.money,
     '(.+?) to (.+)',
-    (p) => 'paid ${p[1]} ${p[0]}',
+    (p) => 'paid ${p[0]} to ${p[1]}',
     about: (p) => (AuditSubject.person, p[1]),
   ),
   'Settled up with a rider': _saying(
@@ -165,23 +165,23 @@ final Map<String, _Saying> _sayings = {
   'Changed a price': _saying(
     AuditKind.products,
     r'(.+): (\S+) to (\S+)',
-    (p) => 'changed the price of ${p[0]}',
-    note: (p) => 'From ${p[1]} to ${p[2]}',
+    (p) => 'changed the price of ${p[0]} to ${p[2]}',
+    note: (p) => 'Was ${p[1]}',
     about: (p) => (AuditSubject.product, p[0]),
   ),
   'Changed a printed price': _saying(
     AuditKind.products,
     r'(.+): (\S+) to (\S+)',
-    (p) => 'changed the printed price of ${p[0]}',
-    note: (p) => 'From ${p[1]} to ${p[2]}',
+    (p) => 'changed the MRP of ${p[0]} to ${p[2]}',
+    note: (p) => 'Was ${p[1]}',
     about: (p) => (AuditSubject.product, p[0]),
   ),
   'Changed a prescription rule': _saying(
     AuditKind.products,
     r'(.+) (now needs|no longer needs) a prescription',
     (p) => p[1] == 'now needs'
-        ? 'made a prescription necessary for ${p[0]}'
-        : 'put ${p[0]} on sale without a prescription',
+        ? 'made ${p[0]} prescription only'
+        : 'allowed ${p[0]} without a prescription',
     about: (p) => (AuditSubject.product, p[0]),
   ),
   'Put a product on sale': _saying(
@@ -206,7 +206,7 @@ final Map<String, _Saying> _sayings = {
   'Took back a recall': _saying(
     AuditKind.products,
     '(.+), batch (.+)',
-    (p) => 'took back the recall of batch ${p[1]} of ${p[0]}',
+    (p) => 'cancelled the recall of batch ${p[1]} of ${p[0]}',
     about: (p) => (AuditSubject.product, p[0]),
   ),
   'Swapped a batch': _saying(
@@ -233,21 +233,21 @@ final Map<String, _Saying> _sayings = {
   'Corrected what a pack cost': _saying(
     AuditKind.products,
     r'(.+), batch (\S*): (\S+) to (\S+)',
-    (p) => 'corrected what a pack of ${p[0]} cost',
-    note: (p) => '${p[2]} to ${p[3]}. Batch ${p[1]}',
+    (p) => 'corrected the purchase price of ${p[0]} to ${p[3]}',
+    note: (p) => ['Was ${p[2]}', if (p[1].isNotEmpty) 'Batch ${p[1]}'].join('. '),
     about: (p) => (AuditSubject.product, p[0]),
   ),
   for (final did in const ['Created', 'Changed', 'Deleted'])
     '$did a coupon': _saying(
       AuditKind.offers,
       '(.+)',
-      (p) => '${did.toLowerCase()} the coupon ${p[0]}',
+      (p) => '${did.toLowerCase()} coupon ${p[0]}',
       about: (p) => (AuditSubject.coupon, p[0]),
     ),
   'Took down a banner': _saying(
     AuditKind.offers,
     r'(.+)\. (.+)',
-    (p) => 'took down the banner "${p[0]}"',
+    (p) => 'took down banner "${p[0]}"',
     note: (p) => p[1],
   ),
   'Hid a review': _saying(
@@ -272,13 +272,13 @@ final Map<String, _Saying> _sayings = {
   'Added a team member': _saying(
     AuditKind.people,
     _named,
-    (p) => 'added ${p[0]} to the team, ${p[1]}',
+    (p) => 'added ${p[0]}, ${p[1]}',
     about: (p) => (AuditSubject.person, p[0]),
   ),
   'Reset a password': _saying(
     AuditKind.people,
     '(.+)',
-    (p) => 'set a new password for ${p[0]}',
+    (p) => 'reset the password of ${p[0]}',
     about: (p) => (AuditSubject.person, p[0]),
   ),
   'Confirmed a phone number': _saying(
@@ -309,7 +309,7 @@ final Map<String, _Saying> _sayings = {
   'Changed shop settings': _saying(
     AuditKind.shop,
     '(.*)',
-    (p) => 'changed the shop settings',
+    (p) => 'changed shop settings',
     note: (p) => p[0],
   ),
 };
@@ -320,7 +320,7 @@ AuditLine describe(AuditEntry e) {
   const message = 'Sent a message to ';
   if (e.action.startsWith(message)) {
     final to = receivers(e.action.substring(message.length)).toLowerCase();
-    return (kind: AuditKind.offers, did: 'wrote to $to', note: e.details, about: null);
+    return (kind: AuditKind.offers, did: 'notified $to', note: e.details, about: null);
   }
   final saying = _sayings[e.action], match = saying?.details.firstMatch(e.details);
   if (saying == null || match == null) {

@@ -11,6 +11,7 @@ import '../../common/form_parts.dart';
 import '../../common/leave_guard.dart';
 import '../../staff/leads.dart';
 import 'banner_paint.dart';
+import 'folding_header.dart';
 
 /// Opens the banner [id] for changes, or an empty one that goes to the place [sort].
 Future<void> editBanner(BuildContext context, {String? id, int sort = 0}) => showAppSheet<void>(
@@ -75,7 +76,7 @@ class _EditorState extends ConsumerState<_Editor> {
     popIfOnTop(context);
     Toast.show(
       context,
-      banner.active ? 'Customers see it now' : 'Saved. It is switched off',
+      banner.active ? 'Banner saved' : 'Banner saved, switched off',
       tone: Tone.good,
     );
   }
@@ -83,9 +84,9 @@ class _EditorState extends ConsumerState<_Editor> {
   Future<void> _delete() async {
     final sure = await askFirst(
       context,
-      title: 'Delete this banner?',
-      body: 'To take it away for a while, switch it off instead.',
-      confirm: 'Delete banner',
+      title: 'Delete banner?',
+      body: 'Switch it off to hide it for a while.',
+      confirm: 'Delete',
       cancel: 'Keep it',
       danger: true,
     );
@@ -94,61 +95,66 @@ class _EditorState extends ConsumerState<_Editor> {
     if (!mounted) return;
     setState(() => _leaving = true);
     popIfOnTop(context);
-    Toast.show(context, 'The banner is deleted');
+    Toast.show(context, 'Banner deleted');
   }
 
   @override
   Widget build(BuildContext context) => LeaveGuard(
     fields: [_title, _body, _cta],
     dirty: () => _dirty,
-    child: LayoutBuilder(
-      builder: (context, box) {
-        // While somebody types there is little room, so the preview steps back.
-        final wide = box.maxWidth - 2 * Gap.page;
-        final shown = _draft.copyWith(
-          title: _title.text.trim().isEmpty ? 'Your title' : _title.text.trim(),
-          body: _body.text.trim().isEmpty ? 'A few words about it' : _body.text.trim(),
-          cta: _cta.text.trim().isEmpty ? 'Shop now' : _cta.text.trim(),
-        );
-        final high = PromoCard.heightFor(context, wide, [shown]);
-        final pinned = MediaQuery.textScalerOf(context).scale(10) < 15;
-        // The button and one field with its helper always have their place.
-        final room = math.min(box.maxHeight * 0.38, box.maxHeight - 200);
-        final share = pinned ? (math.max(room, 56) / high).clamp(0.0, 1.0) : 1.0;
-        final preview = AnimatedContainer(
-          duration: Motion.reduced(context) ? Duration.zero : Motion.base,
-          curve: Motion.out,
-          height: high * share,
-          alignment: Alignment.center,
-          child: FittedBox(
-            child: SizedBox(width: wide, height: high, child: PaintedBanner(shown)),
-          ),
-        );
-        return Column(
-          children: [
-            if (pinned) preview,
-            Expanded(
-              child: Form(
-                key: _form,
-                child: ListView(
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(Gap.page, Gap.l, Gap.page, Gap.xl),
-                  children: [
-                    if (!pinned) ...[preview, const SizedBox(height: Gap.l)],
-                    _fields(context),
-                  ],
-                ),
+    child: Column(
+      children: [
+        Expanded(
+          child: Form(
+            key: _form,
+            child: LayoutBuilder(
+              builder: (context, box) => CustomScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  _preview(context, box),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(Gap.page, 0, Gap.page, Gap.xl),
+                    sliver: SliverToBoxAdapter(child: _fields(context)),
+                  ),
+                ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, 0),
-              child: CapsuleButton(label: 'Save banner', celebrate: false, onPressed: _save),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.s, Gap.page, 0),
+          child: CapsuleButton(label: 'Save', celebrate: false, onPressed: _save),
+        ),
+      ],
     ),
   );
+
+  /// The banner as customers will see it. It stays in sight, and gets smaller where there is little
+  /// room, such as while somebody types.
+  Widget _preview(BuildContext context, BoxConstraints box) {
+    final wide = box.maxWidth - 2 * Gap.page;
+    final shown = _draft.copyWith(
+      title: _title.text.trim().isEmpty ? 'Your title' : _title.text.trim(),
+      body: _body.text.trim().isEmpty ? 'Your text' : _body.text.trim(),
+      cta: _cta.text.trim().isEmpty ? 'Shop now' : _cta.text.trim(),
+    );
+    final high = PromoCard.heightFor(context, wide, [shown]);
+    final height = FoldingHeader.fits(context)
+        // One field with its helper always has its place under it.
+        ? math.min(box.maxHeight * 0.44, box.maxHeight - 140).clamp(56.0, high)
+        : high;
+    return FoldingHeader(
+      full: height,
+      least: height,
+      ground: context.pal.surface,
+      builder: (context, height, _) => SizedBox(
+        height: height,
+        child: FittedBox(
+          child: SizedBox(width: wide, height: high, child: PaintedBanner(shown)),
+        ),
+      ),
+    );
+  }
 
   /// One column, so that fields further down are checked as well.
   Widget _fields(BuildContext context) => Column(
@@ -161,12 +167,12 @@ class _EditorState extends ConsumerState<_Editor> {
         capitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
         maxLength: 60,
-        validator: (text) => text!.trim().isEmpty ? 'Give the banner a title.' : null,
+        validator: (text) => text!.trim().isEmpty ? 'Write a title.' : null,
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: Gap.m),
       AppField(
-        label: 'Words under it',
+        label: 'Text',
         controller: _body,
         capitalization: TextCapitalization.sentences,
         maxLines: 3,
@@ -180,46 +186,41 @@ class _EditorState extends ConsumerState<_Editor> {
         capitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.done,
         maxLength: 24,
-        validator: (text) => text!.trim().isEmpty ? 'Say what the button does.' : null,
+        validator: (text) => text!.trim().isEmpty ? 'Name the button.' : null,
         onChanged: (_) => setState(() {}),
       ),
-      Ask(
-        'Where does it lead?',
-        child: LeadPicker(
-          kinds: const [
-            LeadKind.offers,
-            LeadKind.category,
-            LeadKind.product,
-            LeadKind.coupon,
-            LeadKind.prescription,
-          ],
-          target: _draft.target.isEmpty ? LeadKind.offers.target : _draft.target,
-          onChanged: (target) => _edit((p) => p.copyWith(target: target)),
-        ),
+      const SizedBox(height: Gap.m),
+      LeadPicker(
+        kinds: const [
+          LeadKind.offers,
+          LeadKind.category,
+          LeadKind.product,
+          LeadKind.coupon,
+          LeadKind.prescription,
+        ],
+        target: _draft.target.isEmpty ? LeadKind.offers.target : _draft.target,
+        onChanged: (target) => _edit((p) => p.copyWith(target: target)),
       ),
       Ask(
         'Picture',
         child: _Pictures(_draft, onChanged: (art) => _edit((p) => p.copyWith(art: art))),
       ),
       Ask(
-        'Colours',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ColorRow(
-              label: 'Background',
-              colors: BannerColors.main,
-              value: _draft.colorA,
-              onChanged: (color) => _edit((p) => p.copyWith(colorA: color)),
-            ),
-            const SizedBox(height: Gap.m),
-            ColorRow(
-              label: 'Button and details',
-              colors: BannerColors.second,
-              value: _draft.colorB,
-              onChanged: (color) => _edit((p) => p.copyWith(colorB: color)),
-            ),
-          ],
+        'Background',
+        child: ColorGrid(
+          label: 'Background',
+          colors: BannerColors.main,
+          value: _draft.colorA,
+          onChanged: (color) => _edit((p) => p.copyWith(colorA: color)),
+        ),
+      ),
+      Ask(
+        'Accent',
+        child: ColorGrid(
+          label: 'Accent',
+          colors: BannerColors.second,
+          value: _draft.colorB,
+          onChanged: (color) => _edit((p) => p.copyWith(colorB: color)),
         ),
       ),
       const SizedBox(height: Gap.xl),
@@ -231,13 +232,13 @@ class _EditorState extends ConsumerState<_Editor> {
         child: Column(
           children: [
             SwitchRow(
-              title: 'Switched on',
-              subtitle: _draft.active ? 'Customers see it' : 'Nobody sees it',
+              icon: Icons.visibility_rounded,
+              title: 'Active',
               value: _draft.active,
               onChanged: (on) => _edit((p) => p.copyWith(active: on)),
             ),
             if (_before.id.isNotEmpty) ...[
-              const Divider(indent: 18, endIndent: 18),
+              const Divider(indent: 74, endIndent: 18),
               PanelRow(
                 icon: Icons.delete_rounded,
                 title: 'Delete banner',
@@ -268,41 +269,45 @@ class _Pictures extends StatelessWidget {
     'heart': 'Heart',
   };
 
+  /// How many are beside each other, and the room for the ring around each.
+  static const _across = 3, _ring = 6.0;
+
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    return Wrap(
-      spacing: Gap.s,
-      runSpacing: Gap.s,
-      children: [
-        for (final art in PromoArt.keys)
-          Pressable(
-            onTap: () => onChanged(art),
-            label: _names[art] ?? art,
-            selected: art == promo.art,
-            shape: const CircleBorder(),
-            depth: 0.92,
-            child: Springy(
-              target: art == promo.art ? 1 : 0,
-              spring: Motion.bouncy,
-              builder: (context, t, child) => DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: CircleBorder(
-                    side: BorderSide(
-                      color: pal.primaryText.withValues(alpha: t.clamp(0, 1)),
-                      width: 3,
-                    ),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Transform.scale(scale: 0.94 + 0.06 * t, child: child),
-                ),
-              ),
-              child: PromoArt(art, size: 78, a: Color(promo.colorA), b: Color(promo.colorB)),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final size = (math.min(box.maxWidth, 400) - (_across - 1) * Gap.m) / _across;
+      return Wrap(
+        spacing: Gap.m,
+        runSpacing: Gap.m,
+        children: [for (final art in PromoArt.keys) _picture(context, art, size)],
+      );
+    },
+  );
+
+  Widget _picture(BuildContext context, String art, double size) => Pressable(
+    onTap: () => onChanged(art),
+    label: _names[art] ?? art,
+    selected: art == promo.art,
+    shape: const CircleBorder(),
+    depth: 0.92,
+    child: Springy(
+      target: art == promo.art ? 1 : 0,
+      spring: Motion.bouncy,
+      builder: (context, t, child) => DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: CircleBorder(
+            side: BorderSide(
+              color: context.pal.primaryText.withValues(alpha: t.clamp(0, 1)),
+              width: 3,
             ),
           ),
-      ],
-    );
-  }
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(_ring),
+          child: Transform.scale(scale: 0.94 + 0.06 * t, child: child),
+        ),
+      ),
+      child: PromoArt(art, size: size - 2 * _ring, a: Color(promo.colorA), b: Color(promo.colorB)),
+    ),
+  );
 }

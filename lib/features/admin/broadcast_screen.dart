@@ -8,18 +8,19 @@ import '../../core/kit.dart';
 import '../../core/state/reads.dart';
 import '../common/form_parts.dart';
 import '../common/leave_guard.dart';
-import '../common/living_list.dart';
 import '../staff/leads.dart';
 import '../staff/pulse.dart';
 import 'manage/audience.dart';
+import 'manage/audience_picker.dart';
 import 'manage/phones.dart';
+import 'manage/sent_sheet.dart';
 
-/// Writes a message to everybody at once. While you type, it is already there on the phones
-/// of the people who get it.
+/// Writes a notification to everyone, or to some of the roles. While you type, it is already
+/// there on the phones of the people who get it.
 class BroadcastScreen extends ConsumerStatefulWidget {
   const BroadcastScreen({super.key, this.closedOn});
 
-  /// The holiday that the message is about. It is written already then.
+  /// The holiday that the notification is about. It is written already then, for the customers.
   final DateTime? closedOn;
 
   @override
@@ -29,17 +30,20 @@ class BroadcastScreen extends ConsumerStatefulWidget {
 class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePage {
   final _form = GlobalKey<FormState>();
   final _title = TextEditingController(), _body = TextEditingController();
-  Set<Role> _to = {Role.customer};
+  final _scroll = ScrollController();
+
+  /// Null is everyone.
+  late Set<Role>? _to = widget.closedOn == null ? null : {Role.customer};
   String _lead = '';
 
-  /// How many messages were sent from here.
+  /// How many notifications were sent from here.
   int _sent = 0;
 
-  /// Whether somebody has said yes to the message on the page. Only then may the button say
-  /// that it worked.
+  /// Whether somebody has said yes to what is on the page. Only then may the button say that it
+  /// worked.
   bool _sure = false;
 
-  /// The message on the page is on its way, so there is nothing to lose.
+  /// What is on the page is on its way, so there is nothing to lose.
   bool _gone = false;
 
   @override
@@ -47,8 +51,8 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
     super.initState();
     final day = widget.closedOn;
     if (day == null) return;
-    _title.text = 'We are closed on ${weekdayLabel(day.weekday)}, ${dateLabel(day, now)}';
-    _body.text = 'Please order a day earlier, so that you have what you need.';
+    _title.text = 'Closed on ${weekdayShort(day.weekday)}, ${dateLabel(day, now)}';
+    _body.text = 'Order a day early to get your medicines in time.';
     _offered = _words;
   }
 
@@ -56,6 +60,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -68,8 +73,8 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
 
   /// The chosen roles that still have somebody in them.
   Set<Role> _roles(Map<Role, int> audience) => {
-    for (final role in _to)
-      if (audience.containsKey(role)) role,
+    for (final role in audience.keys)
+      if (_to?.contains(role) ?? true) role,
   };
 
   Future<void> _send() async {
@@ -78,10 +83,10 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
     final people = count(roles.fold(0, (n, r) => n + audience[r]!), 'person', 'people');
     final sure = await askFirst(
       context,
-      title: 'Send this to $people?',
-      body: 'It lands on their phones at once and cannot be taken back.',
-      confirm: 'Send it',
-      cancel: 'Not yet',
+      title: 'Send to $people?',
+      body: 'You cannot take it back.',
+      confirm: 'Send',
+      cancel: 'Not now',
     );
     if (!sure || !mounted) return;
     setState(() => _sure = true);
@@ -101,12 +106,18 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
       _sent++;
       _gone = true;
     });
-    Toast.show(context, 'Sent to $people', tone: Tone.good);
+    Toast.show(
+      context,
+      'Sent to $people',
+      tone: Tone.good,
+      action: 'View',
+      onAction: () => showSent(context).ignore(),
+    );
     _startOver(title, body).ignore();
   }
 
-  /// Makes the page ready for the next message. The last one stays on the phones until
-  /// everybody has seen it land.
+  /// Makes the page ready for the next one. The last one stays on the phones until everybody has
+  /// seen it land.
   Future<void> _startOver(String title, String body) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
@@ -119,7 +130,11 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
       _body.clear();
       _lead = '';
     });
-    if (!isNext) FocusScope.of(context).unfocus();
+    if (isNext) return;
+    FocusScope.of(context).unfocus();
+    Motion.reduced(context)
+        ? _scroll.jumpTo(0)
+        : _scroll.animateTo(0, duration: Motion.slow, curve: Motion.out).ignore();
   }
 
   @override
@@ -133,13 +148,17 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
       child: Form(
         key: _form,
         child: AppPage(
-          title: 'Message everyone',
+          title: 'Send notification',
+          controller: _scroll,
+          actions: [
+            RoundButton(
+              icon: Icons.history_rounded,
+              label: 'Sent',
+              onTap: () => showSent(context).ignore(),
+            ),
+          ],
           bottom: CapsuleButton(
-            label: people == 0
-                ? 'Send'
-                : people == 1
-                ? 'Send to 1 person'
-                : 'Send to $people people',
+            label: people == 0 ? 'Send' : 'Send to ${count(people, 'person', 'people')}',
             icon: Icons.send_rounded,
             celebrate: _sure,
             onPressed: () => checkForm(_form) ? _send() : null,
@@ -161,80 +180,62 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> with MinutePa
   }
 
   /// One column, so that fields that are out of sight are checked as well.
-  Widget _fields(Map<Role, int> audience, Set<Role> roles) {
-    final before = ref.watch(sentMessagesProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppField(
-          label: 'Title',
-          hint: 'We are open on Sunday',
-          controller: _title,
-          capitalization: TextCapitalization.sentences,
-          textInputAction: TextInputAction.next,
-          maxLength: 80,
-          validator: (text) => text!.trim().isEmpty ? 'Write a title.' : null,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: Gap.m),
-        AppField(
-          label: 'Message',
-          controller: _body,
-          capitalization: TextCapitalization.sentences,
-          maxLines: 4,
-          maxLength: 300,
-          onChanged: (_) => setState(() {}),
-        ),
-        Ask('Who gets it?', child: _receivers(audience, roles)),
-        Unfold(
-          child: !roles.contains(Role.customer)
-              ? null
-              : Ask(
-                  key: const ValueKey('lead'),
-                  'Where does it lead?',
-                  hint: roles.length > 1 ? 'For customers' : null,
-                  child: LeadPicker(
-                    kinds: const [
-                      LeadKind.nowhere,
-                      LeadKind.offers,
-                      LeadKind.category,
-                      LeadKind.product,
-                      LeadKind.prescription,
-                    ],
-                    target: _lead,
-                    onChanged: (lead) => setState(() => _lead = lead),
-                  ),
+  Widget _fields(Map<Role, int> audience, Set<Role> roles) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AppField(
+        label: 'Title',
+        hint: 'Open on Sunday',
+        controller: _title,
+        capitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.next,
+        maxLength: 80,
+        validator: (text) => text!.trim().isEmpty ? 'Write a title.' : null,
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: Gap.m),
+      AppField(
+        label: 'Message',
+        controller: _body,
+        capitalization: TextCapitalization.sentences,
+        maxLines: 4,
+        maxLength: 300,
+        onChanged: (_) => setState(() {}),
+      ),
+      Ask('Send to', child: _receivers(audience, roles)),
+      // Only customers have the pages that a tap can open.
+      Unfold(
+        child: !roles.contains(Role.customer)
+            ? null
+            : Padding(
+                key: const ValueKey('lead'),
+                padding: const EdgeInsets.only(top: Gap.l),
+                child: LeadPicker(
+                  kinds: const [
+                    LeadKind.nowhere,
+                    LeadKind.offers,
+                    LeadKind.category,
+                    LeadKind.product,
+                    LeadKind.prescription,
+                  ],
+                  target: _lead,
+                  onChanged: (lead) => setState(() => _lead = lead),
                 ),
-        ),
-        if (before.isNotEmpty) ...[
-          const SizedBox(height: Gap.xl),
-          const SectionTitle('Sent before'),
-          const SizedBox(height: Gap.s),
-          LivingList<SentMessage>(
-            items: before.take(12).toList(),
-            idOf: (message) => message.id,
-            gap: Gap.s,
-            builder: (context, message) => _Sent(message, now: now),
-          ),
-        ],
-      ],
-    );
-  }
+              ),
+      ),
+    ],
+  );
 
   Widget _receivers(Map<Role, int> audience, Set<Role> roles) => FormField<void>(
     validator: (_) => roles.isEmpty ? 'Choose who gets it.' : null,
     builder: (field) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChoiceChips<Role>.multi(
-          wraps: true,
-          options: [
-            for (final MapEntry(key: role, value: n) in audience.entries)
-              Choice(role, role.people, icon: role.icon, badge: n),
-          ],
-          values: roles,
-          onChanged: (roles) {
-            setState(() => _to = roles);
+        AudiencePicker(
+          audience: audience,
+          value: _to,
+          onChanged: (to) {
+            setState(() => _to = to);
             field.reset();
           },
         ),
@@ -252,39 +253,15 @@ class _Nobody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppPage(
-    title: 'Message everyone',
+    title: 'Send notification',
     children: [
       EmptyState(
         art: const Spot(SpotKind.messages),
-        title: 'Nobody to write to yet',
-        body: 'Customers can get your messages as soon as they have signed up.',
-        action: 'Add a team member',
+        title: 'Nobody to notify yet',
+        body: 'Customers appear here once they sign up.',
+        action: 'Add staff',
         onAction: () => context.push<void>(Paths.newStaff).ignore(),
       ),
     ],
-  );
-}
-
-/// A message that went out earlier.
-class _Sent extends StatelessWidget {
-  const _Sent(this.message, {required this.now});
-
-  final SentMessage message;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) => Panel(
-    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(message.title, style: context.text.titleSmall),
-        const SizedBox(height: 1),
-        Text(
-          '${message.to}, by ${message.by}, ${midSentence(agoLabel(message.at, now))}',
-          style: context.text.bodySmall,
-        ),
-      ],
-    ),
   );
 }

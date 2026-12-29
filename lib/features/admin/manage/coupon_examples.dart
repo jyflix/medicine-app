@@ -6,13 +6,12 @@ import '../../../core/kit.dart';
 import '../../../core/state/reads.dart';
 import '../../staff/coupon_words.dart';
 
-/// Who can use a coupon, and what it does to three baskets. Every bar is a basket, and its
-/// end in the second colour is what comes off.
+/// What a coupon does to three orders. Every bar is an order, and its end in the second colour is
+/// what comes off.
 class CouponExamples extends ConsumerWidget {
-  const CouponExamples(this.coupon, {super.key, required this.now});
+  const CouponExamples(this.coupon, {super.key});
 
   final Coupon coupon;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,17 +20,15 @@ class CouponExamples extends ConsumerWidget {
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 20,
         children: [
-          Text(whoCanUse(coupon, now), style: context.text.bodyMedium),
-          for (final (i, basket) in baskets.indexed) ...[
-            const SizedBox(height: Gap.l),
+          for (final (i, basket) in baskets.indexed)
             _Example(
               key: ValueKey(i),
               example: exampleOf(coupon, basket, shop),
               kind: coupon.kind,
               longest: baskets.last,
             ),
-          ],
         ],
       ),
     );
@@ -50,13 +47,11 @@ class _Example extends StatelessWidget {
     final pal = context.pal, e = example;
     final counts = !e.short.isPositive && !e.idle;
     final result = e.short.isPositive
-        ? '${e.short} too small'
+        ? '${e.short} short'
         : e.idle
         ? kind == CouponKind.freeDelivery
               ? 'Already free'
               : 'Not used'
-        : kind == CouponKind.freeDelivery
-        ? 'Saves ${e.saves}'
         : '${e.saves} off';
     // Free delivery comes on top of the basket, everything else out of it.
     final all = kind == CouponKind.freeDelivery ? e.basket + e.saves : e.basket;
@@ -71,7 +66,7 @@ class _Example extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: Gap.m,
               children: [
-                Text('On a ${e.basket} basket', style: context.text.bodyMedium),
+                Text('${e.basket} order', style: context.text.bodyMedium),
                 Text(
                   result,
                   style: numberStyle(
@@ -92,11 +87,11 @@ class _Example extends StatelessWidget {
           Unfold(
             child: switch (e) {
               _ when e.idle && kind != CouponKind.freeDelivery => const _Remark(
-                'Delivery is free without the coupon, and that saves them as much or more.',
+                'Free delivery saves more',
                 key: ValueKey('idle'),
               ),
               _ when e.losesFreeDelivery => _Remark(
-                'Delivery is no longer free for this basket. They pay ${e.pays} in all.',
+                'Loses free delivery, pays ${e.pays}',
                 key: const ValueKey('fee'),
               ),
               _ => null,
@@ -108,7 +103,7 @@ class _Example extends StatelessWidget {
   }
 }
 
-/// A sentence about a basket for which more changes than its price.
+/// A few words about an order for which more changes than its price.
 class _Remark extends StatelessWidget {
   const _Remark(this.words, {super.key});
 

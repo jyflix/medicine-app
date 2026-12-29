@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../../core/kit.dart';
+import '../../staff/even_lines.dart';
 import '../../staff/leads.dart';
 
 /// The banners side by side, just as customers swipe through them.
@@ -132,15 +133,15 @@ class BannerCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.pal, p = promo;
     final (:place, :problem) = leadOf(ref, p.target, now);
-    final roomy = MediaQuery.textScalerOf(context).scale(16) < 25;
-    final (icon, words, ink) = !p.active
+    // Only what keeps customers from seeing it is worth a line.
+    final (icon, why, ink) = !p.active
         ? (Icons.visibility_off_rounded, 'Switched off', pal.muted)
         : problem != null
-        ? (Icons.warning_amber_rounded, 'Not shown. $problem', pal.warn)
-        : (null, place, pal.muted);
+        ? (Icons.warning_amber_rounded, problem, pal.warn)
+        : (null, null, pal.ink);
     return Semantics(
       button: true,
-      label: '${p.title}\n$words',
+      label: '${p.title}\n${why == null ? 'Opens $place' : 'Not shown, $why'}',
       onTap: onOpen,
       excludeSemantics: true,
       child: Pressable(
@@ -149,40 +150,42 @@ class BannerCard extends ConsumerWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(color: pal.surface, borderRadius: Corner.large),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+            padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
             child: Row(
               children: [
-                if (roomy) ...[
+                if (context.roomy) ...[
                   Opacity(
-                    opacity: p.active ? 1 : 0.45,
-                    child: PromoArt(p.art, size: 58, a: Color(p.colorA), b: Color(p.colorB)),
+                    opacity: why == null ? 1 : 0.45,
+                    child: PromoArt(p.art, size: 64, a: Color(p.colorA), b: Color(p.colorB)),
                   ),
                   const SizedBox(width: 14),
                 ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
                     children: [
-                      Text(
-                        p.title,
-                        style: context.text.titleMedium!.copyWith(color: p.active ? null : ink),
-                      ),
-                      const SizedBox(height: 1),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (icon != null) ...[
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Icon(icon, size: 16, color: ink),
-                            ),
-                            const SizedBox(width: 5),
-                          ],
-                          Expanded(
-                            child: Text(words, style: context.text.bodySmall!.copyWith(color: ink)),
+                      EvenLines(
+                        child: Text(
+                          p.title,
+                          style: context.text.titleMedium!.copyWith(
+                            color: p.active ? null : pal.muted,
                           ),
-                        ],
+                        ),
                       ),
+                      if (why != null)
+                        Row(
+                          spacing: 5,
+                          children: [
+                            Icon(icon, size: 16, color: ink),
+                            Expanded(
+                              child: Text(
+                                why,
+                                style: context.text.labelMedium!.copyWith(color: ink),
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

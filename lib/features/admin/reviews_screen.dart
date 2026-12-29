@@ -7,6 +7,7 @@ import '../staff/pulse.dart';
 import '../staff/review_card.dart';
 import 'manage/review_facts.dart';
 import 'manage/review_views.dart';
+import 'manage/tool_art.dart';
 
 /// What customers wrote about products, newest first. One that should not be there can be
 /// hidden, and the average moves at once.
@@ -30,9 +31,9 @@ class _ReviewsScreenState extends ConsumerState<ReviewsScreen> with MinutePage {
         title: 'Reviews',
         children: [
           EmptyState(
-            art: Spot(SpotKind.favourites),
+            art: ToolPicture(ToolArt.reviews, size: 168),
             title: 'No reviews yet',
-            body: 'Customers can rate a product once it has been delivered to them.',
+            body: 'Customers can rate what was delivered to them.',
           ),
         ],
       );
@@ -57,11 +58,7 @@ class _ReviewsScreenState extends ConsumerState<ReviewsScreen> with MinutePage {
                 ),
                 ChoiceChips<ReviewFilter>(
                   options: [
-                    Choice(
-                      allReviews,
-                      filter.stars == null ? 'All' : 'Show all',
-                      badge: facts.shown + facts.hidden,
-                    ),
+                    Choice(allReviews, 'All', badge: facts.shown + facts.hidden),
                     if (filter.stars case final stars?)
                       Choice(filter, stars == 1 ? '1 star' : '$stars stars', badge: list.length),
                     if (facts.hidden > 0)
@@ -75,8 +72,8 @@ class _ReviewsScreenState extends ConsumerState<ReviewsScreen> with MinutePage {
           ),
         ),
         if (list.isEmpty)
-          const PageSliver(
-            child: SliverToBoxAdapter(child: EmptyState(title: 'No review has this many stars')),
+          PageSliver(
+            child: SliverToBoxAdapter(child: EmptyState(title: 'No ${filter.stars} star reviews')),
           )
         else
           PageSliver(

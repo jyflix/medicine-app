@@ -10,6 +10,7 @@ import '../staff/coupon_words.dart';
 import '../staff/pulse.dart';
 import 'manage/coupon_card.dart';
 import 'manage/coupon_reads.dart';
+import 'manage/tool_art.dart';
 
 /// Every coupon as the ticket customers see it, with a switch on the stub.
 class CouponsScreen extends ConsumerStatefulWidget {
@@ -33,7 +34,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> with MinutePage {
     final stages = couponsByStage(all, now);
     return AppPage(
       title: 'Coupons',
-      subtitle: all.isEmpty ? null : couponFact(all, now),
       bottom: CapsuleButton(
         label: 'New coupon',
         icon: Icons.add_rounded,
@@ -42,9 +42,9 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> with MinutePage {
       children: [
         if (all.isEmpty)
           const EmptyState(
-            art: Spot(SpotKind.wallet),
+            art: ToolPicture(ToolArt.coupons, size: 168),
             title: 'No coupons yet',
-            body: 'Make one, and customers find it with their offers and at the checkout.',
+            body: 'Customers see them in Offers and at the checkout.',
           ),
         for (final MapEntry(key: stage, value: coupons) in stages.entries)
           if (coupons.isNotEmpty)

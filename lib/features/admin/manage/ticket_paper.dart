@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/kit.dart';
 
 /// A coupon ticket like the one customers tear off: what it gives on the left, and the stub
-/// with the code on the right. With large words the stub goes under it.
+/// with the code on the right. On a phone set to very large letters the stub goes under it.
 class TicketPaper extends StatelessWidget {
   const TicketPaper({
     super.key,
@@ -32,15 +32,17 @@ class TicketPaper extends StatelessWidget {
   final String? label;
 
   /// Whether the stub hangs under the ticket at this width.
-  static bool isTall(BuildContext context, double width) =>
-      MediaQuery.textScalerOf(context).scale(10) > 13.5 || width < 270;
+  static bool isTall(BuildContext context, double width) => !context.roomy || width < 270;
+
+  /// How wide the stub is beside the ticket. The words need the room more than the code does, so
+  /// it hardly grows with them.
+  static double stubOf(BuildContext context) => 112 * context.letters.clamp(1.0, 1.12);
 
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
     return LayoutBuilder(
       builder: (context, box) {
-        final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
         final tall = isTall(context, box.maxWidth);
         final main = ClipPath(
           clipper: TicketClipper(tall ? TicketEdge.bottom : TicketEdge.right, hangs: hangs),
@@ -50,7 +52,7 @@ class TicketPaper extends StatelessWidget {
           ),
         );
         final end = SizedBox(
-          width: tall ? box.maxWidth : 112 * scale.clamp(1.0, 1.35),
+          width: tall ? box.maxWidth : stubOf(context),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: tall ? 76 : 0),
             child: ClipPath(

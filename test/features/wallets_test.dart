@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pharmacy/core/format.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/features/admin/admin_paths.dart';
 import 'package:pharmacy/features/admin/manage/wallet_book.dart';
@@ -36,9 +37,8 @@ LedgerEntry _entry(
 );
 
 extension on TestApp {
-  StatTile tile(String label) =>
-      tester.widgetList<StatTile>(find.byType(StatTile)).singleWhere((t) => t.label == label);
-  Money money(String label) => (tile(label).figure! as RollingMoney).value;
+  /// The one large sum on the page.
+  Money get total => tester.widget<RollingMoney>(find.byType(RollingMoney)).value;
   List<Stair> get stairs => tester.widget<Staircase>(find.byType(Staircase)).steps;
 
   Money get inWallets => Money(
@@ -123,21 +123,22 @@ void main() {
     testWidgets('says what is owed, to whom, and how it came to that', (tester) async {
       final app = await _wallets(tester);
       final all = app.inWallets;
-      expect(app.money('You owe'), all);
-      expect(app.stairs.first.label, 'On 1 Jun');
-      expect(app.stairs.last, (label: 'Now', amount: all, sum: true));
+      expect(find.text('Total balance'), findsOneWidget);
+      expect(app.total, all);
+      expect(app.stairs.first.label, '1 Jun');
+      expect(app.stairs.last, (label: 'Today', amount: all, sum: true));
       expect(Money.sum(app.stairs.sublist(0, app.stairs.length - 1).map((s) => s.amount)), all);
 
-      final credit = app.stairs.where((s) => s.label == 'Credits and rewards').firstOrNull?.amount;
+      final credit = app.stairs.where((s) => s.label == 'Credits').firstOrNull?.amount;
       app.as(app.me.id, 'creditWallet', {
         'userId': 'usr_harish',
         'amount': 5000,
         'reason': 'Sorry for the wait',
       });
       await app.settle();
-      expect(app.money('You owe'), all + const Money(5000));
+      expect(app.total, all + const Money(5000));
       expect(
-        app.stairs.singleWhere((s) => s.label == 'Credits and rewards').amount,
+        app.stairs.singleWhere((s) => s.label == 'Credits').amount,
         (credit ?? Money.zero) + const Money(5000),
       );
 
@@ -164,11 +165,13 @@ void main() {
             .all(Col.ledger)
             .where((e) => e.kind == LedgerKind.wallet && e.at.isBefore(end))
             .fold(0, (sum, e) => sum + e.amount);
-        expect(app.money('You owe'), Money(then));
+        expect(app.total, Money(then));
       }
       expect(tester.widget<MonthBar>(find.byType(MonthBar)).month, bar.earliest);
       expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
-      expect(find.textContaining('As it was on'), findsOne);
+      final last = dateLabel(DateTime(2026, bar.earliest!.month + 1, 0), _june(18));
+      expect(find.text('On $last'), findsOne);
+      expect(app.stairs.last.label, last);
     });
 
     testWidgets('hands over a table with names, in the state of that day', (tester) async {
@@ -179,7 +182,7 @@ void main() {
       };
       addTearDown(() => Share.sender = before);
       final app = await _wallets(tester);
-      await tester.tap(find.bySemanticsLabel('Share as a table'));
+      await tester.tap(find.bySemanticsLabel('Share'));
       await app.settle();
       final file = sent.single.files!.single;
       final rows = const LineSplitter().convert(utf8.decode(await file.readAsBytes()));
@@ -201,8 +204,8 @@ void main() {
         },
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('Whose it is'), findsNothing);
-      expect(find.textContaining('Every wallet is empty'), findsOne);
+      expect(find.text('Customers'), findsNothing);
+      expect(find.text('Wallets are empty'), findsOne);
     });
 
     testWidgets('reads well with very large letters', (tester) async {
@@ -227,8 +230,8 @@ void main() {
       final pay = Money.sum(
         riders.map((id) => sum(LedgerKind.earning, who: id)).where((m) => m.isPositive),
       );
-      expect(app.money('You owe'), pay + app.inWallets);
-      await app.press(find.text('Customer wallets'));
+      expect(find.bySemanticsLabel('To pay, ${pay + app.inWallets}'), findsOne);
+      await app.press(find.text('Wallets'));
       expect(app.path, AdminPaths.wallets);
     });
   });

@@ -6,10 +6,10 @@ import 'package:pharmacy_core/pharmacy_core.dart';
 import '../../core/format.dart';
 import '../../core/kit.dart';
 import '../../core/state/reads.dart';
-import '../staff/large_text.dart';
 import '../staff/month_bar.dart';
 import '../staff/row_face.dart';
 import '../staff/staircase.dart';
+import 'manage/tool_art.dart';
 import 'manage/wallet_book.dart';
 
 /// What lies in the wallets of the customers. It is money that the shop owes them until they
@@ -33,12 +33,12 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
     final first = ref.watch(firstWalletMonthProvider);
     final last = runs ? dayOf(now) : DateTime(month.year, month.month + 1, 0);
     return AppPage(
-      title: 'Customer wallets',
+      title: 'Wallets',
       actions: [
         if (first != null)
           RoundButton(
             icon: Icons.ios_share_rounded,
-            label: 'Share as a table',
+            label: 'Share',
             onTap: () => Share.csv(
               context,
               name: 'Customer wallets ${last.toIso8601String().substring(0, 10)}',
@@ -51,9 +51,9 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
           const PageSliver(
             child: SliverToBoxAdapter(
               child: EmptyState(
-                art: Spot(SpotKind.wallet),
-                title: 'Nothing in the wallets yet',
-                body: 'Refunds, credits and rewards end up here until customers spend them.',
+                art: ToolPicture(ToolArt.wallets, size: 168),
+                title: 'Wallets are empty',
+                body: 'Refunds and rewards go here.',
               ),
             ),
           )
@@ -69,13 +69,13 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
                       month: month,
                       latest: latest,
                       earliest: first,
-                      note: runs ? 'As it is now' : 'As it was on ${dateLabel(last, now)}',
+                      note: runs ? 'Today' : 'On ${dateLabel(last, now)}',
                       onChanged: (to) => setState(() => _month = to),
                     ),
-                  Arrive(child: _Totals(book)),
+                  Arrive(child: _Total(book)),
                   Arrive(
                     index: 1,
-                    child: _Moves(book, month: month, last: last, now: now),
+                    child: _Changes(book, month: month, last: last, now: now),
                   ),
                 ],
               ),
@@ -85,7 +85,7 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
             const PageSliver(
               top: Gap.xl,
               bottom: Gap.s,
-              child: SliverToBoxAdapter(child: SectionTitle('Whose it is')),
+              child: SliverToBoxAdapter(child: SectionTitle('Customers')),
             ),
             PageSliver(child: _Owners(book.filled)),
           ],
@@ -103,40 +103,51 @@ class _WalletsScreenState extends ConsumerState<WalletsScreen> {
   ];
 }
 
-class _Totals extends ConsumerWidget {
-  const _Totals(this.book);
+/// All the money that customers have, and their points, beside a wallet that fills when the page
+/// opens.
+class _Total extends StatelessWidget {
+  const _Total(this.book);
 
   final WalletBook book;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final style = StatTile.figureStyle.copyWith(color: context.pal.ink);
-    final worth = ref.watch(shopProvider.select((s) => s.pointValue)) * book.points;
-    final savers = book.wallets.where((w) => w.points > 0).length;
-    return TileRow(
-      tiles: [
-        StatTile(
-          label: 'You owe',
-          figure: RollingMoney(value: book.total, style: style),
-          note: book.filled.isEmpty
-              ? 'Every wallet is empty'
-              : 'In ${count(book.filled.length, 'wallet')}',
-        ),
-        StatTile(
-          label: 'Points',
-          figure: RollingNumber(value: book.points, style: style),
-          note: savers == 0
-              ? 'Nobody has any'
-              : 'With ${count(savers, 'person', 'people')}, worth $worth',
-        ),
-      ],
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    return Panel(
+      child: Row(
+        children: [
+          Expanded(
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Total balance', style: context.text.bodySmall),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: RollingMoney(
+                      value: book.total,
+                      style: numberStyle(40, color: pal.ink),
+                    ),
+                  ),
+                  const SizedBox(height: Gap.s),
+                  Tag(count(book.points, 'point'), icon: Icons.stars_rounded),
+                ],
+              ),
+            ),
+          ),
+          if (context.roomy) ...[
+            const SizedBox(width: Gap.m),
+            const ToolPicture(ToolArt.wallets, size: 104),
+          ],
+        ],
+      ),
     );
   }
 }
 
-/// From the first day of the month to the last, or to now.
-class _Moves extends StatelessWidget {
-  const _Moves(this.book, {required this.month, required this.last, required this.now});
+/// How the wallets came from the first day of the month to the last, or to today.
+class _Changes extends StatelessWidget {
+  const _Changes(this.book, {required this.month, required this.last, required this.now});
 
   final WalletBook book;
   final DateTime month, last, now;
@@ -145,32 +156,23 @@ class _Moves extends StatelessWidget {
   Widget build(BuildContext context) {
     final WalletBook(:before, :back, :credits, :spent, :closed) = book;
     final steps = <Stair>[
-      (label: 'On ${dateLabel(month, now)}', amount: before, sum: true),
-      if (!back.isZero) (label: 'Back from orders', amount: back, sum: false),
-      if (!credits.isZero) (label: 'Credits and rewards', amount: credits, sum: false),
-      if (!spent.isZero) (label: 'Spent on orders', amount: -spent, sum: false),
+      (label: dateLabel(month, now), amount: before, sum: true),
+      if (!back.isZero) (label: 'Refunds', amount: back, sum: false),
+      if (!credits.isZero) (label: 'Credits', amount: credits, sum: false),
+      if (!spent.isZero) (label: 'Spent', amount: -spent, sum: false),
       if (!closed.isZero) (label: 'Closed accounts', amount: -closed, sum: false),
-      (
-        label: last == dayOf(now) ? 'Now' : 'On ${dateLabel(last, now)}',
-        amount: book.total,
-        sum: true,
-      ),
+      (label: last == dayOf(now) ? 'Today' : dateLabel(last, now), amount: book.total, sum: true),
     ];
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text('What happened in them', style: context.text.titleMedium),
-          ),
+          Semantics(header: true, child: Text('Changes', style: context.text.titleMedium)),
           const SizedBox(height: Gap.s),
           Unfold(
             child: KeyedSubtree(
               key: ValueKey((month, steps.length)),
-              child: steps.length == 2
-                  ? Text('Nothing went in or out in ${monthLabel(month)}.')
-                  : Staircase(steps),
+              child: steps.length == 2 ? const Text('No changes') : Staircase(steps),
             ),
           ),
         ],
@@ -194,13 +196,12 @@ class _Owners extends ConsumerWidget {
         itemCount: wallets.length,
         separatorBuilder: (_, _) => const Divider(indent: 18, endIndent: 18),
         itemBuilder: (context, i) {
-          final (:userId, :money, :points) = wallets[i];
+          final (:userId, :money, points: _) = wallets[i];
           final who = ref.row(Col.users, userId), name = who?.name ?? formerCustomer;
           return PanelRow(
             key: ValueKey(userId),
             leading: rowFace(context, name: name, tint: who?.tint ?? tintOf(userId)),
             title: name,
-            subtitle: points > 0 ? 'And ${count(points, 'point')}' : null,
             value: '$money',
             onTap: who == null
                 ? null

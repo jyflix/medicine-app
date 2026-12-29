@@ -6,10 +6,10 @@ import '../../core/kit.dart';
 import '../staff/pulse.dart';
 import 'manage/audit_reads.dart';
 import 'manage/audit_words.dart';
-import 'widgets/log_entry.dart';
+import 'manage/log_rows.dart';
+import 'manage/tool_art.dart';
 
-/// Who did what and when, in plain sentences, day by day. New entries come in at the top
-/// while somebody reads.
+/// Who did what and when, day by day. New entries come in at the top while somebody reads.
 class AuditScreen extends ConsumerStatefulWidget {
   const AuditScreen({super.key});
 
@@ -50,9 +50,9 @@ class _AuditScreenState extends ConsumerState<AuditScreen> with MinutePage {
           const PageSliver(
             child: SliverToBoxAdapter(
               child: EmptyState(
-                art: Spot(SpotKind.team),
-                title: 'Nothing has happened yet',
-                body: 'Changes to prices, stock, money and accounts are written down here.',
+                art: ToolPicture(ToolArt.log, size: 132),
+                title: 'No activity yet',
+                body: 'Changes by your team show up here.',
               ),
             ),
           )
@@ -65,22 +65,20 @@ class _AuditScreenState extends ConsumerState<AuditScreen> with MinutePage {
                 children: [
                   SearchPill(
                     controller: _search,
-                    hint: 'A product, an order, a name',
                     heroTag: null,
                     onChanged: (typed) =>
                         _show(by: _filter.by, kind: _filter.kind, typed: typed.trim()),
-                  ),
-                  ChoiceChips<String?>(
-                    options: [
-                      const Choice(null, 'Everybody'),
-                      for (final p in people) Choice(p.id, p.who),
-                    ],
-                    value: _filter.by,
-                    onChanged: (by) => _show(by: by, kind: _filter.kind),
+                    trailing: people.length < 2
+                        ? null
+                        : WhoButton(
+                            people: people,
+                            value: _filter.by,
+                            onChanged: (by) => _show(by: by, kind: _filter.kind),
+                          ),
                   ),
                   ChoiceChips<AuditKind?>(
                     options: [
-                      const Choice(null, 'Everything'),
+                      const Choice(null, 'All'),
                       for (final kind in AuditKind.values)
                         Choice(kind, kind.label, icon: kind.icon),
                     ],
@@ -97,8 +95,8 @@ class _AuditScreenState extends ConsumerState<AuditScreen> with MinutePage {
             child: SliverToBoxAdapter(
               child: EmptyState(
                 art: const Spot(SpotKind.search),
-                title: 'Nothing in the log fits',
-                action: 'Show everything',
+                title: 'No activity found',
+                action: 'Show all',
                 onAction: _reset,
               ),
             ),
@@ -142,7 +140,7 @@ class _AuditScreenState extends ConsumerState<AuditScreen> with MinutePage {
                         child: Column(
                           children: [
                             if (i > 0) const Divider(height: 1, indent: 18, endIndent: 18),
-                            LogEntry(activity, face: true, when: clockLabel(activity.entry.at)),
+                            LogRow(activity, now: now),
                           ],
                         ),
                       );
