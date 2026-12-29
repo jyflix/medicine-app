@@ -15,7 +15,7 @@ class CouponDates extends ConsumerWidget {
   final DateTime now;
   final void Function(DateTime from, DateTime to) onChanged;
 
-  static const _lengths = [7, 14, 30, 90];
+  static const _lengths = [7, 30, 90];
 
   /// The evening of a day. The date on the ticket is then a day on which it still works.
   static DateTime evening(DateTime day) => DateTime(day.year, day.month, day.day, 23, 59);
