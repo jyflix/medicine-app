@@ -38,7 +38,7 @@ class JobScreen extends ConsumerStatefulWidget {
 
 class _JobScreenState extends ConsumerState<JobScreen> {
   /// What only the person holding the phone can know: that they are there although the map
-  /// disagrees, that the customer has paid, and that they would rather not share their position.
+  /// disagrees, that the customer has paid, and that they would rather not share their location.
   bool _thereAlready = false, _paid = false, _skipsSharing = false;
 
   /// How the customer pays. Null for as long as it is the way they chose with the order.

@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
 import 'package:pharmacy/features/ride/ride_tracker.dart';
@@ -13,6 +15,12 @@ const _looks = [
   ('large', Size(320, 640), 2.0, false),
   ('wide', Size(1024, 768), 1.0, false),
 ];
+
+/// An Android phone that was told no twice. It asks no more.
+final class _AsksNoMore extends GeolocatorPlatform {
+  @override
+  Future<LocationPermission> requestPermission() async => LocationPermission.deniedForever;
+}
 
 /// Pictures of every page of a rider, for looking at them.
 void main() {
@@ -44,18 +52,38 @@ void main() {
       await app.settle(1500);
       await _pages(app, look);
     });
+  }
 
-    testWidgets('sharing the position, $look', (tester) async {
-      final app = await startApp(tester, role: Role.rider, path: Paths.riderHome, dark: dark);
-      final order = app.start();
-      app.container
-              .read(rideTrackerProvider.notifier)
-              // Everything else on the page is what a rider at a real pharmacy sees.
-              // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-              .state =
-          RideShare.ask;
-      await app.push(Paths.riderJob(order.id));
-      await shot(tester, 'ride_job_3ask_$look');
+  for (final (look, size, text, dark) in _looks) {
+    testWidgets('before the phone asks where it is, $look', (tester) async {
+      final app = await startApp(
+        tester,
+        role: Role.rider,
+        path: Paths.riderHome,
+        size: size,
+        text: text,
+        dark: dark,
+      );
+      await _beforeItAsks(app);
+      await shot(tester, 'ride_job_3ask_${look}_${defaultTargetPlatform.name}');
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('a phone that no longer asks, $look', (tester) async {
+      final was = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = _AsksNoMore();
+      addTearDown(() => GeolocatorPlatform.instance = was);
+      final app = await startApp(
+        tester,
+        role: Role.rider,
+        path: Paths.riderHome,
+        size: size,
+        text: text,
+        dark: dark,
+      );
+      await _beforeItAsks(app);
+      await tester.tap(find.text('Continue'));
+      await app.settle(700);
+      await shot(tester, 'ride_job_3ask_${look}_blocked');
     });
   }
 
@@ -353,6 +381,18 @@ void main() {
       await shot(tester, 'ride_first_$name');
     }
   });
+}
+
+/// On the road, where a rider at a real pharmacy reads what happens to their location. The demo
+/// makes up the ride and needs no permission, so it is told to show this.
+Future<void> _beforeItAsks(TestApp app) async {
+  final order = app.start();
+  app.container
+          .read(rideTrackerProvider.notifier)
+          // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+          .state =
+      RideShare.ask;
+  await app.push(Paths.riderJob(order.id));
 }
 
 /// From the counter to the door, with a picture of every step.

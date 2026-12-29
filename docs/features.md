@@ -145,7 +145,7 @@ One order, seen by three of them at the same time:
   customer's wallet.
 - If nobody opens, say why and bring the bag back. The trip is paid all the same.
 - Earnings by day and week, with tips, and what the rider owes the shop and the shop owes them.
-- The position is only shared while a bag is on its way, and the app says so before it asks.
+- The location goes to the pharmacy only while a bag is on its way, and the app says so before it asks.
 
 ## The owner
 

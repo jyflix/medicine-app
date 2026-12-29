@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy/core/kit.dart';
+import 'package:pharmacy/core/state/mine.dart';
 import 'package:pharmacy/core/state/reads.dart';
 import 'package:pharmacy/features/ride/ride_tracker.dart';
 import 'package:pharmacy/features/ride/rides.dart';
@@ -90,8 +91,14 @@ final class _Phone extends GeolocatorPlatform {
 
   @override
   Future<bool> isLocationServiceEnabled() async => on;
+
+  /// Only the answer to its question says on Android that it was the last one.
   @override
-  Future<LocationPermission> checkPermission() async => allowed;
+  Future<LocationPermission> checkPermission() async =>
+      allowed == LocationPermission.deniedForever && defaultTargetPlatform == TargetPlatform.android
+      ? LocationPermission.denied
+      : allowed;
+
   @override
   Future<LocationPermission> requestPermission() async {
     asked++;
@@ -1234,10 +1241,12 @@ void main() {
       addTearDown(() => GeolocatorPlatform.instance = was);
     });
 
-    /// On the road with a bag, at a pharmacy that has a server.
-    Future<(TestApp, _Server, Order)> onTheRoad(WidgetTester tester) async {
+    /// On the road with a bag, at a pharmacy that has a server. The rider has been [told] on an
+    /// earlier ride what happens to their location.
+    Future<(TestApp, _Server, Order)> onTheRoad(WidgetTester tester, {bool told = true}) async {
       final app = await _ride(tester);
       final server = await app.connect();
+      if (told) app.container.read(myStoreProvider).write('told-about-location', 'yes');
       final job = app.cashJob;
       for (final (method, args) in [
         ('takeJob', <String, Object?>{}),
@@ -1247,6 +1256,17 @@ void main() {
       }
       await app.push(Paths.riderJob(job.id));
       return (app, server, app.order(job.id));
+    }
+
+    /// Comes back to the app from the phone's settings, where the rider allowed it.
+    Future<void> allowInSettings(TestApp app) async {
+      phone.allowed = LocationPermission.whileInUse;
+      app.tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await app.settle();
     }
 
     testWidgets('the customer sees every position, at most every 4 seconds', (tester) async {
@@ -1301,19 +1321,55 @@ void main() {
       expect(app.order(job.id).riderAt!.kmTo(shop.lerp(door, 0.6)), lessThan(0.001));
     });
 
-    testWidgets('it says why before the phone asks', (tester) async {
+    testWidgets('it says what happens to the location before the phone asks', (tester) async {
       phone.allowed = LocationPermission.denied;
-      final (app, _, job) = await onTheRoad(tester);
+      final (app, _, job) = await onTheRoad(tester, told: false);
       expect(app.share, RideShare.ask);
       expect(phone.asked, 0);
       expect(app.shows('Let Meenakshi see you coming'), isTrue);
-      await app.say('Share my position');
+      expect(
+        app.shows(
+          'Upchaar collects your location and sends it to the pharmacy, so that Meenakshi can '
+          'follow this delivery on the map, even when the app is closed or not in use. Only while '
+          'you carry this order. It stops when you arrive.',
+        ),
+        isTrue,
+      );
+      expect(app.shows('Not now'), defaultTargetPlatform == TargetPlatform.android);
+      await app.say('Continue');
       expect(phone.asked, 1);
       expect(phone.listening, isTrue);
       expect(app.shows('Let Meenakshi see you coming'), isFalse);
       expect(app.shows('Directions'), isTrue);
       expect(app.order(job.id).status, OrderStatus.pickedUp);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('a phone that was allowed for something else follows nobody who has not read it', (
+      tester,
+    ) async {
+      final (app, server, job) = await onTheRoad(tester, told: false);
+      expect(app.share, RideShare.ask);
+      expect(phone.streams, isEmpty);
+      await app.say('Continue');
+      expect(app.share, RideShare.on);
+      expect(phone.listening, isTrue);
+
+      // Once is enough.
+      server.as(_shop, 'failDelivery', {'id': job.id, 'reason': 'Customer called'});
+      final next = app.upiJob;
+      server.as(_me, 'takeJob', {'id': next.id});
+      app.pack(next.id);
+      server.as(_me, 'pickUp', {'id': next.id, 'code': app.order(next.id).pickupCode});
+      await app.push(Paths.riderJob(next.id));
+      expect(app.share, RideShare.on);
+      expect(app.shows('Directions'), isTrue);
     });
+
+    testWidgets('the question of an iPhone has told riders already', (tester) async {
+      final (app, _, _) = await onTheRoad(tester, told: false);
+      expect(app.share, RideShare.on);
+      expect(app.shows('Continue'), isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('the rider may keep it to themselves', (tester) async {
       phone.allowed = LocationPermission.denied;
@@ -1326,26 +1382,57 @@ void main() {
       expect(app.order(job.id).status, OrderStatus.arrived);
     });
 
+    for (final (system, no) in const [
+      (TargetPlatform.android, LocationPermission.denied),
+      (TargetPlatform.iOS, LocationPermission.deniedForever),
+    ]) {
+      testWidgets('after a no to the phone they ride on as well', (tester) async {
+        phone
+          ..allowed = LocationPermission.denied
+          ..afterAsking = no;
+        final (app, server, job) = await onTheRoad(tester, told: false);
+        await app.say('Continue');
+        expect(phone.asked, 1);
+        expect(app.shows('Let Meenakshi see you coming'), isFalse);
+        expect(app.shows('Open settings'), isFalse);
+        expect(app.shows('Location is blocked for this app.'), isFalse);
+        expect(app.shows('Directions'), isTrue);
+        await app.say('I am already there');
+        await app.swipe();
+        expect(app.order(job.id).status, OrderStatus.arrived);
+        expect(phone.streams, isEmpty);
+        expect(server.moves, isEmpty);
+      }, variant: TargetPlatformVariant.only(system));
+    }
+
     testWidgets('a phone that no longer asks leads to its settings', (tester) async {
       phone
         ..allowed = LocationPermission.denied
         ..afterAsking = LocationPermission.deniedForever;
       final (app, _, _) = await onTheRoad(tester);
-      await app.say('Share my position');
-      expect(app.share, RideShare.blocked);
-      await app.say('Open settings');
+      await app.say('Continue');
+      expect(app.shows('Directions'), isTrue, reason: 'nobody has to wait for it');
+      expect(app.shows('Location is blocked for this app.'), isTrue);
+      await tester.tap(find.text('Settings'));
       expect(phone.opened, ['app']);
-      // Back from the settings, where they allowed it.
-      phone.allowed = LocationPermission.whileInUse;
-      tester.binding
-        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
-        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
-        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
-        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await app.settle();
+      await allowInSettings(app);
       expect(app.share, RideShare.on);
       expect(phone.listening, isTrue);
     });
+
+    testWidgets('an iPhone that was told no leads to its settings', (tester) async {
+      phone.allowed = LocationPermission.deniedForever;
+      final (app, _, _) = await onTheRoad(tester);
+      expect(app.share, RideShare.blocked);
+      expect(app.shows('Upchaar may not see your location'), isTrue);
+      expect(app.shows('Not now'), isTrue);
+      await app.say('Open settings');
+      expect(phone.opened, ['app']);
+      expect(phone.asked, 0);
+      await allowInSettings(app);
+      expect(app.share, RideShare.on);
+      expect(phone.listening, isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('location that is turned off can be turned on', (tester) async {
       phone.on = false;
@@ -1398,7 +1485,7 @@ void main() {
       final notice = android.foregroundNotificationConfig!;
       expect(android.accuracy, LocationAccuracy.bestForNavigation);
       expect((android.distanceFilter, android.intervalDuration), (25, const Duration(seconds: 4)));
-      expect(notice.notificationTitle, 'Sharing your position for P-1042');
+      expect(notice.notificationTitle, 'Sharing your location for P-1042');
       expect(notice.notificationChannelName, 'Deliveries under way');
       expect(notice.notificationIcon.name, 'ic_notification');
       expect(notice.notificationIcon.defType, 'drawable');

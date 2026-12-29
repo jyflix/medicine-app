@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
 import '../../core/backend/backend.dart';
+import '../../core/state/mine.dart';
 import '../../core/state/reads.dart';
 
 /// Whether customers can follow the rider, and what stands in the way if they cannot.
@@ -20,7 +21,7 @@ enum RideShare {
   /// Customers see the scooter move.
   on,
 
-  /// The phone wants the rider's permission.
+  /// The rider has yet to read what happens to their location, and the phone to ask for it.
   ask,
 
   /// The rider said no for good. Only the phone's settings can change that.
@@ -53,6 +54,9 @@ final class RideTracker extends Notifier<RideShare> {
   /// How long a whole trip takes in the demo.
   static const demoTrip = Duration(seconds: 60);
   static const _demoStep = Duration(seconds: 2);
+
+  /// What this phone keeps once the rider has read what happens to their location.
+  static const _told = 'told-about-location';
 
   late Backend _backend;
 
@@ -148,25 +152,38 @@ final class RideTracker extends Notifier<RideShare> {
 
   // ── A real ride ───────────────────────────────────────────────────────────
 
-  /// Asks the phone for permission. Say why on the screen before calling this.
-  Future<void> allow() async {
+  /// Asks the phone for permission and gives its answer. Say on the screen what happens to the
+  /// location before calling this. Null when there is no answer, as after a look at the settings.
+  Future<LocationPermission?> allow() async {
+    LocationPermission? answer;
     try {
-      state == RideShare.noLocation
-          ? await Geolocator.openLocationSettings()
-          : await Geolocator.requestPermission();
+      if (state == RideShare.noLocation) {
+        await Geolocator.openLocationSettings();
+      } else {
+        ref.read(myStoreProvider).write(_told, 'yes');
+        answer = await Geolocator.requestPermission();
+      }
     } on Object catch (e) {
-      debugPrint('Could not ask for the position: $e');
+      debugPrint('Could not ask for the location: $e');
     }
     _look();
+    return answer;
   }
+
+  /// Whether the rider knows that their location is collected on the way. A phone may have been
+  /// allowed to tell it for less, such as a pin at their own door. What an iPhone shows when it
+  /// asks speaks of riders too, so there nobody has to be told twice.
+  bool get _knows =>
+      defaultTargetPlatform == TargetPlatform.iOS || ref.read(myStoreProvider).read(_told) != null;
 
   /// Starts to follow the phone, or finds out what stands in the way.
   Future<void> _share(Order order) async {
     _checking = true;
-    final problem = await _problem();
+    var problem = await _problem();
     _checking = false;
     if (!ref.mounted) return;
     if (_following != order.id) return _look();
+    if (!_knows) problem ??= RideShare.ask;
     if (problem == null) {
       _positions = Geolocator.getPositionStream(locationSettings: followSettings(order.number))
           .listen(_onPosition, onError: _onTrouble, cancelOnError: true);
@@ -257,7 +274,7 @@ LocationSettings followSettings(String orderNumber) => switch (defaultTargetPlat
     distanceFilter: RideTracker.metres,
     intervalDuration: RideTracker.every,
     foregroundNotificationConfig: ForegroundNotificationConfig(
-      notificationTitle: 'Sharing your position for $orderNumber',
+      notificationTitle: 'Sharing your location for $orderNumber',
       notificationText: 'The customer sees you coming. It stops when you arrive.',
       notificationChannelName: 'Deliveries under way',
       notificationIcon: const AndroidResource(name: 'ic_notification', defType: 'drawable'),

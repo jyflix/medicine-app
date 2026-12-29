@@ -62,11 +62,7 @@ Future<Whereabouts?> whereAmI(
       case LocationPermission.denied || LocationPermission.unableToDetermine:
         say('We need your permission to find you. You can also $instead.');
       case LocationPermission.deniedForever:
-        say(
-          'Location is blocked for this app.',
-          action: 'Settings',
-          onAction: () => context.mounted ? Launch.settings(context).ignore() : null,
-        );
+        if (context.mounted) sayLocationIsBlocked(context);
       case LocationPermission.whileInUse || LocationPermission.always:
         return found(
           await Geolocator.getCurrentPosition(
@@ -84,6 +80,17 @@ Future<Whereabouts?> whereAmI(
   }
   return null;
 }
+
+/// For a phone that will not ask any more. Only its settings can change that.
+void sayLocationIsBlocked(BuildContext context) => Toast.show(
+  context,
+  'Location is blocked for this app.',
+  tone: Tone.warn,
+  icon: Icons.location_off_rounded,
+  action: 'Settings',
+  onAction: () => context.mounted ? Launch.settings(context).ignore() : null,
+  stay: const Duration(seconds: 5),
+);
 
 /// Where the phone was within the last five minutes, if it remembers.
 Future<Position?> _aMomentAgo() async {

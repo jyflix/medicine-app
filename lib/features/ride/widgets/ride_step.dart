@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart' show LocationPermission;
 import 'package:material_ui/material_ui.dart';
 import 'package:pharmacy_core/pharmacy_core.dart';
 
@@ -108,7 +110,8 @@ void directionsTo(BuildContext context, Order order) {
   ).ignore();
 }
 
-/// Why it helps when customers can see the scooter, before the phone asks its own question.
+/// What happens to the rider's location, before the phone asks its own question. Google Play wants
+/// to read here what it is for, and that it goes on while the app is closed or not in use.
 class _ShareAsk extends StatelessWidget {
   const _ShareAsk(this.share, {required this.name});
 
@@ -128,7 +131,9 @@ class _ShareAsk extends StatelessWidget {
       ),
       _ => (
         'Let $name see you coming',
-        'The map shows your position only while you carry this order. It stops when you arrive.',
+        '$appName collects your location and sends it to the pharmacy, so that $name can follow '
+            'this delivery on the map, even when the app is closed or not in use. Only while you '
+            'carry this order. It stops when you arrive.',
       ),
     };
     return Padding(
@@ -138,8 +143,10 @@ class _ShareAsk extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.share_location_rounded, size: 28, color: context.pal.onSoft),
-            const SizedBox(width: Gap.m),
+            if (context.roomy) ...[
+              Icon(Icons.share_location_rounded, size: 28, color: context.pal.onSoft),
+              const SizedBox(width: Gap.m),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,6 +183,16 @@ class RideDock extends ConsumerWidget {
   final VoidCallback onSkip, onThere;
   final Future<void> Function() onArrived;
 
+  /// Lets the phone ask its question. After a no the ride goes on, just as after "Not now".
+  Future<void> _ask(BuildContext context, WidgetRef ref) async {
+    final answer = await ref.read(rideTrackerProvider.notifier).allow();
+    if (!context.mounted) return;
+    final never = answer == LocationPermission.deniedForever;
+    if (never || answer == LocationPermission.denied) onSkip();
+    // An Android phone asks no more after the second no, and then there was nothing to be seen.
+    if (never && defaultTargetPlatform == TargetPlatform.android) sayLocationIsBlocked(context);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => Swap(
     alignment: Alignment.bottomCenter,
@@ -188,15 +205,20 @@ class RideDock extends ConsumerWidget {
               label: switch (share) {
                 RideShare.noLocation => 'Turn on location',
                 RideShare.blocked => 'Open settings',
-                _ => 'Share my position',
+                _ => 'Continue',
               },
-              icon: Icons.share_location_rounded,
-              onPressed: () => share == RideShare.blocked
-                  ? Launch.settings(context)
-                  : ref.read(rideTrackerProvider.notifier).allow(),
+              icon: share == RideShare.ask
+                  ? Icons.arrow_forward_rounded
+                  : Icons.share_location_rounded,
+              onPressed: () =>
+                  share == RideShare.blocked ? Launch.settings(context) : _ask(context, ref),
               celebrate: false,
             ),
-            other: 'Not now',
+            // For Apple, words before a question of the phone may lead to it and nowhere else.
+            // The rider can still say no to the question.
+            other: share == RideShare.ask && defaultTargetPlatform == TargetPlatform.iOS
+                ? null
+                : 'Not now',
             onOther: onSkip,
           )
         : _Pair(
@@ -238,12 +260,12 @@ class _ArrivedState extends State<_Arrived> {
   );
 }
 
-/// The main button and a quiet way around it.
+/// The main button and a quiet way around it, if there is one.
 class _Pair extends StatelessWidget {
   const _Pair({super.key, required this.main, required this.other, required this.onOther});
 
   final Widget main;
-  final String other;
+  final String? other;
   final VoidCallback onOther;
 
   @override
@@ -251,10 +273,11 @@ class _Pair extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       main,
-      TextButton(
-        onPressed: onOther,
-        child: Text(other, textAlign: TextAlign.center),
-      ),
+      if (other case final other?)
+        TextButton(
+          onPressed: onOther,
+          child: Text(other, textAlign: TextAlign.center),
+        ),
     ],
   );
 }
